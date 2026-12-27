@@ -50,10 +50,13 @@ paths:
     get:
       summary: Get the baseline (last casefile on a branch)
       description: |
-        Returns the fingerprints and architecture-violation IDs from the most
-        recent case file on the given branch. The CLI uses this to mark a
-        finding as `new` versus `existing` when judging a new commit. An API
-        token needs the `read` or the `ingest` scope.
+        Returns what the baseline of the branch accepts: the fingerprints and
+        architecture-violation IDs it holds, and the coverage it stands for.
+        The baseline is its own record, moved by the runs judged on the
+        branch that may give it what they saw, not the last case file of the
+        branch. The CLI uses it to mark a finding as `new` versus `existing`
+        when judging a new commit. An API token needs the `read` or the
+        `ingest` scope.
       operationId: getProjectBaseline
       tags: [casefiles]
       parameters:
@@ -84,23 +87,10 @@ paths:
         First step of the two-step submit flow. Creates an empty case file
         attached to the given project at the given commit. Each subsequent
         `POST /casefiles/{id}/evidence` call appends evidence; the verdict
-        is computed when classify + judge run (today done implicitly after
-        the final evidence upload — see `final` on the evidence endpoint).
+        is computed by `POST /casefiles/{id}/finalize`, never by an upload.
         Not available to the `viewer` role, with a session or with a token it owns.
       operationId: createCaseFile
       tags: [casefiles]
-      parameters:
-        - name: Idempotency-Key
-          in: header
-          required: false
-          description: |
-            Opaque key supplied by the client to deduplicate a retried
-            POST. Repeating the call with the same key + same payload
-            within the server's idempotency window returns the original
-            response. Stripe-style semantics.
-          schema:
-            type: string
-            maxLength: 255
       requestBody:
         required: true
         content:
@@ -129,9 +119,8 @@ paths:
     get:
       summary: List case files (filterable)
       description: |
-        Cross-project read of the case-file index. At least one of `project_id`
-        or `gavelspace` is recommended for sensible page sizes; passing
-        neither lists every case file the caller can see. `branch` keeps only
+        Cross-project read of the case-file index. One of `project_id` or
+        `gavelspace` is required: passing neither answers 400. `branch` keeps only
         the case files of that branch; without it, or blank, every branch is
         listed.
 
@@ -195,9 +184,10 @@ paths:
       summary: Append one evidence to a case file
       description: |
         Second step of the two-step submit flow. Uploads a single piece of
-        evidence to the named case file. Findings, coverage, license and
-        architecture payloads share the same envelope; the `subtype` field
-        plus the populated content sub-object determine the kind.
+        evidence to the named case file. Findings (`code_quality`), coverage,
+        new code coverage, license, architecture and tool execution payloads
+        share the same envelope; the `subtype` field plus the populated
+        content sub-object determine the kind. Any other subtype is refused.
 
         The CLI parses SARIF / LCOV / archtest output locally and posts a
         JSON DTO here. Future binary-blob upload variants will live at a
@@ -860,10 +850,13 @@ components:
           format: date-time
           description: |
             When the client's analysis started. Omitting it means the
-            moment the server opens the case file. It orders the runs of a
-            branch: a run that started before the one the baseline already
-            stands for changes nothing. A start later than the moment the
-            server opens the case file counts as that moment.
+            moment the server opens the case file. The baseline of a branch
+            is ordered by when each commit was first seen on it, which is the
+            start of the first run of that commit: a run of a commit seen
+            before the one the baseline already stands for changes nothing,
+            and the runs of one commit tell apart by their start. A start
+            later than the moment the server opens the case file counts as
+            that moment.
         fresh_evaluation:
           type: boolean
           description: |
@@ -903,7 +896,8 @@ components:
       description: |
         Single evidence upload. Exactly one of the content sub-fields
         (`findings`, `coverage`, `new_code_coverage`, `license`,
-        `architecture`) must be populated according to `subtype`.
+        `architecture`, `tool_execution`) must be populated according to
+        `subtype`.
       type: object
       required: [subtype, source, collected_at]
       properties:
@@ -973,6 +967,13 @@ components:
           type: string
         fingerprint:
           type: string
+        provenance:
+          type: string
+          enum: [catalog, bridge]
+          description: |
+            Where the finding comes from: `catalog` for a tool of the
+            catalog, `bridge` for one reported by a bridge. Absent means
+            `catalog`.
 
     IngestCoverage:
       type: object
@@ -1133,7 +1134,7 @@ components:
       properties:
         outcome:
           type: string
-          enum: [pass, fail, warning]
+          enum: [pass, fail]
         rulings:
           type: array
           items:

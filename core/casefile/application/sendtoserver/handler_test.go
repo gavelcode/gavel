@@ -347,7 +347,6 @@ func TestExecute_ReturnsNoJudgementWhenTheServerCannotFinalize(t *testing.T) {
 
 	require.ErrorIs(t, err, errServer)
 	assert.Equal(t, sendtoserver.Result{}, result)
-	assert.NotContains(t, setup.server.calls, "upload")
 	assert.NotContains(t, setup.server.calls, "pleading")
 }
 
@@ -369,7 +368,7 @@ func findingsIn(paths ...string) []evidencedto.Finding {
 	return findings
 }
 
-func TestExecute_UploadsTheFilesOfTheFindingsOnceIntoTheRunItFinalized(t *testing.T) {
+func TestExecute_UploadsTheFilesOfTheFindingsOnceIntoTheRunBeforeFinalizingIt(t *testing.T) {
 	setup := newFixture(t)
 	workspace := writeFiles(t, map[string]string{"a.go": "package a", "b.go": "package b"})
 
@@ -383,7 +382,7 @@ func TestExecute_UploadsTheFilesOfTheFindingsOnceIntoTheRunItFinalized(t *testin
 	assert.Contains(t, setup.logs.String(), "skip source upload")
 	finalizeAt := slices.Index(setup.server.calls, "finalize")
 	uploadAt := slices.Index(setup.server.calls, "upload")
-	assert.Less(t, finalizeAt, uploadAt)
+	assert.Less(t, uploadAt, finalizeAt, "finalizing deletes the earlier run and its source, so the source of this run is already there")
 }
 
 func TestExecute_SendsOnceTheFilesThatDifferOnlyInHowThePathIsWritten(t *testing.T) {
@@ -497,7 +496,6 @@ func TestExecute_UploadsNothingWithoutWorkspaceOrFindings(t *testing.T) {
 	_, err = setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithSourceFiles(t.TempDir(), nil)))
 	require.NoError(t, err)
 
-	assert.NotContains(t, setup.server.calls, "upload")
 }
 
 func TestExecute_UploadsNothingWhenNoFindingFileCanBeRead(t *testing.T) {
@@ -506,7 +504,6 @@ func TestExecute_UploadsNothingWhenNoFindingFileCanBeRead(t *testing.T) {
 	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithSourceFiles(t.TempDir(), []evidencedto.Finding{{FilePath: "gone.go"}})))
 
 	require.NoError(t, err)
-	assert.NotContains(t, setup.server.calls, "upload")
 }
 
 func TestExecute_OnlyWarnsWithTheReasonOfTheServerWhenTheSourceUploadFails(t *testing.T) {

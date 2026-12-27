@@ -5,8 +5,8 @@ import (
 	"time"
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -54,7 +54,8 @@ func validateIdentity(tenantID tenant.TenantID, projectID projectvo.ProjectID, b
 	return nil
 }
 
-func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.Standing, commitSeenAt time.Time) {
+func (baseline *Baseline) ApplyVerdict(given offer.Offer) {
+	result, current, commitSeenAt := given.Result(), given.Standing(), given.CommitSeenAt()
 	if !result.AnalysisCompleted() {
 		return
 	}

@@ -947,6 +947,7 @@ export interface components {
             line: number;
             message: string;
             fingerprint: string;
+            provenance?: "catalog" | "bridge";
         };
         IngestCoverage: {
             total_lines: number;
@@ -990,7 +991,7 @@ export interface components {
             counters: components["schemas"]["AnalysisCounters"];
         };
         Verdict: {
-            outcome: "pass" | "fail" | "warning";
+            outcome: "pass" | "fail";
             rulings?: components["schemas"]["Ruling"][];
             evaluated_at: string;
         };
@@ -1974,9 +1975,7 @@ export interface operations {
     createCaseFile: {
         parameters: {
             query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };

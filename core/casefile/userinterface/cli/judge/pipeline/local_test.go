@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"testing"
@@ -113,6 +114,24 @@ func TestRunLocal_PassVerdict(t *testing.T) {
 	assert.Equal(t, "main", result.Branch)
 	assert.Equal(t, startedAt, result.StartedAt)
 	assert.True(t, result.FirstRun)
+}
+
+func TestRunLocal_AFailureToRecordTheBaselineFailsTheRun(t *testing.T) {
+	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	baselines.SaveErr = errors.New("disk full")
+	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}}
+
+	_, err = RunLocal(
+		context.Background(), deps, "/workspace",
+		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC), Options{Quick: true},
+	)
+
+	require.ErrorIs(t, err, baselines.SaveErr)
+	assert.Contains(t, err.Error(), "baseline")
 }
 
 func TestRunLocal_WithFindings(t *testing.T) {

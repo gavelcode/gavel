@@ -47,12 +47,16 @@ func (g Gate) evaluateRules(held dossier.Dossier, compared *comparison.Compariso
 			continue
 		}
 		outcome := rule.Strategy().Evaluate(content)
-		comparedPassed, comparedDetail, comparedConditions := evaluateComparison(rule, compared)
+		comparedPassed, comparedDetail, comparedConditions, notCompared := evaluateComparison(rule, compared)
 
 		passed := outcome.Passed() && comparedPassed
 		detail := combineDetails(outcome.Detail(), comparedDetail)
 
-		rulings = append(rulings, verdict.NewRuling(rule.Subtype(), passed, detail, append(outcome.Conditions(), comparedConditions...)...))
+		ruling := verdict.NewRuling(rule.Subtype(), passed, detail, append(outcome.Conditions(), comparedConditions...)...)
+		if notCompared != "" {
+			ruling = ruling.LeftIncomplete(notCompared)
+		}
+		rulings = append(rulings, ruling)
 	}
 
 	return rulings
@@ -73,14 +77,15 @@ func unmeasuredReasonFor(circumstance circumstances.Circumstances, subtype evide
 	return "", false
 }
 
-func evaluateComparison(rule Rule, compared *comparison.Comparison) (bool, string, []verdict.Condition) {
+func evaluateComparison(rule Rule, compared *comparison.Comparison) (bool, string, []verdict.Condition, string) {
 	if compared == nil {
-		return true, "", nil
+		return true, "", nil, ""
 	}
 
 	passed := true
 	detail := ""
 	var conditions []verdict.Condition
+	notCompared := ""
 
 	if minimum := rule.MinResolved(); minimum != nil && compared.JudgesResolution() {
 		resolved := compared.Resolved(rule.Subtype())
@@ -100,10 +105,12 @@ func evaluateComparison(rule Rule, compared *comparison.Comparison) (bool, strin
 				passed = false
 				detail = combineDetails(detail, fmt.Sprintf("coverage delta %.1f%% (min %.1f%%)", actual, *minDelta))
 			}
+		} else {
+			notCompared = "coverage change not compared: the baseline has no coverage"
 		}
 	}
 
-	return passed, detail, conditions
+	return passed, detail, conditions, notCompared
 }
 
 func combineDetails(absolute, delta string) string {

@@ -56,3 +56,9 @@ func TestOutcomeEqual(t *testing.T) {
 	assert.True(t, verdict.OutcomePass.Equal(verdict.OutcomePass))
 	assert.False(t, verdict.OutcomePass.Equal(verdict.OutcomeFail))
 }
+
+func TestOnlyPassApproves(t *testing.T) {
+	assert.True(t, verdict.OutcomePass.Approves())
+	assert.False(t, verdict.OutcomeFail.Approves())
+	assert.False(t, verdict.Outcome{}.Approves())
+}

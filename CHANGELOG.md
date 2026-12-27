@@ -148,6 +148,9 @@
   `POST|GET /casefiles/{id}/source` replace `/projects/{key}/source`;
   `GET /search` answers `type`, `project_key` and `case_file_id` instead of
   `url`. Update the CLI and the server together.
+- **A run is `pass` or `fail`, nothing else.** The outcome `warning` is gone
+  from the contract, and a CLI refuses an outcome it does not know instead of
+  taking it as a pass. Update the CLI and the server together.
 
 ### CLI
 
@@ -265,6 +268,10 @@
   output, pass `--all-branches`.
 - **`gavel judge` uploads the source of the run it finalized, in batches,** and
   says which file it left out and why.
+- **A run sends one evidence for each tool, not one for each target,** and
+  uploads the source of its findings before finalizing. It fails when the
+  baseline of the server cannot be read, and when the baseline files cannot all
+  be written (they are replaced together or not at all).
 
 ### Server
 
@@ -474,6 +481,14 @@
   project (the latest run of each followed branch, each finding once), ignores
   case and shares the limit among kinds. An index on findings by run and
   fingerprint serves it.
+- **Of the judged runs of one commit and branch, the one that started last
+  stays,** whichever was judged last; the others are deleted, and finalizing
+  one of them again says so. A branch judged before the default branch ran no
+  longer decides what it accepts.
+- **Uploading evidence costs the same for the last as for the first:** a run
+  writes only what is new, reads in batches and sets the status of its findings
+  at once; `findings.id` is a `bigint` (migration 00030). A `min_delta` rule
+  with no coverage in the baseline is `incomplete`.
 
 ### Web
 

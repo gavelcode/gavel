@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "offer",
+    srcs = ["offer.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/valueobjects/standing",
+        "//core/casefile/domain/valueobjects/verdict",
+    ],
+)

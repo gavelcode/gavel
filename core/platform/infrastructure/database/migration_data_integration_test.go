@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -209,7 +210,7 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	_, err = repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectB), main)
 	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
 
-	loaded.ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"fp-new"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
+	loaded.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"fp-new"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{}))
 	require.NoError(t, repo.Save(ctx, loaded))
 
 	saved, err := repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectA), main)

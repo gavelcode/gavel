@@ -10,6 +10,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -117,11 +118,11 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		started := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch, Standing([]string{"x"}, nil))
 		later := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
-		later.ApplyVerdict(PassingVerdict(t), Standing([]string{}, nil), started.Add(time.Hour))
+		later.ApplyVerdict(offer.Of(PassingVerdict(t), Standing([]string{}, nil), started.Add(time.Hour)))
 		require.NoError(t, subject.Repository.Save(t.Context(), later))
 
 		earlier := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
-		earlier.ApplyVerdict(PassingVerdict(t), Standing([]string{"x"}, nil), started)
+		earlier.ApplyVerdict(offer.Of(PassingVerdict(t), Standing([]string{"x"}, nil), started))
 
 		assert.Empty(t, earlier.Standing().Fingerprints())
 	})
@@ -165,7 +166,7 @@ func VerifyBaselineFindingsBySubtype(t *testing.T, newSubject func(t *testing.T)
 			SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
 				standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}), standing.UnknownViolations(), standing.Unmeasured()))
 			stored := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
-			stored.ApplyVerdict(outcomeVerdict(t, outcome), standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeSAST: nil}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
+			stored.ApplyVerdict(offer.Of(outcomeVerdict(t, outcome), standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeSAST: nil}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{}))
 			require.NoError(t, subject.Repository.Save(t.Context(), stored))
 
 			found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
@@ -180,7 +181,7 @@ func VerifyBaselineFindingsBySubtype(t *testing.T, newSubject func(t *testing.T)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
 			standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}), standing.UnknownViolations(), standing.Unmeasured()))
 		stored := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
-		stored.ApplyVerdict(PassingVerdict(t), standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q2"}}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
+		stored.ApplyVerdict(offer.Of(PassingVerdict(t), standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q2"}}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{}))
 		require.NoError(t, subject.Repository.Save(t.Context(), stored))
 
 		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)

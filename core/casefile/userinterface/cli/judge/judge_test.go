@@ -2158,14 +2158,16 @@ func TestRun_ALocalRunFailsWhenTheBaselineOfTheServerCannotBeRead(t *testing.T) 
 	assert.Contains(t, err.Error(), ".gavel/baseline")
 }
 
-func TestRun_ARunJudgedByTheServerGoesOnWhenItsBaselineCannotBeRead(t *testing.T) {
+func TestRun_ARunThatWillBeSentFailsBeforeSendingWhenTheBaselineOfTheServerCannotBeRead(t *testing.T) {
 	server := &judgingServer{hasGate: true, baseline: errors.New("fetch baseline: status 503"), judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
 	proj := newProject(t, "core", "//core/...")
 	var out bytes.Buffer
 
 	_, err := runDelegatedSeeded(t, server, proj, nil, &out, &out)
 
-	require.NoError(t, err)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "could not be read")
+	assert.NotContains(t, out.String(), "no previous baseline")
 }
 
 type capturingCoverage struct {

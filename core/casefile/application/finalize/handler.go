@@ -179,6 +179,9 @@ func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
 	tenantID := cmd.TenantID()
 	cfID := cmd.CaseFileID()
 	caseFile, err := h.caseFiles.FindByID(ctx, tenantID, cfID)
+	if errors.Is(err, casefileagg.ErrCaseFileNotFound) {
+		return finalization{}, fmt.Errorf("load case file: it does not exist, or it was judged and then replaced by a run of the same commit and branch that started later: %w", err)
+	}
 	if err != nil {
 		return finalization{}, fmt.Errorf("load case file: %w", err)
 	}

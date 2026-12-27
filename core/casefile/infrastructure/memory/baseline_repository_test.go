@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -105,7 +106,7 @@ func TestBaselineRepositoryUpdateBumpsTheVersion(t *testing.T) {
 	loaded, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
 	require.NoError(t, err)
 
-	loaded.ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"fp-2"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
+	loaded.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"fp-2"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{}))
 	require.NoError(t, repo.Save(ctx, loaded))
 
 	reloaded, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
@@ -123,8 +124,8 @@ func TestBaselineRepositoryRejectsAnUpdateFromAStaleCopy(t *testing.T) {
 	second, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
 	require.NoError(t, err)
 
-	first.ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"from-first"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
-	second.ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"from-second"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
+	first.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"from-first"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{}))
+	second.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"from-second"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{}))
 	require.NoError(t, repo.Save(ctx, first))
 	err = repo.Save(ctx, second)
 

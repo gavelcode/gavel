@@ -107,11 +107,15 @@ only; the server keeps every kind.
 A run that could not measure coverage (tests failed, no tests found, no
 coverage data) never writes coverage into the baseline: the previous coverage
 percent and per-file coverage are kept, a first baseline is seeded without
-coverage, and no coverage delta is reported.
+coverage, and no coverage delta is reported. A `min_delta` rule that has no
+coverage in the baseline to compare with is not failed: its ruling is
+`incomplete`, with the detail `coverage change not compared: the baseline has
+no coverage`.
 
-On the server a baseline also remembers the start of the run it stands for, and
-a run that started before it changes nothing, so two runs judged out of order
-cannot bring back what the later one fixed. The CLI sends the moment its
+On the server a baseline also remembers when the commit it stands for was first
+seen on the branch (the start of the first run of that commit), and a run of a
+commit seen before it changes nothing, so two runs judged out of order cannot
+bring back what the later one fixed. The CLI sends the moment its
 analysis started; a start later than the moment the server opened the case file
 counts as that moment.
 

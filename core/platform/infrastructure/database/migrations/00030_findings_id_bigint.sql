@@ -1,0 +1,2 @@
+-- +goose Up
+ALTER TABLE findings ALTER COLUMN id SET DATA TYPE BIGINT;

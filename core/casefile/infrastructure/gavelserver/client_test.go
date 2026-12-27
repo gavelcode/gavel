@@ -445,6 +445,29 @@ func TestEvidenceToWire_FindingsEvidence(t *testing.T) {
 	assert.Equal(t, int32(10), (*wire.Findings)[0].Line)
 }
 
+func TestEvidenceToWire_AFindingKeepsWhereItComesFrom(t *testing.T) {
+	input := evidencedto.Evidence{
+		Subtype:     "code_quality",
+		Source:      "bridge",
+		CollectedAt: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC),
+		Findings: []evidencedto.Finding{
+			{Tool: "bridge", RuleID: "r", Severity: "error", FilePath: "a.go", Line: 1, Message: "m", FingerprintID: "fp-1", Provenance: "bridge"},
+			{Tool: "lint", RuleID: "r", Severity: "error", FilePath: "b.go", Line: 1, Message: "m", FingerprintID: "fp-2", Provenance: "catalog"},
+			{Tool: "lint", RuleID: "r", Severity: "error", FilePath: "c.go", Line: 1, Message: "m", FingerprintID: "fp-3"},
+		},
+	}
+
+	wire := gavelserver.EvidenceToWire(input)
+
+	require.NotNil(t, wire.Findings)
+	require.Len(t, *wire.Findings, 3)
+	require.NotNil(t, (*wire.Findings)[0].Provenance)
+	assert.Equal(t, "bridge", string(*(*wire.Findings)[0].Provenance))
+	require.NotNil(t, (*wire.Findings)[1].Provenance)
+	assert.Equal(t, "catalog", string(*(*wire.Findings)[1].Provenance))
+	assert.Nil(t, (*wire.Findings)[2].Provenance)
+}
+
 func TestEvidenceToWire_CoverageEvidence(t *testing.T) {
 	input := evidencedto.Evidence{
 		Subtype:     "coverage",
@@ -1214,6 +1237,23 @@ func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T
 		},
 		Counters: sendtoserver.Counters{FindingsCount: 10, CoveragePercent: 92.5, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
 	}, judgement)
+}
+
+func TestFinalize_RefusesAnOutcomeThisVersionDoesNotKnow(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusOK, map[string]any{
+			"case_file_id": "00000000-0000-0000-0000-000000000003",
+			"verdict":      map[string]any{"outcome": "warning", "evaluated_at": "2026-01-01T00:00:00Z"},
+			"counters":     map[string]any{},
+		}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"warning"`)
+	assert.Contains(t, err.Error(), "update the CLI")
 }
 
 func TestFinalize_OmitsTheGapsThatWereNotReported(t *testing.T) {

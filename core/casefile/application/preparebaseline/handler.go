@@ -18,7 +18,6 @@ type Handler struct {
 	baselines  BaselineRepository
 	fetcher    BaselineFetcher
 	serverOnly bool
-	strict     bool
 	onlyBranch bool
 	log        *slog.Logger
 }
@@ -42,10 +41,6 @@ func WithFetcher(f BaselineFetcher) HandlerOption {
 
 func WithOnlyTheServerBaseline() HandlerOption {
 	return func(h *Handler) { h.serverOnly = true }
-}
-
-func WithFailWhenTheServerBaselineIsUnreadable() HandlerOption {
-	return func(h *Handler) { h.strict = true }
 }
 
 func WithOnlyTheComparedBranch() HandlerOption {
@@ -92,10 +87,8 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 		switch {
 		case errors.Is(err, ErrRemoteBaselineNotFound):
 			h.log.DebugContext(ctx, "the server has no baseline for the project", "project", input.Name)
-		case err != nil && h.strict:
-			return ProjectBaseline{}, fmt.Errorf("read the baseline of project %s from the server: %w", input.Name, err)
 		case err != nil:
-			h.log.WarnContext(ctx, "server baseline unavailable", "project", input.Name, "error", err)
+			return ProjectBaseline{}, fmt.Errorf("read the baseline of project %s from the server: %w", input.Name, err)
 		case remote != nil && remote.HasPrevious:
 			return h.adoptRemote(ctx, tenantID, projectID, branch, compared, input, remote)
 		default:

@@ -195,7 +195,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	if opts.Absolute {
 		onlyTheBranch = append(onlyTheBranch, preparebaseline.WithOnlyTheComparedBranch())
 	}
-	blResult, err := prepareBaselines(ctx, deps, view.TenantID, view.Projects, sent, opts.ServerURL, onlyTheBranch...)
+	blResult, err := prepareBaselines(ctx, deps, view.TenantID, view.Projects, opts.ServerURL, onlyTheBranch...)
 	if err != nil {
 		return err
 	}
@@ -247,9 +247,9 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	}
 
 	if !opts.JSONOutput && len(results) > 1 {
-		summaries := make([]ui.ProjectSummary, 0, len(results))
+		summaries := make([]render.ProjectSummary, 0, len(results))
 		for _, projResult := range results {
-			summaries = append(summaries, ui.ProjectSummary{
+			summaries = append(summaries, render.ProjectSummary{
 				Name:        projResult.Name,
 				Verdict:     projResult.Verdict,
 				Findings:    projResult.FindingsCount,
@@ -260,12 +260,12 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 				CoverageDisplay: coverageDisplay(projResult),
 			})
 		}
-		if _, err := fmt.Fprint(writer, ui.SummaryTable(summaries, time.Since(startedAt))); err != nil {
+		if _, err := fmt.Fprint(writer, render.SummaryTable(summaries, time.Since(startedAt))); err != nil {
 			return err
 		}
 	}
 
-	if hasFailedVerdict(results) {
+	if hasUnapprovedVerdict(results) {
 		return ErrVerdictFail
 	}
 	return nil
@@ -353,7 +353,7 @@ func warnGateAdopted(stderr io.Writer, results []pipeline.Result) error {
 		if !projResult.GateAdopted {
 			continue
 		}
-		if _, err := fmt.Fprintln(stderr, "warning: "+ui.GateAdoptedText(projResult.Name)); err != nil {
+		if _, err := fmt.Fprintln(stderr, "warning: "+render.GateAdoptedText(projResult.Name)); err != nil {
 			return fmt.Errorf("write warning: %w", err)
 		}
 	}
@@ -374,10 +374,10 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 				return err
 			}
 		}
-		if _, err := fmt.Fprint(writer, ui.JudgeVerdict(projResult.Verdict, projResult.Name, projResult.FindingsCount, projResult.ViolationsCount, projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
+		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, projResult.FindingsCount, projResult.ViolationsCount, projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprint(writer, ui.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPrevious, projResult.Delta.NewViolationsCount, projResult.Delta.FixedViolationsCount, projResult.Delta.ExistingViolationsCount, projResult.Delta.HasArchPrevious)); err != nil {
+		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPrevious, projResult.Delta.NewViolationsCount, projResult.Delta.FixedViolationsCount, projResult.Delta.ExistingViolationsCount, projResult.Delta.HasArchPrevious)); err != nil {
 			return err
 		}
 		for i, rl := range projResult.Rulings {
@@ -390,27 +390,27 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 			return err
 		}
 		if projResult.GateAdopted {
-			if _, err := fmt.Fprint(writer, ui.GateAdopted(projResult.Name)); err != nil {
+			if _, err := fmt.Fprint(writer, render.GateAdopted(projResult.Name)); err != nil {
 				return err
 			}
 		}
 		if projResult.FirstRun {
-			if _, err := fmt.Fprint(writer, ui.FirstRunHint()); err != nil {
+			if _, err := fmt.Fprint(writer, render.FirstRunHint()); err != nil {
 				return err
 			}
 		}
 		if projResult.BuildWarning != "" {
-			if _, err := fmt.Fprint(writer, ui.BuildWarning()); err != nil {
+			if _, err := fmt.Fprint(writer, render.BuildWarning()); err != nil {
 				return err
 			}
 		}
 		if projResult.CoverageWarning != "" {
-			if _, err := fmt.Fprint(writer, ui.CoverageWarning(projResult.CoverageWarning)); err != nil {
+			if _, err := fmt.Fprint(writer, render.CoverageWarning(projResult.CoverageWarning)); err != nil {
 				return err
 			}
 		}
 		if unsaid := toolsNotYetSaid(projResult.UnanalyzedTools, projResult.ToolFailures); len(unsaid) > 0 {
-			if _, err := fmt.Fprint(writer, ui.MissingTargetsWarning(projResult.Name, unsaid)); err != nil {
+			if _, err := fmt.Fprint(writer, render.MissingTargetsWarning(projResult.Name, unsaid)); err != nil {
 				return err
 			}
 		}
@@ -420,9 +420,9 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 
 func judgedLine(result pipeline.Result) string {
 	if result.JudgedBy == pipeline.JudgedByServer {
-		return ui.JudgedByServer(result.ServerURL)
+		return render.JudgedByServer(result.ServerURL)
 	}
-	return ui.JudgedWithGate(result.Name, result.GateFrom, result.ServerURL)
+	return render.JudgedWithGate(result.Name, result.GateFrom, result.ServerURL)
 }
 
 func toolsNotYetSaid(unanalyzed []string, failures []evidencedto.ToolFailure) []string {
@@ -439,14 +439,14 @@ func toolsNotYetSaid(unanalyzed []string, failures []evidencedto.ToolFailure) []
 	return unsaid
 }
 
-func coverageDisplay(result pipeline.Result) ui.CoverageDisplay {
+func coverageDisplay(result pipeline.Result) render.CoverageDisplay {
 	switch {
 	case result.CoverageSkipped:
-		return ui.CoverageOmitted
+		return render.CoverageOmitted
 	case result.NoCoverageData:
-		return ui.CoverageMissing
+		return render.CoverageMissing
 	}
-	return ui.CoverageShown
+	return render.CoverageShown
 }
 
 func emitSARIF(writer io.Writer, results []pipeline.Result, opts Options) error {
@@ -660,9 +660,9 @@ func gateOf(project declaredworkspace.Project) sendtoserver.Gate {
 
 func rulingLine(ruling finalize.RulingView, last bool) string {
 	if ruling.WasNotEvaluated() {
-		return ui.RulingNotEvaluatedLine(ruling.Subtype, last)
+		return render.RulingNotEvaluatedLine(ruling.Subtype, last)
 	}
-	return ui.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)
+	return render.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)
 }
 
 func declareGavelspace(ctx context.Context, deps deps, view declaredworkspace.Workspace, results []pipeline.Result) {

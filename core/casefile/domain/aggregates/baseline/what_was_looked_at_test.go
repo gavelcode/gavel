@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/dossier"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -63,7 +64,7 @@ func TestAToolTakenOutOfTheRunResolvesNothingOfItsFindingsWhateverTheVerdict(t *
 	for _, result := range []string{"pass", "fail"} {
 		stored := seeded(t, start)
 
-		stored.ApplyVerdict(outcome(t, result), run, evaluatedAt)
+		stored.ApplyVerdict(offer.Of(outcome(t, result), run, evaluatedAt))
 
 		assert.Equal(t, []string{"typed"}, stored.Standing().Fingerprints(), result)
 	}
@@ -71,7 +72,7 @@ func TestAToolTakenOutOfTheRunResolvesNothingOfItsFindingsWhateverTheVerdict(t *
 
 func TestWhatWasKeptIsExistingWhenTheToolComesBack(t *testing.T) {
 	stored := seeded(t, filedBy(t, map[string]standing.Origin{"rust": originOf(t, "clippy", "backend/a.rs"), "typed": originOf(t, "eslint", "frontend/a.ts")}))
-	stored.ApplyVerdict(outcome(t, "pass"), runBy(t, []string{"clippy"}, nil), evaluatedAt)
+	stored.ApplyVerdict(offer.Of(outcome(t, "pass"), runBy(t, []string{"clippy"}, nil), evaluatedAt))
 
 	comesBack := runBy(t, []string{"clippy", "eslint"}, map[string]standing.Origin{"typed": originOf(t, "eslint", "frontend/a.ts")})
 	compared := comparison.Between(stored.Standing(), comesBack)
@@ -87,7 +88,7 @@ func TestANarrowerPatternResolvesNothingOutsideItWhateverTheVerdict(t *testing.T
 	for _, result := range []string{"pass", "fail"} {
 		stored := seeded(t, start)
 
-		stored.ApplyVerdict(outcome(t, result), run, evaluatedAt)
+		stored.ApplyVerdict(offer.Of(outcome(t, result), run, evaluatedAt))
 
 		assert.Equal(t, []string{"outside"}, stored.Standing().Fingerprints(), result)
 	}
@@ -96,7 +97,7 @@ func TestANarrowerPatternResolvesNothingOutsideItWhateverTheVerdict(t *testing.T
 func TestAFixedFindingOfAToolThatRanIsResolvedAsAlways(t *testing.T) {
 	stored := seeded(t, filedBy(t, map[string]standing.Origin{"rust": originOf(t, "clippy", "backend/a.rs"), "typed": originOf(t, "eslint", "frontend/a.ts")}))
 
-	stored.ApplyVerdict(outcome(t, "pass"), runBy(t, []string{"clippy", "eslint"}, map[string]standing.Origin{"typed": originOf(t, "eslint", "frontend/a.ts")}), evaluatedAt)
+	stored.ApplyVerdict(offer.Of(outcome(t, "pass"), runBy(t, []string{"clippy", "eslint"}, map[string]standing.Origin{"typed": originOf(t, "eslint", "frontend/a.ts")}), evaluatedAt))
 
 	assert.Equal(t, []string{"typed"}, stored.Standing().Fingerprints())
 }
@@ -104,7 +105,7 @@ func TestAFixedFindingOfAToolThatRanIsResolvedAsAlways(t *testing.T) {
 func TestAFailingRunTeachesTheOriginToABaselineThatDidNotHaveIt(t *testing.T) {
 	stored := seeded(t, filedBy(t, map[string]standing.Origin{"a": originOf(t, "", "")}))
 
-	stored.ApplyVerdict(outcome(t, "fail"), runBy(t, []string{"clippy"}, map[string]standing.Origin{"a": originOf(t, "clippy", "backend/a.rs")}), evaluatedAt)
+	stored.ApplyVerdict(offer.Of(outcome(t, "fail"), runBy(t, []string{"clippy"}, map[string]standing.Origin{"a": originOf(t, "clippy", "backend/a.rs")}), evaluatedAt))
 
 	assert.Equal(t, map[string]standing.Origin{"a": originOf(t, "clippy", "backend/a.rs")}, stored.Standing().Findings().Origins())
 }
@@ -113,7 +114,7 @@ func TestTheFirstRunOfABranchKeepsWhatTheReferenceHasOfAToolTakenOut(t *testing.
 	reference := filedBy(t, map[string]standing.Origin{"rust": originOf(t, "clippy", "backend/a.rs"), "typed": originOf(t, "eslint", "frontend/a.ts")})
 	run := runBy(t, []string{"clippy"}, nil)
 
-	first, err := baseline.OfFirstRun(testTenant, testProject, branchOf(t, "feature"), branchOf(t, "main"), outcome(t, "pass"), run, reference, evaluatedAt)
+	first, err := baseline.OfFirstRun(testTenant, testProject, branchOf(t, "feature"), branchOf(t, "main"), offer.Of(outcome(t, "pass"), run, evaluatedAt), reference)
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"typed"}, first.Own().Standing().Fingerprints())

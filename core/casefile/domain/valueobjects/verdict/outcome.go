@@ -31,3 +31,7 @@ func (o Outcome) String() string {
 func (o Outcome) Equal(other Outcome) bool {
 	return o.value == other.value
 }
+
+func (o Outcome) Approves() bool {
+	return o.Equal(OutcomePass)
+}

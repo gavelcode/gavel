@@ -5,7 +5,6 @@ package(default_visibility = ["//visibility:public"])
 go_library(
     name = "ui",
     srcs = [
-        "findings.go",
         "render.go",
         "spinner.go",
         "theme.go",
@@ -22,7 +21,6 @@ go_library(
 go_test(
     name = "ui_test",
     srcs = [
-        "findings_test.go",
         "render_test.go",
         "spinner_test.go",
     ],

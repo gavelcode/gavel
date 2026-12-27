@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
@@ -247,7 +248,7 @@ func TestAFailingRunDoesNotSeedANewViolationIntoABaselineWithAnEmptyArchitecture
 	failed, err := verdict.ReconstituteResult("fail", nil, time.Now())
 	require.NoError(t, err)
 
-	stored.ApplyVerdict(failed, standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.KnownViolations([]string{"rule:a:b"}), standing.Unmeasured()), time.Time{})
+	stored.ApplyVerdict(offer.Of(failed, standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.KnownViolations([]string{"rule:a:b"}), standing.Unmeasured()), time.Time{}))
 	require.NoError(t, repo.Save(context.Background(), stored))
 
 	assert.Equal(t, "", env.read(t, "architecture"))
@@ -534,7 +535,7 @@ func TestAStagedBaselineCanBeSavedByACopyLoadedAfterwardsAndStaysInTheProcess(t 
 	require.NoError(t, env.stage(t, repo, seeded))
 	current, err := env.find(t, repo, "main")
 	require.NoError(t, err)
-	current.ApplyVerdict(casefiletest.PassingVerdict(t), plain([]string{"fp-run"}, nil), time.Time{})
+	current.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), plain([]string{"fp-run"}, nil), time.Time{}))
 
 	require.NoError(t, repo.Save(context.Background(), current))
 
@@ -558,7 +559,7 @@ func TestSavingAStagedBaselineTouchesNoFile(t *testing.T) {
 	require.NoError(t, env.stage(t, repo, seeded))
 	current, err := env.find(t, repo, "main")
 	require.NoError(t, err)
-	current.ApplyVerdict(casefiletest.PassingVerdict(t), plain([]string{"fp-run"}, nil), time.Time{})
+	current.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), plain([]string{"fp-run"}, nil), time.Time{}))
 
 	require.NoError(t, repo.Save(context.Background(), current))
 
@@ -574,7 +575,7 @@ func TestSavingNoFingerprintsWritesAnEmptyFindingsFile(t *testing.T) {
 	loaded, err := env.find(t, repo, "main")
 	require.NoError(t, err)
 
-	loaded.ApplyVerdict(casefiletest.PassingVerdict(t), plain(nil, []string{"v1"}), time.Time{})
+	loaded.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), plain(nil, []string{"v1"}), time.Time{}))
 	require.NoError(t, repo.Save(context.Background(), loaded))
 
 	assert.Equal(t, "", env.read(t, "findings"))
@@ -653,8 +654,8 @@ func TestAStaleCopyCannotOverwriteTheDefaultBranch(t *testing.T) {
 	second, err := env.find(t, repo, "main")
 	require.NoError(t, err)
 
-	first.ApplyVerdict(casefiletest.PassingVerdict(t), plain([]string{"from-first"}, nil), time.Time{})
-	second.ApplyVerdict(casefiletest.PassingVerdict(t), plain([]string{"from-second"}, nil), time.Time{})
+	first.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), plain([]string{"from-first"}, nil), time.Time{}))
+	second.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), plain([]string{"from-second"}, nil), time.Time{}))
 	require.NoError(t, repo.Save(context.Background(), first))
 	err = repo.Save(context.Background(), second)
 
@@ -735,4 +736,66 @@ func TestTheFilesHoldOneBaselinePerProjectAlsoForAProjectThatChangedItsDefaultBr
 	require.NoError(t, err)
 	assert.Equal(t, []string{"fp1"}, own.Standing().Fingerprints())
 	require.ErrorIs(t, former, baseline.ErrBaselineNotFound)
+}
+
+func TestAWriteThatCannotReplaceOneFileLeavesEveryFileAsItWas(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", standing.New(casefiletest.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"old-arch"}), measured(t, 50))))
+	require.NoError(t, os.Remove(filepath.Join(env.dir(), "coverage.json")))
+	require.NoError(t, os.MkdirAll(filepath.Join(env.dir(), "coverage.json", "inside"), 0o755))
+	current, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	current.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings(nil), standing.KnownViolations(nil), measured(t, 90)), time.Time{}))
+
+	err = repo.Save(context.Background(), current)
+
+	require.Error(t, err)
+	assert.Equal(t, "old\n", env.read(t, "findings"))
+	assert.Equal(t, "old-arch\n", env.read(t, "architecture"))
+	assert.Equal(t, "50\n", env.read(t, "coverage"))
+	entries, readErr := os.ReadDir(env.dir())
+	require.NoError(t, readErr)
+	for _, entry := range entries {
+		assert.NotContains(t, entry.Name(), ".tmp", "no staged file is left behind")
+	}
+}
+
+func TestASaveRemovesWhatARunKilledWhileWritingLeftBehind(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", plain([]string{"fp1"}, nil)))
+	leftovers := []string{".findings-123456.tmp", ".architecture-98765.tmp", ".coverage.json-5.tmp"}
+	for _, name := range leftovers {
+		require.NoError(t, os.WriteFile(filepath.Join(env.dir(), name), []byte("half"), 0o600))
+	}
+	current, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	current.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), plain([]string{"fp2"}, nil), time.Time{}))
+
+	require.NoError(t, repo.Save(context.Background(), current))
+
+	entries, readErr := os.ReadDir(env.dir())
+	require.NoError(t, readErr)
+	for _, entry := range entries {
+		assert.NotContains(t, entry.Name(), ".tmp", "a file staged by a run that was killed is removed")
+	}
+}
+
+func TestAFindingsFileThatHadFindingsIsNeverEmptiedBeforeTheNewOnesAreWritten(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", plain([]string{"fp1"}, nil)))
+	before, err := os.Stat(filepath.Join(env.dir(), "findings"))
+	require.NoError(t, err)
+	current, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	current.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), plain(nil, nil), time.Time{}))
+
+	require.NoError(t, repo.Save(context.Background(), current))
+
+	after, err := os.Stat(filepath.Join(env.dir(), "findings"))
+	require.NoError(t, err)
+	assert.False(t, os.SameFile(before, after), "the file is replaced, not truncated in place")
+	assert.Empty(t, env.read(t, "findings"))
 }

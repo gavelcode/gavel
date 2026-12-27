@@ -91,68 +91,72 @@ func refuseFindingsFilesCannotHold(toWrite standing.Standing) error {
 	return nil
 }
 
+type plannedFile struct {
+	name    string
+	content []byte
+	present bool
+}
+
+func writtenFile(name string, content []byte) plannedFile {
+	return plannedFile{name: name, content: content, present: true}
+}
+
+func absentFile(name string) plannedFile {
+	return plannedFile{name: name}
+}
+
 func writeFiles(workspace, projectName string, toWrite standing.Standing) error {
 	if err := refuseFindingsFilesCannotHold(toWrite); err != nil {
+		return err
+	}
+	planned, err := plannedFilesOf(toWrite)
+	if err != nil {
 		return err
 	}
 	dir := baselineDir(workspace, projectName)
 	if err := os.MkdirAll(dir, dirPermission); err != nil {
 		return fmt.Errorf("create baseline directory: %w", err)
 	}
-	if err := writeKnownLines(filepath.Join(dir, "findings"), entriesOf(toWrite.Fingerprints(), toWrite.Findings().Origins()), toWrite.Findings().IsKnown()); err != nil {
-		return fmt.Errorf("write findings: %w", err)
-	}
-	if err := writeKnownLines(filepath.Join(dir, "architecture"), entriesOf(toWrite.ViolationIDs(), toWrite.Violations().Origins()), toWrite.Violations().IsKnown()); err != nil {
-		return fmt.Errorf("write architecture: %w", err)
-	}
+	return replaceFiles(dir, planned)
+}
+
+func plannedFilesOf(toWrite standing.Standing) ([]plannedFile, error) {
 	percent, measured := toWrite.Coverage().Percent()
-	if err := writeOrClearCoverage(filepath.Join(dir, "coverage"), percent, measured); err != nil {
-		return fmt.Errorf("write coverage: %w", err)
+	byFile, err := coverageByFileOf(percent, measured, toWrite.Coverage().Files())
+	if err != nil {
+		return nil, err
 	}
-	if err := writeOrClearFileCoverage(filepath.Join(dir, "coverage.json"), percent, measured, toWrite.Coverage().Files()); err != nil {
-		return fmt.Errorf("write coverage by file: %w", err)
-	}
-	return nil
+	return []plannedFile{
+		linesOf("findings", entriesOf(toWrite.Fingerprints(), toWrite.Findings().Origins()), toWrite.Findings().IsKnown()),
+		linesOf("architecture", entriesOf(toWrite.ViolationIDs(), toWrite.Violations().Origins()), toWrite.Violations().IsKnown()),
+		percentOf("coverage", percent, measured),
+		byFile,
+	}, nil
 }
 
-func writeKnownLines(path string, values []string, known bool) error {
+func linesOf(name string, values []string, known bool) plannedFile {
 	if !known {
-		return removeIfExists(path)
+		return absentFile(name)
 	}
-	return writeLines(path, values)
-}
-
-func writeLines(path string, values []string) error {
 	if len(values) == 0 {
-		if err := os.WriteFile(path, nil, filePermission); err != nil {
-			return fmt.Errorf("write %s: %w", path, err)
-		}
-		return nil
+		return writtenFile(name, nil)
 	}
 	sorted := make([]string, len(values))
 	copy(sorted, values)
 	sort.Strings(sorted)
-	content := strings.Join(sorted, "\n") + "\n"
-	if err := os.WriteFile(path, []byte(content), filePermission); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return nil
+	return writtenFile(name, []byte(strings.Join(sorted, "\n")+"\n"))
 }
 
-func writeOrClearCoverage(path string, percent float64, measured bool) error {
+func percentOf(name string, percent float64, measured bool) plannedFile {
 	if !measured {
-		return removeIfExists(path)
+		return absentFile(name)
 	}
-	content := fmt.Sprintf("%g\n", percent)
-	if err := os.WriteFile(path, []byte(content), filePermission); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return nil
+	return writtenFile(name, []byte(fmt.Sprintf("%g\n", percent)))
 }
 
-func writeOrClearFileCoverage(path string, percent float64, measured bool, files []standing.FileCoverage) error {
+func coverageByFileOf(percent float64, measured bool, files []standing.FileCoverage) (plannedFile, error) {
 	if !measured {
-		return removeIfExists(path)
+		return absentFile("coverage.json"), nil
 	}
 	byFile := make([]fileCoverageJSON, 0, len(files))
 	for _, file := range files {
@@ -160,12 +164,94 @@ func writeOrClearFileCoverage(path string, percent float64, measured bool, files
 	}
 	data, err := json.Marshal(coverageJSON{Percent: percent, CountsUntestedFiles: true, ByFile: byFile})
 	if err != nil {
-		return fmt.Errorf("encode coverage by file: %w", err)
+		return plannedFile{}, fmt.Errorf("encode coverage by file: %w", err)
 	}
-	if err := os.WriteFile(path, data, filePermission); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
+	return writtenFile("coverage.json", data), nil
+}
+
+func staleStagedFiles(dir string, planned []plannedFile) ([]string, error) {
+	var stale []string
+	for _, file := range planned {
+		found, err := filepath.Glob(filepath.Join(dir, "."+file.name+"-*.tmp"))
+		if err != nil {
+			return nil, fmt.Errorf("look for the files a killed run left for %s: %w", file.name, err)
+		}
+		stale = append(stale, found...)
+	}
+	return stale, nil
+}
+
+func replaceFiles(dir string, planned []plannedFile) error {
+	stale, err := staleStagedFiles(dir, planned)
+	if err != nil {
+		return err
+	}
+	if err := removeAll(stale); err != nil {
+		return err
+	}
+	staged := make(map[string]string, len(planned))
+	abandon := func(cause error) error {
+		leftovers := make([]string, 0, len(staged))
+		for _, temporary := range staged {
+			leftovers = append(leftovers, temporary)
+		}
+		return errors.Join(cause, removeAll(leftovers))
+	}
+	for _, file := range planned {
+		if info, err := os.Lstat(filepath.Join(dir, file.name)); err == nil && info.IsDir() {
+			return abandon(fmt.Errorf("replace %s: it is a directory", filepath.Join(dir, file.name)))
+		}
+		if !file.present {
+			continue
+		}
+		temporary, err := stageFile(dir, file)
+		if err != nil {
+			return abandon(err)
+		}
+		staged[file.name] = temporary
+	}
+	for _, file := range planned {
+		target := filepath.Join(dir, file.name)
+		if !file.present {
+			if err := removeIfExists(target); err != nil {
+				return abandon(err)
+			}
+			continue
+		}
+		if err := os.Rename(staged[file.name], target); err != nil {
+			return abandon(fmt.Errorf("replace %s: %w", target, err))
+		}
+		delete(staged, file.name)
 	}
 	return nil
+}
+
+func removeAll(paths []string) error {
+	var failed error
+	for _, path := range paths {
+		if err := removeIfExists(path); err != nil {
+			failed = errors.Join(failed, err)
+		}
+	}
+	return failed
+}
+
+func stageFile(dir string, file plannedFile) (string, error) {
+	temporary, err := os.CreateTemp(dir, "."+file.name+"-*.tmp")
+	if err != nil {
+		return "", fmt.Errorf("stage %s: %w", filepath.Join(dir, file.name), err)
+	}
+	name := temporary.Name()
+	_, writeErr := temporary.Write(file.content)
+	closeErr := temporary.Close()
+	failed := errors.Join(writeErr, closeErr)
+	if failed == nil {
+		failed = os.Chmod(name, filePermission)
+	}
+	if failed != nil {
+		return "", errors.Join(fmt.Errorf("stage %s: %w", filepath.Join(dir, file.name), failed), removeIfExists(name))
+	}
+	return name, nil
 }
 
 func removeIfExists(path string) error {

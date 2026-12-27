@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
-	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 )
 
 const (
 	defaultCheckName = "gavel"
-	verdictPass      = "pass"
 	severityError    = "error"
 	severityWarning  = "warning"
 	statusExisting   = "existing"
@@ -60,7 +60,7 @@ func conclusion(verdicts []outputjson.Verdict, unreadable []string) string {
 		return reportchecks.ConclusionFailure
 	}
 	for _, verdict := range verdicts {
-		if verdict.Verdict != verdictPass {
+		if !finalize.Approves(verdict.Verdict) {
 			return reportchecks.ConclusionFailure
 		}
 	}
@@ -96,7 +96,7 @@ func annotations(verdicts []outputjson.Verdict, newOnly bool) []reportchecks.Ann
 
 func findingMessage(finding outputjson.VerdictFinding) string {
 	if finding.Provenance == provenanceBridge {
-		return finding.Message + " (" + ui.BridgeLabel + ")"
+		return finding.Message + " (" + render.BridgeLabel + ")"
 	}
 	return finding.Message
 }
@@ -158,7 +158,7 @@ func writeUnreadable(builder *strings.Builder, unreadable []string) {
 }
 
 func verdictMark(verdict string) string {
-	if verdict == verdictPass {
+	if finalize.Approves(verdict) {
 		return "✅ pass"
 	}
 	return "❌ fail"

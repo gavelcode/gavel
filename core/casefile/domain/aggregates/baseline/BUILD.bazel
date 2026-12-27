@@ -11,8 +11,8 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/offer",
         "//core/casefile/domain/valueobjects/standing",
-        "//core/casefile/domain/valueobjects/verdict",
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
@@ -35,6 +35,7 @@ go_test(
         "//core/casefile/domain/valueobjects/dossier",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/casefile/domain/valueobjects/offer",
         "//core/casefile/domain/valueobjects/standing",
         "//core/casefile/domain/valueobjects/verdict",
         "//core/organization/domain/valueobjects/tenant",

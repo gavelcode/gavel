@@ -8,6 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
@@ -157,7 +158,7 @@ func formatJudgeOutput(output []byte, exitCode int) (string, error) {
 	var failedRules []string
 	for _, proj := range resp.Projects {
 		icon := verdictPass
-		if proj.Verdict == "fail" {
+		if !finalize.Approves(proj.Verdict) {
 			icon = verdictFail
 		}
 		fmt.Fprintf(&builder, "## %s — %s\n\n", proj.Name, icon)

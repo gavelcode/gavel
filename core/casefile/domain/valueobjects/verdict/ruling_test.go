@@ -60,3 +60,22 @@ func TestARulingNotEvaluatedStaysPassedForOlderReadersAndSaysSo(t *testing.T) {
 	assert.Equal(t, evidence.SubtypeCoverage, ruling.Subtype())
 	assert.Empty(t, ruling.Detail())
 }
+
+func TestALeftIncompleteRulingKeepsItsPassAndSaysWhy(t *testing.T) {
+	passed := verdict.NewRuling(evidence.SubtypeCoverage, true, "80% (min 70%)")
+
+	left := passed.LeftIncomplete("coverage change not compared")
+
+	assert.True(t, left.Passed())
+	assert.Equal(t, verdict.StateIncomplete, left.State())
+	assert.Equal(t, "80% (min 70%); coverage change not compared", left.Detail())
+}
+
+func TestAFailedRulingStaysFailedWhenLeftIncomplete(t *testing.T) {
+	failed := verdict.NewRuling(evidence.SubtypeCoverage, false, "50% (min 70%)")
+
+	left := failed.LeftIncomplete("coverage change not compared")
+
+	assert.Equal(t, verdict.StateFailed, left.State())
+	assert.Equal(t, "50% (min 70%)", left.Detail())
+}

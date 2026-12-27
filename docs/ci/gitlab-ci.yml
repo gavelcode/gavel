@@ -16,7 +16,7 @@ gavel:
     - |
       pr_flags=()
       if [ -n "${CI_MERGE_REQUEST_IID}" ]; then
-        pr_flags=(--pr-number="${CI_MERGE_REQUEST_IID}" --pr-title="${CI_MERGE_REQUEST_TITLE}" --pr-author="${GITLAB_USER_LOGIN}" --pr-target="${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}")
+        pr_flags=(--pr-number="${CI_MERGE_REQUEST_IID}" --pr-title="${CI_MERGE_REQUEST_TITLE}" --pr-target="${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}")
       fi
       gavel judge \
         --server="${GAVEL_SERVER_URL}" \

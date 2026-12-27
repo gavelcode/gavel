@@ -35,15 +35,15 @@ func NewCommand(tenantID, projectID string, number int, title, petitioner, sourc
 	}
 	parsedNumber, err := pleadingvo.NewNumber(number)
 	if err != nil {
-		return Command{}, refused(err)
+		return Command{}, fmt.Errorf("file pull request: %w", err)
 	}
 	proposal, err := proposalOf(title, petitioner, sourceBranch, targetBranch)
 	if err != nil {
-		return Command{}, refused(err)
+		return Command{}, err
 	}
 	commit, err := pleadingvo.NewCommit(commitSHA)
 	if err != nil {
-		return Command{}, refused(err)
+		return Command{}, fmt.Errorf("file pull request: %w", err)
 	}
 	parsedRunBranch, err := pleadingvo.NewRunBranch(runBranch)
 	if err != nil {
@@ -62,11 +62,11 @@ func NewCommand(tenantID, projectID string, number int, title, petitioner, sourc
 func proposalOf(title, petitioner, sourceBranch, targetBranch string) (pleadingvo.Proposal, error) {
 	parsedTitle, err := pleadingvo.NewTitle(title)
 	if err != nil {
-		return pleadingvo.Proposal{}, refused(err)
+		return pleadingvo.Proposal{}, fmt.Errorf("file pull request: %w", err)
 	}
 	parsedPetitioner, err := pleadingvo.NewPetitioner(petitioner)
 	if err != nil {
-		return pleadingvo.Proposal{}, refused(err)
+		return pleadingvo.Proposal{}, fmt.Errorf("file pull request: %w", err)
 	}
 	source, err := projectvo.NewBranch(sourceBranch)
 	if err != nil {
@@ -78,7 +78,7 @@ func proposalOf(title, petitioner, sourceBranch, targetBranch string) (pleadingv
 	}
 	proposal, err := pleadingvo.NewProposal(parsedTitle, parsedPetitioner, source, target)
 	if err != nil {
-		return pleadingvo.Proposal{}, refused(err)
+		return pleadingvo.Proposal{}, fmt.Errorf("file pull request: %w", err)
 	}
 	return proposal, nil
 }

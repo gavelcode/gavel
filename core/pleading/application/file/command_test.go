@@ -56,7 +56,7 @@ func TestNewCommandRefusesAnIdThatIsNotAUUIDAndSaysWhich(t *testing.T) {
 	require.ErrorIs(t, err, file.ErrInvalidCommand)
 }
 
-func TestNewCommandSaysWhatIsWrongWithTheTextOfTheDomainAlone(t *testing.T) {
+func TestNewCommandSaysWhatWasBeingDoneAndThenWhatIsWrongOnce(t *testing.T) {
 	tests := []struct {
 		name string
 		args []any
@@ -73,7 +73,7 @@ func TestNewCommandSaysWhatIsWrongWithTheTextOfTheDomainAlone(t *testing.T) {
 			_, err := file.NewCommand(tenantText, projectText, tcase.args[0].(int), tcase.args[1].(string), tcase.args[2].(string), tcase.args[3].(string), tcase.args[4].(string), tcase.args[5].(string), tcase.args[6].(string))
 
 			require.ErrorIs(t, err, pleadingvo.ErrInvalidPleading)
-			assert.Equal(t, tcase.want, err.Error())
+			assert.Equal(t, "file pull request: "+tcase.want, err.Error())
 		})
 	}
 }

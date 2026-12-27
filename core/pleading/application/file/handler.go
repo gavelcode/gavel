@@ -34,7 +34,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("find the judged run of commit %s on branch %s: %w", cmd.Commit(), cmd.RunBranch(), err)
 	}
 	if !judged {
-		return Result{}, noJudgedRunError{commit: cmd.Commit().String(), branch: cmd.RunBranch().String()}
+		return Result{}, noJudgedRun(cmd.Commit().String(), cmd.RunBranch().String())
 	}
 
 	var lastConflict error
@@ -46,7 +46,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		case errors.Is(err, pleadingagg.ErrPleadingNotFound):
 			pleading, err = pleadingagg.FilePleading(cmd.TenantID(), cmd.ProjectID(), cmd.Number(), cmd.Proposal(), run, now)
 			if err != nil {
-				return Result{}, refused(err)
+				return Result{}, fmt.Errorf("file pull request %d: %w", cmd.Number().Int(), err)
 			}
 			created = true
 		case err != nil:
@@ -54,7 +54,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		default:
 			changed, amendErr := pleading.Amend(cmd.Proposal(), run, now)
 			if amendErr != nil {
-				return Result{}, refused(amendErr)
+				return Result{}, fmt.Errorf("amend pull request %d: %w", cmd.Number().Int(), amendErr)
 			}
 			if !changed {
 				return Result{PleadingID: pleading.ID().String()}, nil

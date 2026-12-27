@@ -127,9 +127,12 @@ func TestExecuteWithoutAJudgedRunRefusesWithAConflictThatSaysWhatToDo(t *testing
 	_, err := fix.handler.Execute(t.Context(), cmd)
 
 	require.Error(t, err)
+	require.ErrorIs(t, err, file.ErrNoJudgedRun)
 	assert.Equal(t, failure.Conflict, failure.Of(err))
 	assert.Contains(t, err.Error(), "no judged run of commit abc123 on branch feature: ")
 	assert.Contains(t, err.Error(), "gavel judge")
+	assert.Contains(t, err.Error(), "--absolute")
+	assert.NotContains(t, err.Error(), "baseline")
 	assert.Zero(t, fix.repository.SaveAttempts())
 	_, findErr := fix.repository.FindByNumber(t.Context(), cmd.TenantID(), cmd.ProjectID(), cmd.Number())
 	require.ErrorIs(t, findErr, pleadingagg.ErrPleadingNotFound)

@@ -1,0 +1,25 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_test(
+    name = "affectedtargets_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":affectedtargets",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)
+
+go_library(
+    name = "affectedtargets",
+    srcs = [
+        "errors.go",
+        "finder.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/application/affectedtargets",
+    visibility = ["//visibility:public"],
+    deps = ["//core/shared/domain/failure"],
+)

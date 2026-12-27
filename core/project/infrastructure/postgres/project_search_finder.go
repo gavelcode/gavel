@@ -22,7 +22,7 @@ func (f *ProjectSearchFinder) Find(ctx context.Context, tenantID tenant.TenantID
 	rows, err := f.db.QueryContext(ctx, `
 		SELECT p.id, p.key, p.name
 		FROM projects p
-		WHERE p.tenant_id = ? AND (p.name LIKE ? ESCAPE '\' OR p.key LIKE ? ESCAPE '\')
+		WHERE p.tenant_id = ? AND (p.name ILIKE ? ESCAPE '\' OR p.key ILIKE ? ESCAPE '\')
 		ORDER BY p.name, p.id
 		LIMIT ?
 	`, tenantID.UUID(), pattern, pattern, limit)

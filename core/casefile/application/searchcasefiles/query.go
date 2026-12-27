@@ -27,7 +27,7 @@ func NewQuery(rawTenantID, text string, limit int) (Query, error) {
 	if limit <= 0 {
 		return Query{}, fmt.Errorf("%w: limit must be positive", ErrInvalidQuery)
 	}
-	return Query{tenantID: tenantID, text: text, limit: limit}, nil
+	return Query{tenantID: tenantID, text: strings.TrimSpace(text), limit: limit}, nil
 }
 
 func (q Query) TenantID() tenant.TenantID { return q.tenantID }

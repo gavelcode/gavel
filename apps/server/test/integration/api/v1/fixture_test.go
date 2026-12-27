@@ -34,15 +34,18 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/getsource"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/savesource"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
+	sourcev1 "github.com/usegavel/gavel/core/casefile/userinterface/api/source"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	gsdeclare "github.com/usegavel/gavel/core/gavelspace/application/declare"
 	gsdelete "github.com/usegavel/gavel/core/gavelspace/application/deletegavelspace"
@@ -81,12 +84,8 @@ import (
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
-	"github.com/usegavel/gavel/core/supporting/application/getsource"
-	"github.com/usegavel/gavel/core/supporting/application/savesource"
-	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
-	supportingprojectids "github.com/usegavel/gavel/core/supporting/infrastructure/projectids"
-	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
-	sourcev1 "github.com/usegavel/gavel/core/supporting/userinterface/api/source"
+	"github.com/usegavel/gavel/core/search/application/find"
+	searchv1 "github.com/usegavel/gavel/core/search/userinterface/api"
 )
 
 const (
@@ -117,8 +116,6 @@ type testFixture struct {
 	cfRepo      *memcasefile.CaseFileRepository
 	casefiles   *casefileStore
 	pleadings   *pleadingStore
-	searches    *searchStore
-	blobs       *blobStore
 	limits      *limitRecorder
 	clock       *movingClock
 	admin       user.User
@@ -205,11 +202,10 @@ func newTestFixture(t *testing.T) *testFixture {
 	plGetH := pleadingget.NewHandler(plStore, plStore, keyOfEveryProject{})
 	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{})
 
-	srStore := newSearchStore()
-	srStore.limits = limits
-	srH := searchquery.NewHandler(srStore)
+	srStore := &searchStore{limits: limits}
+	srH := find.NewHandler(srStore)
 
-	blobs := newBlobStore()
+	sources := newSourceStore(cfRepo)
 
 	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false, TTL: 24 * time.Hour}
 	authMw := auth.NewMiddleware(resolveH, cookie, clock, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
@@ -275,8 +271,8 @@ func newTestFixture(t *testing.T) *testFixture {
 		}),
 		SearchHandler: searchv1.New(searchv1.Deps{Search: srH}),
 		SourceHandler: sourcev1.New(sourcev1.Deps{
-			GetSource:  getsource.NewHandler(supportingprojectids.New(projIDH), blobs, noFileCoverage{}, noFileFindings{}),
-			SaveSource: savesource.NewHandler(supportingprojectids.New(projIDH), blobs),
+			GetSource:  getsource.NewHandler(sources),
+			SaveSource: savesource.NewHandler(sources),
 		}),
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -300,8 +296,6 @@ func newTestFixture(t *testing.T) *testFixture {
 		cfRepo:      cfRepo,
 		casefiles:   cfStore,
 		pleadings:   plStore,
-		searches:    srStore,
-		blobs:       blobs,
 		limits:      limits,
 		clock:       ticking,
 		admin:       admin,

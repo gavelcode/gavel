@@ -3,17 +3,29 @@ package v1integration
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
+	"testing"
 	"time"
 
+	"github.com/bazelbuild/rules_go/go/runfiles"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
+	"github.com/usegavel/gavel/core/casefile/application/getsource"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/application/savesource"
+	"github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/application/listmembers"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -28,10 +40,8 @@ import (
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/search/application/find"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
-	"github.com/usegavel/gavel/core/supporting/application/filecoverage"
-	"github.com/usegavel/gavel/core/supporting/application/filefindings"
-	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
 )
 
 type projectStore struct {
@@ -294,30 +304,12 @@ func (s *pleadingStore) VerdictsOf(context.Context, tenant.TenantID, []pleadingl
 }
 
 type searchStore struct {
-	mu       sync.Mutex
-	byTenant map[string][]searchquery.SearchResult
-	limits   *limitRecorder
+	limits *limitRecorder
 }
 
-func newSearchStore() *searchStore {
-	return &searchStore{byTenant: make(map[string][]searchquery.SearchResult)}
-}
-
-func (s *searchStore) add(tenantID string, result searchquery.SearchResult) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.byTenant[tenantID] = append(s.byTenant[tenantID], result)
-}
-
-func (s *searchStore) Find(_ context.Context, tenantID tenant.TenantID, _ string, limit int) ([]searchquery.SearchResult, error) {
+func (s *searchStore) Find(_ context.Context, _ tenant.TenantID, _ string, limit int) ([]find.SearchResult, error) {
 	s.limits.record(limit)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	results := s.byTenant[tenantID.String()]
-	if limit > len(results) {
-		limit = len(results)
-	}
-	return results[:limit], nil
+	return nil, nil
 }
 
 type everyRunJudged struct{}
@@ -340,38 +332,39 @@ func (keyOfEveryProject) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs
 	return keys, nil
 }
 
-type blobStore struct {
-	byKey map[string][]byte
-	types map[string]string
+type sourceStore struct {
+	mu    sync.Mutex
+	runs  repositories.CaseFileRepository
+	files map[string]string
 }
 
-func newBlobStore() *blobStore {
-	return &blobStore{byKey: make(map[string][]byte), types: make(map[string]string)}
+func newSourceStore(runs repositories.CaseFileRepository) *sourceStore {
+	return &sourceStore{runs: runs, files: make(map[string]string)}
 }
 
-func (b *blobStore) put(projectID, commit, path string, content []byte) {
-	b.byKey[projectID+":"+commit+":"+path] = content
-}
-
-func (b *blobStore) putTyped(projectID, commit, path string, content []byte, contentType string) {
-	b.put(projectID, commit, path, content)
-	b.types[projectID+":"+commit+":"+path] = contentType
-}
-
-func (b *blobStore) Save(_ context.Context, projectID, commit, path string, content []byte, _ string) error {
-	b.put(projectID, commit, path, content)
+func (s *sourceStore) Save(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID, files []savesource.SourceFile) error {
+	if _, err := s.runs.FindByID(ctx, tenantID, caseFileID); err != nil {
+		return fmt.Errorf("find the case file %s: %w", caseFileID, err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, file := range files {
+		s.files[caseFileID.String()+":"+file.Path.String()] = file.Content
+	}
 	return nil
 }
 
-func (b *blobStore) Fetch(_ context.Context, projectID, commit, path string) ([]byte, string, error) {
-	if b == nil {
-		return nil, "", fmt.Errorf("%w: blob storage unavailable", failure.New("not configured", failure.NotFound))
+func (s *sourceStore) Find(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID, path casefilevo.SourcePath) (getsource.Result, error) {
+	if _, err := s.runs.FindByID(ctx, tenantID, caseFileID); err != nil {
+		return getsource.Result{}, fmt.Errorf("find the case file %s: %w", caseFileID, err)
 	}
-	content, ok := b.byKey[projectID+":"+commit+":"+path]
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	content, ok := s.files[caseFileID.String()+":"+path.String()]
 	if !ok {
-		return nil, "", fmt.Errorf("%w: %s@%s/%s", failure.New("blob not found", failure.NotFound), projectID, commit, path)
+		return getsource.Result{}, fmt.Errorf("%w: %s", getsource.ErrSourceNotFound, path)
 	}
-	return content, b.types[projectID+":"+commit+":"+path], nil
+	return getsource.Result{Content: content}, nil
 }
 
 type keyIndexedProjects struct {
@@ -494,18 +487,6 @@ func (f *limitedMemberFinder) Find(ctx context.Context, tenantID tenant.TenantID
 	return records, total, nil
 }
 
-type noFileCoverage struct{}
-
-func (noFileCoverage) Fetch(context.Context, tenant.TenantID, uuid.UUID, string) (*filecoverage.Coverage, error) {
-	return nil, nil
-}
-
-type noFileFindings struct{}
-
-func (noFileFindings) Fetch(context.Context, tenant.TenantID, uuid.UUID, string) ([]filefindings.Finding, error) {
-	return nil, nil
-}
-
 type everyProjectOnMain struct{}
 
 func (everyProjectOnMain) FollowedBranchesOf(context.Context, tenant.TenantID, []projectvo.ProjectID) ([]findinglist.ProjectBranch, error) {
@@ -536,4 +517,147 @@ type oneGavelspaceProject struct{}
 
 func (oneGavelspaceProject) ProjectIDsOf(context.Context, tenant.TenantID, string) ([]projectvo.ProjectID, error) {
 	return []projectvo.ProjectID{projectvo.NewProjectID(uuid.New())}, nil
+}
+
+const contractMaxLimit = 200
+
+type contractOperation struct {
+	path string
+	id   string
+}
+
+func operationsDeclaringLimit(t *testing.T) []contractOperation {
+	t.Helper()
+	rf, err := runfiles.New()
+	require.NoError(t, err)
+	dir, err := rf.Rlocation("_main/openapi/v1")
+	require.NoError(t, err)
+
+	docs := map[string]map[string]any{}
+	load := func(name string) map[string]any {
+		if doc, ok := docs[name]; ok {
+			return doc
+		}
+		raw := readContract(t, filepath.Join(dir, name))
+		var doc map[string]any
+		require.NoError(t, yaml.Unmarshal(raw, &doc))
+		docs[name] = doc
+		return doc
+	}
+
+	root := load("openapi.yaml")
+	paths, ok := root["paths"].(map[string]any)
+	require.True(t, ok)
+
+	var out []contractOperation
+	for path, item := range paths {
+		resolved := resolvePathItem(t, load, item)
+		get, ok := resolved["get"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if !declaresLimit(resolved["parameters"]) && !declaresLimit(get["parameters"]) {
+			continue
+		}
+		id, _ := get["operationId"].(string)
+		out = append(out, contractOperation{path: path, id: id})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
+	return out
+}
+
+func resolvePathItem(t *testing.T, load func(string) map[string]any, item any) map[string]any {
+	t.Helper()
+	node, ok := item.(map[string]any)
+	require.True(t, ok)
+	ref, isRef := node["$ref"].(string)
+	if !isRef {
+		return node
+	}
+	file, pointer, found := strings.Cut(ref, "#")
+	require.True(t, found, ref)
+	var current any = load(file)
+	for _, part := range strings.Split(strings.TrimPrefix(pointer, "/"), "/") {
+		part = strings.ReplaceAll(strings.ReplaceAll(part, "~1", "/"), "~0", "~")
+		next, ok := current.(map[string]any)
+		require.True(t, ok, ref)
+		current = next[part]
+	}
+	resolved, ok := current.(map[string]any)
+	require.True(t, ok, ref)
+	return resolved
+}
+
+func declaresLimit(parameters any) bool {
+	list, ok := parameters.([]any)
+	if !ok {
+		return false
+	}
+	for _, entry := range list {
+		param, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		ref, _ := param["$ref"].(string)
+		if strings.HasSuffix(ref, "/parameters/Limit") || param["name"] == "limit" {
+			return true
+		}
+	}
+	return false
+}
+
+func exampleRequestPath(path string) string {
+	replacer := strings.NewReplacer("{key}", "core", "{name}", "core", "{id}", "00000000-0000-0000-0000-000000000001")
+	return replacer.Replace(path)
+}
+
+func TestEveryListOfTheContractCapsTheLimitItSendsToItsFinder(t *testing.T) {
+	operations := operationsDeclaringLimit(t)
+	require.GreaterOrEqual(t, len(operations), 8)
+
+	for _, operation := range operations {
+		t.Run(operation.id, func(t *testing.T) {
+			fixture := newTestFixture(t)
+			cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+			projectID := seedProject(fixture, "core", "Core")
+			fixture.limits.reset()
+
+			query := url.Values{"limit": {"100000"}, "q": {"core"}, "project_id": {projectID}}
+			path := strings.ReplaceAll(exampleRequestPath(operation.path), "00000000-0000-0000-0000-000000000001", fixture.viewer.ID().String())
+			res := fixture.do(t, http.MethodGet, path+"?"+query.Encode(), nil, cookie)
+			require.Less(t, res.Code, http.StatusInternalServerError, res.Body.String())
+
+			seen := fixture.limits.seen()
+			require.NotEmpty(t, seen, "%s never reached a finder: %d %s", operation.id, res.Code, res.Body.String())
+			for _, limit := range seen {
+				require.LessOrEqual(t, limit, contractMaxLimit, operation.id)
+			}
+		})
+	}
+}
+
+func TestAListAnswersTheCappedPageAndAnExtraCursorForTheRest(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	for i := 0; i < contractMaxLimit+5; i++ {
+		seedProject(fixture, fmt.Sprintf("p%03d", i), "P")
+	}
+
+	res := fixture.do(t, http.MethodGet, "/projects?limit=100000", nil, cookie)
+
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var body struct {
+		Items      []any   `json:"items"`
+		NextCursor *string `json:"next_cursor"`
+	}
+	mustDecode(t, res.Body.Bytes(), &body)
+	require.Len(t, body.Items, contractMaxLimit)
+	require.NotNil(t, body.NextCursor)
+}
+
+func readContract(t *testing.T, path string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return raw
 }

@@ -70,16 +70,6 @@ func TestProjectSearchFinderNeverReturnsAnotherTenantsProjects(t *testing.T) {
 	assert.Empty(t, matches)
 }
 
-func TestProjectSearchFinderIsCaseSensitive(t *testing.T) {
-	connection := setupDB(t)
-	saveProjectOf(t, connection, testTenantID, "svc-a", "Payments Service")
-
-	matches, err := projectpostgres.NewProjectSearchFinder(connection).Find(context.Background(), testTenantID, "payments", 10)
-
-	require.NoError(t, err)
-	assert.Empty(t, matches)
-}
-
 func TestProjectSearchFinderTreatsLikeWildcardsAsText(t *testing.T) {
 	connection := setupDB(t)
 	saveProjectOf(t, connection, testTenantID, "esc-pct", "100% Coverage")
@@ -121,4 +111,17 @@ func TestProjectSearchFinderFailsOnACancelledContext(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "search projects")
+}
+
+func TestProjectSearchFinderIgnoresTheCaseOfWhatWasTyped(t *testing.T) {
+	connection := setupDB(t)
+	saveProjectOf(t, connection, testTenantID, "payments-web", "Payments Service")
+
+	byName, err := projectpostgres.NewProjectSearchFinder(connection).Find(context.Background(), testTenantID, "PAYMENTS service", 10)
+	require.NoError(t, err)
+	byKey, err := projectpostgres.NewProjectSearchFinder(connection).Find(context.Background(), testTenantID, "Payments-WEB", 10)
+	require.NoError(t, err)
+
+	assert.Len(t, byName, 1)
+	assert.Len(t, byKey, 1)
 }

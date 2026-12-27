@@ -20,9 +20,9 @@ func NewCaseFileSearchFinder(db *database.DB) *CaseFileSearchFinder {
 func (f *CaseFileSearchFinder) Find(ctx context.Context, tenantID tenant.TenantID, text string, limit int) (matches []searchcasefiles.Match, err error) {
 	pattern := "%" + database.EscapeLike(text) + "%"
 	rows, err := f.db.QueryContext(ctx, `
-		SELECT c.id, c.commit_sha, c.branch, COALESCE(c.verdict_outcome, '')
+		SELECT c.id, c.commit_sha, c.branch, COALESCE(c.verdict_outcome, ''), CAST(c.project_id AS TEXT)
 		FROM casefiles c
-		WHERE c.tenant_id = ? AND (c.commit_sha LIKE ? ESCAPE '\' OR c.branch LIKE ? ESCAPE '\')
+		WHERE c.tenant_id = ? AND (c.commit_sha ILIKE ? ESCAPE '\' OR c.branch ILIKE ? ESCAPE '\')
 		ORDER BY c.started_at DESC, c.created_at DESC, c.id
 		LIMIT ?
 	`, tenantID.UUID(), pattern, pattern, limit)
@@ -37,7 +37,7 @@ func (f *CaseFileSearchFinder) Find(ctx context.Context, tenantID tenant.TenantI
 
 	for rows.Next() {
 		var match searchcasefiles.Match
-		if scanErr := rows.Scan(&match.ID, &match.CommitSHA, &match.Branch, &match.Outcome); scanErr != nil {
+		if scanErr := rows.Scan(&match.ID, &match.CommitSHA, &match.Branch, &match.Outcome, &match.ProjectID); scanErr != nil {
 			return nil, fmt.Errorf("scan case file search: %w", scanErr)
 		}
 		matches = append(matches, match)

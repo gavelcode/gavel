@@ -1808,7 +1808,7 @@ func (s *judgingServer) FilePleading(context.Context, sendtoserver.PleadingFilin
 	return nil
 }
 
-func (s *judgingServer) UploadSource(context.Context, string, string, []sendtoserver.SourceFile) error {
+func (s *judgingServer) UploadSource(context.Context, string, []sendtoserver.SourceFile) error {
 	return nil
 }
 

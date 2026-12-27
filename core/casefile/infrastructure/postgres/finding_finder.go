@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
@@ -82,39 +81,6 @@ func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tena
 		items = append(items, findingView)
 	}
 	return items, total, rows.Err()
-}
-
-func (q *FindingFinder) ListByFile(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID, filePath string) ([]findinglist.FindingView, error) {
-	rows, err := q.db.QueryContext(ctx, `
-		SELECT f.tool, f.rule_id, f.severity, f.file_path, f.line,
-		       f.message, f.fingerprint, f.status,
-		       COALESCE(e.source, '') as source,
-		       COALESCE(cf.commit_sha, '') as commit_sha,
-		       COALESCE(cf.project_id::text, '') as project_id,
-		       COALESCE(f.casefile_id::text, '') as casefile_id
-		FROM findings f
-		LEFT JOIN evidences e ON f.evidence_id = e.id
-		LEFT JOIN casefiles cf ON cf.id = f.casefile_id
-		WHERE f.casefile_id = ? AND f.file_path = ? AND cf.tenant_id = ?
-		  AND `+worstReportOfEachFingerprint+`
-		ORDER BY f.line ASC, f.id
-	`, caseFileID.String(), filePath, tenantID.String())
-	if err != nil {
-		return nil, fmt.Errorf("list findings by file: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var items []findinglist.FindingView
-	for rows.Next() {
-		var findingView findinglist.FindingView
-		if err := rows.Scan(&findingView.Tool, &findingView.RuleID, &findingView.Severity, &findingView.FilePath,
-			&findingView.Line, &findingView.Message, &findingView.FingerprintID, &findingView.Status, &findingView.Source,
-			&findingView.CommitSHA, &findingView.ProjectID, &findingView.CaseFileID); err != nil {
-			return nil, err
-		}
-		items = append(items, findingView)
-	}
-	return items, rows.Err()
 }
 
 func latestRunsOf(tenantID tenant.TenantID, followed []findinglist.ProjectBranch) (string, []any) {

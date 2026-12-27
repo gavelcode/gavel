@@ -1,0 +1,34 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "find",
+    srcs = [
+        "errors.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+        "search_result.go",
+        "source.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/search/application/find",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "find_test",
+    srcs = [
+        "fakes_test.go",
+        "handler_test.go",
+    ],
+    deps = [
+        ":find",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/shared/domain/failure",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

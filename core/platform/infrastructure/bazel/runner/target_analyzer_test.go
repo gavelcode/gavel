@@ -22,7 +22,7 @@ func TestBuild_Success(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, reported, 1)
-	assert.Equal(t, "go_golangci_lint_submission_aspect", reported[0].Tool)
+	assert.Equal(t, "golangci-lint", reported[0].Tool)
 	assert.JSONEq(t, errcheckSARIF, string(reported[0].Data))
 	require.Len(t, fake.calls, 1, "no bazel info round trip")
 	assert.Contains(t, fake.calls[0].Args, "--remote_download_toplevel")

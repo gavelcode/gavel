@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_test(
+    name = "savesource_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":savesource",
+        "//core/casefile/domain/aggregates/casefile",
+        "//core/casefile/domain/valueobjects",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/shared/domain/failure",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)
+
+go_library(
+    name = "savesource",
+    srcs = [
+        "command.go",
+        "errors.go",
+        "handler.go",
+        "result.go",
+        "store.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/application/savesource",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/valueobjects",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/shared/domain/failure",
+    ],
+)

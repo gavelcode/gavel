@@ -295,6 +295,71 @@ paths:
               schema:
                 $ref: '../shared/common.yaml#/components/schemas/Problem'
 
+  /casefiles/{id}/source:
+    parameters:
+      - $ref: '#/components/parameters/CaseFileID'
+    post:
+      summary: Store the source code a run looked at
+      description: |
+        Stores the files the UI shows next to the findings of this run. The
+        files belong to the run: a file already stored under the same path in
+        the same run is replaced, and the runs of one commit keep their own
+        code. A path is relative to the repository and is kept in its clean
+        form, so `./b.go` and `b.go` are one file.
+
+        The whole request is refused, naming the path, when one of them is not
+        acceptable (empty, absolute, outside the repository, with characters
+        that cannot be shown, longer than 1024 bytes), when it holds no file or
+        more than 500. Nothing is stored in that case.
+        Not available to the `viewer` role, with a session or with a token it owns.
+      operationId: uploadCaseFileSource
+      tags: [casefiles]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadCaseFileSourceRequest'
+      responses:
+        "204":
+          description: All files stored.
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "404":
+          $ref: '../shared/common.yaml#/components/responses/NotFound'
+    get:
+      summary: Read a file as the run looked at it
+      description: |
+        The content stored for `path` in this run, with the lines the run
+        covered and left uncovered when it measured coverage for the file
+        (`coverage` is `null` otherwise). The answer is 404 when the case file
+        does not exist or belongs to another tenant, and when the run did not
+        store that file.
+      operationId: getCaseFileSource
+      tags: [casefiles]
+      parameters:
+        - name: path
+          in: query
+          required: true
+          description: File path relative to the repository.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The file of the run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseFileSource'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "404":
+          $ref: '../shared/common.yaml#/components/responses/NotFound'
+
   /casefiles/{id}:
     parameters:
       - $ref: '#/components/parameters/CaseFileID'
@@ -450,6 +515,55 @@ components:
         format: uuid
 
   schemas:
+    UploadCaseFileSourceRequest:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          description: Source files to store, from 1 to 500 per request.
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/SourceFile'
+
+    SourceFile:
+      type: object
+      required: [path, content]
+      properties:
+        path:
+          type: string
+          description: Repository-relative file path.
+        content:
+          type: string
+          description: File contents.
+
+    CaseFileSource:
+      type: object
+      required: [content, coverage]
+      properties:
+        content:
+          type: string
+          description: File contents.
+        coverage:
+          $ref: '#/components/schemas/FileCoverageData'
+
+    FileCoverageData:
+      type: object
+      nullable: true
+      required: [covered_lines, uncovered_lines]
+      properties:
+        covered_lines:
+          type: array
+          items:
+            type: integer
+            format: int32
+        uncovered_lines:
+          type: array
+          items:
+            type: integer
+            format: int32
+
     CaseFile:
       description: |
         Case-file summary as returned in lists. `scope` is what the run looked
@@ -804,7 +918,7 @@ components:
             source or content answers 409 and stores nothing.
         subtype:
           type: string
-          enum: [code_quality, coverage, new_code_coverage, license, architecture, tool_execution, source]
+          enum: [code_quality, coverage, new_code_coverage, license, architecture, tool_execution]
         source:
           type: string
           description: Tool or origin that produced the evidence (e.g. `golangci-lint`).

@@ -39,8 +39,6 @@ tags:
     description: Individual issues flagged by analyzers.
   - name: search
     description: Cross-cutting search across all resources.
-  - name: source
-    description: Source-blob retrieval by project + commit + path.
 
 security:
   - sessionCookie: []
@@ -105,6 +103,8 @@ paths:
     $ref: 'casefile/casefile.yaml#/paths/~1casefiles~1{id}~1evidence'
   /casefiles/{id}/finalize:
     $ref: 'casefile/casefile.yaml#/paths/~1casefiles~1{id}~1finalize'
+  /casefiles/{id}/source:
+    $ref: 'casefile/casefile.yaml#/paths/~1casefiles~1{id}~1source'
   /casefiles/{id}:
     $ref: 'casefile/casefile.yaml#/paths/~1casefiles~1{id}'
 
@@ -115,10 +115,7 @@ paths:
     $ref: 'casefile/casefile.yaml#/paths/~1findings~1history'
 
   /search:
-    $ref: 'supporting/search.yaml#/paths/~1search'
-
-  /projects/{key}/source:
-    $ref: 'supporting/source.yaml#/paths/~1projects~1{key}~1source'
+    $ref: 'search/search.yaml#/paths/~1search'
 
   /admin/users:
     $ref: 'organization/organization.yaml#/paths/~1admin~1users'
@@ -283,14 +280,18 @@ components:
       $ref: 'pleading/pleading.yaml#/components/schemas/FiledPleading'
 
     SearchResult:
-      $ref: 'supporting/search.yaml#/components/schemas/SearchResult'
+      $ref: 'search/search.yaml#/components/schemas/SearchResult'
     SearchResults:
-      $ref: 'supporting/search.yaml#/components/schemas/SearchResults'
+      $ref: 'search/search.yaml#/components/schemas/SearchResults'
 
-    UploadSourceRequest:
-      $ref: 'supporting/source.yaml#/components/schemas/UploadSourceRequest'
+    UploadCaseFileSourceRequest:
+      $ref: 'casefile/casefile.yaml#/components/schemas/UploadCaseFileSourceRequest'
     SourceFile:
-      $ref: 'supporting/source.yaml#/components/schemas/SourceFile'
+      $ref: 'casefile/casefile.yaml#/components/schemas/SourceFile'
+    CaseFileSource:
+      $ref: 'casefile/casefile.yaml#/components/schemas/CaseFileSource'
+    FileCoverageData:
+      $ref: 'casefile/casefile.yaml#/components/schemas/FileCoverageData'
 
     CreateCaseFileRequest:
       $ref: 'casefile/casefile.yaml#/components/schemas/CreateCaseFileRequest'

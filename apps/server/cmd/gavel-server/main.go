@@ -38,14 +38,14 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
-	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
+	"github.com/usegavel/gavel/core/casefile/application/getsource"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/savesource"
 	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
 	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
@@ -56,6 +56,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
+	sourcev1 "github.com/usegavel/gavel/core/casefile/userinterface/api/source"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	gsdeclare "github.com/usegavel/gavel/core/gavelspace/application/declare"
 	gsdelete "github.com/usegavel/gavel/core/gavelspace/application/deletegavelspace"
@@ -75,7 +76,6 @@ import (
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	"github.com/usegavel/gavel/core/platform/infrastructure/sourceblob"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
@@ -104,15 +104,9 @@ import (
 	projectcasefileanalyses "github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
-	"github.com/usegavel/gavel/core/supporting/application/getsource"
-	"github.com/usegavel/gavel/core/supporting/application/savesource"
-	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
-	"github.com/usegavel/gavel/core/supporting/infrastructure/casefilecoverage"
-	"github.com/usegavel/gavel/core/supporting/infrastructure/casefilefindings"
-	supportingprojectids "github.com/usegavel/gavel/core/supporting/infrastructure/projectids"
-	"github.com/usegavel/gavel/core/supporting/infrastructure/search"
-	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
-	sourcev1 "github.com/usegavel/gavel/core/supporting/userinterface/api/source"
+	"github.com/usegavel/gavel/core/search/application/find"
+	"github.com/usegavel/gavel/core/search/infrastructure/sources"
+	searchv1 "github.com/usegavel/gavel/core/search/userinterface/api"
 )
 
 const (
@@ -354,8 +348,8 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	caseFileRepo := casefilepostgres.NewRepository(dbConn)
 	pleadingRepo := pleadingpostgres.NewRepository(dbConn)
 	gavelspaceRepo := gavelspacepostgres.NewRepository(dbConn)
-	sourceBlobRepo := sourceblob.NewStorage(dbConn)
 	fileCoverageStore := casefilepostgres.NewFileCoverageStore(dbConn)
+	sourceStore := casefilepostgres.NewSourceStore(dbConn)
 
 	sqlCaseFileQuery := casefilepostgres.NewCaseFileFinder(dbConn)
 	sqlFindingQuery := casefilepostgres.NewFindingFinder(dbConn)
@@ -394,10 +388,10 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	followedBranches := followedbranches.New(projectgetfollowedbranches.NewHandler(sqlProjectQuery))
 	findingListH := findinglist.NewHandler(sqlFindingQuery, gavelspaceProjects, projectKeys, followedBranches)
 	findingsHistoryH := findingshistory.NewHandler(casefilepostgres.NewFindingsHistoryFinder(dbConn), gavelspaceProjects, followedBranches, time.Now)
-	searchH := searchquery.NewHandler(
-		search.NewProjectSource(searchprojects.NewHandler(sqlProjectSearch)),
-		search.NewCaseFileSource(searchcasefiles.NewHandler(sqlCaseFileSearch)),
-		search.NewFindingSource(searchfindings.NewHandler(sqlFindingSearch)),
+	searchH := find.NewHandler(
+		sources.NewProjectSource(searchprojects.NewHandler(sqlProjectSearch)),
+		sources.NewCaseFileSource(searchcasefiles.NewHandler(sqlCaseFileSearch, projectKeys)),
+		sources.NewFindingSource(searchfindings.NewHandler(sqlFindingSearch, followedBranches, projectKeys)),
 	)
 	projectListH := projectlist.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
 	projectGetH := projectgetbykey.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
@@ -409,7 +403,6 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	gsListH := gslist.NewHandler(sqlGavelspaceQuery)
 	gsGetH := gsget.NewHandler(sqlGavelspaceQuery, projectrefs.New(projectgetsummaries.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)))
 
-	sourceProjectIDs := supportingprojectids.New(projectIDH)
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{
 			ListCaseFiles:    caseFileListH,
@@ -468,10 +461,8 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 		}),
 		SearchHandler: searchv1.New(searchv1.Deps{Search: searchH}),
 		SourceHandler: sourcev1.New(sourcev1.Deps{
-			GetSource: getsource.NewHandler(sourceProjectIDs, sourceBlobRepo,
-				casefilecoverage.New(getfilecoverage.NewHandler(fileCoverageStore)),
-				casefilefindings.New(findingsbyfile.NewHandler(sqlFindingQuery, projectKeys))),
-			SaveSource: savesource.NewHandler(sourceProjectIDs, sourceBlobRepo),
+			GetSource:  getsource.NewHandler(sourceStore),
+			SaveSource: savesource.NewHandler(sourceStore),
 		}),
 	}
 	return server, authMw, sessionRepo

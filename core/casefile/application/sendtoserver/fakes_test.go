@@ -35,6 +35,9 @@ type fakeServer struct {
 	ingested      []evidencedto.Evidence
 	reported      []sendtoserver.Report
 	uploaded      [][]sendtoserver.SourceFile
+	uploadedTo    []string
+	uploadFails   map[int]error
+	uploadFailed  [][]sendtoserver.SourceFile
 	filings       []sendtoserver.PleadingFiling
 	opened        []string
 	scopes        []*sendtoserver.RunScope
@@ -120,13 +123,19 @@ func (s *fakeServer) Finalize(_ context.Context, _ string, report sendtoserver.R
 	return s.judgement, nil
 }
 
-func (s *fakeServer) UploadSource(_ context.Context, _, _ string, files []sendtoserver.SourceFile) error {
+func (s *fakeServer) UploadSource(_ context.Context, caseFile string, files []sendtoserver.SourceFile) error {
 	if err := s.record("upload"); err != nil {
 		return err
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	attempt := len(s.uploaded) + len(s.uploadFailed)
+	if err, fails := s.uploadFails[attempt]; fails {
+		s.uploadFailed = append(s.uploadFailed, files)
+		return err
+	}
 	s.uploaded = append(s.uploaded, files)
-	s.mu.Unlock()
+	s.uploadedTo = append(s.uploadedTo, caseFile)
 	return nil
 }
 

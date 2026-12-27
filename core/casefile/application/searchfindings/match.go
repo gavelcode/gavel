@@ -6,4 +6,6 @@ type Match struct {
 	FilePath   string
 	Line       int
 	CaseFileID string
+	ProjectID  string
+	ProjectKey string
 }

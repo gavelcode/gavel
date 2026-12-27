@@ -1,0 +1,51 @@
+paths:
+  /search:
+    get:
+      summary: Cross-resource search
+      operationId: search
+      tags: [search]
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '../shared/common.yaml#/components/parameters/Limit'
+      responses:
+        "200":
+          description: Mixed search results.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResults'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+
+components:
+  schemas:
+    SearchResult:
+      type: object
+      required: [type, id, title, subtitle, project_key]
+      properties:
+        type:
+          type: string
+          enum: [project, casefile, finding]
+        id:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+        project_key:
+          type: string
+        case_file_id:
+          type: string
+
+    SearchResults:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchResult'

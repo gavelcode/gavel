@@ -58,7 +58,7 @@ func readReported(reported []reportedFile, aspects []catalog.Aspect) ([]TargetSA
 			return nil, fmt.Errorf("read %s reported by the build: %w", file.name, err)
 		}
 		for _, asp := range owners {
-			files = append(files, TargetSARIF{Tool: asp.Name, Data: data})
+			files = append(files, TargetSARIF{Tool: ExtractToolName(data, asp.Name), Data: data})
 		}
 	}
 	return files, nil

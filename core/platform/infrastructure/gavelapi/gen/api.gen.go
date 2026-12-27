@@ -141,7 +141,6 @@ const (
 	Coverage        IngestEvidenceRequestSubtype = "coverage"
 	License         IngestEvidenceRequestSubtype = "license"
 	NewCodeCoverage IngestEvidenceRequestSubtype = "new_code_coverage"
-	Source          IngestEvidenceRequestSubtype = "source"
 	ToolExecution   IngestEvidenceRequestSubtype = "tool_execution"
 )
 
@@ -156,8 +155,6 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 	case License:
 		return true
 	case NewCodeCoverage:
-		return true
-	case Source:
 		return true
 	case ToolExecution:
 		return true
@@ -254,6 +251,25 @@ func (e QualityGateStrategyType) Valid() bool {
 	case MinPercentage:
 		return true
 	case ZeroTolerance:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	SearchResultTypeCasefile SearchResultType = "casefile"
+	SearchResultTypeFinding  SearchResultType = "finding"
+	SearchResultTypeProject  SearchResultType = "project"
+)
+
+func (e SearchResultType) Valid() bool {
+	switch e {
+	case SearchResultTypeCasefile:
+		return true
+	case SearchResultTypeFinding:
+		return true
+	case SearchResultTypeProject:
 		return true
 	default:
 		return false
@@ -384,6 +400,11 @@ type CaseFileDetail struct {
 type CaseFileList struct {
 	Items      []CaseFile `json:"items"`
 	NextCursor *string    `json:"next_cursor"`
+}
+
+type CaseFileSource struct {
+	Content  string            `json:"content"`
+	Coverage *FileCoverageData `json:"coverage"`
 }
 
 type ChangePasswordRequest struct {
@@ -848,12 +869,15 @@ type RunScope struct {
 }
 
 type SearchResult struct {
-	Id       string `json:"id"`
-	Subtitle string `json:"subtitle"`
-	Title    string `json:"title"`
-	Type     string `json:"type"`
-	Url      string `json:"url"`
+	CaseFileId *string          `json:"case_file_id,omitempty"`
+	Id         string           `json:"id"`
+	ProjectKey string           `json:"project_key"`
+	Subtitle   string           `json:"subtitle"`
+	Title      string           `json:"title"`
+	Type       SearchResultType `json:"type"`
 }
+
+type SearchResultType string
 
 type SearchResults struct {
 	Results []SearchResult `json:"results"`
@@ -863,12 +887,6 @@ type SourceFile struct {
 	Content string `json:"content"`
 
 	Path string `json:"path"`
-}
-
-type SourceWithContext struct {
-	Content  string            `json:"content"`
-	Coverage *FileCoverageData `json:"coverage,omitempty"`
-	Findings *[]Finding        `json:"findings,omitempty"`
 }
 
 type TemporaryPasswordRequest struct {
@@ -908,9 +926,7 @@ type UpdateUserRequest struct {
 
 type UpdateUserRequestRole string
 
-type UploadSourceRequest struct {
-	Commit string `json:"commit"`
-
+type UploadCaseFileSourceRequest struct {
 	Files []SourceFile `json:"files"`
 }
 
@@ -1006,6 +1022,10 @@ type CreateCaseFileParams struct {
 	IdempotencyKey *string `json:"Idempotency-Key,omitempty"`
 }
 
+type GetCaseFileSourceParams struct {
+	Path string `form:"path" json:"path"`
+}
+
 type ListFindingsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -1079,13 +1099,6 @@ type FileProjectPleadingParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
-type GetProjectSourceParams struct {
-	Commit string `form:"commit" json:"commit"`
-	Path   string `form:"path" json:"path"`
-
-	Casefile *openapi_types.UUID `form:"casefile,omitempty" json:"casefile,omitempty"`
-}
-
 type SearchParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 
@@ -1103,6 +1116,8 @@ type CreateCaseFileJSONRequestBody = CreateCaseFileRequest
 type IngestCaseFileEvidenceJSONRequestBody = IngestEvidenceRequest
 
 type FinalizeCaseFileJSONRequestBody = FinalizeCaseFileRequest
+
+type UploadCaseFileSourceJSONRequestBody = UploadCaseFileSourceRequest
 
 type CreateGavelspaceJSONRequestBody = CreateGavelspaceRequest
 
@@ -1125,8 +1140,6 @@ type FileProjectPleadingJSONRequestBody = FilePleadingRequest
 type AdoptProjectQualityGateJSONRequestBody = QualityGate
 
 type UpdateProjectQualityGateJSONRequestBody = QualityGate
-
-type UploadProjectSourceJSONRequestBody = UploadSourceRequest
 
 type CreateSessionJSONRequestBody = LoginRequest
 
@@ -1213,6 +1226,12 @@ type ClientInterface interface {
 
 	FinalizeCaseFile(ctx context.Context, id CaseFileID, body FinalizeCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	GetCaseFileSource(ctx context.Context, id CaseFileID, params *GetCaseFileSourceParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UploadCaseFileSourceWithBody(ctx context.Context, id CaseFileID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UploadCaseFileSource(ctx context.Context, id CaseFileID, body UploadCaseFileSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	ListFindings(ctx context.Context, params *ListFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	GetFindingsHistory(ctx context.Context, params *GetFindingsHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1290,12 +1309,6 @@ type ClientInterface interface {
 	UpdateProjectQualityGateWithBody(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateProjectQualityGate(ctx context.Context, key ProjectKey, body UpdateProjectQualityGateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	GetProjectSource(ctx context.Context, key ProjectKey, params *GetProjectSourceParams, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	UploadProjectSourceWithBody(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	UploadProjectSource(ctx context.Context, key ProjectKey, body UploadProjectSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	Search(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1500,6 +1513,42 @@ func (c *Client) FinalizeCaseFileWithBody(ctx context.Context, id CaseFileID, co
 
 func (c *Client) FinalizeCaseFile(ctx context.Context, id CaseFileID, body FinalizeCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewFinalizeCaseFileRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetCaseFileSource(ctx context.Context, id CaseFileID, params *GetCaseFileSourceParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCaseFileSourceRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UploadCaseFileSourceWithBody(ctx context.Context, id CaseFileID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUploadCaseFileSourceRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UploadCaseFileSource(ctx context.Context, id CaseFileID, body UploadCaseFileSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUploadCaseFileSourceRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1968,42 +2017,6 @@ func (c *Client) UpdateProjectQualityGateWithBody(ctx context.Context, key Proje
 
 func (c *Client) UpdateProjectQualityGate(ctx context.Context, key ProjectKey, body UpdateProjectQualityGateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateProjectQualityGateRequest(c.Server, key, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) GetProjectSource(ctx context.Context, key ProjectKey, params *GetProjectSourceParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetProjectSourceRequest(c.Server, key, params)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) UploadProjectSourceWithBody(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUploadProjectSourceRequestWithBody(c.Server, key, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) UploadProjectSource(ctx context.Context, key ProjectKey, body UploadProjectSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUploadProjectSourceRequest(c.Server, key, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2627,6 +2640,102 @@ func NewFinalizeCaseFileRequestWithBody(server string, id CaseFileID, contentTyp
 	}
 
 	operationPath := fmt.Sprintf("/casefiles/%s/finalize", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+func NewGetCaseFileSourceRequest(server string, id CaseFileID, params *GetCaseFileSourceParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/casefiles/%s/source", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+func NewUploadCaseFileSourceRequest(server string, id CaseFileID, body UploadCaseFileSourceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUploadCaseFileSourceRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+func NewUploadCaseFileSourceRequestWithBody(server string, id CaseFileID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/casefiles/%s/source", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -4093,122 +4202,6 @@ func NewUpdateProjectQualityGateRequestWithBody(server string, key ProjectKey, c
 	return req, nil
 }
 
-func NewGetProjectSourceRequest(server string, key ProjectKey, params *GetProjectSourceParams) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/projects/%s/source", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-		queryValues := queryURL.Query()
-		var rawQueryFragments []string
-
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "commit", params.Commit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
-		if params.Casefile != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "casefile", *params.Casefile, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-func NewUploadProjectSourceRequest(server string, key ProjectKey, body UploadProjectSourceJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewUploadProjectSourceRequestWithBody(server, key, "application/json", bodyReader)
-}
-
-func NewUploadProjectSourceRequestWithBody(server string, key ProjectKey, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/projects/%s/source", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 func NewSearchRequest(server string, params *SearchParams) (*http.Request, error) {
 	var err error
 
@@ -4405,6 +4398,12 @@ type ClientWithResponsesInterface interface {
 
 	FinalizeCaseFileWithResponse(ctx context.Context, id CaseFileID, body FinalizeCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*FinalizeCaseFileResponse, error)
 
+	GetCaseFileSourceWithResponse(ctx context.Context, id CaseFileID, params *GetCaseFileSourceParams, reqEditors ...RequestEditorFn) (*GetCaseFileSourceResponse, error)
+
+	UploadCaseFileSourceWithBodyWithResponse(ctx context.Context, id CaseFileID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadCaseFileSourceResponse, error)
+
+	UploadCaseFileSourceWithResponse(ctx context.Context, id CaseFileID, body UploadCaseFileSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*UploadCaseFileSourceResponse, error)
+
 	ListFindingsWithResponse(ctx context.Context, params *ListFindingsParams, reqEditors ...RequestEditorFn) (*ListFindingsResponse, error)
 
 	GetFindingsHistoryWithResponse(ctx context.Context, params *GetFindingsHistoryParams, reqEditors ...RequestEditorFn) (*GetFindingsHistoryResponse, error)
@@ -4482,12 +4481,6 @@ type ClientWithResponsesInterface interface {
 	UpdateProjectQualityGateWithBodyWithResponse(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectQualityGateResponse, error)
 
 	UpdateProjectQualityGateWithResponse(ctx context.Context, key ProjectKey, body UpdateProjectQualityGateJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectQualityGateResponse, error)
-
-	GetProjectSourceWithResponse(ctx context.Context, key ProjectKey, params *GetProjectSourceParams, reqEditors ...RequestEditorFn) (*GetProjectSourceResponse, error)
-
-	UploadProjectSourceWithBodyWithResponse(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadProjectSourceResponse, error)
-
-	UploadProjectSourceWithResponse(ctx context.Context, key ProjectKey, body UploadProjectSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*UploadProjectSourceResponse, error)
 
 	SearchWithResponse(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*SearchResponse, error)
 
@@ -4832,6 +4825,65 @@ func (r FinalizeCaseFileResponse) StatusCode() int {
 }
 
 func (r FinalizeCaseFileResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetCaseFileSourceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *CaseFileSource
+	JSON400      *BadRequest
+	JSON401      *Unauthorized
+	JSON404      *NotFound
+}
+
+func (r GetCaseFileSourceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+func (r GetCaseFileSourceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+func (r GetCaseFileSourceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UploadCaseFileSourceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON400      *BadRequest
+	JSON401      *Unauthorized
+	JSON404      *NotFound
+}
+
+func (r UploadCaseFileSourceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+func (r UploadCaseFileSourceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+func (r UploadCaseFileSourceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -5671,65 +5723,6 @@ func (r UpdateProjectQualityGateResponse) ContentType() string {
 	return ""
 }
 
-type GetProjectSourceResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *SourceWithContext
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON404      *NotFound
-}
-
-func (r GetProjectSourceResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-func (r GetProjectSourceResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-func (r GetProjectSourceResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type UploadProjectSourceResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON404      *NotFound
-}
-
-func (r UploadProjectSourceResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-func (r UploadProjectSourceResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-func (r UploadProjectSourceResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 type SearchResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5948,6 +5941,30 @@ func (c *ClientWithResponses) FinalizeCaseFileWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseFinalizeCaseFileResponse(rsp)
+}
+
+func (c *ClientWithResponses) GetCaseFileSourceWithResponse(ctx context.Context, id CaseFileID, params *GetCaseFileSourceParams, reqEditors ...RequestEditorFn) (*GetCaseFileSourceResponse, error) {
+	rsp, err := c.GetCaseFileSource(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCaseFileSourceResponse(rsp)
+}
+
+func (c *ClientWithResponses) UploadCaseFileSourceWithBodyWithResponse(ctx context.Context, id CaseFileID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadCaseFileSourceResponse, error) {
+	rsp, err := c.UploadCaseFileSourceWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUploadCaseFileSourceResponse(rsp)
+}
+
+func (c *ClientWithResponses) UploadCaseFileSourceWithResponse(ctx context.Context, id CaseFileID, body UploadCaseFileSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*UploadCaseFileSourceResponse, error) {
+	rsp, err := c.UploadCaseFileSource(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUploadCaseFileSourceResponse(rsp)
 }
 
 func (c *ClientWithResponses) ListFindingsWithResponse(ctx context.Context, params *ListFindingsParams, reqEditors ...RequestEditorFn) (*ListFindingsResponse, error) {
@@ -6260,30 +6277,6 @@ func (c *ClientWithResponses) UpdateProjectQualityGateWithResponse(ctx context.C
 		return nil, err
 	}
 	return ParseUpdateProjectQualityGateResponse(rsp)
-}
-
-func (c *ClientWithResponses) GetProjectSourceWithResponse(ctx context.Context, key ProjectKey, params *GetProjectSourceParams, reqEditors ...RequestEditorFn) (*GetProjectSourceResponse, error) {
-	rsp, err := c.GetProjectSource(ctx, key, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetProjectSourceResponse(rsp)
-}
-
-func (c *ClientWithResponses) UploadProjectSourceWithBodyWithResponse(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadProjectSourceResponse, error) {
-	rsp, err := c.UploadProjectSourceWithBody(ctx, key, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUploadProjectSourceResponse(rsp)
-}
-
-func (c *ClientWithResponses) UploadProjectSourceWithResponse(ctx context.Context, key ProjectKey, body UploadProjectSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*UploadProjectSourceResponse, error) {
-	rsp, err := c.UploadProjectSource(ctx, key, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUploadProjectSourceResponse(rsp)
 }
 
 func (c *ClientWithResponses) SearchWithResponse(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*SearchResponse, error) {
@@ -6888,6 +6881,91 @@ func ParseFinalizeCaseFileResponse(rsp *http.Response) (*FinalizeCaseFileRespons
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+func ParseGetCaseFileSourceResponse(rsp *http.Response) (*GetCaseFileSourceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCaseFileSourceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CaseFileSource
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+func ParseUploadCaseFileSourceResponse(rsp *http.Response) (*UploadCaseFileSourceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UploadCaseFileSourceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	}
 
@@ -8127,93 +8205,6 @@ func ParseUpdateProjectQualityGateResponse(rsp *http.Response) (*UpdateProjectQu
 			return nil, err
 		}
 		response.JSON409 = &dest
-
-	}
-
-	return response, nil
-}
-
-func ParseGetProjectSourceResponse(rsp *http.Response) (*GetProjectSourceResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &GetProjectSourceResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest SourceWithContext
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest BadRequest
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Unauthorized
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest NotFound
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON404 = &dest
-
-	case rsp.StatusCode == 200:
-
-	}
-
-	return response, nil
-}
-
-func ParseUploadProjectSourceResponse(rsp *http.Response) (*UploadProjectSourceResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &UploadProjectSourceResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest BadRequest
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Unauthorized
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest NotFound
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON404 = &dest
 
 	}
 

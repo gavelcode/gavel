@@ -9,6 +9,7 @@ go_test(
     deps = [
         ":searchcasefiles",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
@@ -28,7 +29,9 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/application/searchcasefiles",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/casefile/application/listfindings",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
     ],
 )

@@ -353,11 +353,13 @@ func TestFilePleading_SaysWhyTheServerRefused(t *testing.T) {
 	assert.Contains(t, err.Error(), "no judged run of commit abc123 on branch feature: send it first")
 }
 
-func TestUploadSource_Success(t *testing.T) {
+const sourceCaseFile = "660e8400-e29b-41d4-a716-446655440000"
+
+func TestUploadSource_PostsTheFilesToTheCaseFile(t *testing.T) {
 	var gotBody map[string]any
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodPost, req.Method)
-		assert.Contains(t, req.URL.Path, "/source")
+		assert.Equal(t, "/api/v1/casefiles/"+sourceCaseFile+"/source", req.URL.Path)
 		require.NoError(t, json.NewDecoder(req.Body).Decode(&gotBody))
 		writer.WriteHeader(http.StatusNoContent)
 	}))
@@ -366,35 +368,50 @@ func TestUploadSource_Success(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	err = apiClient.UploadSource(context.Background(), "core", "abc123", []sendtoserver.SourceFile{
+	err = apiClient.UploadSource(context.Background(), sourceCaseFile, []sendtoserver.SourceFile{
 		{Path: "main.go", Content: "package main"},
 	})
 
 	require.NoError(t, err)
-	assert.Equal(t, "abc123", gotBody["commit"])
+	assert.Equal(t, []any{map[string]any{"path": "main.go", "content": "package main"}}, gotBody["files"])
 }
 
 func TestUploadSource_EmptyFilesSkips(t *testing.T) {
 	apiClient, err := gavelserver.New("http://unused", "tok")
 	require.NoError(t, err)
 
-	err = apiClient.UploadSource(context.Background(), "core", "abc", nil)
+	err = apiClient.UploadSource(context.Background(), sourceCaseFile, nil)
 	require.NoError(t, err)
 }
 
-func TestUploadSource_ServerError(t *testing.T) {
+func TestUploadSource_RefusesACaseFileThatIsNotAnId(t *testing.T) {
+	apiClient, err := gavelserver.New("http://unused", "tok")
+	require.NoError(t, err)
+
+	err = apiClient.UploadSource(context.Background(), "not-an-id", []sendtoserver.SourceFile{{Path: "x.go", Content: "x"}})
+
+	require.Error(t, err)
+}
+
+func TestUploadSource_ServerErrorCarriesTheReasonTheServerGave(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusInternalServerError)
+		writer.Header().Set("Content-Type", "application/problem+json")
+		writer.WriteHeader(http.StatusRequestEntityTooLarge)
+		_, writeErr := writer.Write([]byte(`{"type":"about:blank","title":"request body too large","status":413}`))
+		assert.NoError(t, writeErr)
 	}))
 	defer testSrv.Close()
 
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	err = apiClient.UploadSource(context.Background(), "core", "abc", []sendtoserver.SourceFile{
+	err = apiClient.UploadSource(context.Background(), sourceCaseFile, []sendtoserver.SourceFile{
 		{Path: "x.go", Content: "x"},
 	})
-	assert.Error(t, err)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "413")
+	assert.Contains(t, err.Error(), "request body too large")
 }
 
 func TestEvidenceToWire_FindingsEvidence(t *testing.T) {

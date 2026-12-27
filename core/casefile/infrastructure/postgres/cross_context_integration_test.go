@@ -10,7 +10,6 @@ import (
 
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	"github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
@@ -81,11 +80,4 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	_, err = listFindings.Execute(ctx, unknownFindingsQuery)
 	require.Error(t, err)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
-
-	byFileQuery, err := listfindingsbyfile.NewQuery(tenantID, insideCaseFile, "src/Foo.java")
-	require.NoError(t, err)
-	byFile, err := listfindingsbyfile.NewHandler(casefilepostgres.NewFindingFinder(database), keys).Execute(ctx, byFileQuery)
-	require.NoError(t, err)
-	require.Len(t, byFile.Findings, 1)
-	assert.Equal(t, "inside", byFile.Findings[0].ProjectKey)
 }

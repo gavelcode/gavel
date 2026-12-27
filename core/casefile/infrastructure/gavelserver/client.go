@@ -581,27 +581,24 @@ func (c *Client) listRunsPage(ctx context.Context, projectKey, branch string, li
 	return runs, resp.JSON200.NextCursor, nil
 }
 
-func (c *Client) UploadSource(ctx context.Context, projectKey, commitSHA string, files []sendtoserver.SourceFile) error {
+func (c *Client) UploadSource(ctx context.Context, caseFileID string, files []sendtoserver.SourceFile) error {
 	if len(files) == 0 {
 		return nil
 	}
+	parsedID, err := parseID(caseFileID)
+	if err != nil {
+		return err
+	}
 	genFiles := make([]gavelapi.SourceFile, 0, len(files))
-	for _, finding := range files {
-		genFiles = append(genFiles, gavelapi.SourceFile{
-			Path:    finding.Path,
-			Content: finding.Content,
-		})
+	for _, file := range files {
+		genFiles = append(genFiles, gavelapi.SourceFile{Path: file.Path, Content: file.Content})
 	}
-	body := gavelapi.UploadProjectSourceJSONRequestBody{
-		Commit: commitSHA,
-		Files:  genFiles,
-	}
-	resp, err := c.api.UploadProjectSourceWithResponse(ctx, gavelapi.ProjectKey(projectKey), body)
+	resp, err := c.api.UploadCaseFileSourceWithResponse(ctx, parsedID, gavelapi.UploadCaseFileSourceJSONRequestBody{Files: genFiles})
 	if err != nil {
 		return fmt.Errorf("upload source: %w", err)
 	}
 	if resp.StatusCode() != http.StatusNoContent {
-		return fmt.Errorf("upload source: status %d", resp.StatusCode())
+		return fmt.Errorf("upload source: status %d%s", resp.StatusCode(), problemText(resp.Body))
 	}
 	return nil
 }

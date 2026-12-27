@@ -47,7 +47,7 @@ func TestFindAffectedTargets_AScopeThatCannotBeQuotedRunsNothing(t *testing.T) {
 	fake := &fakeRunner{}
 	resolver := NewBazelTargetResolver(fake)
 
-	_, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, `//a"b'c`)
+	_, _, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, `//a"b'c`)
 
 	require.Error(t, err)
 	assert.Empty(t, fake.calls)
@@ -133,7 +133,7 @@ func TestFindAffectedTargets_Success(t *testing.T) {
 	}}
 	resolver := NewBazelTargetResolver(fake)
 
-	targets, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/core/main.go"}, "")
+	targets, _, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/core/main.go"}, "")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"//core:main", "//apps:server"}, targets)
@@ -164,7 +164,7 @@ func TestFindAffectedTargets_QuotesFilesInQueryFile(t *testing.T) {
 	}
 	resolver := NewBazelTargetResolver(fake)
 
-	_, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/web/(group)/page.tsx", "/ws/core/main.go"}, "")
+	_, _, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/web/(group)/page.tsx", "/ws/core/main.go"}, "")
 
 	require.NoError(t, err)
 	assert.Equal(t, `rdeps(//..., set("web/(group)/page.tsx" "core/main.go"))`, query)
@@ -188,7 +188,7 @@ func TestFindAffectedTargets_RemovesQueryFile(t *testing.T) {
 			fake.runHook = func(_ string, args []string) { path = queryFileFromArgs(t, args) }
 			resolver := NewBazelTargetResolver(fake)
 
-			_, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "")
+			_, _, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "")
 
 			assert.Equal(t, scenario.wantErr, err != nil)
 			require.NotEmpty(t, path)
@@ -215,7 +215,7 @@ func TestFindAffectedTargets_LargeBatchStaysOutOfArguments(t *testing.T) {
 	}
 	resolver := NewBazelTargetResolver(fake)
 
-	_, err := resolver.FindAffectedTargets(t.Context(), "/ws", files, "")
+	_, _, err := resolver.FindAffectedTargets(t.Context(), "/ws", files, "")
 
 	require.NoError(t, err)
 	assert.Greater(t, len(content), 128<<10)
@@ -227,7 +227,7 @@ func TestFindAffectedTargets_QueryFileCreationFails(t *testing.T) {
 	fake := &fakeRunner{}
 	resolver := NewBazelTargetResolver(fake)
 
-	_, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "")
+	_, _, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "")
 
 	require.Error(t, err)
 	assert.Empty(t, fake.calls)
@@ -237,7 +237,7 @@ func TestFindAffectedTargets_InexpressibleNamesSkipBazel(t *testing.T) {
 	fake := &fakeRunner{}
 	resolver := NewBazelTargetResolver(fake)
 
-	targets, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{`/ws/a'b"c.go`}, "")
+	targets, _, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{`/ws/a'b"c.go`}, "")
 
 	require.NoError(t, err)
 	assert.Nil(t, targets)
@@ -248,23 +248,52 @@ func TestFindAffectedTargets_EmptyChangedFiles(t *testing.T) {
 	fake := &fakeRunner{}
 	resolver := NewBazelTargetResolver(fake)
 
-	targets, err := resolver.FindAffectedTargets(t.Context(), "/ws", nil, "")
+	targets, _, err := resolver.FindAffectedTargets(t.Context(), "/ws", nil, "")
 
 	require.NoError(t, err)
 	assert.Nil(t, targets)
 	assert.Empty(t, fake.calls)
 }
 
-func TestFindAffectedTargets_ErrorWithPartialResults(t *testing.T) {
+func TestFindAffectedTargets_PartialResultsSayWhyTheyArePartial(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{
-		{Stdout: []byte("//core:main\n"), Err: fmt.Errorf("partial failure")},
+		{
+			Stdout: []byte("//core:main\n"),
+			Stderr: []byte("Loading: 3 packages\nERROR: no such package 'broken': BUILD file not found\nERROR: no such target '//:a.txt'\nINFO: done\n"),
+			Err:    fmt.Errorf("exit status 3"),
+		},
 	}}
 	resolver := NewBazelTargetResolver(fake)
 
-	targets, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "//core/...")
+	targets, incomplete, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "//core/...")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"//core:main"}, targets)
+	assert.Contains(t, incomplete, "no such package 'broken'")
+	assert.Contains(t, incomplete, "no such target '//:a.txt'")
+	assert.NotContains(t, incomplete, "Loading")
+}
+
+func TestFindAffectedTargets_PartialResultsWithoutErrorLinesQuoteTheExit(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{
+		{Stdout: []byte("//core:main\n"), Err: fmt.Errorf("exit status 3")},
+	}}
+	resolver := NewBazelTargetResolver(fake)
+
+	_, incomplete, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "")
+
+	require.NoError(t, err)
+	assert.Contains(t, incomplete, "exit status 3")
+}
+
+func TestFindAffectedTargets_CompleteAnswerHasNoReason(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//core:main\n")}}}
+	resolver := NewBazelTargetResolver(fake)
+
+	_, incomplete, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "")
+
+	require.NoError(t, err)
+	assert.Empty(t, incomplete)
 }
 
 func TestFindAffectedTargets_ErrorNoResults(t *testing.T) {
@@ -273,7 +302,7 @@ func TestFindAffectedTargets_ErrorNoResults(t *testing.T) {
 	}}
 	resolver := NewBazelTargetResolver(fake)
 
-	_, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "")
+	_, _, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel query")
@@ -340,4 +369,21 @@ func TestFindOwnerTarget_RunnerError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel query owner")
+}
+
+func TestFindAffectedTargets_ATotalFailureSummarizesWhyAndKeepsTheWholeOutputInTheError(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{
+		{
+			Stderr: []byte("Loading: 0 packages loaded\nERROR: /ws/pkg/BUILD:3:1: syntax error\nERROR: no such package 'broken'\nLoading: 0 packages loaded\n"),
+			Err:    fmt.Errorf("exit status 3"),
+		},
+	}}
+	resolver := NewBazelTargetResolver(fake)
+
+	targets, incomplete, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "")
+
+	require.Error(t, err)
+	assert.Empty(t, targets)
+	assert.Equal(t, "/ws/pkg/BUILD:3:1: syntax error; no such package 'broken'", incomplete)
+	assert.Contains(t, err.Error(), "Loading: 0 packages loaded")
 }

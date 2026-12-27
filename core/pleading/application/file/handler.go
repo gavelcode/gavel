@@ -2,43 +2,75 @@ package file
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
 	pleadingrepo "github.com/usegavel/gavel/core/pleading/domain/repositories"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
+const MaxAttempts = 30
+
 type Handler struct {
 	pleadings pleadingrepo.PleadingRepository
+	runs      JudgedRuns
 }
 
-func NewHandler(pleadings pleadingrepo.PleadingRepository) *Handler {
+func NewHandler(pleadings pleadingrepo.PleadingRepository, runs JudgedRuns) *Handler {
 	if pleadings == nil {
 		panic("file: pleadings repository must not be nil")
 	}
-	return &Handler{pleadings: pleadings}
+	if runs == nil {
+		panic("file: judged runs must not be nil")
+	}
+	return &Handler{pleadings: pleadings, runs: runs}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	pleading, err := pleadingagg.FilePleading(
-		cmd.TenantID(), cmd.ProjectID(), cmd.Number(), cmd.Title(), cmd.Petitioner(),
-		cmd.SourceBranch(), cmd.TargetBranch(), cmd.CommitSHA(),
-	)
+	run, judged, err := h.runs.JudgedRunOf(ctx, cmd.TenantID(), cmd.ProjectID(), cmd.Commit(), cmd.RunBranch())
 	if err != nil {
-		return Result{}, fmt.Errorf("file pleading: %w", err)
+		return Result{}, fmt.Errorf("find the judged run of commit %s on branch %s: %w", cmd.Commit(), cmd.RunBranch(), err)
+	}
+	if !judged {
+		return Result{}, noJudgedRun(cmd.Commit().String(), cmd.RunBranch().String())
 	}
 
-	events := pleading.Events()
-	pleading.ClearEvents()
+	var lastConflict error
+	for attempt := 0; attempt < MaxAttempts; attempt++ {
+		now := time.Now().UTC()
+		created := false
+		pleading, err := h.pleadings.FindByNumber(ctx, cmd.TenantID(), cmd.ProjectID(), cmd.Number())
+		switch {
+		case errors.Is(err, pleadingagg.ErrPleadingNotFound):
+			pleading, err = pleadingagg.FilePleading(cmd.TenantID(), cmd.ProjectID(), cmd.Number(), cmd.Proposal(), run, now)
+			if err != nil {
+				return Result{}, fmt.Errorf("file pull request %d: %w", cmd.Number().Int(), err)
+			}
+			created = true
+		case err != nil:
+			return Result{}, fmt.Errorf("load pleading %d: %w", cmd.Number().Int(), err)
+		default:
+			changed, amendErr := pleading.Amend(cmd.Proposal(), run, now)
+			if amendErr != nil {
+				return Result{}, fmt.Errorf("amend pull request %d: %w", cmd.Number().Int(), amendErr)
+			}
+			if !changed {
+				return Result{PleadingID: pleading.ID().String()}, nil
+			}
+		}
 
-	if err := h.pleadings.Save(ctx, pleading); err != nil {
-		return Result{}, fmt.Errorf("save pleading: %w", err)
+		events := pleading.Events()
+		pleading.ClearEvents()
+		saveErr := h.pleadings.Save(ctx, pleading)
+		if saveErr == nil {
+			return Result{PleadingID: pleading.ID().String(), Created: created, Events: event.EventsFromDomain(events)}, nil
+		}
+		if !errors.Is(saveErr, pleadingagg.ErrConcurrentUpdate) && (!created || !errors.Is(saveErr, pleadingagg.ErrNumberTaken)) {
+			return Result{}, fmt.Errorf("save pleading %d: %w", cmd.Number().Int(), saveErr)
+		}
+		lastConflict = saveErr
 	}
-
-	return Result{
-		PleadingID: pleading.ID().String(),
-		Status:     pleading.Status().String(),
-		Events:     event.EventsFromDomain(events),
-	}, nil
+	return Result{}, fmt.Errorf("save pleading %d after %d attempts: %w", cmd.Number().Int(), MaxAttempts, lastConflict)
 }

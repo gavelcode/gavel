@@ -35,8 +35,14 @@ func saveJudged(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, sha 
 	return judged.ID().String()
 }
 
-func commitOf(project projectagg.Project, sha string) latestverdicts.ProjectCommit {
-	return latestverdicts.ProjectCommit{ProjectID: project.ID(), CommitSHA: sha}
+func commitOf(t *testing.T, project projectagg.Project, sha string) latestverdicts.ProjectCommit {
+	t.Helper()
+	return commitOnBranch(t, project, sha, "main")
+}
+
+func commitOnBranch(t *testing.T, project projectagg.Project, sha, branch string) latestverdicts.ProjectCommit {
+	t.Helper()
+	return latestverdicts.ProjectCommit{ProjectID: project.ID(), CommitSHA: sha, Branch: branchNamed(t, branch)}
 }
 
 func TestLatestVerdictFinderKeepsApartTheProjectsAnalysedOnTheSameCommit(t *testing.T) {
@@ -48,12 +54,12 @@ func TestLatestVerdictFinderKeepsApartTheProjectsAnalysedOnTheSameCommit(t *test
 	saveJudged(t, testDB, beta, "shared-sha", analysisEpoch.Add(time.Hour), false)
 
 	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID,
-		[]latestverdicts.ProjectCommit{commitOf(alpha, "shared-sha"), commitOf(beta, "shared-sha")}, false)
+		[]latestverdicts.ProjectCommit{commitOf(t, alpha, "shared-sha"), commitOf(t, beta, "shared-sha")}, false)
 
 	require.NoError(t, err)
 	require.Len(t, verdicts, 2)
-	assert.Equal(t, "pass", verdicts[commitOf(alpha, "shared-sha")].Outcome)
-	assert.Equal(t, "fail", verdicts[commitOf(beta, "shared-sha")].Outcome)
+	assert.Equal(t, "pass", verdicts[commitOf(t, alpha, "shared-sha")].Outcome)
+	assert.Equal(t, "fail", verdicts[commitOf(t, beta, "shared-sha")].Outcome)
 }
 
 func TestLatestVerdictFinderAnswersTheJudgedRunThatStartedLastOnTheCommit(t *testing.T) {
@@ -63,10 +69,10 @@ func TestLatestVerdictFinderAnswersTheJudgedRunThatStartedLastOnTheCommit(t *tes
 	saveJudged(t, testDB, project, "sha-1", analysisEpoch.Add(time.Hour), true)
 	saveJudged(t, testDB, project, "sha-1", analysisEpoch, false)
 
-	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}, false)
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}, false)
 
 	require.NoError(t, err)
-	assert.Equal(t, "pass", verdicts[commitOf(project, "sha-1")].Outcome, "started_at decides, not the order of creation")
+	assert.Equal(t, "pass", verdicts[commitOf(t, project, "sha-1")].Outcome, "started_at decides, not the order of creation")
 }
 
 func TestLatestVerdictFinderBreaksATieOfStartByCreationAndThenById(t *testing.T) {
@@ -83,10 +89,10 @@ func TestLatestVerdictFinderBreaksATieOfStartByCreationAndThenById(t *testing.T)
 		lowest = second
 	}
 
-	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}, false)
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}, false)
 
 	require.NoError(t, err)
-	assert.Equal(t, outcomes[lowest], verdicts[commitOf(project, "sha-1")].Outcome)
+	assert.Equal(t, outcomes[lowest], verdicts[commitOf(t, project, "sha-1")].Outcome)
 }
 
 func TestLatestVerdictFinderDoesNotLetARunThatIsOnlyOpenHideTheJudgedOne(t *testing.T) {
@@ -96,12 +102,12 @@ func TestLatestVerdictFinderDoesNotLetARunThatIsOnlyOpenHideTheJudgedOne(t *test
 	saveJudged(t, testDB, project, "sha-1", analysisEpoch, true)
 	require.NoError(t, casefilepostgres.NewRepository(testDB).Save(context.Background(), newCaseFileAt(t, project.ID(), "sha-1", "main", analysisEpoch.Add(time.Hour))))
 
-	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}, true)
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}, true)
 
 	require.NoError(t, err)
-	require.Contains(t, verdicts, commitOf(project, "sha-1"))
-	assert.Equal(t, "pass", verdicts[commitOf(project, "sha-1")].Outcome)
-	assert.NotEmpty(t, verdicts[commitOf(project, "sha-1")].Rulings)
+	require.Contains(t, verdicts, commitOf(t, project, "sha-1"))
+	assert.Equal(t, "pass", verdicts[commitOf(t, project, "sha-1")].Outcome)
+	assert.NotEmpty(t, verdicts[commitOf(t, project, "sha-1")].Rulings)
 }
 
 func TestLatestVerdictFinderOmitsACommitWhoseRunsAreAllOpen(t *testing.T) {
@@ -110,7 +116,7 @@ func TestLatestVerdictFinderOmitsACommitWhoseRunsAreAllOpen(t *testing.T) {
 	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
 	require.NoError(t, casefilepostgres.NewRepository(testDB).Save(context.Background(), newCaseFileAt(t, project.ID(), "sha-1", "main", analysisEpoch)))
 
-	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}, true)
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}, true)
 
 	require.NoError(t, err)
 	assert.Empty(t, verdicts)
@@ -123,7 +129,7 @@ func TestLatestVerdictFinderOmitsACommitWithoutCaseFile(t *testing.T) {
 	saveJudged(t, testDB, project, "sha-1", analysisEpoch, true)
 
 	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID,
-		[]latestverdicts.ProjectCommit{commitOf(project, "sha-2"), {ProjectID: projectvo.NewProjectID(uuid.New()), CommitSHA: "sha-1"}}, false)
+		[]latestverdicts.ProjectCommit{commitOf(t, project, "sha-2"), {ProjectID: projectvo.NewProjectID(uuid.New()), CommitSHA: "sha-1", Branch: branchNamed(t, "main")}}, false)
 
 	require.NoError(t, err)
 	assert.Empty(t, verdicts)
@@ -142,13 +148,13 @@ func TestLatestVerdictFinderNeverAnswersForAnotherTenant(t *testing.T) {
 	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET tenant_id = ? WHERE id = ?", otherTenant.UUID(), id)
 	require.NoError(t, err)
 
-	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(theirs, "sha-1")}, true)
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(t, theirs, "sha-1")}, true)
 
 	require.NoError(t, err)
 	assert.Empty(t, verdicts)
-	verdicts, err = finder.LatestVerdicts(context.Background(), otherTenant, []latestverdicts.ProjectCommit{commitOf(theirs, "sha-1")}, false)
+	verdicts, err = finder.LatestVerdicts(context.Background(), otherTenant, []latestverdicts.ProjectCommit{commitOf(t, theirs, "sha-1")}, false)
 	require.NoError(t, err)
-	assert.Equal(t, "pass", verdicts[commitOf(theirs, "sha-1")].Outcome)
+	assert.Equal(t, "pass", verdicts[commitOf(t, theirs, "sha-1")].Outcome)
 }
 
 func TestLatestVerdictFinderLoadsTheRulingsInOrderOnlyWhenAsked(t *testing.T) {
@@ -156,7 +162,7 @@ func TestLatestVerdictFinderLoadsTheRulingsInOrderOnlyWhenAsked(t *testing.T) {
 	finder := casefilepostgres.NewLatestVerdictFinder(testDB)
 	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
 	saveJudged(t, testDB, project, "sha-1", analysisEpoch, false)
-	commits := []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}
+	commits := []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}
 
 	without, err := finder.LatestVerdicts(context.Background(), testTenantID, commits, false)
 	require.NoError(t, err)
@@ -166,8 +172,8 @@ func TestLatestVerdictFinderLoadsTheRulingsInOrderOnlyWhenAsked(t *testing.T) {
 	with, err := finder.LatestVerdicts(context.Background(), testTenantID, commits, true)
 	require.NoError(t, err)
 	assert.Equal(t, []latestverdicts.Ruling{
-		{Subtype: "code_quality", Passed: false, Detail: "1 error found (max 0)"},
-		{Subtype: "coverage", Passed: true, Detail: "85.3% coverage (min 80.0%)"},
+		{Subtype: "code_quality", State: "failed", Detail: "1 error found (max 0)"},
+		{Subtype: "coverage", State: "passed", Detail: "85.3% coverage (min 80.0%)"},
 	}, with[commits[0]].Rulings)
 }
 
@@ -177,7 +183,7 @@ func TestLatestVerdictFinderReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := finder.LatestVerdicts(ctx, testTenantID, []latestverdicts.ProjectCommit{{ProjectID: projectvo.NewProjectID(uuid.New()), CommitSHA: "sha"}}, true)
+	_, err := finder.LatestVerdicts(ctx, testTenantID, []latestverdicts.ProjectCommit{{ProjectID: projectvo.NewProjectID(uuid.New()), CommitSHA: "sha", Branch: branchNamed(t, "main")}}, true)
 
 	assert.Error(t, err)
 }
@@ -200,18 +206,18 @@ func TestLatestVerdictFinderReturnsTheConditionsOfARulingAndNoneForOlderRows(t *
 	require.NoError(t, repo.Save(context.Background(), judged))
 	_, err = testDB.ExecContext(context.Background(), "UPDATE rulings SET conditions = NULL WHERE casefile_id = ? AND subtype = ?", judged.ID().UUID(), "code_quality")
 	require.NoError(t, err)
-	commits := []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}
+	commits := []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}
 
 	with, err := finder.LatestVerdicts(context.Background(), testTenantID, commits, true)
 
 	require.NoError(t, err)
 	assert.Equal(t, []latestverdicts.Ruling{
-		{Subtype: "coverage", Passed: false, Detail: "88.0% coverage (min 90.0%); coverage delta -1.0% (min 0.0%)", Conditions: []latestverdicts.Condition{
+		{Subtype: "coverage", State: "failed", Detail: "88.0% coverage (min 90.0%); coverage delta -1.0% (min 0.0%)", Conditions: []latestverdicts.Condition{
 			{Name: "coverage", Operator: "at_least", Measured: 88, Limit: 90, Unit: "percent", Passed: false},
 			{Name: "coverage change", Operator: "at_least", Measured: -1, Limit: 0, Unit: "percent", Passed: false},
 		}},
-		{Subtype: "tests", Passed: false, Detail: "tests failed"},
-		{Subtype: "code_quality", Passed: true},
+		{Subtype: "tests", State: "failed", Detail: "tests failed"},
+		{Subtype: "code_quality", State: "passed"},
 	}, with[commits[0]].Rulings)
 
 	loaded, err := repo.FindByID(context.Background(), testTenantID, judged.ID())
@@ -221,4 +227,67 @@ func TestLatestVerdictFinderReturnsTheConditionsOfARulingAndNoneForOlderRows(t *
 	require.Len(t, loadedVerdict.Rulings()[0].Conditions(), 2)
 	assert.Equal(t, "coverage change", loadedVerdict.Rulings()[0].Conditions()[1].Name())
 	assert.Empty(t, loadedVerdict.Rulings()[1].Conditions())
+}
+
+func saveJudgedOn(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, sha, branch string, startedAt time.Time, rulings ...verdict.Ruling) string {
+	t.Helper()
+	repo := casefilepostgres.NewRepository(testDB)
+	caseFile := newCaseFileAt(t, project.ID(), sha, branch, startedAt)
+	judgment, err := verdict.Compose(rulings, startedAt)
+	require.NoError(t, err)
+	judged, err := judgedCaseFile(t, repo, caseFile, judgment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), judged))
+	return judged.ID().String()
+}
+
+func TestLatestVerdictFinderAnswersForTheBranchAskedAndNotForTheSameCommitOnAnother(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestVerdictFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	onMain := saveJudgedOn(t, testDB, project, "sha-1", "main", analysisEpoch.Add(time.Hour), verdict.NewRuling(evidence.SubtypeCoverage, true, "ok"))
+	onFeature := saveJudgedOn(t, testDB, project, "sha-1", "feature", analysisEpoch, verdict.NewRuling(evidence.SubtypeCoverage, false, "low"))
+
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID,
+		[]latestverdicts.ProjectCommit{commitOnBranch(t, project, "sha-1", "feature"), commitOnBranch(t, project, "sha-1", "other")}, false)
+
+	require.NoError(t, err)
+	require.Len(t, verdicts, 1)
+	assert.Equal(t, "fail", verdicts[commitOnBranch(t, project, "sha-1", "feature")].Outcome)
+	assert.Equal(t, onFeature, verdicts[commitOnBranch(t, project, "sha-1", "feature")].CaseFileID)
+	assert.NotEqual(t, onMain, onFeature)
+}
+
+func TestLatestVerdictFinderSaysWhichRunItAnsweredAndWhenItStarted(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestVerdictFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	saveJudgedOn(t, testDB, project, "sha-1", "main", analysisEpoch, verdict.NewRuling(evidence.SubtypeCoverage, false, "low"))
+	later := saveJudgedOn(t, testDB, project, "sha-1", "main", analysisEpoch.Add(time.Hour), verdict.NewRuling(evidence.SubtypeCoverage, true, "ok"))
+
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}, false)
+
+	require.NoError(t, err)
+	assert.Equal(t, later, verdicts[commitOf(t, project, "sha-1")].CaseFileID)
+	assert.True(t, analysisEpoch.Add(time.Hour).Equal(verdicts[commitOf(t, project, "sha-1")].StartedAt))
+}
+
+func TestLatestVerdictFinderTellsAnUnevaluatedAndAnIncompleteRulingFromAMetOne(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestVerdictFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	saveJudgedOn(t, testDB, project, "sha-1", "main", analysisEpoch,
+		verdict.NotEvaluated(evidence.SubtypeCoverage),
+		verdict.Incomplete(evidence.SubtypeToolExecution, "incomplete analysis: 1 of 3 files"),
+		verdict.NewRuling(evidence.SubtypeTests, true, "ok"),
+		verdict.NewRuling(evidence.SubtypeCodeQuality, false, "1 error"))
+
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}, true)
+
+	require.NoError(t, err)
+	states := map[string]string{}
+	for _, ruling := range verdicts[commitOf(t, project, "sha-1")].Rulings {
+		states[ruling.Subtype] = ruling.State
+	}
+	assert.Equal(t, map[string]string{"coverage": "not_evaluated", "tool_execution": "incomplete", "tests": "passed", "code_quality": "failed"}, states)
 }

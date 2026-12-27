@@ -5,10 +5,11 @@ type GateCondition struct {
 	Operator  string
 	Value     string
 	Threshold string
-	Passed    bool
+	State     string
 }
 
 type GateResult struct {
 	Passed     bool
+	CaseFileID string
 	Conditions []GateCondition
 }

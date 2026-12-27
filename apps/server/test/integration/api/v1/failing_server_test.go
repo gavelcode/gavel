@@ -125,10 +125,6 @@ func (failingServer) GetPleading(context.Context, gen.GetPleadingRequestObject) 
 	return nil, errSecretStorage
 }
 
-func (failingServer) ResolvePleading(context.Context, gen.ResolvePleadingRequestObject) (gen.ResolvePleadingResponseObject, error) {
-	return nil, errSecretStorage
-}
-
 func (failingServer) ListProjects(context.Context, gen.ListProjectsRequestObject) (gen.ListProjectsResponseObject, error) {
 	return nil, errSecretStorage
 }

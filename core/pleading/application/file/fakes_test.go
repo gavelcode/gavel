@@ -2,48 +2,24 @@ package file_test
 
 import (
 	"context"
-	"errors"
 	"sync"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/pleading/domain/aggregates"
-	"github.com/usegavel/gavel/core/pleading/domain/valueobjects"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-var errNotFound = errors.New("pleading not found")
-
-type fakePleadingRepo struct {
-	mu      sync.Mutex
-	store   map[string]aggregates.Pleading
-	saveErr error
+type fakeRuns struct {
+	mu     sync.Mutex
+	run    pleadingvo.JudgedRun
+	judged bool
+	err    error
+	asked  []string
 }
 
-func newFakePleadingRepo() *fakePleadingRepo {
-	return &fakePleadingRepo{store: make(map[string]aggregates.Pleading)}
-}
-
-func (r *fakePleadingRepo) Save(_ context.Context, pleading aggregates.Pleading) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.saveErr != nil {
-		return r.saveErr
-	}
-	r.store[pleading.ID().String()] = pleading
-	return nil
-}
-
-func (r *fakePleadingRepo) FindByID(_ context.Context, _ tenant.TenantID, pleadingID valueobjects.PleadingID) (aggregates.Pleading, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	pleading, ok := r.store[pleadingID.String()]
-	if !ok {
-		return aggregates.Pleading{}, errNotFound
-	}
-	return pleading, nil
-}
-
-func (r *fakePleadingRepo) count() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return len(r.store)
+func (f *fakeRuns) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit pleadingvo.Commit, branch pleadingvo.RunBranch) (pleadingvo.JudgedRun, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, commit.String()+"@"+branch.String())
+	return f.run, f.judged, f.err
 }

@@ -1804,6 +1804,10 @@ func (s *judgingServer) Finalize(context.Context, string, sendtoserver.Report) (
 	return s.judgement, nil
 }
 
+func (s *judgingServer) FilePleading(context.Context, sendtoserver.PleadingFiling) error {
+	return nil
+}
+
 func (s *judgingServer) UploadSource(context.Context, string, string, []sendtoserver.SourceFile) error {
 	return nil
 }
@@ -2228,4 +2232,47 @@ func TestRun_ADeclarationThatFailsIsAWarningAndKeepsTheVerdictAndTheExitCode(t *
 	assert.Contains(t, logged.String(), "level=WARN")
 	assert.Contains(t, logged.String(), "could not declare the gavelspace")
 	assert.Contains(t, logged.String(), "status 500")
+}
+
+func runLocalLogging(t *testing.T, proj projectagg.Project, sink *bytes.Buffer, args ...string) error {
+	t.Helper()
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
+	dependencies := newRunDeps(t, finder)
+	loggingAt(slog.LevelWarn, sink)(&dependencies)
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd, args := commandFor(dependencies, args)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs(args)
+	if err := cmd.Execute(); err != nil {
+		return fmt.Errorf("run judge locally: %w", err)
+	}
+	return nil
+}
+
+func TestRun_APullRequestNumberWithoutAServerIsAWarningAndChangesNothingElse(t *testing.T) {
+	proj := newProject(t, "web", "//apps/web/...")
+	var withNumber, without bytes.Buffer
+
+	numberErr := runLocalLogging(t, proj, &withNumber, "--absolute", "--no-baseline-update", "--pr-number", "7")
+	plainErr := runLocalLogging(t, proj, &without, "--absolute", "--no-baseline-update")
+
+	require.NoError(t, numberErr)
+	require.NoError(t, plainErr)
+	assert.Contains(t, withNumber.String(), "level=WARN")
+	assert.Contains(t, withNumber.String(), "--pr-number only files the pull request on a server: pass --server")
+	assert.Empty(t, without.String())
+}
+
+func TestRun_APullRequestNumberWithAServerDoesNotWarnAboutIt(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProjectWithGate(t, "core", "//core/...")
+	var logged bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, proj, loggingAt(slog.LevelWarn, &logged), &bytes.Buffer{}, &bytes.Buffer{}, "--pr-number", "7")
+
+	require.NoError(t, err)
+	assert.NotContains(t, logged.String(), "--pr-number")
 }

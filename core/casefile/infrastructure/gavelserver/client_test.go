@@ -308,43 +308,49 @@ func TestFetchBaseline_UnreachableServerIsNotAMissingBaseline(t *testing.T) {
 	require.NotErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
 }
 
-func TestFilePleading_Posts(t *testing.T) {
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		assert.Equal(t, http.MethodPost, req.Method)
-		assert.Contains(t, req.URL.Path, "/pleadings")
+func TestFilePleading_SendsTheBranchOfTheRunAndAcceptsBothAnswers(t *testing.T) {
+	for _, status := range []int{http.StatusCreated, http.StatusOK} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			var sent map[string]any
+			testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+				assert.Equal(t, http.MethodPost, req.Method)
+				assert.Contains(t, req.URL.Path, "/pleadings")
+				require.NoError(t, json.NewDecoder(req.Body).Decode(&sent))
+				writer.Header().Set("Content-Type", "application/json")
+				writer.WriteHeader(status)
+				writeBody(t, writer, `{"pleading_id":"00000000-0000-0000-0000-000000000005"}`)
+			}))
+			defer testSrv.Close()
+			apiClient, err := gavelserver.New(testSrv.URL, "tok")
+			require.NoError(t, err)
 
-		resp := map[string]any{
-			"pleading_id": "00000000-0000-0000-0000-000000000005",
-		}
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusCreated)
-		require.NoError(t, json.NewEncoder(writer).Encode(resp))
-	}))
-	defer testSrv.Close()
+			err = apiClient.FilePleading(context.Background(), sendtoserver.PleadingFiling{
+				Project: "core", Number: 42, Title: "Fix bug", Petitioner: "jorge",
+				SourceBranch: "fix/bug", TargetBranch: "main", CommitSHA: "abc123", RunBranch: "fix/bug-run",
+			})
 
-	apiClient, err := gavelserver.New(testSrv.URL, "tok")
-	require.NoError(t, err)
-
-	err = apiClient.FilePleading(context.Background(), sendtoserver.PleadingFiling{
-		Project: "core", Number: 42, Title: "Fix bug", Petitioner: "jorge",
-		SourceBranch: "fix/bug", TargetBranch: "main", CommitSHA: "abc123",
-	})
-
-	require.NoError(t, err)
+			require.NoError(t, err)
+			assert.Equal(t, "fix/bug-run", sent["run_branch"])
+			assert.Equal(t, "abc123", sent["commit_sha"])
+		})
+	}
 }
 
-func TestFilePleading_ServerRejects(t *testing.T) {
+func TestFilePleading_SaysWhyTheServerRefused(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusBadRequest)
-		writeBody(t, writer, `{"detail":"bad"}`)
+		writer.Header().Set("Content-Type", "application/problem+json")
+		writer.WriteHeader(http.StatusConflict)
+		writeBody(t, writer, `{"title":"no judged run of commit abc123 on branch feature: send it first"}`)
 	}))
 	defer testSrv.Close()
-
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	err = apiClient.FilePleading(context.Background(), sendtoserver.PleadingFiling{Project: "core", Number: 1, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "c", CommitSHA: "d"})
-	assert.Error(t, err)
+	err = apiClient.FilePleading(context.Background(), sendtoserver.PleadingFiling{Project: "core", Number: 1, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "c", CommitSHA: "abc123", RunBranch: "feature"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "status 409")
+	assert.Contains(t, err.Error(), "no judged run of commit abc123 on branch feature: send it first")
 }
 
 func TestUploadSource_Success(t *testing.T) {

@@ -203,7 +203,6 @@ var routePermissions = map[string]level{
 	"POST /projects/{key}/pleadings":                   pullRequest,
 	"GET /pleadings":                                   reader,
 	"GET /pleadings/{id}":                              reader,
-	"PATCH /pleadings/{id}":                            administrator,
 	"GET /casefiles":                                   reader,
 	"POST /casefiles":                                  ingest,
 	"GET /casefiles/{id}":                              reader,

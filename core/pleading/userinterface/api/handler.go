@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
@@ -11,16 +12,14 @@ import (
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	"github.com/usegavel/gavel/core/pleading/application/projectids"
-	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
 	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 type Deps struct {
-	ListPleadings   *pleadinglist.Handler
-	GetPleading     *pleadingget.Handler
-	FilePleading    *pleadingfile.Handler
-	ResolvePleading *pleadingresolve.Handler
-	ProjectIDs      projectids.ProjectIDs
+	ListPleadings *pleadinglist.Handler
+	GetPleading   *pleadingget.Handler
+	FilePleading  *pleadingfile.Handler
+	ProjectIDs    projectids.ProjectIDs
 }
 
 type Handler struct {
@@ -45,11 +44,7 @@ func (h *Handler) ListPleadings(ctx context.Context, req gen.ListPleadingsReques
 	if req.Params.Gavelspace != nil {
 		gavelspace = *req.Params.Gavelspace
 	}
-	status := ""
-	if req.Params.Status != nil {
-		status = string(*req.Params.Status)
-	}
-	q, err := pleadinglist.NewQuery(principal.TenantID, projectID, status, gavelspace, limit, offset)
+	q, err := pleadinglist.NewQuery(principal.TenantID, projectID, gavelspace, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -83,31 +78,6 @@ func (h *Handler) GetPleading(ctx context.Context, req gen.GetPleadingRequestObj
 	return gen.GetPleading200JSONResponse(pleadingFromDetail(detail)), nil
 }
 
-func (h *Handler) ResolvePleading(ctx context.Context, req gen.ResolvePleadingRequestObject) (gen.ResolvePleadingResponseObject, error) {
-	principal, ok := auth.PrincipalFromContext(ctx)
-	if !ok {
-		return gen.ResolvePleading401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
-	}
-	if req.Body == nil {
-		return gen.ResolvePleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
-	}
-	cmd, err := pleadingresolve.NewCommand(principal.TenantID, req.Id.String(), string(req.Body.Outcome))
-	if err != nil {
-		return gen.ResolvePleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
-	}
-	if _, err := h.deps.ResolvePleading.Execute(ctx, cmd); err != nil {
-		switch apperr.Of(err) {
-		case apperr.NotFound:
-			return gen.ResolvePleading404JSONResponse{NotFoundJSONResponse: httpx.NotFound("pleading not found")}, nil
-		case apperr.Validation:
-			return gen.ResolvePleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
-		default:
-			return nil, err
-		}
-	}
-	return gen.ResolvePleading204Response{}, nil
-}
-
 func (h *Handler) ListProjectPleadings(ctx context.Context, req gen.ListProjectPleadingsRequestObject) (gen.ListProjectPleadingsResponseObject, error) {
 	principal, ok := auth.PrincipalFromContext(ctx)
 	if !ok {
@@ -121,11 +91,7 @@ func (h *Handler) ListProjectPleadings(ctx context.Context, req gen.ListProjectP
 		return nil, err
 	}
 	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
-	status := ""
-	if req.Params.Status != nil {
-		status = string(*req.Params.Status)
-	}
-	q, err := pleadinglist.NewQuery(principal.TenantID, projectID, status, "", limit, offset)
+	q, err := pleadinglist.NewQuery(principal.TenantID, projectID, "", limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -164,6 +130,7 @@ func (h *Handler) FileProjectPleading(ctx context.Context, req gen.FileProjectPl
 		req.Body.SourceBranch,
 		req.Body.TargetBranch,
 		req.Body.CommitSha,
+		req.Body.RunBranch,
 	)
 	if err != nil {
 		return gen.FileProjectPleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
@@ -172,12 +139,16 @@ func (h *Handler) FileProjectPleading(ctx context.Context, req gen.FileProjectPl
 	if err != nil {
 		switch apperr.Of(err) {
 		case apperr.Conflict:
-			return gen.FileProjectPleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.FileProjectPleading409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
 		case apperr.Validation:
 			return gen.FileProjectPleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 		default:
 			return nil, fmt.Errorf("file the pleading: %w", err)
 		}
 	}
-	return gen.FileProjectPleading201JSONResponse{PleadingId: httpx.ParseUUIDOrZero(res.PleadingID)}, nil
+	filed := gen.FiledPleading{PleadingId: httpx.ParseUUIDOrZero(res.PleadingID)}
+	if res.Created {
+		return gen.FileProjectPleading201JSONResponse(filed), nil
+	}
+	return gen.FileProjectPleading200JSONResponse(filed), nil
 }

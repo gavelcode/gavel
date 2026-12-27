@@ -43,7 +43,6 @@ go_test(
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/infrastructure/memory",
         "//core/pleading/application/file",
-        "//core/pleading/application/resolve",
         "//core/pleading/domain/valueobjects",
         "//core/pleading/infrastructure/memory",
         "//core/project/application/create",

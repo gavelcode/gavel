@@ -379,7 +379,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch: operations["resolvePleading"];
+        patch?: never;
         trace?: never;
     };
     "/casefiles": {
@@ -845,13 +845,14 @@ export interface components {
         Pleading: {
             id: string;
             project_id: string;
+            project_key: string;
             number: number;
             title: string;
             petitioner: string;
             source_branch: string;
             target_branch: string;
             commit_sha: string;
-            status: "open" | "merged" | "closed";
+            case_file_id: string | null;
             gate_result?: components["schemas"]["GateResult"];
             created_at: string;
             updated_at: string;
@@ -865,7 +866,7 @@ export interface components {
             operator: string;
             value: string;
             threshold: string;
-            passed: boolean;
+            state: string;
         };
         PleadingList: {
             items: components["schemas"]["Pleading"][];
@@ -878,12 +879,10 @@ export interface components {
             source_branch: string;
             target_branch: string;
             commit_sha: string;
+            run_branch: string;
         };
         FiledPleading: {
             pleading_id: string;
-        };
-        ResolvePleadingRequest: {
-            outcome: "merged" | "closed";
         };
         SearchResult: {
             type: string;
@@ -1784,7 +1783,6 @@ export interface operations {
             query?: {
                 limit?: components["parameters"]["Limit"];
                 cursor?: components["parameters"]["Cursor"];
-                status?: "open" | "merged" | "closed";
             };
             header?: never;
             path: {
@@ -1824,6 +1822,14 @@ export interface operations {
             };
         };
         responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiledPleading"];
+                };
+            };
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -1836,6 +1842,14 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getProjectBaseline: {
@@ -1870,7 +1884,6 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 project_id?: string;
                 gavelspace?: string;
-                status?: "open" | "merged" | "closed";
             };
             header?: never;
             path?: never;
@@ -1917,33 +1930,6 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    resolvePleading: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["PleadingID"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResolvePleadingRequest"];
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };

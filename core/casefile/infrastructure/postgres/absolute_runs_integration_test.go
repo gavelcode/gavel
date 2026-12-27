@@ -58,10 +58,10 @@ func TestLatestVerdictFinderIgnoresAnAbsoluteRun(t *testing.T) {
 	saveJudged(t, testDB, project, "sha-1", analysisEpoch, true)
 	saveAbsoluteRun(t, testDB, project, "sha-1", analysisEpoch.Add(time.Hour), finding.SeverityError)
 
-	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}, false)
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}, false)
 
 	require.NoError(t, err)
-	assert.Equal(t, "pass", verdicts[commitOf(project, "sha-1")].Outcome)
+	assert.Equal(t, "pass", verdicts[commitOf(t, project, "sha-1")].Outcome)
 }
 
 func TestLatestVerdictFinderOmitsACommitWhoseOnlyRunIsAbsolute(t *testing.T) {
@@ -70,7 +70,7 @@ func TestLatestVerdictFinderOmitsACommitWhoseOnlyRunIsAbsolute(t *testing.T) {
 	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
 	saveAbsoluteRun(t, testDB, project, "sha-1", analysisEpoch, finding.SeverityError)
 
-	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}, false)
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}, false)
 
 	require.NoError(t, err)
 	assert.Empty(t, verdicts)

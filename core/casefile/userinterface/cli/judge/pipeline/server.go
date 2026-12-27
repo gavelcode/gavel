@@ -28,6 +28,11 @@ func RunServer(
 		return Result{}, err
 	}
 
+	if opts.PRNumber > 0 && opts.PRBranch == "" && branch == detachedBranch {
+		log.WarnContext(ctx, "this checkout has no branch, so the source branch of the pull request is unknown and it is not filed: pass --pr-branch with the branch of the pull request", "pull request", opts.PRNumber)
+		opts.PRNumber = 0
+	}
+
 	cmd, err := sendCommand(projectName, commitSHA, branch, startedAt, collected, compared, opts)
 	if err != nil {
 		return Result{}, err
@@ -49,6 +54,8 @@ func RunServer(
 	delegated.GateAdopted = sent.GateAdopted
 	return delegated, nil
 }
+
+const detachedBranch = "HEAD"
 
 func judgedByServer(compared Result, judgement sendtoserver.Judgement, opts Options) Result {
 	compared.Verdict = judgement.Verdict.Outcome

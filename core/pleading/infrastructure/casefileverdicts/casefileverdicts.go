@@ -18,7 +18,11 @@ var (
 	_ get.Verdicts  = (*Resolver)(nil)
 )
 
-const outcomePass = "pass"
+const (
+	outcomePass = "pass"
+	statePassed = "passed"
+	stateFailed = "failed"
+)
 
 type Resolver struct {
 	verdicts *latestverdicts.Handler
@@ -34,7 +38,7 @@ func New(verdicts *latestverdicts.Handler) *Resolver {
 func (r *Resolver) VerdictsOf(ctx context.Context, tenantID tenant.TenantID, commits []list.ProjectCommit) (map[list.ProjectCommit]list.GateResult, error) {
 	asked := make([]latestverdicts.AskedCommit, 0, len(commits))
 	for _, commit := range commits {
-		asked = append(asked, latestverdicts.AskedCommit{ProjectID: commit.ProjectID, CommitSHA: commit.CommitSHA})
+		asked = append(asked, latestverdicts.AskedCommit{ProjectID: commit.ProjectID, CommitSHA: commit.CommitSHA, Branch: commit.Branch})
 	}
 	result, err := r.latest(ctx, tenantID, asked, false)
 	if err != nil {
@@ -45,13 +49,13 @@ func (r *Resolver) VerdictsOf(ctx context.Context, tenantID tenant.TenantID, com
 		if verdict.Outcome == "" {
 			continue
 		}
-		gates[list.ProjectCommit{ProjectID: commit.ProjectID.String(), CommitSHA: commit.CommitSHA}] = list.GateResult{Passed: verdict.Outcome == outcomePass}
+		gates[list.ProjectCommit{ProjectID: commit.ProjectID.String(), CommitSHA: commit.CommitSHA, Branch: commit.Branch.String()}] = list.GateResult{Passed: verdict.Outcome == outcomePass, CaseFileID: verdict.CaseFileID}
 	}
 	return gates, nil
 }
 
-func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, projectID, commitSHA string) (*get.GateResult, error) {
-	result, err := r.latest(ctx, tenantID, []latestverdicts.AskedCommit{{ProjectID: projectID, CommitSHA: commitSHA}}, true)
+func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, projectID, commitSHA, branchName string) (*get.GateResult, error) {
+	result, err := r.latest(ctx, tenantID, []latestverdicts.AskedCommit{{ProjectID: projectID, CommitSHA: commitSHA, Branch: branchName}}, true)
 	if err != nil {
 		return nil, err
 	}
@@ -59,11 +63,11 @@ func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, proj
 	if err != nil {
 		return nil, fmt.Errorf("project of the verdict: %w", err)
 	}
-	verdict, found := result.Verdicts[latestverdicts.ProjectCommit{ProjectID: parsed, CommitSHA: commitSHA}]
+	verdict, found := result.Of(parsed, commitSHA, branchName)
 	if !found || verdict.Outcome == "" {
 		return nil, nil
 	}
-	gate := &get.GateResult{Passed: verdict.Outcome == outcomePass}
+	gate := &get.GateResult{Passed: verdict.Outcome == outcomePass, CaseFileID: verdict.CaseFileID}
 	for _, ruling := range verdict.Rulings {
 		gate.Conditions = append(gate.Conditions, conditionsOf(ruling)...)
 	}
@@ -84,7 +88,7 @@ func (r *Resolver) latest(ctx context.Context, tenantID tenant.TenantID, commits
 
 func conditionsOf(ruling latestverdicts.Ruling) []get.GateCondition {
 	if len(ruling.Conditions) == 0 {
-		return []get.GateCondition{{Label: labelOf(ruling.Subtype), Value: ruling.Detail, Passed: ruling.Passed}}
+		return []get.GateCondition{{Label: labelOf(ruling.Subtype), Value: ruling.Detail, State: ruling.State}}
 	}
 	conditions := make([]get.GateCondition, 0, len(ruling.Conditions))
 	for _, condition := range ruling.Conditions {
@@ -93,10 +97,20 @@ func conditionsOf(ruling latestverdicts.Ruling) []get.GateCondition {
 			Operator:  operatorSymbols[condition.Operator],
 			Value:     formatted(condition.Measured, condition.Unit),
 			Threshold: formatted(condition.Limit, condition.Unit),
-			Passed:    condition.Passed,
+			State:     conditionState(ruling.State, condition.Passed),
 		})
 	}
 	return conditions
+}
+
+func conditionState(rulingState string, conditionPassed bool) string {
+	if rulingState != stateFailed {
+		return rulingState
+	}
+	if conditionPassed {
+		return statePassed
+	}
+	return stateFailed
 }
 
 var operatorSymbols = map[string]string{

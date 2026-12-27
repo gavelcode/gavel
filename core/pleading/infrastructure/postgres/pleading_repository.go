@@ -3,7 +3,9 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -17,6 +19,8 @@ import (
 
 var _ pleadingrepo.PleadingRepository = (*Repository)(nil)
 
+const numberConstraint = "pleadings_project_id_number_key"
+
 type Repository struct {
 	db *database.DB
 }
@@ -26,79 +30,126 @@ func NewRepository(db *database.DB) *Repository {
 }
 
 func (r *Repository) Save(ctx context.Context, pleading pleadingagg.Pleading) error {
-	res, err := r.db.ExecContext(ctx, `
-		UPDATE pleadings SET
-			project_id = ?,
-			number = ?,
-			title = ?,
-			petitioner = ?,
-			status = ?,
-			source_branch = ?,
-			target_branch = ?,
-			commit_sha = ?,
-			updated_at = ?
-		WHERE id = ?
-	`,
-		pleading.ProjectID().UUID(), pleading.Number(), pleading.Title(), pleading.Petitioner(),
-		pleading.Status().String(), pleading.SourceBranch(), pleading.TargetBranch(), pleading.CommitSHA(),
-		database.Now(), pleading.ID().UUID(),
-	)
-	if err != nil {
-		return fmt.Errorf("update pleading: %w", err)
+	if pleading.Version() == 0 {
+		return r.insert(ctx, pleading)
 	}
-	rows, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("rows affected: %w", err)
-	}
-	if rows > 0 {
-		return nil
-	}
+	return r.update(ctx, pleading)
+}
 
-	_, err = r.db.ExecContext(ctx, `
-		INSERT INTO pleadings (id, project_id, tenant_id, number, title, petitioner, status, source_branch, target_branch, commit_sha)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(project_id, number) DO UPDATE SET
-			title = EXCLUDED.title,
-			petitioner = EXCLUDED.petitioner,
-			source_branch = EXCLUDED.source_branch,
-			target_branch = EXCLUDED.target_branch,
-			commit_sha = EXCLUDED.commit_sha,
-			updated_at = ?
+func (r *Repository) insert(ctx context.Context, pleading pleadingagg.Pleading) error {
+	proposal, run := pleading.Proposal(), pleading.Run()
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO pleadings (id, project_id, tenant_id, number, title, petitioner, source_branch, target_branch,
+		                       commit_sha, run_branch, run_started_at, created_at, updated_at, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 	`,
-		pleading.ID().UUID(), pleading.ProjectID().UUID(), pleading.TenantID().UUID(), pleading.Number(), pleading.Title(),
-		pleading.Petitioner(), pleading.Status().String(), pleading.SourceBranch(), pleading.TargetBranch(), pleading.CommitSHA(),
-		database.Now(),
+		pleading.ID().UUID(), pleading.ProjectID().UUID(), pleading.TenantID().UUID(), pleading.Number().Int32(),
+		proposal.Title().String(), proposal.Petitioner().String(), proposal.Source().String(), proposal.Target().String(),
+		run.Commit().String(), run.Branch().String(), run.StartedAt(), pleading.FiledAt(), pleading.AmendedAt(),
 	)
+	if database.IsUniqueViolation(err, numberConstraint) {
+		return fmt.Errorf("%w: number %d", pleadingagg.ErrNumberTaken, pleading.Number().Int())
+	}
 	if err != nil {
 		return fmt.Errorf("insert pleading: %w", err)
 	}
 	return nil
 }
 
-func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, pleadingID pleadingvo.PleadingID) (pleadingagg.Pleading, error) {
-	row := r.db.QueryRowContext(ctx, `
-		SELECT id, project_id, number, title, petitioner, status, source_branch, target_branch, commit_sha
-		FROM pleadings WHERE id = ? AND tenant_id = ?
-	`, pleadingID.UUID(), tenantID.UUID())
-
-	var (
-		rawID, rawProjectID                                                 uuid.UUID
-		title, petitioner, statusStr, sourceBranch, targetBranch, commitSHA string
-		number                                                              int
+func (r *Repository) update(ctx context.Context, pleading pleadingagg.Pleading) error {
+	proposal, run := pleading.Proposal(), pleading.Run()
+	result, err := r.db.ExecContext(ctx, `
+		UPDATE pleadings SET
+			title = ?, petitioner = ?, source_branch = ?, target_branch = ?,
+			commit_sha = ?, run_branch = ?, run_started_at = ?, updated_at = ?, version = version + 1
+		WHERE id = ? AND tenant_id = ? AND version = ?
+	`,
+		proposal.Title().String(), proposal.Petitioner().String(), proposal.Source().String(), proposal.Target().String(),
+		run.Commit().String(), run.Branch().String(), run.StartedAt(), pleading.AmendedAt(),
+		pleading.ID().UUID(), pleading.TenantID().UUID(), pleading.Version(),
 	)
-	if err := row.Scan(&rawID, &rawProjectID, &number, &title, &petitioner, &statusStr, &sourceBranch, &targetBranch, &commitSHA); err != nil {
-		if err == sql.ErrNoRows {
-			return pleadingagg.Pleading{}, fmt.Errorf("%w: %s", pleadingagg.ErrPleadingNotFound, pleadingID.String())
-		}
-		return pleadingagg.Pleading{}, fmt.Errorf("scan pleading: %w", err)
-	}
-
-	pleadingID = pleadingvo.NewPleadingID(rawID)
-	projectID := projectvo.NewProjectID(rawProjectID)
-	status, err := pleadingvo.NewStatus(statusStr)
 	if err != nil {
-		return pleadingagg.Pleading{}, fmt.Errorf("reconstitute pleading status: %w", err)
+		return fmt.Errorf("update pleading: %w", err)
 	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("update pleading: %w", err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("%w: number %d at version %d", pleadingagg.ErrConcurrentUpdate, pleading.Number().Int(), pleading.Version())
+	}
+	return nil
+}
 
-	return pleadingagg.ReconstitutePleading(pleadingID, tenantID, projectID, number, title, petitioner, sourceBranch, targetBranch, commitSHA, status)
+type storedPleading struct {
+	id                                                               uuid.UUID
+	title, petitioner, sourceBranch, targetBranch, commit, runBranch string
+	runStartedAt, filedAt, amendedAt                                 time.Time
+	version                                                          int
+}
+
+func (r *Repository) FindByNumber(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, number pleadingvo.Number) (pleadingagg.Pleading, error) {
+	row := r.db.QueryRowContext(ctx, `
+		SELECT id, title, petitioner, source_branch, target_branch, commit_sha, run_branch, run_started_at, created_at, updated_at, version
+		FROM pleadings WHERE tenant_id = ? AND project_id = ? AND number = ?
+	`, tenantID.UUID(), projectID.UUID(), number.Int32())
+
+	var stored storedPleading
+	err := row.Scan(&stored.id, &stored.title, &stored.petitioner, &stored.sourceBranch, &stored.targetBranch, &stored.commit,
+		&stored.runBranch, &stored.runStartedAt, &stored.filedAt, &stored.amendedAt, &stored.version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return pleadingagg.Pleading{}, fmt.Errorf("%w: number %d", pleadingagg.ErrPleadingNotFound, number.Int())
+	}
+	if err != nil {
+		return pleadingagg.Pleading{}, fmt.Errorf("scan pleading %d: %w", number.Int(), err)
+	}
+	return stored.rebuild(tenantID, projectID, number)
+}
+
+func (stored storedPleading) rebuild(tenantID tenant.TenantID, projectID projectvo.ProjectID, number pleadingvo.Number) (pleadingagg.Pleading, error) {
+	proposal, err := proposalOf(stored)
+	if err != nil {
+		return pleadingagg.Pleading{}, fmt.Errorf("rebuild the proposal of pleading %d: %w", number.Int(), err)
+	}
+	commit, err := pleadingvo.NewCommit(stored.commit)
+	if err != nil {
+		return pleadingagg.Pleading{}, fmt.Errorf("rebuild the commit of pleading %d: %w", number.Int(), err)
+	}
+	runBranch, err := pleadingvo.NewRunBranch(stored.runBranch)
+	if err != nil {
+		return pleadingagg.Pleading{}, fmt.Errorf("rebuild the run branch of pleading %d: %w", number.Int(), err)
+	}
+	run, err := pleadingvo.NewJudgedRun(commit, runBranch, stored.runStartedAt)
+	if err != nil {
+		return pleadingagg.Pleading{}, fmt.Errorf("rebuild the run of pleading %d: %w", number.Int(), err)
+	}
+	rebuilt, err := pleadingagg.ReconstitutePleading(pleadingvo.NewPleadingID(stored.id), tenantID, projectID, number, proposal, run, stored.filedAt, stored.amendedAt, stored.version)
+	if err != nil {
+		return pleadingagg.Pleading{}, fmt.Errorf("rebuild pleading %d: %w", number.Int(), err)
+	}
+	return rebuilt, nil
+}
+
+func proposalOf(stored storedPleading) (pleadingvo.Proposal, error) {
+	title, err := pleadingvo.NewTitle(stored.title)
+	if err != nil {
+		return pleadingvo.Proposal{}, fmt.Errorf("title: %w", err)
+	}
+	petitioner, err := pleadingvo.NewPetitioner(stored.petitioner)
+	if err != nil {
+		return pleadingvo.Proposal{}, fmt.Errorf("petitioner: %w", err)
+	}
+	source, err := projectvo.NewBranch(stored.sourceBranch)
+	if err != nil {
+		return pleadingvo.Proposal{}, fmt.Errorf("source branch: %w", err)
+	}
+	target, err := projectvo.NewBranch(stored.targetBranch)
+	if err != nil {
+		return pleadingvo.Proposal{}, fmt.Errorf("target branch: %w", err)
+	}
+	proposal, err := pleadingvo.NewProposal(title, petitioner, source, target)
+	if err != nil {
+		return pleadingvo.Proposal{}, fmt.Errorf("proposal: %w", err)
+	}
+	return proposal, nil
 }

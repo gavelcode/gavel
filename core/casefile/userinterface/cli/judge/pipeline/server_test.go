@@ -311,7 +311,7 @@ func TestRunServer_FilesPleading(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []sendtoserver.PleadingFiling{{
 		Project: "backend", Number: 42, Title: "fix", Petitioner: "user",
-		SourceBranch: "feat/fix", TargetBranch: "release", CommitSHA: "abc123",
+		SourceBranch: "feat/fix", TargetBranch: "release", CommitSHA: "abc123", RunBranch: "main",
 	}}, server.filings)
 }
 
@@ -633,4 +633,39 @@ func failingGate(t *testing.T) gatepolicy.Policy {
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 	return gate
+}
+
+func runServerOnBranch(t *testing.T, server *recordingServer, branch string, opts Options) (Result, *bytes.Buffer, error) {
+	t.Helper()
+	deps, projectRepo, _, logs := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+	result, err := RunServer(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", branch,
+		analysisStart, withKey(opts),
+	)
+	return result, logs, err
+}
+
+func TestRunServer_ACheckoutWithoutABranchFilesNothingAndSaysToPassPRBranch(t *testing.T) {
+	server := newRecordingServer()
+
+	result, logs, err := runServerOnBranch(t, server, "HEAD", Options{PRNumber: 42, PRTitle: "fix"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	assert.Empty(t, server.filings, "a request that is known to fail is not sent")
+	assert.Contains(t, logs.String(), "level=WARN")
+	assert.Contains(t, logs.String(), "--pr-branch")
+}
+
+func TestRunServer_ACheckoutWithoutABranchFilesThePullRequestWhenTheSourceIsGiven(t *testing.T) {
+	server := newRecordingServer()
+
+	_, _, err := runServerOnBranch(t, server, "HEAD", Options{PRNumber: 42, PRBranch: "feat/fix"})
+
+	require.NoError(t, err)
+	require.Len(t, server.filings, 1)
+	assert.Equal(t, "feat/fix", server.filings[0].SourceBranch)
+	assert.Equal(t, "HEAD", server.filings[0].RunBranch)
 }

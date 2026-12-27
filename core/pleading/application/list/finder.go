@@ -8,7 +8,7 @@ import (
 )
 
 type Finder interface {
-	ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, status string, inProjects []projectvo.ProjectID, limit, offset int) ([]PleadingSummary, int, error)
+	ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []projectvo.ProjectID, limit, offset int) ([]PleadingSummary, int, error)
 }
 
 type GavelspaceProjects interface {
@@ -17,4 +17,8 @@ type GavelspaceProjects interface {
 
 type Verdicts interface {
 	VerdictsOf(ctx context.Context, tenantID tenant.TenantID, commits []ProjectCommit) (map[ProjectCommit]GateResult, error)
+}
+
+type ProjectKeys interface {
+	KeysOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error)
 }

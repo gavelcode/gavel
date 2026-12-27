@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -17,6 +18,7 @@ type Query struct {
 type AskedCommit struct {
 	ProjectID string
 	CommitSHA string
+	Branch    string
 }
 
 func NewQuery(rawTenantID string, asked []AskedCommit, withRulings bool) (Query, error) {
@@ -37,7 +39,11 @@ func NewQuery(rawTenantID string, asked []AskedCommit, withRulings bool) (Query,
 		if err != nil {
 			return Query{}, fmt.Errorf("%w: project id %q: %w", ErrInvalidQuery, item.ProjectID, err)
 		}
-		commit := ProjectCommit{ProjectID: projectID, CommitSHA: item.CommitSHA}
+		branch, err := casefilevo.NewBranch(item.Branch)
+		if err != nil {
+			return Query{}, fmt.Errorf("%w: branch of commit %q: %w", ErrInvalidQuery, item.CommitSHA, err)
+		}
+		commit := ProjectCommit{ProjectID: projectID, CommitSHA: item.CommitSHA, Branch: branch}
 		if _, duplicate := seen[commit]; duplicate {
 			continue
 		}

@@ -18,7 +18,7 @@ type fakePleadingLister struct {
 	inProjects []projectvo.ProjectID
 }
 
-func (f *fakePleadingLister) ListByProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ string, inProjects []projectvo.ProjectID, _, _ int) ([]list.PleadingSummary, int, error) {
+func (f *fakePleadingLister) ListByProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, inProjects []projectvo.ProjectID, _, _ int) ([]list.PleadingSummary, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -41,14 +41,30 @@ func (f *fakeGavelspaces) ProjectIDsOf(_ context.Context, _ tenant.TenantID, gav
 }
 
 type fakeVerdicts struct {
-	byCommit map[list.ProjectCommit]list.GateResult
-	err      error
-	calls    int
-	asked    []list.ProjectCommit
+	byRun map[list.ProjectCommit]list.GateResult
+	err   error
+	calls int
+	asked []list.ProjectCommit
 }
 
-func (f *fakeVerdicts) VerdictsOf(_ context.Context, _ tenant.TenantID, commits []list.ProjectCommit) (map[list.ProjectCommit]list.GateResult, error) {
+func (f *fakeVerdicts) VerdictsOf(_ context.Context, _ tenant.TenantID, runs []list.ProjectCommit) (map[list.ProjectCommit]list.GateResult, error) {
 	f.calls++
-	f.asked = commits
-	return f.byCommit, f.err
+	f.asked = runs
+	return f.byRun, f.err
+}
+
+type fakeKeys struct {
+	byProject map[string]string
+	err       error
+	calls     int
+	asked     []string
+}
+
+func (f *fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
+	f.calls++
+	f.asked = f.asked[:0]
+	for _, id := range projectIDs {
+		f.asked = append(f.asked, id.String())
+	}
+	return f.byProject, f.err
 }

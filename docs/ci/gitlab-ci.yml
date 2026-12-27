@@ -14,11 +14,16 @@ gavel:
     - echo "Install gavel CLI here"
   script:
     - |
+      pr_flags=()
+      if [ -n "${CI_MERGE_REQUEST_IID}" ]; then
+        pr_flags=(--pr-number="${CI_MERGE_REQUEST_IID}" --pr-title="${CI_MERGE_REQUEST_TITLE}" --pr-target="${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}")
+      fi
       gavel judge \
         --server="${GAVEL_SERVER_URL}" \
         --token="${GAVEL_TOKEN}" \
         --commit="${CI_COMMIT_SHA}" \
-        --branch="${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-${CI_COMMIT_BRANCH}}"
+        --branch="${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-${CI_COMMIT_BRANCH}}" \
+        "${pr_flags[@]}"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

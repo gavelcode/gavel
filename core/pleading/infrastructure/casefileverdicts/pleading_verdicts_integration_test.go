@@ -33,6 +33,9 @@ import (
 	"github.com/usegavel/gavel/core/pleading/infrastructure/casefileverdicts"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/gavelspaceprojects"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/pleading/infrastructure/projectkeys"
+	"github.com/usegavel/gavel/core/pleading/pleadingtest"
+	projectgetkeys "github.com/usegavel/gavel/core/project/application/getkeys"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -57,7 +60,8 @@ func setup(t *testing.T) wiring {
 	finder := pleadingpostgres.NewPleadingFinder(testDB)
 	verdicts := casefileverdicts.New(latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(testDB)))
 	gavelspaces := gavelspaceprojects.New(getprojectids.NewHandler(gavelspacepostgres.NewGavelspaceFinder(testDB)))
-	return wiring{db: testDB, list: pleadinglist.NewHandler(finder, gavelspaces, verdicts), get: pleadingget.NewHandler(finder, verdicts)}
+	keys := projectkeys.New(projectgetkeys.NewHandler(projectpostgres.NewProjectFinder(testDB)))
+	return wiring{db: testDB, list: pleadinglist.NewHandler(finder, gavelspaces, verdicts, keys), get: pleadingget.NewHandler(finder, verdicts, keys)}
 }
 
 func (world wiring) project(t *testing.T, key string) projectagg.Project {
@@ -70,7 +74,9 @@ func (world wiring) project(t *testing.T, key string) projectagg.Project {
 
 func (world wiring) pleading(t *testing.T, project projectagg.Project, number int, sha string) pleadingagg.Pleading {
 	t.Helper()
-	pleading, err := pleadingagg.FilePleading(testTenant, project.ID(), number, fmt.Sprintf("PR #%d", number), "alice", "feature", "main", sha)
+	pleading, err := pleadingagg.FilePleading(testTenant, project.ID(), pleadingtest.Number(t, number),
+		pleadingtest.Proposal(t, fmt.Sprintf("PR #%d", number), "alice", "feature", "main"),
+		pleadingtest.Run(t, sha, "feature", epoch), epoch)
 	require.NoError(t, err)
 	require.NoError(t, pleadingpostgres.NewRepository(world.db).Save(context.Background(), pleading))
 	return pleading
@@ -80,7 +86,7 @@ func (world wiring) caseFile(t *testing.T, project projectagg.Project, sha strin
 	t.Helper()
 	commit, err := casefilevo.NewCommitSHA(sha)
 	require.NoError(t, err)
-	branch, err := casefilevo.NewBranch("main")
+	branch, err := casefilevo.NewBranch("feature")
 	require.NoError(t, err)
 	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), commit, branch, startedAt, startedAt)
 	require.NoError(t, err)
@@ -114,7 +120,7 @@ func (world wiring) gavelspace(t *testing.T, name string, projects ...projectagg
 
 func (world wiring) listAll(t *testing.T, projectID, gavelspace string) pleadinglist.Result {
 	t.Helper()
-	query, err := pleadinglist.NewQuery(testTenant.String(), projectID, "", gavelspace, 50, 0)
+	query, err := pleadinglist.NewQuery(testTenant.String(), projectID, gavelspace, 50, 0)
 	require.NoError(t, err)
 	result, err := world.list.Execute(context.Background(), query)
 	require.NoError(t, err)
@@ -159,10 +165,10 @@ func TestTwoProjectsAnalysedOnTheSameCommitEachShowTheirOwnVerdict(t *testing.T)
 	assert.True(t, detailAlpha.GateResult.Passed)
 	require.Len(t, detailAlpha.GateResult.Conditions, 2)
 	assert.Equal(t, "Code quality", detailAlpha.GateResult.Conditions[0].Label)
-	assert.True(t, detailAlpha.GateResult.Conditions[0].Passed)
+	assert.Equal(t, "passed", detailAlpha.GateResult.Conditions[0].State)
 	require.NotNil(t, detailBeta.GateResult)
 	assert.False(t, detailBeta.GateResult.Passed)
-	assert.False(t, detailBeta.GateResult.Conditions[0].Passed)
+	assert.Equal(t, "failed", detailBeta.GateResult.Conditions[0].State)
 }
 
 func TestTheJudgedRunThatStartedLastOnTheCommitDecides(t *testing.T) {
@@ -245,7 +251,7 @@ func TestTheGavelspaceFilterKeepsOnlyItsProjectsAndAnUnknownOneIsNotFound(t *tes
 	assert.Zero(t, result.Total)
 	assert.Empty(t, result.Items)
 
-	query, err := pleadinglist.NewQuery(testTenant.String(), "", "", "unknown", 50, 0)
+	query, err := pleadinglist.NewQuery(testTenant.String(), "", "unknown", 50, 0)
 	require.NoError(t, err)
 	_, err = world.list.Execute(context.Background(), query)
 	require.Error(t, err)
@@ -256,7 +262,7 @@ func (world wiring) judgedWith(t *testing.T, project projectagg.Project, sha str
 	t.Helper()
 	commit, err := casefilevo.NewCommitSHA(sha)
 	require.NoError(t, err)
-	branch, err := casefilevo.NewBranch("main")
+	branch, err := casefilevo.NewBranch("feature")
 	require.NoError(t, err)
 	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), commit, branch, epoch, epoch)
 	require.NoError(t, err)
@@ -304,9 +310,9 @@ func TestACoverageRuleThatFailsByItsMinimumShowsEachNumberOfTheRealRuling(t *tes
 	conditions := world.detail(t, pleading).GateResult.Conditions
 
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Coverage", Operator: ">=", Value: "88.0%", Threshold: "90.0%", Passed: false},
-		{Label: "Coverage change", Operator: ">=", Value: "-1.0%", Threshold: "0.0%", Passed: false},
-		{Label: "Tool execution", Passed: true},
+		{Label: "Coverage", Operator: ">=", Value: "88.0%", Threshold: "90.0%", State: "failed"},
+		{Label: "Coverage change", Operator: ">=", Value: "-1.0%", Threshold: "0.0%", State: "failed"},
+		{Label: "Tool execution", State: "passed"},
 	}, conditions)
 }
 
@@ -320,9 +326,9 @@ func TestACoverageRuleThatPassesByItsDeltaShowsItsNumbersToo(t *testing.T) {
 
 	assert.True(t, detail.GateResult.Passed)
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Coverage", Operator: ">=", Value: "85.0%", Threshold: "80.0%", Passed: true},
-		{Label: "Coverage change", Operator: ">=", Value: "1.0%", Threshold: "0.0%", Passed: true},
-		{Label: "Tool execution", Passed: true},
+		{Label: "Coverage", Operator: ">=", Value: "85.0%", Threshold: "80.0%", State: "passed"},
+		{Label: "Coverage change", Operator: ">=", Value: "1.0%", Threshold: "0.0%", State: "passed"},
+		{Label: "Tool execution", State: "passed"},
 	}, detail.GateResult.Conditions)
 }
 
@@ -344,8 +350,8 @@ func TestAPassingCodeQualityRuleShowsWhatWasCounted(t *testing.T) {
 
 	assert.True(t, detail.GateResult.Passed)
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Code quality findings", Operator: "<=", Value: "0", Threshold: "0", Passed: true},
-		{Label: "Tool execution", Passed: true},
+		{Label: "Code quality findings", Operator: "<=", Value: "0", Threshold: "0", State: "passed"},
+		{Label: "Tool execution", State: "passed"},
 	}, detail.GateResult.Conditions)
 }
 
@@ -363,7 +369,7 @@ func TestCoverageThatWasNotMeasuredShowsItsReasonWithoutAnOperator(t *testing.T)
 
 	assert.False(t, detail.GateResult.Passed)
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Coverage", Value: "coverage was not measured: no tests found", Passed: false},
-		{Label: "Tool execution", Passed: true},
+		{Label: "Coverage", Value: "coverage was not measured: no tests found", State: "failed"},
+		{Label: "Tool execution", State: "passed"},
 	}, detail.GateResult.Conditions)
 }

@@ -1,10 +1,16 @@
 package latestverdicts
 
-import projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+import (
+	"time"
+
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+)
 
 type ProjectCommit struct {
 	ProjectID projectvo.ProjectID
 	CommitSHA string
+	Branch    casefilevo.Branch
 }
 
 type Condition struct {
@@ -18,16 +24,27 @@ type Condition struct {
 
 type Ruling struct {
 	Subtype    string
-	Passed     bool
+	State      string
 	Detail     string
 	Conditions []Condition
 }
 
 type Verdict struct {
-	Outcome string
-	Rulings []Ruling
+	CaseFileID string
+	StartedAt  time.Time
+	Outcome    string
+	Rulings    []Ruling
 }
 
 type Result struct {
 	Verdicts map[ProjectCommit]Verdict
+}
+
+func (r Result) Of(projectID projectvo.ProjectID, commitSHA, branch string) (Verdict, bool) {
+	parsed, err := casefilevo.NewBranch(branch)
+	if err != nil {
+		return Verdict{}, false
+	}
+	verdict, found := r.Verdicts[ProjectCommit{ProjectID: projectID, CommitSHA: commitSHA, Branch: parsed}]
+	return verdict, found
 }

@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,7 +29,7 @@ type fakeListFinder struct {
 	gate  *pleadinglist.GateResult
 }
 
-func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ string, _ []projectvo.ProjectID, _, _ int) ([]pleadinglist.PleadingSummary, int, error) {
+func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ []projectvo.ProjectID, _, _ int) ([]pleadinglist.PleadingSummary, int, error) {
 	return f.items, f.total, f.err
 }
 
@@ -47,13 +48,46 @@ func (f *fakeListFinder) VerdictsOf(_ context.Context, _ tenant.TenantID, commit
 	return gates, nil
 }
 
+func (f *fakeListFinder) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
+	return keysOf(projectIDs), nil
+}
+
+func keysOf(projectIDs []projectvo.ProjectID) map[string]string {
+	keys := make(map[string]string, len(projectIDs))
+	for _, id := range projectIDs {
+		keys[id.String()] = "core"
+	}
+	return keys
+}
+
+type fakeKeys struct{}
+
+func (fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
+	return keysOf(projectIDs), nil
+}
+
+type judgedRuns struct {
+	judged bool
+}
+
+func (runs judgedRuns) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit pleadingvo.Commit, branch pleadingvo.RunBranch) (pleadingvo.JudgedRun, bool, error) {
+	if !runs.judged {
+		return pleadingvo.JudgedRun{}, false, nil
+	}
+	run, err := pleadingvo.NewJudgedRun(commit, branch, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		return pleadingvo.JudgedRun{}, false, fmt.Errorf("build the run: %w", err)
+	}
+	return run, true, nil
+}
+
 type fakeGetFinder struct {
 	detail *pleadingget.PleadingDetail
 	err    error
 	gate   *pleadingget.GateResult
 }
 
-func (f *fakeGetFinder) VerdictOf(_ context.Context, _ tenant.TenantID, _, _ string) (*pleadingget.GateResult, error) {
+func (f *fakeGetFinder) VerdictOf(_ context.Context, _ tenant.TenantID, _, _, _ string) (*pleadingget.GateResult, error) {
 	return f.gate, nil
 }
 
@@ -80,9 +114,9 @@ func testPleadingSummary() pleadinglist.PleadingSummary {
 		SourceBranch: "feat/login",
 		TargetBranch: "main",
 		CommitSHA:    "abc123",
-		Status:       "open",
-		CreatedAt:    time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-		UpdatedAt:    time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC),
+		RunBranch:    "feat/login",
+		FiledAt:      time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		AmendedAt:    time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC),
 	}
 }
 
@@ -96,9 +130,10 @@ func testPleadingDetail() *pleadingget.PleadingDetail {
 		SourceBranch: "feat/login",
 		TargetBranch: "main",
 		CommitSHA:    "abc123",
-		Status:       "open",
-		CreatedAt:    time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-		UpdatedAt:    time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC),
+		RunBranch:    "feat/login",
+		CaseFileID:   "55555555-5555-5555-5555-555555555555",
+		FiledAt:      time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		AmendedAt:    time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC),
 	}
 }
 
@@ -112,9 +147,10 @@ func authContext() context.Context {
 
 func testGate() *pleadingget.GateResult {
 	return &pleadingget.GateResult{
-		Passed: true,
+		Passed:     true,
+		CaseFileID: "55555555-5555-5555-5555-555555555555",
 		Conditions: []pleadingget.GateCondition{
-			{Label: "coverage", Operator: ">=", Value: "80", Threshold: "70", Passed: true},
+			{Label: "coverage", Operator: ">=", Value: "80", Threshold: "70", State: "passed"},
 		},
 	}
 }

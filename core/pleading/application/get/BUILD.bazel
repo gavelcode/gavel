@@ -15,6 +15,7 @@ go_library(
     deps = [
         "//core/organization/domain/valueobjects/tenant",
         "//core/pleading/domain/valueobjects",
+        "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
     ],
 )
@@ -30,6 +31,7 @@ go_test(
         ":get",
         "//core/organization/domain/valueobjects/tenant",
         "//core/pleading/domain/valueobjects",
+        "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

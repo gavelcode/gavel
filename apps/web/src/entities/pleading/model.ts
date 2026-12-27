@@ -3,7 +3,7 @@ export interface GateCondition {
   operator: string;
   value: string;
   threshold: string;
-  passed: boolean;
+  state: string;
 }
 
 export interface GateResult {
@@ -14,14 +14,15 @@ export interface GateResult {
 export interface Pleading {
   id: string;
   projectId: string;
+  projectKey: string;
   number: number;
   title: string;
   petitioner: string;
   sourceBranch: string;
   targetBranch: string;
   commitSha: string;
-  status: string;
+  caseFileId: string | null;
   gateResult: GateResult | null;
-  createdAt: string;
-  updatedAt: string;
+  filedAt: string;
+  amendedAt: string;
 }

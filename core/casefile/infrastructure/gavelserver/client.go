@@ -398,13 +398,14 @@ func (c *Client) FilePleading(ctx context.Context, filing sendtoserver.PleadingF
 		SourceBranch: filing.SourceBranch,
 		TargetBranch: filing.TargetBranch,
 		CommitSha:    filing.CommitSHA,
+		RunBranch:    filing.RunBranch,
 	}
 	resp, err := c.api.FileProjectPleadingWithResponse(ctx, gavelapi.ProjectKey(filing.Project), nil, body)
 	if err != nil {
 		return fmt.Errorf("file pleading: %w", err)
 	}
-	if resp.JSON201 == nil {
-		return fmt.Errorf("file pleading: status %d", resp.HTTPResponse.StatusCode)
+	if resp.JSON201 == nil && resp.JSON200 == nil {
+		return fmt.Errorf("file pleading: status %d%s", resp.StatusCode(), problemText(resp.Body))
 	}
 	return nil
 }

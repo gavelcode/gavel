@@ -54,6 +54,7 @@ import (
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
+	pleadingmemory "github.com/usegavel/gavel/core/pleading/infrastructure/memory"
 	pleadingprojectids "github.com/usegavel/gavel/core/pleading/infrastructure/projectids"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
@@ -215,8 +216,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 	baselineRepo := memcasefile.NewBaselineRepository()
 	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
 
-	plMemRepo := newPleadingMemRepo()
-	plFileH := pleadingfile.NewHandler(plMemRepo)
+	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{})
 
 	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false, TTL: 24 * time.Hour}
 	authMw := auth.NewMiddleware(resolveH, cookie, clock, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
@@ -447,10 +447,37 @@ func TestServerMode_FilePleading(t *testing.T) {
 
 	err := cli.FilePleading(context.Background(), sendtoserver.PleadingFiling{
 		Project: "prtest", Number: 42, Title: "Fix the bug", Petitioner: "dev",
-		SourceBranch: "feature/fix", TargetBranch: "main", CommitSHA: "abc123",
+		SourceBranch: "feature/fix", TargetBranch: "main", CommitSHA: "abc123", RunBranch: "feature/fix",
 	})
 
 	require.NoError(t, err)
+}
+
+func TestServerMode_FilingTheSamePullRequestAgainIsNotAnError(t *testing.T) {
+	_, _, cli := serverUp(t)
+	newProject(t, cli, "prtwice", "")
+	filing := sendtoserver.PleadingFiling{
+		Project: "prtwice", Number: 7, Title: "Fix", Petitioner: "dev",
+		SourceBranch: "feature", TargetBranch: "main", CommitSHA: "abc123", RunBranch: "feature",
+	}
+
+	require.NoError(t, cli.FilePleading(context.Background(), filing))
+	filing.CommitSHA = "def456"
+	require.NoError(t, cli.FilePleading(context.Background(), filing))
+}
+
+func TestServerMode_AControlCharacterInTheRunBranchIsRefusedWithTheReason(t *testing.T) {
+	_, _, cli := serverUp(t)
+	newProject(t, cli, "prbad", "")
+
+	err := cli.FilePleading(context.Background(), sendtoserver.PleadingFiling{
+		Project: "prbad", Number: 1, Title: "Fix", Petitioner: "dev",
+		SourceBranch: "feature", TargetBranch: "main", CommitSHA: "abc123", RunBranch: "fea\nture",
+	})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "status 400")
+	assert.Contains(t, err.Error(), "run branch")
 }
 
 func TestServerMode_TheGateOfTheServerDecidesNotWhatTheClientWouldHaveJudged(t *testing.T) {

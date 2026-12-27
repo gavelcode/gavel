@@ -11,7 +11,7 @@ function toGateCondition(dto: GateConditionDTO): GateCondition {
     operator: dto.operator,
     value: dto.value,
     threshold: dto.threshold,
-    passed: dto.passed,
+    state: dto.state,
   };
 }
 
@@ -26,15 +26,16 @@ export function toPleading(dto: PleadingDTO): Pleading {
   return {
     id: dto.id,
     projectId: dto.project_id,
+    projectKey: dto.project_key,
     number: dto.number,
     title: dto.title,
     petitioner: dto.petitioner,
     sourceBranch: dto.source_branch,
     targetBranch: dto.target_branch,
     commitSha: dto.commit_sha,
-    status: dto.status,
+    caseFileId: dto.case_file_id,
     gateResult: dto.gate_result ? toGateResult(dto.gate_result) : null,
-    createdAt: dto.created_at,
-    updatedAt: dto.updated_at,
+    filedAt: dto.created_at,
+    amendedAt: dto.updated_at,
   };
 }

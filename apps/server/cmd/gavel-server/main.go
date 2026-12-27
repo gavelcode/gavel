@@ -81,11 +81,12 @@ import (
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
-	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
+	pleadingjudgedruns "github.com/usegavel/gavel/core/pleading/infrastructure/casefilejudgedruns"
 	pleadingverdicts "github.com/usegavel/gavel/core/pleading/infrastructure/casefileverdicts"
 	pleadinggavelspaces "github.com/usegavel/gavel/core/pleading/infrastructure/gavelspaceprojects"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
 	pleadingprojectids "github.com/usegavel/gavel/core/pleading/infrastructure/projectids"
+	pleadingprojectkeys "github.com/usegavel/gavel/core/pleading/infrastructure/projectkeys"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
@@ -383,8 +384,8 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	gsDeclareH := gsdeclare.NewHandler(gavelspaceRepo, gsProjects)
 	gsDeleteH := gsdelete.NewHandler(gavelspaceRepo)
 	gsRemoveH := gsremoveproject.NewHandler(gavelspaceRepo)
-	pleadingFileH := pleadingfile.NewHandler(pleadingRepo)
-	pleadingResolveH := pleadingresolve.NewHandler(pleadingRepo)
+	latestVerdictH := latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(dbConn))
+	pleadingFileH := pleadingfile.NewHandler(pleadingRepo, pleadingjudgedruns.New(latestVerdictH))
 
 	gavelspaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery))
 	projectKeys := projectkeys.New(projectgetkeys.NewHandler(sqlProjectQuery))
@@ -401,9 +402,10 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	projectListH := projectlist.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
 	projectGetH := projectgetbykey.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
 	projectIDH := projectgetid.NewHandler(sqlProjectQuery)
-	pleadingVerdicts := pleadingverdicts.New(latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(dbConn)))
-	plListH := pleadinglist.NewHandler(sqlPleadingQuery, pleadinggavelspaces.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery)), pleadingVerdicts)
-	plGetH := pleadingget.NewHandler(sqlPleadingQuery, pleadingVerdicts)
+	pleadingVerdicts := pleadingverdicts.New(latestVerdictH)
+	pleadingKeys := pleadingprojectkeys.New(projectgetkeys.NewHandler(sqlProjectQuery))
+	plListH := pleadinglist.NewHandler(sqlPleadingQuery, pleadinggavelspaces.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery)), pleadingVerdicts, pleadingKeys)
+	plGetH := pleadingget.NewHandler(sqlPleadingQuery, pleadingVerdicts, pleadingKeys)
 	gsListH := gslist.NewHandler(sqlGavelspaceQuery)
 	gsGetH := gsget.NewHandler(sqlGavelspaceQuery, projectrefs.New(projectgetsummaries.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)))
 
@@ -449,11 +451,10 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 		OrganizationHandler: people.organization,
 		OpsHandler:          opsv1.New(),
 		PleadingHandler: pleadingv1.New(pleadingv1.Deps{
-			ListPleadings:   plListH,
-			GetPleading:     plGetH,
-			FilePleading:    pleadingFileH,
-			ResolvePleading: pleadingResolveH,
-			ProjectIDs:      pleadingprojectids.New(projectIDH),
+			ListPleadings: plListH,
+			GetPleading:   plGetH,
+			FilePleading:  pleadingFileH,
+			ProjectIDs:    pleadingprojectids.New(projectIDH),
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{
 			ListProjects:               projectListH,

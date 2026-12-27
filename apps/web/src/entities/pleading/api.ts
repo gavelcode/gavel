@@ -6,18 +6,17 @@ import { type PleadingDTO, toPleading } from "./mappers";
 
 export interface PleadingFilters extends ListOptions {
   projectId?: string;
-  status?: string;
   gavelspace?: string;
 }
 
 export async function listPleadings(
   filters: PleadingFilters = {},
 ): Promise<PaginatedResponse<Pleading>> {
-  const { projectId, status, gavelspace, ...page } = filters;
+  const { projectId, gavelspace, ...page } = filters;
   return listResource<PleadingDTO, Pleading>(
     {
       subpath: "/pleadings",
-      extraQuery: { project_id: projectId, status, gavelspace },
+      extraQuery: { project_id: projectId, gavelspace },
     },
     toPleading,
     page,

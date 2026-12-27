@@ -59,7 +59,12 @@ func Proposal(tb testing.TB, title, petitioner, source, target string) pleadingv
 
 func Run(tb testing.TB, commit, branch string, startedAt time.Time) pleadingvo.JudgedRun {
 	tb.Helper()
-	run, err := pleadingvo.NewJudgedRun(Commit(tb, commit), RunBranch(tb, branch), startedAt)
+	return RunSeen(tb, commit, branch, startedAt, startedAt)
+}
+
+func RunSeen(tb testing.TB, commit, branch string, commitSeenAt, startedAt time.Time) pleadingvo.JudgedRun {
+	tb.Helper()
+	run, err := pleadingvo.NewJudgedRun(Commit(tb, commit), RunBranch(tb, branch), commitSeenAt, startedAt)
 	require.NoError(tb, err)
 	return run
 }

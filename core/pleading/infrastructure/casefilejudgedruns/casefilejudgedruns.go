@@ -37,7 +37,7 @@ func (r *Resolver) JudgedRunOf(ctx context.Context, tenantID tenant.TenantID, pr
 	if !found || verdict.Outcome == "" {
 		return pleadingvo.JudgedRun{}, false, nil
 	}
-	run, err := pleadingvo.NewJudgedRun(commit, branch, verdict.StartedAt)
+	run, err := pleadingvo.NewJudgedRun(commit, branch, verdict.CommitSeenAt, verdict.StartedAt)
 	if err != nil {
 		return pleadingvo.JudgedRun{}, false, fmt.Errorf("judged run of commit %s: %w", commit, err)
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
@@ -290,4 +291,25 @@ func TestLatestVerdictFinderTellsAnUnevaluatedAndAnIncompleteRulingFromAMetOne(t
 		states[ruling.Subtype] = ruling.State
 	}
 	assert.Equal(t, map[string]string{"coverage": "not_evaluated", "tool_execution": "incomplete", "tests": "passed", "code_quality": "failed"}, states)
+}
+
+func TestLatestVerdictFinderAnswersWhenTheCommitWasFirstSeen(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestVerdictFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	saveJudged(t, testDB, project, "sha-1", analysisEpoch, true)
+	repo := casefilepostgres.NewRepository(testDB)
+	rerun := newCaseFileAt(t, project.ID(), "sha-1", "main", analysisEpoch.Add(time.Hour), casefileagg.CommitFirstSeenAt(analysisEpoch))
+	judgment, err := verdict.Compose([]verdict.Ruling{verdict.NewRuling(evidence.SubtypeCoverage, true, "85.3% coverage (min 80.0%)")}, analysisEpoch.Add(time.Hour))
+	require.NoError(t, err)
+	judged, err := judgedCaseFile(t, repo, rerun, judgment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), judged))
+
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}, false)
+
+	require.NoError(t, err)
+	found := verdicts[commitOf(t, project, "sha-1")]
+	assert.True(t, analysisEpoch.Add(time.Hour).Equal(found.StartedAt), "the latest run started later")
+	assert.True(t, analysisEpoch.Equal(found.CommitSeenAt), "the commit was first seen with the first run")
 }

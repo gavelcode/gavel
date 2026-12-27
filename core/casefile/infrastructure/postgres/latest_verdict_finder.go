@@ -18,7 +18,7 @@ var _ latestverdicts.Finder = (*LatestVerdictFinder)(nil)
 const (
 	latestCaseFilesOfCommits = `
 		WITH latest AS (
-		    SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at, c.verdict_outcome,
+		    SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at, c.commit_seen_at, c.verdict_outcome,
 		           ROW_NUMBER() OVER (
 		               PARTITION BY c.project_id, c.commit_sha, c.branch
 		               ORDER BY c.started_at DESC, c.created_at DESC, c.id
@@ -28,12 +28,12 @@ const (
 		)
 		`
 	verdictsOnly = `
-		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.verdict_outcome, NULL, NULL, NULL, NULL
+		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.commit_seen_at, l.verdict_outcome, NULL, NULL, NULL, NULL
 		FROM latest l
 		WHERE l.recency = 1
 	`
 	verdictsWithRulings = `
-		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.verdict_outcome, r.subtype, r.state, r.detail, r.conditions
+		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.commit_seen_at, l.verdict_outcome, r.subtype, r.state, r.detail, r.conditions
 		FROM latest l
 		LEFT JOIN rulings r ON r.casefile_id = l.id
 		WHERE l.recency = 1
@@ -80,10 +80,10 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 	}()
 
 	for rows.Next() {
-		var caseFileID, projectID, commitSHA, branchName, startedAtText string
+		var caseFileID, projectID, commitSHA, branchName, startedAtText, commitSeenAtText string
 		var outcome, subtype, state, detail sql.NullString
 		var conditionsJSON *string
-		if err := rows.Scan(&caseFileID, &projectID, &commitSHA, &branchName, &startedAtText, &outcome, &subtype, &state, &detail, &conditionsJSON); err != nil {
+		if err := rows.Scan(&caseFileID, &projectID, &commitSHA, &branchName, &startedAtText, &commitSeenAtText, &outcome, &subtype, &state, &detail, &conditionsJSON); err != nil {
 			return nil, fmt.Errorf("scan latest verdict: %w", err)
 		}
 		branch, err := casefilevo.NewBranch(branchName)
@@ -94,6 +94,10 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		if err != nil {
 			return nil, fmt.Errorf("read when a latest verdict started: %w", err)
 		}
+		commitSeenAt, err := database.ParseTime(commitSeenAtText)
+		if err != nil {
+			return nil, fmt.Errorf("read when the commit of a latest verdict was first seen: %w", err)
+		}
 		parsed, err := projectvo.ParseProjectID(projectID)
 		if err != nil {
 			return nil, fmt.Errorf("read the project of a latest verdict: %w", err)
@@ -103,6 +107,7 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		verdict.Outcome = outcome.String
 		verdict.CaseFileID = caseFileID
 		verdict.StartedAt = startedAt
+		verdict.CommitSeenAt = commitSeenAt
 		if subtype.Valid {
 			conditions, err := conditionViewsFrom(conditionsJSON)
 			if err != nil {

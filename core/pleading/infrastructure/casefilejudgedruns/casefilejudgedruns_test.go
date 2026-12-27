@@ -41,11 +41,12 @@ func TestNewPanicsOnNil(t *testing.T) {
 	assert.Panics(t, func() { casefilejudgedruns.New(nil) })
 }
 
-func TestJudgedRunOfAnswersTheCommitTheBranchAndWhenTheRunStarted(t *testing.T) {
+func TestJudgedRunOfAnswersTheCommitTheBranchWhenItWasSeenAndWhenTheRunStarted(t *testing.T) {
 	project := projectvo.NewProjectID(uuid.New())
+	seen := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
 	started := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
 	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
-		asked(t, project, "abc", "feature"): {CaseFileID: "run-1", Outcome: "pass", StartedAt: started},
+		asked(t, project, "abc", "feature"): {CaseFileID: "run-1", Outcome: "pass", StartedAt: started, CommitSeenAt: seen},
 	}}
 	resolver := casefilejudgedruns.New(latestverdicts.NewHandler(finder))
 
@@ -55,6 +56,7 @@ func TestJudgedRunOfAnswersTheCommitTheBranchAndWhenTheRunStarted(t *testing.T) 
 	require.True(t, judged)
 	assert.Equal(t, "abc", run.Commit().String())
 	assert.Equal(t, "feature", run.Branch().String())
+	assert.True(t, seen.Equal(run.CommitSeenAt()))
 	assert.True(t, started.Equal(run.StartedAt()))
 	assert.Equal(t, []latestverdicts.ProjectCommit{asked(t, project, "abc", "feature")}, finder.commits)
 	assert.False(t, finder.withRulings)

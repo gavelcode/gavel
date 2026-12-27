@@ -48,7 +48,16 @@ func runOf(t *testing.T, commit string, startedAt time.Time) pleadingvo.JudgedRu
 	t.Helper()
 	parsed, err := pleadingvo.NewCommit(commit)
 	require.NoError(t, err)
-	run, err := pleadingvo.NewJudgedRun(parsed, runBranchOf(t, "feature"), startedAt)
+	run, err := pleadingvo.NewJudgedRun(parsed, runBranchOf(t, "feature"), startedAt, startedAt)
+	require.NoError(t, err)
+	return run
+}
+
+func runSeenOf(t *testing.T, commit string, seenAt, startedAt time.Time) pleadingvo.JudgedRun {
+	t.Helper()
+	parsed, err := pleadingvo.NewCommit(commit)
+	require.NoError(t, err)
+	run, err := pleadingvo.NewJudgedRun(parsed, runBranchOf(t, "feature"), seenAt, startedAt)
 	require.NoError(t, err)
 	return run
 }
@@ -167,6 +176,45 @@ func TestAmendWithARunThatStartedBeforeTheOneItStandsOnChangesNothing(t *testing
 	assert.Equal(t, "Add login", plea.Proposal().Title().String())
 	assert.Equal(t, "abc", plea.Run().Commit().String())
 	assert.Empty(t, plea.Events())
+}
+
+func TestAmendWithAnotherRunOfAnOlderCommitStartedLaterChangesNothing(t *testing.T) {
+	plea, err := pleadingagg.FilePleading(testTenant, projectvo.NewProjectID(uuid.New()), numberOf(t, 42), proposalOf(t, "Add login"), runSeenOf(t, "newest", testTime.Add(time.Hour), testTime.Add(time.Hour)), testTime)
+	require.NoError(t, err)
+	plea.ClearEvents()
+
+	changed, err := plea.Amend(proposalOf(t, "Older commit again"), runSeenOf(t, "oldest", testTime, testTime.Add(2*time.Hour)), testTime.Add(3*time.Hour))
+
+	require.NoError(t, err)
+	assert.False(t, changed)
+	assert.Equal(t, "newest", plea.Run().Commit().String())
+	assert.Equal(t, "Add login", plea.Proposal().Title().String())
+	assert.Empty(t, plea.Events())
+}
+
+func TestAmendWithTheSameCommitJudgedAgainLaterTakesTheNewRun(t *testing.T) {
+	plea := filed(t)
+	plea.ClearEvents()
+
+	changed, err := plea.Amend(proposalOf(t, "Add login"), runSeenOf(t, "abc", testTime, testTime.Add(time.Hour)), testTime.Add(2*time.Hour))
+
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.True(t, testTime.Add(time.Hour).Equal(plea.Run().StartedAt()))
+}
+
+func TestAmendOfTwoCommitsSeenAtTheSameMomentEndsOnTheSameRunWhateverTheOrder(t *testing.T) {
+	first := runSeenOf(t, "aaa", testTime, testTime)
+	second := runSeenOf(t, "bbb", testTime, testTime)
+	ends := func(filedWith, amendedWith pleadingvo.JudgedRun) string {
+		plea, err := pleadingagg.FilePleading(testTenant, projectvo.NewProjectID(uuid.New()), numberOf(t, 42), proposalOf(t, "Add login"), filedWith, testTime)
+		require.NoError(t, err)
+		_, err = plea.Amend(proposalOf(t, "Add login"), amendedWith, testTime.Add(time.Hour))
+		require.NoError(t, err)
+		return plea.Run().Commit().String()
+	}
+
+	assert.Equal(t, ends(first, second), ends(second, first))
 }
 
 func TestAmendWithARunThatStartedAtTheSameMomentTakesIt(t *testing.T) {

@@ -101,8 +101,13 @@ gavel judge --json --server "$GAVEL_SERVER_URL" --token "$GAVEL_TOKEN" \
 ```
 
 Each run of the pull request, from any commit, updates the one record the
-server keeps for that number, so it always shows the newest judged run;
-a run that started earlier than the one shown changes nothing. Without
+server keeps for that number. The newest run is the one of the commit the
+server saw first most recently; among runs of the same commit, the one that
+started last. A run that is older than the one shown changes nothing, so
+running the CI of an old commit again does not take the pull request back to
+it. Gavel does not ask the forge which commit is the head: when a branch goes
+back to an older commit, the pull request keeps showing the newer one until a
+new commit is judged. Without
 `--server` the flags file nothing and `gavel` warns about it. Gavel does not
 follow whether a pull request was merged or closed: the record says what was
 judged, not what became of it.

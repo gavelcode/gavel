@@ -25,9 +25,12 @@ paths:
         A pleading is what a forge calls a pull request: one for each project
         and number. Filing the number again amends it, and the answer carries
         the id that is stored. The pleading stands on the run that judged
-        `commit_sha` on `run_branch`; a run that started before the one it
-        already stands on changes nothing. Gavel does not follow whether the
-        pull request was merged or closed.
+        `commit_sha` on `run_branch`; a run that is older than the one it
+        already stands on changes nothing. The older run is the one of the
+        commit the server saw first earlier, and among runs of one commit
+        the one that started first. Gavel does not ask the forge which commit
+        is the head and does not follow whether the pull request was merged
+        or closed.
 
         Not available to the `viewer` role, with a session or with a token it owns.
       operationId: fileProjectPleading

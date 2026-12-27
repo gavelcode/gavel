@@ -67,43 +67,82 @@ func runBranchOf(t *testing.T, raw string) valueobjects.RunBranch {
 	return branch
 }
 
-func TestNewJudgedRunKeepsTheCommitTheBranchAndWhenItStarted(t *testing.T) {
+func judgedRunOf(t *testing.T, sha string, seen, started time.Time) valueobjects.JudgedRun {
+	t.Helper()
+	commit, err := valueobjects.NewCommit(sha)
+	require.NoError(t, err)
+	run, err := valueobjects.NewJudgedRun(commit, runBranchOf(t, "a"), seen, started)
+	require.NoError(t, err)
+	return run
+}
+
+func TestNewJudgedRunKeepsTheCommitTheBranchWhenItWasSeenAndWhenItStarted(t *testing.T) {
 	commit, err := valueobjects.NewCommit("abc")
 	require.NoError(t, err)
+	seen := time.Date(2026, 5, 1, 9, 0, 0, 0, time.FixedZone("x", 3600))
 	started := time.Date(2026, 5, 1, 10, 0, 0, 123456000, time.FixedZone("x", 3600))
 
-	run, err := valueobjects.NewJudgedRun(commit, runBranchOf(t, "feature"), started)
+	run, err := valueobjects.NewJudgedRun(commit, runBranchOf(t, "feature"), seen, started)
 
 	require.NoError(t, err)
 	assert.Equal(t, "abc", run.Commit().String())
 	assert.Equal(t, "feature", run.Branch().String())
+	assert.True(t, seen.Equal(run.CommitSeenAt()))
+	assert.Equal(t, time.UTC, run.CommitSeenAt().Location())
 	assert.True(t, started.Equal(run.StartedAt()))
 	assert.Equal(t, time.UTC, run.StartedAt().Location())
 }
 
-func TestNewJudgedRunNeedsAllThree(t *testing.T) {
+func TestNewJudgedRunNeedsAllFour(t *testing.T) {
 	commit, err := valueobjects.NewCommit("abc")
 	require.NoError(t, err)
+	now := time.Now()
 
-	_, err = valueobjects.NewJudgedRun(valueobjects.Commit{}, runBranchOf(t, "a"), time.Now())
+	_, err = valueobjects.NewJudgedRun(valueobjects.Commit{}, runBranchOf(t, "a"), now, now)
 	require.ErrorIs(t, err, valueobjects.ErrInvalidPleading)
-	_, err = valueobjects.NewJudgedRun(commit, valueobjects.RunBranch{}, time.Now())
+	_, err = valueobjects.NewJudgedRun(commit, valueobjects.RunBranch{}, now, now)
 	require.ErrorIs(t, err, valueobjects.ErrInvalidPleading)
-	_, err = valueobjects.NewJudgedRun(commit, runBranchOf(t, "a"), time.Time{})
+	_, err = valueobjects.NewJudgedRun(commit, runBranchOf(t, "a"), time.Time{}, now)
+	require.ErrorIs(t, err, valueobjects.ErrInvalidPleading)
+	_, err = valueobjects.NewJudgedRun(commit, runBranchOf(t, "a"), now, time.Time{})
 	require.ErrorIs(t, err, valueobjects.ErrInvalidPleading)
 }
 
-func TestJudgedRunsTellWhichStartedFirst(t *testing.T) {
-	commit, err := valueobjects.NewCommit("abc")
-	require.NoError(t, err)
-	early, err := valueobjects.NewJudgedRun(commit, runBranchOf(t, "a"), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	require.NoError(t, err)
-	late, err := valueobjects.NewJudgedRun(commit, runBranchOf(t, "a"), time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC))
-	require.NoError(t, err)
+func TestAJudgedRunOfACommitSeenEarlierIsOlderWhateverWhenItStarted(t *testing.T) {
+	first := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	second := first.Add(time.Hour)
+	oldCommitRerun := judgedRunOf(t, "old", first, second.Add(time.Hour))
+	newCommit := judgedRunOf(t, "new", second, second)
 
-	assert.True(t, early.StartedBefore(late))
-	assert.False(t, late.StartedBefore(early))
-	assert.False(t, early.StartedBefore(early))
+	assert.True(t, oldCommitRerun.OlderThan(newCommit))
+	assert.False(t, newCommit.OlderThan(oldCommitRerun))
+}
+
+func TestJudgedRunsOfTheSameCommitSeenAtTheSameMomentAreOrderedByWhenTheyStarted(t *testing.T) {
+	seen := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	early := judgedRunOf(t, "abc", seen, seen)
+	late := judgedRunOf(t, "abc", seen, seen.Add(time.Second))
+
+	assert.True(t, early.OlderThan(late))
+	assert.False(t, late.OlderThan(early))
+	assert.False(t, early.OlderThan(early))
 	assert.True(t, early.Equal(early))
 	assert.False(t, early.Equal(late))
+}
+
+func TestJudgedRunsOfDifferentCommitsSeenAndStartedAtTheSameMomentHaveOneFixedOrder(t *testing.T) {
+	moment := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	a := judgedRunOf(t, "aaa", moment, moment)
+	b := judgedRunOf(t, "bbb", moment, moment)
+
+	assert.NotEqual(t, a.OlderThan(b), b.OlderThan(a), "exactly one of the two is the older")
+	assert.True(t, a.OlderThan(b), "the smaller commit is the older")
+}
+
+func TestEqualJudgedRunsNeedTheSameWhenTheCommitWasSeen(t *testing.T) {
+	seen := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	started := seen.Add(time.Hour)
+
+	assert.True(t, judgedRunOf(t, "abc", seen, started).Equal(judgedRunOf(t, "abc", seen, started)))
+	assert.False(t, judgedRunOf(t, "abc", seen, started).Equal(judgedRunOf(t, "abc", seen.Add(-time.Minute), started)))
 }

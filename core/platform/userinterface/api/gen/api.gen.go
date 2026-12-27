@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/usegavel/gavel/core/platform/wire"
 )
 
 const (
@@ -425,9 +426,9 @@ type ChangePasswordRequest struct {
 }
 
 type CountBySeverityStrategy struct {
-	MaxError   int32 `json:"max_error"`
-	MaxNote    int32 `json:"max_note"`
-	MaxWarning int32 `json:"max_warning"`
+	MaxError   wire.Required[int32] `json:"max_error"`
+	MaxNote    wire.Required[int32] `json:"max_note"`
+	MaxWarning wire.Required[int32] `json:"max_warning"`
 }
 
 type CreateCaseFileRequest struct {
@@ -748,7 +749,7 @@ type LoginRequest struct {
 }
 
 type MaxViolationsStrategy struct {
-	Max int32 `json:"max"`
+	Max wire.Required[int32] `json:"max"`
 }
 
 type Me struct {
@@ -767,11 +768,11 @@ type MePermissions string
 type MeRole string
 
 type MinNewCodeCoverageStrategy struct {
-	Min float64 `json:"min"`
+	Min wire.Required[float64] `json:"min"`
 }
 
 type MinPercentageStrategy struct {
-	Min float64 `json:"min"`
+	Min wire.Required[float64] `json:"min"`
 }
 
 type Pleading struct {
@@ -815,17 +816,19 @@ type Project struct {
 }
 
 type ProjectDetail struct {
-	CreatedAt        time.Time          `json:"created_at"`
-	DefaultBranch    string             `json:"default_branch"`
-	Id               openapi_types.UUID `json:"id"`
-	Key              string             `json:"key"`
-	Languages        []string           `json:"languages"`
-	LatestVerdict    string             `json:"latest_verdict"`
-	Name             string             `json:"name"`
-	QualityGateRules []ProjectRuleView  `json:"quality_gate_rules"`
-	SeverityCounts   map[string]int32   `json:"severity_counts"`
-	TargetPattern    string             `json:"target_pattern"`
-	TotalFindings    int32              `json:"total_findings"`
+	CreatedAt     time.Time          `json:"created_at"`
+	DefaultBranch string             `json:"default_branch"`
+	Id            openapi_types.UUID `json:"id"`
+	Key           string             `json:"key"`
+	Languages     []string           `json:"languages"`
+	LatestVerdict string             `json:"latest_verdict"`
+	Name          string             `json:"name"`
+
+	QualityGateDecided bool              `json:"quality_gate_decided"`
+	QualityGateRules   []ProjectRuleView `json:"quality_gate_rules"`
+	SeverityCounts     map[string]int32  `json:"severity_counts"`
+	TargetPattern      string            `json:"target_pattern"`
+	TotalFindings      int32             `json:"total_findings"`
 }
 
 type ProjectList struct {

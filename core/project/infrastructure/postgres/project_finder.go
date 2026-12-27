@@ -72,19 +72,20 @@ func listIn(ctx context.Context, transaction *database.Tx, tenantID tenant.Tenan
 }
 
 func (q *ProjectFinder) GetByKey(ctx context.Context, tenantID tenant.TenantID, key string) (*projectgetbykey.ProjectDetail, error) {
-	raw, err := q.getProject(ctx, "SELECT p.id, p.key, p.name, p.target_pattern, p.default_branch, p.created_at FROM projects p WHERE p.key = ? AND p.tenant_id = ?", tenantID, key)
+	raw, err := q.getProject(ctx, "SELECT p.id, p.key, p.name, p.target_pattern, p.default_branch, p.created_at, p.quality_gate_decided FROM projects p WHERE p.key = ? AND p.tenant_id = ?", tenantID, key)
 	if err != nil {
 		return nil, err
 	}
 	return &projectgetbykey.ProjectDetail{
-		ID:               raw.id,
-		Key:              raw.key,
-		Name:             raw.name,
-		TargetPattern:    raw.targetPattern,
-		DefaultBranch:    raw.defaultBranch,
-		CreatedAt:        raw.createdAt,
-		Languages:        raw.languages,
-		QualityGateRules: toQualityGateRules(raw.qgRules),
+		ID:                 raw.id,
+		Key:                raw.key,
+		Name:               raw.name,
+		TargetPattern:      raw.targetPattern,
+		DefaultBranch:      raw.defaultBranch,
+		CreatedAt:          raw.createdAt,
+		Languages:          raw.languages,
+		QualityGateRules:   toQualityGateRules(raw.qgRules),
+		QualityGateDecided: raw.gateDecided,
 	}, nil
 }
 
@@ -105,7 +106,7 @@ func projectDetailIn(ctx context.Context, transaction *database.Tx, query string
 	var detail projectDetailRow
 	var createdAtStr string
 	err := transaction.QueryRowContext(ctx, query, param, tenantID.UUID()).Scan(
-		&detail.id, &detail.key, &detail.name, &detail.targetPattern, &detail.defaultBranch, &createdAtStr)
+		&detail.id, &detail.key, &detail.name, &detail.targetPattern, &detail.defaultBranch, &createdAtStr, &detail.gateDecided)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, param)

@@ -11,4 +11,5 @@ type projectDetailRow struct {
 	createdAt                                   time.Time
 	languages                                   []string
 	qgRules                                     []gatepolicy.Rule
+	gateDecided                                 bool
 }

@@ -898,7 +898,7 @@ func clientOf(t *testing.T, srv *httptest.Server) *gavelserver.Client {
 func projectPayload(id, defaultBranch string, rules ...map[string]any) map[string]any {
 	return map[string]any{
 		"id": id, "key": "core", "name": "Core", "default_branch": defaultBranch, "languages": []string{},
-		"created_at": "2026-01-01T00:00:00Z", "quality_gate_rules": rules, "severity_counts": map[string]any{},
+		"created_at": "2026-01-01T00:00:00Z", "quality_gate_rules": rules, "quality_gate_decided": false, "severity_counts": map[string]any{},
 		"latest_verdict": "none", "target_pattern": "//...", "total_findings": 0,
 	}
 }
@@ -914,6 +914,20 @@ func TestFindProject_ReturnsTheProjectWithItsDefaultBranchAndGate(t *testing.T) 
 
 	require.NoError(t, err)
 	assert.Equal(t, sendtoserver.ProjectInfo{ID: "00000000-0000-0000-0000-000000000001", DefaultBranch: "master", HasGate: true}, project)
+}
+
+func TestFindProject_ReportsAGateEmptiedOnPurposeAsDecided(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		payload := projectPayload("00000000-0000-0000-0000-000000000001", "main")
+		payload["quality_gate_decided"] = true
+		return http.StatusOK, payload
+	})
+	defer srv.Close()
+
+	project, err := clientOf(t, srv).FindProject(context.Background(), "core")
+
+	require.NoError(t, err)
+	assert.True(t, project.HasGate)
 }
 
 func TestFindProject_ReportsAProjectWithoutRulesAsWithoutGate(t *testing.T) {

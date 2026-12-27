@@ -48,7 +48,8 @@ type GateRule struct {
 }
 
 type Gate struct {
-	Rules []GateRule
+	Rules   []GateRule
+	Decided bool
 }
 
 type Pleading struct {

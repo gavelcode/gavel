@@ -59,6 +59,7 @@ func TestPublishedGate_GivesBackTheRulesOfEveryStrategyAsTheyWereSent(t *testing
 		sent.Rules = append(sent.Rules, samples[strategy])
 	}
 	rules := publishedAs(t, sent)
+	sent.Decided = true
 	srv := jsonServer(t, func(req *http.Request, _ map[string]any) (int, any) {
 		assert.Equal(t, "/api/v1/projects/core", req.URL.Path)
 		payload := projectPayload("00000000-0000-0000-0000-000000000001", "main")
@@ -100,6 +101,35 @@ func TestPublishedGate_AProjectWithoutRulesHasAnEmptyGate(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Empty(t, read.Rules)
+}
+
+func TestPublishedGate_AGateEmptiedOnPurposeIsTheGateOfTheServer(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		payload := projectPayload("00000000-0000-0000-0000-000000000001", "main")
+		payload["quality_gate_decided"] = true
+		return http.StatusOK, payload
+	})
+	defer srv.Close()
+
+	read, err := clientOf(t, srv).PublishedGate(context.Background(), "core")
+
+	require.NoError(t, err)
+	assert.Empty(t, read.Rules)
+	assert.True(t, read.Decided)
+}
+
+func TestPublishedGate_RulesOfAServerThatDoesNotSayItDecidedStillCount(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		payload := projectPayload("00000000-0000-0000-0000-000000000001", "main")
+		payload["quality_gate_rules"] = publishedAs(t, sendtoserver.Gate{Rules: []sendtoserver.GateRule{rulePerStrategy()[gatepolicy.StrategyZeroTolerance]}})
+		return http.StatusOK, payload
+	})
+	defer srv.Close()
+
+	read, err := clientOf(t, srv).PublishedGate(context.Background(), "core")
+
+	require.NoError(t, err)
+	assert.True(t, read.Decided)
 }
 
 func TestPublishedGate_AMissingProjectIsNotOnTheServer(t *testing.T) {
@@ -172,4 +202,29 @@ func TestPublishedGate_AStrategyWithoutItsPayloadIsUnreadable(t *testing.T) {
 	_, err := clientOf(t, srv).PublishedGate(context.Background(), "core")
 
 	require.ErrorIs(t, err, preparegate.ErrGateNotPublished)
+}
+
+func TestPublishedGate_AStrategyWithAParameterThatWasNotPublishedIsUnreadable(t *testing.T) {
+	strategies := map[string]map[string]any{
+		"min_percentage":        {"type": "min_percentage", "min_percentage": map[string]any{}},
+		"min_new_code_coverage": {"type": "min_new_code_coverage", "min_new_code_coverage": map[string]any{}},
+		"max_violations":        {"type": "max_violations", "max_violations": map[string]any{}},
+		"count_by_severity": {"type": "count_by_severity",
+			"count_by_severity": map[string]any{"max_error": 0, "max_warning": 0}},
+	}
+	for name, strategy := range strategies {
+		t.Run(name, func(t *testing.T) {
+			srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+				payload := projectPayload("00000000-0000-0000-0000-000000000001", "main")
+				payload["quality_gate_rules"] = []map[string]any{{"subtype": "coverage", "strategy_type": name, "strategy": strategy}}
+				return http.StatusOK, payload
+			})
+			defer srv.Close()
+
+			_, err := clientOf(t, srv).PublishedGate(context.Background(), "core")
+
+			require.ErrorIs(t, err, preparegate.ErrGateNotPublished)
+			assert.Contains(t, err.Error(), name)
+		})
+	}
 }

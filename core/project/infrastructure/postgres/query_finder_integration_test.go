@@ -426,3 +426,26 @@ func TestProjectQueryIDOfNeverAnswersTheProjectOfAnotherTenant(t *testing.T) {
 
 	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 }
+
+func TestProjectQueryGetByKeySaysWhetherTheGateWasDecided(t *testing.T) {
+	db := setupDB(t)
+	projRepo := projectpostgres.NewRepository(db)
+	query := projectpostgres.NewProjectFinder(db)
+	ctx := context.Background()
+	fresh, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "gate-fresh"), projecttest.Name(t, "Gate Fresh"), projecttest.TargetPattern(t, "//f/..."), projecttest.Moment)
+	require.NoError(t, err)
+	emptied, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "gate-emptied"), projecttest.Name(t, "Gate Emptied"), projecttest.TargetPattern(t, "//e/..."), projecttest.Moment)
+	require.NoError(t, err)
+	emptied.EnforceGate(gatepolicy.Policy{}, time.Now().UTC())
+	require.NoError(t, projRepo.Save(ctx, fresh))
+	require.NoError(t, projRepo.Save(ctx, emptied))
+
+	freshDetail, err := query.GetByKey(ctx, testTenantID, "gate-fresh")
+	require.NoError(t, err)
+	emptiedDetail, err := query.GetByKey(ctx, testTenantID, "gate-emptied")
+	require.NoError(t, err)
+
+	assert.False(t, freshDetail.QualityGateDecided)
+	assert.True(t, emptiedDetail.QualityGateDecided)
+	assert.Empty(t, emptiedDetail.QualityGateRules)
+}

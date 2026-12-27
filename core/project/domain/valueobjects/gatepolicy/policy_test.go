@@ -18,7 +18,7 @@ func mustRule(t *testing.T, subtype, strategy string, opts ...gatepolicy.RuleOpt
 
 func TestNewPolicyRejectsDuplicateSubtypes(t *testing.T) {
 	first := mustRule(t, "code_quality", gatepolicy.StrategyZeroTolerance)
-	second := mustRule(t, "code_quality", gatepolicy.StrategyCountBySeverity)
+	second := mustRule(t, "code_quality", gatepolicy.StrategyCountBySeverity, severityLimits(0, 0, 0)...)
 
 	_, err := gatepolicy.NewPolicy([]gatepolicy.Rule{first, second})
 

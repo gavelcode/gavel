@@ -54,7 +54,7 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 	if err != nil {
 		return "", fmt.Errorf("project %s: %w", project.Name, err)
 	}
-	if len(gate.Rules) == 0 {
+	if len(gate.Rules) == 0 && !gate.Decided {
 		return FromGavelYaml, nil
 	}
 	if err := h.projects.Enforce(ctx, tenantID, project.ID, gate); err != nil {

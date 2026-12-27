@@ -17,6 +17,7 @@ go_library(
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/verdict",
         "//core/platform/infrastructure/gavelapi/gen",
+        "//core/platform/wire",
     ],
 )
 

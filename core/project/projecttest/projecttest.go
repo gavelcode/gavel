@@ -39,3 +39,7 @@ func TargetPattern(tb testing.TB, value string) valueobjects.TargetPattern {
 	require.NoError(tb, err)
 	return pattern
 }
+
+func Number(value float64) *float64 { return &value }
+
+func Count(value int) *int { return &value }

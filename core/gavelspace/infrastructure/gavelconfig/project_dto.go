@@ -8,6 +8,7 @@ type projectDTO struct {
 	Gate            qualityGateDTO      `yaml:"quality_gate,omitempty"`
 	CoverageOptions *coverageOptionsDTO `yaml:"coverage_options,omitempty"`
 	Bridges         []bridgeDTO         `yaml:"bridges,omitempty"`
+	GateWritten     bool                `yaml:"-"`
 }
 
 type bridgeDTO struct {

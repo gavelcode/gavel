@@ -33,6 +33,9 @@ func Parse(data []byte) (WorkspaceConfig, error) {
 	if err := decoder.Decode(&dto); err != nil {
 		return WorkspaceConfig{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}
+	if err := noteWrittenGates(data, &dto); err != nil {
+		return WorkspaceConfig{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+	}
 	cfg, err := mapToDomain(dto)
 	if err != nil {
 
@@ -118,7 +121,11 @@ func buildProject(dto projectDTO, defaultBranch *string) (declaredproject.Projec
 	if defaultBranch != nil {
 		opts = append(opts, declaredproject.FollowingBranch(*defaultBranch))
 	}
-	project, err := declaredproject.New(dto.Name, pattern, languages, buildGate(dto.Gate), plan, opts...)
+	gate := buildGate(dto.Gate)
+	if dto.GateWritten && len(gate) == 0 {
+		return declaredproject.Project{}, errEmptyGate
+	}
+	project, err := declaredproject.New(dto.Name, pattern, languages, gate, plan, opts...)
 	if err != nil {
 		return declaredproject.Project{}, fmt.Errorf("declare project: %w", err)
 	}
@@ -201,5 +208,7 @@ func buildGate(dto qualityGateDTO) []declaredproject.GateRule {
 	}
 	return rules
 }
+
+var errEmptyGate = errors.New("quality_gate: has no rules: list the rules of the gate or remove quality_gate")
 
 var errFindingsSourceRemoved = errors.New("findings_source was removed: gavel always runs its own aspects (see docs/configuration.md#bridges)")

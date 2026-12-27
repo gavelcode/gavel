@@ -254,7 +254,7 @@ func TestReconstituteProjectRestoresEveryField(t *testing.T) {
 	gate := policyOf(t, "code_quality")
 
 	project, err := aggregates.ReconstituteProject(projectID, testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"), mustBranch(t, "develop"),
-		projecttest.TargetPattern(t, "//my-service/..."), []language.Language{mustLanguage(t, "java")}, gate, nil, 4)
+		projecttest.TargetPattern(t, "//my-service/..."), []language.Language{mustLanguage(t, "java")}, gate, true, nil, 4)
 
 	require.NoError(t, err)
 	assert.True(t, projectID.Equal(project.ID()))
@@ -265,13 +265,14 @@ func TestReconstituteProjectRestoresEveryField(t *testing.T) {
 	assert.Equal(t, mustBranch(t, "develop"), project.DefaultBranch())
 	assert.Equal(t, []language.Language{mustLanguage(t, "java")}, project.Languages())
 	assert.True(t, gate.Equal(project.GatePolicy()))
+	assert.True(t, project.GateDecided())
 	assert.Equal(t, 4, project.Version())
 	assert.Empty(t, project.Events())
 }
 
 func TestReconstituteProjectKeepsTheLanguagesDistinct(t *testing.T) {
 	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"),
-		projecttest.TargetPattern(t, "//a/..."), []language.Language{mustLanguage(t, "go"), mustLanguage(t, "Go")}, gatepolicy.Policy{}, nil, 1)
+		projecttest.TargetPattern(t, "//a/..."), []language.Language{mustLanguage(t, "go"), mustLanguage(t, "Go")}, gatepolicy.Policy{}, false, nil, 1)
 
 	require.NoError(t, err)
 	assert.Equal(t, []language.Language{mustLanguage(t, "go")}, project.Languages())
@@ -280,10 +281,10 @@ func TestReconstituteProjectKeepsTheLanguagesDistinct(t *testing.T) {
 func TestReconstituteProjectRefusesAZeroIdAndAZeroTenant(t *testing.T) {
 	pattern := projecttest.TargetPattern(t, "//a/...")
 
-	_, err := aggregates.ReconstituteProject(valueobjects.ProjectID{}, testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"), pattern, nil, gatepolicy.Policy{}, nil, 1)
+	_, err := aggregates.ReconstituteProject(valueobjects.ProjectID{}, testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"), pattern, nil, gatepolicy.Policy{}, false, nil, 1)
 	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 
-	_, err = aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), tenant.TenantID{}, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"), pattern, nil, gatepolicy.Policy{}, nil, 1)
+	_, err = aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), tenant.TenantID{}, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"), pattern, nil, gatepolicy.Policy{}, false, nil, 1)
 	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 }
 
@@ -309,7 +310,7 @@ func TestReconstituteProjectRejectsWhatAStoredProjectCannotBe(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			_, err := aggregates.ReconstituteProject(projectID, testTenant, tcase.key, tcase.pname, tcase.branch, tcase.pattern, nil, gatepolicy.Policy{}, nil, tcase.version)
+			_, err := aggregates.ReconstituteProject(projectID, testTenant, tcase.key, tcase.pname, tcase.branch, tcase.pattern, nil, gatepolicy.Policy{}, false, nil, tcase.version)
 
 			require.Error(t, err)
 			assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
@@ -498,7 +499,7 @@ func TestReconstituteProjectRestoresTheFormerBranchesAsACopy(t *testing.T) {
 	former := []valueobjects.Branch{mustBranch(t, "dev"), mustBranch(t, "main")}
 
 	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "trunk"),
-		projecttest.TargetPattern(t, "//a/..."), nil, gatepolicy.Policy{}, former, 2)
+		projecttest.TargetPattern(t, "//a/..."), nil, gatepolicy.Policy{}, false, former, 2)
 	former[0] = mustBranch(t, "tampered")
 
 	require.NoError(t, err)
@@ -517,9 +518,59 @@ func TestReconstituteProjectRejectsFormerBranchesThatCannotBeStored(t *testing.T
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
 			_, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "trunk"),
-				projecttest.TargetPattern(t, "//a/..."), nil, gatepolicy.Policy{}, tcase.former, 2)
+				projecttest.TargetPattern(t, "//a/..."), nil, gatepolicy.Policy{}, false, tcase.former, 2)
 
 			require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 		})
 	}
+}
+
+func TestAProjectStartsWithItsGateUndecided(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	assert.False(t, project.GateDecided())
+}
+
+func TestAnEmptyGateEnforcedOnPurposeIsADecision(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	changed := project.EnforceGate(gatepolicy.Policy{}, testTime)
+
+	assert.True(t, changed, "the decision has to be stored")
+	assert.True(t, project.GateDecided())
+	assert.Empty(t, project.GatePolicy().Rules())
+	assert.Empty(t, project.Events(), "the rules did not change")
+	assert.False(t, project.EnforceGate(gatepolicy.Policy{}, testTime), "deciding twice changes nothing")
+}
+
+func TestAGateThatWasEmptiedCannotBeAdoptedAgain(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	require.NoError(t, project.AdoptInitialGate(policyOf(t, "code_quality"), testTime))
+	project.EnforceGate(gatepolicy.Policy{}, testTime)
+	project.ClearEvents()
+
+	err := project.AdoptInitialGate(policyOf(t, "sast"), testTime)
+
+	require.ErrorIs(t, err, aggregates.ErrGateAlreadySet)
+	assert.Equal(t, failure.Conflict, failure.Of(err))
+	assert.Empty(t, project.GatePolicy().Rules())
+	assert.Empty(t, project.Events())
+}
+
+func TestAdoptingTheInitialGateDecidesIt(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	require.NoError(t, project.AdoptInitialGate(policyOf(t, "code_quality"), testTime))
+
+	assert.True(t, project.GateDecided())
+}
+
+func TestAProjectReconstitutedWithItsGateDecidedRefusesAnInitialGate(t *testing.T) {
+	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"),
+		projecttest.TargetPattern(t, "//a/..."), nil, gatepolicy.Policy{}, true, nil, 3)
+	require.NoError(t, err)
+
+	err = project.AdoptInitialGate(policyOf(t, "code_quality"), testTime)
+
+	require.ErrorIs(t, err, aggregates.ErrGateAlreadySet)
 }

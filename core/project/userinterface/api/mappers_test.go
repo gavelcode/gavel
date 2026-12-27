@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/wire"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	project "github.com/usegavel/gavel/core/project/userinterface/api"
 )
@@ -60,16 +61,28 @@ func TestProjectDetailFromViewPublishesTheStrategyOfEveryRule(t *testing.T) {
 	require.NotNil(t, rules[0].MinResolved)
 	assert.Equal(t, int32(2), *rules[0].MinResolved)
 	require.NotNil(t, rules[1].Strategy.CountBySeverity)
-	assert.Equal(t, gen.CountBySeverityStrategy{MaxError: 1, MaxWarning: 2, MaxNote: 3}, *rules[1].Strategy.CountBySeverity)
+	assert.Equal(t, gen.CountBySeverityStrategy{MaxError: wire.Of(int32(1)), MaxWarning: wire.Of(int32(2)), MaxNote: wire.Of(int32(3))}, *rules[1].Strategy.CountBySeverity)
 	require.NotNil(t, rules[2].Strategy.MinPercentage)
-	assert.InDelta(t, 80.5, rules[2].Strategy.MinPercentage.Min, 0.0001)
+	min, _ := rules[2].Strategy.MinPercentage.Min.Get()
+	assert.InDelta(t, 80.5, min, 0.0001)
 	require.NotNil(t, rules[2].MinDelta)
 	assert.InDelta(t, -0.5, *rules[2].MinDelta, 0.0001)
 	require.NotNil(t, rules[3].Strategy.ForbiddenList)
 	assert.Equal(t, []string{"GPL-3.0"}, rules[3].Strategy.ForbiddenList.Forbidden)
 	require.NotNil(t, rules[4].Strategy.MaxViolations)
-	assert.Equal(t, int32(4), rules[4].Strategy.MaxViolations.Max)
+	max, _ := rules[4].Strategy.MaxViolations.Max.Get()
+	assert.Equal(t, int32(4), max)
 	require.NotNil(t, rules[5].Strategy.MinNewCodeCoverage)
-	assert.InDelta(t, 70, rules[5].Strategy.MinNewCodeCoverage.Min, 0.0001)
+	newMin, _ := rules[5].Strategy.MinNewCodeCoverage.Min.Get()
+	assert.InDelta(t, 70, newMin, 0.0001)
 	assert.Equal(t, "zero_tolerance", rules[0].StrategyType)
+}
+
+func TestProjectDetailFromViewSaysWhetherTheGateWasDecided(t *testing.T) {
+	decided := project.ProjectDetailFromView(&projectgetbykey.ProjectDetail{ID: "00000000-0000-0000-0000-000000000001", QualityGateDecided: true})
+	undecided := project.ProjectDetailFromView(&projectgetbykey.ProjectDetail{ID: "00000000-0000-0000-0000-000000000001"})
+
+	assert.True(t, decided.QualityGateDecided)
+	assert.False(t, undecided.QualityGateDecided)
+	assert.Empty(t, decided.QualityGateRules)
 }

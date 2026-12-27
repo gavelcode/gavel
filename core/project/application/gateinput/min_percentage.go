@@ -1,5 +1,5 @@
 package gateinput
 
 type MinPercentage struct {
-	Min float64
+	Min *float64
 }

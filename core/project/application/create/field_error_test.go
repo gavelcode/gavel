@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/projecttest"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -65,7 +66,7 @@ func TestNewCommandSaysWhichLanguageIsWrong(t *testing.T) {
 func TestNewCommandSaysWhichGateRuleIsWrong(t *testing.T) {
 	gate := gateinput.Input{Rules: []gateinput.RuleInput{
 		{Subtype: "code_quality", Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeZeroTolerance}},
-		{Subtype: "coverage", Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeMinPercentage, MinPercentage: &gateinput.MinPercentage{Min: 101}}},
+		{Subtype: "coverage", Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeMinPercentage, MinPercentage: &gateinput.MinPercentage{Min: projecttest.Number(101)}}},
 	}}
 
 	_, err := create.NewCommand(testTenant.String(), "backend", "Backend", create.WithGate(gate))

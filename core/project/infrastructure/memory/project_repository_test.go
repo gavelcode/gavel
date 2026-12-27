@@ -191,7 +191,7 @@ func newProject(t *testing.T) aggregates.Project {
 func storedProject(t *testing.T) aggregates.Project {
 	t.Helper()
 	project := newProject(t)
-	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), nil, 1)
+	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), project.GateDecided(), nil, 1)
 	require.NoError(t, err)
 	return stored
 }

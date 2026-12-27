@@ -62,7 +62,7 @@ func (rule Rule) validateParameters() error {
 			return fmt.Errorf("%w: strategy %q does not use threshold %q", ErrInvalidRule, rule.strategy, name)
 		}
 	}
-	if len(rule.forbidden) > 0 && rule.strategy != StrategyForbiddenList {
+	if rule.forbidden != nil && rule.strategy != StrategyForbiddenList {
 		return fmt.Errorf("%w: strategy %q does not use a forbidden list", ErrInvalidRule, rule.strategy)
 	}
 	return nil
@@ -72,7 +72,7 @@ func (rule Rule) validateSeverityCounts() error {
 	for _, name := range strategyThresholds[StrategyCountBySeverity] {
 		value, found := rule.thresholds[name]
 		if !found {
-			continue
+			return fmt.Errorf("%w: threshold %q is required", ErrInvalidRule, name)
 		}
 		if err := validateCount(name, value); err != nil {
 			return err

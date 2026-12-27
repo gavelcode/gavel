@@ -152,6 +152,11 @@
   `POST|GET /casefiles/{id}/source` replace `/projects/{key}/source`;
   `GET /search` answers `type`, `project_key` and `case_file_id` instead of
   `url`. Update the CLI and the server together.
+- **A gate or a language list without its list is `400`, and so is a rule
+  without its parameters.** `rules` and `languages` are required (`[]` still
+  empties); `min_percentage: {}` or another strategy's field is refused, not a
+  minimum of 0. In `gavel.yaml`, `coverage: {}`, `new_code_coverage: {}`,
+  `architecture_violations: {}` and an empty `quality_gate:` are errors.
 - **A run is `pass` or `fail`, nothing else.** The outcome `warning` is gone
   from the contract, and a CLI refuses an outcome it does not know instead of
   taking it as a pass. Update the CLI and the server together.
@@ -272,6 +277,10 @@
   output, pass `--all-branches`.
 - **`gavel judge` uploads the source of the run it finalized, in batches,** and
   says which file it left out and why.
+- **A gate removed on purpose stays removed.** The CLI reads
+  `quality_gate_decided`, not whether there are rules: a run no longer sets its
+  gate again (an `ingest` token stops failing) and a draft is judged with the
+  empty gate, as the server judges it.
 - **A run sends one evidence for each tool, not one for each target,** and
   uploads the source of its findings before finalizing. It fails when the
   baseline of the server cannot be read, and when the baseline files cannot all
@@ -489,6 +498,10 @@
   project (the latest run of each followed branch, each finding once), ignores
   case and shares the limit among kinds. An index on findings by run and
   fingerprint serves it.
+- **A gate emptied by an administrator stays decided.** `GET /projects/{key}`
+  answers `quality_gate_decided`, and `POST /projects/{key}/quality-gate` is
+  `409` once it is true, also with no rules. Migration 00033 marks the
+  projects that have rules.
 - **Of the judged runs of one commit and branch, the one that started last
   stays,** whichever was judged last; the others are deleted, and finalizing
   one of them again says so. A branch judged before the default branch ran no

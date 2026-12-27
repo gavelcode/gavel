@@ -19,6 +19,8 @@ import (
 	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
+const missingRules = "rules is required: send [] to remove the gate"
+
 type Deps struct {
 	ListProjects               *projectlist.Handler
 	CreateProject              *projectcreate.Handler
@@ -118,6 +120,9 @@ func (h *Handler) UpdateProjectQualityGate(ctx context.Context, req gen.UpdatePr
 	if req.Body == nil {
 		return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
 	}
+	if req.Body.Rules == nil {
+		return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(missingRules)}, nil
+	}
 	projectID, err := h.projectID(ctx, principal.TenantID, string(req.Key))
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
@@ -152,6 +157,9 @@ func (h *Handler) AdoptProjectQualityGate(ctx context.Context, req gen.AdoptProj
 	}
 	if req.Body == nil {
 		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
+	}
+	if req.Body.Rules == nil {
+		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(missingRules)}, nil
 	}
 	projectID, err := h.projectID(ctx, principal.TenantID, string(req.Key))
 	if err != nil {
@@ -221,6 +229,9 @@ func (h *Handler) UpdateProjectLanguages(ctx context.Context, req gen.UpdateProj
 	}
 	if req.Body == nil {
 		return gen.UpdateProjectLanguages400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
+	}
+	if req.Body.Languages == nil {
+		return gen.UpdateProjectLanguages400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("languages is required: send [] to clear them")}, nil
 	}
 	projectID, err := h.projectID(ctx, principal.TenantID, string(req.Key))
 	if err != nil {

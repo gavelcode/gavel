@@ -29,6 +29,8 @@ var (
 
 func intp(value int) *int { return &value }
 
+func floatp(value float64) *float64 { return &value }
+
 func declare(t *testing.T, name, pattern, branch string, languages []string, gate ...declaredproject.GateRule) declaredproject.Project {
 	t.Helper()
 	scope, err := valueobjects.NewScope(projecttest.TargetPattern(t, pattern), nil)
@@ -67,7 +69,7 @@ func TestRegisterBornsTheProjectThroughTheProjectContext(t *testing.T) {
 	minDelta := 1.5
 	project := declare(t, "Web App", "//web/...", "develop", []string{"Go", "typescript"},
 		declaredproject.FindingsRule(intp(0), nil, nil, nil),
-		declaredproject.CoverageRule(80, &minDelta),
+		declaredproject.CoverageRule(floatp(80), &minDelta),
 	)
 
 	registered, err := registry.Register(context.Background(), tenant.LocalTenantID, project)
@@ -135,9 +137,9 @@ func TestPreviewTranslatesEveryKindOfRuleToWhatTheProjectWouldHold(t *testing.T)
 	registry, _ := newRegistry()
 	project := declare(t, "core", "//core/...", "", []string{"go"},
 		declaredproject.FindingsRule(intp(1), intp(2), nil, intp(3)),
-		declaredproject.CoverageRule(80, &minDelta),
-		declaredproject.NewCodeCoverageRule(70),
-		declaredproject.ViolationsRule(4, intp(1)),
+		declaredproject.CoverageRule(floatp(80), &minDelta),
+		declaredproject.NewCodeCoverageRule(floatp(70)),
+		declaredproject.ViolationsRule(intp(4), intp(1)),
 		declaredproject.LicenseRule([]string{"GPL-3.0"}),
 	)
 
@@ -239,7 +241,7 @@ func TestPreviewRefusesWhatTheProjectContextRefuses(t *testing.T) {
 		}},
 		{name: "coverage above one hundred", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
-			return declare(t, "core", "//core/...", "", nil, declaredproject.CoverageRule(150, nil))
+			return declare(t, "core", "//core/...", "", nil, declaredproject.CoverageRule(floatp(150), nil))
 		}},
 		{name: "license without forbidden", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
@@ -247,7 +249,7 @@ func TestPreviewRefusesWhatTheProjectContextRefuses(t *testing.T) {
 		}},
 		{name: "negative violations", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
-			return declare(t, "core", "//core/...", "", nil, declaredproject.ViolationsRule(-1, nil))
+			return declare(t, "core", "//core/...", "", nil, declaredproject.ViolationsRule(intp(-1), nil))
 		}},
 	}
 	for _, testCase := range tests {
@@ -290,25 +292,37 @@ func TestRefusalsSpeakTheWordsOfTheFile(t *testing.T) {
 		}, want: `findings: invalid gate policy rule: threshold "maxError" must be a whole number between 0 and 2147483647`},
 		{name: "coverage", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
-			return declare(t, "core", "//core/...", "", nil, declaredproject.CoverageRule(150, nil))
+			return declare(t, "core", "//core/...", "", nil, declaredproject.CoverageRule(floatp(150), nil))
 		}, want: `coverage: invalid gate policy rule: threshold "min" must be between 0 and 100`},
 		{name: "new code coverage", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
-			return declare(t, "core", "//core/...", "", nil, declaredproject.NewCodeCoverageRule(-1))
+			return declare(t, "core", "//core/...", "", nil, declaredproject.NewCodeCoverageRule(floatp(-1)))
 		}, want: `new_code_coverage: invalid gate policy rule: threshold "min" must be between 0 and 100`},
 		{name: "violations", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
-			return declare(t, "core", "//core/...", "", nil, declaredproject.ViolationsRule(-1, nil))
+			return declare(t, "core", "//core/...", "", nil, declaredproject.ViolationsRule(intp(-1), nil))
 		}, want: `architecture_violations: invalid gate policy rule: threshold "max" must be a whole number between 0 and 2147483647`},
 		{name: "license", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
 			return declare(t, "core", "//core/...", "", nil, declaredproject.LicenseRule(nil))
 		}, want: "license: invalid gate policy rule: forbidden list must not be empty"},
+		{name: "coverage without a minimum", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "core", "//core/...", "", nil, declaredproject.CoverageRule(nil, nil))
+		}, want: `coverage: invalid gate policy rule: threshold "min" is required`},
+		{name: "new code coverage without a minimum", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "core", "//core/...", "", nil, declaredproject.NewCodeCoverageRule(nil))
+		}, want: `new_code_coverage: invalid gate policy rule: threshold "min" is required`},
+		{name: "violations without a maximum", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "core", "//core/...", "", nil, declaredproject.ViolationsRule(nil, intp(1)))
+		}, want: `architecture_violations: invalid gate policy rule: threshold "max" is required`},
 		{name: "the rule that is wrong among others", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
 			return declare(t, "core", "//core/...", "", nil,
 				declaredproject.FindingsRule(nil, nil, nil, nil),
-				declaredproject.CoverageRule(80, nil),
+				declaredproject.CoverageRule(floatp(80), nil),
 				declaredproject.LicenseRule(nil),
 			)
 		}, want: "license: invalid gate policy rule: forbidden list must not be empty"},

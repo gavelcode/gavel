@@ -172,6 +172,32 @@ func TestParseShouldDeclareFindingsWithoutThresholds(t *testing.T) {
 	assert.Nil(t, rules[0].MinResolved())
 }
 
+func TestParseShouldDeclareFindingsWithNothingUnderIt(t *testing.T) {
+	rules := parseOne(t, "    quality_gate:\n      findings:\n").Gate()
+
+	require.Len(t, rules, 1)
+	assert.Equal(t, declaredproject.KindFindings, rules[0].Kind())
+	assert.Nil(t, rules[0].MaxError())
+}
+
+func TestParseShouldDeclareARuleWithoutItsMinimumAsWithoutIt(t *testing.T) {
+	rules := parseOne(t, "    quality_gate:\n      coverage: {min_delta: 0}\n      new_code_coverage:\n      architecture_violations: {}\n").Gate()
+
+	require.Len(t, rules, 3)
+	assert.Nil(t, rules[0].Min())
+	assert.Nil(t, rules[1].Min())
+	assert.Nil(t, rules[2].Max())
+}
+
+func TestParseShouldRefuseAGateWithNoRules(t *testing.T) {
+	for _, written := range []string{"    quality_gate:\n", "    quality_gate: {}\n", "    quality_gate: ~\n"} {
+		_, err := gavelconfig.Parse([]byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n" + written))
+
+		require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration, written)
+		assert.Contains(t, err.Error(), `projects[0] "backend": quality_gate: has no rules`)
+	}
+}
+
 func TestParseShouldDeclareFindingsThresholdsAndMinResolved(t *testing.T) {
 	rules := parseOne(t, "    quality_gate:\n      findings:\n        max_error: 0\n        max_warning: 10\n        max_note: 50\n        min_resolved: 5\n").Gate()
 
@@ -191,7 +217,8 @@ func TestParseShouldDeclareCoverageWithItsDelta(t *testing.T) {
 
 	require.Len(t, rules, 1)
 	assert.Equal(t, declaredproject.KindCoverage, rules[0].Kind())
-	assert.InDelta(t, 80.0, rules[0].Min(), 0)
+	require.NotNil(t, rules[0].Min())
+	assert.InDelta(t, 80.0, *rules[0].Min(), 0)
 	require.NotNil(t, rules[0].MinDelta())
 	assert.InDelta(t, 0.0, *rules[0].MinDelta(), 0)
 }
@@ -201,7 +228,8 @@ func TestParseShouldDeclareNewCodeCoverage(t *testing.T) {
 
 	require.Len(t, rules, 1)
 	assert.Equal(t, declaredproject.KindNewCodeCoverage, rules[0].Kind())
-	assert.InDelta(t, 75.0, rules[0].Min(), 0)
+	require.NotNil(t, rules[0].Min())
+	assert.InDelta(t, 75.0, *rules[0].Min(), 0)
 }
 
 func TestParseShouldDeclareArchitectureViolations(t *testing.T) {
@@ -209,7 +237,8 @@ func TestParseShouldDeclareArchitectureViolations(t *testing.T) {
 
 	require.Len(t, rules, 1)
 	assert.Equal(t, declaredproject.KindArchitectureViolations, rules[0].Kind())
-	assert.Equal(t, 2, rules[0].Max())
+	require.NotNil(t, rules[0].Max())
+	assert.Equal(t, 2, *rules[0].Max())
 	require.NotNil(t, rules[0].MinResolved())
 	assert.Equal(t, 3, *rules[0].MinResolved())
 }

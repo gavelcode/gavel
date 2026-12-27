@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func mustCreateAndFindProject(t *testing.T, repo *memproject.ProjectRepository, key string) aggregates.Project {
@@ -129,14 +130,14 @@ func TestProjectLifecycle_FullConfiguration(t *testing.T) {
 				Subtype: "code_quality",
 				Strategy: gateinput.StrategyInput{
 					Type:            gateinput.StrategyTypeCountBySeverity,
-					CountBySeverity: &gateinput.CountBySeverity{MaxError: 0, MaxWarning: 5, MaxNote: 10},
+					CountBySeverity: &gateinput.CountBySeverity{MaxError: projecttest.Count(0), MaxWarning: projecttest.Count(5), MaxNote: projecttest.Count(10)},
 				},
 			},
 			{
 				Subtype: "coverage",
 				Strategy: gateinput.StrategyInput{
 					Type:          gateinput.StrategyTypeMinPercentage,
-					MinPercentage: &gateinput.MinPercentage{Min: 80},
+					MinPercentage: &gateinput.MinPercentage{Min: projecttest.Number(80)},
 				},
 			},
 		},

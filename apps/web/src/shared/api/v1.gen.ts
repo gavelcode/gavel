@@ -702,6 +702,7 @@ export interface components {
             target_pattern: string;
             languages: string[];
             quality_gate_rules: components["schemas"]["ProjectRuleView"][];
+            quality_gate_decided: boolean;
             severity_counts: {
                 [key: string]: number;
             };

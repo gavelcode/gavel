@@ -664,7 +664,7 @@ func TestCoreProjectRepoSaveRejectsUpdatingAProjectThatWasNeverStored(t *testing
 
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ghost"), projecttest.Name(t, "Ghost"), projecttest.TargetPattern(t, "//ghost/..."), projecttest.Moment)
 	require.NoError(t, err)
-	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), nil, 1)
+	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), project.GateDecided(), nil, 1)
 	require.NoError(t, err)
 
 	err = repo.Save(context.Background(), stored)
@@ -780,7 +780,7 @@ func TestApplyingTheSameGateTwiceReportsNoChange(t *testing.T) {
 		Rules: []gateinput.RuleInput{
 			{
 				Subtype:  "coverage",
-				Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeMinPercentage, MinPercentage: &gateinput.MinPercentage{Min: 80}},
+				Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeMinPercentage, MinPercentage: &gateinput.MinPercentage{Min: projecttest.Number(80)}},
 				MinDelta: &minDelta,
 			},
 			{
@@ -847,4 +847,75 @@ func TestCoreProjectRepoRefusesAStoredListOfFormerBranchesThatIncludesTheCurrent
 	_, err = repo.FindByID(ctx, testTenantID, project.ID())
 
 	require.Error(t, err)
+}
+
+func TestCoreProjectRepoRemembersThatTheGateWasDecided(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	undecided, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "undecided"), projecttest.Name(t, "Undecided"), projecttest.TargetPattern(t, "//u/..."), projecttest.Moment)
+	require.NoError(t, err)
+	emptied, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "emptied"), projecttest.Name(t, "Emptied"), projecttest.TargetPattern(t, "//e/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, emptied.AdoptInitialGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, undecided))
+	require.NoError(t, repo.Save(ctx, emptied))
+	stored, err := repo.FindByID(ctx, testTenantID, emptied.ID())
+	require.NoError(t, err)
+	require.True(t, stored.EnforceGate(gatepolicy.Policy{}, time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, stored))
+
+	foundUndecided, err := repo.FindByID(ctx, testTenantID, undecided.ID())
+	require.NoError(t, err)
+	foundEmptied, err := repo.FindByID(ctx, testTenantID, emptied.ID())
+	require.NoError(t, err)
+
+	assert.False(t, foundUndecided.GateDecided())
+	assert.True(t, foundEmptied.GateDecided())
+	assert.Empty(t, foundEmptied.GatePolicy().Rules())
+	assert.ErrorIs(t, foundEmptied.AdoptInitialGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC()), aggregates.ErrGateAlreadySet)
+}
+
+func TestCoreProjectRepoLetsOnlyOneOfTwoFirstRunsAdoptTheGate(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "two-runs"), projecttest.Name(t, "Two Runs"), projecttest.TargetPattern(t, "//t/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, project))
+	first, err := repo.FindByID(ctx, testTenantID, project.ID())
+	require.NoError(t, err)
+	second, err := repo.FindByID(ctx, testTenantID, project.ID())
+	require.NoError(t, err)
+	require.NoError(t, first.AdoptInitialGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC()))
+	require.NoError(t, second.AdoptInitialGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC()))
+
+	require.NoError(t, repo.Save(ctx, first))
+	err = repo.Save(ctx, second)
+
+	assert.ErrorIs(t, err, aggregates.ErrConcurrentUpdate)
+}
+
+func TestCoreProjectRepoDoesNotLetAdoptionOverwriteAnAdministratorWhoEmptiedTheGate(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "race-empty"), projecttest.Name(t, "Race Empty"), projecttest.TargetPattern(t, "//r/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, project))
+	adopting, err := repo.FindByID(ctx, testTenantID, project.ID())
+	require.NoError(t, err)
+	administrator, err := repo.FindByID(ctx, testTenantID, project.ID())
+	require.NoError(t, err)
+	administrator.EnforceGate(gatepolicy.Policy{}, time.Now().UTC())
+	require.NoError(t, repo.Save(ctx, administrator))
+	require.NoError(t, adopting.AdoptInitialGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC()))
+
+	err = repo.Save(ctx, adopting)
+
+	require.ErrorIs(t, err, aggregates.ErrConcurrentUpdate)
+	found, err := repo.FindByID(ctx, testTenantID, project.ID())
+	require.NoError(t, err)
+	assert.True(t, found.GateDecided())
+	assert.Empty(t, found.GatePolicy().Rules())
 }

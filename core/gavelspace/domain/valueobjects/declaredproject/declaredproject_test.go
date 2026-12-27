@@ -29,7 +29,8 @@ func declare(t *testing.T, name, pattern string) declaredproject.Project {
 }
 
 func TestNewKeepsWhatWasDeclared(t *testing.T) {
-	rule := declaredproject.CoverageRule(80, nil)
+	eighty := 80.0
+	rule := declaredproject.CoverageRule(&eighty, nil)
 	plan := planOf(t, "//web/...")
 
 	project, err := declaredproject.New("Web App", projecttest.TargetPattern(t, "//web/..."), []string{"go", "typescript"}, []declaredproject.GateRule{rule}, plan, declaredproject.FollowingBranch("develop"))
@@ -106,11 +107,12 @@ func TestLanguagesAndGateAreCopies(t *testing.T) {
 func TestGateRulesCarryWhatTheirKindDeclares(t *testing.T) {
 	maxError, minResolved := 1, 3
 	minDelta := -1.5
+	eighty, seventy, four := 80.0, 70.0, 4
 
 	findings := declaredproject.FindingsRule(&maxError, nil, nil, &minResolved)
-	coverage := declaredproject.CoverageRule(80, &minDelta)
-	newCode := declaredproject.NewCodeCoverageRule(70)
-	violations := declaredproject.ViolationsRule(4, &minResolved)
+	coverage := declaredproject.CoverageRule(&eighty, &minDelta)
+	newCode := declaredproject.NewCodeCoverageRule(&seventy)
+	violations := declaredproject.ViolationsRule(&four, &minResolved)
 	license := declaredproject.LicenseRule([]string{"GPL-3.0"})
 
 	assert.Equal(t, declaredproject.KindFindings, findings.Kind())
@@ -121,13 +123,16 @@ func TestGateRulesCarryWhatTheirKindDeclares(t *testing.T) {
 	require.NotNil(t, findings.MinResolved())
 	assert.Equal(t, 3, *findings.MinResolved())
 	assert.Equal(t, declaredproject.KindCoverage, coverage.Kind())
-	assert.InDelta(t, 80.0, coverage.Min(), 0)
+	require.NotNil(t, coverage.Min())
+	assert.InDelta(t, 80.0, *coverage.Min(), 0)
 	require.NotNil(t, coverage.MinDelta())
 	assert.InDelta(t, -1.5, *coverage.MinDelta(), 0)
 	assert.Equal(t, declaredproject.KindNewCodeCoverage, newCode.Kind())
-	assert.InDelta(t, 70.0, newCode.Min(), 0)
+	require.NotNil(t, newCode.Min())
+	assert.InDelta(t, 70.0, *newCode.Min(), 0)
 	assert.Equal(t, declaredproject.KindArchitectureViolations, violations.Kind())
-	assert.Equal(t, 4, violations.Max())
+	require.NotNil(t, violations.Max())
+	assert.Equal(t, 4, *violations.Max())
 	assert.Equal(t, declaredproject.KindLicense, license.Kind())
 	assert.Equal(t, []string{"GPL-3.0"}, license.Forbidden())
 }

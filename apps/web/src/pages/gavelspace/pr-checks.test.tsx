@@ -57,6 +57,17 @@ describe("PRChecksTab — what each pull request shows", () => {
     expect(card).not.toHaveTextContent("No new blocker issues");
   });
 
+  it("keeps a gap between the title and the rest, and the project key in one piece", async () => {
+    renderPRChecksTab("/gavelspaces/alpha/pr-checks");
+
+    const title = await screen.findByText(/posting pipeline/i);
+    const key = screen.getByText("posting");
+
+    expect(key).toHaveClass("whitespace-nowrap", "shrink-0");
+    expect(title.parentElement).toHaveClass("min-w-0");
+    expect(title.parentElement?.parentElement).toHaveClass("gap-4");
+  });
+
   it("leaves the author out when none is known", async () => {
     server.use(
       http.get("/api/v1/pleadings", () =>

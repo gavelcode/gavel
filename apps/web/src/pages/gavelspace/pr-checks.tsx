@@ -57,16 +57,16 @@ export function PRChecksTab() {
             onClick={() => void navigate(`/pr-checks/${pr.id}`)}
             role="link"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex min-w-0 items-center gap-3">
                 <GateStatusBadge pr={pr} />
                 <span className="font-mono text-xs text-muted-foreground">
                   #{pr.number}
                 </span>
-                <span className="text-sm font-medium">{pr.title}</span>
-                <span className="text-xs text-muted-foreground">{pr.projectKey}</span>
+                <span className="min-w-0 truncate text-sm font-medium">{pr.title}</span>
+                <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{pr.projectKey}</span>
               </div>
-              <div className="flex items-center gap-4 text-xs text-muted-foreground">
+              <div className="flex shrink-0 items-center gap-4 text-xs text-muted-foreground">
                 {pr.petitioner !== "" && <span>{pr.petitioner}</span>}
                 <span className="rounded bg-muted px-2 py-0.5 font-mono text-foreground">
                   {pr.sourceBranch}

@@ -298,6 +298,10 @@
 
 ### Server
 
+- **A pull request shows its newest commit.** Judging an older commit again
+  no longer takes it back to that commit: runs are ordered by when their
+  commit was first seen, then by when they started, as the project page does.
+  A branch moved back keeps showing the newer commit until a new one is judged.
 - **An organization keeps an administrator who can enter**; one rule finishes
   what stopped half way; reactivating it does not bring back old sessions.
   New `gavel-server user change-email`; a failure to note a token's last use no

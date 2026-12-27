@@ -122,7 +122,7 @@ func TestPleadingsFromBeforeKeepTheRunThatJudgedThemAndEveryRowCanBeReadAgain(t 
 		require.NoError(t, err)
 	}
 
-	_, err = provider.UpTo(ctx, 28)
+	_, err = provider.UpTo(ctx, 35)
 	require.NoError(t, err)
 
 	repository := pleadingpostgres.NewRepository(migrated)

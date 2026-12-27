@@ -27,9 +27,11 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
+	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	"github.com/usegavel/gavel/core/pleading/infrastructure/casefilejudgedruns"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/casefileverdicts"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/gavelspaceprojects"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
@@ -84,11 +86,16 @@ func (world wiring) pleading(t *testing.T, project projectagg.Project, number in
 
 func (world wiring) caseFile(t *testing.T, project projectagg.Project, sha string, startedAt time.Time, judged, passed bool) string {
 	t.Helper()
+	return world.caseFileOfACommitSeenAt(t, project, sha, startedAt, startedAt, judged, passed)
+}
+
+func (world wiring) caseFileOfACommitSeenAt(t *testing.T, project projectagg.Project, sha string, seenAt, startedAt time.Time, judged, passed bool) string {
+	t.Helper()
 	commit, err := casefilevo.NewCommitSHA(sha)
 	require.NoError(t, err)
 	branch, err := casefilevo.NewBranch("feature")
 	require.NoError(t, err)
-	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), commit, branch, startedAt, startedAt)
+	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), commit, branch, startedAt, startedAt, casefileagg.CommitFirstSeenAt(seenAt))
 	require.NoError(t, err)
 	repo := casefilepostgres.NewRepository(world.db)
 	require.NoError(t, repo.Save(context.Background(), caseFile))
@@ -372,4 +379,55 @@ func TestCoverageThatWasNotMeasuredShowsItsReasonWithoutAnOperator(t *testing.T)
 		{Label: "Coverage", Value: "coverage was not measured: no tests found", State: "failed"},
 		{Label: "Tool execution", State: "passed"},
 	}, detail.GateResult.Conditions)
+}
+
+func TestAPullRequestShowsTheNewestCommitWhenAnOlderOneIsJudgedAgain(t *testing.T) {
+	world := setup(t)
+	project := world.project(t, "alpha")
+	filer := pleadingfile.NewHandler(pleadingpostgres.NewRepository(world.db),
+		casefilejudgedruns.New(latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(world.db))))
+	fileCommit := func(sha string) {
+		t.Helper()
+		command, err := pleadingfile.NewCommand(testTenant.String(), project.ID().String(), 7, "Add login", "alice", "feature", "main", sha, "feature")
+		require.NoError(t, err)
+		_, err = filer.Execute(context.Background(), command)
+		require.NoError(t, err)
+	}
+	shown := func() *pleadingget.PleadingDetail {
+		t.Helper()
+		items := world.listAll(t, project.ID().String(), "").Items
+		require.Len(t, items, 1)
+		query, err := pleadingget.NewQuery(testTenant.String(), items[0].ID)
+		require.NoError(t, err)
+		detail, err := world.get.Execute(context.Background(), query)
+		require.NoError(t, err)
+		return detail
+	}
+
+	world.caseFile(t, project, "commit-a", epoch, true, true)
+	fileCommit("commit-a")
+	assert.Equal(t, "commit-a", shown().CommitSHA)
+
+	seenB := epoch.Add(time.Hour)
+	world.caseFile(t, project, "commit-b", seenB, true, false)
+	fileCommit("commit-b")
+	detail := shown()
+	assert.Equal(t, "commit-b", detail.CommitSHA)
+	require.NotNil(t, detail.GateResult)
+	assert.False(t, detail.GateResult.Passed)
+
+	world.caseFileOfACommitSeenAt(t, project, "commit-a", epoch, epoch.Add(2*time.Hour), true, true)
+	fileCommit("commit-a")
+	detail = shown()
+	assert.Equal(t, "commit-b", detail.CommitSHA, "the CI of the older commit ran again, later")
+	require.NotNil(t, detail.GateResult)
+	assert.False(t, detail.GateResult.Passed)
+
+	rerunOfB := world.caseFileOfACommitSeenAt(t, project, "commit-b", seenB, epoch.Add(3*time.Hour), true, true)
+	fileCommit("commit-b")
+	detail = shown()
+	assert.Equal(t, "commit-b", detail.CommitSHA)
+	assert.Equal(t, rerunOfB, detail.CaseFileID, "the same commit judged again does change it")
+	require.NotNil(t, detail.GateResult)
+	assert.True(t, detail.GateResult.Passed)
 }

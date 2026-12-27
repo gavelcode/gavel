@@ -121,7 +121,7 @@ func (p *Pleading) Amend(proposal pleadingvo.Proposal, run pleadingvo.JudgedRun,
 	if amendedAt.IsZero() {
 		return false, fmt.Errorf("%w: an amendment needs the time it was made", pleadingvo.ErrInvalidPleading)
 	}
-	if run.StartedBefore(p.run) {
+	if run.OlderThan(p.run) {
 		return false, nil
 	}
 	if proposal.Equal(p.proposal) && run.Equal(p.run) {

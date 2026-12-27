@@ -38,7 +38,7 @@ func RunRepositoryContract(t *testing.T, newSubject func(t *testing.T) Repositor
 		projectID := subject.NewProjectID()
 		filedAt := time.Date(2026, 5, 21, 12, 0, 0, 123456000, time.UTC)
 		plea, err := pleadingagg.FilePleading(subject.TenantID, projectID, Number(t, numFractional),
-			Proposal(t, "Add login", "alice", "feature", "main"), Run(t, "abc", "feature", filedAt), filedAt)
+			Proposal(t, "Add login", "alice", "feature", "main"), RunSeen(t, "abc", "feature", filedAt.Add(-time.Hour), filedAt), filedAt)
 		require.NoError(t, err)
 		require.NoError(t, subject.Repository.Save(t.Context(), plea))
 

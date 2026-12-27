@@ -30,10 +30,11 @@ type Ruling struct {
 }
 
 type Verdict struct {
-	CaseFileID string
-	StartedAt  time.Time
-	Outcome    string
-	Rulings    []Ruling
+	CaseFileID   string
+	StartedAt    time.Time
+	CommitSeenAt time.Time
+	Outcome      string
+	Rulings      []Ruling
 }
 
 type Result struct {

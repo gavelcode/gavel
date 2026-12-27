@@ -40,12 +40,12 @@ func (r *Repository) insert(ctx context.Context, pleading pleadingagg.Pleading) 
 	proposal, run := pleading.Proposal(), pleading.Run()
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO pleadings (id, project_id, tenant_id, number, title, petitioner, source_branch, target_branch,
-		                       commit_sha, run_branch, run_started_at, created_at, updated_at, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+		                       commit_sha, run_branch, run_commit_seen_at, run_started_at, created_at, updated_at, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 	`,
 		pleading.ID().UUID(), pleading.ProjectID().UUID(), pleading.TenantID().UUID(), pleading.Number().Int32(),
 		proposal.Title().String(), proposal.Petitioner().String(), proposal.Source().String(), proposal.Target().String(),
-		run.Commit().String(), run.Branch().String(), run.StartedAt(), pleading.FiledAt(), pleading.AmendedAt(),
+		run.Commit().String(), run.Branch().String(), run.CommitSeenAt(), run.StartedAt(), pleading.FiledAt(), pleading.AmendedAt(),
 	)
 	if database.IsUniqueViolation(err, numberConstraint) {
 		return fmt.Errorf("%w: number %d", pleadingagg.ErrNumberTaken, pleading.Number().Int())
@@ -61,11 +61,11 @@ func (r *Repository) update(ctx context.Context, pleading pleadingagg.Pleading) 
 	result, err := r.db.ExecContext(ctx, `
 		UPDATE pleadings SET
 			title = ?, petitioner = ?, source_branch = ?, target_branch = ?,
-			commit_sha = ?, run_branch = ?, run_started_at = ?, updated_at = ?, version = version + 1
+			commit_sha = ?, run_branch = ?, run_commit_seen_at = ?, run_started_at = ?, updated_at = ?, version = version + 1
 		WHERE id = ? AND tenant_id = ? AND version = ?
 	`,
 		proposal.Title().String(), proposal.Petitioner().String(), proposal.Source().String(), proposal.Target().String(),
-		run.Commit().String(), run.Branch().String(), run.StartedAt(), pleading.AmendedAt(),
+		run.Commit().String(), run.Branch().String(), run.CommitSeenAt(), run.StartedAt(), pleading.AmendedAt(),
 		pleading.ID().UUID(), pleading.TenantID().UUID(), pleading.Version(),
 	)
 	if err != nil {
@@ -84,19 +84,19 @@ func (r *Repository) update(ctx context.Context, pleading pleadingagg.Pleading) 
 type storedPleading struct {
 	id                                                               uuid.UUID
 	title, petitioner, sourceBranch, targetBranch, commit, runBranch string
-	runStartedAt, filedAt, amendedAt                                 time.Time
+	runCommitSeenAt, runStartedAt, filedAt, amendedAt                time.Time
 	version                                                          int
 }
 
 func (r *Repository) FindByNumber(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, number pleadingvo.Number) (pleadingagg.Pleading, error) {
 	row := r.db.QueryRowContext(ctx, `
-		SELECT id, title, petitioner, source_branch, target_branch, commit_sha, run_branch, run_started_at, created_at, updated_at, version
+		SELECT id, title, petitioner, source_branch, target_branch, commit_sha, run_branch, run_commit_seen_at, run_started_at, created_at, updated_at, version
 		FROM pleadings WHERE tenant_id = ? AND project_id = ? AND number = ?
 	`, tenantID.UUID(), projectID.UUID(), number.Int32())
 
 	var stored storedPleading
 	err := row.Scan(&stored.id, &stored.title, &stored.petitioner, &stored.sourceBranch, &stored.targetBranch, &stored.commit,
-		&stored.runBranch, &stored.runStartedAt, &stored.filedAt, &stored.amendedAt, &stored.version)
+		&stored.runBranch, &stored.runCommitSeenAt, &stored.runStartedAt, &stored.filedAt, &stored.amendedAt, &stored.version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return pleadingagg.Pleading{}, fmt.Errorf("%w: number %d", pleadingagg.ErrPleadingNotFound, number.Int())
 	}
@@ -119,7 +119,7 @@ func (stored storedPleading) rebuild(tenantID tenant.TenantID, projectID project
 	if err != nil {
 		return pleadingagg.Pleading{}, fmt.Errorf("rebuild the run branch of pleading %d: %w", number.Int(), err)
 	}
-	run, err := pleadingvo.NewJudgedRun(commit, runBranch, stored.runStartedAt)
+	run, err := pleadingvo.NewJudgedRun(commit, runBranch, stored.runCommitSeenAt, stored.runStartedAt)
 	if err != nil {
 		return pleadingagg.Pleading{}, fmt.Errorf("rebuild the run of pleading %d: %w", number.Int(), err)
 	}

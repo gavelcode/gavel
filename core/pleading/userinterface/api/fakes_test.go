@@ -74,7 +74,7 @@ func (runs judgedRuns) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ proje
 	if !runs.judged {
 		return pleadingvo.JudgedRun{}, false, nil
 	}
-	run, err := pleadingvo.NewJudgedRun(commit, branch, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	run, err := pleadingvo.NewJudgedRun(commit, branch, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		return pleadingvo.JudgedRun{}, false, fmt.Errorf("build the run: %w", err)
 	}

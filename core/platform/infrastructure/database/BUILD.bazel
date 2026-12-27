@@ -46,6 +46,7 @@ go_library(
         "migrations/00032_stored_names_of_people_and_organizations.sql",
         "migrations/00033_quality_gate_decided.sql",
         "migrations/00034_a_project_belongs_to_one_gavelspace.sql",
+        "migrations/00035_pleading_commit_first_seen.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -69,6 +70,7 @@ go_test(
         "gavelspace_owner_migration_integration_test.go",
         "migration_data_integration_test.go",
         "names_of_people_migration_integration_test.go",
+        "pleading_commit_seen_migration_integration_test.go",
         "pleading_migration_integration_test.go",
         "quality_gate_decided_migration_integration_test.go",
         "seed_integration_test.go",
@@ -111,6 +113,7 @@ go_test(
         "migrations/00032_stored_names_of_people_and_organizations.sql",
         "migrations/00033_quality_gate_decided.sql",
         "migrations/00034_a_project_belongs_to_one_gavelspace.sql",
+        "migrations/00035_pleading_commit_first_seen.sql",
     ],
     deps = [
         ":database",

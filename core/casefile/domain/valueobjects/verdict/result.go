@@ -64,7 +64,7 @@ func (v Result) Rulings() []Ruling {
 func (v Result) EvaluatedAt() time.Time { return v.evaluatedAt }
 
 func (v Result) AcceptsWhatWasSeen() bool {
-	if !v.outcome.Equal(OutcomePass) {
+	if !v.outcome.Approves() {
 		return false
 	}
 	for _, ruling := range v.rulings {

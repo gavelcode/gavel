@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
@@ -40,6 +41,10 @@ func RunLocal(
 	res, err := deps.Submit.Execute(ctx, cmd)
 	if err != nil {
 		return Result{}, err
+	}
+
+	if res.BaselineFailure != nil {
+		return Result{}, fmt.Errorf("the run of %s was judged %s but its baseline was not recorded: %w", projectName, res.Verdict.Outcome, res.BaselineFailure)
 	}
 
 	result := mapSubmitResult(res, collected, projectName, opts)

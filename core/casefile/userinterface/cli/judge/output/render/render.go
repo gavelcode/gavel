@@ -3,13 +3,12 @@ package render
 import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
-	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
 func Findings(projResult pipeline.Result) string {
-	items := make([]ui.FindingItem, 0, len(projResult.Findings))
+	items := make([]FindingItem, 0, len(projResult.Findings))
 	for _, finding := range projResult.Findings {
-		items = append(items, ui.FindingItem{
+		items = append(items, FindingItem{
 			FilePath: finding.FilePath,
 			Line:     finding.Line,
 			Severity: finding.Severity,
@@ -20,9 +19,9 @@ func Findings(projResult pipeline.Result) string {
 			IsBridge: finding.Provenance == "bridge",
 		})
 	}
-	vItems := make([]ui.ViolationItem, 0, len(projResult.Violations))
+	vItems := make([]ViolationItem, 0, len(projResult.Violations))
 	for _, verdict := range projResult.Violations {
-		vItems = append(vItems, ui.ViolationItem{
+		vItems = append(vItems, ViolationItem{
 			Rule:      verdict.Rule,
 			SourcePkg: verdict.SourcePkg,
 			TargetPkg: verdict.TargetPkg,
@@ -30,7 +29,7 @@ func Findings(projResult pipeline.Result) string {
 			IsNew:     projResult.Delta.NewViolationIDs[verdict.ID()],
 		})
 	}
-	return ui.FindingsBlock(items) + ui.ToolSummary(items) + ui.ViolationsBlock(vItems)
+	return FindingsBlock(items) + ToolSummary(items) + ViolationsBlock(vItems)
 }
 
 func CoverageSummary(projResult pipeline.Result) string {
@@ -49,14 +48,14 @@ func CoverageSummary(projResult pipeline.Result) string {
 	if root == nil || len(root.Children) == 0 {
 		return ""
 	}
-	items := make([]ui.CoverageItem, 0, len(root.Children))
+	items := make([]CoverageItem, 0, len(root.Children))
 	for _, child := range root.Children {
-		items = append(items, ui.CoverageItem{
+		items = append(items, CoverageItem{
 			Path:         child.Path,
 			CoveredLines: child.CoveredLines,
 			TotalLines:   child.TotalLines,
 			Percent:      child.Percent,
 		})
 	}
-	return ui.CoverageBlock(items)
+	return CoverageBlock(items)
 }

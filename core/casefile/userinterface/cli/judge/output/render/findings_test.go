@@ -1,4 +1,4 @@
-package ui_test
+package render_test
 
 import (
 	"strings"
@@ -6,21 +6,21 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 )
 
 func TestFindingsBlockEmpty(t *testing.T) {
-	got := ui.FindingsBlock(nil)
+	got := render.FindingsBlock(nil)
 	assert.Equal(t, "", got)
 }
 
 func TestFindingsBlockSingleFile(t *testing.T) {
-	findings := []ui.FindingItem{
+	findings := []render.FindingItem{
 		{FilePath: "server/api.go", Line: 42, Severity: "error", Message: "null check missing", Tool: "PMD", RuleID: "NullCheck"},
 		{FilePath: "server/api.go", Line: 18, Severity: "warning", Message: "exposed field", Tool: "SpotBugs", RuleID: "EI_EXPOSE"},
 	}
 
-	got := ui.FindingsBlock(findings)
+	got := render.FindingsBlock(findings)
 
 	assert.Contains(t, got, "server/api.go")
 	assert.Contains(t, got, "null check missing")
@@ -30,12 +30,12 @@ func TestFindingsBlockSingleFile(t *testing.T) {
 }
 
 func TestFindingsBlockMultipleFiles(t *testing.T) {
-	findings := []ui.FindingItem{
+	findings := []render.FindingItem{
 		{FilePath: "z/last.go", Line: 1, Severity: "note", Message: "msg-z", Tool: "T", RuleID: "R"},
 		{FilePath: "a/first.go", Line: 1, Severity: "note", Message: "msg-a", Tool: "T", RuleID: "R"},
 	}
 
-	got := ui.FindingsBlock(findings)
+	got := render.FindingsBlock(findings)
 
 	aPos := indexOf(got, "a/first.go")
 	zPos := indexOf(got, "z/last.go")
@@ -43,12 +43,12 @@ func TestFindingsBlockMultipleFiles(t *testing.T) {
 }
 
 func TestFindingsBlockSortedByLine(t *testing.T) {
-	findings := []ui.FindingItem{
+	findings := []render.FindingItem{
 		{FilePath: "main.go", Line: 99, Severity: "error", Message: "late", Tool: "T", RuleID: "R"},
 		{FilePath: "main.go", Line: 3, Severity: "warning", Message: "early", Tool: "T", RuleID: "R"},
 	}
 
-	got := ui.FindingsBlock(findings)
+	got := render.FindingsBlock(findings)
 
 	earlyPos := indexOf(got, "early")
 	latePos := indexOf(got, "late")
@@ -56,16 +56,16 @@ func TestFindingsBlockSortedByLine(t *testing.T) {
 }
 
 func TestViolationsBlockEmpty(t *testing.T) {
-	got := ui.ViolationsBlock(nil)
+	got := render.ViolationsBlock(nil)
 	assert.Equal(t, "", got)
 }
 
 func TestViolationsBlockSingle(t *testing.T) {
-	violations := []ui.ViolationItem{
+	violations := []render.ViolationItem{
 		{Rule: "LayerRule", SourcePkg: "server/api", TargetPkg: "server/auth", Message: "forbidden import"},
 	}
 
-	got := ui.ViolationsBlock(violations)
+	got := render.ViolationsBlock(violations)
 
 	assert.Contains(t, got, "arch/violations")
 	assert.Contains(t, got, "LayerRule")
@@ -75,12 +75,12 @@ func TestViolationsBlockSingle(t *testing.T) {
 }
 
 func TestFindingsBlockNewBadge(t *testing.T) {
-	findings := []ui.FindingItem{
+	findings := []render.FindingItem{
 		{FilePath: "main.go", Line: 10, Severity: "error", Message: "issue", Tool: "T", RuleID: "R", IsNew: true},
 		{FilePath: "main.go", Line: 20, Severity: "warning", Message: "old issue", Tool: "T", RuleID: "R2", IsNew: false},
 	}
 
-	got := ui.FindingsBlock(findings)
+	got := render.FindingsBlock(findings)
 
 	assert.Contains(t, got, "NEW")
 	newPos := indexOf(got, "NEW")
@@ -89,29 +89,29 @@ func TestFindingsBlockNewBadge(t *testing.T) {
 }
 
 func TestToolSummaryEmpty(t *testing.T) {
-	got := ui.ToolSummary(nil)
+	got := render.ToolSummary(nil)
 	assert.Equal(t, "", got)
 }
 
 func TestToolSummarySingleTool(t *testing.T) {
-	findings := []ui.FindingItem{
+	findings := []render.FindingItem{
 		{FilePath: "a.go", Line: 1, Severity: "error", Message: "m", Tool: "PMD", RuleID: "R1"},
 		{FilePath: "b.go", Line: 2, Severity: "warning", Message: "m", Tool: "PMD", RuleID: "R2"},
 	}
 
-	got := ui.ToolSummary(findings)
+	got := render.ToolSummary(findings)
 
 	assert.Contains(t, got, "PMD: 2")
 }
 
 func TestToolSummaryMultipleToolsSortedAlphabetically(t *testing.T) {
-	findings := []ui.FindingItem{
+	findings := []render.FindingItem{
 		{FilePath: "a.go", Line: 1, Severity: "error", Message: "m", Tool: "SpotBugs", RuleID: "R"},
 		{FilePath: "b.go", Line: 2, Severity: "error", Message: "m", Tool: "PMD", RuleID: "R"},
 		{FilePath: "c.go", Line: 3, Severity: "error", Message: "m", Tool: "golangci-lint", RuleID: "R"},
 	}
 
-	got := ui.ToolSummary(findings)
+	got := render.ToolSummary(findings)
 
 	assert.Contains(t, got, "PMD: 1")
 	assert.Contains(t, got, "SpotBugs: 1")
@@ -125,14 +125,14 @@ func TestToolSummaryMultipleToolsSortedAlphabetically(t *testing.T) {
 }
 
 func TestToolSummaryCountsAccurate(t *testing.T) {
-	findings := []ui.FindingItem{
+	findings := []render.FindingItem{
 		{FilePath: "a.go", Line: 1, Severity: "error", Message: "m", Tool: "PMD", RuleID: "R1"},
 		{FilePath: "b.go", Line: 2, Severity: "error", Message: "m", Tool: "PMD", RuleID: "R2"},
 		{FilePath: "c.go", Line: 3, Severity: "error", Message: "m", Tool: "PMD", RuleID: "R3"},
 		{FilePath: "d.go", Line: 4, Severity: "error", Message: "m", Tool: "SpotBugs", RuleID: "R1"},
 	}
 
-	got := ui.ToolSummary(findings)
+	got := render.ToolSummary(findings)
 
 	assert.Contains(t, got, "PMD: 3")
 	assert.Contains(t, got, "SpotBugs: 1")
@@ -141,25 +141,25 @@ func TestToolSummaryCountsAccurate(t *testing.T) {
 func deltaOf(change float64) *float64 { return &change }
 
 func TestDeltaSummary_ACoverageThatWasNotComparedShowsOnlyThePercentage(t *testing.T) {
-	got := ui.DeltaSummary(42, 0, 40.5, nil, 0, 0, 42, true, 0, 0, 0, false)
+	got := render.DeltaSummary(42, 0, 40.5, nil, 0, 0, 42, true, 0, 0, 0, false)
 
 	assert.Contains(t, got, "coverage: 40.5%")
 	assert.NotContains(t, got, "40.5% (")
 }
 
 func TestDeltaSummary_ACoverageThatDidNotChangeSaysSo(t *testing.T) {
-	got := ui.DeltaSummary(42, 0, 40.5, deltaOf(0), 0, 0, 42, true, 0, 0, 0, false)
+	got := render.DeltaSummary(42, 0, 40.5, deltaOf(0), 0, 0, 42, true, 0, 0, 0, false)
 
 	assert.Contains(t, got, "coverage: 40.5% (=0.0%)")
 }
 
 func TestDeltaSummary_NoPrevious(t *testing.T) {
-	got := ui.DeltaSummary(42, 0, 80.0, nil, 0, 0, 0, false, 0, 0, 0, false)
+	got := render.DeltaSummary(42, 0, 80.0, nil, 0, 0, 0, false, 0, 0, 0, false)
 	assert.Equal(t, "", got)
 }
 
 func TestDeltaSummary_Improvement(t *testing.T) {
-	got := ui.DeltaSummary(42, -5, 80.0, deltaOf(5.0), 3, 8, 31, true, 0, 0, 0, false)
+	got := render.DeltaSummary(42, -5, 80.0, deltaOf(5.0), 3, 8, 31, true, 0, 0, 0, false)
 
 	assert.Contains(t, got, "42 findings")
 	assert.Contains(t, got, "↓5 since last run")
@@ -170,14 +170,14 @@ func TestDeltaSummary_Improvement(t *testing.T) {
 }
 
 func TestDeltaSummary_Regression(t *testing.T) {
-	got := ui.DeltaSummary(50, 8, 70.0, deltaOf(-10.0), 8, 0, 42, true, 0, 0, 0, false)
+	got := render.DeltaSummary(50, 8, 70.0, deltaOf(-10.0), 8, 0, 42, true, 0, 0, 0, false)
 
 	assert.Contains(t, got, "↑8 since last run")
 	assert.Contains(t, got, "↓10.0%")
 }
 
 func TestDeltaSummary_NoChange(t *testing.T) {
-	got := ui.DeltaSummary(42, 0, 80.0, deltaOf(0), 0, 0, 42, true, 0, 0, 0, false)
+	got := render.DeltaSummary(42, 0, 80.0, deltaOf(0), 0, 0, 42, true, 0, 0, 0, false)
 
 	assert.Contains(t, got, "no change")
 	assert.Contains(t, got, "0 new")
@@ -186,7 +186,7 @@ func TestDeltaSummary_NoChange(t *testing.T) {
 }
 
 func TestDeltaSummary_WithArchViolations(t *testing.T) {
-	got := ui.DeltaSummary(10, 0, 80.0, nil, 0, 0, 10, true, 2, 1, 3, true)
+	got := render.DeltaSummary(10, 0, 80.0, nil, 0, 0, 10, true, 2, 1, 3, true)
 
 	assert.Contains(t, got, "5 violations")
 	assert.Contains(t, got, "2 new")
@@ -195,7 +195,7 @@ func TestDeltaSummary_WithArchViolations(t *testing.T) {
 }
 
 func TestDeltaSummary_ArchOnlyNoPrevious(t *testing.T) {
-	got := ui.DeltaSummary(10, 0, 0, nil, 0, 0, 0, false, 1, 0, 2, true)
+	got := render.DeltaSummary(10, 0, 0, nil, 0, 0, 0, false, 1, 0, 2, true)
 
 	assert.NotEqual(t, "", got)
 	assert.Contains(t, got, "3 violations")
@@ -212,12 +212,12 @@ func indexOf(s, substr string) int {
 }
 
 func TestFindingsBlockTagsBridgeFindingsAsNotGuaranteed(t *testing.T) {
-	findings := []ui.FindingItem{
+	findings := []render.FindingItem{
 		{FilePath: "a.sh", Line: 2, Severity: "warning", Message: "quote it", Tool: "shellcheck", RuleID: "SC2086", IsBridge: true},
 		{FilePath: "a.go", Line: 1, Severity: "error", Message: "unchecked", Tool: "golangci-lint", RuleID: "errcheck"},
 	}
 
-	got := ui.FindingsBlock(findings)
+	got := render.FindingsBlock(findings)
 
 	assert.Contains(t, got, "shellcheck:SC2086")
 	assert.Contains(t, got, "bridge — not guaranteed by gavel")
@@ -225,12 +225,12 @@ func TestFindingsBlockTagsBridgeFindingsAsNotGuaranteed(t *testing.T) {
 }
 
 func TestToolSummaryTagsBridgeTools(t *testing.T) {
-	findings := []ui.FindingItem{
+	findings := []render.FindingItem{
 		{Tool: "shellcheck", IsBridge: true},
 		{Tool: "golangci-lint"},
 	}
 
-	got := ui.ToolSummary(findings)
+	got := render.ToolSummary(findings)
 
 	assert.Contains(t, got, "golangci-lint: 1")
 	assert.Contains(t, got, "shellcheck (bridge): 1")

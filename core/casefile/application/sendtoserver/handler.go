@@ -55,12 +55,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			return Result{}, fmt.Errorf("ingest %s evidence: %w", evidence.Subtype, err)
 		}
 	}
+	h.uploadSources(ctx, cmd, caseFileID)
 	judgement, err := h.server.Finalize(ctx, caseFileID, cmd.Report())
 	if err != nil {
 		return Result{}, fmt.Errorf("finalize case file: %w", err)
 	}
 
-	h.uploadSources(ctx, cmd, caseFileID)
 	result := h.filePleading(ctx, cmd, project)
 	result.Judgement = judgement
 	result.GateAdopted = adopted

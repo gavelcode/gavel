@@ -163,15 +163,31 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 }
 
 const (
-	Bridge  IngestToolFailureProvenance = "bridge"
-	Catalog IngestToolFailureProvenance = "catalog"
+	IngestFindingProvenanceBridge  IngestFindingProvenance = "bridge"
+	IngestFindingProvenanceCatalog IngestFindingProvenance = "catalog"
+)
+
+func (e IngestFindingProvenance) Valid() bool {
+	switch e {
+	case IngestFindingProvenanceBridge:
+		return true
+	case IngestFindingProvenanceCatalog:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	IngestToolFailureProvenanceBridge  IngestToolFailureProvenance = "bridge"
+	IngestToolFailureProvenanceCatalog IngestToolFailureProvenance = "catalog"
 )
 
 func (e IngestToolFailureProvenance) Valid() bool {
 	switch e {
-	case Bridge:
+	case IngestToolFailureProvenanceBridge:
 		return true
-	case Catalog:
+	case IngestToolFailureProvenanceCatalog:
 		return true
 	default:
 		return false
@@ -314,9 +330,8 @@ func (e UserSummaryRole) Valid() bool {
 }
 
 const (
-	Fail    VerdictOutcome = "fail"
-	Pass    VerdictOutcome = "pass"
-	Warning VerdictOutcome = "warning"
+	Fail VerdictOutcome = "fail"
+	Pass VerdictOutcome = "pass"
 )
 
 func (e VerdictOutcome) Valid() bool {
@@ -324,8 +339,6 @@ func (e VerdictOutcome) Valid() bool {
 	case Fail:
 		return true
 	case Pass:
-		return true
-	case Warning:
 		return true
 	default:
 		return false
@@ -674,10 +687,14 @@ type IngestFinding struct {
 	Fingerprint string `json:"fingerprint"`
 	Line        int32  `json:"line"`
 	Message     string `json:"message"`
-	RuleId      string `json:"rule_id"`
-	Severity    string `json:"severity"`
-	Tool        string `json:"tool"`
+
+	Provenance *IngestFindingProvenance `json:"provenance,omitempty"`
+	RuleId     string                   `json:"rule_id"`
+	Severity   string                   `json:"severity"`
+	Tool       string                   `json:"tool"`
 }
+
+type IngestFindingProvenance string
 
 type IngestLanguageStats struct {
 	CoveredLines int32  `json:"covered_lines"`
@@ -1021,10 +1038,6 @@ type ListCaseFilesParams struct {
 	OnlyState *bool `form:"only_state,omitempty" json:"only_state,omitempty"`
 }
 
-type CreateCaseFileParams struct {
-	IdempotencyKey *string `json:"Idempotency-Key,omitempty"`
-}
-
 type GetCaseFileSourceParams struct {
 	Path string `form:"path" json:"path"`
 }
@@ -1154,7 +1167,7 @@ type ServerInterface interface {
 	RevokeUserTokens(w http.ResponseWriter, r *http.Request, id UserID)
 	ListUserTokens(w http.ResponseWriter, r *http.Request, id UserID, params ListUserTokensParams)
 	ListCaseFiles(w http.ResponseWriter, r *http.Request, params ListCaseFilesParams)
-	CreateCaseFile(w http.ResponseWriter, r *http.Request, params CreateCaseFileParams)
+	CreateCaseFile(w http.ResponseWriter, r *http.Request)
 	GetCaseFile(w http.ResponseWriter, r *http.Request, id CaseFileID)
 	IngestCaseFileEvidence(w http.ResponseWriter, r *http.Request, id CaseFileID)
 	FinalizeCaseFile(w http.ResponseWriter, r *http.Request, id CaseFileID)
@@ -1223,7 +1236,7 @@ func (_ Unimplemented) ListCaseFiles(w http.ResponseWriter, r *http.Request, par
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-func (_ Unimplemented) CreateCaseFile(w http.ResponseWriter, r *http.Request, params CreateCaseFileParams) {
+func (_ Unimplemented) CreateCaseFile(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1705,9 +1718,6 @@ func (siw *ServerInterfaceWrapper) ListCaseFiles(w http.ResponseWriter, r *http.
 
 func (siw *ServerInterfaceWrapper) CreateCaseFile(w http.ResponseWriter, r *http.Request) {
 
-	var err error
-	_ = err
-
 	ctx := r.Context()
 
 	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
@@ -1716,30 +1726,8 @@ func (siw *ServerInterfaceWrapper) CreateCaseFile(w http.ResponseWriter, r *http
 
 	r = r.WithContext(ctx)
 
-	var params CreateCaseFileParams
-
-	headers := r.Header
-
-	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
-		var IdempotencyKey string
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
-			return
-		}
-
-		params.IdempotencyKey = &IdempotencyKey
-
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateCaseFile(w, r, params)
+		siw.Handler.CreateCaseFile(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3949,8 +3937,7 @@ func (response ListCaseFiles404JSONResponse) VisitListCaseFilesResponse(w http.R
 }
 
 type CreateCaseFileRequestObject struct {
-	Params CreateCaseFileParams
-	Body   *CreateCaseFileJSONRequestBody
+	Body *CreateCaseFileJSONRequestBody
 }
 
 type CreateCaseFileResponseObject interface {
@@ -6551,10 +6538,8 @@ func (sh *strictHandler) ListCaseFiles(w http.ResponseWriter, r *http.Request, p
 	}
 }
 
-func (sh *strictHandler) CreateCaseFile(w http.ResponseWriter, r *http.Request, params CreateCaseFileParams) {
+func (sh *strictHandler) CreateCaseFile(w http.ResponseWriter, r *http.Request) {
 	var request CreateCaseFileRequestObject
-
-	request.Params = params
 
 	var body CreateCaseFileJSONRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {

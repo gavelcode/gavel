@@ -2,11 +2,10 @@ package baseline
 
 import (
 	"fmt"
-	"time"
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -16,11 +15,12 @@ type FirstRunBaselines struct {
 	defaultBranch *Baseline
 }
 
-func OfFirstRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch, defaultBranch casefilevo.Branch, judged verdict.Result, observed, reference standing.Standing, standsFor time.Time) (FirstRunBaselines, error) {
+func OfFirstRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch, defaultBranch casefilevo.Branch, given offer.Offer, reference standing.Standing) (FirstRunBaselines, error) {
+	standsFor := given.CommitSeenAt()
 	if defaultBranch.IsZero() {
 		return FirstRunBaselines{}, fmt.Errorf("%w: the default branch must not be empty", ErrInvalidBaseline)
 	}
-	first, err := startingFrom(tenantID, projectID, branch, judged, observed, reference, standsFor)
+	first, err := startingFrom(tenantID, projectID, branch, given, reference)
 	if err != nil {
 		return FirstRunBaselines{}, err
 	}
@@ -29,7 +29,7 @@ func OfFirstRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch,
 		return FirstRunBaselines{}, err
 	}
 	started := FirstRunBaselines{own: own}
-	if branch.Equal(defaultBranch) {
+	if branch.Equal(defaultBranch) || !reference.IsEmpty() {
 		return started, nil
 	}
 	fallback, err := Seed(tenantID, projectID, defaultBranch, first)
@@ -40,15 +40,15 @@ func OfFirstRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch,
 	return started, nil
 }
 
-func startingFrom(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, judged verdict.Result, observed, reference standing.Standing, standsFor time.Time) (standing.Standing, error) {
+func startingFrom(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, given offer.Offer, reference standing.Standing) (standing.Standing, error) {
 	if reference.IsEmpty() {
-		return observed.KeepingUnknownOf(reference), nil
+		return given.Standing().KeepingUnknownOf(reference), nil
 	}
 	starting, err := Seed(tenantID, projectID, branch, reference)
 	if err != nil {
 		return standing.Standing{}, err
 	}
-	starting.ApplyVerdict(judged, observed, standsFor)
+	starting.ApplyVerdict(given)
 	return starting.Standing(), nil
 }
 

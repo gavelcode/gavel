@@ -18,18 +18,15 @@ import (
 var _ casefilerepo.CaseFileRepository = (*CaseFileRepository)(nil)
 
 type CaseFileRepository struct {
-	mu       sync.RWMutex
-	byID     map[string]casefileagg.CaseFile
-	arrival  map[string]int
-	arrivals int
-	opened   map[string]time.Time
+	mu     sync.RWMutex
+	byID   map[string]casefileagg.CaseFile
+	opened map[string]time.Time
 }
 
 func NewCaseFileRepository() *CaseFileRepository {
 	return &CaseFileRepository{
-		byID:    make(map[string]casefileagg.CaseFile),
-		arrival: make(map[string]int),
-		opened:  make(map[string]time.Time),
+		byID:   make(map[string]casefileagg.CaseFile),
+		opened: make(map[string]time.Time),
 	}
 }
 
@@ -53,8 +50,6 @@ func (r *CaseFileRepository) Save(_ context.Context, toSave casefileagg.CaseFile
 		return fmt.Errorf("advance case file version: %w", err)
 	}
 	if toSave.Version() == 0 {
-		r.arrivals++
-		r.arrival[key] = r.arrivals
 		r.opened[key] = time.Now().UTC()
 	}
 	r.byID[key] = next
@@ -88,15 +83,31 @@ func (r *CaseFileRepository) ReplaceEarlierRuns(_ context.Context, judged casefi
 	if _, stored := r.byID[key]; !stored {
 		return fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, judged.ID())
 	}
+	winner := key
 	for storedID, other := range r.byID {
-		if storedID == key || !r.isEarlierJudgedRunOf(other, judged) {
+		if isJudgedRunOfTheSameName(other, judged) && r.startedAfter(storedID, other, winner) {
+			winner = storedID
+		}
+	}
+	for storedID, other := range r.byID {
+		if storedID == winner || !isJudgedRunOfTheSameName(other, judged) {
 			continue
 		}
 		delete(r.byID, storedID)
-		delete(r.arrival, storedID)
 		delete(r.opened, storedID)
 	}
 	return nil
+}
+
+func (r *CaseFileRepository) startedAfter(candidateID string, candidate casefileagg.CaseFile, holderID string) bool {
+	holder := r.byID[holderID]
+	if !candidate.StartedAt().Equal(holder.StartedAt()) {
+		return candidate.StartedAt().After(holder.StartedAt())
+	}
+	if !r.opened[candidateID].Equal(r.opened[holderID]) {
+		return r.opened[candidateID].After(r.opened[holderID])
+	}
+	return candidateID > holderID
 }
 
 func (r *CaseFileRepository) DeleteAbandonedRuns(_ context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, deadline casefilevo.AbandonmentDeadline) error {
@@ -111,25 +122,17 @@ func (r *CaseFileRepository) DeleteAbandonedRuns(_ context.Context, tenantID ten
 			continue
 		}
 		delete(r.byID, storedID)
-		delete(r.arrival, storedID)
 		delete(r.opened, storedID)
 	}
 	return nil
 }
 
-func (r *CaseFileRepository) isEarlierJudgedRunOf(other, judged casefileagg.CaseFile) bool {
+func isJudgedRunOfTheSameName(other, judged casefileagg.CaseFile) bool {
 	if _, isJudged := other.Verdict(); !isJudged {
 		return false
 	}
-	sameRun := other.TenantID().Equal(judged.TenantID()) && other.ProjectID().Equal(judged.ProjectID()) &&
+	return other.TenantID().Equal(judged.TenantID()) && other.ProjectID().Equal(judged.ProjectID()) &&
 		other.CommitSHA() == judged.CommitSHA() && other.Branch() == judged.Branch() && other.IsAbsolute() == judged.IsAbsolute()
-	if !sameRun {
-		return false
-	}
-	if other.StartedAt().Equal(judged.StartedAt()) {
-		return r.arrival[other.ID().String()] < r.arrival[judged.ID().String()]
-	}
-	return other.StartedAt().Before(judged.StartedAt())
 }
 
 func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {

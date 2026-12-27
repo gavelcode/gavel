@@ -1,6 +1,7 @@
 package casefiletest
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -388,16 +389,65 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		assert.True(t, Stored(t, subject, working))
 	})
 
-	t.Run("a judged run is never replaced by an earlier one", func(t *testing.T) {
+	for _, order := range []string{"the later run is judged first", "the earlier run is judged first"} {
+		t.Run("the run that started last stays whichever is judged last: "+order, func(t *testing.T) {
+			subject := newSubject(t)
+			project := subject.NewProjectID()
+			earlier := OpenRun(t, subject, project, "abc", "main", Epoch)
+			later := OpenRun(t, subject, project, "abc", "main", Epoch.Add(time.Hour))
+			judgedInOrder := []casefileagg.CaseFile{later, earlier}
+			if order == "the earlier run is judged first" {
+				judgedInOrder = []casefileagg.CaseFile{earlier, later}
+			}
+
+			for _, opened := range judgedInOrder {
+				judged := JudgeRun(t, subject, opened)
+				err := subject.Repository.ReplaceEarlierRuns(t.Context(), judged)
+				require.NoError(t, err)
+			}
+
+			assert.False(t, Stored(t, subject, earlier))
+			assert.True(t, Stored(t, subject, later))
+		})
+	}
+
+	t.Run("a judged run that is replaced by a later one is not an error for the one that goes", func(t *testing.T) {
 		subject := newSubject(t)
 		project := subject.NewProjectID()
 		later := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch.Add(time.Hour)))
 		earlier := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch))
 
 		require.NoError(t, subject.Repository.ReplaceEarlierRuns(t.Context(), earlier))
+		require.NoError(t, subject.Repository.ReplaceEarlierRuns(t.Context(), later))
 
+		assert.False(t, Stored(t, subject, earlier))
 		assert.True(t, Stored(t, subject, later))
-		assert.True(t, Stored(t, subject, earlier))
+	})
+
+	t.Run("runs judged at the same moment leave the one that started last", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		opened := make([]casefileagg.CaseFile, 0, 8)
+		for offset := range 8 {
+			opened = append(opened, JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch.Add(time.Duration(offset)*time.Minute))))
+		}
+
+		var group sync.WaitGroup
+		for _, run := range opened {
+			group.Add(1)
+			go func() {
+				defer group.Done()
+				err := subject.Repository.ReplaceEarlierRuns(t.Context(), run)
+				if err != nil {
+					assert.ErrorIs(t, err, casefileagg.ErrCaseFileNotFound)
+				}
+			}()
+		}
+		group.Wait()
+
+		for position, run := range opened {
+			assert.Equal(t, position == len(opened)-1, Stored(t, subject, run), "run %d", position)
+		}
 	})
 
 	t.Run("two judged runs that started together do not replace each other", func(t *testing.T) {

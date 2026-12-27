@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	gavelapi "github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
 )
 
@@ -214,7 +215,7 @@ func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch 
 		FreshEvaluation: &fresh,
 		Scope:           scopeToWire(scope),
 	}
-	resp, err := c.api.CreateCaseFileWithResponse(ctx, nil, body)
+	resp, err := c.api.CreateCaseFileWithResponse(ctx, body)
 	if err != nil {
 		return "", fmt.Errorf("request: %w", err)
 	}
@@ -269,7 +270,7 @@ func (c *Client) Finalize(ctx context.Context, caseFileID string, report sendtos
 			continue
 		}
 		if resp.JSON200 != nil {
-			return judgementOf(*resp.JSON200), nil
+			return judgementOf(*resp.JSON200)
 		}
 		failure = fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
 		crossed := attempt > 0 && resp.StatusCode() == http.StatusConflict
@@ -287,7 +288,10 @@ func stateOf(ruling gavelapi.Ruling) string {
 	return *ruling.State
 }
 
-func judgementOf(finalized gavelapi.FinalizedCaseFile) sendtoserver.Judgement {
+func judgementOf(finalized gavelapi.FinalizedCaseFile) (sendtoserver.Judgement, error) {
+	if _, err := verdict.NewOutcome(string(finalized.Verdict.Outcome)); err != nil {
+		return sendtoserver.Judgement{}, fmt.Errorf("the server judged the run %q, which this version of gavel does not know; update the CLI: %w", string(finalized.Verdict.Outcome), err)
+	}
 	var rulings []sendtoserver.Ruling
 	if finalized.Verdict.Rulings != nil {
 		for _, ruling := range *finalized.Verdict.Rulings {
@@ -308,7 +312,7 @@ func judgementOf(finalized gavelapi.FinalizedCaseFile) sendtoserver.Judgement {
 			ExistingCount:   int(finalized.Counters.ExistingCount),
 			ResolvedCount:   int(finalized.Counters.ResolvedCount),
 		},
-	}
+	}, nil
 }
 
 func (c *Client) FetchBaseline(ctx context.Context, projectKey string) (*preparebaseline.RemoteBaseline, error) {
@@ -423,7 +427,7 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 	if input.Findings != nil {
 		findings := make([]gavelapi.IngestFinding, 0, len(input.Findings))
 		for _, finding := range input.Findings {
-			findings = append(findings, gavelapi.IngestFinding{
+			wired := gavelapi.IngestFinding{
 				Tool:        finding.Tool,
 				RuleId:      finding.RuleID,
 				Severity:    finding.Severity,
@@ -431,7 +435,12 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 				Line:        int32(finding.Line),
 				Message:     finding.Message,
 				Fingerprint: finding.FingerprintID,
-			})
+			}
+			if finding.Provenance != "" {
+				provenance := gavelapi.IngestFindingProvenance(finding.Provenance)
+				wired.Provenance = &provenance
+			}
+			findings = append(findings, wired)
 		}
 		out.Findings = &findings
 	}

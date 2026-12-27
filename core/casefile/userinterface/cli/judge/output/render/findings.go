@@ -1,4 +1,4 @@
-package ui
+package render
 
 import (
 	"cmp"
@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
 type FindingItem struct {
@@ -40,7 +42,7 @@ func FindingsBlock(findings []FindingItem) string {
 	var builder strings.Builder
 	builder.WriteString("\n")
 	for _, path := range paths {
-		fmt.Fprintf(&builder, "  %s\n", Label.Render(path))
+		fmt.Fprintf(&builder, "  %s\n", ui.Label.Render(path))
 		items := grouped[path]
 		slices.SortFunc(items, func(a, builder FindingItem) int {
 			return cmp.Compare(a.Line, builder.Line)
@@ -77,7 +79,7 @@ func ToolSummary(findings []FindingItem) string {
 	for i, t := range tools {
 		parts[i] = fmt.Sprintf("%s: %d", t, counts[t])
 	}
-	return fmt.Sprintf("  %s\n", Dim.Render(strings.Join(parts, " · ")))
+	return fmt.Sprintf("  %s\n", ui.Dim.Render(strings.Join(parts, " · ")))
 }
 
 func ViolationsBlock(violations []ViolationItem) string {
@@ -86,17 +88,17 @@ func ViolationsBlock(violations []ViolationItem) string {
 	}
 
 	var builder strings.Builder
-	fmt.Fprintf(&builder, "  %s\n", Label.Render("arch/violations"))
+	fmt.Fprintf(&builder, "  %s\n", ui.Label.Render("arch/violations"))
 	for _, violation := range violations {
 		arrow := fmt.Sprintf("%s → %s", violation.SourcePkg, violation.TargetPkg)
 		newBadge := ""
 		if violation.IsNew {
-			newBadge = "  " + Success.Render("NEW")
+			newBadge = "  " + ui.Success.Render("NEW")
 		}
 		fmt.Fprintf(&builder, "    %-20s %s  %s%s\n",
-			Dim.Render(violation.Rule),
+			ui.Dim.Render(violation.Rule),
 			arrow,
-			Dim.Render(violation.Message),
+			ui.Dim.Render(violation.Message),
 			newBadge,
 		)
 	}
@@ -107,14 +109,14 @@ const BridgeLabel = "bridge — not guaranteed by gavel"
 
 func formatFinding(finding FindingItem) string {
 	sevStyle := severityStyle(finding.Severity)
-	ruleRef := Dim.Render(fmt.Sprintf("%s:%s", finding.Tool, finding.RuleID))
+	ruleRef := ui.Dim.Render(fmt.Sprintf("%s:%s", finding.Tool, finding.RuleID))
 	newBadge := ""
 	if finding.IsNew {
-		newBadge = "  " + Success.Render("NEW")
+		newBadge = "  " + ui.Success.Render("NEW")
 	}
 	bridgeBadge := ""
 	if finding.IsBridge {
-		bridgeBadge = "  " + GoldBar.Render(BridgeLabel)
+		bridgeBadge = "  " + ui.GoldBar.Render(BridgeLabel)
 	}
 	return fmt.Sprintf("    %6d  %-7s  %s  %s%s%s\n",
 		finding.Line,
@@ -136,13 +138,13 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64,
 		fmt.Fprintf(&builder, "  %s\n", deltaLine("findings", findingsCount, findingsDelta))
 
 		if coverageDelta != nil {
-			fmt.Fprintf(&builder, "  %s\n", Dim.Render(coverageLine(coveragePercent, *coverageDelta)))
+			fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(coverageLine(coveragePercent, *coverageDelta)))
 		} else if coveragePercent > 0 {
-			fmt.Fprintf(&builder, "  %s\n", Dim.Render(fmt.Sprintf("coverage: %.1f%%", coveragePercent)))
+			fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(fmt.Sprintf("coverage: %.1f%%", coveragePercent)))
 		}
 
 		fmt.Fprintf(&builder, "  %s\n",
-			Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing", newCount, fixedCount, existingCount)),
+			ui.Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing", newCount, fixedCount, existingCount)),
 		)
 	}
 
@@ -151,7 +153,7 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64,
 		archDelta := archNew - archFixed
 		fmt.Fprintf(&builder, "  %s\n", deltaLine("violations", totalArch, archDelta))
 		fmt.Fprintf(&builder, "  %s\n",
-			Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing (arch)", archNew, archFixed, archExisting)),
+			ui.Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing (arch)", archNew, archFixed, archExisting)),
 		)
 	}
 	return builder.String()
@@ -170,13 +172,13 @@ func coverageLine(percent, change float64) string {
 
 func deltaLine(label string, count, delta int) string {
 	if delta == 0 {
-		return Dim.Render(fmt.Sprintf("%d %s (no change)", count, label))
+		return ui.Dim.Render(fmt.Sprintf("%d %s (no change)", count, label))
 	}
 	dir := "↓"
-	style := Success
+	style := ui.Success
 	if delta > 0 {
 		dir = "↑"
-		style = Error
+		style = ui.Error
 	}
 	return fmt.Sprintf("%d %s %s",
 		count, label,
@@ -194,11 +196,11 @@ func abs(n int) int {
 func severityStyle(severity string) lipgloss.Style {
 	switch severity {
 	case "error":
-		return Error
+		return ui.Error
 	case "warning":
-		return GoldBar
+		return ui.GoldBar
 	default:
-		return Dim
+		return ui.Dim
 	}
 }
 

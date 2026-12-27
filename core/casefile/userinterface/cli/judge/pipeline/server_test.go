@@ -203,6 +203,25 @@ func TestRunServer_ReportsTheVerdictOfTheServerNotTheLocalOne(t *testing.T) {
 	assert.Equal(t, []string{"find", "open", "ingest", "finalize"}, server.calls)
 }
 
+func TestRunServer_SendsOneEvidenceForEachToolAndNotOneForEachTarget(t *testing.T) {
+	server := newRecordingServer()
+	evidences := make([]evidencedto.Evidence, 0, 60)
+	for target := range 30 {
+		for _, tool := range []string{"golangci-lint", "revive"} {
+			evidences = append(evidences, evidencedto.Evidence{
+				Subtype: "code_quality", Source: tool, CollectedAt: analysisStart,
+				Findings: []evidencedto.Finding{{Tool: tool, RuleID: "r", Severity: "warning", FilePath: "f.go", Line: 1, Message: "m", FingerprintID: tool + string(rune('a'+target))}},
+			})
+		}
+	}
+
+	_, _, err := runServer(t, server, collectevidence.Result{Evidences: evidences}, Options{ServerURL: "https://gavel.example"})
+
+	require.NoError(t, err)
+	require.Len(t, server.ingested, 2)
+	assert.Len(t, server.ingested[0].Findings, 30)
+}
+
 func TestRunServer_TellsTheServerWhatTheRunLookedAt(t *testing.T) {
 	server := newRecordingServer()
 

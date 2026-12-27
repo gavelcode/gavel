@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/dossier"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -30,6 +31,7 @@ type CaseFile struct {
 	startedAt    time.Time
 	commitSeenAt time.Time
 	evidences    []Evidence
+	stored       int
 	verdict      *verdict.Result
 	changes      *changes.Changes
 	absolute     bool
@@ -132,6 +134,7 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		startedAt:    startedAt,
 		commitSeenAt: commitSeenAt,
 		evidences:    copyEvidences(evidences),
+		stored:       len(evidences),
 		verdict:      verdict,
 		changes:      copyChanges(found),
 		absolute:     absolute,
@@ -298,6 +301,29 @@ func collectFailingSubtypes(rulings []verdict.Ruling) []evidence.Subtype {
 	return subtypes
 }
 
+func (cf *CaseFile) OfferToTheBaseline(files []standing.FileCoverage) (offer.Offer, bool, error) {
+	judged, isJudged := cf.Verdict()
+	if !isJudged {
+		return offer.Offer{}, false, fmt.Errorf("%w: judge it before offering it to the baseline", ErrNotJudged)
+	}
+	if cf.absolute || !judged.AnalysisCompleted() || cf.seenWithheld {
+		return offer.Offer{}, false, nil
+	}
+	observed, err := cf.Observed()
+	if err != nil {
+		return offer.Offer{}, false, fmt.Errorf("observe case file: %w", err)
+	}
+	percent, measured := observed.Coverage().Percent()
+	if cf.coverageWithheld || !measured {
+		return offer.Of(judged, observed.WithCoverage(standing.Unmeasured()), cf.commitSeenAt), true, nil
+	}
+	covered, err := standing.NewCoverage(percent, files)
+	if err != nil {
+		return offer.Offer{}, false, fmt.Errorf("coverage of the case file: %w", err)
+	}
+	return offer.Of(judged, observed.WithCoverage(covered), cf.commitSeenAt), true, nil
+}
+
 func (cf *CaseFile) WhatWasSeenMayBecomeTheBaseline() bool { return !cf.seenWithheld }
 func (cf *CaseFile) CoverageMayBecomeTheBaseline() bool    { return !cf.coverageWithheld }
 
@@ -323,6 +349,10 @@ func (cf *CaseFile) dossier() (dossier.Dossier, error) {
 
 func (cf *CaseFile) Scope() (projectvo.Scope, bool) {
 	return cf.scope, !cf.scope.Pattern().IsZero()
+}
+
+func (cf *CaseFile) UnsavedEvidences() []Evidence {
+	return copyEvidences(cf.evidences[cf.stored:])
 }
 
 func (cf *CaseFile) Evidences() []Evidence {

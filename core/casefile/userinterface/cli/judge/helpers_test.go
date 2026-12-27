@@ -100,7 +100,7 @@ func TestValidateStructure_VerifierError(t *testing.T) {
 }
 
 func TestHasFailedVerdict_NoResults(t *testing.T) {
-	assert.False(t, hasFailedVerdict(nil))
+	assert.False(t, hasUnapprovedVerdict(nil))
 }
 
 func TestHasFailedVerdict_AllPass(t *testing.T) {
@@ -108,7 +108,13 @@ func TestHasFailedVerdict_AllPass(t *testing.T) {
 		{Verdict: "pass"},
 		{Verdict: "pass"},
 	}
-	assert.False(t, hasFailedVerdict(results))
+	assert.False(t, hasUnapprovedVerdict(results))
+}
+
+func TestHasFailedVerdict_AnOutcomeThatIsNotPassDoesNotApprove(t *testing.T) {
+	for _, outcome := range []string{"warning", "", "unknown"} {
+		assert.True(t, hasUnapprovedVerdict([]pipeline.Result{{Verdict: "pass"}, {Verdict: outcome}}), outcome)
+	}
 }
 
 func TestHasFailedVerdict_OneFails(t *testing.T) {
@@ -116,7 +122,7 @@ func TestHasFailedVerdict_OneFails(t *testing.T) {
 		{Verdict: "pass"},
 		{Verdict: "fail"},
 	}
-	assert.True(t, hasFailedVerdict(results))
+	assert.True(t, hasUnapprovedVerdict(results))
 }
 
 func TestPrintBaselineStatus_WithPreviousBaseline(t *testing.T) {
@@ -210,7 +216,7 @@ func helperDeps() deps {
 func TestPrepareBaselines_EmptyProjectsReturnsEmpty(t *testing.T) {
 	dependencies := helperDeps()
 
-	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, nil, false, "")
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, nil, "")
 	require.NoError(t, err)
 
 	assert.Empty(t, result.Baselines)
@@ -222,7 +228,7 @@ func TestPrepareBaselines_ReturnsBaselines(t *testing.T) {
 		{ID: "33333333-3333-3333-3333-333333333333", Key: "core", Name: "core", DefaultBranch: "main"},
 	}
 
-	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false, "")
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, projects, "")
 	require.NoError(t, err)
 
 	require.Len(t, result.Baselines, 1)
@@ -258,7 +264,7 @@ func TestPrepareBaselines_AsksTheServerForTheKeyOfTheProject(t *testing.T) {
 		{ID: "33333333-3333-3333-3333-333333333333", Key: "my-service", Name: "My Service", DefaultBranch: "main"},
 	}
 
-	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false, "")
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, projects, "")
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"my-service"}, server.fetched)
@@ -274,7 +280,7 @@ func TestPrepareBaselines_WithServer(t *testing.T) {
 		{ID: "33333333-3333-3333-3333-333333333333", Key: "core", Name: "core", DefaultBranch: "main"},
 	}
 
-	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false, "")
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, projects, "")
 	require.NoError(t, err)
 
 	require.Len(t, result.Baselines, 1)
@@ -336,7 +342,7 @@ func TestPrepareBaselines_ALocalRunWithAServerNeverComparesAgainstTheLocalBaseli
 	dependencies := seededLocalBaseline(t)
 	dependencies.server = &scriptedServer{err: fmt.Errorf("status 404: %w", preparebaseline.ErrRemoteBaselineNotFound)}
 
-	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), false, "https://gavel.example.com")
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), "https://gavel.example.com")
 
 	require.NoError(t, err)
 	require.Len(t, result.Baselines, 1)
@@ -349,7 +355,7 @@ func TestPrepareBaselines_ALocalRunWithAServerFailsNamingServerAndProjectWhenThe
 	cause := errors.New("status 503")
 	dependencies.server = &scriptedServer{err: cause}
 
-	_, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), false, "https://gavel.example.com")
+	_, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), "https://gavel.example.com")
 
 	require.ErrorIs(t, err, cause)
 	assert.Contains(t, err.Error(), "https://gavel.example.com")
@@ -358,21 +364,22 @@ func TestPrepareBaselines_ALocalRunWithAServerFailsNamingServerAndProjectWhenThe
 	assert.Contains(t, err.Error(), "GAVEL_SERVER_URL")
 }
 
-func TestPrepareBaselines_ARunJudgedByTheServerOnlyWarnsWhenTheBaselineCannotBeRead(t *testing.T) {
+func TestPrepareBaselines_ARunThatWillBeSentFailsWhenTheBaselineOfTheServerCannotBeRead(t *testing.T) {
 	dependencies := seededLocalBaseline(t)
-	dependencies.server = &scriptedServer{err: errors.New("status 503")}
+	cause := errors.New("status 503")
+	dependencies.server = &scriptedServer{err: cause}
 
-	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), true, "https://gavel.example.com")
+	_, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), "https://gavel.example.com")
 
-	require.NoError(t, err)
-	assert.False(t, result.Baselines[0].HasPrevious)
+	require.ErrorIs(t, err, cause)
+	assert.Contains(t, err.Error(), "https://gavel.example.com")
 }
 
 func TestPrepareBaselines_WithoutAServerAnUnreadableLocalBaselineStopsTheRun(t *testing.T) {
 	dependencies := helperDeps()
 	dependencies.baselines.(*casefiletest.Baselines).FindErr = fmt.Errorf(".gavel/baseline/core/findings: %w", baseline.ErrBaselineUnreadable)
 
-	_, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), false, "")
+	_, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), "")
 
 	require.ErrorIs(t, err, baseline.ErrBaselineUnreadable)
 	assert.Contains(t, err.Error(), "core")
@@ -381,7 +388,7 @@ func TestPrepareBaselines_WithoutAServerAnUnreadableLocalBaselineStopsTheRun(t *
 func TestPrepareBaselines_WithoutAServerTheLocalBaselineStillCounts(t *testing.T) {
 	dependencies := seededLocalBaseline(t)
 
-	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), false, "")
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), "")
 
 	require.NoError(t, err)
 	assert.True(t, result.Baselines[0].HasPrevious)

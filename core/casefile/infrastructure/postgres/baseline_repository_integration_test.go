@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -179,7 +180,7 @@ func TestBaselineRepositoryUpdateBumpsTheVersion(t *testing.T) {
 	seedBaseline(t, repo, project, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()))
 	loaded := loadBaseline(t, repo, project, "main")
 
-	loaded.ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"fp-2"}), standing.KnownViolations([]string{"v-2"}), coverageOf(t, 70)), time.Time{})
+	loaded.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"fp-2"}), standing.KnownViolations([]string{"v-2"}), coverageOf(t, 70)), time.Time{}))
 	require.NoError(t, repo.Save(context.Background(), loaded))
 
 	reloaded := loadBaseline(t, repo, project, "main")
@@ -212,8 +213,8 @@ func TestBaselineRepositoryRejectsAnUpdateFromAStaleCopy(t *testing.T) {
 	first := loadBaseline(t, repo, project, "main")
 	second := loadBaseline(t, repo, project, "main")
 
-	first.ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"from-first"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
-	second.ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"from-second"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
+	first.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"from-first"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{}))
+	second.ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"from-second"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{}))
 	require.NoError(t, repo.Save(context.Background(), first))
 	err := repo.Save(context.Background(), second)
 
@@ -245,7 +246,7 @@ func TestBaselineRepositoryLetsOnlyOneOfManyConcurrentUpdatesWin(t *testing.T) {
 	copies := make([]baseline.Baseline, writers)
 	for index := range copies {
 		copies[index] = loadBaseline(t, repo, project, "main")
-		copies[index].ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"writer-" + string(rune('a'+index))}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
+		copies[index].ApplyVerdict(offer.Of(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"writer-" + string(rune('a'+index))}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{}))
 	}
 	results := make([]error, writers)
 	var group sync.WaitGroup

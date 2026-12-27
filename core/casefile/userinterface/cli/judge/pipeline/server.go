@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 )
@@ -102,7 +103,7 @@ func sendCommand(
 			TargetBranch: opts.PRTarget,
 		}))
 	}
-	cmd, err := sendtoserver.NewCommand(opts.ProjectKey, commitSHA, branch, startedAt, collected.Evidences, collected.Reported(), cmdOpts...)
+	cmd, err := sendtoserver.NewCommand(opts.ProjectKey, commitSHA, branch, startedAt, evidencedto.MergeFindings(collected.Evidences, evidencedto.MaxEvidenceBytes), collected.Reported(), cmdOpts...)
 	if err != nil {
 		return sendtoserver.Command{}, fmt.Errorf("build submission: %w", err)
 	}

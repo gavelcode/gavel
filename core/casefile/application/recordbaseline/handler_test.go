@@ -418,17 +418,47 @@ func TestExecuteIgnoresAConcurrentSeedOfTheDefaultBranch(t *testing.T) {
 	assert.True(t, world.has(t, "feature"))
 }
 
-func TestExecuteReportsTheOwnSeedAndLogsWhenTheDefaultBranchFailsToSave(t *testing.T) {
+func TestExecuteFailsWhenTheDefaultBranchBaselineCannotBeSavedAndSavesNothingElse(t *testing.T) {
 	world := newWorld()
 	world.baselines.saveFailsOn["main"] = errors.New("disk full")
 	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
+
+	_, err := world.record(t, id)
+
+	require.ErrorContains(t, err, "disk full")
+	assert.False(t, world.has(t, "feature"), "the branch is not recorded while the default branch is not")
+	assert.False(t, world.has(t, "main"))
+}
+
+func TestExecuteAgainCompletesTheBaselinesALostSaveLeftMissing(t *testing.T) {
+	world := newWorld()
+	world.baselines.saveFailsOn["main"] = errors.New("disk full")
+	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
+	_, err := world.record(t, id)
+	require.Error(t, err)
+	delete(world.baselines.saveFailsOn, "main")
 
 	result, err := world.record(t, id)
 
 	require.NoError(t, err)
 	assert.True(t, result.BaselineCreated)
-	assert.True(t, world.has(t, "feature"))
-	assert.Contains(t, world.logs.String(), "default branch baseline not seeded")
+	assert.Equal(t, []string{"fp-1"}, world.stored(t, "main").Fingerprints())
+	assert.Equal(t, []string{"fp-1"}, world.stored(t, "feature").Fingerprints())
+}
+
+func TestExecuteAgainCompletesTheBranchWhenOnlyTheDefaultBranchWasSaved(t *testing.T) {
+	world := newWorld()
+	world.baselines.saveFailsOn["feature"] = errors.New("disk full")
+	judged := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
+	_, err := world.record(t, judged)
+	require.Error(t, err)
+	require.True(t, world.has(t, "main"))
+	delete(world.baselines.saveFailsOn, "feature")
+
+	_, err = world.record(t, judged)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-1"}, world.stored(t, "feature").Fingerprints())
 }
 
 func TestExecuteWithTheCoverageByFileStoresIt(t *testing.T) {
@@ -603,16 +633,19 @@ func TestExecuteThePassingFirstRunOfTheNewDefaultBranchAcceptsWhatItSaw(t *testi
 	assert.Equal(t, []string{"fp-a"}, world.stored(t, "trunk").Fingerprints())
 }
 
-func TestExecuteAFeatureBranchJudgedBeforeTheNewDefaultBranchRanSeedsItWithTheReferenceNotLess(t *testing.T) {
+func TestExecuteAFeatureBranchJudgedBeforeTheNewDefaultBranchRanDoesNotDecideWhatItAccepts(t *testing.T) {
 	world := newWorldFollowing("trunk", "main")
 	world.seed(t, "main", measuring("fp-a", "fp-b"))
-	id := world.judged(t, run{branch: "feature", findings: []string{"fp-a", "fp-b", "fp-d"}, outcome: fails})
+	feature := world.judged(t, run{branch: "feature", findings: []string{"fp-a"}})
+	trunk := world.judged(t, run{branch: "trunk", findings: []string{"fp-a", "fp-b"}, outcome: fails})
 
-	_, err := world.record(t, id)
+	_, err := world.record(t, feature)
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"fp-a", "fp-b"}, world.stored(t, "feature").Fingerprints())
-	assert.Equal(t, []string{"fp-a", "fp-b"}, world.stored(t, "trunk").Fingerprints())
+	assert.False(t, world.has(t, "trunk"), "the feature run did not start the baseline of the new default branch")
+	_, err = world.record(t, trunk)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-a", "fp-b"}, world.stored(t, "trunk").Fingerprints(), "b is still accepted on the new default branch")
 }
 
 func TestExecuteTakesTheReferenceFromTheFirstFormerBranchThatHasABaseline(t *testing.T) {

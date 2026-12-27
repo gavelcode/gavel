@@ -60,11 +60,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("load case file: %w", err)
 	}
-	judged, isJudged := caseFile.Verdict()
-	if !isJudged {
-		return Result{}, fmt.Errorf("%w: judge it before recording its baseline", casefileagg.ErrNotJudged)
+	given, offered, err := caseFile.OfferToTheBaseline(cmd.FileCoverage())
+	if err != nil {
+		return Result{}, fmt.Errorf("record the baseline: %w", err)
 	}
-	if caseFile.IsAbsolute() || !judged.AnalysisCompleted() || !caseFile.WhatWasSeenMayBecomeTheBaseline() {
+	if !offered {
 		return Result{}, nil
 	}
 	branch := caseFile.Branch()
@@ -76,14 +76,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	observed, err := caseFile.Observed()
-	if err != nil {
-		return Result{}, fmt.Errorf("observe case file: %w", err)
-	}
-	current := h.currentStanding(ctx, caseFile, observed, cmd)
 
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		seeded, err := h.record(ctx, caseFile, branch, policy.DefaultBranch(), judged, current, reference)
+		seeded, err := h.record(ctx, caseFile, branch, policy.DefaultBranch(), given, reference)
 		if errors.Is(err, baseline.ErrConcurrentUpdate) {
 			if err := pauseBeforeRetry(ctx); err != nil {
 				return Result{}, err
@@ -108,19 +103,6 @@ func (h *Handler) reference(ctx context.Context, tenantID tenant.TenantID, caseF
 		return standing.Standing{}, false, nil
 	}
 	return found.Standing(), true, nil
-}
-
-func (h *Handler) currentStanding(ctx context.Context, caseFile casefileagg.CaseFile, observed standing.Standing, cmd Command) standing.Standing {
-	percent, measured := observed.Coverage().Percent()
-	if !caseFile.CoverageMayBecomeTheBaseline() || !measured {
-		return observed.WithCoverage(standing.Unmeasured())
-	}
-	coverage, err := standing.NewCoverage(percent, cmd.FileCoverage())
-	if err != nil {
-		h.log.WarnContext(ctx, "coverage not recorded in the baseline", "error", err)
-		return observed.WithCoverage(standing.Unmeasured())
-	}
-	return observed.WithCoverage(coverage)
 }
 
 func pauseBeforeRetry(ctx context.Context) error {

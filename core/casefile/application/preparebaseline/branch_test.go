@@ -66,7 +66,7 @@ func TestExecuteFailsWhenTheDefaultBranchOfTheServerCannotBeKnown(t *testing.T) 
 	cause := errors.New("status 503")
 	for name, options := range map[string][]preparebaseline.HandlerOption{
 		"delegated":     {preparebaseline.WithOnlyTheServerBaseline()},
-		"not delegated": {preparebaseline.WithOnlyTheServerBaseline(), preparebaseline.WithFailWhenTheServerBaselineIsUnreadable()},
+		"not delegated": {preparebaseline.WithOnlyTheServerBaseline()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fetcher := &fakeFetcher{branchErr: map[string]error{"core": cause}}

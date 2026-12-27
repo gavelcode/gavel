@@ -31,6 +31,19 @@ func Incomplete(subtype evidence.Subtype, detail string) Ruling {
 	return Ruling{subtype: subtype, passed: true, detail: detail, incomplete: true}
 }
 
+func (r Ruling) LeftIncomplete(detail string) Ruling {
+	if !r.passed {
+		return r
+	}
+	r.incomplete = true
+	if r.detail == "" {
+		r.detail = detail
+	} else {
+		r.detail = r.detail + "; " + detail
+	}
+	return r
+}
+
 func ReconstituteRuling(subtype evidence.Subtype, state State, detail string, conditions ...Condition) Ruling {
 	ruling := NewRuling(subtype, !state.Equal(StateFailed), detail, conditions...)
 	ruling.notEvaluated = state.Equal(StateNotEvaluated)

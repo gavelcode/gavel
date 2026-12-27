@@ -33,6 +33,15 @@ func TestFormatJudgeOutput_FailingVerdict(t *testing.T) {
 	assert.NotContains(t, result, "Fix the findings above")
 }
 
+func TestFormatJudgeOutput_AnOutcomeThatIsNotPassDoesNotApprove(t *testing.T) {
+	input := []byte(`{"projects":[{"name":"cli","verdict":"warning","findings_count":0,"violations_count":0,"rulings":[]}]}`)
+
+	result, err := formatJudgeOutput(input, 0)
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "cli — FAIL")
+}
+
 func TestFormatJudgeOutput_InvalidJSON(t *testing.T) {
 	result, err := formatJudgeOutput([]byte("not json"), 0)
 

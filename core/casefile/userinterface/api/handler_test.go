@@ -26,6 +26,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	memcf "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
@@ -596,6 +597,40 @@ func TestIngestCaseFileEvidence_FindingsSuccess(t *testing.T) {
 	jsonResp, ok := resp.(gen.IngestCaseFileEvidence201JSONResponse)
 	require.True(t, ok, "expected 201 response, got %T", resp)
 	assert.NotEqual(t, httpx.ParseUUIDOrZero("00000000-0000-0000-0000-000000000000"), jsonResp.EvidenceId)
+}
+
+func TestIngestCaseFileEvidence_AFindingOfABridgeIsStoredAsOfABridge(t *testing.T) {
+	handler, cfRepo, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	bridge := gen.IngestFindingProvenanceBridge
+	findings := []gen.IngestFinding{{
+		Tool: "bridge", RuleId: "r", Severity: "warning", FilePath: "main.go", Line: 1, Message: "m",
+		Fingerprint: "fp-bridge", Provenance: &bridge,
+	}}
+
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.IngestEvidenceRequest{
+			Subtype: gen.CodeQuality, Source: "bridge",
+			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Findings: &findings,
+		},
+	})
+
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	caseFileID, err := casefilevo.ParseCaseFileID(cfID)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), tenantID, caseFileID)
+	require.NoError(t, err)
+	held := stored.Evidences()
+	require.Len(t, held, 1)
+	content, ok := held[0].Content().(finding.Content)
+	require.True(t, ok)
+	require.Len(t, content.Findings(), 1)
+	assert.Equal(t, "bridge", content.Findings()[0].Provenance().String())
 }
 
 func TestIngestCaseFileEvidence_CoverageWithByFileAndByLanguage(t *testing.T) {

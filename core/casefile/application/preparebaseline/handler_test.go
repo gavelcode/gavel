@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -188,7 +189,7 @@ func TestExecuteEveryViolationIsNewBeforeAndAfterAFailingRunWhenTheServerDoesNot
 	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
 	failed, err := verdict.ReconstituteResult("fail", nil, time.Now())
 	require.NoError(t, err)
-	stored.ApplyVerdict(failed, standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.KnownViolations(currentRun), standing.Unmeasured()), time.Time{})
+	stored.ApplyVerdict(offer.Of(failed, standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.KnownViolations(currentRun), standing.Unmeasured()), time.Time{}))
 	require.NoError(t, baselines.Save(context.Background(), stored))
 
 	after, err := handler.Execute(context.Background(), command(t, "core"))
@@ -621,25 +622,12 @@ func TestExecuteSaysAtDebugLevelThatTheServerBaselineHasNoPreviousRun(t *testing
 	assert.Contains(t, logs.String(), "level=DEBUG")
 }
 
-func TestExecuteWarnsAndGoesOnWhenTheServerBaselineCannotBeRead(t *testing.T) {
-	baselines := casefiletest.NewBaselines()
-	logs := &bytes.Buffer{}
-	fetcher := &fakeFetcher{failures: map[string]error{"core": errors.New("status 503")}}
-	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline(), preparebaseline.WithBaselineLogger(debugLogger(logs)))
-
-	result, err := handler.Execute(context.Background(), command(t, "core"))
-
-	require.NoError(t, err)
-	assert.False(t, result.Baselines[0].HasPrevious)
-	assert.Contains(t, logs.String(), "level=WARN msg=\"server baseline unavailable\"")
-}
-
 func TestExecuteFailsNamingTheProjectWhenTheServerBaselineCannotBeReadAndTheRunNeedsIt(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, nil))
 	cause := errors.New("status 503")
 	fetcher := &fakeFetcher{failures: map[string]error{"core": cause}}
-	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline(), preparebaseline.WithFailWhenTheServerBaselineIsUnreadable())
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline())
 
 	_, err := handler.Execute(context.Background(), command(t, "core"))
 
@@ -650,7 +638,7 @@ func TestExecuteFailsNamingTheProjectWhenTheServerBaselineCannotBeReadAndTheRunN
 func TestExecuteDoesNotFailWhenTheServerHasNoBaselineAndTheRunNeedsIt(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	fetcher := &fakeFetcher{}
-	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline(), preparebaseline.WithFailWhenTheServerBaselineIsUnreadable())
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline())
 
 	result, err := handler.Execute(context.Background(), command(t, "core"))
 

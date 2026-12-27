@@ -164,15 +164,31 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 }
 
 const (
-	Bridge  IngestToolFailureProvenance = "bridge"
-	Catalog IngestToolFailureProvenance = "catalog"
+	IngestFindingProvenanceBridge  IngestFindingProvenance = "bridge"
+	IngestFindingProvenanceCatalog IngestFindingProvenance = "catalog"
+)
+
+func (e IngestFindingProvenance) Valid() bool {
+	switch e {
+	case IngestFindingProvenanceBridge:
+		return true
+	case IngestFindingProvenanceCatalog:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	IngestToolFailureProvenanceBridge  IngestToolFailureProvenance = "bridge"
+	IngestToolFailureProvenanceCatalog IngestToolFailureProvenance = "catalog"
 )
 
 func (e IngestToolFailureProvenance) Valid() bool {
 	switch e {
-	case Bridge:
+	case IngestToolFailureProvenanceBridge:
 		return true
-	case Catalog:
+	case IngestToolFailureProvenanceCatalog:
 		return true
 	default:
 		return false
@@ -315,9 +331,8 @@ func (e UserSummaryRole) Valid() bool {
 }
 
 const (
-	Fail    VerdictOutcome = "fail"
-	Pass    VerdictOutcome = "pass"
-	Warning VerdictOutcome = "warning"
+	Fail VerdictOutcome = "fail"
+	Pass VerdictOutcome = "pass"
 )
 
 func (e VerdictOutcome) Valid() bool {
@@ -325,8 +340,6 @@ func (e VerdictOutcome) Valid() bool {
 	case Fail:
 		return true
 	case Pass:
-		return true
-	case Warning:
 		return true
 	default:
 		return false
@@ -675,10 +688,14 @@ type IngestFinding struct {
 	Fingerprint string `json:"fingerprint"`
 	Line        int32  `json:"line"`
 	Message     string `json:"message"`
-	RuleId      string `json:"rule_id"`
-	Severity    string `json:"severity"`
-	Tool        string `json:"tool"`
+
+	Provenance *IngestFindingProvenance `json:"provenance,omitempty"`
+	RuleId     string                   `json:"rule_id"`
+	Severity   string                   `json:"severity"`
+	Tool       string                   `json:"tool"`
 }
+
+type IngestFindingProvenance string
 
 type IngestLanguageStats struct {
 	CoveredLines int32  `json:"covered_lines"`
@@ -1022,10 +1039,6 @@ type ListCaseFilesParams struct {
 	OnlyState *bool `form:"only_state,omitempty" json:"only_state,omitempty"`
 }
 
-type CreateCaseFileParams struct {
-	IdempotencyKey *string `json:"Idempotency-Key,omitempty"`
-}
-
 type GetCaseFileSourceParams struct {
 	Path string `form:"path" json:"path"`
 }
@@ -1216,9 +1229,9 @@ type ClientInterface interface {
 
 	ListCaseFiles(ctx context.Context, params *ListCaseFilesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateCaseFileWithBody(ctx context.Context, params *CreateCaseFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateCaseFileWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateCaseFile(ctx context.Context, params *CreateCaseFileParams, body CreateCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateCaseFile(ctx context.Context, body CreateCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	GetCaseFile(ctx context.Context, id CaseFileID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1443,8 +1456,8 @@ func (c *Client) ListCaseFiles(ctx context.Context, params *ListCaseFilesParams,
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateCaseFileWithBody(ctx context.Context, params *CreateCaseFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateCaseFileRequestWithBody(c.Server, params, contentType, body)
+func (c *Client) CreateCaseFileWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCaseFileRequestWithBody(c.Server, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1455,8 +1468,8 @@ func (c *Client) CreateCaseFileWithBody(ctx context.Context, params *CreateCaseF
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateCaseFile(ctx context.Context, params *CreateCaseFileParams, body CreateCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateCaseFileRequest(c.Server, params, body)
+func (c *Client) CreateCaseFile(ctx context.Context, body CreateCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCaseFileRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2487,17 +2500,17 @@ func NewListCaseFilesRequest(server string, params *ListCaseFilesParams) (*http.
 	return req, nil
 }
 
-func NewCreateCaseFileRequest(server string, params *CreateCaseFileParams, body CreateCaseFileJSONRequestBody) (*http.Request, error) {
+func NewCreateCaseFileRequest(server string, body CreateCaseFileJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateCaseFileRequestWithBody(server, params, "application/json", bodyReader)
+	return NewCreateCaseFileRequestWithBody(server, "application/json", bodyReader)
 }
 
-func NewCreateCaseFileRequestWithBody(server string, params *CreateCaseFileParams, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateCaseFileRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -2521,21 +2534,6 @@ func NewCreateCaseFileRequestWithBody(server string, params *CreateCaseFileParam
 	}
 
 	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
 
 	return req, nil
 }
@@ -4388,9 +4386,9 @@ type ClientWithResponsesInterface interface {
 
 	ListCaseFilesWithResponse(ctx context.Context, params *ListCaseFilesParams, reqEditors ...RequestEditorFn) (*ListCaseFilesResponse, error)
 
-	CreateCaseFileWithBodyWithResponse(ctx context.Context, params *CreateCaseFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCaseFileResponse, error)
+	CreateCaseFileWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCaseFileResponse, error)
 
-	CreateCaseFileWithResponse(ctx context.Context, params *CreateCaseFileParams, body CreateCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCaseFileResponse, error)
+	CreateCaseFileWithResponse(ctx context.Context, body CreateCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCaseFileResponse, error)
 
 	GetCaseFileWithResponse(ctx context.Context, id CaseFileID, reqEditors ...RequestEditorFn) (*GetCaseFileResponse, error)
 
@@ -5891,16 +5889,16 @@ func (c *ClientWithResponses) ListCaseFilesWithResponse(ctx context.Context, par
 	return ParseListCaseFilesResponse(rsp)
 }
 
-func (c *ClientWithResponses) CreateCaseFileWithBodyWithResponse(ctx context.Context, params *CreateCaseFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCaseFileResponse, error) {
-	rsp, err := c.CreateCaseFileWithBody(ctx, params, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateCaseFileWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCaseFileResponse, error) {
+	rsp, err := c.CreateCaseFileWithBody(ctx, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateCaseFileResponse(rsp)
 }
 
-func (c *ClientWithResponses) CreateCaseFileWithResponse(ctx context.Context, params *CreateCaseFileParams, body CreateCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCaseFileResponse, error) {
-	rsp, err := c.CreateCaseFile(ctx, params, body, reqEditors...)
+func (c *ClientWithResponses) CreateCaseFileWithResponse(ctx context.Context, body CreateCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCaseFileResponse, error) {
+	rsp, err := c.CreateCaseFile(ctx, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

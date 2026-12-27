@@ -208,6 +208,49 @@ func TestEvaluateAddsTheConditionsOfTheComparison(t *testing.T) {
 	assert.Equal(t, []string{"coverage", "coverage change"}, names)
 }
 
+func TestEvaluateLeavesTheCoverageChangeIncompleteWhenTheBaselineHasNoCoverage(t *testing.T) {
+	minPercent, err := qualitygate.NewMinPercentage(10)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCoverage, minPercent, qualitygate.WithMinDelta(0)))
+	observed := dossierOf(t, coverageOf(t, 10, 5))
+	current, err := observed.Standing()
+	require.NoError(t, err)
+	previous := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
+	compared := comparison.Between(previous, current)
+
+	rulings := gate.Evaluate(observed, &compared, circumstances.New().ComparedWith(previous))
+
+	ruling := rulingFor(t, rulings, evidence.SubtypeCoverage)
+	assert.True(t, ruling.Passed())
+	assert.Equal(t, verdict.StateIncomplete, ruling.State())
+	assert.Contains(t, ruling.Detail(), "coverage change not compared: the baseline has no coverage")
+}
+
+func TestEvaluateFailsARuleWhoseCoverageFellShortEvenWhenTheChangeCouldNotBeCompared(t *testing.T) {
+	minPercent, err := qualitygate.NewMinPercentage(80)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCoverage, minPercent, qualitygate.WithMinDelta(0)))
+	observed := dossierOf(t, coverageOf(t, 10, 5))
+	current, err := observed.Standing()
+	require.NoError(t, err)
+	previous := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
+	compared := comparison.Between(previous, current)
+
+	rulings := gate.Evaluate(observed, &compared, circumstances.New().ComparedWith(previous))
+
+	assert.Equal(t, verdict.StateFailed, rulingFor(t, rulings, evidence.SubtypeCoverage).State())
+}
+
+func TestEvaluateJudgesNoCoverageChangeWhenThereIsNothingToCompareWith(t *testing.T) {
+	minPercent, err := qualitygate.NewMinPercentage(10)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCoverage, minPercent, qualitygate.WithMinDelta(0)))
+
+	rulings := gate.Evaluate(dossierOf(t, coverageOf(t, 10, 5)), nil, circumstances.New())
+
+	assert.Equal(t, verdict.StatePassed, rulingFor(t, rulings, evidence.SubtypeCoverage).State())
+}
+
 func TestEvaluateAlwaysRulesOnToolExecution(t *testing.T) {
 	gate := gateOf(t)
 	hard, err := toolexecution.NewFailure("pmd", "crashed")

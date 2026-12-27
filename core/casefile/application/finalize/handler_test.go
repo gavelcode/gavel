@@ -630,6 +630,17 @@ func TestExecuteCaseFileNotFound(t *testing.T) {
 	assert.Contains(t, err.Error(), "load case file")
 }
 
+func TestExecuteAgainOfARunAnotherRunReplacedSaysSo(t *testing.T) {
+	handler := newHandler(newFakeCaseFileRepo(), newEnvironment())
+	cmd, err := finalize.NewCommand(testTenant.String(), "00000000-0000-0000-0000-000000000001", finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, casefileagg.ErrCaseFileNotFound)
+	assert.Contains(t, err.Error(), "replaced by a run of the same commit and branch that started later")
+}
+
 func TestExecuteProjectNotFound(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()

@@ -193,7 +193,7 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 	if input.Findings != nil {
 		dto.Findings = make([]evidencedto.Finding, 0, len(*input.Findings))
 		for _, finding := range *input.Findings {
-			dto.Findings = append(dto.Findings, evidencedto.Finding{
+			stated := evidencedto.Finding{
 				Tool:          finding.Tool,
 				RuleID:        finding.RuleId,
 				Severity:      finding.Severity,
@@ -201,7 +201,11 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 				Line:          int(finding.Line),
 				Message:       finding.Message,
 				FingerprintID: finding.Fingerprint,
-			})
+			}
+			if finding.Provenance != nil {
+				stated.Provenance = string(*finding.Provenance)
+			}
+			dto.Findings = append(dto.Findings, stated)
 		}
 	}
 	if input.Coverage != nil {

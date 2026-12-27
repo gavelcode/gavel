@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	gavelapi "github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
+	"github.com/usegavel/gavel/core/platform/wire"
 )
 
 const (
@@ -68,7 +69,7 @@ func (c *Client) FindProject(ctx context.Context, projectKey string) (sendtoserv
 	return sendtoserver.ProjectInfo{
 		ID:            resp.JSON200.Id.String(),
 		DefaultBranch: resp.JSON200.DefaultBranch,
-		HasGate:       len(resp.JSON200.QualityGateRules) > 0,
+		HasGate:       resp.JSON200.QualityGateDecided || len(resp.JSON200.QualityGateRules) > 0,
 	}, nil
 }
 
@@ -155,18 +156,18 @@ func ruleToWire(rule sendtoserver.GateRule) gavelapi.QualityGateRule {
 	switch gavelapi.QualityGateStrategyType(rule.Strategy) {
 	case gavelapi.CountBySeverity:
 		strategy.CountBySeverity = &gavelapi.CountBySeverityStrategy{
-			MaxError:   int32(rule.Thresholds["maxError"]),
-			MaxWarning: int32(rule.Thresholds["maxWarning"]),
-			MaxNote:    int32(rule.Thresholds["maxNote"]),
+			MaxError:   wire.Of(int32(rule.Thresholds["maxError"])),
+			MaxWarning: wire.Of(int32(rule.Thresholds["maxWarning"])),
+			MaxNote:    wire.Of(int32(rule.Thresholds["maxNote"])),
 		}
 	case gavelapi.ForbiddenList:
 		strategy.ForbiddenList = &gavelapi.ForbiddenListStrategy{Forbidden: append([]string{}, rule.Forbidden...)}
 	case gavelapi.MaxViolations:
-		strategy.MaxViolations = &gavelapi.MaxViolationsStrategy{Max: int32(rule.Thresholds["max"])}
+		strategy.MaxViolations = &gavelapi.MaxViolationsStrategy{Max: wire.Of(int32(rule.Thresholds["max"]))}
 	case gavelapi.MinPercentage:
-		strategy.MinPercentage = &gavelapi.MinPercentageStrategy{Min: rule.Thresholds["min"]}
+		strategy.MinPercentage = &gavelapi.MinPercentageStrategy{Min: wire.Of(rule.Thresholds["min"])}
 	case gavelapi.MinNewCodeCoverage:
-		strategy.MinNewCodeCoverage = &gavelapi.MinNewCodeCoverageStrategy{Min: rule.Thresholds["min"]}
+		strategy.MinNewCodeCoverage = &gavelapi.MinNewCodeCoverageStrategy{Min: wire.Of(rule.Thresholds["min"])}
 	}
 	out.Strategy = strategy
 	return out

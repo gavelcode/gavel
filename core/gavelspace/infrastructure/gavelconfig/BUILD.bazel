@@ -8,6 +8,7 @@ go_library(
         "coverage_rule_dto.go",
         "errors.go",
         "findings_rule_dto.go",
+        "gate_written.go",
         "license_rule_dto.go",
         "new_code_coverage_rule_dto.go",
         "parser.go",

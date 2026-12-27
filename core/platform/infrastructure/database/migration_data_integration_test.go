@@ -537,6 +537,8 @@ func readableByTheCurrentRepository(t *testing.T, db *sql.DB) {
 	t.Helper()
 	_, err := db.ExecContext(context.Background(), `ALTER TABLE projects ADD COLUMN IF NOT EXISTS former_default_branches JSONB NOT NULL DEFAULT '[]'`)
 	require.NoError(t, err)
+	_, err = db.ExecContext(context.Background(), `ALTER TABLE projects ADD COLUMN IF NOT EXISTS quality_gate_decided BOOLEAN NOT NULL DEFAULT FALSE`)
+	require.NoError(t, err)
 }
 
 func TestProjectsFromBeforeTheyRememberedTheirFormerBranchesHaveNone(t *testing.T) {
@@ -549,7 +551,7 @@ func TestProjectsFromBeforeTheyRememberedTheirFormerBranchesHaveNone(t *testing.
 	_, err = migrated.DB.ExecContext(ctx, `UPDATE projects SET default_branch = 'trunk', target_pattern = '//...' WHERE id = $1`, projectID)
 	require.NoError(t, err)
 
-	_, err = provider.UpTo(ctx, 24)
+	_, err = provider.Up(ctx)
 	require.NoError(t, err)
 
 	loaded, err := projectpostgres.NewRepository(migrated).FindByID(ctx, tenant.NewTenantID(tenantID), projectvo.NewProjectID(projectID))

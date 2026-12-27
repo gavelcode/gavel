@@ -3,6 +3,7 @@ package api
 import (
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
+	"github.com/usegavel/gavel/core/platform/wire"
 	"github.com/usegavel/gavel/core/project/application/gateinput"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -31,17 +32,18 @@ func ProjectDetailFromView(detail *projectgetbykey.ProjectDetail) gen.ProjectDet
 		counts[k] = int32(v)
 	}
 	return gen.ProjectDetail{
-		Id:               httpx.ParseUUIDOrZero(detail.ID),
-		Key:              detail.Key,
-		Name:             detail.Name,
-		DefaultBranch:    detail.DefaultBranch,
-		LatestVerdict:    detail.LatestVerdict,
-		TotalFindings:    int32(detail.TotalFindings),
-		CreatedAt:        detail.CreatedAt,
-		TargetPattern:    detail.TargetPattern,
-		Languages:        nonNilStrings(detail.Languages),
-		QualityGateRules: rules,
-		SeverityCounts:   counts,
+		Id:                 httpx.ParseUUIDOrZero(detail.ID),
+		Key:                detail.Key,
+		Name:               detail.Name,
+		DefaultBranch:      detail.DefaultBranch,
+		LatestVerdict:      detail.LatestVerdict,
+		TotalFindings:      int32(detail.TotalFindings),
+		CreatedAt:          detail.CreatedAt,
+		TargetPattern:      detail.TargetPattern,
+		Languages:          nonNilStrings(detail.Languages),
+		QualityGateRules:   rules,
+		QualityGateDecided: detail.QualityGateDecided,
+		SeverityCounts:     counts,
 	}
 }
 
@@ -64,18 +66,18 @@ func strategyView(rule projectgetbykey.QualityGateRuleView) gen.QualityGateStrat
 	switch rule.StrategyType {
 	case getpolicy.StrategyCountBySeverity:
 		strategy.CountBySeverity = &gen.CountBySeverityStrategy{
-			MaxError:   int32(rule.Thresholds[getpolicy.ThresholdMaxError]),
-			MaxWarning: int32(rule.Thresholds[getpolicy.ThresholdMaxWarning]),
-			MaxNote:    int32(rule.Thresholds[getpolicy.ThresholdMaxNote]),
+			MaxError:   wire.Of(int32(rule.Thresholds[getpolicy.ThresholdMaxError])),
+			MaxWarning: wire.Of(int32(rule.Thresholds[getpolicy.ThresholdMaxWarning])),
+			MaxNote:    wire.Of(int32(rule.Thresholds[getpolicy.ThresholdMaxNote])),
 		}
 	case getpolicy.StrategyMinPercentage:
-		strategy.MinPercentage = &gen.MinPercentageStrategy{Min: rule.Thresholds[getpolicy.ThresholdMin]}
+		strategy.MinPercentage = &gen.MinPercentageStrategy{Min: wire.Of(rule.Thresholds[getpolicy.ThresholdMin])}
 	case getpolicy.StrategyForbiddenList:
 		strategy.ForbiddenList = &gen.ForbiddenListStrategy{Forbidden: nonNilStrings(rule.Forbidden)}
 	case getpolicy.StrategyMaxViolations:
-		strategy.MaxViolations = &gen.MaxViolationsStrategy{Max: int32(rule.Thresholds[getpolicy.ThresholdMax])}
+		strategy.MaxViolations = &gen.MaxViolationsStrategy{Max: wire.Of(int32(rule.Thresholds[getpolicy.ThresholdMax]))}
 	case getpolicy.StrategyMinNewCodeCoverage:
-		strategy.MinNewCodeCoverage = &gen.MinNewCodeCoverageStrategy{Min: rule.Thresholds[getpolicy.ThresholdMin]}
+		strategy.MinNewCodeCoverage = &gen.MinNewCodeCoverageStrategy{Min: wire.Of(rule.Thresholds[getpolicy.ThresholdMin])}
 	}
 	return strategy
 }
@@ -110,22 +112,39 @@ func strategyInput(strategy gen.QualityGateStrategy) gateinput.StrategyInput {
 	out := gateinput.StrategyInput{Type: string(strategy.Type)}
 	if strategy.CountBySeverity != nil {
 		out.CountBySeverity = &gateinput.CountBySeverity{
-			MaxError:   int(strategy.CountBySeverity.MaxError),
-			MaxWarning: int(strategy.CountBySeverity.MaxWarning),
-			MaxNote:    int(strategy.CountBySeverity.MaxNote),
+			MaxError:   sentCount(strategy.CountBySeverity.MaxError),
+			MaxWarning: sentCount(strategy.CountBySeverity.MaxWarning),
+			MaxNote:    sentCount(strategy.CountBySeverity.MaxNote),
 		}
 	}
 	if strategy.MinPercentage != nil {
-		out.MinPercentage = &gateinput.MinPercentage{Min: strategy.MinPercentage.Min}
+		out.MinPercentage = &gateinput.MinPercentage{Min: sentNumber(strategy.MinPercentage.Min)}
 	}
 	if strategy.ForbiddenList != nil {
 		out.ForbiddenList = &gateinput.ForbiddenList{Forbidden: strategy.ForbiddenList.Forbidden}
 	}
 	if strategy.MaxViolations != nil {
-		out.MaxViolations = &gateinput.MaxViolations{Max: int(strategy.MaxViolations.Max)}
+		out.MaxViolations = &gateinput.MaxViolations{Max: sentCount(strategy.MaxViolations.Max)}
 	}
 	if strategy.MinNewCodeCoverage != nil {
-		out.MinNewCodeCoverage = &gateinput.MinNewCodeCoverage{Min: strategy.MinNewCodeCoverage.Min}
+		out.MinNewCodeCoverage = &gateinput.MinNewCodeCoverage{Min: sentNumber(strategy.MinNewCodeCoverage.Min)}
 	}
 	return out
+}
+
+func sentNumber(field wire.Required[float64]) *float64 {
+	value, sent := field.Get()
+	if !sent {
+		return nil
+	}
+	return &value
+}
+
+func sentCount(field wire.Required[int32]) *int {
+	value, sent := field.Get()
+	if !sent {
+		return nil
+	}
+	count := int(value)
+	return &count
 }

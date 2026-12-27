@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/projecttest"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -120,4 +121,19 @@ func TestNewCommandRejectsBlankIdentifiers(t *testing.T) {
 
 func TestNewHandlerRejectsNilRepo(t *testing.T) {
 	assert.Panics(t, func() { adoptinitialgate.NewHandler(nil) })
+}
+
+func TestHandlerRefusesAProjectWhoseGateWasEmptiedOnPurpose(t *testing.T) {
+	projects := newFakeProjectRepo()
+	project := mustProject(t)
+	project.EnforceGate(gatepolicy.Policy{}, projecttest.Moment)
+	projects.seed(project)
+
+	_, err := adoptinitialgate.NewHandler(projects).Execute(context.Background(), mustCommand(t, project.ID().String(), strictGateInput()))
+
+	require.ErrorIs(t, err, aggregates.ErrGateAlreadySet)
+	assert.Equal(t, failure.Conflict, failure.Of(err))
+	persisted, findErr := projects.FindByID(context.Background(), testTenant, project.ID())
+	require.NoError(t, findErr)
+	assert.Empty(t, persisted.GatePolicy().Rules())
 }

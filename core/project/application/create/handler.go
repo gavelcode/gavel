@@ -77,7 +77,11 @@ func born(cmd Command) (aggregates.Project, error) {
 			return aggregates.Project{}, fieldError(FieldLanguages, -1, err, fmt.Sprintf("adopt languages: %s", err))
 		}
 	}
-	project.EnforceGate(cmd.Gate(), now)
+	if gate := cmd.Gate(); len(gate.Rules()) > 0 {
+		if err := project.AdoptInitialGate(gate, now); err != nil {
+			return aggregates.Project{}, fieldError(FieldGate, -1, err, fmt.Sprintf("adopt gate: %s", err))
+		}
+	}
 	return project, nil
 }
 

@@ -2,6 +2,7 @@ package v1integration
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -365,4 +366,67 @@ func TestUpdateProjectDefaultBranch_AcceptsATokenWithTheAdminScope(t *testing.T)
 	res := fixture.doBearer(t, http.MethodPut, "/projects/core/default-branch", map[string]string{"default_branch": "master"}, adminToken)
 
 	require.Equal(t, http.StatusNoContent, res.Code, res.Body.String())
+}
+
+func TestAdoptProjectQualityGate_ConflictsWhenAnAdministratorEmptiedTheGate(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, fixture, cookie, nil)
+	token := fixture.issueToken(t, cookie, "project_sync")
+	require.Equal(t, http.StatusCreated, fixture.doBearer(t, http.MethodPost, "/projects/core/quality-gate", zeroToleranceGateBody(), token).Code)
+	require.Equal(t, http.StatusNoContent, fixture.do(t, http.MethodPut, "/projects/core/quality-gate", map[string]any{"rules": []any{}}, cookie).Code)
+
+	res := fixture.doBearer(t, http.MethodPost, "/projects/core/quality-gate", zeroToleranceGateBody(), token)
+
+	require.Equal(t, http.StatusConflict, res.Code, res.Body.String())
+	stored := storedProject(t, fixture)
+	require.Empty(t, stored.GatePolicy().Rules())
+	require.True(t, stored.GateDecided())
+}
+
+func TestReplaceProjectQualityGate_RefusesABodyThatIsNotAGateAndKeepsTheGate(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, fixture, cookie, nil)
+	require.Equal(t, http.StatusNoContent, fixture.do(t, http.MethodPut, "/projects/core/quality-gate", zeroToleranceGateBody(), cookie).Code)
+	bodies := map[string]string{
+		"the name that GET uses":  `{"quality_gate_rules":[{"subtype":"code_quality","strategy":{"type":"zero_tolerance"}}]}`,
+		"rules null":              `{"rules":null}`,
+		"an empty object":         `{}`,
+		"min_percentage empty":    `{"rules":[{"subtype":"coverage","strategy":{"type":"min_percentage","min_percentage":{}}}]}`,
+		"min_percentage null min": `{"rules":[{"subtype":"coverage","strategy":{"type":"min_percentage","min_percentage":{"min":null}}}]}`,
+		"parameters of another":   `{"rules":[{"subtype":"code_quality","strategy":{"type":"zero_tolerance","max_violations":{"max":1}}}]}`,
+		"a count that is partial": `{"rules":[{"subtype":"code_quality","strategy":{"type":"count_by_severity","count_by_severity":{"max_error":0}}}]}`,
+	}
+
+	for name, raw := range bodies {
+		res := fixture.do(t, http.MethodPut, "/projects/core/quality-gate", json.RawMessage(raw), cookie)
+
+		require.Equal(t, http.StatusBadRequest, res.Code, "%s: %s", name, res.Body.String())
+		rules := storedProject(t, fixture).GatePolicy().Rules()
+		require.Len(t, rules, 1, "%s must leave the gate as it was", name)
+	}
+}
+
+func TestReplaceProjectQualityGate_KeepsAMinimumOfZeroThatWasSent(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, fixture, cookie, nil)
+
+	res := fixture.do(t, http.MethodPut, "/projects/core/quality-gate", json.RawMessage(`{"rules":[{"subtype":"coverage","strategy":{"type":"min_percentage","min_percentage":{"min":0}}}]}`), cookie)
+
+	require.Equal(t, http.StatusNoContent, res.Code, res.Body.String())
+	require.Equal(t, map[string]float64{"min": 0}, storedProject(t, fixture).GatePolicy().Rules()[0].Thresholds())
+}
+
+func TestUpdateProjectLanguages_RefusesABodyWithoutTheListAndKeepsTheLanguages(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, fixture, cookie, nil)
+	require.Equal(t, http.StatusNoContent, fixture.do(t, http.MethodPut, "/projects/core/languages", map[string]any{"languages": []string{"go"}}, cookie).Code)
+
+	res := fixture.do(t, http.MethodPut, "/projects/core/languages", json.RawMessage(`{}`), cookie)
+
+	require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+	require.Len(t, storedProject(t, fixture).Languages(), 1)
 }

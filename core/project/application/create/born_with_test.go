@@ -9,6 +9,7 @@ import (
 
 	"github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/gateinput"
+	"github.com/usegavel/gavel/core/project/projecttest"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -42,6 +43,18 @@ func TestHandlerExecuteBornWithLanguagesAndGateIsOneSave(t *testing.T) {
 		names = append(names, announced.Name)
 	}
 	assert.Equal(t, []string{"project.registered", "project.languages_updated", "project.quality_gate_updated"}, names)
+	assert.True(t, stored.GateDecided(), "a gate it was born with is its first one")
+}
+
+func TestHandlerExecuteWithAnEmptyGateLeavesTheGateUndecided(t *testing.T) {
+	projects := newFakeProjectRepo()
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", create.WithGate(gateinput.Input{Rules: []gateinput.RuleInput{}}))
+	require.NoError(t, err)
+
+	_, err = create.NewHandler(projects).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.False(t, projects.only(t).GateDecided(), "a file without rules has not decided anything")
 }
 
 func TestHandlerExecuteWithoutLanguagesNorGateLeavesThemEmpty(t *testing.T) {
@@ -82,7 +95,7 @@ func TestPreviewDescribesTheProjectThatWouldBeBorn(t *testing.T) {
 	gate := gateinput.Input{Rules: []gateinput.RuleInput{
 		{
 			Subtype:  "coverage",
-			Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeMinPercentage, MinPercentage: &gateinput.MinPercentage{Min: 80}},
+			Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeMinPercentage, MinPercentage: &gateinput.MinPercentage{Min: projecttest.Number(80)}},
 			MinDelta: &minDelta,
 		},
 	}}

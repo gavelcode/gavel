@@ -152,7 +152,7 @@ func TestHandlerExecuteMaxViolationsStrategy(t *testing.T) {
 				Subtype: "architecture",
 				Strategy: gateinput.StrategyInput{
 					Type:          gateinput.StrategyTypeMaxViolations,
-					MaxViolations: &gateinput.MaxViolations{Max: 5},
+					MaxViolations: &gateinput.MaxViolations{Max: projecttest.Count(5)},
 				},
 			},
 		},
@@ -178,7 +178,7 @@ func TestHandlerExecuteMinNewCodeCoverageStrategy(t *testing.T) {
 				Subtype: "new_code_coverage",
 				Strategy: gateinput.StrategyInput{
 					Type:               gateinput.StrategyTypeMinNewCodeCoverage,
-					MinNewCodeCoverage: &gateinput.MinNewCodeCoverage{Min: 80},
+					MinNewCodeCoverage: &gateinput.MinNewCodeCoverage{Min: projecttest.Number(80)},
 				},
 			},
 		},

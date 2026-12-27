@@ -14,6 +14,14 @@ func threshold(name string, value float64) gatepolicy.RuleOption {
 	return gatepolicy.WithThreshold(name, value)
 }
 
+func severityLimits(maxError, maxWarning, maxNote float64) []gatepolicy.RuleOption {
+	return []gatepolicy.RuleOption{
+		threshold(gatepolicy.ThresholdMaxError, maxError),
+		threshold(gatepolicy.ThresholdMaxWarning, maxWarning),
+		threshold(gatepolicy.ThresholdMaxNote, maxNote),
+	}
+}
+
 func TestNewRuleValidatesConfiguration(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -26,18 +34,24 @@ func TestNewRuleValidatesConfiguration(t *testing.T) {
 		{name: "unknown strategy", subtype: "code_quality", strategy: "bogus"},
 		{name: "zero tolerance on finding subject", subtype: "sast", strategy: gatepolicy.StrategyZeroTolerance, valid: true},
 		{name: "zero tolerance on coverage", subtype: "coverage", strategy: gatepolicy.StrategyZeroTolerance},
-		{name: "count by severity without thresholds", subtype: "code_quality", strategy: gatepolicy.StrategyCountBySeverity, valid: true},
+		{name: "count by severity without thresholds", subtype: "code_quality", strategy: gatepolicy.StrategyCountBySeverity},
+		{name: "count by severity without max error", subtype: "code_quality", strategy: gatepolicy.StrategyCountBySeverity,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMaxWarning, 0), threshold(gatepolicy.ThresholdMaxNote, 0)}},
+		{name: "count by severity without max warning", subtype: "code_quality", strategy: gatepolicy.StrategyCountBySeverity,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMaxError, 0), threshold(gatepolicy.ThresholdMaxNote, 0)}},
+		{name: "count by severity without max note", subtype: "code_quality", strategy: gatepolicy.StrategyCountBySeverity,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMaxError, 0), threshold(gatepolicy.ThresholdMaxWarning, 0)}},
 		{name: "count by severity on license", subtype: "license", strategy: gatepolicy.StrategyCountBySeverity},
 		{name: "count fractional", subtype: "code_quality", strategy: gatepolicy.StrategyCountBySeverity,
-			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMaxError, 1.5)}},
+			opts: severityLimits(1.5, 0, 0)},
 		{name: "count negative", subtype: "code_quality", strategy: gatepolicy.StrategyCountBySeverity,
-			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMaxWarning, -1)}},
+			opts: severityLimits(0, -1, 0)},
 		{name: "count too large", subtype: "code_quality", strategy: gatepolicy.StrategyCountBySeverity,
-			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMaxNote, math.MaxInt32+1)}},
+			opts: severityLimits(0, 0, math.MaxInt32+1)},
 		{name: "count nan", subtype: "code_quality", strategy: gatepolicy.StrategyCountBySeverity,
-			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMaxNote, math.NaN())}},
+			opts: severityLimits(0, 0, math.NaN())},
 		{name: "count with whole thresholds", subtype: "complexity", strategy: gatepolicy.StrategyCountBySeverity,
-			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMaxError, 0), threshold(gatepolicy.ThresholdMaxNote, 4)}, valid: true},
+			opts: severityLimits(0, 2, 4), valid: true},
 		{name: "min percentage without min", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage},
 		{name: "min percentage on code quality", subtype: "code_quality", strategy: gatepolicy.StrategyMinPercentage,
 			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50)}},
@@ -117,7 +131,7 @@ func TestEverySubjectAndStrategyCombinationHasAnAcceptanceAnswer(t *testing.T) {
 		opts []gatepolicy.RuleOption
 	}{
 		{name: gatepolicy.StrategyZeroTolerance},
-		{name: gatepolicy.StrategyCountBySeverity},
+		{name: gatepolicy.StrategyCountBySeverity, opts: severityLimits(0, 0, 0)},
 		{name: gatepolicy.StrategyMinPercentage, opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50)}},
 		{name: gatepolicy.StrategyForbiddenList, opts: []gatepolicy.RuleOption{gatepolicy.WithForbidden([]string{"GPL-3.0"})}},
 		{name: gatepolicy.StrategyMaxViolations, opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMax, 1)}},
@@ -163,7 +177,7 @@ func TestNewRuleRefusesAParameterItsStrategyDoesNotUse(t *testing.T) {
 		{name: "threshold on zero tolerance", subtype: "sast", strategy: gatepolicy.StrategyZeroTolerance,
 			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50)}, named: `"min"`},
 		{name: "unknown threshold on count by severity", subtype: "sast", strategy: gatepolicy.StrategyCountBySeverity,
-			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMaxError, 0), threshold("max_error", 0)}, named: `"max_error"`},
+			opts: append(severityLimits(0, 0, 0), threshold("max_error", 0)), named: `"max_error"`},
 		{name: "max on min percentage", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage,
 			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), threshold(gatepolicy.ThresholdMax, 90)}, named: `"max"`},
 		{name: "max on min new code coverage", subtype: "new_code_coverage", strategy: gatepolicy.StrategyMinNewCodeCoverage,
@@ -176,6 +190,10 @@ func TestNewRuleRefusesAParameterItsStrategyDoesNotUse(t *testing.T) {
 			opts: []gatepolicy.RuleOption{forbidden}, named: "forbidden list"},
 		{name: "forbidden list on min percentage", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage,
 			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), forbidden}, named: "forbidden list"},
+		{name: "empty forbidden list on zero tolerance", subtype: "sast", strategy: gatepolicy.StrategyZeroTolerance,
+			opts: []gatepolicy.RuleOption{gatepolicy.WithForbidden([]string{})}, named: "forbidden list"},
+		{name: "severity limit on min percentage", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), threshold(gatepolicy.ThresholdMaxError, 0)}, named: `"maxError"`},
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {

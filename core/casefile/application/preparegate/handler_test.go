@@ -88,6 +88,19 @@ func TestExecuteKeepsTheGateOfGavelYamlWhenTheServerHasNone(t *testing.T) {
 	assert.Equal(t, preparegate.FromGavelYaml, result.Gates[0].From)
 }
 
+func TestExecuteJudgesWithTheEmptyGateAnAdministratorLeftOnTheServer(t *testing.T) {
+	cmd, ids := command(t, "core")
+	emptied := sendtoserver.Gate{Decided: true}
+	source := &fakeSource{gates: map[string]sendtoserver.Gate{"core": emptied}}
+	projects := &fakeProjects{}
+
+	result, err := preparegate.NewHandler(source, projects).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, []enforcement{{projectID: ids["core"], gate: emptied}}, projects.enforced)
+	assert.Equal(t, preparegate.FromServer, result.Gates[0].From)
+}
+
 func TestExecuteKeepsTheGateOfGavelYamlWhenTheProjectIsNotOnTheServer(t *testing.T) {
 	cmd, _ := command(t, "core")
 	source := &fakeSource{errs: map[string]error{"core": preparegate.ErrProjectNotOnServer}}

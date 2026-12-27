@@ -1,6 +1,10 @@
 package gateinput
 
-import "github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+import (
+	"fmt"
+
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+)
 
 const (
 	StrategyTypeCountBySeverity    = gatepolicy.StrategyCountBySeverity
@@ -18,4 +22,25 @@ type StrategyInput struct {
 	ForbiddenList      *ForbiddenList
 	MaxViolations      *MaxViolations
 	MinNewCodeCoverage *MinNewCodeCoverage
+}
+
+var knownTypes = []string{
+	StrategyTypeCountBySeverity, StrategyTypeZeroTolerance, StrategyTypeMinPercentage,
+	StrategyTypeForbiddenList, StrategyTypeMaxViolations, StrategyTypeMinNewCodeCoverage,
+}
+
+func (input StrategyInput) refuseForeignPayloads() error {
+	given := map[string]bool{
+		StrategyTypeCountBySeverity:    input.CountBySeverity != nil,
+		StrategyTypeMinPercentage:      input.MinPercentage != nil,
+		StrategyTypeForbiddenList:      input.ForbiddenList != nil,
+		StrategyTypeMaxViolations:      input.MaxViolations != nil,
+		StrategyTypeMinNewCodeCoverage: input.MinNewCodeCoverage != nil,
+	}
+	for _, name := range knownTypes {
+		if given[name] && name != input.Type {
+			return fmt.Errorf("%s does not belong to the strategy %s", name, input.Type)
+		}
+	}
+	return nil
 }

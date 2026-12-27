@@ -1,5 +1,5 @@
 package gavelconfig
 
 type newCodeCoverageRuleDTO struct {
-	Min float64 `yaml:"min"`
+	Min *float64 `yaml:"min"`
 }

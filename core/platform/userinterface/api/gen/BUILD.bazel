@@ -8,6 +8,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/platform/userinterface/api/gen",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/platform/wire",
         "@com_github_go_chi_chi_v5//:chi",
         "@com_github_oapi_codegen_runtime//:runtime",
         "@com_github_oapi_codegen_runtime//types",

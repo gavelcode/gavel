@@ -44,6 +44,7 @@ go_library(
         "migrations/00030_findings_id_bigint.sql",
         "migrations/00031_tenants_active_since_and_pending_people.sql",
         "migrations/00032_stored_names_of_people_and_organizations.sql",
+        "migrations/00033_quality_gate_decided.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -67,6 +68,7 @@ go_test(
         "migration_data_integration_test.go",
         "names_of_people_migration_integration_test.go",
         "pleading_migration_integration_test.go",
+        "quality_gate_decided_migration_integration_test.go",
         "seed_integration_test.go",
         "source_migration_integration_test.go",
         "tenant_active_since_migration_integration_test.go",
@@ -105,6 +107,7 @@ go_test(
         "migrations/00030_findings_id_bigint.sql",
         "migrations/00031_tenants_active_since_and_pending_people.sql",
         "migrations/00032_stored_names_of_people_and_organizations.sql",
+        "migrations/00033_quality_gate_decided.sql",
     ],
     deps = [
         ":database",

@@ -162,7 +162,8 @@ Linters gavel does not ship, declared by the project. See [Bridges](#bridges).
 
 **`projects[].quality_gate`** (object, optional)
 Quality gate rules. When omitted, no quality gate is applied and the verdict is
-always pass.
+always pass. `quality_gate:` with no rule under it (nothing, or `{}`) is an
+error: remove it, or list the rules.
 
 ### Bridges
 
@@ -248,16 +249,22 @@ verdict; the others fail like in `judge`. A run over part of the project
 (`--target-file`) does not evaluate a rule without evidence either. A tool that
 fails still fails the run.
 
+A rule written with nothing under it (`coverage:`) is the same as written with
+`{}`: it is not dropped. `findings` then is zero tolerance, and every other
+rule is refused for the field it requires, naming the project and the rule
+(`projects[0] "backend": coverage: ... threshold "min" is required`).
+
 **`findings`** — limits on new code quality findings by severity. When no
-thresholds are specified, defaults to zero tolerance (no new findings
-allowed). Optional `min_resolved` requires a minimum number of findings
+thresholds are specified (`findings:` or `findings: {}`), defaults to zero
+tolerance (no new findings allowed). Optional `min_resolved` requires a minimum number of findings
 of that kind to be resolved per run: findings of another kind that disappeared
 do not count. Only a run that looked at the whole project and
 completed its analysis counts resolved findings: a run with a tool failure
 counts 0, and `gavel lint --target-file` does not evaluate `min_resolved`.
 
 **`coverage`** — minimum test coverage percentage. The `min` field is
-required when this rule is present. Optional `min_delta` requires coverage
+required when this rule is present: without it the file is refused, and
+`min: 0` is a minimum that was written. Optional `min_delta` requires coverage
 to improve by at least the given amount per run (e.g., `min_delta: 0.0`
 means "do not regress"). A full `gavel judge` run that cannot measure
 coverage — tests failed, no tests were found, or no coverage data was produced
@@ -338,8 +345,10 @@ against license evidence submitted to the server API. A project with a
 With `server.url` (or `--server`, `GAVEL_SERVER_URL`) the run is judged by the
 quality gate stored on the server, not by the rules in this file, and the
 command fails if the server cannot answer. The first run against a server
-without a gate for the project sets it from `gavel.yaml`, whatever the branch,
-and from then on only an administrator changes it. The CLI says so when it sets
+whose project has no gate decided sets it from `gavel.yaml`, whatever the
+branch, and from then on only an administrator changes it. A gate that an
+administrator emptied on purpose counts as decided: later runs do not set
+theirs again, and the project is judged with no rules, as the server judges it. The CLI says so when it sets
 the gate, and creates the project (with this file's `default_branch`) if the
 server has none. On the server, a rule whose evidence was not submitted fails
 with `no <subject> evidence was submitted`, for example `architecture` when

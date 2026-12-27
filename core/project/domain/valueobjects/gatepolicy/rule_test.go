@@ -121,7 +121,7 @@ func TestRuleEqual(t *testing.T) {
 		{name: "forbidden in other order", left: licenses(t, "A", "B"), right: licenses(t, "B", "A"), expected: true},
 		{name: "different subtype", left: findings(t, "sast", 1), right: findings(t, "secrets", 1)},
 		{name: "different strategy", left: build(t, "sast", gatepolicy.StrategyZeroTolerance),
-			right: build(t, "sast", gatepolicy.StrategyCountBySeverity)},
+			right: build(t, "sast", gatepolicy.StrategyCountBySeverity, severityLimits(0, 0, 0)...)},
 		{name: "different forbidden", left: licenses(t, "A", "B"), right: licenses(t, "A", "C")},
 		{name: "different threshold", left: coverage(t, 80, 2), right: coverage(t, 81, 2)},
 		{name: "missing min resolved", left: findings(t, "sast", 1), right: build(t, "sast", gatepolicy.StrategyZeroTolerance)},

@@ -54,18 +54,35 @@ func strategyOf(rule sendtoserver.GateRule) gateinput.StrategyInput {
 	switch rule.Strategy {
 	case gateinput.StrategyTypeCountBySeverity:
 		strategy.CountBySeverity = &gateinput.CountBySeverity{
-			MaxError:   int(rule.Thresholds["maxError"]),
-			MaxWarning: int(rule.Thresholds["maxWarning"]),
-			MaxNote:    int(rule.Thresholds["maxNote"]),
+			MaxError:   count(rule.Thresholds, "maxError"),
+			MaxWarning: count(rule.Thresholds, "maxWarning"),
+			MaxNote:    count(rule.Thresholds, "maxNote"),
 		}
 	case gateinput.StrategyTypeMinPercentage:
-		strategy.MinPercentage = &gateinput.MinPercentage{Min: rule.Thresholds["min"]}
+		strategy.MinPercentage = &gateinput.MinPercentage{Min: number(rule.Thresholds, "min")}
 	case gateinput.StrategyTypeForbiddenList:
 		strategy.ForbiddenList = &gateinput.ForbiddenList{Forbidden: rule.Forbidden}
 	case gateinput.StrategyTypeMaxViolations:
-		strategy.MaxViolations = &gateinput.MaxViolations{Max: int(rule.Thresholds["max"])}
+		strategy.MaxViolations = &gateinput.MaxViolations{Max: count(rule.Thresholds, "max")}
 	case gateinput.StrategyTypeMinNewCodeCoverage:
-		strategy.MinNewCodeCoverage = &gateinput.MinNewCodeCoverage{Min: rule.Thresholds["min"]}
+		strategy.MinNewCodeCoverage = &gateinput.MinNewCodeCoverage{Min: number(rule.Thresholds, "min")}
 	}
 	return strategy
+}
+
+func number(thresholds map[string]float64, name string) *float64 {
+	value, given := thresholds[name]
+	if !given {
+		return nil
+	}
+	return &value
+}
+
+func count(thresholds map[string]float64, name string) *int {
+	value, given := thresholds[name]
+	if !given {
+		return nil
+	}
+	whole := int(value)
+	return &whole
 }

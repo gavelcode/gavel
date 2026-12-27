@@ -167,6 +167,16 @@ func TestLoadingRefusesWithTheWordsOfTheFile(t *testing.T) {
 		{name: "blank name", data: head + "projects:\n  - name: \"\"\n    pattern: //backend/...\n", want: `projects[0] "": name: must not be empty`},
 		{name: "blank language", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    tooling:\n      \"  \": [x]\n", want: `projects[0] "backend": tooling: invalid language: must not be empty`},
 		{name: "gate of the second project", data: head + "projects:\n  - name: a\n    pattern: //a/...\n  - name: b\n    pattern: //b/...\n    quality_gate:\n      coverage:\n        min: 150\n", want: `projects[1] "b": coverage: invalid gate policy rule: threshold "min" must be between 0 and 100`},
+		{name: "coverage without min", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate:\n      coverage: {}\n", want: `projects[0] "backend": coverage: invalid gate policy rule: threshold "min" is required`},
+		{name: "coverage with only its delta", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate:\n      coverage: {min_delta: 0}\n", want: `projects[0] "backend": coverage: invalid gate policy rule: threshold "min" is required`},
+		{name: "coverage with nothing under it", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate:\n      coverage:\n", want: `projects[0] "backend": coverage: invalid gate policy rule: threshold "min" is required`},
+		{name: "new code coverage without min", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate:\n      new_code_coverage: {}\n", want: `projects[0] "backend": new_code_coverage: invalid gate policy rule: threshold "min" is required`},
+		{name: "new code coverage with nothing under it", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate:\n      new_code_coverage:\n", want: `projects[0] "backend": new_code_coverage: invalid gate policy rule: threshold "min" is required`},
+		{name: "violations without max", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate:\n      architecture_violations: {min_resolved: 1}\n", want: `projects[0] "backend": architecture_violations: invalid gate policy rule: threshold "max" is required`},
+		{name: "violations with nothing under it", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate:\n      architecture_violations:\n", want: `projects[0] "backend": architecture_violations: invalid gate policy rule: threshold "max" is required`},
+		{name: "license with nothing under it", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate:\n      license:\n", want: `projects[0] "backend": license: invalid gate policy rule: forbidden list must not be empty`},
+		{name: "gate with nothing under it", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate:\n", want: `projects[0] "backend": quality_gate: has no rules: list the rules of the gate or remove quality_gate`},
+		{name: "gate that is an empty map", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate: {}\n", want: `projects[0] "backend": quality_gate: has no rules: list the rules of the gate or remove quality_gate`},
 		{name: "second rule of a gate", data: head + "projects:\n  - name: a\n    pattern: //a/...\n    quality_gate:\n      coverage:\n        min: 80\n      license:\n        forbidden: []\n", want: `projects[0] "a": license: invalid gate policy rule: forbidden list must not be empty`},
 	}
 	for _, testCase := range tests {
@@ -186,4 +196,33 @@ func TestLoadingWithAFilterStillRefusesABrokenProjectThatIsNotTheFilteredOne(t *
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `projects[1] "web"`)
+}
+
+func TestLoadingFindingsWithNothingUnderItIsZeroToleranceLikeAnEmptyMap(t *testing.T) {
+	const head = "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate:\n"
+
+	for name, written := range map[string]string{"nothing": "      findings:\n", "empty map": "      findings: {}\n"} {
+		t.Run(name, func(t *testing.T) {
+			result, err := load(t, head+written)
+
+			require.NoError(t, err)
+			rules := result.View.Projects[0].GateRules
+			require.Len(t, rules, 1)
+			assert.Equal(t, "code_quality", rules[0].Subtype)
+			assert.Equal(t, "zero_tolerance", rules[0].Strategy)
+		})
+	}
+}
+
+func TestLoadingKeepsAMinimumOfZeroThatWasWritten(t *testing.T) {
+	const head = "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n    quality_gate:\n"
+
+	result, err := load(t, head+"      coverage: {min: 0}\n      new_code_coverage: {min: 0}\n      architecture_violations: {max: 0}\n")
+
+	require.NoError(t, err)
+	rules := result.View.Projects[0].GateRules
+	require.Len(t, rules, 3)
+	assert.Equal(t, map[string]float64{"min": 0}, rules[0].Thresholds)
+	assert.Equal(t, map[string]float64{"min": 0}, rules[1].Thresholds)
+	assert.Equal(t, map[string]float64{"max": 0}, rules[2].Thresholds)
 }

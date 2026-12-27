@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/wire"
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
@@ -253,9 +255,9 @@ func TestUpdateProjectQualityGate_Success(t *testing.T) {
 			Strategy: gen.QualityGateStrategy{
 				Type: "count_by_severity",
 				CountBySeverity: &gen.CountBySeverityStrategy{
-					MaxError:   2,
-					MaxWarning: 7,
-					MaxNote:    31,
+					MaxError:   wire.Of(int32(2)),
+					MaxWarning: wire.Of(int32(7)),
+					MaxNote:    wire.Of(int32(31)),
 				},
 			},
 			MinResolved: &minRes,
@@ -264,14 +266,14 @@ func TestUpdateProjectQualityGate_Success(t *testing.T) {
 			Subtype: "coverage",
 			Strategy: gen.QualityGateStrategy{
 				Type:          "min_percentage",
-				MinPercentage: &gen.MinPercentageStrategy{Min: 90.0},
+				MinPercentage: &gen.MinPercentageStrategy{Min: wire.Of(90.0)},
 			},
 		},
 		{
 			Subtype: "architecture",
 			Strategy: gen.QualityGateStrategy{
 				Type:          "max_violations",
-				MaxViolations: &gen.MaxViolationsStrategy{Max: 0},
+				MaxViolations: &gen.MaxViolationsStrategy{Max: wire.Of(int32(0))},
 			},
 		},
 	}}
@@ -636,4 +638,148 @@ func storedProject(t *testing.T, repo *memproject.ProjectRepository, id string) 
 	stored, err := repo.FindByID(context.Background(), tid, projectID)
 	require.NoError(t, err)
 	return stored
+}
+
+func TestAGateWithoutRulesIsRefusedAndTheStoredGateStays(t *testing.T) {
+	repo, proj := storedCore(t)
+	handler := handlerOver(repo, detailWithID(proj.ID().String()))
+	seed := zeroToleranceGate()
+	_, err := handler.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "core", Body: &seed})
+	require.NoError(t, err)
+	withoutRules := gen.QualityGate{}
+
+	updated, err := handler.UpdateProjectQualityGate(authContext(), gen.UpdateProjectQualityGateRequestObject{Key: "core", Body: &withoutRules})
+	require.NoError(t, err)
+	adopted, err := handler.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "core", Body: &withoutRules})
+	require.NoError(t, err)
+
+	refusedUpdate, ok := updated.(gen.UpdateProjectQualityGate400JSONResponse)
+	require.True(t, ok, "expected 400 response, got %T", updated)
+	assert.Contains(t, refusedUpdate.Title, "rules")
+	_, ok = adopted.(gen.AdoptProjectQualityGate400JSONResponse)
+	assert.True(t, ok, "expected 400 response, got %T", adopted)
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	stored, err := repo.FindByID(context.Background(), tid, proj.ID())
+	require.NoError(t, err)
+	assert.Len(t, stored.GatePolicy().Rules(), 1)
+}
+
+func TestAnEmptyListOfRulesRemovesTheGateOnPurpose(t *testing.T) {
+	repo, proj := storedCore(t)
+	handler := handlerOver(repo, detailWithID(proj.ID().String()))
+	seed := zeroToleranceGate()
+	_, err := handler.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "core", Body: &seed})
+	require.NoError(t, err)
+	removal := gen.QualityGate{Rules: []gen.QualityGateRule{}}
+
+	resp, err := handler.UpdateProjectQualityGate(authContext(), gen.UpdateProjectQualityGateRequestObject{Key: "core", Body: &removal})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.UpdateProjectQualityGate204Response)
+	require.True(t, ok, "expected 204 response, got %T", resp)
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	stored, err := repo.FindByID(context.Background(), tid, proj.ID())
+	require.NoError(t, err)
+	assert.Empty(t, stored.GatePolicy().Rules())
+}
+
+func TestLanguagesWithoutTheListAreRefusedAndTheStoredOnesStay(t *testing.T) {
+	repo, proj := storedCore(t)
+	handler := handlerOver(repo, detailWithID(proj.ID().String()))
+	seed := gen.UpdateLanguagesRequest{Languages: []string{"go"}}
+	_, err := handler.UpdateProjectLanguages(authContext(), gen.UpdateProjectLanguagesRequestObject{Key: "core", Body: &seed})
+	require.NoError(t, err)
+	withoutLanguages := gen.UpdateLanguagesRequest{}
+
+	resp, err := handler.UpdateProjectLanguages(authContext(), gen.UpdateProjectLanguagesRequestObject{Key: "core", Body: &withoutLanguages})
+
+	require.NoError(t, err)
+	refused, ok := resp.(gen.UpdateProjectLanguages400JSONResponse)
+	require.True(t, ok, "expected 400 response, got %T", resp)
+	assert.Contains(t, refused.Title, "languages")
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	stored, err := repo.FindByID(context.Background(), tid, proj.ID())
+	require.NoError(t, err)
+	assert.Len(t, stored.Languages(), 1)
+}
+
+func TestAnEmptyListOfLanguagesClearsThemOnPurpose(t *testing.T) {
+	repo, proj := storedCore(t)
+	handler := handlerOver(repo, detailWithID(proj.ID().String()))
+	seed := gen.UpdateLanguagesRequest{Languages: []string{"go"}}
+	_, err := handler.UpdateProjectLanguages(authContext(), gen.UpdateProjectLanguagesRequestObject{Key: "core", Body: &seed})
+	require.NoError(t, err)
+	clearing := gen.UpdateLanguagesRequest{Languages: []string{}}
+
+	resp, err := handler.UpdateProjectLanguages(authContext(), gen.UpdateProjectLanguagesRequestObject{Key: "core", Body: &clearing})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.UpdateProjectLanguages204Response)
+	require.True(t, ok, "expected 204 response, got %T", resp)
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	stored, err := repo.FindByID(context.Background(), tid, proj.ID())
+	require.NoError(t, err)
+	assert.Empty(t, stored.Languages())
+}
+
+func TestAGateRuleThatLacksItsParametersIsRefusedAndNamed(t *testing.T) {
+	tests := []struct {
+		name     string
+		subtype  string
+		strategy gen.QualityGateStrategy
+		named    string
+	}{
+		{name: "min percentage without min", subtype: "coverage",
+			strategy: gen.QualityGateStrategy{Type: "min_percentage", MinPercentage: &gen.MinPercentageStrategy{}}, named: `"min" is required`},
+		{name: "min new code coverage without min", subtype: "new_code_coverage",
+			strategy: gen.QualityGateStrategy{Type: "min_new_code_coverage", MinNewCodeCoverage: &gen.MinNewCodeCoverageStrategy{}}, named: `"min" is required`},
+		{name: "max violations without max", subtype: "architecture",
+			strategy: gen.QualityGateStrategy{Type: "max_violations", MaxViolations: &gen.MaxViolationsStrategy{}}, named: `"max" is required`},
+		{name: "count by severity with only max error", subtype: "code_quality",
+			strategy: gen.QualityGateStrategy{Type: "count_by_severity", CountBySeverity: &gen.CountBySeverityStrategy{MaxError: wire.Of(int32(3))}}, named: `"maxWarning" is required`},
+		{name: "parameters of another strategy", subtype: "code_quality",
+			strategy: gen.QualityGateStrategy{Type: "zero_tolerance", MinPercentage: &gen.MinPercentageStrategy{Min: wire.Of(50.0)}}, named: "min_percentage does not belong"},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			repo, proj := storedCore(t)
+			handler := handlerOver(repo, detailWithID(proj.ID().String()))
+			seed := zeroToleranceGate()
+			_, err := handler.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "core", Body: &seed})
+			require.NoError(t, err)
+			body := gen.QualityGate{Rules: []gen.QualityGateRule{{Subtype: testCase.subtype, Strategy: testCase.strategy}}}
+
+			resp, err := handler.UpdateProjectQualityGate(authContext(), gen.UpdateProjectQualityGateRequestObject{Key: "core", Body: &body})
+
+			require.NoError(t, err)
+			refused, ok := resp.(gen.UpdateProjectQualityGate400JSONResponse)
+			require.True(t, ok, "expected 400 response, got %T", resp)
+			assert.Contains(t, refused.Title, testCase.subtype)
+			assert.Contains(t, refused.Title, testCase.named)
+			tid, err := tenant.ParseTenantID(testTenant)
+			require.NoError(t, err)
+			stored, err := repo.FindByID(context.Background(), tid, proj.ID())
+			require.NoError(t, err)
+			require.Len(t, stored.GatePolicy().Rules(), 1)
+			assert.Equal(t, "code_quality", stored.GatePolicy().Rules()[0].Subtype())
+		})
+	}
+}
+
+func TestTheBodyOfARequestKeepsWhichParametersItCarried(t *testing.T) {
+	var body gen.QualityGate
+
+	require.NoError(t, json.Unmarshal([]byte(`{"rules":[
+		{"subtype":"coverage","strategy":{"type":"min_percentage","min_percentage":{}}},
+		{"subtype":"architecture","strategy":{"type":"max_violations","max_violations":{"max":0}}}]}`), &body))
+
+	_, sent := body.Rules[0].Strategy.MinPercentage.Min.Get()
+	assert.False(t, sent)
+	value, sent := body.Rules[1].Strategy.MaxViolations.Max.Get()
+	assert.True(t, sent)
+	assert.Zero(t, value)
 }

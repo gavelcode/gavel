@@ -62,9 +62,9 @@ func findingsInput(rule declaredproject.GateRule) gateinput.RuleInput {
 		input.Strategy = gateinput.StrategyInput{
 			Type: gateinput.StrategyTypeCountBySeverity,
 			CountBySeverity: &gateinput.CountBySeverity{
-				MaxError:   valueOrZero(rule.MaxError()),
-				MaxWarning: valueOrZero(rule.MaxWarning()),
-				MaxNote:    valueOrZero(rule.MaxNote()),
+				MaxError:   ptrTo(valueOrZero(rule.MaxError())),
+				MaxWarning: ptrTo(valueOrZero(rule.MaxWarning())),
+				MaxNote:    ptrTo(valueOrZero(rule.MaxNote())),
 			},
 		}
 	}
@@ -77,3 +77,5 @@ func valueOrZero(value *int) int {
 	}
 	return *value
 }
+
+func ptrTo[T any](value T) *T { return &value }

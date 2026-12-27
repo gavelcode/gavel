@@ -174,19 +174,6 @@ func TestForProjectAppliesRuleOptions(t *testing.T) {
 	assert.Equal(t, 3, *rule.MinResolved())
 }
 
-func TestForProjectCountBySeverityTreatsAbsentThresholdsAsZero(t *testing.T) {
-	source := policyOf(t, "code_quality", gatepolicy.StrategyCountBySeverity,
-		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 5))
-	expected, err := qualitygate.NewCountBySeverity(0, 5, 0)
-	require.NoError(t, err)
-
-	policy, err := newWorld().policyFor(t, source)
-
-	require.NoError(t, err)
-	rule, _ := ruleOf(policy.Gate(), evidence.SubtypeCodeQuality)
-	assert.Equal(t, expected, rule.Strategy())
-}
-
 func TestForProjectAcceptsEveryPolicyTheProjectAccepts(t *testing.T) {
 	subjects := []string{
 		"code_quality", "complexity", "sast", "secrets", "malware", "dast", "sca",

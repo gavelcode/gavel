@@ -54,17 +54,17 @@ func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx,
 	}
 	if project.Version() == 0 {
 		result, err = transaction.ExecContext(ctx, `
-			INSERT INTO projects (id, key, name, target_pattern, default_branch, former_default_branches, tenant_id, version)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+			INSERT INTO projects (id, key, name, target_pattern, default_branch, former_default_branches, quality_gate_decided, tenant_id, version)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT (id) DO NOTHING
 		`, project.ID().UUID(), project.Key().String(), project.Name().String(),
-			project.Pattern().String(), project.DefaultBranch().String(), former, project.TenantID().UUID())
+			project.Pattern().String(), project.DefaultBranch().String(), former, project.GateDecided(), project.TenantID().UUID())
 	} else {
 		result, err = transaction.ExecContext(ctx, `
 			UPDATE projects
-			SET name = ?, target_pattern = ?, default_branch = ?, former_default_branches = ?, updated_at = ?, version = version + 1
+			SET name = ?, target_pattern = ?, default_branch = ?, former_default_branches = ?, quality_gate_decided = ?, updated_at = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
-		`, project.Name().String(), project.Pattern().String(), project.DefaultBranch().String(), former, database.Now(),
+		`, project.Name().String(), project.Pattern().String(), project.DefaultBranch().String(), former, project.GateDecided(), database.Now(),
 			project.ID().UUID(), project.TenantID().UUID(), project.Version())
 	}
 	if err != nil {
@@ -157,9 +157,10 @@ func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectI
 	var key, name, targetPattern, branch string
 	var formerColumn string
 	var version int
+	var gateDecided bool
 	err := r.transaction.QueryRowContext(ctx,
-		"SELECT id, key, name, target_pattern, default_branch, former_default_branches, version FROM projects WHERE id = ? AND tenant_id = ?",
-		projectID.UUID(), tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &formerColumn, &version)
+		"SELECT id, key, name, target_pattern, default_branch, former_default_branches, quality_gate_decided, version FROM projects WHERE id = ? AND tenant_id = ?",
+		projectID.UUID(), tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &formerColumn, &gateDecided, &version)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return aggregates.Project{}, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, projectID.String())
@@ -197,7 +198,7 @@ func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectI
 	if err != nil {
 		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("former default branches: %w", err))
 	}
-	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(idVal), tenantID, keyValue, nameValue, branchValue, pattern, languages, gatePolicy, former, version)
+	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(idVal), tenantID, keyValue, nameValue, branchValue, pattern, languages, gatePolicy, gateDecided, former, version)
 	if err != nil {
 		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("reconstitute: %w", err))
 	}

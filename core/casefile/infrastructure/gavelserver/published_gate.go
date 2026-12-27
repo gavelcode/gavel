@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	gavelapi "github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
+	"github.com/usegavel/gavel/core/platform/wire"
 )
 
 func (c *Client) PublishedGate(ctx context.Context, projectKey string) (sendtoserver.Gate, error) {
@@ -29,7 +30,7 @@ func (c *Client) PublishedGate(ctx context.Context, projectKey string) (sendtose
 		}
 		rules = append(rules, rule)
 	}
-	return sendtoserver.Gate{Rules: rules}, nil
+	return sendtoserver.Gate{Rules: rules, Decided: resp.JSON200.QualityGateDecided || len(rules) > 0}, nil
 }
 
 func ruleFromWire(published gavelapi.ProjectRuleView) (sendtoserver.GateRule, error) {
@@ -48,16 +49,24 @@ func ruleFromWire(published gavelapi.ProjectRuleView) (sendtoserver.GateRule, er
 		if strategy.CountBySeverity == nil {
 			return sendtoserver.GateRule{}, missingPayload(published)
 		}
-		rule.Thresholds = map[string]float64{
-			"maxError":   float64(strategy.CountBySeverity.MaxError),
-			"maxWarning": float64(strategy.CountBySeverity.MaxWarning),
-			"maxNote":    float64(strategy.CountBySeverity.MaxNote),
+		limits, err := thresholdsOf(published,
+			countLimit("maxError", strategy.CountBySeverity.MaxError),
+			countLimit("maxWarning", strategy.CountBySeverity.MaxWarning),
+			countLimit("maxNote", strategy.CountBySeverity.MaxNote),
+		)
+		if err != nil {
+			return sendtoserver.GateRule{}, err
 		}
+		rule.Thresholds = limits
 	case gavelapi.MinPercentage:
 		if strategy.MinPercentage == nil {
 			return sendtoserver.GateRule{}, missingPayload(published)
 		}
-		rule.Thresholds = map[string]float64{"min": strategy.MinPercentage.Min}
+		limits, err := thresholdsOf(published, percentLimit("min", strategy.MinPercentage.Min))
+		if err != nil {
+			return sendtoserver.GateRule{}, err
+		}
+		rule.Thresholds = limits
 	case gavelapi.ForbiddenList:
 		if strategy.ForbiddenList == nil {
 			return sendtoserver.GateRule{}, missingPayload(published)
@@ -67,12 +76,20 @@ func ruleFromWire(published gavelapi.ProjectRuleView) (sendtoserver.GateRule, er
 		if strategy.MaxViolations == nil {
 			return sendtoserver.GateRule{}, missingPayload(published)
 		}
-		rule.Thresholds = map[string]float64{"max": float64(strategy.MaxViolations.Max)}
+		limits, err := thresholdsOf(published, countLimit("max", strategy.MaxViolations.Max))
+		if err != nil {
+			return sendtoserver.GateRule{}, err
+		}
+		rule.Thresholds = limits
 	case gavelapi.MinNewCodeCoverage:
 		if strategy.MinNewCodeCoverage == nil {
 			return sendtoserver.GateRule{}, missingPayload(published)
 		}
-		rule.Thresholds = map[string]float64{"min": strategy.MinNewCodeCoverage.Min}
+		limits, err := thresholdsOf(published, percentLimit("min", strategy.MinNewCodeCoverage.Min))
+		if err != nil {
+			return sendtoserver.GateRule{}, err
+		}
+		rule.Thresholds = limits
 	default:
 		return sendtoserver.GateRule{}, fmt.Errorf("%w: the rule %s uses the strategy %q: update the gavel CLI", preparegate.ErrUnknownRule, published.Subtype, strategy.Type)
 	}
@@ -81,4 +98,31 @@ func ruleFromWire(published gavelapi.ProjectRuleView) (sendtoserver.GateRule, er
 
 func missingPayload(published gavelapi.ProjectRuleView) error {
 	return fmt.Errorf("%w: the rule %s of strategy %s carries no thresholds: update the server, or judge without --server", preparegate.ErrGateNotPublished, published.Subtype, published.Strategy.Type)
+}
+
+type limit struct {
+	name  string
+	value float64
+	sent  bool
+}
+
+func countLimit(name string, field wire.Required[int32]) limit {
+	value, sent := field.Get()
+	return limit{name: name, value: float64(value), sent: sent}
+}
+
+func percentLimit(name string, field wire.Required[float64]) limit {
+	value, sent := field.Get()
+	return limit{name: name, value: value, sent: sent}
+}
+
+func thresholdsOf(published gavelapi.ProjectRuleView, limits ...limit) (map[string]float64, error) {
+	thresholds := make(map[string]float64, len(limits))
+	for _, given := range limits {
+		if !given.sent {
+			return nil, fmt.Errorf("%w: the rule %s of strategy %s carries no %s: update the server, or judge without --server", preparegate.ErrGateNotPublished, published.Subtype, published.Strategy.Type, given.name)
+		}
+		thresholds[given.name] = given.value
+	}
+	return thresholds, nil
 }

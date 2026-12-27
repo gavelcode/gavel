@@ -75,9 +75,11 @@ paths:
     post:
       summary: Set the quality gate of a project that has none
       description: |
-        Gives the project its first quality gate. It never changes rules that
-        exist: a project that already has rules answers 409, and replacing
-        them is the `PUT` of this path, which is admin only. Callable with
+        Gives the project its first quality gate. It never changes a gate
+        that was decided: a project that already has rules, or whose gate an
+        administrator emptied on purpose, answers 409 (see
+        `quality_gate_decided` of the project), and replacing it is the `PUT`
+        of this path, which is admin only. `rules` is required. Callable with
         the `project_sync` scope, so that the first `gavel judge --server`
         run of a repository can set the gate declared in its `gavel.yaml`.
       operationId: adoptProjectQualityGate
@@ -100,13 +102,17 @@ paths:
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
         "409":
-          description: The project already has quality gate rules, or was changed by another request.
+          description: The quality gate of the project was already decided, or the project was changed by another request.
           content:
             application/json:
               schema:
                 $ref: '../shared/common.yaml#/components/schemas/Problem'
     put:
       summary: Replace the project's quality gate (admin only)
+      description: |
+        `rules` is required: a body without it, or with `null`, is refused
+        with 400 and the gate stays. An empty list removes the gate on
+        purpose, and the project stays without one: runs no longer set theirs.
       operationId: updateProjectQualityGate
       tags: [projects]
       requestBody:
@@ -174,6 +180,9 @@ paths:
       - $ref: '#/components/parameters/ProjectKey'
     put:
       summary: Replace the project's declared languages (admin only)
+      description: |
+        `languages` is required: a body without it, or with `null`, is refused
+        with 400. An empty list clears them on purpose.
       operationId: updateProjectLanguages
       tags: [projects]
       requestBody:
@@ -247,6 +256,7 @@ components:
         - target_pattern
         - languages
         - quality_gate_rules
+        - quality_gate_decided
         - severity_counts
       properties:
         id:
@@ -276,6 +286,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ProjectRuleView'
+        quality_gate_decided:
+          type: boolean
+          description: |
+            True once the quality gate was decided: a run adopted its first
+            one, or an administrator replaced it, also with no rules at all.
+            A gate that was emptied on purpose stays empty and judges every
+            run as passed; a run may only set its own gate while this is
+            false. It is not the same as having rules.
         severity_counts:
           type: object
           additionalProperties:
@@ -368,8 +386,9 @@ components:
 
     QualityGateStrategy:
       description: |
-        Strategy union. Exactly one of the optional fields must be set
-        according to `type`.
+        Strategy union. The field named like `type` carries the parameters of
+        the strategy, all of them: a missing parameter, or the parameters of
+        another strategy, are refused with 400 and the rule is named.
       type: object
       required: [type]
       properties:
@@ -400,12 +419,21 @@ components:
         max_error:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
         max_warning:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
         max_note:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
 
     MinPercentageStrategy:
       type: object
@@ -414,6 +442,9 @@ components:
         min:
           type: number
           format: double
+          x-go-type: wire.Required[float64]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
 
     ForbiddenListStrategy:
       type: object
@@ -431,6 +462,9 @@ components:
         max:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
 
     MinNewCodeCoverageStrategy:
       type: object
@@ -439,6 +473,9 @@ components:
         min:
           type: number
           format: double
+          x-go-type: wire.Required[float64]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
 
     UpdateDefaultBranchRequest:
       type: object

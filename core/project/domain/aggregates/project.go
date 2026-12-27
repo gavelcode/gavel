@@ -26,6 +26,7 @@ type Project struct {
 	formerBranches []valueobjects.Branch
 	languages      []language.Language
 	gatePolicy     gatepolicy.Policy
+	gateDecided    bool
 	version        int
 	events         []event.DomainEvent
 }
@@ -83,7 +84,7 @@ func ReconstituteProject(
 	projectID valueobjects.ProjectID, tenantID tenant.TenantID,
 	key valueobjects.Key, name valueobjects.Name, branch valueobjects.Branch,
 	targetPattern valueobjects.TargetPattern, languages []language.Language,
-	gatePolicy gatepolicy.Policy, formerDefaultBranches []valueobjects.Branch,
+	gatePolicy gatepolicy.Policy, gateDecided bool, formerDefaultBranches []valueobjects.Branch,
 	version int,
 ) (Project, error) {
 	if projectID.IsZero() {
@@ -120,6 +121,7 @@ func ReconstituteProject(
 		formerBranches: slices.Clone(formerDefaultBranches),
 		languages:      distinctLanguages(languages),
 		gatePolicy:     gatePolicy,
+		gateDecided:    gateDecided || len(gatePolicy.Rules()) > 0,
 		version:        version,
 	}, nil
 }
@@ -138,8 +140,10 @@ func (p *Project) AdoptLanguages(languages []language.Language, occurredAt time.
 }
 
 func (p *Project) EnforceGate(policy gatepolicy.Policy, occurredAt time.Time) bool {
+	decided := !p.gateDecided
+	p.gateDecided = true
 	if p.gatePolicy.Equal(policy) {
-		return false
+		return decided
 	}
 	p.gatePolicy = policy
 	p.events = append(p.events, NewQualityGateUpdated(p.id, occurredAt))
@@ -150,12 +154,14 @@ func (p *Project) AdoptInitialGate(policy gatepolicy.Policy, occurredAt time.Tim
 	if len(policy.Rules()) == 0 {
 		return fmt.Errorf("%w: an initial gate needs at least one rule", valueobjects.ErrInvalidProject)
 	}
-	if len(p.gatePolicy.Rules()) > 0 {
+	if p.gateDecided {
 		return ErrGateAlreadySet
 	}
 	p.EnforceGate(policy, occurredAt)
 	return nil
 }
+
+func (p Project) GateDecided() bool { return p.gateDecided }
 
 func (p *Project) FollowDefaultBranch(branch valueobjects.Branch, occurredAt time.Time) (bool, error) {
 	if branch.IsZero() {

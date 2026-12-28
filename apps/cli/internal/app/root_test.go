@@ -14,11 +14,11 @@ import (
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
@@ -104,7 +104,7 @@ func minimalDeps() app.Deps {
 		Verifier:           stubVerifier{},
 		ValidateWorkspace:  validateworkspace.NewHandler(stubVerifier{}, stubLoader{}),
 		InitWorkspace:      initworkspace.NewHandler(stubInitDependencies()),
-		ServerConnector:    func(string, string, string) (judge.RemoteServer, error) { return nil, errors.New("no server") },
+		ServerConnector:    func(string, string, string) (judgeworkspace.RemoteServer, error) { return nil, errors.New("no server") },
 		SourceReader:       stubSources{},
 		ProjectGates:       stubGates{},
 		WorkspaceRegistrar: stubRegistrar{},

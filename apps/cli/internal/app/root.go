@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
@@ -49,12 +50,12 @@ type Deps struct {
 	WorkspaceRegistrar declaredworkspace.Registrar
 	Baselines          preparebaseline.BaselineRepository
 	GetBaselineHandler *getbaseline.Handler
-	SourceContext      judge.SourceContext
+	SourceContext      judgeworkspace.SourceContext
 
-	Verifier judge.StructureVerifier
+	Verifier judgeworkspace.StructureVerifier
 
-	JudgeTargetResolver judge.TargetResolver
-	ServerConnector     judge.ServerConnector
+	JudgeTargetResolver judgeworkspace.TargetResolver
+	ServerConnector     judgeworkspace.ServerConnector
 	ProjectGates        preparegate.ProjectGates
 	SourceReader        sendtoserver.SourceReader
 	RunsConnector       trends.RunsConnector

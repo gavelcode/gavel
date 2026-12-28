@@ -54,11 +54,11 @@ func NewRunner(
 	registrar declaredworkspace.Registrar,
 	baselines preparebaseline.BaselineRepository,
 	resolveWorkspace WorkspaceResolver,
-	source SourceContext,
-	verifier StructureVerifier,
+	source judgeworkspace.SourceContext,
+	verifier judgeworkspace.StructureVerifier,
 	logger *slog.Logger,
-	targetResolver TargetResolver,
-	connect ServerConnector,
+	targetResolver judgeworkspace.TargetResolver,
+	connect judgeworkspace.ServerConnector,
 	sources sendtoserver.SourceReader,
 	projectGates preparegate.ProjectGates,
 	verdicts storedverdicts.Verdicts,
@@ -188,17 +188,14 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		return err
 	}
 
-	draftGates, err := prepareGates(ctx, deps, view, sent)
+	preparation := judgeworkspace.Preparation{Baselines: deps.baselines, Gates: deps.projectGates, Server: deps.server, Log: deps.log}
+	draftGates, err := preparation.PrepareGates(ctx, view, sent)
 	if err != nil {
 		return err
 	}
 
 	comparedBranches := map[string]string{}
-	var onlyTheBranch []preparebaseline.HandlerOption
-	if opts.Absolute {
-		onlyTheBranch = append(onlyTheBranch, preparebaseline.WithOnlyTheComparedBranch())
-	}
-	blResult, err := prepareBaselines(ctx, deps, view.TenantID, view.Projects, opts.ServerURL, onlyTheBranch...)
+	blResult, err := preparation.PrepareBaselines(ctx, view.TenantID, view.Projects, opts.ServerURL, opts.Absolute)
 	if err != nil {
 		return err
 	}
@@ -222,12 +219,12 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		return err
 	}
 
-	markWhereTheGateCameFrom(results, draftGates, opts.ServerURL)
+	judgeworkspace.MarkWhereTheGateCameFrom(results, draftGates, opts.ServerURL)
 	for index := range results {
 		results[index].TargetFile = opts.TargetFile
 	}
 
-	declareGavelspace(ctx, deps, view, results)
+	preparation.DeclareGavelspace(ctx, view, results)
 
 	if err := emitResults(writer, results, opts.Options, startedAt); err != nil {
 		return err
@@ -681,33 +678,4 @@ func rulingLine(ruling finalize.RulingView, last bool) string {
 		return render.RulingNotEvaluatedLine(ruling.Subtype, last)
 	}
 	return render.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)
-}
-
-func declareGavelspace(ctx context.Context, deps deps, view declaredworkspace.Workspace, results []judgeworkspace.Result) {
-	if deps.server == nil {
-		return
-	}
-	judged := make(map[string]bool, len(results))
-	for _, result := range results {
-		if result.JudgedBy == judgeworkspace.JudgedByServer {
-			judged[result.Name] = true
-		}
-	}
-	keys := make([]string, 0, len(judged))
-	for _, project := range view.Projects {
-		if judged[project.Name] {
-			keys = append(keys, project.Key)
-		}
-	}
-	if len(keys) == 0 {
-		return
-	}
-	err := deps.server.DeclareGavelspace(ctx, view.Gavelspace, keys)
-	switch {
-	case err == nil:
-	case errors.Is(err, sendtoserver.ErrForbidden):
-		deps.log.DebugContext(ctx, "the token may not declare the gavelspace on the server: it needs the project_sync scope", "gavelspace", view.Gavelspace)
-	default:
-		deps.log.WarnContext(ctx, "could not declare the gavelspace on the server", "gavelspace", view.Gavelspace, "error", err)
-	}
 }

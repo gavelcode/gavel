@@ -147,7 +147,7 @@ type stubStructureVerifier struct{}
 
 func (s stubStructureVerifier) VerifyStructure(_ string) ([]string, error) { return nil, nil }
 
-var _ SourceContext = stubSourceContext{}
+var _ judgeworkspace.SourceContext = stubSourceContext{}
 var _ parsefind.Parser = stubFindingsParser{}
 var _ parsecov.Parser = stubCoverageParser{}
 
@@ -159,7 +159,7 @@ func (stubSourceCode) ExecutableLinesOf(string, string) []int { return nil }
 
 func stubWorkspaceResolver() (string, error) { return "/tmp/workspace", nil }
 
-var _ StructureVerifier = stubStructureVerifier{}
+var _ judgeworkspace.StructureVerifier = stubStructureVerifier{}
 
 func TestNewCommand_PanicsOnNilVerifier(t *testing.T) {
 	dependencies := newTestDeps()
@@ -415,7 +415,7 @@ func newProject(t *testing.T, key, pattern string) projectagg.Project {
 	return p
 }
 
-func stubServerConnector(string, string, string) (RemoteServer, error) {
+func stubServerConnector(string, string, string) (judgeworkspace.RemoteServer, error) {
 	return &fakeRemoteServer{}, nil
 }
 
@@ -1207,7 +1207,7 @@ func TestRun_ServerConnectionErrorAbortsTheRun(t *testing.T) {
 	gs := newGavelspace(t, "test")
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	errConnect := errors.New("cannot connect")
-	dependencies.connect = func(string, string, string) (RemoteServer, error) { return nil, errConnect }
+	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return nil, errConnect }
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
@@ -1240,7 +1240,7 @@ func TestRun_AServerThatCannotBeUsedStopsTheRunBeforeAnythingIsAnalysed(t *testi
 	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}}, stubSourceCode{})
 	dependencies.collectEvH = collectevidence.NewHandler(countingFindingsCollector{calls: &analysed}, nil, nil, findingsHandler, coverageHandler, nil)
 	connected := false
-	dependencies.connect = func(string, string, string) (RemoteServer, error) {
+	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) {
 		connected = true
 		return nil, errors.New("must not connect")
 	}
@@ -1274,7 +1274,7 @@ func connectedWith(t *testing.T, declaredURL, declaredToken string, args ...stri
 	}
 	dependencies := newRunDeps(t, finder)
 	var seen serverSeen
-	dependencies.connect = func(url, token, _ string) (RemoteServer, error) {
+	dependencies.connect = func(url, token, _ string) (judgeworkspace.RemoteServer, error) {
 		seen = serverSeen{url: url, token: token, made: true}
 		return nil, errors.New("stop here")
 	}
@@ -1350,7 +1350,7 @@ func TestRun_ConnectsToTheServerNamingTheGavelspaceOfGavelYaml(t *testing.T) {
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	var named string
 	errStop := errors.New("stop here")
-	dependencies.connect = func(_, _, gavelspace string) (RemoteServer, error) {
+	dependencies.connect = func(_, _, gavelspace string) (judgeworkspace.RemoteServer, error) {
 		named = gavelspace
 		return nil, errStop
 	}
@@ -2031,7 +2031,7 @@ func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Pro
 	if seed != nil {
 		seed(&dependencies)
 	}
-	dependencies.connect = func(string, string, string) (RemoteServer, error) { return server, nil }
+	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return server, nil }
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
@@ -2164,7 +2164,7 @@ func TestRun_ATargetFileRunWithAServerIsJudgedLocallyAndSendsNothing(t *testing.
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail"}}}
 	proj := newProject(t, "core", "//core/...")
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
-	dependencies.connect = func(string, string, string) (RemoteServer, error) { return server, nil }
+	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return server, nil }
 	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/lib:lib"}
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -2285,7 +2285,7 @@ func TestRun_ALintOfTheWholeProjectWithAServerNeverWritesTheBaselineFiles(t *tes
 		require.NoError(t, os.WriteFile(filepath.Join(directory, name), []byte(content), 0o644))
 	}
 	server := &judgingServer{hasGate: true}
-	dependencies.connect = func(string, string, string) (RemoteServer, error) { return server, nil }
+	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return server, nil }
 	var out bytes.Buffer
 	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(&out)
@@ -2513,7 +2513,7 @@ func runOneErrorFinding(t *testing.T, server *judgingServer, yamlProject project
 	}
 	dependencies := newRunDeps(t, finder)
 	if server != nil {
-		dependencies.connect = func(string, string, string) (RemoteServer, error) { return server, nil }
+		dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return server, nil }
 	}
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)

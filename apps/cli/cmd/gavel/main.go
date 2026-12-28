@@ -18,6 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
@@ -61,7 +62,7 @@ import (
 
 var version = "dev"
 
-func connectServer(serverURL, token, gavelspace string) (judge.RemoteServer, error) {
+func connectServer(serverURL, token, gavelspace string) (judgeworkspace.RemoteServer, error) {
 	client, err := gavelserver.New(serverURL, token, gavelserver.WithGavelspace(gavelspace))
 	if err != nil {
 		return nil, fmt.Errorf("connect to Gavel server: %w", err)

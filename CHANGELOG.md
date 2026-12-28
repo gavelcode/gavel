@@ -176,6 +176,9 @@
 
 ### CLI
 
+- **Fixed: the help no longer prints a token.** With `GAVEL_TOKEN` or
+  `GITHUB_TOKEN` set, `--help` showed the value as the default of `--token`
+  and `--github-token`. The flags still take the value of the environment.
 - **`.gavel/results/<project>/verdict.json` keeps what `gavel report` reads.**
   The trees and the coverage per file are no longer written; `--json` is
   unchanged and files written by earlier versions are still read.

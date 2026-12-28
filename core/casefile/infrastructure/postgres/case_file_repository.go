@@ -78,6 +78,12 @@ func (r *Repository) saveAll(ctx context.Context, transaction *database.Tx, case
 		}
 	}
 
+	if len(caseFile.UnsavedEvidences()) > 0 {
+		if err := r.markStandingReports(ctx, transaction, caseFile); err != nil {
+			return err
+		}
+	}
+
 	if verdict, ok := caseFile.Verdict(); ok {
 		if err := r.markFindings(ctx, transaction, caseFile.ID().UUID(), statuses); err != nil {
 			return err
@@ -239,6 +245,46 @@ func (r *Repository) markFindings(ctx context.Context, transaction *database.Tx,
 		WHERE f.casefile_id = ? AND f.fingerprint = given.fingerprint
 	`, statuses.fingerprints, given, caseFileID); err != nil {
 		return fmt.Errorf("mark the findings as new or existing: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) markStandingReports(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile) error {
+	chosen, err := caseFile.Findings()
+	if err != nil {
+		return fmt.Errorf("list the findings of the case file: %w", err)
+	}
+	if len(chosen) == 0 {
+		return nil
+	}
+	fingerprints := make([]string, 0, len(chosen))
+	severities := make([]string, 0, len(chosen))
+	paths := make([]string, 0, len(chosen))
+	lines := make([]int32, 0, len(chosen))
+	tools := make([]string, 0, len(chosen))
+	rules := make([]string, 0, len(chosen))
+	messages := make([]string, 0, len(chosen))
+	for _, each := range chosen {
+		fingerprints = append(fingerprints, each.ID().Value())
+		severities = append(severities, each.Severity().String())
+		paths = append(paths, each.FilePath())
+		lines = append(lines, int32(each.Line()))
+		tools = append(tools, each.Tool())
+		rules = append(rules, each.RuleID())
+		messages = append(messages, each.Message())
+	}
+	if _, err := transaction.ExecContext(ctx, `
+		UPDATE findings f
+		SET stands = (f.id = (
+			SELECT MIN(held.id) FROM findings held
+			WHERE held.casefile_id = f.casefile_id AND held.fingerprint = chosen.fingerprint
+			  AND held.severity = chosen.severity AND held.file_path = chosen.file_path AND held.line = chosen.line
+			  AND held.tool = chosen.tool AND held.rule_id = chosen.rule_id AND held.message = chosen.message))
+		FROM unnest(?::text[], ?::text[], ?::text[], ?::integer[], ?::text[], ?::text[], ?::text[])
+		     AS chosen(fingerprint, severity, file_path, line, tool, rule_id, message)
+		WHERE f.casefile_id = ? AND f.fingerprint = chosen.fingerprint
+	`, fingerprints, severities, paths, lines, tools, rules, messages, caseFile.ID().UUID()); err != nil {
+		return fmt.Errorf("mark the report that stands for each finding: %w", err)
 	}
 	return nil
 }

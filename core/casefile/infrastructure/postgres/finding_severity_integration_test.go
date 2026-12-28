@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
 func evidenceReporting(t *testing.T, source, fingerprint string, severity finding.Severity) casefileagg.Evidence {
@@ -71,6 +72,60 @@ func TestTwoReportsOfAFindingWithTheSameSeverityKeepTheOneTheDomainKeeps(t *test
 			assert.Equal(t, "pmd", listed[0].Tool)
 		})
 	}
+}
+
+func reportsThatStand(t *testing.T, testDB *dbpkg.DB, caseFile casefileagg.CaseFile) []string {
+	t.Helper()
+	rows, err := testDB.QueryContext(context.Background(),
+		`SELECT fingerprint || ' by ' || tool FROM findings WHERE casefile_id = ? AND stands ORDER BY fingerprint, tool`, caseFile.ID().String())
+	require.NoError(t, err)
+	defer func() { require.NoError(t, rows.Close()) }()
+	var standing []string
+	for rows.Next() {
+		var each string
+		require.NoError(t, rows.Scan(&each))
+		standing = append(standing, each)
+	}
+	require.NoError(t, rows.Err())
+	return standing
+}
+
+func TestTheRepositoryMarksTheReportThatTheDomainChoseWhenItSavesTheRun(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	repo := casefilepostgres.NewRepository(testDB)
+	ctx := context.Background()
+	caseFile := newCaseFileAt(t, project.ID(), "marks", "main", analysisEpoch)
+	require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, "pmd", "fp-mixed", finding.SeverityNote), time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, "spotbugs", "fp-mixed", finding.SeverityWarning), time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, "checkstyle", "fp-alone", finding.SeverityNote), time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, caseFile))
+
+	assert.Equal(t, []string{"fp-alone by checkstyle", "fp-mixed by spotbugs"}, reportsThatStand(t, testDB, caseFile))
+
+	reloaded, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
+	require.NoError(t, err)
+	require.NoError(t, reloaded.AddEvidence(evidenceReporting(t, "errorprone", "fp-mixed", finding.SeverityError), time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, reloaded))
+
+	assert.Equal(t, []string{"fp-alone by checkstyle", "fp-mixed by errorprone"}, reportsThatStand(t, testDB, reloaded), "a later report that is worse takes the place of the one that stood")
+}
+
+func TestTheFindersTakeTheReportThatWasMarkedNotOneOfTheirOwn(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	caseFile := newCaseFileAt(t, project.ID(), "finders-read-the-mark", "main", analysisEpoch)
+	require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, "pmd", "fp-mixed", finding.SeverityNote), time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, "spotbugs", "fp-mixed", finding.SeverityError), time.Now().UTC()))
+	require.NoError(t, casefilepostgres.NewRepository(testDB).Save(context.Background(), caseFile))
+	_, err := testDB.ExecContext(context.Background(), `UPDATE findings SET stands = (tool = 'pmd')`)
+	require.NoError(t, err)
+
+	listed, _, err := casefilepostgres.NewFindingFinder(testDB).List(context.Background(), testTenantID, findinglist.Filters{CaseFileID: caseFile.ID()}, 100, 0)
+
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, "pmd", listed[0].Tool)
 }
 
 func TestSearchingFindsAFindingReportedWithTwoSeveritiesOnce(t *testing.T) {

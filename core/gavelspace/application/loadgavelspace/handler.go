@@ -60,7 +60,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 			h.log.DebugContext(ctx, "no architecture policy", "reason", err)
 		case err != nil:
 			archPolicyError = err.Error()
-			h.log.WarnContext(ctx, "the architecture policy cannot be read", "reason", err)
+			h.log.DebugContext(ctx, "the architecture policy cannot be read", "reason", err)
 		default:
 			declared = declared.GovernedBy(policy)
 			h.log.DebugContext(ctx, "architecture policy loaded", "layers", len(policy.Layers()), "rules", len(policy.DenyRules()))

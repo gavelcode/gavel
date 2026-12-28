@@ -1,6 +1,7 @@
 package loadgavelspace_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -523,4 +524,17 @@ func TestExecute_WithLoggerOption(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Len(t, result.View.Projects, 1)
+}
+
+func TestExecute_AnArchitectureFileThatCannotBeUsedIsReportedInTheResultNotAtWarningLevel(t *testing.T) {
+	var logged bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	loader := &fakeArchLoader{err: errors.New("layers that match no folder of the repository: domain (x/...)")}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader), loadgavelspace.WithLogger(logger))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Contains(t, result.View.ArchPolicyError, "match no folder")
+	assert.Empty(t, logged.String())
 }

@@ -379,3 +379,21 @@ func TestNewHandler_RejectsAMissingCollaborator(t *testing.T) {
 	assert.Panics(t, func() { reportchecks.NewHandler(&fakeVerdicts{}, nil) })
 	assert.Panics(t, func() { reportchecks.NewHandler(nil, &fakePublisher{}) })
 }
+
+func TestHandler_ProjectCarriesWhetherTheRunWasAbsoluteAndWhatDidNotRunInFull(t *testing.T) {
+	verdict := passed("core", "abc123")
+	verdict.Absolute = true
+	verdict.Delta = &storedverdicts.Delta{HasPrevious: true, NewCount: 1}
+	verdict.Findings = []storedverdicts.Finding{{Tool: "revive"}, {Tool: "revive"}}
+	verdict.ToolFailures = []storedverdicts.ToolFailure{{Tool: "gosec", Reason: "timed out", Degraded: true}}
+	setup := newFixture(verdict)
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	project := setup.publisher.published.Projects[0]
+	assert.True(t, project.Absolute)
+	assert.False(t, project.Compared)
+	assert.Equal(t, []reportchecks.ToolFailure{{Tool: "gosec", Reason: "timed out", Degraded: true}}, project.Incomplete)
+	assert.Equal(t, reportchecks.ConclusionSuccess, setup.publisher.published.Conclusion)
+}

@@ -7,13 +7,21 @@ const (
 	ConclusionFailure = "failure"
 )
 
+type ToolFailure struct {
+	Tool     string
+	Reason   string
+	Degraded bool
+}
+
 type Project struct {
-	Name     string
-	Passed   bool
-	New      int
-	Fixed    int
-	Compared bool
-	Coverage *float64
+	Name       string
+	Passed     bool
+	New        int
+	Fixed      int
+	Compared   bool
+	Absolute   bool
+	Coverage   *float64
+	Incomplete []ToolFailure
 }
 
 type Violation struct {

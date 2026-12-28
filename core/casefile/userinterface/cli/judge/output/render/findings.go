@@ -3,7 +3,6 @@ package render
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 
@@ -164,14 +163,15 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64,
 }
 
 func coverageLine(percent, change float64) string {
-	direction := "↑"
-	if change < 0 {
+	moved := figures.Figure(change)
+	direction := "="
+	switch moved.Direction() {
+	case figures.Gaining:
+		direction = "↑"
+	case figures.Losing:
 		direction = "↓"
 	}
-	if change == 0 {
-		direction = "="
-	}
-	return fmt.Sprintf("coverage: %s (%s%s)", figures.Figure(percent).Text(), direction, figures.Figure(math.Abs(change)).Text())
+	return fmt.Sprintf("coverage: %s (%s%s)", figures.Figure(percent).Text(), direction, moved.Moved())
 }
 
 func deltaLine(label string, count, delta int) string {
@@ -186,7 +186,7 @@ func deltaLine(label string, count, delta int) string {
 	}
 	return fmt.Sprintf("%d %s %s",
 		count, label,
-		style.Render(fmt.Sprintf("(%s%d since last run)", dir, abs(delta))),
+		style.Render(fmt.Sprintf("(%s%d against the baseline)", dir, abs(delta))),
 	)
 }
 

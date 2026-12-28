@@ -68,7 +68,10 @@ func (r *Repository) saveAll(ctx context.Context, transaction *database.Tx, case
 		return fmt.Errorf("upsert casefile: %w", err)
 	}
 
-	statuses := findingStatusesOf(caseFile)
+	statuses, err := findingStatusesOf(caseFile)
+	if err != nil {
+		return err
+	}
 	for _, ev := range caseFile.UnsavedEvidences() {
 		if err := r.saveEvidence(ctx, transaction, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), statuses, ev); err != nil {
 			return fmt.Errorf("save evidence %s: %w", ev.ID(), err)
@@ -168,13 +171,22 @@ func changeCountsOf(caseFile casefileagg.CaseFile) changeCounts {
 }
 
 type findingStatuses struct {
-	found    changes.Changes
-	compared bool
+	found        changes.Changes
+	compared     bool
+	fingerprints []string
 }
 
-func findingStatusesOf(caseFile casefileagg.CaseFile) findingStatuses {
+func findingStatusesOf(caseFile casefileagg.CaseFile) (findingStatuses, error) {
 	found, compared := caseFile.Changes()
-	return findingStatuses{found: found, compared: compared}
+	held, err := caseFile.Findings()
+	if err != nil {
+		return findingStatuses{}, fmt.Errorf("list the findings of the case file: %w", err)
+	}
+	fingerprints := make([]string, 0, len(held))
+	for _, each := range held {
+		fingerprints = append(fingerprints, each.ID().Value())
+	}
+	return findingStatuses{found: found, compared: compared, fingerprints: fingerprints}, nil
 }
 
 func (statuses findingStatuses) of(fingerprint string) changes.Status {
@@ -192,11 +204,16 @@ func (r *Repository) markFindings(ctx context.Context, transaction *database.Tx,
 		}
 		return nil
 	}
+	given := make([]string, 0, len(statuses.fingerprints))
+	for _, fingerprint := range statuses.fingerprints {
+		given = append(given, statuses.of(fingerprint).String())
+	}
 	if _, err := transaction.ExecContext(ctx, `
-		UPDATE findings
-		SET status = CASE WHEN fingerprint = ANY(?::text[]) THEN ? ELSE ? END
-		WHERE casefile_id = ?
-	`, statuses.found.NewFingerprints(), changes.StatusNew.String(), changes.StatusExisting.String(), caseFileID); err != nil {
+		UPDATE findings f
+		SET status = given.status
+		FROM unnest(?::text[], ?::text[]) AS given(fingerprint, status)
+		WHERE f.casefile_id = ? AND f.fingerprint = given.fingerprint
+	`, statuses.fingerprints, given, caseFileID); err != nil {
 		return fmt.Errorf("mark the findings as new or existing: %w", err)
 	}
 	return nil

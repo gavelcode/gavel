@@ -2,6 +2,7 @@ package json
 
 import (
 	encjson "encoding/json"
+	"fmt"
 	"io"
 	"time"
 
@@ -43,12 +44,27 @@ type toolFailureDTO struct {
 }
 
 type newnessDTO struct {
-	FindingsCompared   bool `json:"findings_compared"`
-	NewFindings        int  `json:"new_findings"`
-	AcceptedFindings   int  `json:"accepted_findings"`
-	ViolationsCompared bool `json:"violations_compared"`
-	NewViolations      int  `json:"new_violations"`
-	AcceptedViolations int  `json:"accepted_violations"`
+	FindingsCompared     bool   `json:"findings_compared"`
+	FindingsComparison   string `json:"findings_comparison"`
+	NewFindings          int    `json:"new_findings"`
+	AcceptedFindings     int    `json:"accepted_findings"`
+	ViolationsCompared   bool   `json:"violations_compared"`
+	ViolationsComparison string `json:"violations_comparison"`
+	NewViolations        int    `json:"new_violations"`
+	AcceptedViolations   int    `json:"accepted_violations"`
+}
+
+func toNewnessDTO(newness judgeworkspace.Newness) newnessDTO {
+	return newnessDTO{
+		FindingsCompared:     newness.Findings == judgeworkspace.Compared,
+		FindingsComparison:   newness.Findings.Key(),
+		NewFindings:          newness.NewFindings,
+		AcceptedFindings:     newness.AcceptedFindings,
+		ViolationsCompared:   newness.Violations == judgeworkspace.Compared,
+		ViolationsComparison: newness.Violations.Key(),
+		NewViolations:        newness.NewViolations,
+		AcceptedViolations:   newness.AcceptedViolations,
+	}
 }
 
 type violationDTO struct {
@@ -109,13 +125,30 @@ type projectDTO struct {
 	Newness                newnessDTO         `json:"newness"`
 	BuildWarning           string             `json:"build_warning,omitempty"`
 	CoverageWarning        string             `json:"coverage_warning,omitempty"`
+	CoverageIncomplete     bool               `json:"coverage_incomplete"`
 	UnanalyzedTools        []string           `json:"unanalyzed_tools,omitempty"`
 	ReportedTools          []string           `json:"reported_tools"`
+	NobodyLooked           bool               `json:"nobody_looked"`
 	ToolFailures           []toolFailureDTO   `json:"tool_failures,omitempty"`
 }
 
 type responseDTO struct {
-	Projects []projectDTO `json:"projects"`
+	Projects       []projectDTO       `json:"projects"`
+	NoTargetBuilds *noTargetBuildsDTO `json:"no_target_builds,omitempty"`
+}
+
+type noTargetBuildsDTO struct {
+	File    string `json:"file"`
+	Message string `json:"message"`
+}
+
+func WriteNoTargetBuilds(writer io.Writer, file, message string) error {
+	enc := encjson.NewEncoder(writer)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(responseDTO{Projects: []projectDTO{}, NoTargetBuilds: &noTargetBuildsDTO{File: file, Message: message}}); err != nil {
+		return fmt.Errorf("write the answer for %s: %w", file, err)
+	}
+	return nil
 }
 
 func Write(writer io.Writer, results []judgeworkspace.ProjectResult) error {
@@ -163,11 +196,13 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		Findings:               toFindingDTOs(result),
 		Violations:             toViolationDTOs(result),
 		Delta:                  toDeltaDTO(result),
-		Newness:                newnessDTO(result.Newness),
+		Newness:                toNewnessDTO(result.Newness),
 		BuildWarning:           result.BuildWarning,
 		CoverageWarning:        render.CoverageNotes(result.CoverageNotes),
+		CoverageIncomplete:     result.CoverageIncomplete(),
 		UnanalyzedTools:        result.UnanalyzedTools,
 		ReportedTools:          reportedToolsOf(result),
+		NobodyLooked:           result.NobodyLooked(),
 		ToolFailures:           toToolFailureDTOs(result.ToolFailures),
 	}
 }

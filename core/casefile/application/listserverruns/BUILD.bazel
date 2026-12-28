@@ -12,7 +12,10 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/application/listserverruns",
     visibility = ["//visibility:public"],
-    deps = ["//core/platform/domain/failure"],
+    deps = [
+        "//core/casefile/domain/valueobjects/verdict",
+        "//core/platform/domain/failure",
+    ],
 )
 
 go_test(
@@ -20,6 +23,7 @@ go_test(
     srcs = [
         "fakes_test.go",
         "handler_test.go",
+        "run_view_test.go",
     ],
     deps = [
         ":listserverruns",

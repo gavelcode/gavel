@@ -173,7 +173,9 @@ Two caveats:
 
 Use `--absolute` to evaluate against ALL findings, not just new ones.
 This ignores the baseline entirely and is useful for release gates or
-nightly audits:
+nightly audits. Nothing is compared, so no finding counts as new or accepted:
+the verdict says "not compared: absolute run" and the JSON
+(`newness.findings_comparison`) says `absolute`.
 
 ```bash
 gavel judge --json --absolute

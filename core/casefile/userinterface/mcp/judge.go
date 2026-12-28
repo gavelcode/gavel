@@ -59,25 +59,26 @@ type judgeResponse struct {
 }
 
 type judgeProject struct {
-	Name            string              `json:"name"`
-	Verdict         string              `json:"verdict"`
-	JudgedBy        string              `json:"judged_by,omitempty"`
-	GateFrom        string              `json:"gate_from,omitempty"`
-	ServerURL       string              `json:"server_url,omitempty"`
-	TargetFile      string              `json:"target_file,omitempty"`
-	FindingsCount   int                 `json:"findings_count"`
-	ViolationsCount int                 `json:"violations_count"`
-	Newness         judgeNewness        `json:"newness"`
-	CoveragePercent *float64            `json:"coverage_percent,omitempty"`
-	CoverageByFile  []judgeFileCoverage `json:"coverage_by_file,omitempty"`
-	CoverageTree    *judgeCoverageNode  `json:"coverage_tree,omitempty"`
-	Rulings         []judgeRuling       `json:"rulings"`
-	Findings        []lintFinding       `json:"findings,omitempty"`
-	Violations      []judgeViolation    `json:"violations,omitempty"`
-	Delta           *judgeDelta         `json:"delta,omitempty"`
-	ToolFailures    []judgeToolFailure  `json:"tool_failures,omitempty"`
-	CoverageWarning string              `json:"coverage_warning,omitempty"`
-	BuildWarning    string              `json:"build_warning,omitempty"`
+	Name               string              `json:"name"`
+	Verdict            string              `json:"verdict"`
+	JudgedBy           string              `json:"judged_by,omitempty"`
+	GateFrom           string              `json:"gate_from,omitempty"`
+	ServerURL          string              `json:"server_url,omitempty"`
+	TargetFile         string              `json:"target_file,omitempty"`
+	FindingsCount      int                 `json:"findings_count"`
+	ViolationsCount    int                 `json:"violations_count"`
+	Newness            judgeNewness        `json:"newness"`
+	CoveragePercent    *float64            `json:"coverage_percent,omitempty"`
+	CoverageByFile     []judgeFileCoverage `json:"coverage_by_file,omitempty"`
+	CoverageTree       *judgeCoverageNode  `json:"coverage_tree,omitempty"`
+	Rulings            []judgeRuling       `json:"rulings"`
+	Findings           []lintFinding       `json:"findings,omitempty"`
+	Violations         []judgeViolation    `json:"violations,omitempty"`
+	Delta              *judgeDelta         `json:"delta,omitempty"`
+	ToolFailures       []judgeToolFailure  `json:"tool_failures,omitempty"`
+	CoverageWarning    string              `json:"coverage_warning,omitempty"`
+	CoverageIncomplete bool                `json:"coverage_incomplete,omitempty"`
+	BuildWarning       string              `json:"build_warning,omitempty"`
 }
 
 type judgeToolFailure struct {
@@ -178,8 +179,15 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 		if line := judgedAgainst(proj); line != "" {
 			builder.WriteString(line + "\n")
 		}
-		fmt.Fprintf(&builder, "Findings: %d (%d new)\n", proj.FindingsCount, proj.Newness.NewFindings)
-		if proj.Newness.violations() > 0 {
+		if proj.Newness.absolute() {
+			fmt.Fprintf(&builder, "Findings: %d (%s)\n", proj.FindingsCount, notComparedAbsolute)
+			if proj.ViolationsCount > 0 {
+				fmt.Fprintf(&builder, "Architecture violations: %d (%s)\n", proj.ViolationsCount, notComparedAbsolute)
+			}
+		} else {
+			fmt.Fprintf(&builder, "Findings: %d (%d new)\n", proj.FindingsCount, proj.Newness.NewFindings)
+		}
+		if !proj.Newness.absolute() && proj.Newness.violations() > 0 {
 			fmt.Fprintf(&builder, "Architecture violations: %d (%d new)\n", proj.Newness.violations(), proj.Newness.NewViolations)
 		}
 		if proj.CoveragePercent != nil {

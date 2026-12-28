@@ -38,7 +38,7 @@ func TestSendingTheSameIdAgainAfterTheFileCoverageFailedKeepsOneEvidenceAndItsFi
 	assert.Equal(t, []string{sent.ID}, again.EvidenceIDs)
 	require.Len(t, store.saved, 1)
 	require.Len(t, store.missing, 1)
-	assert.Equal(t, []evidencedto.FileCoverage{entry}, store.missing[0].entries)
+	assert.Equal(t, []ingestevidence.CoveredFile{{Path: sourcePath(t, "main.go"), Lines: linesOf(t, []int{1, 2}, []int{3})}}, store.missing[0].entries)
 }
 
 func TestSendingAnIdAgainWithOtherContentIsAConflictAndSavesNeitherTheEvidenceNorItsFiles(t *testing.T) {
@@ -63,7 +63,7 @@ func TestSendingAnIdAgainWithOtherContentIsAConflictAndSavesNeitherTheEvidenceNo
 	require.ErrorIs(t, err, casefileagg.ErrEvidenceDiffers)
 	assert.Contains(t, err.Error(), first.ID)
 	require.Len(t, store.saved, 1)
-	assert.Equal(t, "a.go", store.saved[0].entries[0].FilePath)
+	assert.Equal(t, "a.go", store.saved[0].entries[0].Path.String())
 	stored := loadCaseFile(t, caseFiles, cfID)
 	require.Len(t, stored.Evidences(), 1)
 }
@@ -123,12 +123,12 @@ func TestSendingAHeldIdAgainWithTheSameTotalsAndOtherLinesDoesNotReplaceTheStore
 
 	require.NoError(t, err)
 	require.Len(t, store.saved, 1)
-	assert.Equal(t, []int{1}, store.saved[0].entries[0].Covered)
+	assert.Equal(t, []int{1}, store.saved[0].entries[0].Lines.Covered())
 	require.Len(t, store.missing, 1)
-	assert.Equal(t, []int{2}, store.missing[0].entries[0].Covered)
+	assert.Equal(t, []int{2}, store.missing[0].entries[0].Lines.Covered())
 }
 
-func TestANewEvidenceIdReplacesTheStoredLinesOfTheFile(t *testing.T) {
+func TestANewEvidenceIdIsSavedAsWellAndTheStoreMergesItsLines(t *testing.T) {
 	caseFiles := casefilememory.NewCaseFileRepository()
 	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
 	store := &fakeFileCoverage{}

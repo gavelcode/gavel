@@ -71,8 +71,11 @@ func findingsOf(verdicts []storedverdicts.Verdict, newOnly bool) []Finding {
 func projectsOf(verdicts []storedverdicts.Verdict) []Project {
 	projects := make([]Project, 0, len(verdicts))
 	for _, each := range verdicts {
-		project := Project{Name: each.Name, Passed: finalize.Approves(each.Outcome), Coverage: each.CoveragePercent, New: len(each.Findings)}
-		if each.Delta != nil && each.Delta.HasPrevious {
+		project := Project{Name: each.Name, Passed: finalize.Approves(each.Outcome), Coverage: each.CoveragePercent, New: len(each.Findings), Absolute: each.Absolute}
+		for _, failed := range each.ToolFailures {
+			project.Incomplete = append(project.Incomplete, ToolFailure(failed))
+		}
+		if each.Delta != nil && each.Delta.HasPrevious && !each.Absolute {
 			project.Compared = true
 			project.New = each.Delta.NewCount
 			project.Fixed = each.Delta.FixedCount

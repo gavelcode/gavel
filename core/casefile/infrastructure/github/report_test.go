@@ -76,6 +76,56 @@ func TestTheTitleSaysWhetherTheGatePassed(t *testing.T) {
 	assert.Equal(t, "Gavel: quality gate passed", sentFor(t, reportchecks.Report{Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionSuccess}).Output.Title)
 }
 
+func TestTheTitleTellsAGateThatFailedFromAVerdictThatCouldNotBeRead(t *testing.T) {
+	failed := reportchecks.Report{Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,
+		Projects: []reportchecks.Project{{Name: "core", Passed: false}}}
+	unreadable := reportchecks.Report{Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,
+		Projects: []reportchecks.Project{{Name: "core", Passed: true}}, Unreadable: []string{"web"}}
+	both := failed
+	both.Unreadable = []string{"web"}
+
+	assert.Equal(t, "Gavel: quality gate failed", sentFor(t, failed).Output.Title)
+	assert.Equal(t, "Gavel: a verdict could not be read", sentFor(t, unreadable).Output.Title)
+	assert.Equal(t, "Gavel: quality gate failed", sentFor(t, both).Output.Title)
+}
+
+func TestAPassThatCameFromAnIncompleteAnalysisSaysWhatWasNotAnalysedInTheTitleAndTheSummary(t *testing.T) {
+	report := reportchecks.Report{
+		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionSuccess,
+		Projects: []reportchecks.Project{
+			{Name: "core", Passed: true, Compared: true, Incomplete: []reportchecks.ToolFailure{
+				{Tool: "revive", Reason: "timed out after 5m"},
+				{Tool: "gosec", Reason: "could not read the config", Degraded: true},
+			}},
+			{Name: "web", Passed: true, Compared: true},
+		},
+	}
+
+	sent := sentFor(t, report)
+
+	assert.Equal(t, reportchecks.ConclusionSuccess, sent.Conclusion)
+	assert.Equal(t, "Gavel: quality gate passed, analysis incomplete", sent.Output.Title)
+	assert.Contains(t, sent.Output.Summary, "### Analysis incomplete")
+	assert.Contains(t, sent.Output.Summary, "an absence of findings does not mean the code is clean")
+	assert.Contains(t, sent.Output.Summary, "- `core`: `revive` — timed out after 5m")
+	assert.Contains(t, sent.Output.Summary, "- `core`: `gosec` (incomplete) — could not read the config")
+	assert.Contains(t, commentFor(t, report), "### Analysis incomplete")
+}
+
+func TestAnAbsoluteRunIsNotPresentedAsFindingsThatAreNew(t *testing.T) {
+	sent := sentFor(t, reportchecks.Report{
+		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,
+		Projects: []reportchecks.Project{
+			{Name: "core", Passed: false, Absolute: true, New: 40},
+			{Name: "web", Passed: true, Compared: true},
+		},
+	})
+
+	assert.Contains(t, sent.Output.Summary, "| core | ❌ fail | — | — | — |")
+	assert.Contains(t, sent.Output.Summary, "Not compared for core: absolute run, so no finding counts as new.")
+	assert.NotContains(t, sent.Output.Summary, "No baseline to compare with")
+}
+
 func TestAVerdictThatCouldNotBeReadIsNamedInTheSummary(t *testing.T) {
 	sent := sentFor(t, reportchecks.Report{
 		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,

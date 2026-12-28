@@ -144,6 +144,21 @@ func TestHandlerExecuteByFileHasTheLinesOfEveryFileThatWasMeasured(t *testing.T)
 	assert.Equal(t, "src/util.go", result.Evidence.Coverage.ByFile[1].FilePath)
 }
 
+func TestHandlerExecuteByFileLeavesOutTheFilesTheServerWouldRefuseAndKeepsTheirTotals(t *testing.T) {
+	result := execute(t, newFakeSourceCode(), mustQuery(t, []byte("TN:\n"), "lcov", "go-test"),
+		withLines("/usr/lib/x.go", 1, 0),
+		withLines("../y.go", 1),
+		withLines("./a.go", 1, 0),
+		withLines("b.go", 1),
+	)
+
+	cov := result.Evidence.Coverage
+	require.Len(t, cov.ByFile, 2)
+	assert.Equal(t, "./a.go", cov.ByFile[0].FilePath)
+	assert.Equal(t, "b.go", cov.ByFile[1].FilePath)
+	assert.Equal(t, 6, cov.TotalLines)
+}
+
 func TestAFileWithoutLinesCountsItsExecutableLinesAsNotCovered(t *testing.T) {
 	code := newFakeSourceCode()
 	code.executable["cmd/main.go"] = []int{5, 6, 9}

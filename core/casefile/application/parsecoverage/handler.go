@@ -7,6 +7,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 )
@@ -54,9 +55,14 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 
 	perLine := make(map[string]map[int]int)
 	for _, file := range counted {
-		if lines := file.Lines(); len(lines) > 0 {
-			perLine[file.Path()] = lines
+		lines := file.Lines()
+		if len(lines) == 0 {
+			continue
 		}
+		if _, err := casefilevo.NewSourcePath(file.Path()); err != nil {
+			continue
+		}
+		perLine[file.Path()] = lines
 	}
 
 	content, err := coverage.NewContentOf(counted...)

@@ -19,13 +19,23 @@ func plural(count int, singular string) string {
 	return fmt.Sprintf("%d %ss", count, singular)
 }
 
+const comparisonAbsolute = "absolute"
+
+const notComparedAbsolute = "not compared: absolute run"
+
 type judgeNewness struct {
-	FindingsCompared   bool `json:"findings_compared"`
-	NewFindings        int  `json:"new_findings"`
-	AcceptedFindings   int  `json:"accepted_findings"`
-	ViolationsCompared bool `json:"violations_compared"`
-	NewViolations      int  `json:"new_violations"`
-	AcceptedViolations int  `json:"accepted_violations"`
+	FindingsCompared     bool   `json:"findings_compared"`
+	FindingsComparison   string `json:"findings_comparison"`
+	NewFindings          int    `json:"new_findings"`
+	AcceptedFindings     int    `json:"accepted_findings"`
+	ViolationsCompared   bool   `json:"violations_compared"`
+	ViolationsComparison string `json:"violations_comparison"`
+	NewViolations        int    `json:"new_violations"`
+	AcceptedViolations   int    `json:"accepted_violations"`
+}
+
+func (counts judgeNewness) absolute() bool {
+	return counts.FindingsComparison == comparisonAbsolute || counts.ViolationsComparison == comparisonAbsolute
 }
 
 func (counts judgeNewness) compared() bool {
@@ -92,7 +102,11 @@ type newness struct {
 }
 
 func whatIsNew(proj judgeProject) newness {
-	result := newness{counts: proj.Newness, newViolations: groupViolations(proj.Violations)}
+	result := newness{counts: proj.Newness}
+	if proj.Newness.absolute() {
+		return result
+	}
+	result.newViolations = groupViolations(proj.Violations)
 	for _, found := range proj.Findings {
 		if !found.accepted() {
 			result.newFindings = append(result.newFindings, found)
@@ -112,6 +126,9 @@ func sortFindingsByPlace(findings []lintFinding) {
 }
 
 func (n newness) summary() string {
+	if n.counts.absolute() {
+		return "Not compared: absolute run, so nothing counts as new or accepted."
+	}
 	if !n.counts.compared() {
 		return "No baseline to compare with: every finding counts as new."
 	}

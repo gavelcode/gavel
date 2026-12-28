@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -54,6 +55,9 @@ func runBridge(ctx context.Context, cmd CommandRunner, config BridgeConfig) (*Br
 	var result BridgeResult
 	for _, file := range reported {
 		if !strings.HasSuffix(file.name, config.SARIFSuffix) {
+			continue
+		}
+		if len(file.aspects) > 0 && !slices.Contains(file.aspects, aspectNameOf(config.Aspect)) {
 			continue
 		}
 		data, readErr := os.ReadFile(file.path)

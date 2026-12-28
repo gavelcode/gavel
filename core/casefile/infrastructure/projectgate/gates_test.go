@@ -112,6 +112,33 @@ func TestEnforceRefusesARuleTheProjectCannotBuild(t *testing.T) {
 	assert.Equal(t, "zero_tolerance", world.policy(t)[0].Strategy, "the gate of the project is left as it was")
 }
 
+func TestEnforceRefusesALimitOfACountThatIsNotWhole(t *testing.T) {
+	for name, rule := range map[string]sendtoserver.GateRule{
+		"count by severity": {Subtype: "code_quality", Strategy: gatepolicy.StrategyCountBySeverity, Thresholds: map[string]float64{"maxError": 1.5, "maxWarning": 2, "maxNote": 3}},
+		"max violations":    {Subtype: "architecture", Strategy: gatepolicy.StrategyMaxViolations, Thresholds: map[string]float64{"max": 2.5}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			world := newWorld(t)
+
+			err := world.gates.Enforce(context.Background(), testTenant, world.project.ID(), sendtoserver.Gate{Rules: []sendtoserver.GateRule{rule}})
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "whole number")
+			assert.Equal(t, "zero_tolerance", world.policy(t)[0].Strategy)
+		})
+	}
+}
+
+func TestEnforceRefusesACountBySeverityWithALimitMissing(t *testing.T) {
+	world := newWorld(t)
+	rule := sendtoserver.GateRule{Subtype: "code_quality", Strategy: gatepolicy.StrategyCountBySeverity, Thresholds: map[string]float64{"maxError": 1, "maxWarning": 2}}
+
+	err := world.gates.Enforce(context.Background(), testTenant, world.project.ID(), sendtoserver.Gate{Rules: []sendtoserver.GateRule{rule}})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "maxNote")
+}
+
 func TestEnforceOnAProjectThatDoesNotExistFails(t *testing.T) {
 	world := newWorld(t)
 

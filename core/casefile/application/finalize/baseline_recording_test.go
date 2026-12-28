@@ -17,6 +17,7 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
@@ -128,6 +129,18 @@ func TestExecuteSaysWhenTheBaselineCouldNotBeRecordedAndKeepsTheVerdict(t *testi
 	saved := run.cfRepo.store[run.caseF.ID().String()]
 	_, judged := saved.Verdict()
 	assert.True(t, judged, "the verdict stays saved so that finalizing again can record the baseline")
+}
+
+func TestAFailureToRecordTheBaselineIsInternalWhateverItsCauseWas(t *testing.T) {
+	run := openRunWithFindings(t, "fp-1")
+	run.env.baselines.SaveErr = fmt.Errorf("lost the race: %w", failure.New("concurrent update", failure.Conflict))
+
+	result, err := run.finalize(t)
+
+	require.NoError(t, err)
+	require.ErrorIs(t, result.BaselineFailure, finalize.ErrBaselineNotRecorded)
+	require.ErrorIs(t, result.BaselineFailure, run.env.baselines.SaveErr)
+	assert.Equal(t, failure.Internal, failure.Of(result.BaselineFailure))
 }
 
 func TestExecuteDoesNotCallItAFailureThatTheRunWasReplacedBeforeItsBaselineWasRecorded(t *testing.T) {

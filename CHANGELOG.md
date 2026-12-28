@@ -180,6 +180,14 @@
 
 ### CLI
 
+- **The output says why nothing is new, and who looked.** An absolute run
+  writes "not compared: absolute run" instead of "0 new" (`newness` has
+  `findings_comparison` and `violations_comparison`); a baseline that knows no
+  findings no longer gives findings a status; `nobody_looked`,
+  `coverage_incomplete` and, for `gavel lint --target-file` on a file no target
+  builds, `no_target_builds` are fields of the JSON; the change in findings is
+  "against the baseline"; a loss of coverage that reads as a loss shows ▼ in
+  `gavel trends`, which also says whether each run was approved.
 - **`gavel judge --dry-run`** judges and writes neither the baseline nor
   `.gavel/results/<project>/verdict.json` and sends nothing to a server.
   `--no-baseline-update` keeps writing the verdict that `gavel report`
@@ -190,6 +198,21 @@
   line of the verdict says both the total and how many are new. With `--json`,
   stdout is only the document: the issues of a workspace without init go to
   stderr.
+- **Fixed: an excluded package counts for nothing when another one depends on
+  it.** The findings and violations of a package in `exclude` were still in
+  the gate when an included package depended on it, and `//app:all` or
+  `//:all` took more than their own package. A report belongs to the package
+  that holds it; a bridge that reported only outside the project fails
+  instead of passing. A bridge that breaks the shared build is no longer
+  charged to the catalog tools, and each report goes to the aspect that wrote
+  it.
+- **Fixed: the line of a finding is read whatever its length** and only from
+  the workspace; an escaped `%C3%A9` in a SARIF `uri` is decoded; a source file
+  that cannot be read stops the parse instead of changing the identity. The
+  accepted findings of a file whose path has spaces or accents, and those of a
+  line longer than 64 KB, show as new once.
+- **Fixed: a project with only `large` tests says which sizes found no test**
+  and how to change them (`coverage_options.test_size_filters`).
 - **Fixed: coverage that had no line to count is not 0 %.** The CLI, the JSON
   (`coverage_percent` and `new_code_coverage_percent` are omitted), the MCP
   and the GitHub report say it was not measured. Percentages are written
@@ -400,6 +423,11 @@
 
 ### Server
 
+- **Fixed: a baseline that was not recorded answers 500**, whatever the cause,
+  and the GitHub check says what was not compared nor analysed, and tells a
+  failed gate from a verdict that could not be read.
+- **Fixed: the coverage of a file is stored under one path and merged across
+  evidences,** without losing a line when two requests arrive together.
 - **`user set-password --revoke-tokens` always revokes.** It left the tokens
   of a deactivated person or of a suspended organization alive, and they
   worked again once the person was active. It now revokes every token that is

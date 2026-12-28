@@ -890,9 +890,18 @@ func TestEmitResults_ATargetFileThatSomeAnalyzerLookedAtSaysNothingAboutIt(t *te
 	assert.NotContains(t, out.String(), "no analyzer")
 }
 
-func TestEmitResults_AWholeProjectRunSaysNothingAboutTargets(t *testing.T) {
+func TestEmitResults_AWholeProjectRunThatNoAnalyzerReportedOnIsNotSaidAsClean(t *testing.T) {
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass"}}
+
+	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+
+	assert.Contains(t, out.String(), "no analyzer looked for findings in core: 0 findings does not mean that the code is clean")
+}
+
+func TestEmitResults_AWholeProjectRunThatAnAnalyzerReportedOnSaysNothingAboutIt(t *testing.T) {
+	var out bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", ReportedTools: []string{"golangci-lint"}}}
 
 	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
 
@@ -1561,6 +1570,14 @@ func TestRun_UnmeasuredCoverageWithACoverageRuleFailsTheVerdictAndTheExitStatus(
 	require.ErrorIs(t, err, ErrVerdictFail)
 	assert.Contains(t, out, "VERDICT: FAIL")
 	assert.Contains(t, out, "coverage was not measured: no coverage data")
+}
+
+func TestRun_AnAbsoluteRunThatFailsSaysItsFindingsWereNotComparedInsteadOfNew(t *testing.T) {
+	out, err := runJudgeWithArgs(t, projectWithCoverageRule(t), "--absolute", "--no-baseline-update")
+
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, out, "findings (not compared: absolute run)")
+	assert.NotContains(t, out, "(0 new)")
 }
 
 func TestRun_UnmeasuredCoverageWithoutACoverageRuleStillPasses(t *testing.T) {
@@ -2689,6 +2706,38 @@ func TestRun_AFileNoBazelTargetBuildsSaysSoAndWhatToDo(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Equal(t, "no Bazel target builds main.go: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again", err.Error())
+}
+
+func TestRun_AFileNoBazelTargetBuildsIsAnsweredAsAFieldOfTheJSONWithTheSameFailure(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
+	dependencies.targetResolver = &stubTargetResolver{ownerErr: noTargetBuildsItError{}}
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(io.Discard)
+	cmd.SilenceUsage = true
+	cmd.SilenceErrors = true
+	cmd.SetArgs([]string{"--target-file=main.go", "--json"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err, "the exit code is the one of a failure, as without --json")
+	var document struct {
+		Projects       []any `json:"projects"`
+		NoTargetBuilds *struct {
+			File    string `json:"file"`
+			Message string `json:"message"`
+		} `json:"no_target_builds"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &document))
+	require.NotNil(t, document.NoTargetBuilds)
+	assert.Equal(t, "main.go", document.NoTargetBuilds.File)
+	assert.Equal(t, err.Error(), document.NoTargetBuilds.Message)
+	assert.Empty(t, document.Projects)
 }
 
 type deps struct {

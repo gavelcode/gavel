@@ -16,17 +16,17 @@ import (
 )
 
 type FileCoverageStore interface {
-	Save(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []evidencedto.FileCoverage) error
-	SaveMissing(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []evidencedto.FileCoverage) error
+	Save(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []CoveredFile) error
+	SaveMissing(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []CoveredFile) error
 }
 
 type DiscardedFileCoverage struct{}
 
-func (DiscardedFileCoverage) Save(context.Context, valueobjects.CaseFileID, []evidencedto.FileCoverage) error {
+func (DiscardedFileCoverage) Save(context.Context, valueobjects.CaseFileID, []CoveredFile) error {
 	return nil
 }
 
-func (DiscardedFileCoverage) SaveMissing(context.Context, valueobjects.CaseFileID, []evidencedto.FileCoverage) error {
+func (DiscardedFileCoverage) SaveMissing(context.Context, valueobjects.CaseFileID, []CoveredFile) error {
 	return nil
 }
 
@@ -86,15 +86,16 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 }
 
 func (h *Handler) saveFileCoverage(ctx context.Context, cmd Command, alreadyHeld []bool) error {
-	for index, received := range cmd.Evidences() {
-		if received.Coverage == nil || len(received.Coverage.ByFile) == 0 {
+	for index := range cmd.Evidences() {
+		files := cmd.coveredFilesOfEvidence(index)
+		if len(files) == 0 {
 			continue
 		}
 		save := h.fileCoverage.Save
 		if alreadyHeld[index] {
 			save = h.fileCoverage.SaveMissing
 		}
-		if err := save(ctx, cmd.CaseFileID(), received.Coverage.ByFile); err != nil {
+		if err := save(ctx, cmd.CaseFileID(), files); err != nil {
 			return fmt.Errorf("save file coverage: %w", err)
 		}
 	}

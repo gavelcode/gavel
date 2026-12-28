@@ -592,7 +592,7 @@ func TestRunLocal_UnmeasuredNewCodeDoesNotChangeTheVerdictOfAProjectWithoutThatR
 }
 
 func TestMapSubmitResult_FindingsDeltaIsNewMinusFixedWhenThereWasABaseline(t *testing.T) {
-	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 5, FixedCount: 2}}
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, HasPreviousFindings: true, NewCount: 5, FixedCount: 2}}
 
 	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
 
@@ -600,7 +600,7 @@ func TestMapSubmitResult_FindingsDeltaIsNewMinusFixedWhenThereWasABaseline(t *te
 }
 
 func TestMapSubmitResult_FindingsDeltaIsNegativeWhenMoreWereFixedThanIntroduced(t *testing.T) {
-	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 1, FixedCount: 4}}
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, HasPreviousFindings: true, NewCount: 1, FixedCount: 4}}
 
 	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
 

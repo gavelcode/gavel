@@ -133,7 +133,7 @@ func TestRunLintFile_NewFindingsAreListed(t *testing.T) {
 }
 
 func TestRunTrends_WithData(t *testing.T) {
-	trendsJSON := `[{"commit_sha":"abc1234567","branch":"main","coverage_percent":92.0,"total_findings":10,"new_findings":0,"resolved_findings":2,"verdict_outcome":"pass","created_at":"2026-06-14T10:00:00Z"}]`
+	trendsJSON := `[{"commit_sha":"abc1234567","branch":"main","coverage_percent":92.0,"total_findings":10,"new_findings":0,"resolved_findings":2,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"}]`
 	cli := fakeCLI(t, trendsJSON)
 
 	result, err := runTrends(context.Background(), cli, TrendsInput{Project: "core"})
@@ -154,7 +154,7 @@ func TestRunTrends_EmptyHistory(t *testing.T) {
 }
 
 func TestRunTrends_WithBranchFilter(t *testing.T) {
-	trendsJSON := `[{"commit_sha":"abc","branch":"feat","total_findings":5,"new_findings":1,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-14T10:00:00Z"}]`
+	trendsJSON := `[{"commit_sha":"abc","branch":"feat","total_findings":5,"new_findings":1,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"}]`
 	cli := fakeCLI(t, trendsJSON)
 
 	result, err := runTrends(context.Background(), cli, TrendsInput{Project: "core", Branch: "feat"})
@@ -185,7 +185,7 @@ func TestTrendArrow_NegativeDelta(t *testing.T) {
 
 func TestTrendArrow_NearZero(t *testing.T) {
 	assert.Equal(t, "→", trendArrow(0.005))
-	assert.Equal(t, "→", trendArrow(-0.005))
+	assert.Equal(t, "▼", trendArrow(-0.005), "a loss of 0.1% is written, so it is shown as a loss")
 }
 
 func TestTrendTimeAgo_JustNow(t *testing.T) {
@@ -231,7 +231,7 @@ func TestFormatTrendsOutput_WithMultipleEntries(t *testing.T) {
 	cov1 := 95.0
 	cov2 := 90.0
 	data := fmt.Sprintf(`[
-		{"commit_sha":"aaabbb1234567","branch":"main","coverage_percent":%f,"total_findings":3,"new_findings":0,"resolved_findings":1,"verdict_outcome":"pass","created_at":"2026-06-15T10:00:00Z"},
+		{"commit_sha":"aaabbb1234567","branch":"main","coverage_percent":%f,"total_findings":3,"new_findings":0,"resolved_findings":1,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-15T10:00:00Z"},
 		{"commit_sha":"cccdddd1234567","branch":"main","coverage_percent":%f,"total_findings":5,"new_findings":2,"resolved_findings":0,"verdict_outcome":"fail","created_at":"2026-06-14T08:00:00Z"}
 	]`, cov1, cov2)
 
@@ -392,7 +392,7 @@ func TestRunArch_CLIError(t *testing.T) {
 }
 
 func TestFormatTrendsOutput_NoCoverage(t *testing.T) {
-	data := `[{"commit_sha":"abc","branch":"main","total_findings":0,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-15T10:00:00Z"}]`
+	data := `[{"commit_sha":"abc","branch":"main","total_findings":0,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-15T10:00:00Z"}]`
 
 	result, err := formatTrendsOutput([]byte(data), "core", trendScope{})
 
@@ -663,10 +663,18 @@ func TestRunLintFile_AFileNoProjectCoversIsSaidAsTheCLISaysIt(t *testing.T) {
 func TestRunLintFile_AFileNoBazelTargetBuildsIsAnAnswerNotAnError(t *testing.T) {
 	message := "no Bazel target builds README.md: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again"
 
-	result, err := runLintFile(context.Background(), fakeCLIFailing(t, message), LintFileInput{File: "README.md"})
+	document := `{"projects":[],"no_target_builds":{"file":"README.md","message":"` + message + `"}}`
+
+	result, err := runLintFile(context.Background(), fakeCLIWithExitCode(t, document, 1), LintFileInput{File: "README.md"})
 
 	require.NoError(t, err)
 	assert.Equal(t, message, result)
+}
+
+func TestRunLintFile_AFailureThatWordsLookLikeNoTargetBuildsIsStillAnError(t *testing.T) {
+	_, err := runLintFile(context.Background(), fakeCLIFailing(t, "no Bazel target builds README.md: say anything"), LintFileInput{File: "README.md"})
+
+	require.Error(t, err)
 }
 
 func TestRunLintFile_AnyOtherFailureOfTheCLIStaysAnError(t *testing.T) {

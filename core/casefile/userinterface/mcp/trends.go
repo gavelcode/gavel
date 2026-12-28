@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -16,9 +15,8 @@ import (
 )
 
 const (
-	shortSHALength     = 7
-	hoursPerDay        = 24
-	directionThreshold = 0.01
+	shortSHALength = 7
+	hoursPerDay    = 24
 )
 
 type TrendsInput struct {
@@ -78,6 +76,7 @@ type trendEntry struct {
 	NewFindings      int      `json:"new_findings"`
 	ResolvedFindings int      `json:"resolved_findings"`
 	VerdictOutcome   string   `json:"verdict_outcome"`
+	Approved         bool     `json:"approved"`
 	CreatedAt        string   `json:"created_at"`
 }
 
@@ -165,7 +164,7 @@ func writeTrendSummary(builder *strings.Builder, entries []trendEntry) {
 
 	passCount := 0
 	for _, entry := range entries {
-		if entry.VerdictOutcome == "pass" {
+		if entry.Approved {
 			passCount++
 		}
 	}
@@ -173,13 +172,13 @@ func writeTrendSummary(builder *strings.Builder, entries []trendEntry) {
 }
 
 func trendArrow(delta float64) string {
-	if math.Abs(delta) < directionThreshold {
-		return "→"
-	}
-	if delta > 0 {
+	switch figures.Figure(delta).Direction() {
+	case figures.Gaining:
 		return "▲"
+	case figures.Losing:
+		return "▼"
 	}
-	return "▼"
+	return "→"
 }
 
 func trendTimeAgo(iso string) string {

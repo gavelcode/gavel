@@ -119,3 +119,14 @@ func TestBazelCoverageCollector_WithoutOptionsLeavesTheRunnerOnItsDefaults(t *te
 	assert.Empty(t, analysisRunner.config.TestTagFilters)
 	assert.Empty(t, analysisRunner.config.InstrumentationFilter)
 }
+
+func TestBazelCoverageCollector_WhenNoTestOfTheSizesWasFoundTheReasonSaysWhichAndHowToChangeThem(t *testing.T) {
+	c := collector.NewBazelCoverageCollector(&fakeAnalysisRunner{coverageWarn: fmt.Errorf("x: %w", runner.ErrCoverageNoTests)})
+
+	res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, collectevidence.CoverageOptions{TestSizeFilters: "small,medium"})
+
+	require.NoError(t, err)
+	assert.Equal(t, collectevidence.CoverageWarningNoTests, res.Warning)
+	assert.Contains(t, res.Reason, "small,medium")
+	assert.Contains(t, res.Reason, "coverage_options.test_size_filters")
+}

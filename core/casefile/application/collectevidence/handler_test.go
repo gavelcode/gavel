@@ -936,7 +936,7 @@ func TestExecute_WithoutCoverageOptions_PassesTheDefaultOnes(t *testing.T) {
 	_, err = handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
-	assert.Equal(t, collectevidence.CoverageOptions{InstrumentationFilter: `^//core[/:]`}, coverage.options)
+	assert.Equal(t, collectevidence.CoverageOptions{TestSizeFilters: "small,medium", InstrumentationFilter: `^//core[/:]`}, coverage.options)
 }
 
 func TestExecute_WithoutAnInstrumentationFilterTheCoverageRunMeasuresWhatTheProjectAnalyses(t *testing.T) {
@@ -1190,4 +1190,31 @@ func TestExecute_AReportThatCannotBeReadEndsTheRunNamingItsTool(t *testing.T) {
 			assert.Contains(t, err.Error(), "parse report of golangci-lint")
 		})
 	}
+}
+
+func TestExecute_AProjectThatDeclaresNoTestSizesGetsTheDefaultOnes(t *testing.T) {
+	coverage := &fakeCoverageCollector{}
+	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false,
+		collectevidence.WithCoverageOptions(collectevidence.CoverageOptions{TestTagFilters: "-slow"}))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, "small,medium", coverage.options.TestSizeFilters)
+	assert.Equal(t, "-slow", coverage.options.TestTagFilters)
+}
+
+func TestExecute_AProjectWithOnlyLargeTestsKeepsItsSizes(t *testing.T) {
+	coverage := &fakeCoverageCollector{}
+	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false,
+		collectevidence.WithCoverageOptions(collectevidence.CoverageOptions{TestSizeFilters: "large"}))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, "large", coverage.options.TestSizeFilters)
 }

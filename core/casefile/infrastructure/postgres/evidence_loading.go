@@ -61,7 +61,7 @@ func (r reading) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]cas
 	for _, each := range stored {
 		content, present := contents[each.evidenceID]
 		if !present {
-			continue
+			return nil, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("evidence %s has no %s content stored", each.evidenceID, each.subtype))
 		}
 		collectedAt, err := database.ParseTime(each.collectedAt)
 		if err != nil {

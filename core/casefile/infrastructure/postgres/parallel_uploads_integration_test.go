@@ -59,7 +59,7 @@ type failingFileCoverage struct {
 	saved    int
 }
 
-func (f *failingFileCoverage) Save(context.Context, casefilevo.CaseFileID, []evidencedto.FileCoverage) error {
+func (f *failingFileCoverage) Save(context.Context, casefilevo.CaseFileID, []ingestevidence.CoveredFile) error {
 	if f.failures > 0 {
 		f.failures--
 		return errors.New("the files could not be stored")
@@ -68,7 +68,7 @@ func (f *failingFileCoverage) Save(context.Context, casefilevo.CaseFileID, []evi
 	return nil
 }
 
-func (f *failingFileCoverage) SaveMissing(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
+func (f *failingFileCoverage) SaveMissing(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
 	return f.Save(ctx, caseFileID, entries)
 }
 

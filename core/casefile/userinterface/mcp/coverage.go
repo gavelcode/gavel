@@ -230,6 +230,9 @@ func whyNoCoverage(proj judgeProject) string {
 }
 
 func coverageIncompleteNotice(proj judgeProject) string {
+	if !proj.CoverageIncomplete {
+		return ""
+	}
 	var said []string
 	if proj.CoverageWarning != "" && proj.CoveragePercent != nil {
 		said = append(said, proj.CoverageWarning)
@@ -243,7 +246,7 @@ func coverageIncompleteNotice(proj judgeProject) string {
 		}
 	}
 	var builder strings.Builder
-	if len(said) > 0 || len(proj.ToolFailures) > 0 {
+	if proj.CoverageIncomplete {
 		builder.WriteString("Coverage may be incomplete — do not read the figures below as the coverage of the whole project:\n")
 		for _, text := range said {
 			fmt.Fprintf(&builder, "  %s\n", text)

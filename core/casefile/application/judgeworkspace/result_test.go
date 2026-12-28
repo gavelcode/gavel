@@ -13,7 +13,7 @@ import (
 )
 
 func TestAFindingIsNewOrExistingOnlyWhenThereWasABaselineToCompareWith(t *testing.T) {
-	compared := judgeworkspace.ProjectResult{Delta: judgeworkspace.Delta{HasPrevious: true, NewFingerprints: map[string]bool{"fresh": true}}}
+	compared := judgeworkspace.ProjectResult{Delta: judgeworkspace.Delta{HasPrevious: true, HasPreviousFindings: true, NewFingerprints: map[string]bool{"fresh": true}}}
 	alone := judgeworkspace.ProjectResult{Delta: judgeworkspace.Delta{NewFingerprints: map[string]bool{"fresh": true}}}
 
 	assert.Equal(t, "new", compared.FindingStatus("fresh"))
@@ -43,7 +43,7 @@ func TestTheStoredVerdictKeepsWhatAReportNeeds(t *testing.T) {
 		},
 		Violations: []evidencedto.Violation{violation},
 		Delta: judgeworkspace.Delta{
-			HasPrevious: true, NewCount: 1, FixedCount: 2, ExistingCount: 1, NewFingerprints: map[string]bool{"fresh": true},
+			HasPrevious: true, HasPreviousFindings: true, NewCount: 1, FixedCount: 2, ExistingCount: 1, NewFingerprints: map[string]bool{"fresh": true},
 			HasArchPrevious: true, NewViolationIDs: map[string]bool{violation.ID(): true},
 		},
 	}
@@ -80,4 +80,49 @@ func TestTheStoredVerdictHasNoDeltaWhenNothingWasCompared(t *testing.T) {
 
 func TestTheStoredVerdictHasNoStartWhenTheRunHasNone(t *testing.T) {
 	assert.True(t, judgeworkspace.ProjectResult{Name: "core"}.Stored().StartedAt.IsZero())
+}
+
+func TestAStoredVerdictSaysItWasAnAbsoluteRunAndWhichToolsDidNotRunInFull(t *testing.T) {
+	result := judgeworkspace.ProjectResult{
+		Name:    "core",
+		Verdict: "pass",
+		Newness: judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun},
+		ToolFailures: []evidencedto.ToolFailure{
+			{Tool: "revive", Reason: "timed out", Degraded: true, Provenance: "catalog"},
+		},
+	}
+
+	stored := result.Stored()
+
+	assert.True(t, stored.Absolute)
+	assert.Equal(t, []storedverdicts.ToolFailure{{Tool: "revive", Reason: "timed out", Degraded: true}}, stored.ToolFailures)
+	assert.False(t, judgeworkspace.ProjectResult{Name: "web"}.Stored().Absolute)
+}
+
+func TestAProjectNobodyAnalysedSaysSo(t *testing.T) {
+	assert.True(t, judgeworkspace.ProjectResult{Name: "core"}.NobodyLooked())
+	assert.True(t, judgeworkspace.ProjectResult{Name: "core", TargetFile: "docs/a.md", ReportedTools: []string{}}.NobodyLooked())
+	assert.False(t, judgeworkspace.ProjectResult{Name: "core", ReportedTools: []string{"golangci-lint"}}.NobodyLooked())
+}
+
+func TestWhatMakesTheCoverageOfAProjectIncomplete(t *testing.T) {
+	cases := map[string]struct {
+		result judgeworkspace.ProjectResult
+		want   bool
+	}{
+		"nothing noted":           {judgeworkspace.ProjectResult{}, false},
+		"tests failed":            {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed}}}, true},
+		"no tests":                {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNoTests}}}, true},
+		"coverage run partial":    {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial}}}, true},
+		"test run incomplete":     {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.TestRunIncomplete}}}, true},
+		"build with failures":     {judgeworkspace.ProjectResult{BuildWarning: "//core:lib failed to build"}, true},
+		"nothing to count":        {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNothingToCount}}}, false},
+		"changed lines unknown":   {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}}}, false},
+		"a tool failed to report": {judgeworkspace.ProjectResult{ToolFailures: []evidencedto.ToolFailure{{Tool: "semgrep", Reason: "crashed"}}}, false},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, each.want, each.result.CoverageIncomplete())
+		})
+	}
 }

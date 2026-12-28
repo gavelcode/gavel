@@ -33,6 +33,9 @@ func fileCoverage(path string, lines map[int]int) FileCoverage {
 	covered := make([]int, 0, len(lines))
 	uncovered := make([]int, 0)
 	for line, hits := range lines {
+		if line < 1 {
+			continue
+		}
 		if hits > 0 {
 			covered = append(covered, line)
 			continue

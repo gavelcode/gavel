@@ -169,7 +169,7 @@ func (h *Handler) recordBaseline(ctx context.Context, cmd Command, result Result
 	case errors.Is(err, casefileagg.ErrCaseFileNotFound):
 		h.log.InfoContext(ctx, "case file replaced by a later run before its baseline was recorded; that run records it", "caseFileID", result.CaseFileID)
 	default:
-		result.BaselineFailure = fmt.Errorf("record the baseline of case file %s: %w", result.CaseFileID, err)
+		result.BaselineFailure = fmt.Errorf("%w: record the baseline of case file %s: %w", ErrBaselineNotRecorded, result.CaseFileID, err)
 		h.log.WarnContext(ctx, "baseline not recorded", "caseFileID", result.CaseFileID, "error", err)
 	}
 	return result

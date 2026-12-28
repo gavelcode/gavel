@@ -241,6 +241,13 @@ func TestTrends_JSONOutput(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &entries))
 	assert.Len(t, entries, 2)
 	assert.Equal(t, "abc1234567890", entries[0]["commit_sha"])
+	approved := 0
+	for _, each := range entries {
+		if each["approved"] == true {
+			approved++
+		}
+	}
+	assert.Equal(t, 1, approved, "the JSON says which runs were approved")
 }
 
 func TestTrends_EmptyHistory(t *testing.T) {
@@ -815,4 +822,23 @@ func TestEnvOrDefaultUsesEnvVar(t *testing.T) {
 	f := cmd.Flags().Lookup("server")
 	require.NotNil(t, f)
 	assert.Equal(t, "http://env.example.com", f.DefValue)
+}
+
+func TestTrendsAnArrowOfNoChangeNeverSitsNextToALoss(t *testing.T) {
+	covNew, covOld := 80.0, 80.004
+	now := time.Now()
+	items := []caseFileItem{
+		{ID: "11111111-1111-1111-1111-111111111111", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "newer", Branch: "main", CoveragePercent: &covNew, TotalFindings: 3, VerdictOutcome: "pass", CreatedAt: now.Format(time.RFC3339), StartedAt: now.Format(time.RFC3339)},
+		{ID: "33333333-3333-3333-3333-333333333333", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "older", Branch: "main", CoveragePercent: &covOld, TotalFindings: 3, VerdictOutcome: "pass", CreatedAt: now.Add(-24 * time.Hour).Format(time.RFC3339), StartedAt: now.Add(-24 * time.Hour).Format(time.RFC3339)},
+	}
+	connect, _ := connectorFor(t, items)
+	cmd := trends.NewCommand(echoServers{}, connect)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
+
+	require.NoError(t, cmd.Execute())
+
+	assert.Contains(t, buf.String(), "▼ -0.1%")
+	assert.NotContains(t, buf.String(), "→ -")
 }

@@ -92,3 +92,27 @@ func TestSignedWritesThePlusOfAGainAndNothingForNoChange(t *testing.T) {
 	assert.Equal(t, "-1.5%", percent.Figure(-1.5).Signed())
 	assert.Equal(t, "0.0%", percent.Figure(0).Signed())
 }
+
+func TestDirection_IsWhatTheTextOfTheChangeSays(t *testing.T) {
+	cases := []struct {
+		value float64
+		want  percent.Direction
+	}{
+		{-0.004, percent.Losing},
+		{-0.04, percent.Losing},
+		{0.004, percent.Steady},
+		{0, percent.Steady},
+		{-0.0000000001, percent.Steady},
+		{0.1, percent.Gaining},
+		{-5, percent.Losing},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, percent.Figure(tc.value).Direction(), "%v reads %s", tc.value, percent.Figure(tc.value).Signed())
+	}
+}
+
+func TestMoved_IsTheTextOfTheChangeWithoutItsSign(t *testing.T) {
+	assert.Equal(t, "0.1%", percent.Figure(-0.004).Moved())
+	assert.Equal(t, "5.0%", percent.Figure(5).Moved())
+	assert.Equal(t, "0.0%", percent.Figure(0).Moved())
+}

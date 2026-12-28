@@ -1,14 +1,15 @@
 package judgeworkspace
 
 type Delta struct {
-	NewCount        int
-	FixedCount      int
-	ExistingCount   int
-	NewFingerprints map[string]bool
-	FindingsDelta   int
-	CoverageDelta   *float64
-	ViolationsDelta int
-	HasPrevious     bool
+	NewCount            int
+	FixedCount          int
+	ExistingCount       int
+	NewFingerprints     map[string]bool
+	FindingsDelta       int
+	CoverageDelta       *float64
+	ViolationsDelta     int
+	HasPrevious         bool
+	HasPreviousFindings bool
 
 	NewViolationsCount      int
 	FixedViolationsCount    int

@@ -3,6 +3,8 @@ package listserverruns
 import (
 	"context"
 	"time"
+
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 type RunView struct {
@@ -14,6 +16,11 @@ type RunView struct {
 	ResolvedFindings int
 	VerdictOutcome   string
 	CreatedAt        time.Time
+}
+
+func (run RunView) Approved() bool {
+	outcome, err := verdict.NewOutcome(run.VerdictOutcome)
+	return err == nil && outcome.Approves()
 }
 
 type Finder interface {

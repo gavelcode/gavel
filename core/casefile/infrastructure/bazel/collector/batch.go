@@ -110,7 +110,7 @@ func (b *BatchRunner) RunBridge(ctx context.Context, config runner.BridgeConfig)
 		return b.runBridgeAlone(ctx, config)
 	}
 	lint, err := b.lintRun(ctx, entry)
-	if entry.soloBridges || (err == nil && lint.BuildWarning != nil) {
+	if entry.soloBridges {
 		return b.runBridgeAlone(ctx, config)
 	}
 	if err != nil {
@@ -172,7 +172,7 @@ func (b *BatchRunner) runLint(ctx context.Context, entry *batchPlan) {
 	}
 
 	entry.lint, entry.lintErr = b.inner.RunAnalysis(ctx, lintConfig(plan, all))
-	if entry.lintErr == nil || len(plan.Bridges) == 0 {
+	if len(plan.Bridges) == 0 || (entry.lintErr == nil && entry.lint.BuildWarning == nil) {
 		return
 	}
 	entry.lint, entry.lintErr = b.inner.RunAnalysis(ctx, lintConfig(plan, selected))

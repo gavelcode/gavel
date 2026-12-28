@@ -16,6 +16,7 @@ go_library(
         "//core/casefile/domain/valueobjects/qualitygate",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
+        "//core/project/application/gateinput",
         "//core/project/application/getpolicy",
         "//core/project/domain/valueobjects",
     ],
@@ -23,9 +24,12 @@ go_library(
 
 go_test(
     name = "projectpolicy_test",
-    srcs = ["translator_test.go"],
+    srcs = [
+        "gate_rules_internal_test.go",
+        "translator_test.go",
+    ],
+    embed = [":projectpolicy"],
     deps = [
-        ":projectpolicy",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/judgingpolicy",

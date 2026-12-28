@@ -29,6 +29,26 @@ func ParsePatterns(values []string) ([]projectvo.TargetPattern, error) {
 	return parsed, nil
 }
 
+func OfTargets(targets []string) (Scope, error) {
+	var included, excluded []string
+	for _, target := range targets {
+		if exclude, marked := strings.CutPrefix(target, "-"); marked {
+			excluded = append(excluded, exclude)
+			continue
+		}
+		included = append(included, target)
+	}
+	patterns, err := ParsePatterns(included)
+	if err != nil {
+		return Scope{}, fmt.Errorf("read the targets to analyse: %w", err)
+	}
+	excludes, err := ParsePatterns(excluded)
+	if err != nil {
+		return Scope{}, fmt.Errorf("read the targets to leave out: %w", err)
+	}
+	return Of(patterns, excludes), nil
+}
+
 type Option func(*Scope)
 
 func WithInstrumentationFilter(filter string) Option {

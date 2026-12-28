@@ -18,6 +18,27 @@ const (
 	TestRunIncomplete             CoverageNoteKind = "test_run_incomplete"
 )
 
+func (kind CoverageNoteKind) makesCoverageIncomplete() bool {
+	switch kind {
+	case CoverageIncompleteTestsFailed, CoverageNoTests, CoverageRunPartial, TestRunIncomplete:
+		return true
+	case CoverageNothingToCount, ChangedLinesUndetermined:
+	}
+	return false
+}
+
+func (r ProjectResult) CoverageIncomplete() bool {
+	if r.BuildWarning != "" {
+		return true
+	}
+	for _, note := range r.CoverageNotes {
+		if note.Kind.makesCoverageIncomplete() {
+			return true
+		}
+	}
+	return false
+}
+
 func notesOf(collected collectevidence.Result) []CoverageNote {
 	var notes []CoverageNote
 	if kind, noted := coverageNote(collected.CoverageWarning, collected.NoCoverageData); noted {

@@ -51,6 +51,12 @@ func (c *BazelFindingsCollector) CollectFindings(ctx context.Context, workspace 
 		return collectevidence.FindingsRun{}, fmt.Errorf("run analysis: %w", err)
 	}
 
+	reported, err := inScope(workspace, targets, result.SARIFFiles)
+	if err != nil {
+		return collectevidence.FindingsRun{}, err
+	}
+	result.SARIFFiles = reported
+
 	run := collectevidence.FindingsRun{Unreported: toolNames(runner.ToolsWithoutSubmissions(result, lintAspects))}
 	for _, report := range runner.SARIFReportsFromResult(result, lintAspects) {
 		run.Reports = append(run.Reports, collectevidence.FindingsReport{Source: report.Source, Data: report.Data})

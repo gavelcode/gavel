@@ -2,10 +2,10 @@ package projectpolicy
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
+	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 )
 
@@ -53,15 +53,15 @@ func strategyFrom(gateRule getpolicy.GateRule) (qualitygate.Strategy, error) {
 	case getpolicy.StrategyZeroTolerance:
 		return qualitygate.NewZeroTolerance(), nil
 	case getpolicy.StrategyCountBySeverity:
-		maxError, err := optionalCount(gateRule, getpolicy.ThresholdMaxError)
+		maxError, err := requiredCount(gateRule, getpolicy.ThresholdMaxError)
 		if err != nil {
 			return nil, err
 		}
-		maxWarning, err := optionalCount(gateRule, getpolicy.ThresholdMaxWarning)
+		maxWarning, err := requiredCount(gateRule, getpolicy.ThresholdMaxWarning)
 		if err != nil {
 			return nil, err
 		}
-		maxNote, err := optionalCount(gateRule, getpolicy.ThresholdMaxNote)
+		maxNote, err := requiredCount(gateRule, getpolicy.ThresholdMaxNote)
 		if err != nil {
 			return nil, err
 		}
@@ -87,11 +87,7 @@ func strategyFrom(gateRule getpolicy.GateRule) (qualitygate.Strategy, error) {
 		}
 		return strategy, nil
 	case getpolicy.StrategyMaxViolations:
-		max, err := requiredThreshold(gateRule, getpolicy.ThresholdMax)
-		if err != nil {
-			return nil, err
-		}
-		count, err := asCount(getpolicy.ThresholdMax, max)
+		count, err := requiredCount(gateRule, getpolicy.ThresholdMax)
 		if err != nil {
 			return nil, err
 		}
@@ -123,17 +119,14 @@ func requiredThreshold(gateRule getpolicy.GateRule, name string) (float64, error
 	return value, nil
 }
 
-func optionalCount(gateRule getpolicy.GateRule, name string) (int, error) {
-	value, ok := gateRule.Thresholds[name]
-	if !ok {
-		return 0, nil
+func requiredCount(gateRule getpolicy.GateRule, name string) (int, error) {
+	value, err := requiredThreshold(gateRule, name)
+	if err != nil {
+		return 0, err
 	}
-	return asCount(name, value)
-}
-
-func asCount(name string, value float64) (int, error) {
-	if value != math.Trunc(value) || math.Abs(value) > math.MaxInt32 {
-		return 0, fmt.Errorf("%w: threshold %q must be a whole number", qualitygate.ErrInvalidRule, name)
+	count, err := gateinput.CountOf(name, value)
+	if err != nil {
+		return 0, fmt.Errorf("threshold %q of strategy %q: %w", name, gateRule.Strategy, err)
 	}
-	return int(value), nil
+	return count, nil
 }

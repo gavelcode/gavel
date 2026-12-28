@@ -15,6 +15,14 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 )
 
+func TestWriteNoTargetBuilds_AnswersWithoutProjects(t *testing.T) {
+	var buf bytes.Buffer
+
+	require.NoError(t, json.WriteNoTargetBuilds(&buf, "main.go", "no Bazel target builds main.go"))
+
+	assert.JSONEq(t, `{"projects":[],"no_target_builds":{"file":"main.go","message":"no Bazel target builds main.go"}}`, buf.String())
+}
+
 func TestWrite_EmptyResults(t *testing.T) {
 	var buf bytes.Buffer
 
@@ -306,13 +314,14 @@ func TestWrite_IncludesDelta(t *testing.T) {
 				{Tool: "PMD", RuleID: "R2", Severity: "warning", FilePath: "b.go", Line: 2, Message: "m", FingerprintID: "fp-old"},
 			},
 			Delta: judgeworkspace.Delta{
-				HasPrevious:     true,
-				NewCount:        3,
-				FixedCount:      8,
-				ExistingCount:   31,
-				FindingsDelta:   -5,
-				CoverageDelta:   &fiveMore,
-				NewFingerprints: map[string]bool{"fp-new": true},
+				HasPrevious:         true,
+				HasPreviousFindings: true,
+				NewCount:            3,
+				FixedCount:          8,
+				ExistingCount:       31,
+				FindingsDelta:       -5,
+				CoverageDelta:       &fiveMore,
+				NewFingerprints:     map[string]bool{"fp-new": true},
 			},
 		},
 	}
@@ -691,8 +700,8 @@ func TestWrite_SaysHowManyFindingsAndViolationsAreNewAndHowManyAreAccepted(t *te
 	results := []judgeworkspace.ProjectResult{{
 		Name: "core",
 		Newness: judgeworkspace.Newness{
-			FindingsCompared: true, NewFindings: 2, AcceptedFindings: 9,
-			ViolationsCompared: true, NewViolations: 1, AcceptedViolations: 3,
+			Findings: judgeworkspace.Compared, NewFindings: 2, AcceptedFindings: 9,
+			Violations: judgeworkspace.Compared, NewViolations: 1, AcceptedViolations: 3,
 		},
 	}}
 
@@ -702,9 +711,30 @@ func TestWrite_SaysHowManyFindingsAndViolationsAreNewAndHowManyAreAccepted(t *te
 	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
 	newness := got["projects"].([]any)[0].(map[string]any)["newness"].(map[string]any)
 	assert.Equal(t, map[string]any{
-		"findings_compared": true, "new_findings": float64(2), "accepted_findings": float64(9),
-		"violations_compared": true, "new_violations": float64(1), "accepted_violations": float64(3),
+		"findings_compared": true, "findings_comparison": "compared", "new_findings": float64(2), "accepted_findings": float64(9),
+		"violations_compared": true, "violations_comparison": "compared", "new_violations": float64(1), "accepted_violations": float64(3),
 	}, newness)
+}
+
+func TestWrite_SaysWhyNothingWasComparedAndCountsNoNewFinding(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "absolute", Newness: judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun}},
+		{Name: "first", Newness: judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline, NewFindings: 4, Violations: judgeworkspace.NoBaseline}},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	absolute := got["projects"].([]any)[0].(map[string]any)["newness"].(map[string]any)
+	first := got["projects"].([]any)[1].(map[string]any)["newness"].(map[string]any)
+	assert.Equal(t, "absolute", absolute["findings_comparison"])
+	assert.Equal(t, "absolute", absolute["violations_comparison"])
+	assert.Equal(t, false, absolute["findings_compared"])
+	assert.Equal(t, float64(0), absolute["new_findings"])
+	assert.Equal(t, "no_baseline", first["findings_comparison"])
+	assert.Equal(t, float64(4), first["new_findings"])
 }
 
 func TestWrite_EachViolationCarriesItsIdentity(t *testing.T) {
@@ -774,6 +804,22 @@ func TestWrite_ThePercentageOfAFileIsTheOneTheApplicationComputesAndTheTreeRepea
 	assert.Equal(t, byFile, root["children"].([]any)[0].(map[string]any)["files"].([]any)[0].(map[string]any)["percent"])
 }
 
+func TestWrite_SaysWhetherTheCoverageIsIncomplete(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "complete"},
+		{Name: "partial", CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial}}},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	projects := got["projects"].([]any)
+	assert.Equal(t, false, projects[0].(map[string]any)["coverage_incomplete"])
+	assert.Equal(t, true, projects[1].(map[string]any)["coverage_incomplete"])
+}
+
 func TestWrite_SaysWhichToolsReportedAndAlwaysWritesTheList(t *testing.T) {
 	var buf bytes.Buffer
 	results := []judgeworkspace.ProjectResult{
@@ -788,4 +834,6 @@ func TestWrite_SaysWhichToolsReportedAndAlwaysWritesTheList(t *testing.T) {
 	projects := got["projects"].([]any)
 	assert.Equal(t, []any{"golangci-lint"}, projects[0].(map[string]any)["reported_tools"])
 	assert.Equal(t, []any{}, projects[1].(map[string]any)["reported_tools"])
+	assert.Equal(t, false, projects[0].(map[string]any)["nobody_looked"])
+	assert.Equal(t, true, projects[1].(map[string]any)["nobody_looked"])
 }

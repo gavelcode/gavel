@@ -59,3 +59,11 @@ func TestFileCoverage_SaysItsLinesAndItsPercentage(t *testing.T) {
 	assert.InDelta(t, 66.666666, file.Percent(), 0.00001)
 	assert.Zero(t, evidencedto.FileCoverage{}.Percent())
 }
+
+func TestFileCoverageFromPerLine_LeavesOutTheLinesBelowOne(t *testing.T) {
+	perLine := map[string]map[int]int{"main.go": {0: 1, -1: 0, 2: 1, 3: 0}}
+
+	got := evidencedto.FileCoverageFromPerLine(perLine)
+
+	assert.Equal(t, []evidencedto.FileCoverage{{FilePath: "main.go", Covered: []int{2}, Uncovered: []int{3}}}, got)
+}

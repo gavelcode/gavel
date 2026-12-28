@@ -48,10 +48,12 @@ type ProjectResult struct {
 	ToolFailures           []evidencedto.ToolFailure
 }
 
+func (r ProjectResult) NobodyLooked() bool { return len(r.ReportedTools) == 0 }
+
 const catalogProvenance = "catalog"
 
 func (r ProjectResult) FindingStatus(fingerprint string) string {
-	if !r.Delta.HasPrevious {
+	if !r.Delta.HasPreviousFindings {
 		return ""
 	}
 	if r.Delta.NewFingerprints[fingerprint] {
@@ -77,6 +79,10 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 		CommitSHA: r.CommitSHA,
 		Branch:    r.Branch,
 		StartedAt: r.StartedAt,
+		Absolute:  r.Newness.Findings == AbsoluteRun,
+	}
+	for _, failed := range r.ToolFailures {
+		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure{Tool: failed.Tool, Reason: failed.Reason, Degraded: failed.Degraded})
 	}
 	if !r.CoverageSkipped && !r.NoCoverageData {
 		coverage := r.CoveragePercent
@@ -110,7 +116,7 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 	}
 	if r.Delta.HasPrevious || r.Delta.HasArchPrevious {
 		stored.Delta = &storedverdicts.Delta{
-			HasPrevious:   r.Delta.HasPrevious,
+			HasPrevious:   r.Delta.HasPreviousFindings,
 			NewCount:      r.Delta.NewCount,
 			FixedCount:    r.Delta.FixedCount,
 			ExistingCount: r.Delta.ExistingCount,

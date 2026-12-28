@@ -50,16 +50,24 @@ type deltaFile struct {
 	ExistingCount int  `json:"existing_count"`
 }
 
+type toolFailureFile struct {
+	Tool     string `json:"tool"`
+	Reason   string `json:"reason"`
+	Degraded bool   `json:"degraded,omitempty"`
+}
+
 type verdictContent struct {
-	Name            string          `json:"name"`
-	Verdict         string          `json:"verdict"`
-	CommitSHA       string          `json:"commit_sha,omitempty"`
-	Branch          string          `json:"branch,omitempty"`
-	StartedAt       string          `json:"started_at,omitempty"`
-	CoveragePercent *float64        `json:"coverage_percent,omitempty"`
-	Findings        []findingFile   `json:"findings"`
-	Violations      []violationFile `json:"violations,omitempty"`
-	Delta           *deltaFile      `json:"delta,omitempty"`
+	Name            string            `json:"name"`
+	Verdict         string            `json:"verdict"`
+	CommitSHA       string            `json:"commit_sha,omitempty"`
+	Branch          string            `json:"branch,omitempty"`
+	StartedAt       string            `json:"started_at,omitempty"`
+	CoveragePercent *float64          `json:"coverage_percent,omitempty"`
+	Findings        []findingFile     `json:"findings"`
+	Violations      []violationFile   `json:"violations,omitempty"`
+	Delta           *deltaFile        `json:"delta,omitempty"`
+	Absolute        bool              `json:"absolute,omitempty"`
+	ToolFailures    []toolFailureFile `json:"tool_failures,omitempty"`
 }
 
 func (Store) Save(_ context.Context, workspace string, verdicts []storedverdicts.Verdict) error {
@@ -93,7 +101,11 @@ func contentOf(verdict storedverdicts.Verdict) verdictContent {
 		CommitSHA:       verdict.CommitSHA,
 		Branch:          verdict.Branch,
 		CoveragePercent: verdict.CoveragePercent,
+		Absolute:        verdict.Absolute,
 		Findings:        make([]findingFile, 0, len(verdict.Findings)),
+	}
+	for _, failed := range verdict.ToolFailures {
+		content.ToolFailures = append(content.ToolFailures, toolFailureFile(failed))
 	}
 	if !verdict.StartedAt.IsZero() {
 		content.StartedAt = verdict.StartedAt.UTC().Format(time.RFC3339)
@@ -145,7 +157,12 @@ func (Store) Load(_ context.Context, workspace string) (storedverdicts.Loaded, e
 			loaded.Unreadable = append(loaded.Unreadable, storedverdicts.Unreadable{Project: projectOf(dir, path), Location: path})
 			continue
 		}
-		loaded.Verdicts = append(loaded.Verdicts, verdictOf(content))
+		verdict, err := verdictOf(content)
+		if err != nil {
+			loaded.Unreadable = append(loaded.Unreadable, storedverdicts.Unreadable{Project: projectOf(dir, path), Location: path})
+			continue
+		}
+		loaded.Verdicts = append(loaded.Verdicts, verdict)
 	}
 	if len(loaded.Verdicts) == 0 {
 		return loaded, storedverdicts.ErrNoResults
@@ -161,15 +178,23 @@ func projectOf(results, verdictPath string) string {
 	return filepath.ToSlash(name)
 }
 
-func verdictOf(content verdictContent) storedverdicts.Verdict {
+func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
 	verdict := storedverdicts.Verdict{
 		Name:            content.Name,
 		Outcome:         content.Verdict,
 		CommitSHA:       content.CommitSHA,
 		Branch:          content.Branch,
 		CoveragePercent: content.CoveragePercent,
+		Absolute:        content.Absolute,
 	}
-	if startedAt, err := time.Parse(time.RFC3339, content.StartedAt); err == nil {
+	for _, failed := range content.ToolFailures {
+		verdict.ToolFailures = append(verdict.ToolFailures, storedverdicts.ToolFailure(failed))
+	}
+	if content.StartedAt != "" {
+		startedAt, err := time.Parse(time.RFC3339, content.StartedAt)
+		if err != nil {
+			return storedverdicts.Verdict{}, fmt.Errorf("started_at of %s: %w", content.Name, err)
+		}
 		verdict.StartedAt = startedAt
 	}
 	for _, finding := range content.Findings {
@@ -182,5 +207,5 @@ func verdictOf(content verdictContent) storedverdicts.Verdict {
 		delta := storedverdicts.Delta(*content.Delta)
 		verdict.Delta = &delta
 	}
-	return verdict
+	return verdict, nil
 }

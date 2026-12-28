@@ -142,6 +142,10 @@ everything below it, `//p:all` the targets of package `p` only, and `//p` or
 directory out of the new-code check; an exclude of one target takes no file
 out, because a file path does not say which target owns it.
 
+The reports of an excluded package are left out even when a package of the
+project depends on it. A report is told by the package that holds it, so the
+exclude of one target (`//p:name`) leaves the reports of its package in.
+
 **`projects[].tooling`** (map, required)
 Maps each language to the list of tools to run for it — e.g.
 `go: [golangci-lint, archtest]`. The available languages and their tools are the

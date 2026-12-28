@@ -12,6 +12,8 @@ type profile struct {
 	skipped      *regexp.Regexp
 	typeBlock    *regexp.Regexp
 	function     *regexp.Regexp
+	signature    *regexp.Regexp
+	starComment  bool
 }
 
 var (
@@ -21,6 +23,8 @@ var (
 		skipped:      regexp.MustCompile(`^(package|import)\b|^((public|protected|private|abstract|final|static|sealed)\s+)*(class|enum|record)\b|^@\w+(\(.*\))?$`),
 		typeBlock:    regexp.MustCompile(`^((public|protected|private|abstract|static)\s+)*@?interface\b`),
 		function:     regexp.MustCompile(`^[\w<>\[\],.?\s@]*\w+\s*\([^;]*\)\s*(throws\s+[\w.,\s]+)?\{$|\bfun\s`),
+		signature:    regexp.MustCompile(`^[\w<>\[\],.?\s@]*\w+\s*\([^;]*\)\s*(throws\s+[\w.,\s]+)?$`),
+		starComment:  true,
 	}
 	pythonProfile = profile{
 		lineComment:  []string{"#"},
@@ -34,6 +38,8 @@ var (
 		skipped:      regexp.MustCompile(`^import\b|^export\s+(\*|\{[^}]*\})\s+from\b|^((export|default|declare|abstract)\s+)*class\b`),
 		typeBlock:    regexp.MustCompile(`^((export|declare)\s+)*(interface|enum|type\s+\w+\s*=\s*\{)`),
 		function:     regexp.MustCompile(`\bfunction\b|=>|^(async\s+|static\s+|public\s+|private\s+|protected\s+)*\w+\s*\([^)]*\)\s*(:\s*[\w<>\[\]|. ]+)?\s*\{$`),
+		signature:    regexp.MustCompile(`^(async\s+|static\s+|public\s+|private\s+|protected\s+)*\w+\s*\([^)]*\)\s*(:\s*[\w<>\[\]|. ]+)?\s*$`),
+		starComment:  true,
 	}
 	rustProfile = profile{
 		lineComment:  []string{"//"},
@@ -51,6 +57,7 @@ func approximateExecutableLines(rules profile, content []byte) map[int]bool {
 	inBlockComment := false
 	inTripleQuote := ""
 	skipDepth := 0
+	previous := ""
 	for index, raw := range source {
 		line := strings.TrimSpace(raw)
 		if skipDepth > 0 {
@@ -86,12 +93,16 @@ func approximateExecutableLines(rules profile, content []byte) map[int]bool {
 			skipDepth = strings.Count(line, "{") - strings.Count(line, "}")
 			continue
 		}
+		if line == "{" && rules.signature != nil && rules.signature.MatchString(previous) {
+			definesFunction = true
+		}
 		if rules.skipped.MatchString(line) || isOnlyPunctuation(line) {
 			continue
 		}
 		if rules.function.MatchString(line) {
 			definesFunction = true
 		}
+		previous = line
 		candidates[index+1] = true
 	}
 	if !definesFunction {
@@ -106,7 +117,7 @@ func startsComment(rules profile, line string) bool {
 			return true
 		}
 	}
-	return rules.blockComment && strings.HasPrefix(line, "*")
+	return rules.starComment && strings.HasPrefix(line, "*")
 }
 
 func tripleQuoteOf(line string) string {

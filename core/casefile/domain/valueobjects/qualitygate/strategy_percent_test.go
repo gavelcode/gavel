@@ -107,10 +107,10 @@ func TestMinPercentageNamesTheFilesWithoutAnyTestWhenItFails(t *testing.T) {
 		files []string
 		want  string
 	}{
-		{"none", nil, "46.9% coverage (min 90.0%)"},
-		{"one", []string{"cmd/main.go"}, "46.9% coverage (min 90.0%); not run by any test: cmd/main.go"},
-		{"three", []string{"cmd/main.go", "b.go", "c.go"}, "46.9% coverage (min 90.0%); not run by any test: b.go, c.go, cmd/main.go"},
-		{"more than three", []string{"a.go", "b.go", "c.go", "d.go", "e.go", "f.go", "g.go"}, "46.9% coverage (min 90.0%); not run by any test: a.go, b.go, c.go and 4 more"},
+		{"none", nil, "46.8% coverage (min 90.0%)"},
+		{"one", []string{"cmd/main.go"}, "46.8% coverage (min 90.0%); not run by any test: cmd/main.go"},
+		{"three", []string{"cmd/main.go", "b.go", "c.go"}, "46.8% coverage (min 90.0%); not run by any test: b.go, c.go, cmd/main.go"},
+		{"more than three", []string{"a.go", "b.go", "c.go", "d.go", "e.go", "f.go", "g.go"}, "46.8% coverage (min 90.0%); not run by any test: a.go, b.go, c.go and 4 more"},
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
@@ -137,4 +137,25 @@ func TestMinPercentageSaysNothingOfUntestedFilesWhenItPasses(t *testing.T) {
 
 	assert.True(t, outcome.Passed())
 	assert.Empty(t, outcome.Detail())
+}
+
+func TestMinPercentageNeverReadsAFailedMinimumAsReached(t *testing.T) {
+	strategy, err := qualitygate.NewMinPercentage(80)
+	require.NoError(t, err)
+	content, err := coverage.NewContent(10000, 7996, nil)
+	require.NoError(t, err)
+
+	outcome := strategy.Evaluate(content)
+
+	assert.False(t, outcome.Passed())
+	assert.Equal(t, "79.9% coverage (min 80.0%)", outcome.Detail())
+}
+
+func TestMinPercentageAcceptsAnExactCoverageAtTheMinimum(t *testing.T) {
+	strategy, err := qualitygate.NewMinPercentage(58)
+	require.NoError(t, err)
+	content, err := coverage.NewContent(50, 29, nil)
+	require.NoError(t, err)
+
+	assert.True(t, strategy.Evaluate(content).Passed())
 }

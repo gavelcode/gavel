@@ -5,9 +5,8 @@ import (
 	"slices"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
-
-const percentMultiplier = 100
 
 type Content struct {
 	totalLines   int
@@ -70,10 +69,7 @@ func (cc Content) Measured() bool {
 }
 
 func (cc Content) Percent() float64 {
-	if cc.totalLines == 0 {
-		return 0
-	}
-	return float64(cc.coveredLines) / float64(cc.totalLines) * percentMultiplier
+	return percent.Of(cc.coveredLines, cc.totalLines).Float()
 }
 
 func (cc Content) ByLanguage() []LanguageStats {

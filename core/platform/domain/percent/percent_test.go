@@ -1,0 +1,88 @@
+package percent_test
+
+import (
+	"fmt"
+	"strconv"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/domain/percent"
+)
+
+func TestOf_ZeroWholeIsZero(t *testing.T) {
+	assert.Equal(t, 0.0, percent.Of(0, 0).Float())
+	assert.Equal(t, 0.0, percent.Of(5, 0).Float())
+}
+
+func TestOf_TwentyNineOfFiftyIsExactlyFiftyEight(t *testing.T) {
+	assert.Equal(t, 58.0, percent.Of(29, 50).Float())
+}
+
+func TestOf_IsTheFloatWrittenAsTheExactQuotient(t *testing.T) {
+	for whole := 1; whole <= 100; whole++ {
+		for tenths := 0; tenths <= 1000; tenths++ {
+			if (tenths*whole)%1000 != 0 {
+				continue
+			}
+			part := tenths * whole / 1000
+			want, err := strconv.ParseFloat(fmt.Sprintf("%d.%d", tenths/10, tenths%10), 64)
+			require.NoError(t, err)
+			assert.Equal(t, want, percent.Of(part, whole).Float(), "%d of %d", part, whole)
+		}
+	}
+}
+
+func TestText(t *testing.T) {
+	cases := []struct {
+		value float64
+		want  string
+	}{
+		{79.96, "79.9%"},
+		{80, "80.0%"},
+		{-0.04, "-0.1%"},
+		{81.3, "81.3%"},
+		{57.99999999999999, "58.0%"},
+		{0, "0.0%"},
+		{-0.0000000001, "0.0%"},
+		{100, "100.0%"},
+		{99.99, "99.9%"},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, percent.Figure(tc.value).Text(), "%v", tc.value)
+	}
+}
+
+func TestText_NeverReadsNegativeZero(t *testing.T) {
+	negativeZero := 0.0
+	negativeZero = -negativeZero
+	assert.Equal(t, "0.0%", percent.Figure(negativeZero).Text())
+}
+
+func TestText_NeverLosesATenthOfAnyWrittenTenth(t *testing.T) {
+	for tenths := 0; tenths <= 1000; tenths++ {
+		written := fmt.Sprintf("%d.%d", tenths/10, tenths%10)
+		value, err := strconv.ParseFloat(written, 64)
+		require.NoError(t, err)
+		assert.Equal(t, written+"%", percent.Figure(value).Text())
+	}
+}
+
+func TestExact(t *testing.T) {
+	assert.Equal(t, "80.0%", percent.Figure(80).Exact())
+	assert.Equal(t, "79.95%", percent.Figure(79.95).Exact())
+	assert.Equal(t, "0.0%", percent.Figure(0).Exact())
+	assert.Equal(t, "58.5%", percent.Figure(58.5).Exact())
+}
+
+func TestMinusIsTheDifferenceSomebodyWouldWrite(t *testing.T) {
+	assert.Equal(t, 0.1, percent.Figure(81.3).Minus(percent.Figure(81.2)).Float())
+	assert.Equal(t, -0.1, percent.Figure(81.2).Minus(percent.Figure(81.3)).Float())
+	assert.Equal(t, 0.0, percent.Of(1, 3).Minus(percent.Of(2, 6)).Float())
+	assert.Equal(t, "-0.1%", percent.Of(799, 1000).Minus(percent.Figure(80)).Text())
+}
+
+func TestMinusKeepsASmallLossNegative(t *testing.T) {
+	assert.Negative(t, percent.Of(799999, 1000000).Minus(percent.Figure(80)).Float())
+}

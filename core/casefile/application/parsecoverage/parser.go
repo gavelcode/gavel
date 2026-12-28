@@ -7,7 +7,6 @@ type Parser interface {
 }
 
 type SourceCode interface {
-	LanguageOf(file string) string
-	CountsAsSource(workspace, file string) bool
+	DeclaresItselfGenerated(workspace, file string) bool
 	ExecutableLinesOf(workspace, file string) []int
 }

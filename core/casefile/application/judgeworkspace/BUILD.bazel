@@ -36,6 +36,7 @@ go_library(
         "//core/casefile/application/submit",
         "//core/casefile/application/targetscope",
         "//core/platform/domain/failure",
+        "//core/platform/domain/percent",
     ],
 )
 

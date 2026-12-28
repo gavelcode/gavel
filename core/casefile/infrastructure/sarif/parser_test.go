@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 )
@@ -27,7 +28,7 @@ func TestParseMinimalSARIF(t *testing.T) {
 	assert.Equal(t, "src/main/java/Foo.java", first.FilePath)
 	assert.Equal(t, 42, first.Line)
 	assert.Equal(t, "Possible null dereference", first.Message)
-	assert.NotEmpty(t, first.FingerprintID.Value())
+	assert.Equal(t, "spotbugs", first.Driver)
 }
 
 func TestParseMultipleRuns(t *testing.T) {
@@ -53,7 +54,7 @@ func TestParsePartialFingerprintsOverrideComputed(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, findings, 1)
-	assert.Equal(t, "abc123stablehash", findings[0].FingerprintID.Value())
+	assert.Equal(t, "abc123stablehash", findings[0].ToolFingerprint)
 }
 
 func TestParsePicksFingerprintAtLexicographicallySmallestKey(t *testing.T) {
@@ -65,7 +66,7 @@ func TestParsePicksFingerprintAtLexicographicallySmallestKey(t *testing.T) {
 		require.Len(t, findings, 1)
 		assert.Equal(t,
 			"expected-stable-value",
-			findings[0].FingerprintID.Value(),
+			findings[0].ToolFingerprint,
 			"iteration %d: fingerprint must come from the lexicographically smallest key", iter)
 	}
 }
@@ -155,7 +156,7 @@ func TestParseSandboxPathFingerprintMatchesCleanPath(t *testing.T) {
 
 	require.Len(t, sandbox, 1)
 	require.Len(t, clean, 1)
-	assert.Equal(t, sandbox[0].FingerprintID.Value(), clean[0].FingerprintID.Value())
+	assert.Equal(t, identityOf(clean[0]), identityOf(sandbox[0]))
 }
 
 func eslintSARIF(uri string) []byte {
@@ -195,7 +196,7 @@ func TestParseBazelBinPathFingerprintIsPlatformIndependent(t *testing.T) {
 		findings, err := parser.Parse(context.Background(), eslintSARIF(uri))
 		require.NoError(t, err)
 		require.Len(t, findings, 1)
-		fingerprints = append(fingerprints, findings[0].FingerprintID.Value())
+		fingerprints = append(fingerprints, identityOf(findings[0]))
 	}
 
 	assert.Equal(t, fingerprints[2], fingerprints[0])
@@ -234,7 +235,7 @@ func TestParseComputedFingerprintIsDeterministic(t *testing.T) {
 
 	require.Len(t, first, 1)
 	require.Len(t, second, 1)
-	assert.Equal(t, first[0].FingerprintID.Value(), second[0].FingerprintID.Value())
+	assert.Equal(t, first[0], second[0])
 }
 
 func TestParseContentBasedFingerprintStableAcrossLineShifts(t *testing.T) {
@@ -246,14 +247,16 @@ func TestParseContentBasedFingerprintStableAcrossLineShifts(t *testing.T) {
 	atLine10 := []byte(`{"runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[{"ruleId":"errcheck","level":"error","message":{"text":"unchecked"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"internal/order.go"},"region":{"startLine":10}}}]}]}]}`)
 	atLine8 := []byte(`{"runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[{"ruleId":"errcheck","level":"error","message":{"text":"unchecked"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"internal/order.go"},"region":{"startLine":8}}}]}]}]}`)
 
-	f10, err := parser.Parse(context.Background(), atLine10)
+	shifted10, err := parser.Parse(context.Background(), atLine10)
 	require.NoError(t, err)
-	f8, err := parser.Parse(context.Background(), atLine8)
+	shifted8, err := parser.Parse(context.Background(), atLine8)
 	require.NoError(t, err)
 
-	require.Len(t, f10, 1)
-	require.Len(t, f8, 1)
-	assert.Equal(t, f10[0].FingerprintID.Value(), f8[0].FingerprintID.Value(), "same content at different lines must produce same fingerprint")
+	require.Len(t, shifted10, 1)
+	require.Len(t, shifted8, 1)
+	assert.Equal(t, "func (o *Order) Total() Money {", shifted10[0].LineText)
+	assert.Equal(t, shifted10[0].LineText, shifted8[0].LineText)
+	assert.Equal(t, identityOf(shifted10[0]), identityOf(shifted8[0]), "same content at different lines must produce same fingerprint")
 }
 
 func TestParseContentBasedFingerprintDiffersForDifferentContent(t *testing.T) {
@@ -270,24 +273,7 @@ func TestParseContentBasedFingerprintDiffersForDifferentContent(t *testing.T) {
 	findings, err := parser.Parse(context.Background(), data)
 	require.NoError(t, err)
 	require.Len(t, findings, 2)
-	assert.NotEqual(t, findings[0].FingerprintID.Value(), findings[1].FingerprintID.Value(), "different content must produce different fingerprints")
-}
-
-func TestParseCollisionCounterDisambiguates(t *testing.T) {
-	src := &fakeSourceReader{lines: map[string]map[int]string{
-		"file.go": {10: "x := 42", 20: "x := 42"},
-	}}
-	parser := sarif.NewParser(sarif.WithSourceReader(src))
-
-	data := []byte(`{"runs":[{"tool":{"driver":{"name":"lint"}},"results":[
-		{"ruleId":"mnd","level":"error","message":{"text":"magic"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file.go"},"region":{"startLine":10}}}]},
-		{"ruleId":"mnd","level":"error","message":{"text":"magic"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file.go"},"region":{"startLine":20}}}]}
-	]}]}`)
-
-	findings, err := parser.Parse(context.Background(), data)
-	require.NoError(t, err)
-	require.Len(t, findings, 2)
-	assert.NotEqual(t, findings[0].FingerprintID.Value(), findings[1].FingerprintID.Value(), "collisions must be disambiguated")
+	assert.NotEqual(t, identityOf(findings[0]), identityOf(findings[1]), "different content must produce different fingerprints")
 }
 
 func TestParseFallsBackToLineNumberWithoutSourceReader(t *testing.T) {
@@ -303,7 +289,8 @@ func TestParseFallsBackToLineNumberWithoutSourceReader(t *testing.T) {
 
 	require.Len(t, without, 1)
 	require.Len(t, withReader, 1)
-	assert.Equal(t, without[0].FingerprintID.Value(), withReader[0].FingerprintID.Value(), "empty source reader must fall back to line-number hash")
+	assert.Equal(t, without[0], withReader[0], "empty source reader must fall back to the line number")
+	assert.Empty(t, withReader[0].LineText)
 }
 
 func TestParseRuleWithEmptyIDIsSkipped(t *testing.T) {
@@ -352,7 +339,7 @@ func TestParseSourceReaderReturnsEmptyContentFallsBackToLineHash(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, findings, 1)
-	assert.NotEmpty(t, findings[0].FingerprintID.Value())
+	assert.Empty(t, findings[0].LineText)
 }
 
 func TestParseFingerprintMapWithAllEmptyValues(t *testing.T) {
@@ -363,7 +350,11 @@ func TestParseFingerprintMapWithAllEmptyValues(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, findings, 1)
-	assert.NotEmpty(t, findings[0].FingerprintID.Value())
+	assert.Empty(t, findings[0].ToolFingerprint)
+}
+
+func identityOf(parsed parsefindings.Parsed) string {
+	return finding.IdentityOf(parsed.Driver, parsed.RuleID, parsed.FilePath, finding.PlaceOf(parsed.Line, parsed.LineText, parsed.ToolFingerprint)).Value()
 }
 
 type fakeSourceReader struct {
@@ -387,4 +378,29 @@ func readFixture(t *testing.T, name string) []byte {
 	data, err := os.ReadFile(filepath.Join("testdata", name))
 	require.NoError(t, err)
 	return data
+}
+
+func TestParseReportsTheLineTextAndNotTheFingerprintOfAFindingTheToolDoesNotFingerprint(t *testing.T) {
+	src := &fakeSourceReader{lines: map[string]map[int]string{"file.go": {10: "x := 42"}}}
+	data := []byte(`{"runs":[{"tool":{"driver":{"name":"lint"}},"results":[{"ruleId":"mnd","level":"error","message":{"text":"magic"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file.go"},"region":{"startLine":10}}}]}]}]}`)
+
+	findings, err := sarif.NewParser(sarif.WithSourceReader(src)).Parse(context.Background(), data)
+
+	require.NoError(t, err)
+	require.Len(t, findings, 1)
+	assert.Equal(t, "lint", findings[0].Driver)
+	assert.Equal(t, "x := 42", findings[0].LineText)
+	assert.Empty(t, findings[0].ToolFingerprint)
+}
+
+func TestParseReportsEveryRepetitionWithoutNumberingThem(t *testing.T) {
+	data := []byte(`{"runs":[{"tool":{"driver":{"name":"lint"}},"results":[
+		{"ruleId":"mnd","message":{"text":"a"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file.go"},"region":{"startLine":10}}}]},
+		{"ruleId":"mnd","message":{"text":"a"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file.go"},"region":{"startLine":10}}}]}]}]}`)
+
+	findings, err := sarif.NewParser().Parse(context.Background(), data)
+
+	require.NoError(t, err)
+	require.Len(t, findings, 2)
+	assert.Equal(t, findings[0], findings[1])
 }

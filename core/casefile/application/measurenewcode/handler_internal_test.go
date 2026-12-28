@@ -12,7 +12,6 @@ func (unusedParser) ParsePerLine([]byte) (map[string]map[int]int, error) { retur
 
 type unusedSourceCode struct{}
 
-func (unusedSourceCode) LanguageOf(string) string                   { return "" }
 func (unusedSourceCode) PackageOf(_, _ string) (string, bool)       { return "", false }
 func (unusedSourceCode) ExecutableLines(_, _ string, _ []int) []int { return nil }
 

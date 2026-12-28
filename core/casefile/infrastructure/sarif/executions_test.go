@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 )
 
 func TestParseToolExecutionsFailure(t *testing.T) {
@@ -181,4 +183,46 @@ func TestParseToolExecutionsCountsEqualNotificationsOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
 	assert.Equal(t, "same", failures[0].Reason)
+}
+
+func degradedAfterSuccessfulRunWith(t *testing.T, notification string) []evidencedto.ToolFailure {
+	t.Helper()
+	data := []byte(`{"runs":[{"tool":{"driver":{"name":"ErrorProne"}},"results":[],"invocations":[{"executionSuccessful":true,"toolExecutionNotifications":[` + notification + `]}]}]}`)
+	failures, err := NewParser().ParseToolExecutions(data)
+	require.NoError(t, err)
+	return failures
+}
+
+func TestParseToolExecutionsDegradedOnSuccessfulErrorNotification(t *testing.T) {
+	failures := degradedAfterSuccessfulRunWith(t, `{"level":"error","message":{"text":"javac failed on 3 files"}}`)
+
+	require.Len(t, failures, 1)
+	assert.True(t, failures[0].Degraded)
+	assert.Equal(t, "javac failed on 3 files", failures[0].Reason)
+}
+
+func TestParseToolExecutionsDegradedOnSuccessfulNotificationWithoutLevel(t *testing.T) {
+	failures := degradedAfterSuccessfulRunWith(t, `{"message":{"text":"results are incomplete"}}`)
+
+	require.Len(t, failures, 1)
+	assert.True(t, failures[0].Degraded)
+	assert.Equal(t, "results are incomplete", failures[0].Reason)
+}
+
+func TestParseToolExecutionsLevelsBelowWarningDoNotDegrade(t *testing.T) {
+	for _, level := range []string{"note", "none"} {
+		failures := degradedAfterSuccessfulRunWith(t, `{"level":"`+level+`","message":{"text":"fyi"}}`)
+
+		assert.Empty(t, failures, level)
+	}
+}
+
+func TestParseToolExecutionsDegradedNotificationWithoutTextGivesAGenericReason(t *testing.T) {
+	for _, notification := range []string{`{"level":"error"}`, `{"level":"warning","message":{"text":"  "}}`, `{"message":{}}`} {
+		failures := degradedAfterSuccessfulRunWith(t, notification)
+
+		require.Len(t, failures, 1, notification)
+		assert.True(t, failures[0].Degraded)
+		assert.Equal(t, "analyzer reported a problem without describing it", failures[0].Reason)
+	}
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
 
 func runLocal(
@@ -59,7 +60,7 @@ func coverageDelta(current float64, previous *float64, quick bool) *float64 {
 	if quick || previous == nil {
 		return nil
 	}
-	change := current - *previous
+	change := percent.Figure(current).Minus(percent.Figure(*previous)).Float()
 	return &change
 }
 

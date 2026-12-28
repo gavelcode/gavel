@@ -2,9 +2,12 @@ package github_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -192,4 +195,82 @@ func TestTheCommentIsTheSummaryOfTheCheck(t *testing.T) {
 	assert.Contains(t, body, "<!-- gavel-report -->")
 	assert.Contains(t, body, sentFor(t, report).Output.Summary)
 	assert.Contains(t, body, "Gavel verdict")
+}
+
+const (
+	summaryLimit = 65535
+	commentLimit = 65536
+	messageLimit = 65536
+	titleLimit   = 255
+)
+
+func manyViolations(count int) []reportchecks.Violation {
+	violations := make([]reportchecks.Violation, 0, count)
+	for index := range count {
+		violations = append(violations, reportchecks.Violation{
+			Rule: "deny", SourcePkg: fmt.Sprintf("web/a%d", index), TargetPkg: "web/b", Message: strings.Repeat("é", 500),
+		})
+	}
+	return violations
+}
+
+func reportWithTooManyViolations() reportchecks.Report {
+	return reportchecks.Report{
+		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,
+		Projects:   []reportchecks.Project{{Name: "core", Passed: false, New: 1}},
+		Violations: manyViolations(200),
+		Unreadable: []string{"web"},
+	}
+}
+
+func TestASummaryTooLongForGitHubListsWhatFitsAndSaysHowManyAreLeftOut(t *testing.T) {
+	summary := sentFor(t, reportWithTooManyViolations()).Output.Summary
+
+	assert.LessOrEqual(t, len(summary), summaryLimit)
+	assert.True(t, utf8.ValidString(summary))
+	listed := strings.Count(summary, "\n- `web/a")
+	require.Positive(t, listed)
+	assert.Contains(t, summary, fmt.Sprintf("- … and %d more architecture violations\n", 200-listed))
+}
+
+func TestWhatIsLeftOutOfALongSummaryIsNeverTheTableNorTheUnreadableVerdicts(t *testing.T) {
+	summary := sentFor(t, reportWithTooManyViolations()).Output.Summary
+
+	assert.Contains(t, summary, "| core | ❌ fail | 1 | 0 | — |")
+	assert.Contains(t, summary, "### Verdicts that could not be read")
+	assert.Contains(t, summary, "- `web`")
+}
+
+func TestACommentTooLongForGitHubIsCutTheSameWay(t *testing.T) {
+	body := commentFor(t, reportWithTooManyViolations())
+
+	assert.LessOrEqual(t, len(body), commentLimit)
+	assert.True(t, utf8.ValidString(body))
+	assert.Contains(t, body, "<!-- gavel-report -->")
+	assert.Contains(t, body, "more architecture violations")
+	assert.Contains(t, body, "- `web`")
+}
+
+func TestASummaryThatFitsIsNotCut(t *testing.T) {
+	report := reportWithTooManyViolations()
+	report.Violations = manyViolations(3)
+
+	summary := sentFor(t, report).Output.Summary
+
+	assert.NotContains(t, summary, "more architecture violations")
+	assert.Equal(t, 3, strings.Count(summary, "\n- `web/a"))
+}
+
+func TestAnAnnotationMessageAndTitleAreCutToWhatGitHubAccepts(t *testing.T) {
+	sent := sentFor(t, reportchecks.Report{Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure, Findings: []reportchecks.Finding{
+		{Tool: strings.Repeat("é", 300), RuleID: "R", Severity: "error", Path: "a.go", Line: 1, Message: strings.Repeat("é", 40000)},
+	}})
+
+	require.Len(t, sent.Output.Annotations, 1)
+	annotation := sent.Output.Annotations[0]
+	assert.LessOrEqual(t, len(annotation.Message), messageLimit)
+	assert.LessOrEqual(t, len(annotation.Title), titleLimit)
+	assert.True(t, utf8.ValidString(annotation.Message))
+	assert.True(t, utf8.ValidString(annotation.Title))
+	assert.NotEmpty(t, annotation.Message)
 }

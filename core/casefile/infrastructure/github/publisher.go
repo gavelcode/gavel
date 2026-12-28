@@ -196,7 +196,7 @@ func (p *Publisher) request(ctx context.Context, method, endpoint string, payloa
 }
 
 func (p *Publisher) UpsertComment(ctx context.Context, prNumber int, report reportchecks.Report) error {
-	fullBody := commentMarker + "\n" + summaryOf(report)
+	fullBody := commentMarker + "\n" + summaryOf(report, maxCommentBytes-len(commentMarker)-1)
 	existing, err := p.findComment(ctx, prNumber)
 	if err != nil {
 		return err

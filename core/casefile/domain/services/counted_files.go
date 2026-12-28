@@ -5,8 +5,7 @@ import (
 )
 
 type CoverageSources interface {
-	CountsAsSource(file string) bool
-	LanguageOf(file string) coverage.Language
+	DeclaresItselfGenerated(file string) bool
 	ExecutableLinesOf(file string) []int
 }
 
@@ -15,7 +14,7 @@ func CountedFiles(code CoverageSources, reported []coverage.File, declaredLangua
 	known := append([]coverage.Language{}, declaredLanguages...)
 	measured := make(map[coverage.Language]struct{})
 	for _, file := range reported {
-		if file.Path() != "" && !code.CountsAsSource(file.Path()) {
+		if file.Path() != "" && !countsAsSource(code, file.Path()) {
 			continue
 		}
 		if !file.HasLines() {
@@ -32,7 +31,7 @@ func CountedFiles(code CoverageSources, reported []coverage.File, declaredLangua
 		return counted
 	}
 	for _, file := range lineless {
-		name := code.LanguageOf(file.Path())
+		name := coverage.NewFilePath(file.Path()).Language()
 		if !languageCounts(name, known) {
 			continue
 		}
@@ -43,4 +42,8 @@ func CountedFiles(code CoverageSources, reported []coverage.File, declaredLangua
 		counted = append(counted, file.WithoutCoverage(executable))
 	}
 	return counted
+}
+
+func countsAsSource(code CoverageSources, path string) bool {
+	return !coverage.NewFilePath(path).IsTestOrGenerated() && !code.DeclaresItselfGenerated(path)
 }

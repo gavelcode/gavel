@@ -17,8 +17,6 @@ go_library(
     deps = [
         "//core/casefile/application/collectevidence",
         "//core/casefile/application/evidencedto",
-        "//core/casefile/application/parsefindings",
-        "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/infrastructure/sarif",
         "//core/platform/infrastructure/bazel/catalog",
         "//core/platform/infrastructure/bazel/moduledeps",
@@ -33,6 +31,7 @@ go_test(
         "batch_test.go",
         "bridges_test.go",
         "coverage_test.go",
+        "evidenceflow_test.go",
         "fakes_test.go",
         "findings_test.go",
         "runner_adapter_test.go",
@@ -40,9 +39,8 @@ go_test(
     deps = [
         ":collector",
         "//core/casefile/application/collectevidence",
-        "//core/casefile/application/evidencedto",
         "//core/casefile/application/parsefindings",
-        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/infrastructure/sarif",
         "//core/platform/infrastructure/bazel/catalog",
         "//core/platform/infrastructure/bazel/runner",
         "@com_github_stretchr_testify//assert",

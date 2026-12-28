@@ -19,6 +19,7 @@ type Result struct {
 	Violations        []evidencedto.Violation
 	BuildWarning      string
 	CoverageWarning   CoverageWarning
+	CoverageReason    string
 	NoCoverageData    bool
 	Tests             TestOutcome
 	UnanalyzedTools   []string

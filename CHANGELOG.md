@@ -173,9 +173,19 @@
 - **A run is `pass` or `fail`, nothing else.** The outcome `warning` is gone
   from the contract, and a CLI refuses an outcome it does not know instead of
   taking it as a pass. Update the CLI and the server together.
+- **A finding is identified by its tool, rule, file and place.** A bridge
+  whose tool writes its own fingerprints no longer merges two files that
+  share a line: its accepted findings show as new once. Catalog tools do not
+  change.
 
 ### CLI
 
+- **Fixed: a bridge that builds is not lost because another one broke the
+  build, and a coverage run that fails says why.** A warning on the shared
+  build builds each bridge on its own, as `docs/configuration.md` says; the
+  coverage note of a run that could not be read adds the first line of the
+  reason. A refusal (403) from the server is the same answer in every call,
+  with the text the server gave.
 - **`.gavel/results/<project>/verdict.json` keeps what `gavel report` reads.**
   The trees and the coverage per file are no longer written; `--json` is
   unchanged and files written by earlier versions are still read.
@@ -338,6 +348,27 @@
 
 ### Server
 
+- **Fixed: executable lines of Rust, Java and TypeScript.** A Rust line that
+  starts with `*` (`*total += 1;`) is code, and a Java or TypeScript method
+  whose `{` is alone on the next line no longer makes the file vanish from
+  the coverage.
+- **Fixed: a report too long for GitHub is cut and says so.** The check and
+  the comment list the architecture violations that fit and end with `… and N
+  more architecture violations`; the table and the unreadable verdicts are
+  always there, and the message and title of an annotation are cut to what
+  GitHub accepts.
+- **Fixed: where a finding or a violation comes from does not depend on the
+  order its evidences arrived.** When several sources bring the same one, the
+  smallest source and place is kept, and a fingerprint reported under two
+  subtypes is filed under the smallest.
+- **Fixed: a run that reports an error is not a complete analysis.** An
+  analyzer that ends successfully but writes an `error`, or a notification
+  without `level` (SARIF reads it as `warning`), marks its evidence as
+  incomplete; `note` and `none` do not.
+- **Fixed: a coverage that reaches the minimum passes, and one that misses it
+  never reads as reached.** 29 of 50 lines is exactly 58 %, a failed minimum
+  shows the measured figure rounded down (`79.9% coverage (min 80.0%)`), and
+  the latest verdicts carry the figures as text next to the numbers.
 - **Fixed: the source of a judged run is not changed.** `POST
   /casefiles/{id}/source` answers `409` once the verdict is written, as the
   evidence already did.

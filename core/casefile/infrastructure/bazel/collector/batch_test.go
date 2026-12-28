@@ -31,6 +31,7 @@ type scriptedRunner struct {
 	analysisErrs   []error
 	bridgeResult   *runner.BridgeResult
 	bridgeErr      error
+	bridgeErrs     map[string]error
 }
 
 func (s *scriptedRunner) RunAnalysis(_ context.Context, config runner.AnalysisConfig) (*runner.AnalysisResult, error) {
@@ -58,6 +59,9 @@ func (s *scriptedRunner) RunBridge(_ context.Context, config runner.BridgeConfig
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.bridgeCalls = append(s.bridgeCalls, config)
+	if err, failing := s.bridgeErrs[config.Aspect]; failing {
+		return nil, err
+	}
 	return s.bridgeResult, s.bridgeErr
 }
 
@@ -286,21 +290,30 @@ func TestBatchRunner_PassesThroughWhenTargetsOrConfigsDiffer(t *testing.T) {
 	assert.Nil(t, inner.analysisCalls[1].BazelConfigs)
 }
 
-func TestBatchRunner_BuildWarningFailsTheBridgeAndReachesLint(t *testing.T) {
+func TestBatchRunner_BuildWarningReachesLintAndEachBridgeIsBuiltAlone(t *testing.T) {
 	workspace := t.TempDir()
 	result := lintResult()
 	result.BuildWarning = errors.New("bazel build had failures: boom")
-	inner := &scriptedRunner{analysisResult: []*runner.AnalysisResult{result}}
+	broken := collectevidence.BridgeSpec{Name: "broken", Aspect: "//tools:broken.bzl%broken", SARIFSuffix: ".broken.sarif"}
+	inner := &scriptedRunner{
+		analysisResult: []*runner.AnalysisResult{result},
+		bridgeResult:   &runner.BridgeResult{Files: []runner.SARIFFile{sarifFile("app/a.todo.sarif")}},
+		bridgeErrs:     map[string]error{broken.Aspect: errors.New("broken does not build")},
+	}
 	batch := collector.NewBatchRunner(inner)
-	defer batch.Begin(batchPlan(workspace, todoBridge()))()
+	defer batch.Begin(batchPlan(workspace, todoBridge(), broken))()
 
 	lint, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, selectedFor(t, workspace)[:1], false))
 	require.NoError(t, err)
-	_, bridgeErr := batch.RunBridge(context.Background(), bridgeConfigFor(workspace))
+	healthy, healthyErr := batch.RunBridge(context.Background(), bridgeConfigFor(workspace))
+	_, brokenErr := batch.RunBridge(context.Background(), runner.BridgeConfig{Workspace: workspace, Targets: []string{"//app/...", "-//app/gen/..."}, Aspect: broken.Aspect, SARIFSuffix: broken.SARIFSuffix, BazelConfigs: []string{"ci"}})
 
 	assert.Equal(t, result.BuildWarning, lint.BuildWarning)
-	require.Error(t, bridgeErr)
-	assert.Contains(t, bridgeErr.Error(), "boom")
+	require.NoError(t, healthyErr)
+	assert.Len(t, healthy.Files, 1)
+	require.Error(t, brokenErr)
+	assert.Contains(t, brokenErr.Error(), "broken does not build")
+	assert.Len(t, inner.bridgeCalls, 2)
 }
 
 func TestBatchRunner_BridgeWithoutFilesGetsTheNoSubmissionsError(t *testing.T) {

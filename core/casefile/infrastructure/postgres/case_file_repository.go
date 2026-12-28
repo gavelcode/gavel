@@ -240,7 +240,7 @@ func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.
 			        AND last.commit_sha = kept.commit_sha AND last.branch = kept.branch
 			        AND last.is_fresh_evaluation = kept.is_fresh_evaluation
 			        AND last.verdict_outcome IS NOT NULL
-			      ORDER BY last.started_at DESC, last.created_at DESC, last.id DESC
+			      ORDER BY `+newestRunFirst("last")+`
 			      LIMIT 1)
 		`, judged.ID().UUID())
 		if err != nil {

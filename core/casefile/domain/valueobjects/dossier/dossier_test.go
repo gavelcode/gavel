@@ -173,14 +173,17 @@ func TestStandingFilesTheFingerprintsBySubtypeAndKnowsTheSubtypesSubmittedWithou
 	assert.False(t, observed.Findings().Knows(evidence.SubtypeSecrets))
 }
 
-func TestStandingFilesAFingerprintUnderTheSubtypeOfTheFirstEvidenceThatReportedIt(t *testing.T) {
-	observed, err := ofEvidences(t,
-		findingsEvidence(t, evidence.SubtypeSAST, "shared"),
-		findingsEvidence(t, evidence.SubtypeCodeQuality, "shared", "own"),
-	).Standing()
+func TestStandingFilesAFingerprintUnderTheSmallestSubtypeThatReportedItWhateverTheOrder(t *testing.T) {
+	sast := findingsEvidence(t, evidence.SubtypeSAST, "shared")
+	quality := findingsEvidence(t, evidence.SubtypeCodeQuality, "shared", "own")
+	for name, held := range map[string][]evidence.Content{"sast first": {sast, quality}, "quality first": {quality, sast}} {
+		t.Run(name, func(t *testing.T) {
+			observed, err := ofEvidences(t, held...).Standing()
 
-	require.NoError(t, err)
-	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"own"}, evidence.SubtypeSAST: {"shared"}}, observed.Findings().BySubtype())
+			require.NoError(t, err)
+			assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"own", "shared"}, evidence.SubtypeSAST: nil}, observed.Findings().BySubtype())
+		})
+	}
 }
 
 func TestStandingMergesTheEvidenceOfTheSameSubtype(t *testing.T) {
@@ -335,16 +338,66 @@ func TestTheObservationFilesEachFindingWithTheSourceThatReportedItAndItsFile(t *
 	}, observed.Findings().Origins())
 }
 
-func TestAFindingTwoSourcesReportedIsFiledWithTheFirstOne(t *testing.T) {
-	made := ofSubmissions(t,
-		dossier.Submitted(casefiletest.Source(t, "clippy"), qualityOf(t, foundIn(t, "a", "x.rs"))),
-		dossier.Submitted(casefiletest.Source(t, "eslint"), qualityOf(t, foundIn(t, "a", "x.rs"))),
-	)
+func TestAFindingTwoSourcesReportedIsFiledWithTheSmallestSourceWhateverTheOrder(t *testing.T) {
+	clippy := dossier.Submitted(casefiletest.Source(t, "clippy"), qualityOf(t, foundIn(t, "a", "x.rs")))
+	eslint := dossier.Submitted(casefiletest.Source(t, "eslint"), qualityOf(t, foundIn(t, "a", "x.rs")))
+	for name, submissions := range map[string][]dossier.Submission{"clippy first": {clippy, eslint}, "eslint first": {eslint, clippy}} {
+		t.Run(name, func(t *testing.T) {
+			observed, err := ofSubmissions(t, submissions...).Standing()
 
-	observed, err := made.Standing()
+			require.NoError(t, err)
+			assert.Equal(t, map[string]standing.Origin{"a": standing.NewOrigin(casefiletest.Source(t, "clippy"), "x.rs")}, observed.Findings().Origins())
+		})
+	}
+}
 
+func TestAFindingOneSourceReportedInTwoFilesIsFiledWithTheSmallestFileWhateverTheOrder(t *testing.T) {
+	source := casefiletest.Source(t, "eslint")
+	first := dossier.Submitted(source, qualityOf(t, foundIn(t, "a", "web/a.ts")))
+	second := dossier.Submitted(source, qualityOf(t, foundIn(t, "a", "web/b.ts")))
+	for name, submissions := range map[string][]dossier.Submission{"a first": {first, second}, "b first": {second, first}} {
+		t.Run(name, func(t *testing.T) {
+			observed, err := ofSubmissions(t, submissions...).Standing()
+
+			require.NoError(t, err)
+			assert.Equal(t, map[string]standing.Origin{"a": standing.NewOrigin(source, "web/a.ts")}, observed.Findings().Origins())
+		})
+	}
+}
+
+func TestAViolationTwoSourcesReportedIsFiledWithTheSmallestSourceWhateverTheOrder(t *testing.T) {
+	violation, err := architecture.NewViolation("deps", "internal/domain/payment", "internal/infra", "message")
 	require.NoError(t, err)
-	assert.Equal(t, map[string]standing.Origin{"a": standing.NewOrigin(casefiletest.Source(t, "clippy"), "x.rs")}, observed.Findings().Origins())
+	content, err := architecture.NewContent([]architecture.Violation{violation})
+	require.NoError(t, err)
+	archtest := dossier.Submitted(casefiletest.Source(t, "archtest"), content)
+	dddcheck := dossier.Submitted(casefiletest.Source(t, "dddcheck"), content)
+	for name, submissions := range map[string][]dossier.Submission{"archtest first": {archtest, dddcheck}, "dddcheck first": {dddcheck, archtest}} {
+		t.Run(name, func(t *testing.T) {
+			observed, err := ofSubmissions(t, submissions...).Standing()
+
+			require.NoError(t, err)
+			assert.Equal(t, map[string]standing.Origin{violation.ID(): standing.NewOrigin(casefiletest.Source(t, "archtest"), "internal/domain/payment")}, observed.Violations().Origins())
+		})
+	}
+}
+
+func TestTheFindingListedForAFingerprintDoesNotDependOnTheOrderOfEvidencesOfTheSameSeverity(t *testing.T) {
+	withMessage := func(message string) evidence.Content {
+		id, err := finding.NewFingerprintID("a")
+		require.NoError(t, err)
+		made, err := finding.NewFinding("tool", "rule", finding.SeverityWarning, "f.go", 1, message, id)
+		require.NoError(t, err)
+		return contentOf(t, made)
+	}
+	for name, held := range map[string][]evidence.Content{"alpha first": {withMessage("alpha"), withMessage("beta")}, "beta first": {withMessage("beta"), withMessage("alpha")}} {
+		t.Run(name, func(t *testing.T) {
+			listed := ofEvidences(t, held...).Findings()
+
+			require.Len(t, listed, 1)
+			assert.Equal(t, "alpha", listed[0].Message())
+		})
+	}
 }
 
 func TestTheObservationSaysWhichSourcesSubmittedEachKindEvenWithoutFindings(t *testing.T) {
@@ -447,4 +500,29 @@ func TestAViolationOutsideTheScopeOfTheRunThatSawItHasNoKnownDirectoryButKeepsIt
 		inside.ID():  standing.NewOrigin(tool, "apps/server/core"),
 		outside.ID(): standing.NewOrigin(tool, ""),
 	}, observed.Violations().Origins())
+}
+
+func TestAFindingTwoSourcesReportedUnderTwoSubtypesIsFiledWithOneSubmissionWhateverTheOrder(t *testing.T) {
+	sast, err := finding.NewContent(evidence.SubtypeSAST, []finding.Finding{foundIn(t, "a", "x.go")})
+	require.NoError(t, err)
+	alpha := dossier.Submitted(casefiletest.Source(t, "alpha"), sast)
+	beta := dossier.Submitted(casefiletest.Source(t, "beta"), qualityOf(t, foundIn(t, "a", "x.go")))
+	nothingFromAlpha, err := finding.NewContent(evidence.SubtypeSAST, nil)
+	require.NoError(t, err)
+	later := ofSubmissions(t,
+		dossier.Submitted(casefiletest.Source(t, "alpha"), nothingFromAlpha),
+		dossier.Submitted(casefiletest.Source(t, "beta"), qualityOf(t)),
+	)
+	laterStanding, err := later.Standing()
+	require.NoError(t, err)
+	for name, submissions := range map[string][]dossier.Submission{"alpha first": {alpha, beta}, "beta first": {beta, alpha}} {
+		t.Run(name, func(t *testing.T) {
+			observed, err := ofSubmissions(t, submissions...).Standing()
+
+			require.NoError(t, err)
+			assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"a"}, evidence.SubtypeSAST: nil}, observed.Findings().BySubtype())
+			assert.Equal(t, map[string]standing.Origin{"a": standing.NewOrigin(casefiletest.Source(t, "beta"), "x.go")}, observed.Findings().Origins())
+			assert.Empty(t, observed.RatchetedBy(laterStanding).Fingerprints(), "neither source reports it any more: it is resolved")
+		})
+	}
 }

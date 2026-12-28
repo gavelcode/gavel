@@ -100,15 +100,14 @@ func mustQuery(t *testing.T, data []byte, format, source, subtype string) parsef
 
 func validParsed(t *testing.T) parsefindings.Parsed {
 	t.Helper()
-	fingerprint, err := finding.NewFingerprintID("deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef")
-	require.NoError(t, err)
 	return parsefindings.Parsed{
-		RuleID:        "rule1",
-		Severity:      finding.SeverityError,
-		FilePath:      "file.go",
-		Line:          10,
-		Message:       "issue",
-		FingerprintID: fingerprint,
+		Driver:   "spotbugs",
+		RuleID:   "rule1",
+		Severity: finding.SeverityError,
+		FilePath: "file.go",
+		Line:     10,
+		Message:  "issue",
+		LineText: "return nil",
 	}
 }
 
@@ -131,4 +130,59 @@ func TestHandlerExecuteBridgeProvenanceMarksFindingsAndNamespacesFingerprints(t 
 	assert.NotEqual(t, catalogResult.Evidence.Findings[0].FingerprintID, bridgeResult.Evidence.Findings[0].FingerprintID,
 		"a bridge can never collide with a catalog tool's fingerprints")
 	assert.Contains(t, bridgeResult.Evidence.Findings[0].FingerprintID, "bridge/shellcheck/")
+}
+
+func TestHandlerExecuteAsksTheDomainForTheIdentityOfEachFinding(t *testing.T) {
+	parsed := validParsed(t)
+	parser := &fakeParser{parsed: []parsefindings.Parsed{parsed}}
+	handler := parsefindings.NewHandler(map[string]parsefindings.Parser{"sarif": parser})
+
+	result, err := handler.Execute(context.Background(), mustQuery(t, []byte("{}"), "sarif", "spotbugs", evidence.SubtypeCodeQuality.String()))
+
+	require.NoError(t, err)
+	want := finding.IdentityOf("spotbugs", "rule1", "file.go", finding.PlaceOf(10, "return nil", ""))
+	assert.Equal(t, want.Value(), result.Evidence.Findings[0].FingerprintID)
+}
+
+func TestHandlerExecuteKeepsTwoFilesApartWhenTheToolFingerprintsTheSameText(t *testing.T) {
+	first := validParsed(t)
+	first.ToolFingerprint = "same-line"
+	second := first
+	second.FilePath = "other.go"
+	parser := &fakeParser{parsed: []parsefindings.Parsed{first, second}}
+	handler := parsefindings.NewHandler(map[string]parsefindings.Parser{"sarif": parser})
+
+	result, err := handler.Execute(context.Background(), mustQuery(t, []byte("{}"), "sarif", "spotbugs", evidence.SubtypeCodeQuality.String()))
+
+	require.NoError(t, err)
+	require.Len(t, result.Evidence.Findings, 2)
+	assert.NotEqual(t, result.Evidence.Findings[0].FingerprintID, result.Evidence.Findings[1].FingerprintID)
+}
+
+func TestHandlerExecuteNumbersTheRepetitionsOfAnIdentityInTheReport(t *testing.T) {
+	parsed := validParsed(t)
+	parser := &fakeParser{parsed: []parsefindings.Parsed{parsed, parsed}}
+	handler := parsefindings.NewHandler(map[string]parsefindings.Parser{"sarif": parser})
+
+	result, err := handler.Execute(context.Background(), mustQuery(t, []byte("{}"), "sarif", "spotbugs", evidence.SubtypeCodeQuality.String()))
+
+	require.NoError(t, err)
+	require.Len(t, result.Evidence.Findings, 2)
+	identity := finding.IdentityOf("spotbugs", "rule1", "file.go", finding.PlaceOf(10, "return nil", "")).Value()
+	assert.Equal(t, identity, result.Evidence.Findings[0].FingerprintID)
+	assert.Equal(t, identity+":1", result.Evidence.Findings[1].FingerprintID)
+}
+
+func TestHandlerExecuteScopesTheNumberedIdentityOfABridge(t *testing.T) {
+	parsed := validParsed(t)
+	parser := &fakeParser{parsed: []parsefindings.Parsed{parsed, parsed}}
+	handler := parsefindings.NewHandler(map[string]parsefindings.Parser{"sarif": parser})
+	bridgeQuery := mustQuery(t, []byte("{}"), "sarif", "spotbugs", evidence.SubtypeCodeQuality.String()).WithProvenance(evidence.ProvenanceBridge)
+
+	result, err := handler.Execute(context.Background(), bridgeQuery)
+
+	require.NoError(t, err)
+	identity := finding.IdentityOf("spotbugs", "rule1", "file.go", finding.PlaceOf(10, "return nil", "")).Value()
+	assert.Equal(t, "bridge/spotbugs/"+identity, result.Evidence.Findings[0].FingerprintID)
+	assert.Equal(t, "bridge/spotbugs/"+identity+":1", result.Evidence.Findings[1].FingerprintID)
 }

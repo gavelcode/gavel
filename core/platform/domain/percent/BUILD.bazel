@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "percent",
+    srcs = ["percent.go"],
+    importpath = "github.com/usegavel/gavel/core/platform/domain/percent",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "percent_test",
+    srcs = ["percent_test.go"],
+    deps = [
+        ":percent",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

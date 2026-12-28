@@ -46,6 +46,16 @@ func TestBazelCoverageCollector_NilWhenNoCoverage(t *testing.T) {
 	assert.Nil(t, res.Data)
 }
 
+func TestBazelCoverageCollector_CarriesTheReasonWhyCoverageCouldNotBeRead(t *testing.T) {
+	c := collector.NewBazelCoverageCollector(&fakeAnalysisRunner{coverageWarn: fmt.Errorf("bazel coverage had partial failures: //pkg:lib did not build")})
+
+	res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, collectevidence.CoverageWarningPartial, res.Warning)
+	assert.Equal(t, "bazel coverage had partial failures: //pkg:lib did not build", res.Reason)
+}
+
 func TestBazelCoverageCollector_MapsTheCoverageWarningToItsKind(t *testing.T) {
 	cases := map[string]struct {
 		warning error

@@ -1,6 +1,8 @@
 package verdict_test
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -75,4 +77,56 @@ func TestARulingKeepsItsConditionsAndCopiesThem(t *testing.T) {
 
 func TestARulingWithoutNumbersHasNoConditions(t *testing.T) {
 	assert.Empty(t, verdict.NewRuling(evidence.SubtypeTests, false, "tests failed").Conditions())
+}
+
+func TestAFailedMinimumPercentNeverReadsAsReached(t *testing.T) {
+	for limitHundredths := 0; limitHundredths <= 10000; limitHundredths += 5 {
+		limit := float64(limitHundredths) / 100
+		for _, shortfall := range []float64{0.0001, 0.004, 0.01, 0.04, 0.049, 0.05, 0.051, 0.1, 0.5, 1.3} {
+			measured := limit - shortfall
+			condition := verdict.AtLeast("coverage", measured, limit, verdict.UnitPercent)
+
+			require.False(t, condition.Passed())
+			assert.NotEqual(t, condition.LimitText(), condition.MeasuredText(), "measured %v limit %v", measured, limit)
+			assert.LessOrEqual(t, textNumber(t, condition.MeasuredText()), textNumber(t, condition.LimitText()), "measured %v limit %v", measured, limit)
+		}
+	}
+}
+
+func textNumber(t *testing.T, text string) float64 {
+	t.Helper()
+	number, err := strconv.ParseFloat(strings.TrimSuffix(text, "%"), 64)
+	require.NoError(t, err)
+	return number
+}
+
+func TestAPercentConditionWritesTheMeasuredFigureRoundedDownAndTheLimitAsDeclared(t *testing.T) {
+	condition := verdict.AtLeast("coverage", 79.96, 80, verdict.UnitPercent)
+
+	assert.Equal(t, "79.9%", condition.MeasuredText())
+	assert.Equal(t, "80.0%", condition.LimitText())
+}
+
+func TestAPercentConditionKeepsTheHundredthsOfTheLimit(t *testing.T) {
+	condition := verdict.AtLeast("coverage", 79.9, 79.95, verdict.UnitPercent)
+
+	assert.Equal(t, "79.9%", condition.MeasuredText())
+	assert.Equal(t, "79.95%", condition.LimitText())
+}
+
+func TestACountConditionWritesWholeNumbers(t *testing.T) {
+	condition := verdict.AtMost("errors", 4, 3, verdict.UnitCount)
+
+	assert.Equal(t, "4", condition.MeasuredText())
+	assert.Equal(t, "3", condition.LimitText())
+}
+
+func TestAReconstitutedConditionWritesTheSameTextsAsTheOriginal(t *testing.T) {
+	original := verdict.AtLeast("coverage", 79.96, 80, verdict.UnitPercent)
+
+	restored, err := verdict.ReconstituteCondition(original.Name(), original.Operator().String(), original.Measured(), original.Limit(), original.Unit().String())
+
+	require.NoError(t, err)
+	assert.Equal(t, original.MeasuredText(), restored.MeasuredText())
+	assert.Equal(t, original.LimitText(), restored.LimitText())
 }

@@ -107,15 +107,27 @@ func TestAFindingTheToolFilesUnderAnotherSubtypeIsNotNew(t *testing.T) {
 	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
 }
 
-func TestAFindingSeenUnderTwoSubtypesIsFiledUnderTheFirstEvidence(t *testing.T) {
-	caseF := mustNewCaseFile(t)
-	addFindings(t, caseF, evidence.SubtypeSAST, "semgrep", "shared")
-	addFindings(t, caseF, evidence.SubtypeCodeQuality, "pmd", "shared", "q1")
+func TestAFindingSeenUnderTwoSubtypesIsFiledUnderTheSmallestSubtypeWhateverTheOrder(t *testing.T) {
+	for name, order := range map[string][]evidence.Subtype{
+		"sast first":    {evidence.SubtypeSAST, evidence.SubtypeCodeQuality},
+		"quality first": {evidence.SubtypeCodeQuality, evidence.SubtypeSAST},
+	} {
+		t.Run(name, func(t *testing.T) {
+			caseF := mustNewCaseFile(t)
+			for _, subtype := range order {
+				if subtype == evidence.SubtypeSAST {
+					addFindings(t, caseF, subtype, "semgrep", "shared")
+					continue
+				}
+				addFindings(t, caseF, subtype, "pmd", "shared", "q1")
+			}
 
-	observed, err := caseF.Observed()
+			observed, err := caseF.Observed()
 
-	require.NoError(t, err)
-	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"shared"}}, observed.Findings().BySubtype())
+			require.NoError(t, err)
+			assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1", "shared"}, evidence.SubtypeSAST: nil}, observed.Findings().BySubtype())
+		})
+	}
 }
 
 func TestOverPartOfTheProjectResolvesNothingOfAnySubtype(t *testing.T) {

@@ -343,9 +343,9 @@ func TestMapSubmitResult_CoverageWarningsAreTheirOwnNotes(t *testing.T) {
 		scenario string
 	}{
 		{collectevidence.CoverageWarningTestsFailed, true, nil, "tests failed, no coverage: the tests ruling and the coverage ruling already say it"},
-		{collectevidence.CoverageWarningTestsFailed, false, []judgeworkspace.CoverageNote{judgeworkspace.CoverageIncompleteTestsFailed}, "tests failed, coverage partly collected"},
-		{collectevidence.CoverageWarningNoTests, true, []judgeworkspace.CoverageNote{judgeworkspace.CoverageNoTests}, "no tests"},
-		{collectevidence.CoverageWarningPartial, false, []judgeworkspace.CoverageNote{judgeworkspace.CoverageRunPartial}, "partial"},
+		{collectevidence.CoverageWarningTestsFailed, false, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed}}, "tests failed, coverage partly collected"},
+		{collectevidence.CoverageWarningNoTests, true, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNoTests}}, "no tests"},
+		{collectevidence.CoverageWarningPartial, false, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial}}, "partial"},
 		{collectevidence.CoverageWarningNone, true, nil, "none"},
 	}
 	for _, scenario := range cases {
@@ -356,22 +356,28 @@ func TestMapSubmitResult_CoverageWarningsAreTheirOwnNotes(t *testing.T) {
 	}
 }
 
+func TestMapSubmitResult_TheCoverageNoteCarriesTheReason(t *testing.T) {
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningPartial, CoverageReason: "//pkg:lib did not build"}, "web", judgeworkspace.Options{})
+
+	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial, Reason: "//pkg:lib did not build"}}, got.CoverageNotes)
+}
+
 func TestMapSubmitResult_NotesWhenTheChangedLinesCouldNotBeDetermined(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{NewCodeUnmeasured: true}, "web", judgeworkspace.Options{})
 
-	assert.Equal(t, []judgeworkspace.CoverageNote{judgeworkspace.ChangedLinesUndetermined}, got.CoverageNotes)
+	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}}, got.CoverageNotes)
 }
 
 func TestMapSubmitResult_NotesThatTheTestRunDidNotComplete(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{Tests: collectevidence.TestsIncomplete}, "web", judgeworkspace.Options{})
 
-	assert.Equal(t, []judgeworkspace.CoverageNote{judgeworkspace.TestRunIncomplete}, got.CoverageNotes)
+	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.TestRunIncomplete}}, got.CoverageNotes)
 }
 
 func TestMapSubmitResult_KeepsTheNotesInTheOrderTheyHappen(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningPartial, Tests: collectevidence.TestsIncomplete}, "web", judgeworkspace.Options{})
 
-	assert.Equal(t, []judgeworkspace.CoverageNote{judgeworkspace.CoverageRunPartial, judgeworkspace.TestRunIncomplete}, got.CoverageNotes)
+	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial}, {Kind: judgeworkspace.TestRunIncomplete}}, got.CoverageNotes)
 }
 
 func TestMapSubmitResult_SaysNothingExtraWhenNothingWentWrong(t *testing.T) {

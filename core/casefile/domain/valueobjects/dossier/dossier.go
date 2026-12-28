@@ -47,7 +47,7 @@ func Of(submissions []Submission) (Dossier, error) {
 		submittedBy:   make(map[evidence.Subtype][]evidence.Source),
 	}
 	var reported []finding.Finding
-	firstFiledUnder := make(map[string]evidence.Subtype)
+	filings := make(map[string]filing)
 	for _, submission := range submissions {
 		each := submission.content
 		subtype := each.Subtype()
@@ -55,9 +55,7 @@ func Of(submissions []Submission) (Dossier, error) {
 			made.architectedBy = appendOnce(made.architectedBy, submission.source)
 			for _, violation := range architected.Violations() {
 				directory, _ := violation.SourceDirectory()
-				if _, filed := made.violationFrom[violation.ID()]; !filed {
-					made.violationFrom[violation.ID()] = standing.NewOrigin(submission.source, directory)
-				}
+				made.violationFrom[violation.ID()] = earlierOf(made.violationFrom, violation.ID(), standing.NewOrigin(submission.source, directory))
 			}
 		}
 		if existing, merged := made.contents[subtype]; merged {
@@ -79,9 +77,10 @@ func Of(submissions []Submission) (Dossier, error) {
 		made.submittedBy[subtype] = appendOnce(made.submittedBy[subtype], submission.source)
 		for _, found := range content.Findings() {
 			fingerprint := found.ID().Value()
-			if _, filed := firstFiledUnder[fingerprint]; !filed {
-				firstFiledUnder[fingerprint] = subtype
-				made.origins[fingerprint] = standing.NewOrigin(submission.source, found.FilePath())
+			candidate := filing{subtype: subtype, origin: standing.NewOrigin(submission.source, found.FilePath())}
+			if held, filed := filings[fingerprint]; !filed || candidate.precedes(held) {
+				filings[fingerprint] = candidate
+				made.origins[fingerprint] = candidate.origin
 			}
 			reported = append(reported, found)
 		}
@@ -89,10 +88,41 @@ func Of(submissions []Submission) (Dossier, error) {
 	made.findings = finding.Distinct(reported)
 	for _, listed := range made.findings {
 		fingerprint := listed.ID().Value()
-		subtype := firstFiledUnder[fingerprint]
+		subtype := filings[fingerprint].subtype
 		made.bySubtype[subtype] = append(made.bySubtype[subtype], fingerprint)
 	}
 	return made, nil
+}
+
+func earlierOf(held map[string]standing.Origin, key string, candidate standing.Origin) standing.Origin {
+	current, filed := held[key]
+	if !filed || originPrecedes(candidate, current) {
+		return candidate
+	}
+	return current
+}
+
+type filing struct {
+	subtype evidence.Subtype
+	origin  standing.Origin
+}
+
+func (candidate filing) precedes(held filing) bool {
+	if candidate.subtype != held.subtype {
+		return candidate.subtype.String() < held.subtype.String()
+	}
+	return originPrecedes(candidate.origin, held.origin)
+}
+
+func originPrecedes(candidate, current standing.Origin) bool {
+	candidateSource, _ := candidate.Source()
+	currentSource, _ := current.Source()
+	if candidateSource.String() != currentSource.String() {
+		return candidateSource.String() < currentSource.String()
+	}
+	candidatePlace, _ := candidate.Place()
+	currentPlace, _ := current.Place()
+	return candidatePlace < currentPlace
 }
 
 func appendOnce(sources []evidence.Source, source evidence.Source) []evidence.Source {

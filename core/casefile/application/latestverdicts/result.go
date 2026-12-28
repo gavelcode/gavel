@@ -14,12 +14,14 @@ type ProjectCommit struct {
 }
 
 type Condition struct {
-	Name     string
-	Operator string
-	Measured float64
-	Limit    float64
-	Unit     string
-	Passed   bool
+	Name         string
+	Operator     string
+	Measured     float64
+	MeasuredText string
+	Limit        float64
+	LimitText    string
+	Unit         string
+	Passed       bool
 }
 
 type Ruling struct {

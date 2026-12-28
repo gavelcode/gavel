@@ -21,7 +21,7 @@ go_library(
         "//core/casefile/application/targetscope",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/architecture",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 

@@ -1,6 +1,6 @@
 package members
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrMemberNotFound = failure.New("member not found", failure.NotFound)

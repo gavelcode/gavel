@@ -12,7 +12,7 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence",
     visibility = ["//visibility:public"],
-    deps = ["//core/shared/domain/failure"],
+    deps = ["//core/platform/domain/failure"],
 )
 
 go_test(

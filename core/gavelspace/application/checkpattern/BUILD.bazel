@@ -6,8 +6,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/application/checkpattern",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/failure",
     ],
 )
 

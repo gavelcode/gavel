@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/usegavel/gavel/core/platform/application/apperr"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -12,7 +13,6 @@ import (
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	"github.com/usegavel/gavel/core/pleading/application/projectids"
-	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 type Deps struct {

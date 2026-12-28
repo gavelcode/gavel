@@ -17,13 +17,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/application/apperr"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
-	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))

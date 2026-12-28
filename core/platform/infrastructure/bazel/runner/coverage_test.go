@@ -105,10 +105,10 @@ func TestMergeReportedCoverage_OneBaseForTheWholeReportEvenWhenAFileExistsInBoth
 
 func TestMergeReportedCoverage_AReportNamedFromTheWorkspaceIsNotTouched(t *testing.T) {
 	workspace := t.TempDir()
-	touch(t, workspace, "core/shared/a.go", "core/shared/b.go", "core/shared/core/shared/a.go")
-	report := "TN:\nSF:core/shared/a.go\nFN:3,F\nDA:3,1\nend_of_record\nSF:core/shared/b.go\nDA:4,0\nend_of_record\n"
+	touch(t, workspace, "core/platform/a.go", "core/platform/b.go", "core/platform/core/platform/a.go")
+	report := "TN:\nSF:core/platform/a.go\nFN:3,F\nDA:3,1\nend_of_record\nSF:core/platform/b.go\nDA:4,0\nend_of_record\n"
 
-	got := mergeOne(t, workspace, "//core/shared:shared_test", report)
+	got := mergeOne(t, workspace, "//core/platform:shared_test", report)
 
 	assert.Equal(t, report, got)
 }

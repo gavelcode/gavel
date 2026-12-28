@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
@@ -13,7 +14,6 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var (

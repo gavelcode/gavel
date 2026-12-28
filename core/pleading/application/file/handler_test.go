@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
 	"github.com/usegavel/gavel/core/pleading/pleadingtest"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 type fixture struct {

@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/list"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var projectID = uuid.NewString()

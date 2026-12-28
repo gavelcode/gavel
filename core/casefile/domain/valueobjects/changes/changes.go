@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 var (

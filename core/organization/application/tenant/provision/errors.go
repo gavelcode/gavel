@@ -2,7 +2,7 @@ package provision
 
 import (
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 var (

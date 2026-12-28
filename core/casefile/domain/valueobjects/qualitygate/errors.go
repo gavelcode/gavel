@@ -1,6 +1,6 @@
 package qualitygate
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrInvalidStrategy = failure.New("invalid strategy", failure.Validation)

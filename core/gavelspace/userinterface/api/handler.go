@@ -12,10 +12,10 @@ import (
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
 	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
+	"github.com/usegavel/gavel/core/platform/application/apperr"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 type Deps struct {

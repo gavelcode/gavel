@@ -29,8 +29,8 @@ import (
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 const (

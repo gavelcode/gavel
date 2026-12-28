@@ -1,6 +1,6 @@
 package preparebaseline
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var ErrInvalidCommand = failure.New("invalid preparebaseline command", failure.Validation)
 

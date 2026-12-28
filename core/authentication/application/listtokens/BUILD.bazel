@@ -14,7 +14,7 @@ go_library(
         "//core/authentication/application/members",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 

@@ -13,7 +13,7 @@ go_library(
     deps = [
         "//core/organization/domain/repositories",
         "//core/organization/domain/valueobjects/tenant",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 

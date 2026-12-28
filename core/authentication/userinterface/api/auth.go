@@ -16,10 +16,10 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/resetpassword"
 	"github.com/usegavel/gavel/core/authentication/application/revokealltokens"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/platform/application/apperr"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 type Deps struct {

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 func TestParseShouldProducePolicyFromV2Config(t *testing.T) {

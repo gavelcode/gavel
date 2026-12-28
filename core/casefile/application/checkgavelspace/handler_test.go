@@ -10,8 +10,8 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/checkgavelspace"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 const (

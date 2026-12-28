@@ -30,6 +30,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/application/listmembers"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	"github.com/usegavel/gavel/core/pleading/domain/aggregates"
@@ -41,7 +42,6 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/search/application/find"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 type projectStore struct {

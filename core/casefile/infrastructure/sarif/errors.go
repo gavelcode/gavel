@@ -1,6 +1,6 @@
 package sarif
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrDecodeSARIF   = failure.New("decode sarif", failure.Validation)

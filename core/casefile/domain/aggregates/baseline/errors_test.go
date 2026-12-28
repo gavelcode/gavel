@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 func TestErrorKinds(t *testing.T) {

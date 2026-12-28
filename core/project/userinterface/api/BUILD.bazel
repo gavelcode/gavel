@@ -9,6 +9,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/project/userinterface/api",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/platform/application/apperr",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
@@ -23,7 +24,6 @@ go_library(
         "//core/project/application/updatedefaultbranch",
         "//core/project/application/updatelanguages",
         "//core/project/application/updatequalitygate",
-        "//core/shared/application/apperr",
     ],
 )
 
@@ -37,6 +37,7 @@ go_test(
     deps = [
         ":api",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx/auth",
         "//core/platform/wire",
@@ -54,7 +55,6 @@ go_test(
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/infrastructure/memory",
         "//core/project/projecttest",
-        "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

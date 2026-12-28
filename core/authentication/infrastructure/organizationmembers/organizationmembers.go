@@ -16,7 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/shared/application/event"
+	"github.com/usegavel/gavel/core/platform/application/event"
 )
 
 var _ members.Members = (*Members)(nil)

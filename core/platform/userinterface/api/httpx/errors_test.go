@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var leakedQuery = "pq: relation \"secret_table\" does not exist"

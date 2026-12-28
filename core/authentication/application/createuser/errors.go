@@ -2,7 +2,7 @@ package createuser
 
 import (
 	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 var (

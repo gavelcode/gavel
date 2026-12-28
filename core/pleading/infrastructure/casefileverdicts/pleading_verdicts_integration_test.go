@@ -25,6 +25,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
@@ -41,7 +42,6 @@ import (
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var epoch = time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)

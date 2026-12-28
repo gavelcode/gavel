@@ -17,9 +17,9 @@ go_test(
     deps = [
         ":projectids",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "//core/project/application/getid",
         "//core/project/domain/aggregates",
-        "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/organization/domain/repositories"
-	"github.com/usegavel/gavel/core/shared/application/event"
+	"github.com/usegavel/gavel/core/platform/application/event"
 )
 
 type Handler struct {

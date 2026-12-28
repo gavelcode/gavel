@@ -1,6 +1,6 @@
 package user
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrUserNotFound      = failure.New("user not found", failure.NotFound)

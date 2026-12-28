@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/usegavel/gavel/core/platform/application/event"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {

@@ -22,7 +22,7 @@ go_library(
         "//core/gavelspace/domain/valueobjects/declaredproject",
         "//core/gavelspace/domain/valueobjects/workspace",
         "//core/organization/domain/valueobjects/tenant",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 

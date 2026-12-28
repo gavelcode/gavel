@@ -1,6 +1,6 @@
 package gatepolicy
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrInvalidRule   = failure.New("invalid gate policy rule", failure.Validation)

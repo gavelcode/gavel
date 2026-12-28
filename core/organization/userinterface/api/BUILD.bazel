@@ -12,10 +12,10 @@ go_library(
     deps = [
         "//core/organization/application/changemember",
         "//core/organization/application/listmembers",
+        "//core/platform/application/apperr",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
-        "//core/shared/application/apperr",
         "@com_github_oapi_codegen_runtime//types",
     ],
 )

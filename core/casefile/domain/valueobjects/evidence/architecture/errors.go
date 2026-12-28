@@ -1,6 +1,6 @@
 package architecture
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrInvalidViolation       = failure.New("invalid architecture violation", failure.Validation)

@@ -11,8 +11,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/shared/domain/failure",
-        "//core/shared/domain/redaction",
+        "//core/authentication/domain/valueobjects/redaction",
+        "//core/platform/domain/failure",
         "@com_github_google_uuid//:uuid",
     ],
 )
@@ -27,7 +27,7 @@ go_test(
     ],
     deps = [
         ":session",
-        "//core/shared/domain/redaction",
+        "//core/authentication/domain/valueobjects/redaction",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

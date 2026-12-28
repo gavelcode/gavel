@@ -3,6 +3,6 @@ load("@rules_go//go:def.bzl", "go_library")
 go_library(
     name = "event",
     srcs = ["event.go"],
-    importpath = "github.com/usegavel/gavel/core/shared/domain/event",
+    importpath = "github.com/usegavel/gavel/core/platform/domain/event",
     visibility = ["//visibility:public"],
 )

@@ -12,7 +12,7 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy",
     visibility = ["//visibility:public"],
-    deps = ["//core/shared/domain/failure"],
+    deps = ["//core/platform/domain/failure"],
 )
 
 go_test(

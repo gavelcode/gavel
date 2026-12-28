@@ -12,14 +12,14 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/application/event",
+        "//core/platform/domain/failure",
         "//core/project/application/gateinput",
         "//core/project/application/reviseproject",
         "//core/project/domain/aggregates",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",
-        "//core/shared/application/event",
-        "//core/shared/domain/failure",
     ],
 )
 
@@ -33,12 +33,12 @@ go_test(
     deps = [
         ":adoptinitialgate",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "//core/project/application/gateinput",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/projecttest",
-        "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

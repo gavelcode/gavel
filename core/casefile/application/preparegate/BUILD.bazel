@@ -13,8 +13,8 @@ go_library(
     deps = [
         "//core/casefile/application/sendtoserver",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/failure",
     ],
 )
 

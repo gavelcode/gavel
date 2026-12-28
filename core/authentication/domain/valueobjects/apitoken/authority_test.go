@@ -9,7 +9,7 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 var authorityNow = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)

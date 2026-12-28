@@ -20,7 +20,7 @@ go_library(
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/session",
         "//core/organization/domain/valueobjects/user",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 

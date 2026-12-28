@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/search/application/find"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 const testTenant = "22222222-2222-2222-2222-222222222222"

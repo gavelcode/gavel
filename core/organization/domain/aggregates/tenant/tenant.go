@@ -8,7 +8,7 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/shared/domain/event"
+	"github.com/usegavel/gavel/core/platform/domain/event"
 )
 
 type Tenant struct {

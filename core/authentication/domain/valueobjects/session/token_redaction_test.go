@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/redaction"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/shared/domain/redaction"
 )
 
 var tokenText = validSessionToken[:43]

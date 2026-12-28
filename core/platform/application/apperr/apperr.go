@@ -3,7 +3,7 @@ package apperr
 import (
 	"errors"
 
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 type Kind int

@@ -11,8 +11,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/authentication/domain/valueobjects/password",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/shared/domain/failure",
-        "//core/shared/domain/redaction",
+        "//core/authentication/domain/valueobjects/redaction",
+        "//core/platform/domain/failure",
     ],
 )
 
@@ -25,7 +25,7 @@ go_test(
     ],
     deps = [
         ":password",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

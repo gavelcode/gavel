@@ -1,6 +1,6 @@
 package evidence
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrInvalidSubtype    = failure.New("invalid evidence subtype", failure.Validation)

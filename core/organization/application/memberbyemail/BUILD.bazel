@@ -14,7 +14,7 @@ go_library(
         "//core/organization/domain/repositories",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 

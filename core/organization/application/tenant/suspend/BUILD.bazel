@@ -13,8 +13,8 @@ go_library(
     deps = [
         "//core/organization/domain/repositories",
         "//core/organization/domain/valueobjects/tenant",
-        "//core/shared/application/event",
-        "//core/shared/domain/failure",
+        "//core/platform/application/event",
+        "//core/platform/domain/failure",
     ],
 )
 
@@ -31,7 +31,7 @@ go_test(
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/infrastructure/memory",
         "//core/organization/organizationtest",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

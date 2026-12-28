@@ -3,7 +3,7 @@ package logout
 import (
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 var (

@@ -17,7 +17,7 @@ go_library(
         "//core/casefile/application/runscope",
         "//core/casefile/domain/valueobjects",
         "//core/organization/domain/valueobjects/tenant",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 
@@ -32,7 +32,7 @@ go_test(
         ":get",
         "//core/casefile/domain/valueobjects",
         "//core/organization/domain/valueobjects/tenant",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

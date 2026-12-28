@@ -1,6 +1,6 @@
 package passwordcredential
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrNotFound         = failure.New("password credential not found", failure.NotFound)

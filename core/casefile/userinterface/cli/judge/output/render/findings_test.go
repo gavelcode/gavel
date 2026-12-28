@@ -141,37 +141,37 @@ func TestToolSummaryCountsAccurate(t *testing.T) {
 func deltaOf(change float64) *float64 { return &change }
 
 func TestDeltaSummary_ACoverageThatWasNotComparedShowsOnlyThePercentage(t *testing.T) {
-	got := render.DeltaSummary(42, 0, 40.5, nil, 0, 0, 42, true, 0, 0, 0, false)
+	got := render.DeltaSummary(42, 0, 40.5, nil, 0, 0, 42, true, render.ArchSummary{})
 
 	assert.Contains(t, got, "coverage: 40.5%")
 	assert.NotContains(t, got, "40.5% (")
 }
 
 func TestDeltaSummary_ACoverageThatDidNotChangeSaysSo(t *testing.T) {
-	got := render.DeltaSummary(42, 0, 40.5, deltaOf(0), 0, 0, 42, true, 0, 0, 0, false)
+	got := render.DeltaSummary(42, 0, 40.5, deltaOf(0), 0, 0, 42, true, render.ArchSummary{})
 
 	assert.Contains(t, got, "coverage: 40.5% (=0.0%)")
 }
 
 func TestDeltaSummary_ALossThatRoundsToAFewTenthsIsNotAnEqualSign(t *testing.T) {
-	got := render.DeltaSummary(42, 0, 40.5, deltaOf(-0.004), 0, 0, 42, true, 0, 0, 0, false)
+	got := render.DeltaSummary(42, 0, 40.5, deltaOf(-0.004), 0, 0, 42, true, render.ArchSummary{})
 
 	assert.Contains(t, got, "coverage: 40.5% (↓0.1%)")
 }
 
 func TestDeltaSummary_AGainThatRoundsToNothingIsNotAnArrowUp(t *testing.T) {
-	got := render.DeltaSummary(42, 0, 40.5, deltaOf(0.004), 0, 0, 42, true, 0, 0, 0, false)
+	got := render.DeltaSummary(42, 0, 40.5, deltaOf(0.004), 0, 0, 42, true, render.ArchSummary{})
 
 	assert.Contains(t, got, "coverage: 40.5% (=0.0%)")
 }
 
 func TestDeltaSummary_NoPrevious(t *testing.T) {
-	got := render.DeltaSummary(42, 0, 80.0, nil, 0, 0, 0, false, 0, 0, 0, false)
+	got := render.DeltaSummary(42, 0, 80.0, nil, 0, 0, 0, false, render.ArchSummary{})
 	assert.Equal(t, "", got)
 }
 
 func TestDeltaSummary_Improvement(t *testing.T) {
-	got := render.DeltaSummary(42, -5, 80.0, deltaOf(5.0), 3, 8, 31, true, 0, 0, 0, false)
+	got := render.DeltaSummary(42, -5, 80.0, deltaOf(5.0), 3, 8, 31, true, render.ArchSummary{})
 
 	assert.Contains(t, got, "42 findings")
 	assert.Contains(t, got, "↓5 against the baseline")
@@ -182,14 +182,14 @@ func TestDeltaSummary_Improvement(t *testing.T) {
 }
 
 func TestDeltaSummary_Regression(t *testing.T) {
-	got := render.DeltaSummary(50, 8, 70.0, deltaOf(-10.0), 8, 0, 42, true, 0, 0, 0, false)
+	got := render.DeltaSummary(50, 8, 70.0, deltaOf(-10.0), 8, 0, 42, true, render.ArchSummary{})
 
 	assert.Contains(t, got, "↑8 against the baseline")
 	assert.Contains(t, got, "↓10.0%")
 }
 
 func TestDeltaSummary_NoChange(t *testing.T) {
-	got := render.DeltaSummary(42, 0, 80.0, deltaOf(0), 0, 0, 42, true, 0, 0, 0, false)
+	got := render.DeltaSummary(42, 0, 80.0, deltaOf(0), 0, 0, 42, true, render.ArchSummary{})
 
 	assert.Contains(t, got, "no change")
 	assert.Contains(t, got, "0 new")
@@ -198,16 +198,17 @@ func TestDeltaSummary_NoChange(t *testing.T) {
 }
 
 func TestDeltaSummary_WithArchViolations(t *testing.T) {
-	got := render.DeltaSummary(10, 0, 80.0, nil, 0, 0, 10, true, 2, 1, 3, true)
+	got := render.DeltaSummary(10, 0, 80.0, nil, 0, 0, 10, true, render.ArchSummary{Compared: true, Total: 99, Net: 7, New: 2, Fixed: 1, Existing: 3})
 
-	assert.Contains(t, got, "5 violations")
+	assert.Contains(t, got, "99 violations")
+	assert.Contains(t, got, "↑7 against the baseline")
 	assert.Contains(t, got, "2 new")
 	assert.Contains(t, got, "1 fixed")
 	assert.Contains(t, got, "3 existing (arch)")
 }
 
 func TestDeltaSummary_ArchOnlyNoPrevious(t *testing.T) {
-	got := render.DeltaSummary(10, 0, 0, nil, 0, 0, 0, false, 1, 0, 2, true)
+	got := render.DeltaSummary(10, 0, 0, nil, 0, 0, 0, false, render.ArchSummary{Compared: true, Total: 3, New: 1, Existing: 2})
 
 	assert.NotEqual(t, "", got)
 	assert.Contains(t, got, "3 violations")

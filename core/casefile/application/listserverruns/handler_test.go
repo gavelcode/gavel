@@ -45,6 +45,70 @@ func TestHandler_ListsTheRunsInTheOrderTheFinderGivesThem(t *testing.T) {
 	assert.Equal(t, 7, finder.limit)
 }
 
+func TestHandler_WorksOutTheTrendOnceFromTheRunsNewestFirst(t *testing.T) {
+	newest, oldest := 95.0, 90.0
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "c", CoveragePercent: &newest, TotalFindings: 10, VerdictOutcome: "pass"},
+		{CommitSHA: "b", TotalFindings: 12, VerdictOutcome: "fail"},
+		{CommitSHA: "a", CoveragePercent: &oldest, TotalFindings: 15, VerdictOutcome: "pass"},
+	}}
+	query, err := listserverruns.NewQuery("core", 3)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	trend := result.Trend
+	assert.Equal(t, 3, trend.Runs)
+	assert.Equal(t, 2, trend.Passed)
+	require.NotNil(t, trend.CoverageChange)
+	assert.InDelta(t, 5.0, *trend.CoverageChange, 0.0001)
+	assert.Equal(t, listserverruns.Improving, trend.CoverageDirection)
+	assert.Equal(t, 10, trend.LatestFindings)
+	assert.Equal(t, -5, trend.FindingsChange)
+	assert.Equal(t, listserverruns.Improving, trend.FindingsDirection, "fewer findings is an improvement")
+}
+
+func TestHandler_ACoverageThatWasNotMeasuredAtBothEndsHasNoChange(t *testing.T) {
+	only := 90.0
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "b", CoveragePercent: &only, TotalFindings: 3},
+		{CommitSHA: "a", TotalFindings: 1},
+	}}
+	query, err := listserverruns.NewQuery("core", 2)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.Trend.CoverageChange)
+	assert.Equal(t, listserverruns.Worsening, result.Trend.FindingsDirection)
+}
+
+func TestHandler_ALossTooSmallToShowIsNotAnImprovementOrAWorsening(t *testing.T) {
+	newest, oldest := 80.0, 80.004
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "b", CoveragePercent: &newest}, {CommitSHA: "a", CoveragePercent: &oldest},
+	}}
+	query, err := listserverruns.NewQuery("core", 2)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, listserverruns.Worsening, result.Trend.CoverageDirection, "-0.004 reads as -0.1%")
+}
+
+func TestHandler_WithoutRunsThereIsNoTrend(t *testing.T) {
+	query, err := listserverruns.NewQuery("core", 2)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(&fakeFinder{defaultBranch: "main"}, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Zero(t, result.Trend.Runs)
+}
+
 func TestHandler_ReturnsTheFinderError(t *testing.T) {
 	failure := errors.New("unreachable")
 	query, err := listserverruns.NewQuery("core", 7)

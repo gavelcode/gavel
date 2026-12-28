@@ -212,7 +212,7 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, countsOf(projResult), projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPreviousFindings, projResult.Delta.NewViolationsCount, projResult.Delta.FixedViolationsCount, projResult.Delta.ExistingViolationsCount, projResult.Delta.HasArchPrevious)); err != nil {
+		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPreviousFindings, archSummaryOf(projResult))); err != nil {
 			return err
 		}
 		for i, rl := range projResult.Rulings {
@@ -350,4 +350,15 @@ func explained(err error) error {
 		return fmt.Errorf("%w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml", err)
 	}
 	return err
+}
+
+func archSummaryOf(result judgeworkspace.ProjectResult) render.ArchSummary {
+	return render.ArchSummary{
+		Compared: result.Delta.HasArchPrevious,
+		Total:    result.Newness.TotalViolations,
+		Net:      result.Delta.ViolationsDelta,
+		New:      result.Delta.NewViolationsCount,
+		Fixed:    result.Delta.FixedViolationsCount,
+		Existing: result.Delta.ExistingViolationsCount,
+	}
 }

@@ -131,8 +131,17 @@ func formatFinding(finding FindingItem) string {
 	)
 }
 
-func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64, coverageDelta *float64, newCount, fixedCount, existingCount int, hasPrevious bool, archNew, archFixed, archExisting int, hasArchPrevious bool) string {
-	if !hasPrevious && !hasArchPrevious {
+type ArchSummary struct {
+	Compared bool
+	Total    int
+	Net      int
+	New      int
+	Fixed    int
+	Existing int
+}
+
+func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64, coverageDelta *float64, newCount, fixedCount, existingCount int, hasPrevious bool, arch ArchSummary) string {
+	if !hasPrevious && !arch.Compared {
 		return ""
 	}
 
@@ -151,12 +160,10 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64,
 		)
 	}
 
-	if hasArchPrevious {
-		totalArch := archNew + archExisting
-		archDelta := archNew - archFixed
-		fmt.Fprintf(&builder, "  %s\n", deltaLine("violations", totalArch, archDelta))
+	if arch.Compared {
+		fmt.Fprintf(&builder, "  %s\n", deltaLine("violations", arch.Total, arch.Net))
 		fmt.Fprintf(&builder, "  %s\n",
-			ui.Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing (arch)", archNew, archFixed, archExisting)),
+			ui.Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing (arch)", arch.New, arch.Fixed, arch.Existing)),
 		)
 	}
 	return builder.String()

@@ -133,7 +133,7 @@ func TestRunLintFile_NewFindingsAreListed(t *testing.T) {
 }
 
 func TestRunTrends_WithData(t *testing.T) {
-	trendsJSON := `[{"commit_sha":"abc1234567","branch":"main","coverage_percent":92.0,"total_findings":10,"new_findings":0,"resolved_findings":2,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"}]`
+	trendsJSON := `{"runs":[{"commit_sha":"abc1234567","branch":"main","coverage_percent":92.0,"total_findings":10,"new_findings":0,"resolved_findings":2,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"}]}`
 	cli := fakeCLI(t, trendsJSON)
 
 	result, err := runTrends(context.Background(), cli, TrendsInput{Project: "core"})
@@ -145,7 +145,7 @@ func TestRunTrends_WithData(t *testing.T) {
 }
 
 func TestRunTrends_EmptyHistory(t *testing.T) {
-	cli := fakeCLI(t, `[]`)
+	cli := fakeCLI(t, `{"runs":[]}`)
 
 	result, err := runTrends(context.Background(), cli, TrendsInput{Project: "core"})
 
@@ -154,7 +154,7 @@ func TestRunTrends_EmptyHistory(t *testing.T) {
 }
 
 func TestRunTrends_WithBranchFilter(t *testing.T) {
-	trendsJSON := `[{"commit_sha":"abc","branch":"feat","total_findings":5,"new_findings":1,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"}]`
+	trendsJSON := `{"runs":[{"commit_sha":"abc","branch":"feat","total_findings":5,"new_findings":1,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"}]}`
 	cli := fakeCLI(t, trendsJSON)
 
 	result, err := runTrends(context.Background(), cli, TrendsInput{Project: "core", Branch: "feat"})
@@ -164,7 +164,7 @@ func TestRunTrends_WithBranchFilter(t *testing.T) {
 }
 
 func TestRunTrends_AnOmittedLimitIsTenAndANegativeOneReachesTheCLIToBeRefused(t *testing.T) {
-	cli, args := fakeCLICapturingArgs(t, `[]`)
+	cli, args := fakeCLICapturingArgs(t, `{"runs":[]}`)
 
 	_, err := runTrends(context.Background(), cli, TrendsInput{Project: "core"})
 	require.NoError(t, err)
@@ -173,19 +173,6 @@ func TestRunTrends_AnOmittedLimitIsTenAndANegativeOneReachesTheCLIToBeRefused(t 
 	_, err = runTrends(context.Background(), cli, TrendsInput{Project: "core", Limit: -2})
 	require.NoError(t, err)
 	assert.Contains(t, args(), "--limit=-2")
-}
-
-func TestTrendArrow_PositiveDelta(t *testing.T) {
-	assert.Equal(t, "▲", trendArrow(5.0))
-}
-
-func TestTrendArrow_NegativeDelta(t *testing.T) {
-	assert.Equal(t, "▼", trendArrow(-3.0))
-}
-
-func TestTrendArrow_NearZero(t *testing.T) {
-	assert.Equal(t, "→", trendArrow(0.005))
-	assert.Equal(t, "▼", trendArrow(-0.005), "a loss of 0.1% is written, so it is shown as a loss")
 }
 
 func TestTrendTimeAgo_JustNow(t *testing.T) {
@@ -230,10 +217,10 @@ func TestCompressRanges_MixedRangesAndSingles(t *testing.T) {
 func TestFormatTrendsOutput_WithMultipleEntries(t *testing.T) {
 	cov1 := 95.0
 	cov2 := 90.0
-	data := fmt.Sprintf(`[
+	data := fmt.Sprintf(`{"runs":[
 		{"commit_sha":"aaabbb1234567","branch":"main","coverage_percent":%f,"total_findings":3,"new_findings":0,"resolved_findings":1,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-15T10:00:00Z"},
 		{"commit_sha":"cccdddd1234567","branch":"main","coverage_percent":%f,"total_findings":5,"new_findings":2,"resolved_findings":0,"verdict_outcome":"fail","created_at":"2026-06-14T08:00:00Z"}
-	]`, cov1, cov2)
+	],"summary":{"runs":2,"passed":1,"coverage":{"latest":%f,"change":5,"direction":"improving"},"findings":{"latest":3,"change":-2,"direction":"improving"}}}`, cov1, cov2, cov1)
 
 	result, err := formatTrendsOutput([]byte(data), "core", trendScope{})
 
@@ -392,7 +379,7 @@ func TestRunArch_CLIError(t *testing.T) {
 }
 
 func TestFormatTrendsOutput_NoCoverage(t *testing.T) {
-	data := `[{"commit_sha":"abc","branch":"main","total_findings":0,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-15T10:00:00Z"}]`
+	data := `{"runs":[{"commit_sha":"abc","branch":"main","total_findings":0,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-15T10:00:00Z"}],"summary":{"runs":1,"passed":1,"findings":{"latest":0,"change":0,"direction":"steady"}}}`
 
 	result, err := formatTrendsOutput([]byte(data), "core", trendScope{})
 

@@ -237,9 +237,16 @@ func TestTrends_JSONOutput(t *testing.T) {
 	err := cmd.Execute()
 
 	require.NoError(t, err)
-	var entries []map[string]interface{}
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &entries))
+	var answer struct {
+		Runs    []map[string]interface{} `json:"runs"`
+		Summary map[string]interface{}   `json:"summary"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &answer))
+	entries := answer.Runs
 	assert.Len(t, entries, 2)
+	assert.InDelta(t, 2, answer.Summary["runs"], 0)
+	assert.InDelta(t, 1, answer.Summary["passed"], 0)
+	assert.Contains(t, answer.Summary, "findings")
 	assert.Equal(t, "abc1234567890", entries[0]["commit_sha"])
 	approved := 0
 	for _, each := range entries {
@@ -248,6 +255,44 @@ func TestTrends_JSONOutput(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, approved, "the JSON says which runs were approved")
+}
+
+func TestTrends_TheJSONCarriesTheSummaryTheTableTells(t *testing.T) {
+	now := time.Now()
+	newest, oldest := 95.0, 85.0
+	connect, _ := connectorFor(t, []caseFileItem{
+		{ID: "11111111-1111-1111-1111-111111111111", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "newer", Branch: "main", CoveragePercent: &newest, TotalFindings: 3, VerdictOutcome: "pass", CreatedAt: now.Format(time.RFC3339), StartedAt: now.Format(time.RFC3339)},
+		{ID: "33333333-3333-3333-3333-333333333333", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "older", Branch: "main", CoveragePercent: &oldest, TotalFindings: 8, VerdictOutcome: "fail", CreatedAt: now.Add(-time.Hour).Format(time.RFC3339), StartedAt: now.Add(-time.Hour).Format(time.RFC3339)},
+	})
+
+	output, err := runTrends(t, connect, "--json")
+
+	require.NoError(t, err)
+	var answer struct {
+		Summary struct {
+			Runs     int `json:"runs"`
+			Passed   int `json:"passed"`
+			Coverage struct {
+				Latest    float64 `json:"latest"`
+				Change    float64 `json:"change"`
+				Direction string  `json:"direction"`
+			} `json:"coverage"`
+			Findings struct {
+				Latest    int    `json:"latest"`
+				Change    int    `json:"change"`
+				Direction string `json:"direction"`
+			} `json:"findings"`
+		} `json:"summary"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(output), &answer))
+	assert.Equal(t, 2, answer.Summary.Runs)
+	assert.Equal(t, 1, answer.Summary.Passed)
+	assert.InDelta(t, 95.0, answer.Summary.Coverage.Latest, 0.001)
+	assert.InDelta(t, 10.0, answer.Summary.Coverage.Change, 0.001)
+	assert.Equal(t, "improving", answer.Summary.Coverage.Direction)
+	assert.Equal(t, 3, answer.Summary.Findings.Latest)
+	assert.Equal(t, -5, answer.Summary.Findings.Change)
+	assert.Equal(t, "improving", answer.Summary.Findings.Direction)
 }
 
 func TestTrends_EmptyHistory(t *testing.T) {
@@ -372,8 +417,11 @@ func TestTrends_JSONKeepsItsShapeWhateverTheBranchChoice(t *testing.T) {
 		output, err := runTrends(t, connect, args...)
 
 		require.NoError(t, err)
-		var entries []map[string]any
-		require.NoError(t, json.Unmarshal([]byte(output), &entries))
+		var answer struct {
+			Runs []map[string]any `json:"runs"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(output), &answer))
+		entries := answer.Runs
 		require.Len(t, entries, 2)
 		assert.Equal(t, "main", entries[0]["branch"])
 		assert.Contains(t, entries[0], "commit_sha")

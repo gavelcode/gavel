@@ -1,0 +1,143 @@
+package judgeworkspace_test
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
+)
+
+const (
+	testCommitSHA = "abc123def456"
+	testBranch    = "main"
+	testWorkspace = "/tmp/test-workspace"
+)
+
+type localFixture struct {
+	deps      judgeworkspace.Deps
+	cfRepo    *memcasefile.CaseFileRepository
+	projRepo  *memproject.ProjectRepository
+	baselines *casefiletest.Baselines
+}
+
+func newLocalFixture(t *testing.T) localFixture {
+	t.Helper()
+
+	cfRepo := memcasefile.NewCaseFileRepository()
+	projRepo := memproject.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
+
+	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	ingestEv := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
+
+	return localFixture{
+		deps: judgeworkspace.Deps{
+			Log:    slog.Default(),
+			Submit: submitH,
+		},
+		cfRepo:    cfRepo,
+		projRepo:  projRepo,
+		baselines: baselines,
+	}
+}
+
+func buildCollectedEvidence(t *testing.T, fingerprints []string, coveragePct float64) collectevidence.Result {
+	t.Helper()
+
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+
+	findingDTOs := make([]evidencedto.Finding, 0, len(fingerprints))
+	for idx, fingerprint := range fingerprints {
+		findingDTOs = append(findingDTOs, evidencedto.Finding{
+			Tool:          "test-linter",
+			RuleID:        fmt.Sprintf("rule-%d", idx),
+			Severity:      "error",
+			FilePath:      fmt.Sprintf("file%d.go", idx),
+			Line:          idx + 1,
+			Message:       fmt.Sprintf("finding %d", idx),
+			FingerprintID: fingerprint,
+		})
+	}
+
+	evidences := make([]evidencedto.Evidence, 0, 2)
+
+	evidences = append(evidences, evidencedto.Evidence{
+		Subtype:     evidence.SubtypeCodeQuality.String(),
+		Source:      "test-linter",
+		CollectedAt: now,
+		Findings:    findingDTOs,
+	})
+
+	totalLines := 1000
+	coveredLines := int(coveragePct * float64(totalLines) / 100)
+	evidences = append(evidences, evidencedto.Evidence{
+		Subtype:     evidence.SubtypeCoverage.String(),
+		Source:      "test-coverage",
+		CollectedAt: now,
+		Coverage: &evidencedto.Coverage{
+			TotalLines:   totalLines,
+			CoveredLines: coveredLines,
+		},
+	})
+
+	return collectevidence.Result{
+		Evidences:     evidences,
+		FindingsCount: len(fingerprints),
+		CovPercent:    coveragePct,
+		Findings:      findingDTOs,
+	}
+}
+
+type projectOption func(t *testing.T, p *aggregates.Project)
+
+func withGate(gate gatepolicy.Policy) projectOption {
+	return func(_ *testing.T, p *aggregates.Project) {
+		p.EnforceGate(gate, time.Now().UTC())
+	}
+}
+
+func mustSeedProject(t *testing.T, repo *memproject.ProjectRepository, key string, opts ...projectOption) aggregates.Project {
+	t.Helper()
+
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, "Test "+key), projecttest.TargetPattern(t, "//..."), projecttest.Moment)
+	require.NoError(t, err)
+
+	for _, opt := range opts {
+		opt(t, &project)
+	}
+
+	project.ClearEvents()
+	require.NoError(t, repo.Save(context.Background(), project))
+	return project
+}
+
+func mustBuildZeroToleranceGate(t *testing.T) gatepolicy.Policy {
+	t.Helper()
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
+	require.NoError(t, err)
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
+	return gate
+}

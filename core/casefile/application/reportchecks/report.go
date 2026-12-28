@@ -1,0 +1,57 @@
+package reportchecks
+
+import "context"
+
+const (
+	ConclusionSuccess = "success"
+	ConclusionFailure = "failure"
+)
+
+type Project struct {
+	Name     string
+	Passed   bool
+	New      int
+	Fixed    int
+	Coverage *float64
+}
+
+type Violation struct {
+	Rule      string
+	SourcePkg string
+	TargetPkg string
+	Message   string
+}
+
+type Finding struct {
+	Path       string
+	Line       int
+	Tool       string
+	RuleID     string
+	Severity   string
+	Message    string
+	Provenance string
+}
+
+type Report struct {
+	Name       string
+	HeadSHA    string
+	Conclusion string
+	Projects   []Project
+	Violations []Violation
+	Findings   []Finding
+	Unreadable []string
+}
+
+type Published struct {
+	CheckRunID int64
+	URL        string
+}
+
+type Publisher interface {
+	Publish(ctx context.Context, report Report) (Published, error)
+	UpsertComment(ctx context.Context, prNumber int, report Report) error
+}
+
+type Progress interface {
+	Skipped(location string) error
+}

@@ -106,6 +106,10 @@ func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, conne
 		if errors.Is(err, listserverruns.ErrForbidden) {
 			return fmt.Errorf("the token needs the read scope to fetch trends: create a token with the read scope (an administrator token also reads) and set it in GAVEL_TOKEN: %w", err)
 		}
+		var noBranch listserverruns.NoDefaultBranchError
+		if errors.As(err, &noBranch) {
+			err = fmt.Errorf("%w: ask for a branch with --branch or for every branch with --all-branches", err)
+		}
 		return fmt.Errorf("fetch trends: %w", err)
 	}
 

@@ -296,6 +296,17 @@ func TestTrends_FollowsTheDefaultBranchOfTheServerWithoutFlags(t *testing.T) {
 	assert.NotContains(t, output, "all branches")
 }
 
+func TestTrends_AServerWithoutADefaultBranchSaysWhatToAskFor(t *testing.T) {
+	connect, finder := connectorFor(t, twoBranches())
+	finder.defaultBranch = ""
+
+	_, err := runTrends(t, connect)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "fetch trends: the server has no default branch for project")
+	assert.Contains(t, err.Error(), ": ask for a branch with --branch or for every branch with --all-branches")
+}
+
 func TestTrends_BranchAsksTheServerForThatBranch(t *testing.T) {
 	connect, finder := connectorFor(t, twoBranches())
 

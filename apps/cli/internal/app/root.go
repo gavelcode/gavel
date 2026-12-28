@@ -9,12 +9,14 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/lint"
@@ -48,17 +50,19 @@ type Deps struct {
 	WorkspaceRegistrar declaredworkspace.Registrar
 	Baselines          preparebaseline.BaselineRepository
 	GetBaselineHandler *getbaseline.Handler
-	SourceContext      judge.SourceContext
+	SourceContext      judgeworkspace.SourceContext
 
-	Verifier judge.StructureVerifier
+	Verifier judgeworkspace.StructureVerifier
 
-	JudgeTargetResolver judge.TargetResolver
-	ServerConnector     judge.ServerConnector
+	JudgeTargetResolver judgeworkspace.TargetResolver
+	ServerConnector     judgeworkspace.ServerConnector
 	ProjectGates        preparegate.ProjectGates
 	SourceReader        sendtoserver.SourceReader
 	RunsConnector       trends.RunsConnector
 	RunsServers         listserverruns.Servers
 	ChecksPublisher     report.PublisherFactory
+	Verdicts            storedverdicts.Verdicts
+	WorkspaceFiles      judgeworkspace.WorkspaceFiles
 }
 
 func NewRootCommand(deps Deps) *cobra.Command {
@@ -86,20 +90,28 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	}
 	root.PersistentFlags().BoolVar(&verbose, "verbose", false, "Enable debug logging")
 
-	runner := judge.NewRunner(
-		deps.SubmitHandler, deps.CollectEvHandler,
-		deps.WorkspaceRegistrar, deps.Baselines,
-		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,
-		deps.Logger, deps.JudgeTargetResolver,
-		deps.ServerConnector, deps.SourceReader, deps.ProjectGates,
-	)
+	runner := judge.NewRunner(judgeworkspace.NewHandler(judgeworkspace.Dependencies{
+		Submit:         deps.SubmitHandler,
+		Collect:        deps.CollectEvHandler,
+		Registrar:      deps.WorkspaceRegistrar,
+		Baselines:      deps.Baselines,
+		SourceContext:  deps.SourceContext,
+		Verifier:       deps.Verifier,
+		Files:          deps.WorkspaceFiles,
+		TargetResolver: deps.JudgeTargetResolver,
+		Connector:      deps.ServerConnector,
+		Sources:        deps.SourceReader,
+		ProjectGates:   deps.ProjectGates,
+		Verdicts:       deps.Verdicts,
+		Log:            deps.Logger,
+	}), deps.WorkspaceResolver, deps.Logger)
 	root.AddCommand(judge.NewCommand(runner))
 	root.AddCommand(lint.NewCommand(runner))
 	root.AddCommand(initgavel.NewCommand(deps.WorkspaceResolver, deps.InitWorkspace, initgavel.NewPrompts()))
 	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.ValidateWorkspace))
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
 	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, deps.RegisterDeclared, NewBaselineSummary(deps.GetBaselineHandler)))
-	root.AddCommand(report.NewCommand(deps.WorkspaceResolver, deps.ChecksPublisher))
+	root.AddCommand(report.NewCommand(deps.Verdicts, deps.WorkspaceResolver, deps.ChecksPublisher))
 	root.AddCommand(trends.NewCommand(deps.RunsServers, deps.RunsConnector))
 	root.AddCommand(gavelmcp.NewCommand(deps.Version))
 

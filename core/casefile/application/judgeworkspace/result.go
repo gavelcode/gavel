@@ -1,0 +1,131 @@
+package judgeworkspace
+
+import (
+	"time"
+
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
+)
+
+const (
+	JudgedByLocal  = "local"
+	JudgedByServer = "server"
+)
+
+type ProjectResult struct {
+	Name                   string
+	Verdict                string
+	CommitSHA              string
+	Branch                 string
+	StartedAt              time.Time
+	FindingsCount          int
+	ViolationsCount        int
+	CoveragePercent        float64
+	CoverageSkipped        bool
+	NewCodeCoveragePercent float64
+	CoverageByFile         []evidencedto.FileCoverage
+	PreviousCoverageByFile []evidencedto.FileCoverage
+	Rulings                []finalize.RulingView
+	Findings               []evidencedto.Finding
+	Violations             []evidencedto.Violation
+	Delta                  Delta
+	FirstRun               bool
+	RawSARIFDocs           [][]byte
+	RawLCOV                []byte
+	JudgedBy               string
+	ServerURL              string
+	GateFrom               string
+	TargetFile             string
+	GateAdopted            bool
+	BuildWarning           string
+	CoverageNotes          []CoverageNote
+	NoCoverageData         bool
+	UnanalyzedTools        []string
+	ToolFailures           []evidencedto.ToolFailure
+}
+
+const catalogProvenance = "catalog"
+
+func (r ProjectResult) FindingStatus(fingerprint string) string {
+	if !r.Delta.HasPrevious {
+		return ""
+	}
+	if r.Delta.NewFingerprints[fingerprint] {
+		return storedverdicts.StatusNew
+	}
+	return storedverdicts.StatusExisting
+}
+
+func (r ProjectResult) ViolationStatus(violation evidencedto.Violation) string {
+	if !r.Delta.HasArchPrevious {
+		return ""
+	}
+	if r.Delta.NewViolationIDs[violation.ID()] {
+		return storedverdicts.StatusNew
+	}
+	return storedverdicts.StatusExisting
+}
+
+func (r ProjectResult) Stored() storedverdicts.Verdict {
+	stored := storedverdicts.Verdict{
+		Name:      r.Name,
+		Outcome:   r.Verdict,
+		CommitSHA: r.CommitSHA,
+		Branch:    r.Branch,
+		StartedAt: r.StartedAt,
+	}
+	if !r.CoverageSkipped && !r.NoCoverageData {
+		coverage := r.CoveragePercent
+		stored.CoveragePercent = &coverage
+	}
+	for _, found := range r.Findings {
+		provenance := found.Provenance
+		if provenance == "" {
+			provenance = catalogProvenance
+		}
+		stored.Findings = append(stored.Findings, storedverdicts.Finding{
+			Tool:        found.Tool,
+			RuleID:      found.RuleID,
+			Severity:    found.Severity,
+			FilePath:    found.FilePath,
+			Line:        found.Line,
+			Message:     found.Message,
+			Fingerprint: found.FingerprintID,
+			Status:      r.FindingStatus(found.FingerprintID),
+			Provenance:  provenance,
+		})
+	}
+	for _, violation := range r.Violations {
+		stored.Violations = append(stored.Violations, storedverdicts.Violation{
+			Rule:      violation.Rule,
+			SourcePkg: violation.SourcePkg,
+			TargetPkg: violation.TargetPkg,
+			Message:   violation.Message,
+			Status:    r.ViolationStatus(violation),
+		})
+	}
+	if r.Delta.HasPrevious || r.Delta.HasArchPrevious {
+		stored.Delta = &storedverdicts.Delta{
+			HasPrevious:   r.Delta.HasPrevious,
+			NewCount:      r.Delta.NewCount,
+			FixedCount:    r.Delta.FixedCount,
+			ExistingCount: r.Delta.ExistingCount,
+		}
+	}
+	return stored
+}
+
+type Result struct {
+	Projects  []ProjectResult
+	StartedAt time.Time
+}
+
+func (r Result) Unapproved() bool {
+	for _, project := range r.Projects {
+		if !finalize.Approves(project.Verdict) {
+			return true
+		}
+	}
+	return false
+}

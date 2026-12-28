@@ -42,7 +42,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 			return Result{}, fmt.Errorf("find the default branch of project %s: %w", project, err)
 		}
 		if defaultBranch == "" {
-			return Result{}, fmt.Errorf("the server has no default branch for project %s: ask for a branch with --branch or for every branch with --all-branches", project)
+			return Result{}, NoDefaultBranchError{Project: project}
 		}
 		branch = defaultBranch
 	}

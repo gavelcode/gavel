@@ -368,7 +368,7 @@ func TestUploadSource_PostsTheFilesToTheCaseFile(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	err = apiClient.UploadSource(context.Background(), sourceCaseFile, []sendtoserver.SourceFile{
+	_, err = apiClient.UploadSource(context.Background(), sourceCaseFile, []sendtoserver.SourceFile{
 		{Path: "main.go", Content: "package main"},
 	})
 
@@ -380,7 +380,7 @@ func TestUploadSource_EmptyFilesSkips(t *testing.T) {
 	apiClient, err := gavelserver.New("http://unused", "tok")
 	require.NoError(t, err)
 
-	err = apiClient.UploadSource(context.Background(), sourceCaseFile, nil)
+	_, err = apiClient.UploadSource(context.Background(), sourceCaseFile, nil)
 	require.NoError(t, err)
 }
 
@@ -388,7 +388,7 @@ func TestUploadSource_RefusesACaseFileThatIsNotAnId(t *testing.T) {
 	apiClient, err := gavelserver.New("http://unused", "tok")
 	require.NoError(t, err)
 
-	err = apiClient.UploadSource(context.Background(), "not-an-id", []sendtoserver.SourceFile{{Path: "x.go", Content: "x"}})
+	_, err = apiClient.UploadSource(context.Background(), "not-an-id", []sendtoserver.SourceFile{{Path: "x.go", Content: "x"}})
 
 	require.Error(t, err)
 }
@@ -405,13 +405,15 @@ func TestUploadSource_ServerErrorCarriesTheReasonTheServerGave(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	err = apiClient.UploadSource(context.Background(), sourceCaseFile, []sendtoserver.SourceFile{
+	upload, err := apiClient.UploadSource(context.Background(), sourceCaseFile, []sendtoserver.SourceFile{
 		{Path: "x.go", Content: "x"},
 	})
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "413")
-	assert.Contains(t, err.Error(), "request body too large")
+	require.NoError(t, err)
+	require.Len(t, upload.Failed, 1)
+	assert.Equal(t, 1, upload.Failed[0].Files)
+	assert.Contains(t, upload.Failed[0].Err.Error(), "413")
+	assert.Contains(t, upload.Failed[0].Err.Error(), "request body too large")
 }
 
 func TestEvidenceToWire_FindingsEvidence(t *testing.T) {

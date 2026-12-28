@@ -191,6 +191,7 @@ func TestHandler_FailsWhenTheServerHasNoDefaultBranchForTheProject(t *testing.T)
 
 	_, err = listserverruns.NewHandler(&fakeFinder{}, &fakeKeys{}).Execute(context.Background(), query)
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no default branch")
+	var missing listserverruns.NoDefaultBranchError
+	require.ErrorAs(t, err, &missing)
+	assert.Equal(t, "core", missing.Project)
 }

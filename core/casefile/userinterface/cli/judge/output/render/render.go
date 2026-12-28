@@ -1,11 +1,11 @@
 package render
 
 import (
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 )
 
-func Findings(projResult pipeline.Result) string {
+func Findings(projResult judgeworkspace.ProjectResult) string {
 	items := make([]FindingItem, 0, len(projResult.Findings))
 	for _, finding := range projResult.Findings {
 		items = append(items, FindingItem{
@@ -32,7 +32,7 @@ func Findings(projResult pipeline.Result) string {
 	return FindingsBlock(items) + ToolSummary(items) + ViolationsBlock(vItems)
 }
 
-func CoverageSummary(projResult pipeline.Result) string {
+func CoverageSummary(projResult judgeworkspace.ProjectResult) string {
 	if len(projResult.CoverageByFile) == 0 {
 		return ""
 	}

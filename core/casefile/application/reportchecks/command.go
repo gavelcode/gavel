@@ -6,32 +6,61 @@ import (
 )
 
 type Command struct {
-	checkRun CheckRun
-	prNumber int
+	workspace string
+	project   string
+	commit    string
+	checkName string
+	newOnly   bool
+	prNumber  int
 }
 
-func NewCommand(checkRun CheckRun, prNumber int) (Command, error) {
-	if strings.TrimSpace(checkRun.Name) == "" {
-		return Command{}, fmt.Errorf("%w: check run name must not be empty", ErrInvalidCommand)
+type CommandOption func(*Command)
+
+func WithProject(project string) CommandOption {
+	return func(c *Command) { c.project = project }
+}
+
+func WithCommit(commit string) CommandOption {
+	return func(c *Command) { c.commit = commit }
+}
+
+func WithCheckName(name string) CommandOption {
+	return func(c *Command) { c.checkName = name }
+}
+
+func OnlyNew() CommandOption {
+	return func(c *Command) { c.newOnly = true }
+}
+
+func WithPullRequest(number int) CommandOption {
+	return func(c *Command) { c.prNumber = number }
+}
+
+func NewCommand(workspace string, opts ...CommandOption) (Command, error) {
+	cmd := Command{workspace: workspace}
+	for _, opt := range opts {
+		opt(&cmd)
 	}
-	if strings.TrimSpace(checkRun.HeadSHA) == "" {
-		return Command{}, fmt.Errorf("%w: head SHA must not be empty", ErrInvalidCommand)
+	if strings.TrimSpace(cmd.workspace) == "" {
+		return Command{}, fmt.Errorf("%w: workspace must not be empty", ErrInvalidCommand)
 	}
-	if checkRun.Conclusion != ConclusionSuccess && checkRun.Conclusion != ConclusionFailure {
-		return Command{}, fmt.Errorf("%w: conclusion %q is not supported", ErrInvalidCommand, checkRun.Conclusion)
-	}
-	if prNumber < 0 {
+	if cmd.prNumber < 0 {
 		return Command{}, fmt.Errorf("%w: pull request number must not be negative", ErrInvalidCommand)
 	}
-	copied := checkRun
-	copied.Annotations = append([]Annotation(nil), checkRun.Annotations...)
-	return Command{checkRun: copied, prNumber: prNumber}, nil
+	return cmd, nil
 }
 
-func (c Command) CheckRun() CheckRun {
-	copied := c.checkRun
-	copied.Annotations = append([]Annotation(nil), c.checkRun.Annotations...)
-	return copied
-}
+func (c Command) Workspace() string { return c.workspace }
+func (c Command) Project() string   { return c.project }
+func (c Command) Commit() string    { return c.commit }
+func (c Command) NewOnly() bool     { return c.newOnly }
+func (c Command) PRNumber() int     { return c.prNumber }
 
-func (c Command) PRNumber() int { return c.prNumber }
+const defaultCheckName = "gavel"
+
+func (c Command) CheckName() string {
+	if c.checkName == "" {
+		return defaultCheckName
+	}
+	return c.checkName
+}

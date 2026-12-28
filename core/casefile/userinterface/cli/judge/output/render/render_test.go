@@ -7,17 +7,17 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 )
 
 func TestFindings_EmptyResultProducesEmptyBlock(t *testing.T) {
-	out := render.Findings(pipeline.Result{})
+	out := render.Findings(judgeworkspace.ProjectResult{})
 	assert.NotContains(t, out, "fp1")
 }
 
 func TestFindings_RendersFindingMessage(t *testing.T) {
-	result := pipeline.Result{
+	result := judgeworkspace.ProjectResult{
 		Findings: []evidencedto.Finding{
 			{Tool: "PMD", RuleID: "R1", Severity: "error", FilePath: "a.go", Line: 1, Message: "null check missing", FingerprintID: "fp1"},
 		},
@@ -30,11 +30,11 @@ func TestFindings_RendersFindingMessage(t *testing.T) {
 }
 
 func TestFindings_DoesNotPanicWithNewFingerprintDelta(t *testing.T) {
-	result := pipeline.Result{
+	result := judgeworkspace.ProjectResult{
 		Findings: []evidencedto.Finding{
 			{Tool: "PMD", RuleID: "R1", Severity: "error", FilePath: "a.go", Line: 1, Message: "m", FingerprintID: "fp-new"},
 		},
-		Delta: pipeline.Delta{
+		Delta: judgeworkspace.Delta{
 			HasPrevious:     true,
 			NewFingerprints: map[string]bool{"fp-new": true},
 		},
@@ -45,12 +45,12 @@ func TestFindings_DoesNotPanicWithNewFingerprintDelta(t *testing.T) {
 }
 
 func TestCoverageSummary_EmptyReturnsEmpty(t *testing.T) {
-	out := render.CoverageSummary(pipeline.Result{})
+	out := render.CoverageSummary(judgeworkspace.ProjectResult{})
 	assert.Empty(t, out)
 }
 
 func TestCoverageSummary_ShowsTopLevelDirectories(t *testing.T) {
-	result := pipeline.Result{
+	result := judgeworkspace.ProjectResult{
 		CoverageByFile: []evidencedto.FileCoverage{
 			{FilePath: "pkg/a.go", Covered: []int{1, 2, 3}, Uncovered: []int{4}},
 			{FilePath: "pkg/b.go", Covered: []int{1}, Uncovered: []int{2, 3}},
@@ -66,7 +66,7 @@ func TestCoverageSummary_ShowsTopLevelDirectories(t *testing.T) {
 }
 
 func TestFindings_RendersViolations(t *testing.T) {
-	result := pipeline.Result{
+	result := judgeworkspace.ProjectResult{
 		Violations: []evidencedto.Violation{
 			{Rule: "layer_violation", SourcePkg: "api", TargetPkg: "domain", Message: "forbidden import"},
 		},
@@ -78,12 +78,12 @@ func TestFindings_RendersViolations(t *testing.T) {
 }
 
 func TestFindings_RendersViolationsWithDelta(t *testing.T) {
-	result := pipeline.Result{
+	result := judgeworkspace.ProjectResult{
 		Violations: []evidencedto.Violation{
 			{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "bad"},
 			{Rule: "layer", SourcePkg: "infra", TargetPkg: "ui", Message: "bad"},
 		},
-		Delta: pipeline.Delta{
+		Delta: judgeworkspace.Delta{
 			HasArchPrevious: true,
 			NewViolationIDs: map[string]bool{"layer:api:domain": true},
 		},
@@ -95,7 +95,7 @@ func TestFindings_RendersViolationsWithDelta(t *testing.T) {
 }
 
 func TestCoverageSummary_RootFilesRendersTreeWithDot(t *testing.T) {
-	result := pipeline.Result{
+	result := judgeworkspace.ProjectResult{
 		CoverageByFile: []evidencedto.FileCoverage{
 			{FilePath: "main.go", Covered: []int{1, 2}, Uncovered: []int{3}},
 		},
@@ -108,7 +108,7 @@ func TestCoverageSummary_RootFilesRendersTreeWithDot(t *testing.T) {
 }
 
 func TestFindingsCarriesBridgeProvenanceIntoTheTag(t *testing.T) {
-	result := pipeline.Result{Findings: []evidencedto.Finding{
+	result := judgeworkspace.ProjectResult{Findings: []evidencedto.Finding{
 		{Tool: "shellcheck", RuleID: "SC2086", Severity: "warning", FilePath: "a.sh", Line: 2, Message: "quote", FingerprintID: "f", Provenance: "bridge"},
 	}}
 

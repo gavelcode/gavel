@@ -176,6 +176,9 @@
 
 ### CLI
 
+- **`.gavel/results/<project>/verdict.json` keeps what `gavel report` reads.**
+  The trees and the coverage per file are no longer written; `--json` is
+  unchanged and files written by earlier versions are still read.
 - **Fixed: one answer to which server and which token.** The address is the
   one of `--server` or `GAVEL_SERVER_URL`, else `server.url`; the token is the
   one of `--token` or `GAVEL_TOKEN`, else `server.token`, and the token of the

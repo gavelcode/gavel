@@ -8,9 +8,10 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 )
 
 type rulingDTO struct {
@@ -105,7 +106,7 @@ type responseDTO struct {
 	Projects []projectDTO `json:"projects"`
 }
 
-func Write(writer io.Writer, results []pipeline.Result) error {
+func Write(writer io.Writer, results []judgeworkspace.ProjectResult) error {
 	projects := make([]projectDTO, 0, len(results))
 	for _, result := range results {
 		projects = append(projects, toProjectDTO(result))
@@ -116,7 +117,7 @@ func Write(writer io.Writer, results []pipeline.Result) error {
 	return enc.Encode(responseDTO{Projects: projects})
 }
 
-func toProjectDTO(result pipeline.Result) projectDTO {
+func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 	var covPct *float64
 	if !result.CoverageSkipped && !result.NoCoverageData {
 		covPct = &result.CoveragePercent
@@ -127,7 +128,7 @@ func toProjectDTO(result pipeline.Result) projectDTO {
 	}
 	judgedBy := result.JudgedBy
 	if judgedBy == "" {
-		judgedBy = pipeline.JudgedByLocal
+		judgedBy = judgeworkspace.JudgedByLocal
 	}
 	return projectDTO{
 		Name:                   result.Name,
@@ -151,7 +152,7 @@ func toProjectDTO(result pipeline.Result) projectDTO {
 		Violations:             toViolationDTOs(result),
 		Delta:                  toDeltaDTO(result),
 		BuildWarning:           result.BuildWarning,
-		CoverageWarning:        result.CoverageWarning,
+		CoverageWarning:        render.CoverageNotes(result.CoverageNotes),
 		UnanalyzedTools:        result.UnanalyzedTools,
 		ToolFailures:           toToolFailureDTOs(result.ToolFailures),
 	}
@@ -166,7 +167,7 @@ func roundPercent(p float64) float64 {
 	return math.Round(p*decimalQuantum) / decimalQuantum
 }
 
-func toFileCoverageDTOs(result pipeline.Result) []fileCoverageDTO {
+func toFileCoverageDTOs(result judgeworkspace.ProjectResult) []fileCoverageDTO {
 	if result.CoverageSkipped || result.NoCoverageData {
 		return nil
 	}
@@ -236,17 +237,9 @@ func toRulingDTOs(rulings []finalize.RulingView) []rulingDTO {
 	return out
 }
 
-func toFindingDTOs(result pipeline.Result) []findingDTO {
+func toFindingDTOs(result judgeworkspace.ProjectResult) []findingDTO {
 	out := make([]findingDTO, 0, len(result.Findings))
 	for _, finding := range result.Findings {
-		status := ""
-		if result.Delta.HasPrevious {
-			if result.Delta.NewFingerprints[finding.FingerprintID] {
-				status = "new"
-			} else {
-				status = "existing"
-			}
-		}
 		out = append(out, findingDTO{
 			Tool:          finding.Tool,
 			RuleID:        finding.RuleID,
@@ -255,36 +248,28 @@ func toFindingDTOs(result pipeline.Result) []findingDTO {
 			Line:          finding.Line,
 			Message:       finding.Message,
 			FingerprintID: finding.FingerprintID,
-			Status:        status,
+			Status:        result.FindingStatus(finding.FingerprintID),
 			Provenance:    provenanceOrCatalog(finding.Provenance),
 		})
 	}
 	return out
 }
 
-func toViolationDTOs(result pipeline.Result) []violationDTO {
+func toViolationDTOs(result judgeworkspace.ProjectResult) []violationDTO {
 	out := make([]violationDTO, 0, len(result.Violations))
 	for _, violation := range result.Violations {
-		status := ""
-		if result.Delta.HasArchPrevious {
-			if result.Delta.NewViolationIDs[violation.ID()] {
-				status = "new"
-			} else {
-				status = "existing"
-			}
-		}
 		out = append(out, violationDTO{
 			Rule:      violation.Rule,
 			SourcePkg: violation.SourcePkg,
 			TargetPkg: violation.TargetPkg,
 			Message:   violation.Message,
-			Status:    status,
+			Status:    result.ViolationStatus(violation),
 		})
 	}
 	return out
 }
 
-func buildCoverageTree(result pipeline.Result) *tree.CoverageNode {
+func buildCoverageTree(result judgeworkspace.ProjectResult) *tree.CoverageNode {
 	if result.CoverageSkipped || result.NoCoverageData {
 		return nil
 	}
@@ -299,7 +284,7 @@ func buildCoverageTree(result pipeline.Result) *tree.CoverageNode {
 	return tree.BuildCoverageTree(files)
 }
 
-func buildFindingsTree(result pipeline.Result) *tree.FindingsNode {
+func buildFindingsTree(result judgeworkspace.ProjectResult) *tree.FindingsNode {
 	if len(result.Findings) == 0 {
 		return nil
 	}
@@ -313,7 +298,7 @@ func buildFindingsTree(result pipeline.Result) *tree.FindingsNode {
 	return tree.BuildFindingsTree(inputs)
 }
 
-func toDeltaDTO(result pipeline.Result) *deltaDTO {
+func toDeltaDTO(result judgeworkspace.ProjectResult) *deltaDTO {
 	if !result.Delta.HasPrevious && !result.Delta.HasArchPrevious {
 		return nil
 	}
@@ -331,7 +316,7 @@ func toDeltaDTO(result pipeline.Result) *deltaDTO {
 	}
 }
 
-func gateFromOf(result pipeline.Result) string {
+func gateFromOf(result judgeworkspace.ProjectResult) string {
 	if result.GateFrom == "" {
 		return preparegate.FromGavelYaml
 	}

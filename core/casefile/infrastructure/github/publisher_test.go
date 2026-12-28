@@ -31,10 +31,9 @@ func TestPublishCreatesCheckRun(t *testing.T) {
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
 	require.NoError(t, err)
 
-	checkRun := reportchecks.CheckRun{
+	checkRun := reportchecks.Report{
 		Name: "gavel", HeadSHA: "abc123", Conclusion: reportchecks.ConclusionFailure,
-		Title: "Gavel", Summary: "the summary",
-		Annotations: []reportchecks.Annotation{{Path: "a.go", StartLine: 1, EndLine: 1, Level: reportchecks.LevelFailure, Message: "boom"}},
+		Findings: []reportchecks.Finding{{Path: "a.go", Line: 1, Severity: "error", Message: "boom"}},
 	}
 	result, err := publisher.Publish(context.Background(), checkRun)
 	require.NoError(t, err)
@@ -73,12 +72,12 @@ func TestPublishBatchesAnnotationsAcrossCreateAndPatch(t *testing.T) {
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
 	require.NoError(t, err)
 
-	annotations := make([]reportchecks.Annotation, 51)
-	for index := range annotations {
-		annotations[index] = reportchecks.Annotation{Path: "a.go", StartLine: 1, EndLine: 1, Level: reportchecks.LevelWarning, Message: "m"}
+	findings := make([]reportchecks.Finding, 51)
+	for index := range findings {
+		findings[index] = reportchecks.Finding{Path: "a.go", Line: 1, Severity: "warning", Message: "m"}
 	}
-	_, err = publisher.Publish(context.Background(), reportchecks.CheckRun{
-		Name: "gavel", HeadSHA: "head", Conclusion: reportchecks.ConclusionFailure, Annotations: annotations,
+	_, err = publisher.Publish(context.Background(), reportchecks.Report{
+		Name: "gavel", HeadSHA: "head", Conclusion: reportchecks.ConclusionFailure, Findings: findings,
 	})
 	require.NoError(t, err)
 
@@ -100,7 +99,7 @@ func TestPublishReturnsErrorOnFailureStatus(t *testing.T) {
 
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
 	require.NoError(t, err)
-	_, err = publisher.Publish(context.Background(), reportchecks.CheckRun{Name: "gavel", HeadSHA: "abc"})
+	_, err = publisher.Publish(context.Background(), reportchecks.Report{Name: "gavel", HeadSHA: "abc"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "422")
 }
@@ -114,7 +113,7 @@ func TestPublishReturnsErrorOnMalformedResponse(t *testing.T) {
 
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
 	require.NoError(t, err)
-	_, err = publisher.Publish(context.Background(), reportchecks.CheckRun{Name: "gavel", HeadSHA: "abc"})
+	_, err = publisher.Publish(context.Background(), reportchecks.Report{Name: "gavel", HeadSHA: "abc"})
 	require.Error(t, err)
 }
 
@@ -125,7 +124,7 @@ func TestPublishReturnsErrorWhenServerUnreachable(t *testing.T) {
 
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: unreachable})
 	require.NoError(t, err)
-	_, err = publisher.Publish(context.Background(), reportchecks.CheckRun{Name: "gavel", HeadSHA: "abc"})
+	_, err = publisher.Publish(context.Background(), reportchecks.Report{Name: "gavel", HeadSHA: "abc"})
 	require.Error(t, err)
 }
 
@@ -147,11 +146,11 @@ func TestUpsertCommentCreatesWhenNoneExists(t *testing.T) {
 
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
 	require.NoError(t, err)
-	require.NoError(t, publisher.UpsertComment(context.Background(), 7, "the summary"))
+	require.NoError(t, publisher.UpsertComment(context.Background(), 7, reportchecks.Report{Projects: []reportchecks.Project{{Name: "the-summary"}}}))
 
 	assert.Equal(t, http.MethodPost, method)
 	assert.Equal(t, "/repos/octo/repo/issues/7/comments", calledPath)
-	assert.Contains(t, requestBody, "the summary")
+	assert.Contains(t, requestBody, "the-summary")
 	assert.Contains(t, requestBody, "gavel-report")
 }
 
@@ -171,7 +170,7 @@ func TestUpsertCommentUpdatesExisting(t *testing.T) {
 
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
 	require.NoError(t, err)
-	require.NoError(t, publisher.UpsertComment(context.Background(), 7, "new summary"))
+	require.NoError(t, publisher.UpsertComment(context.Background(), 7, reportchecks.Report{}))
 
 	assert.Equal(t, http.MethodPatch, method)
 	assert.Equal(t, "/repos/octo/repo/issues/comments/42", calledPath)
@@ -204,7 +203,7 @@ func TestUpsertCommentFindsTheCommentOnALaterPage(t *testing.T) {
 
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
 	require.NoError(t, err)
-	require.NoError(t, publisher.UpsertComment(context.Background(), 7, "new summary"))
+	require.NoError(t, publisher.UpsertComment(context.Background(), 7, reportchecks.Report{}))
 
 	assert.Equal(t, []string{"1", "2"}, pages)
 	assert.Equal(t, http.MethodPatch, method)
@@ -220,7 +219,7 @@ func TestUpsertCommentErrorsWhenListingFails(t *testing.T) {
 
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
 	require.NoError(t, err)
-	err = publisher.UpsertComment(context.Background(), 7, "x")
+	err = publisher.UpsertComment(context.Background(), 7, reportchecks.Report{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "403")
 }
@@ -234,13 +233,13 @@ func TestUpsertCommentErrorsOnMalformedList(t *testing.T) {
 
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
 	require.NoError(t, err)
-	require.Error(t, publisher.UpsertComment(context.Background(), 7, "x"))
+	require.Error(t, publisher.UpsertComment(context.Background(), 7, reportchecks.Report{}))
 }
 
 func TestPublishErrorsOnUnbuildableRequest(t *testing.T) {
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: "://bad"})
 	require.NoError(t, err)
-	_, err = publisher.Publish(context.Background(), reportchecks.CheckRun{Name: "gavel", HeadSHA: "abc"})
+	_, err = publisher.Publish(context.Background(), reportchecks.Report{Name: "gavel", HeadSHA: "abc"})
 	require.Error(t, err)
 }
 
@@ -259,7 +258,7 @@ func TestPublishErrorsWhenResponseBodyUnreadable(t *testing.T) {
 	client := &http.Client{Transport: errBodyTransport{}}
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo"}, github.WithClient(client))
 	require.NoError(t, err)
-	_, err = publisher.Publish(context.Background(), reportchecks.CheckRun{Name: "gavel", HeadSHA: "abc"})
+	_, err = publisher.Publish(context.Background(), reportchecks.Report{Name: "gavel", HeadSHA: "abc"})
 	require.Error(t, err)
 }
 
@@ -290,12 +289,12 @@ func annotationCounts(t *testing.T, annotationTotal int) []int {
 	defer server.Close()
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
 	require.NoError(t, err)
-	annotations := make([]reportchecks.Annotation, annotationTotal)
-	for index := range annotations {
-		annotations[index] = reportchecks.Annotation{Path: "a.go", StartLine: 1, EndLine: 1, Level: reportchecks.LevelNotice, Message: "m"}
+	findings := make([]reportchecks.Finding, annotationTotal)
+	for index := range findings {
+		findings[index] = reportchecks.Finding{Path: "a.go", Line: 1, Severity: "note", Message: "m"}
 	}
 
-	_, err = publisher.Publish(context.Background(), reportchecks.CheckRun{Name: "gavel", HeadSHA: "head", Conclusion: reportchecks.ConclusionSuccess, Annotations: annotations})
+	_, err = publisher.Publish(context.Background(), reportchecks.Report{Name: "gavel", HeadSHA: "head", Conclusion: reportchecks.ConclusionSuccess, Findings: findings})
 
 	require.NoError(t, err)
 	return counts

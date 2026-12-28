@@ -5,6 +5,7 @@ package(default_visibility = ["//visibility:public"])
 go_library(
     name = "render",
     srcs = [
+        "coveragenotes.go",
         "findings.go",
         "render.go",
         "verdict.go",
@@ -12,8 +13,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render",
     deps = [
         "//core/casefile/application/finalize",
+        "//core/casefile/application/judgeworkspace",
         "//core/casefile/userinterface/cli/judge/output/tree",
-        "//core/casefile/userinterface/cli/judge/pipeline",
         "//core/platform/userinterface/cli/ui",
         "@com_github_charmbracelet_lipgloss//:lipgloss",
     ],
@@ -22,6 +23,7 @@ go_library(
 go_test(
     name = "render_test",
     srcs = [
+        "coveragenotes_test.go",
         "findings_test.go",
         "render_test.go",
         "verdict_test.go",
@@ -29,7 +31,7 @@ go_test(
     deps = [
         ":render",
         "//core/casefile/application/evidencedto",
-        "//core/casefile/userinterface/cli/judge/pipeline",
+        "//core/casefile/application/judgeworkspace",
         "@com_github_stretchr_testify//assert",
     ],
 )

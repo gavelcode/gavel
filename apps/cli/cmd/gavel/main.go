@@ -18,6 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
@@ -38,6 +39,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
@@ -60,7 +63,7 @@ import (
 
 var version = "dev"
 
-func connectServer(serverURL, token, gavelspace string) (judge.RemoteServer, error) {
+func connectServer(serverURL, token, gavelspace string) (judgeworkspace.RemoteServer, error) {
 	client, err := gavelserver.New(serverURL, token, gavelserver.WithGavelspace(gavelspace))
 	if err != nil {
 		return nil, fmt.Errorf("connect to Gavel server: %w", err)
@@ -183,6 +186,8 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		RunsServers:         gavelspaceworkspace.NewRunsServers(resolveserver.NewHandler(gavelconfig.NewWorkspaceFinder()), bazel.WorkspaceDir),
 		RunsConnector:       connectRuns(gavelspaceworkspace.NewProjectKeys(loadWsHandler, bazel.WorkspaceDir), logger),
 		ChecksPublisher:     github.NewChecksPublisher,
+		Verdicts:            verdictfile.Store{},
+		WorkspaceFiles:      workspacefiles.Disk{},
 	}
 
 	return app.NewRootCommand(deps)

@@ -67,7 +67,7 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 		LIMIT ? OFFSET ?
 	`, append(args, limit, offset)...)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("list case files: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -223,7 +223,7 @@ func loadRulingViews(ctx context.Context, transaction *database.Tx, caseFileID s
 		var ruling casefileget.RulingView
 		var passedInt int
 		if err := rows.Scan(&ruling.Subtype, &passedInt, &ruling.Detail, &ruling.State); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("scan a ruling: %w", err)
 		}
 		ruling.Passed = passedInt != 0
 		items = append(items, ruling)

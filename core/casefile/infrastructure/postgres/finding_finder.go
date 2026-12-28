@@ -89,7 +89,7 @@ func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tena
 		if err := rows.Scan(&findingView.Tool, &findingView.RuleID, &findingView.Severity, &findingView.FilePath,
 			&findingView.Line, &findingView.Message, &findingView.FingerprintID, &findingView.Status, &findingView.Source,
 			&findingView.CommitSHA, &findingView.ProjectID, &findingView.CaseFileID); err != nil {
-			return nil, 0, err
+			return nil, 0, fmt.Errorf("scan a finding: %w", err)
 		}
 		items = append(items, findingView)
 	}

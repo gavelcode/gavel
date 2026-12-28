@@ -32,7 +32,7 @@ func (q *ProjectFinder) List(ctx context.Context, tenantID tenant.TenantID, limi
 		return err
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("list the projects: %w", err)
 	}
 	return items, total, nil
 }
@@ -60,7 +60,7 @@ func listIn(ctx context.Context, transaction *database.Tx, tenantID tenant.Tenan
 		var summary projectlist.ProjectSummary
 		var createdAtStr string
 		if err := rows.Scan(&summary.ID, &summary.Key, &summary.Name, &summary.DefaultBranch, &createdAtStr); err != nil {
-			return nil, 0, err
+			return nil, 0, fmt.Errorf("scan a project: %w", err)
 		}
 		summary.CreatedAt, err = database.ParseTime(createdAtStr)
 		if err != nil {
@@ -97,7 +97,7 @@ func (q *ProjectFinder) getProject(ctx context.Context, query string, tenantID t
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the project: %w", err)
 	}
 	return detail, nil
 }
@@ -149,7 +149,7 @@ func loadLanguageStrings(ctx context.Context, transaction *database.Tx, projectI
 	for rows.Next() {
 		var l string
 		if err := rows.Scan(&l); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("scan a language: %w", err)
 		}
 		langs = append(langs, l)
 	}

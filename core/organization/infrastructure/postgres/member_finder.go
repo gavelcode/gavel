@@ -29,7 +29,7 @@ func (f *MemberFinder) Find(ctx context.Context, tenantID tenantvo.TenantID, tex
 		return err
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("list the members: %w", err)
 	}
 	return members, total, nil
 }

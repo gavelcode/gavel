@@ -30,7 +30,7 @@ func (f *APITokenFinder) ListOfUser(ctx context.Context, userID user.UserID, lim
 		return err
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("list the tokens of the user: %w", err)
 	}
 	return records, total, nil
 }

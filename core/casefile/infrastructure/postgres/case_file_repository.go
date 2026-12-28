@@ -460,7 +460,7 @@ func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, 
 		return err
 	})
 	if err != nil {
-		return casefileagg.CaseFile{}, err
+		return casefileagg.CaseFile{}, fmt.Errorf("read the case file: %w", err)
 	}
 	return found, nil
 }

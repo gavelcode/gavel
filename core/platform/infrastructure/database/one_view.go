@@ -3,16 +3,21 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
-func ReadInOneView(ctx context.Context, db *DB, what string, read func(transaction *Tx) error) error {
+func ReadInOneView(ctx context.Context, pool *DB, what string, read func(transaction *Tx) error) (err error) {
 	oneView := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
-	transaction, err := db.BeginTx(ctx, oneView)
+	transaction, err := pool.BeginTx(ctx, oneView)
 	if err != nil {
 		return fmt.Errorf("begin read of %s: %w", what, err)
 	}
-	defer func() { _ = transaction.Rollback() }()
+	defer func() {
+		if rollbackErr := transaction.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			err = errors.Join(err, fmt.Errorf("end the read of %s: %w", what, rollbackErr))
+		}
+	}()
 
 	return read(transaction)
 }

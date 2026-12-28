@@ -133,7 +133,7 @@ func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, pro
 		return err
 	})
 	if err != nil {
-		return aggregates.Project{}, err
+		return aggregates.Project{}, fmt.Errorf("read the project: %w", err)
 	}
 	return found, nil
 }
@@ -154,7 +154,7 @@ func (r *Repository) FindByKey(ctx context.Context, tenantID tenant.TenantID, ke
 		return err
 	})
 	if err != nil {
-		return aggregates.Project{}, err
+		return aggregates.Project{}, fmt.Errorf("read the project: %w", err)
 	}
 	return found, nil
 }

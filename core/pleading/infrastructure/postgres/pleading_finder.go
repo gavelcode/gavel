@@ -44,7 +44,7 @@ func (q *PleadingFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 		return err
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("list the pleadings: %w", err)
 	}
 	return items, total, nil
 }

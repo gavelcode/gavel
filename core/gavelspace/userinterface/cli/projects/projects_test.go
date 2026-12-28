@@ -135,6 +135,7 @@ func TestProjectsOutputsJSON(t *testing.T) {
 	rules := gate["rules"].([]any)
 	require.Len(t, rules, 1)
 	assert.Equal(t, "code_quality", rules[0].(map[string]any)["subtype"])
+	assert.Equal(t, "count_by_severity", rules[0].(map[string]any)["strategy"])
 }
 
 func TestProjectsReportsTheBaselineCounts(t *testing.T) {

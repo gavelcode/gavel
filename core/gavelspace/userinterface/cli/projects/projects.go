@@ -46,6 +46,7 @@ type gateDTO struct {
 
 type ruleDTO struct {
 	Subtype     string             `json:"subtype"`
+	Strategy    string             `json:"strategy"`
 	Thresholds  map[string]float64 `json:"thresholds,omitempty"`
 	Forbidden   []string           `json:"forbidden,omitempty"`
 	MinResolved *int               `json:"min_resolved,omitempty"`
@@ -120,6 +121,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, o
 		for _, gate := range proj.GateRules {
 			rules = append(rules, ruleDTO{
 				Subtype:     gate.Subtype,
+				Strategy:    gate.Strategy,
 				Thresholds:  gate.Thresholds,
 				Forbidden:   gate.Forbidden,
 				MinResolved: gate.MinResolved,

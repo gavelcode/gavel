@@ -379,6 +379,24 @@ func TestReadQualityGate_SaysWhatEachRuleAsksFor(t *testing.T) {
 	assert.Contains(t, text, "- violations\n")
 }
 
+func TestReadQualityGate_ARuleWithoutLimitsAllowsNoNewFinding(t *testing.T) {
+	cli := fakeCLI(t, `{"projects": [{"name": "core", "pattern": "//core/...", "languages": [], "baseline": {}, "quality_gate": {"rules": [{"subtype": "code_quality", "strategy": "zero_tolerance"}]}}]}`)
+
+	result, err := readQualityGate(context.Background(), cli, "core", "gavel://projects/core/quality-gate")
+
+	require.NoError(t, err)
+	assert.Contains(t, result.Contents[0].Text, "- code_quality: no new finding allowed\n")
+}
+
+func TestReadConfig_ARuleWithoutLimitsAllowsNoNewFinding(t *testing.T) {
+	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "projects": [{"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": [{"subtype": "code_quality", "strategy": "zero_tolerance"}]}}]}`)
+
+	result, err := readConfig(context.Background(), cli)
+
+	require.NoError(t, err)
+	assert.Contains(t, result.Contents[0].Text, "    - code_quality: no new finding allowed\n")
+}
+
 func TestReadConfig_SaysWhatEachRuleAsksFor(t *testing.T) {
 	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "projects": [`+demandingGateJSON+`]}`)
 

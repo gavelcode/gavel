@@ -14,13 +14,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -37,7 +37,7 @@ const (
 )
 
 type localFixture struct {
-	deps      pipeline.Deps
+	deps      judgeworkspace.Deps
 	cfRepo    *memcasefile.CaseFileRepository
 	projRepo  *memproject.ProjectRepository
 	baselines *casefiletest.Baselines
@@ -56,7 +56,7 @@ func newLocalFixture(t *testing.T) localFixture {
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
 
 	return localFixture{
-		deps: pipeline.Deps{
+		deps: judgeworkspace.Deps{
 			Log:    slog.Default(),
 			Submit: submitH,
 		},

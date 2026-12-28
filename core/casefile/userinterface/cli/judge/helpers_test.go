@@ -13,12 +13,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -104,7 +104,7 @@ func TestHasFailedVerdict_NoResults(t *testing.T) {
 }
 
 func TestHasFailedVerdict_AllPass(t *testing.T) {
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Verdict: "pass"},
 		{Verdict: "pass"},
 	}
@@ -113,12 +113,12 @@ func TestHasFailedVerdict_AllPass(t *testing.T) {
 
 func TestHasFailedVerdict_AnOutcomeThatIsNotPassDoesNotApprove(t *testing.T) {
 	for _, outcome := range []string{"warning", "", "unknown"} {
-		assert.True(t, hasUnapprovedVerdict([]pipeline.Result{{Verdict: "pass"}, {Verdict: outcome}}), outcome)
+		assert.True(t, hasUnapprovedVerdict([]judgeworkspace.Result{{Verdict: "pass"}, {Verdict: outcome}}), outcome)
 	}
 }
 
 func TestHasFailedVerdict_OneFails(t *testing.T) {
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Verdict: "pass"},
 		{Verdict: "fail"},
 	}

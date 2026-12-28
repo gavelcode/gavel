@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
@@ -19,7 +19,7 @@ func TestLocalMode_FullPipeline(t *testing.T) {
 
 	collected := buildCollectedEvidence(t, []string{"fp-1", "fp-2"}, 85.0)
 
-	result, err := pipeline.RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(),
 		fix.deps,
 		testWorkspace,
@@ -30,7 +30,7 @@ func TestLocalMode_FullPipeline(t *testing.T) {
 		testCommitSHA,
 		testBranch,
 		time.Now().UTC(),
-		pipeline.Options{},
+		judgeworkspace.Options{},
 	)
 	require.NoError(t, err)
 
@@ -46,7 +46,7 @@ func TestLocalMode_FailingGate(t *testing.T) {
 
 	collected := buildCollectedEvidence(t, []string{"fp-1", "fp-2"}, 80.0)
 
-	result, err := pipeline.RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(),
 		fix.deps,
 		testWorkspace,
@@ -57,7 +57,7 @@ func TestLocalMode_FailingGate(t *testing.T) {
 		testCommitSHA,
 		testBranch,
 		time.Now().UTC(),
-		pipeline.Options{},
+		judgeworkspace.Options{},
 	)
 	require.NoError(t, err)
 
@@ -70,7 +70,7 @@ func TestLocalMode_BaselineDelta(t *testing.T) {
 	proj := mustSeedProject(t, fix.projRepo, "baseline-delta")
 
 	firstCollected := buildCollectedEvidence(t, []string{"fp-1", "fp-2"}, 80.0)
-	_, err := pipeline.RunLocal(
+	_, err := judgeworkspace.RunLocal(
 		context.Background(),
 		fix.deps,
 		testWorkspace,
@@ -81,12 +81,12 @@ func TestLocalMode_BaselineDelta(t *testing.T) {
 		testCommitSHA,
 		testBranch,
 		time.Now().UTC(),
-		pipeline.Options{},
+		judgeworkspace.Options{},
 	)
 	require.NoError(t, err)
 
 	secondCollected := buildCollectedEvidence(t, []string{"fp-2", "fp-3"}, 80.0)
-	result, err := pipeline.RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(),
 		fix.deps,
 		testWorkspace,
@@ -97,7 +97,7 @@ func TestLocalMode_BaselineDelta(t *testing.T) {
 		testCommitSHA,
 		testBranch,
 		time.Now().UTC(),
-		pipeline.Options{},
+		judgeworkspace.Options{},
 	)
 	require.NoError(t, err)
 
@@ -113,7 +113,7 @@ func TestLocalMode_FirstRunHasNoPrevious(t *testing.T) {
 
 	collected := buildCollectedEvidence(t, []string{"fp-1"}, 90.0)
 
-	result, err := pipeline.RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(),
 		fix.deps,
 		testWorkspace,
@@ -124,7 +124,7 @@ func TestLocalMode_FirstRunHasNoPrevious(t *testing.T) {
 		testCommitSHA,
 		testBranch,
 		time.Now().UTC(),
-		pipeline.Options{},
+		judgeworkspace.Options{},
 	)
 	require.NoError(t, err)
 
@@ -140,7 +140,7 @@ func TestLocalMode_AbsoluteMode(t *testing.T) {
 
 	collected := buildCollectedEvidence(t, []string{"fp-existing"}, 80.0)
 
-	result, err := pipeline.RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(),
 		fix.deps,
 		testWorkspace,
@@ -151,7 +151,7 @@ func TestLocalMode_AbsoluteMode(t *testing.T) {
 		testCommitSHA,
 		testBranch,
 		time.Now().UTC(),
-		pipeline.Options{Absolute: true},
+		judgeworkspace.Options{Absolute: true},
 	)
 	require.NoError(t, err)
 

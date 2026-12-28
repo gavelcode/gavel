@@ -9,9 +9,9 @@ go_library(
     deps = [
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
+        "//core/casefile/application/judgeworkspace",
         "//core/casefile/application/preparegate",
         "//core/casefile/userinterface/cli/judge/output/tree",
-        "//core/casefile/userinterface/cli/judge/pipeline",
     ],
 )
 
@@ -22,7 +22,7 @@ go_test(
         ":json",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
-        "//core/casefile/userinterface/cli/judge/pipeline",
+        "//core/casefile/application/judgeworkspace",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

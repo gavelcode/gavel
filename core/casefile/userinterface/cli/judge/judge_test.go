@@ -24,6 +24,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
@@ -40,7 +41,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectgate"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
@@ -931,7 +931,7 @@ func (w *countFailWriter) Write(p []byte) (int, error) {
 }
 
 func TestEmitResults_TextWriteError(t *testing.T) {
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Name: "core", Verdict: "pass"},
 	}
 	opts := Options{JSONOutput: false}
@@ -943,7 +943,7 @@ func TestEmitResults_TextWriteError(t *testing.T) {
 }
 
 func TestEmitResults_RulingsWriteError(t *testing.T) {
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:    "core",
 			Verdict: "pass",
@@ -961,7 +961,7 @@ func TestEmitResults_RulingsWriteError(t *testing.T) {
 }
 
 func TestEmitResults_FirstRunHintWriteError(t *testing.T) {
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Name: "core", Verdict: "pass", FirstRun: true},
 	}
 	opts := Options{JSONOutput: false}
@@ -972,8 +972,8 @@ func TestEmitResults_FirstRunHintWriteError(t *testing.T) {
 }
 
 func TestEmitResults_JudgedByServerWriteError(t *testing.T) {
-	results := []pipeline.Result{
-		{Name: "core", Verdict: "pass", JudgedBy: pipeline.JudgedByServer, ServerURL: "https://gavel.example"},
+	results := []judgeworkspace.Result{
+		{Name: "core", Verdict: "pass", JudgedBy: judgeworkspace.JudgedByServer, ServerURL: "https://gavel.example"},
 	}
 	opts := Options{JSONOutput: false}
 
@@ -983,7 +983,7 @@ func TestEmitResults_JudgedByServerWriteError(t *testing.T) {
 }
 
 func TestEmitResults_BuildWarningWriteError(t *testing.T) {
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Name: "core", Verdict: "pass", BuildWarning: "partial failure"},
 	}
 	opts := Options{JSONOutput: false}
@@ -994,7 +994,7 @@ func TestEmitResults_BuildWarningWriteError(t *testing.T) {
 }
 
 func TestEmitSARIF_WriteError(t *testing.T) {
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{RawSARIFDocs: [][]byte{[]byte(`not valid json`)}},
 	}
 	opts := Options{OutputSARIF: "/dev/null/bad/report.sarif"}
@@ -1010,7 +1010,7 @@ func TestEmitSARIF_ConfirmationWriteError(t *testing.T) {
 	sarifPath := filepath.Join(sarifDir, "report.sarif")
 
 	validSARIF := `{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[]}`
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{RawSARIFDocs: [][]byte{[]byte(validSARIF)}},
 	}
 	opts := Options{OutputSARIF: sarifPath, JSONOutput: false}
@@ -1420,7 +1420,7 @@ func TestRun_BaselineStatusWriteError(t *testing.T) {
 }
 
 func TestEmitResults_CoverageSummaryWriteError(t *testing.T) {
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Name: "core", Verdict: "pass"},
 	}
 	opts := Options{JSONOutput: false}
@@ -1431,7 +1431,7 @@ func TestEmitResults_CoverageSummaryWriteError(t *testing.T) {
 }
 
 func TestEmitResults_JudgeVerdictWriteError(t *testing.T) {
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Name: "core", Verdict: "pass"},
 	}
 	opts := Options{JSONOutput: false}
@@ -1442,7 +1442,7 @@ func TestEmitResults_JudgeVerdictWriteError(t *testing.T) {
 }
 
 func TestEmitResults_DeltaSummaryWriteError(t *testing.T) {
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Name: "core", Verdict: "pass"},
 	}
 	opts := Options{JSONOutput: false}
@@ -1583,7 +1583,7 @@ func TestRun_JudgeHeaderWriteError(t *testing.T) {
 }
 
 func TestEmitResults_SummaryOmitsFindingList(t *testing.T) {
-	result := pipeline.Result{
+	result := judgeworkspace.Result{
 		Name:    "api",
 		Verdict: "fail",
 		Findings: []evidencedto.Finding{
@@ -1592,8 +1592,8 @@ func TestEmitResults_SummaryOmitsFindingList(t *testing.T) {
 	}
 
 	var full, summary bytes.Buffer
-	require.NoError(t, emitResults(&full, []pipeline.Result{result}, Options{}, time.Now()))
-	require.NoError(t, emitResults(&summary, []pipeline.Result{result}, Options{Summary: true}, time.Now()))
+	require.NoError(t, emitResults(&full, []judgeworkspace.Result{result}, Options{}, time.Now()))
+	require.NoError(t, emitResults(&summary, []judgeworkspace.Result{result}, Options{Summary: true}, time.Now()))
 
 	assert.Contains(t, full.String(), "internal/foo.go", "default output lists each finding")
 	assert.NotContains(t, summary.String(), "internal/foo.go", "summary omits the per-finding list")
@@ -1601,7 +1601,7 @@ func TestEmitResults_SummaryOmitsFindingList(t *testing.T) {
 }
 
 func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T) {
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageWarning: "tests failed during the coverage run — coverage is incomplete or missing"},
 	}
 	var buf bytes.Buffer
@@ -1832,7 +1832,7 @@ func commandFor(dependencies deps, args []string) (*cobra.Command, []string) {
 
 func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
 	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{RawLCOV: []byte("SF:a.go\nDA:1,1\nend_of_record")},
 		{RawLCOV: []byte("SF:b.go\nDA:1,0\nend_of_record\n")},
 	}
@@ -1847,7 +1847,7 @@ func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
 
 func TestEmitLCOV_SkipsProjectWithoutCoverage(t *testing.T) {
 	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{RawLCOV: nil},
 		{RawLCOV: []byte("SF:b.go\nend_of_record\n")},
 	}
@@ -1862,7 +1862,7 @@ func TestEmitLCOV_SkipsProjectWithoutCoverage(t *testing.T) {
 
 func TestEmitLCOV_FlagUnsetWritesNothing(t *testing.T) {
 	dir := t.TempDir()
-	results := []pipeline.Result{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
+	results := []judgeworkspace.Result{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
 
 	err := emitLCOV(io.Discard, results, Options{})
 
@@ -1875,7 +1875,7 @@ func TestEmitLCOV_FlagUnsetWritesNothing(t *testing.T) {
 func TestEmitLCOV_NoCoverageDataCreatesNoFile(t *testing.T) {
 	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
 
-	err := emitLCOV(io.Discard, []pipeline.Result{{}, {}}, Options{OutputLCOV: lcovPath})
+	err := emitLCOV(io.Discard, []judgeworkspace.Result{{}, {}}, Options{OutputLCOV: lcovPath})
 
 	require.NoError(t, err)
 	_, statErr := os.Stat(lcovPath)
@@ -1886,14 +1886,14 @@ func TestEmitLCOV_PrintsConfirmation(t *testing.T) {
 	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
 	var out strings.Builder
 
-	err := emitLCOV(&out, []pipeline.Result{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}, Options{OutputLCOV: lcovPath})
+	err := emitLCOV(&out, []judgeworkspace.Result{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}, Options{OutputLCOV: lcovPath})
 
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), "LCOV report written to "+lcovPath)
 }
 
 func TestEmitLCOV_WriteError(t *testing.T) {
-	results := []pipeline.Result{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
+	results := []judgeworkspace.Result{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
 
 	err := emitLCOV(io.Discard, results, Options{OutputLCOV: "/dev/null/bad/coverage.lcov"})
 
@@ -1924,9 +1924,9 @@ func testCoverageHandler() *parsecov.Handler {
 
 func TestEmitResults_SaysWhichServerJudgedTheRun(t *testing.T) {
 	var out bytes.Buffer
-	results := []pipeline.Result{
-		{Name: "core", Verdict: "fail", JudgedBy: pipeline.JudgedByServer, ServerURL: "https://gavel.example"},
-		{Name: "cli", Verdict: "pass", JudgedBy: pipeline.JudgedByLocal},
+	results := []judgeworkspace.Result{
+		{Name: "core", Verdict: "fail", JudgedBy: judgeworkspace.JudgedByServer, ServerURL: "https://gavel.example"},
+		{Name: "cli", Verdict: "pass", JudgedBy: judgeworkspace.JudgedByLocal},
 	}
 
 	require.NoError(t, emitResults(&out, results, Options{Summary: true}, time.Now()))

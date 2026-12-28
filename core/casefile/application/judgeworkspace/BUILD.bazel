@@ -3,7 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 package(default_visibility = ["//visibility:public"])
 
 go_library(
-    name = "pipeline",
+    name = "judgeworkspace",
     srcs = [
         "coveragewarning.go",
         "delta.go",
@@ -14,7 +14,7 @@ go_library(
         "result.go",
         "server.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline",
+    importpath = "github.com/usegavel/gavel/core/casefile/application/judgeworkspace",
     deps = [
         "//core/casefile/application/collectevidence",
         "//core/casefile/application/evidencedto",
@@ -26,14 +26,14 @@ go_library(
 )
 
 go_test(
-    name = "pipeline_test",
+    name = "judgeworkspace_test",
     srcs = [
         "local_test.go",
         "options_test.go",
         "result_test.go",
         "server_test.go",
     ],
-    embed = [":pipeline"],
+    embed = [":judgeworkspace"],
     deps = [
         "//core/casefile/application/collectevidence",
         "//core/casefile/application/createcasefile",

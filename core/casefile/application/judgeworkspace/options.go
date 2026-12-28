@@ -1,4 +1,4 @@
-package pipeline
+package judgeworkspace
 
 import "github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 

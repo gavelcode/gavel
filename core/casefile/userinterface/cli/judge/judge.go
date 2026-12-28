@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
@@ -26,7 +27,6 @@ import (
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -183,7 +183,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		return err
 	}
 	deps.log.Debug("resolved git info", "commit", commitSHA, "branch", branch)
-	sent := pipeline.Options{Quick: opts.Quick, NoBaselineUpdate: opts.NoBaselineUpdate}.ServerJudges(deps.server != nil)
+	sent := judgeworkspace.Options{Quick: opts.Quick, NoBaselineUpdate: opts.NoBaselineUpdate}.ServerJudges(deps.server != nil)
 	if err := warnDetachedBranch(cmd.ErrOrStderr(), sent, opts.Branch, branch); err != nil {
 		return err
 	}
@@ -274,7 +274,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	return nil
 }
 
-func storedOf(results []pipeline.Result) []storedverdicts.Verdict {
+func storedOf(results []judgeworkspace.Result) []storedverdicts.Verdict {
 	stored := make([]storedverdicts.Verdict, 0, len(results))
 	for _, result := range results {
 		stored = append(stored, result.Stored())
@@ -319,9 +319,9 @@ func executeProjects(
 	commitSHA, branch string,
 	startedAt time.Time,
 	opts RunOptions,
-) ([]pipeline.Result, error) {
+) ([]judgeworkspace.Result, error) {
 	interactive := !opts.JSONOutput && ui.IsTerminal(writer)
-	results := make([]pipeline.Result, 0, len(projects))
+	results := make([]judgeworkspace.Result, 0, len(projects))
 	var excludedBy []string
 	for i, project := range projects {
 		if !opts.JSONOutput {
@@ -365,7 +365,7 @@ func warnDetachedBranch(stderr io.Writer, sent bool, requested, resolved string)
 	return nil
 }
 
-func warnGateAdopted(stderr io.Writer, results []pipeline.Result) error {
+func warnGateAdopted(stderr io.Writer, results []judgeworkspace.Result) error {
 	for _, projResult := range results {
 		if !projResult.GateAdopted {
 			continue
@@ -377,7 +377,7 @@ func warnGateAdopted(stderr io.Writer, results []pipeline.Result) error {
 	return nil
 }
 
-func emitResults(writer io.Writer, results []pipeline.Result, opts Options, startedAt time.Time) error {
+func emitResults(writer io.Writer, results []judgeworkspace.Result, opts Options, startedAt time.Time) error {
 	if opts.JSONOutput {
 		return outputjson.Write(writer, results)
 	}
@@ -435,8 +435,8 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 	return nil
 }
 
-func judgedLine(result pipeline.Result) string {
-	if result.JudgedBy == pipeline.JudgedByServer {
+func judgedLine(result judgeworkspace.Result) string {
+	if result.JudgedBy == judgeworkspace.JudgedByServer {
 		return render.JudgedByServer(result.ServerURL)
 	}
 	return render.JudgedWithGate(result.Name, result.GateFrom, result.ServerURL)
@@ -456,7 +456,7 @@ func toolsNotYetSaid(unanalyzed []string, failures []evidencedto.ToolFailure) []
 	return unsaid
 }
 
-func coverageDisplay(result pipeline.Result) render.CoverageDisplay {
+func coverageDisplay(result judgeworkspace.Result) render.CoverageDisplay {
 	switch {
 	case result.CoverageSkipped:
 		return render.CoverageOmitted
@@ -466,7 +466,7 @@ func coverageDisplay(result pipeline.Result) render.CoverageDisplay {
 	return render.CoverageShown
 }
 
-func emitSARIF(writer io.Writer, results []pipeline.Result, opts Options) error {
+func emitSARIF(writer io.Writer, results []judgeworkspace.Result, opts Options) error {
 	if opts.OutputSARIF == "" {
 		return nil
 	}
@@ -490,7 +490,7 @@ const (
 	lcovFilePermission = 0o644
 )
 
-func emitLCOV(writer io.Writer, results []pipeline.Result, opts Options) error {
+func emitLCOV(writer io.Writer, results []judgeworkspace.Result, opts Options) error {
 	if opts.OutputLCOV == "" {
 		return nil
 	}
@@ -573,13 +573,13 @@ func runProject(
 	startedAt time.Time,
 	opts RunOptions,
 	interactive bool,
-) (pipeline.Result, error) {
+) (judgeworkspace.Result, error) {
 	var cmdOpts []collectevidence.CommandOption
 	scopedRun := false
 	if opts.TargetFile != "" && deps.targetResolver != nil {
 		scoped, narrowErr := narrowToTargetFile(ctx, deps, workspace, project, opts.TargetFile)
 		if narrowErr != nil {
-			return pipeline.Result{}, narrowErr
+			return judgeworkspace.Result{}, narrowErr
 		}
 		cmdOpts = append(cmdOpts, collectevidence.WithScopedTargets(scoped))
 		scopedRun = true
@@ -609,25 +609,25 @@ func runProject(
 	}
 	collectCmd, err := collectevidence.NewCommand(workspace, project.TargetPattern, project.Name, comparedBranch, project.Languages, opts.Quick, cmdOpts...)
 	if err != nil {
-		return pipeline.Result{}, err
+		return judgeworkspace.Result{}, err
 	}
 
 	collected, err := withSpinner(writer, interactive, "collecting evidence", func() (collectevidence.Result, error) {
 		return deps.collectEvH.Execute(ctx, collectCmd)
 	})
 	if err != nil {
-		return pipeline.Result{}, err
+		return judgeworkspace.Result{}, err
 	}
 	if collected.BuildWarning != "" {
 		deps.log.Warn("bazel build had partial failures", "detail", collected.BuildWarning)
 	}
 
-	pipeDeps := pipeline.Deps{
+	pipeDeps := judgeworkspace.Deps{
 		Log:    deps.log,
 		Submit: deps.submitH,
 		Server: deps.sendToServer,
 	}
-	pipeOpts := pipeline.Options{
+	pipeOpts := judgeworkspace.Options{
 		ProjectKey:       project.Key,
 		Quick:            opts.Quick,
 		Absolute:         opts.Absolute,
@@ -645,8 +645,8 @@ func runProject(
 		DefaultBranch:    project.DefaultBranch,
 		Gate:             gateOf(project),
 	}
-	return withSpinner(writer, interactive, "evaluating quality gate", func() (pipeline.Result, error) {
-		return pipeline.RunProject(ctx, pipeDeps, workspace, collected, tenantID, project.ID, project.Name, commitSHA, branch, startedAt, pipeOpts)
+	return withSpinner(writer, interactive, "evaluating quality gate", func() (judgeworkspace.Result, error) {
+		return judgeworkspace.RunProject(ctx, pipeDeps, workspace, collected, tenantID, project.ID, project.Name, commitSHA, branch, startedAt, pipeOpts)
 	})
 }
 
@@ -683,13 +683,13 @@ func rulingLine(ruling finalize.RulingView, last bool) string {
 	return render.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)
 }
 
-func declareGavelspace(ctx context.Context, deps deps, view declaredworkspace.Workspace, results []pipeline.Result) {
+func declareGavelspace(ctx context.Context, deps deps, view declaredworkspace.Workspace, results []judgeworkspace.Result) {
 	if deps.server == nil {
 		return
 	}
 	judged := make(map[string]bool, len(results))
 	for _, result := range results {
-		if result.JudgedBy == pipeline.JudgedByServer {
+		if result.JudgedBy == judgeworkspace.JudgedByServer {
 			judged[result.Name] = true
 		}
 	}

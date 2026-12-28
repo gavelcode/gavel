@@ -11,8 +11,8 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 )
 
 func TestWrite_EmptyResults(t *testing.T) {
@@ -30,7 +30,7 @@ func TestWrite_EmptyResults(t *testing.T) {
 
 func TestWrite_WithResults(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Name: "backend", Verdict: "pass", FindingsCount: 0, CoveragePercent: 85.5},
 		{Name: "frontend", Verdict: "fail", FindingsCount: 3, CoveragePercent: 40.0},
 	}
@@ -52,7 +52,7 @@ func TestWrite_WithResults(t *testing.T) {
 
 func TestWrite_IncludesCoverageByFile(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:            "backend",
 			Verdict:         "fail",
@@ -84,7 +84,7 @@ var fiveMore = 5.0
 
 func TestWrite_ACoverageThatWasNotComparedHasNoCoverageDelta(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{{Name: "backend", Verdict: "pass", CoveragePercent: 40.5, Delta: pipeline.Delta{HasPrevious: true}}}
+	results := []judgeworkspace.Result{{Name: "backend", Verdict: "pass", CoveragePercent: 40.5, Delta: judgeworkspace.Delta{HasPrevious: true}}}
 
 	require.NoError(t, json.Write(&buf, results))
 
@@ -96,12 +96,12 @@ func TestWrite_ACoverageThatWasNotComparedHasNoCoverageDelta(t *testing.T) {
 
 func TestWrite_WithoutCoverageByFileInTheBaselineNoFileIsNewNorCompared(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{{
+	results := []judgeworkspace.Result{{
 		Name:            "backend",
 		Verdict:         "pass",
 		CoveragePercent: 50,
 		CoverageByFile:  []evidencedto.FileCoverage{{FilePath: "main.go", Covered: []int{1}, Uncovered: []int{2}}},
-		Delta:           pipeline.Delta{HasPrevious: true},
+		Delta:           judgeworkspace.Delta{HasPrevious: true},
 	}}
 
 	require.NoError(t, json.Write(&buf, results))
@@ -116,7 +116,7 @@ func TestWrite_WithoutCoverageByFileInTheBaselineNoFileIsNewNorCompared(t *testi
 
 func TestWrite_IncludesPerFileCoverageDiff(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:            "backend",
 			Verdict:         "pass",
@@ -128,7 +128,7 @@ func TestWrite_IncludesPerFileCoverageDiff(t *testing.T) {
 			PreviousCoverageByFile: []evidencedto.FileCoverage{
 				{FilePath: "main.go", Covered: []int{1, 2}, Uncovered: []int{3, 4}},
 			},
-			Delta: pipeline.Delta{HasPrevious: true},
+			Delta: judgeworkspace.Delta{HasPrevious: true},
 		},
 	}
 
@@ -158,7 +158,7 @@ func TestWrite_IncludesPerFileCoverageDiff(t *testing.T) {
 
 func TestWrite_OmitsPerFileDiffOnFirstRun(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:            "backend",
 			Verdict:         "pass",
@@ -166,7 +166,7 @@ func TestWrite_OmitsPerFileDiffOnFirstRun(t *testing.T) {
 			CoverageByFile: []evidencedto.FileCoverage{
 				{FilePath: "main.go", Covered: []int{1, 2}, Uncovered: []int{}},
 			},
-			Delta: pipeline.Delta{HasPrevious: false},
+			Delta: judgeworkspace.Delta{HasPrevious: false},
 		},
 	}
 
@@ -185,7 +185,7 @@ func TestWrite_OmitsPerFileDiffOnFirstRun(t *testing.T) {
 
 func TestWrite_OmitsCoverageByFileWhenSkipped(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:            "backend",
 			Verdict:         "pass",
@@ -208,7 +208,7 @@ func TestWrite_OmitsCoverageByFileWhenSkipped(t *testing.T) {
 
 func TestWrite_IncludesRulings(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:            "backend",
 			Verdict:         "fail",
@@ -238,7 +238,7 @@ func TestWrite_IncludesRulings(t *testing.T) {
 
 func TestWrite_IncludesFindings(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:          "backend",
 			Verdict:       "fail",
@@ -268,7 +268,7 @@ func TestWrite_IncludesFindings(t *testing.T) {
 
 func TestWrite_IncludesViolations(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:            "backend",
 			Verdict:         "fail",
@@ -296,7 +296,7 @@ func TestWrite_IncludesViolations(t *testing.T) {
 
 func TestWrite_IncludesDelta(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:          "backend",
 			Verdict:       "fail",
@@ -305,7 +305,7 @@ func TestWrite_IncludesDelta(t *testing.T) {
 				{Tool: "PMD", RuleID: "R1", Severity: "error", FilePath: "a.go", Line: 1, Message: "m", FingerprintID: "fp-new"},
 				{Tool: "PMD", RuleID: "R2", Severity: "warning", FilePath: "b.go", Line: 2, Message: "m", FingerprintID: "fp-old"},
 			},
-			Delta: pipeline.Delta{
+			Delta: judgeworkspace.Delta{
 				HasPrevious:     true,
 				NewCount:        3,
 				FixedCount:      8,
@@ -341,7 +341,7 @@ func TestWrite_IncludesDelta(t *testing.T) {
 
 func TestWrite_IncludesCoverageTree(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:            "backend",
 			Verdict:         "pass",
@@ -374,7 +374,7 @@ func TestWrite_IncludesCoverageTree(t *testing.T) {
 
 func TestWrite_IncludesFindingsTree(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:          "backend",
 			Verdict:       "fail",
@@ -404,7 +404,7 @@ func TestWrite_IncludesFindingsTree(t *testing.T) {
 
 func TestWrite_OmitsTreesWhenCoverageSkipped(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:            "backend",
 			Verdict:         "pass",
@@ -425,7 +425,7 @@ func TestWrite_OmitsTreesWhenCoverageSkipped(t *testing.T) {
 func TestWrite_IncludesGitMetadata(t *testing.T) {
 	var buf bytes.Buffer
 	startedAt := time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC)
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:      "backend",
 			Verdict:   "pass",
@@ -448,8 +448,8 @@ func TestWrite_IncludesGitMetadata(t *testing.T) {
 
 func TestWrite_NoDeltaOnFirstRun(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
-		{Name: "backend", Verdict: "pass", Delta: pipeline.Delta{HasPrevious: false}},
+	results := []judgeworkspace.Result{
+		{Name: "backend", Verdict: "pass", Delta: judgeworkspace.Delta{HasPrevious: false}},
 	}
 
 	err := json.Write(&buf, results)
@@ -464,7 +464,7 @@ func TestWrite_NoDeltaOnFirstRun(t *testing.T) {
 
 func TestWrite_IncludesViolationStatusWithArchDelta(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:            "backend",
 			Verdict:         "fail",
@@ -473,7 +473,7 @@ func TestWrite_IncludesViolationStatusWithArchDelta(t *testing.T) {
 				{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "forbidden"},
 				{Rule: "layer", SourcePkg: "infra", TargetPkg: "ui", Message: "bad"},
 			},
-			Delta: pipeline.Delta{
+			Delta: judgeworkspace.Delta{
 				HasArchPrevious: true,
 				NewViolationIDs: map[string]bool{"layer:api:domain": true},
 			},
@@ -494,7 +494,7 @@ func TestWrite_IncludesViolationStatusWithArchDelta(t *testing.T) {
 
 func TestWrite_IncludesBuildWarning(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Name: "backend", Verdict: "pass", BuildWarning: "partial failure"},
 	}
 
@@ -509,11 +509,11 @@ func TestWrite_IncludesBuildWarning(t *testing.T) {
 
 func TestWrite_ArchDeltaOnly(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{
 			Name:    "backend",
 			Verdict: "pass",
-			Delta: pipeline.Delta{
+			Delta: judgeworkspace.Delta{
 				HasArchPrevious:         true,
 				NewViolationsCount:      1,
 				FixedViolationsCount:    2,
@@ -536,7 +536,7 @@ func TestWrite_ArchDeltaOnly(t *testing.T) {
 
 func TestWrite_MarksFindingProvenance(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{{
+	results := []judgeworkspace.Result{{
 		Name: "payments", Verdict: "fail", FindingsCount: 2,
 		Findings: []evidencedto.Finding{
 			{Tool: "golangci-lint", RuleID: "R1", Severity: "error", FilePath: "a.go", Line: 1, FingerprintID: "fp1", Provenance: "catalog"},
@@ -564,7 +564,7 @@ func TestWrite_MarksFindingProvenance(t *testing.T) {
 
 func TestWrite_IncludesToolFailuresWithProvenance(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{{
+	results := []judgeworkspace.Result{{
 		Name: "payments", Verdict: "fail",
 		ToolFailures: []evidencedto.ToolFailure{
 			{Tool: "shellcheck", Reason: "no SARIF files", Provenance: "bridge"},
@@ -595,7 +595,7 @@ func TestWrite_IncludesToolFailuresWithProvenance(t *testing.T) {
 
 func TestWrite_CarriesTheCoverageWarningAndNoCoveragePercentWhenNotMeasured(t *testing.T) {
 	var buf bytes.Buffer
-	err := json.Write(&buf, []pipeline.Result{
+	err := json.Write(&buf, []judgeworkspace.Result{
 		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageWarning: "tests failed during the coverage run — coverage is incomplete or missing"},
 	})
 	require.NoError(t, err)
@@ -610,7 +610,7 @@ func TestWrite_CarriesTheCoverageWarningAndNoCoveragePercentWhenNotMeasured(t *t
 
 func TestWrite_ListsTheTestsRulingLikeAnyOther(t *testing.T) {
 	var buf bytes.Buffer
-	err := json.Write(&buf, []pipeline.Result{{
+	err := json.Write(&buf, []judgeworkspace.Result{{
 		Name: "web", Verdict: "fail",
 		Rulings: []finalize.RulingView{{Subtype: "tests", Passed: false, Detail: "tests failed"}},
 	}})
@@ -628,7 +628,7 @@ func TestWrite_ListsTheTestsRulingLikeAnyOther(t *testing.T) {
 
 func TestWrite_SaysWhetherEachRulingWasEvaluated(t *testing.T) {
 	var buf bytes.Buffer
-	err := json.Write(&buf, []pipeline.Result{{
+	err := json.Write(&buf, []judgeworkspace.Result{{
 		Name: "web", Verdict: "pass",
 		Rulings: []finalize.RulingView{
 			{Subtype: "code_quality", Passed: true},
@@ -650,9 +650,9 @@ func TestWrite_SaysWhetherEachRulingWasEvaluated(t *testing.T) {
 
 func TestWrite_SaysWhoJudgedEachProject(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
-		{Name: "backend", Verdict: "fail", JudgedBy: pipeline.JudgedByServer},
-		{Name: "frontend", Verdict: "pass", JudgedBy: pipeline.JudgedByLocal},
+	results := []judgeworkspace.Result{
+		{Name: "backend", Verdict: "fail", JudgedBy: judgeworkspace.JudgedByServer},
+		{Name: "frontend", Verdict: "pass", JudgedBy: judgeworkspace.JudgedByLocal},
 		{Name: "tools", Verdict: "pass"},
 	}
 
@@ -668,7 +668,7 @@ func TestWrite_SaysWhoJudgedEachProject(t *testing.T) {
 
 func TestWrite_SaysWhereTheGateCameFromAndTheServerWhenThereIsOne(t *testing.T) {
 	var buf bytes.Buffer
-	results := []pipeline.Result{
+	results := []judgeworkspace.Result{
 		{Name: "backend", Verdict: "pass", GateFrom: "server", ServerURL: "https://gavel.example"},
 		{Name: "frontend", Verdict: "pass", GateFrom: "gavel.yaml"},
 		{Name: "tools", Verdict: "pass"},

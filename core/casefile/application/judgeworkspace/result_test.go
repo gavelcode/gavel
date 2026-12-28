@@ -1,4 +1,4 @@
-package pipeline_test
+package judgeworkspace_test
 
 import (
 	"testing"
@@ -8,13 +8,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 )
 
 func TestAFindingIsNewOrExistingOnlyWhenThereWasABaselineToCompareWith(t *testing.T) {
-	compared := pipeline.Result{Delta: pipeline.Delta{HasPrevious: true, NewFingerprints: map[string]bool{"fresh": true}}}
-	alone := pipeline.Result{Delta: pipeline.Delta{NewFingerprints: map[string]bool{"fresh": true}}}
+	compared := judgeworkspace.Result{Delta: judgeworkspace.Delta{HasPrevious: true, NewFingerprints: map[string]bool{"fresh": true}}}
+	alone := judgeworkspace.Result{Delta: judgeworkspace.Delta{NewFingerprints: map[string]bool{"fresh": true}}}
 
 	assert.Equal(t, "new", compared.FindingStatus("fresh"))
 	assert.Equal(t, "existing", compared.FindingStatus("old"))
@@ -23,8 +23,8 @@ func TestAFindingIsNewOrExistingOnlyWhenThereWasABaselineToCompareWith(t *testin
 
 func TestAViolationIsNewOrExistingOnlyWhenThereWasAnArchitectureBaselineToCompareWith(t *testing.T) {
 	violation := evidencedto.Violation{Rule: "deny", SourcePkg: "a", TargetPkg: "b"}
-	compared := pipeline.Result{Delta: pipeline.Delta{HasArchPrevious: true, NewViolationIDs: map[string]bool{violation.ID(): true}}}
-	alone := pipeline.Result{Delta: pipeline.Delta{NewViolationIDs: map[string]bool{violation.ID(): true}}}
+	compared := judgeworkspace.Result{Delta: judgeworkspace.Delta{HasArchPrevious: true, NewViolationIDs: map[string]bool{violation.ID(): true}}}
+	alone := judgeworkspace.Result{Delta: judgeworkspace.Delta{NewViolationIDs: map[string]bool{violation.ID(): true}}}
 
 	assert.Equal(t, "new", compared.ViolationStatus(violation))
 	assert.Equal(t, "existing", compared.ViolationStatus(evidencedto.Violation{Rule: "deny", SourcePkg: "c", TargetPkg: "d"}))
@@ -34,7 +34,7 @@ func TestAViolationIsNewOrExistingOnlyWhenThereWasAnArchitectureBaselineToCompar
 func TestTheStoredVerdictKeepsWhatAReportNeeds(t *testing.T) {
 	startedAt := time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC)
 	violation := evidencedto.Violation{Rule: "deny", SourcePkg: "a", TargetPkg: "b", Message: "forbidden"}
-	result := pipeline.Result{
+	result := judgeworkspace.Result{
 		Name: "core", Verdict: "fail", CommitSHA: "abc", Branch: "main", StartedAt: startedAt,
 		CoveragePercent: 85.5,
 		Findings: []evidencedto.Finding{
@@ -42,7 +42,7 @@ func TestTheStoredVerdictKeepsWhatAReportNeeds(t *testing.T) {
 			{Tool: "revive", RuleID: "r", Severity: "warning", FilePath: "b.go", Line: 4, Message: "n", FingerprintID: "old", Provenance: "bridge"},
 		},
 		Violations: []evidencedto.Violation{violation},
-		Delta: pipeline.Delta{
+		Delta: judgeworkspace.Delta{
 			HasPrevious: true, NewCount: 1, FixedCount: 2, ExistingCount: 1, NewFingerprints: map[string]bool{"fresh": true},
 			HasArchPrevious: true, NewViolationIDs: map[string]bool{violation.ID(): true},
 		},
@@ -66,18 +66,18 @@ func TestTheStoredVerdictKeepsWhatAReportNeeds(t *testing.T) {
 }
 
 func TestTheStoredVerdictHasNoCoverageWhenNoneWasMeasured(t *testing.T) {
-	assert.Nil(t, pipeline.Result{CoveragePercent: 80, CoverageSkipped: true}.Stored().CoveragePercent, "a quick run measures none")
-	assert.Nil(t, pipeline.Result{CoveragePercent: 0, NoCoverageData: true}.Stored().CoveragePercent, "no data is not zero")
-	zero := pipeline.Result{CoveragePercent: 0}.Stored().CoveragePercent
+	assert.Nil(t, judgeworkspace.Result{CoveragePercent: 80, CoverageSkipped: true}.Stored().CoveragePercent, "a quick run measures none")
+	assert.Nil(t, judgeworkspace.Result{CoveragePercent: 0, NoCoverageData: true}.Stored().CoveragePercent, "no data is not zero")
+	zero := judgeworkspace.Result{CoveragePercent: 0}.Stored().CoveragePercent
 	require.NotNil(t, zero, "a measured zero is a coverage")
 	assert.Zero(t, *zero)
 }
 
 func TestTheStoredVerdictHasNoDeltaWhenNothingWasCompared(t *testing.T) {
-	assert.Nil(t, pipeline.Result{Name: "core"}.Stored().Delta)
-	assert.NotNil(t, pipeline.Result{Delta: pipeline.Delta{HasArchPrevious: true}}.Stored().Delta)
+	assert.Nil(t, judgeworkspace.Result{Name: "core"}.Stored().Delta)
+	assert.NotNil(t, judgeworkspace.Result{Delta: judgeworkspace.Delta{HasArchPrevious: true}}.Stored().Delta)
 }
 
 func TestTheStoredVerdictHasNoStartWhenTheRunHasNone(t *testing.T) {
-	assert.True(t, pipeline.Result{Name: "core"}.Stored().StartedAt.IsZero())
+	assert.True(t, judgeworkspace.Result{Name: "core"}.Stored().StartedAt.IsZero())
 }

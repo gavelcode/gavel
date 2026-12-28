@@ -8,9 +8,9 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -118,13 +118,13 @@ func prepareGates(ctx context.Context, deps deps, view declaredworkspace.Workspa
 	return from, nil
 }
 
-func markWhereTheGateCameFrom(results []pipeline.Result, draftGates map[string]string, serverURL string) {
+func markWhereTheGateCameFrom(results []judgeworkspace.Result, draftGates map[string]string, serverURL string) {
 	for index := range results {
 		result := &results[index]
 		switch {
-		case result.JudgedBy == pipeline.JudgedByServer && result.GateAdopted:
+		case result.JudgedBy == judgeworkspace.JudgedByServer && result.GateAdopted:
 			result.GateFrom = preparegate.FromGavelYaml
-		case result.JudgedBy == pipeline.JudgedByServer:
+		case result.JudgedBy == judgeworkspace.JudgedByServer:
 			result.GateFrom = preparegate.FromServer
 		case draftGates[result.Name] != "":
 			result.GateFrom = draftGates[result.Name]
@@ -151,7 +151,7 @@ func printBaselineStatus(writer io.Writer, result preparebaseline.Result) error 
 	return nil
 }
 
-func hasUnapprovedVerdict(results []pipeline.Result) bool {
+func hasUnapprovedVerdict(results []judgeworkspace.Result) bool {
 	for _, r := range results {
 		if !finalize.Approves(r.Verdict) {
 			return true

@@ -14,13 +14,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -37,7 +37,7 @@ func (serverBaseline) FetchBaseline(_ context.Context, _ string) (*preparebaseli
 }
 
 type fileFixture struct {
-	deps      pipeline.Deps
+	deps      judgeworkspace.Deps
 	baselines preparebaseline.BaselineRepository
 	projRepo  *memproject.ProjectRepository
 	dir       string
@@ -55,7 +55,7 @@ func newFileFixture(t *testing.T) fileFixture {
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 
 	return fileFixture{
-		deps: pipeline.Deps{
+		deps: judgeworkspace.Deps{
 			Log:    slog.Default(),
 			Submit: submit.NewHandler(createCF, ingestEv, finalizeH),
 		},
@@ -88,9 +88,9 @@ func (fix fileFixture) adoptServerBaseline(t *testing.T, projectID, name string)
 	require.Equal(t, "server", result.Baselines[0].Source)
 }
 
-func (fix fileFixture) run(t *testing.T, projectID, name, branch string, options pipeline.Options) {
+func (fix fileFixture) run(t *testing.T, projectID, name, branch string, options judgeworkspace.Options) {
 	t.Helper()
-	_, err := pipeline.RunLocal(
+	_, err := judgeworkspace.RunLocal(
 		context.Background(), fix.deps, testWorkspace,
 		buildCollectedEvidence(t, []string{"fp-current"}, 85.0),
 		tenant.LocalTenantID.String(), projectID, name, testCommitSHA, branch, time.Now().UTC(), options,
@@ -104,14 +104,14 @@ func TestAdoptingTheServerBaselineDoesNotTouchTheFilesWhenTheBaselineIsNotUpdate
 	fix.writeOwn(t, "fp-local\n", "arch-local\n")
 
 	fix.adoptServerBaseline(t, proj.ID().String(), proj.Name().String())
-	fix.run(t, proj.ID().String(), proj.Name().String(), "main", pipeline.Options{NoBaselineUpdate: true})
+	fix.run(t, proj.ID().String(), proj.Name().String(), "main", judgeworkspace.Options{NoBaselineUpdate: true})
 
 	assert.Equal(t, "fp-local\n", fix.read(t, "findings"))
 	assert.Equal(t, "arch-local\n", fix.read(t, "architecture"))
 }
 
 func TestAPassingVerdictOnTheDefaultBranchLeavesTheFilesAloneAfterAdoptingTheServerBaseline(t *testing.T) {
-	for name, options := range map[string]pipeline.Options{"full": {}, "quick": {Quick: true}} {
+	for name, options := range map[string]judgeworkspace.Options{"full": {}, "quick": {Quick: true}} {
 		t.Run(name, func(t *testing.T) {
 			fix := newFileFixture(t)
 			proj := mustSeedProject(t, fix.projRepo, "staged")
@@ -134,7 +134,7 @@ func TestAdoptingTheServerBaselineDoesNotTouchTheFilesOnAFeatureBranch(t *testin
 	fix.writeOwn(t, "fp-local\n", "arch-local\n")
 
 	fix.adoptServerBaseline(t, proj.ID().String(), proj.Name().String())
-	fix.run(t, proj.ID().String(), proj.Name().String(), "feature", pipeline.Options{})
+	fix.run(t, proj.ID().String(), proj.Name().String(), "feature", judgeworkspace.Options{})
 
 	assert.Equal(t, "fp-local\n", fix.read(t, "findings"))
 	assert.Equal(t, "arch-local\n", fix.read(t, "architecture"))

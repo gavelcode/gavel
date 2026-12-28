@@ -14,9 +14,15 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	workspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 const (
@@ -30,7 +36,7 @@ type world struct {
 	locatedPath   string
 	exists        bool
 	explicitSeen  string
-	declaration   *loadgavelspace.Declaration
+	declaration   *declaration.Declaration
 	writtenTo     string
 	copiedFrom    string
 	copiedTo      string
@@ -85,9 +91,9 @@ func (w *world) Locate(_, explicit string) (string, bool) {
 	return w.locatedPath, w.exists
 }
 
-func (w *world) Write(path string, declaration loadgavelspace.Declaration) error {
+func (w *world) Write(path string, declared declaration.Declaration) error {
 	w.log("write declaration")
-	w.writtenTo, w.declaration = path, &declaration
+	w.writtenTo, w.declaration = path, &declared
 	return w.writeErr
 }
 
@@ -290,14 +296,13 @@ func TestStart_WritesWhatInitProposesWithTheLayersThatExist(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"install", "write architecture", "write declaration"}, env.events)
 	assert.Equal(t, "/repo/.gavel/gavel.yaml", env.writtenTo)
-	projects := env.declaration.Projects.List()
+	projects := env.declaration.Projects().List()
 	require.Len(t, projects, 1)
-	assert.Equal(t, "my-repo", env.declaration.Name.String())
+	assert.Equal(t, "my-repo", env.declaration.Name().String())
 	assert.Equal(t, "backend", projects[0].Name())
 	assert.Equal(t, "//backend/...", projects[0].Pattern().String())
 	assert.Equal(t, map[string][]string{"go": {"golangci-lint", "archtest", "dddcheck"}}, projects[0].Plan().Selection())
 	assert.Equal(t, []declaredproject.GateKind{declaredproject.KindFindings, declaredproject.KindCoverage, declaredproject.KindArchitectureViolations}, ruleKinds(projects[0].Gate()))
-	assert.Equal(t, tenant.LocalTenantID, env.declaration.TenantID)
 	require.NotNil(t, env.policyWritten)
 	assert.Equal(t, initworkspace.ArchitectureCreated, result.Architecture)
 	assert.Empty(t, result.WithoutArchitecture)
@@ -330,7 +335,7 @@ func TestStart_AGoodArchitectureFileIsKeptAndArchtestIsSelected(t *testing.T) {
 	assert.Equal(t, initworkspace.ArchitectureKept, result.Architecture)
 	assert.Nil(t, env.policyWritten)
 	assert.NotContains(t, env.events, "write architecture")
-	assert.Contains(t, env.declaration.Projects.List()[0].Plan().Selection()["go"], "archtest")
+	assert.Contains(t, env.declaration.Projects().List()[0].Plan().Selection()["go"], "archtest")
 }
 
 func TestStart_AnArchitectureFileThatCannotBeUsedStopsBeforeWritingAnything(t *testing.T) {
@@ -351,7 +356,7 @@ func TestStart_WithoutConventionalFoldersArchtestIsLeftOutAndSaidSo(t *testing.T
 	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
 
 	require.NoError(t, err)
-	project := env.declaration.Projects.List()[0]
+	project := env.declaration.Projects().List()[0]
 	assert.Equal(t, map[string][]string{"go": {"golangci-lint"}}, project.Plan().Selection())
 	assert.Equal(t, []declaredproject.GateKind{declaredproject.KindFindings, declaredproject.KindCoverage}, ruleKinds(project.Gate()))
 	assert.Nil(t, env.policyWritten)
@@ -372,7 +377,7 @@ func TestStart_ArchtestStaysOnlyForTheLanguagesTheFoldersCover(t *testing.T) {
 	result, err := env.handler().Execute(context.Background(), start(t, projects))
 
 	require.NoError(t, err)
-	selection := env.declaration.Projects.List()[0].Plan().Selection()
+	selection := env.declaration.Projects().List()[0].Plan().Selection()
 	assert.Contains(t, selection["go"], "archtest")
 	assert.Equal(t, []string{"ruff"}, selection["python"])
 	require.Len(t, result.WithoutArchitecture, 1)
@@ -399,7 +404,7 @@ func TestStart_AKeptFileKeepsEveryToolThatReadsIt(t *testing.T) {
 	_, err := env.handler().Execute(context.Background(), start(t, answers("go")))
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"golangci-lint", "archtest", "dddcheck"}, env.declaration.Projects.List()[0].Plan().Selection()["go"])
+	assert.Equal(t, []string{"golangci-lint", "archtest", "dddcheck"}, env.declaration.Projects().List()[0].Plan().Selection()["go"])
 }
 
 func TestStart_ALanguageWithoutArchtestInTheCatalogIsNotReportedAsUnchecked(t *testing.T) {
@@ -511,25 +516,43 @@ func TestStart_AnExplicitRelativePathIsTakenFromTheWorkspace(t *testing.T) {
 	assert.Equal(t, "ci/gavel.yaml", result.ConfigPath)
 }
 
-func reappliedView() loadgavelspace.Result {
+var selectingArchtest = map[string][]string{"go": {"golangci-lint", "archtest"}, "common": {"nocomments"}}
+
+func reappliedWith(t *testing.T, selection map[string][]string) loadgavelspace.Result {
+	t.Helper()
+	pattern := projecttest.TargetPattern(t, "//backend/...")
+	scope, err := projectvo.NewScope(pattern, nil)
+	require.NoError(t, err)
+	bridge, err := analysisplan.NewBridge("external", "//t:a.bzl%x", ".external.sarif", nil)
+	require.NoError(t, err)
+	plan, err := analysisplan.NewPlan(scope, selection, []analysisplan.Bridge{bridge}, analysisplan.CoverageOptions{})
+	require.NoError(t, err)
+	project, err := declaredproject.New("backend", pattern, nil, nil, plan)
+	require.NoError(t, err)
 	return loadgavelspace.Result{
-		ConfigPath: "/src/gavel.yaml",
+		ConfigPath:  "/src/gavel.yaml",
+		Declaration: gavelspacetest.Declaration(t, "my-repo", workspacevo.Workspace{}, project),
 		View: loadgavelspace.WorkspaceView{
 			GavelspaceName: "my-repo",
 			Projects: []loadgavelspace.ProjectView{{
 				Name:          "backend",
 				TargetPattern: "//backend/...",
-				ToolSelection: map[string][]string{"go": {"golangci-lint", "archtest"}, "common": {"nocomments"}},
-				Bridges:       []loadgavelspace.BridgeView{{Name: "external", Aspect: "//t:a.bzl%x", SARIFSuffix: ".sarif"}},
+				ToolSelection: selection,
+				Bridges:       []loadgavelspace.BridgeView{{Name: "external", Aspect: "//t:a.bzl%x", SARIFSuffix: ".external.sarif"}},
 			}},
 		},
 	}
 }
 
+func reappliedView(t *testing.T) loadgavelspace.Result {
+	t.Helper()
+	return reappliedWith(t, selectingArchtest)
+}
+
 func TestReapply_CopiesTheFileInstallsAndWritesTheStarterWhenArchtestIsSelected(t *testing.T) {
 	env := newWorld()
 	env.exists = true
-	env.loadResult = reappliedView()
+	env.loadResult = reappliedView(t)
 	env.folders = goFolders
 
 	result, err := env.handler().Execute(context.Background(), reapply(t))
@@ -562,7 +585,7 @@ func TestReapply_WritesTheDefaultFileNeverTheOneAtTheRoot(t *testing.T) {
 	env := newWorld()
 	env.exists = true
 	env.locatedPath = rootFile
-	env.loadResult = reappliedView()
+	env.loadResult = reappliedView(t)
 	env.folders = goFolders
 
 	result, err := env.handler().Execute(context.Background(), reapply(t))
@@ -574,7 +597,7 @@ func TestReapply_WritesTheDefaultFileNeverTheOneAtTheRoot(t *testing.T) {
 
 func TestReapply_ArchtestWithoutAFileAndWithoutFoldersIsAnErrorThatSaysWhatToDo(t *testing.T) {
 	env := newWorld()
-	env.loadResult = reappliedView()
+	env.loadResult = reappliedView(t)
 	env.folders = []string{"cmd/app"}
 
 	_, err := env.handler().Execute(context.Background(), reapply(t))
@@ -588,9 +611,7 @@ func TestReapply_ArchtestWithoutAFileAndWithoutFoldersIsAnErrorThatSaysWhatToDo(
 
 func TestReapply_ArchtestNotSelectedWritesNoArchitectureFile(t *testing.T) {
 	env := newWorld()
-	view := reappliedView()
-	view.View.Projects[0].ToolSelection = map[string][]string{"go": {"golangci-lint"}}
-	env.loadResult = view
+	env.loadResult = reappliedWith(t, map[string][]string{"go": {"golangci-lint"}})
 	env.folders = goFolders
 
 	result, err := env.handler().Execute(context.Background(), reapply(t))
@@ -603,7 +624,7 @@ func TestReapply_ArchtestNotSelectedWritesNoArchitectureFile(t *testing.T) {
 
 func TestReapply_AGoodArchitectureFileIsKept(t *testing.T) {
 	env := newWorld()
-	env.loadResult = reappliedView()
+	env.loadResult = reappliedView(t)
 	env.policy = policyOf(t)
 
 	result, err := env.handler().Execute(context.Background(), reapply(t))
@@ -615,7 +636,7 @@ func TestReapply_AGoodArchitectureFileIsKept(t *testing.T) {
 
 func TestReapply_AnArchitectureFileThatCannotBeUsedChangesNothing(t *testing.T) {
 	env := newWorld()
-	env.loadResult = reappliedView()
+	env.loadResult = reappliedView(t)
 	env.policyErr = errors.New("layers that match no folder of the repository: domain (x/...)")
 
 	_, err := env.handler().Execute(context.Background(), reapply(t))
@@ -626,9 +647,7 @@ func TestReapply_AnArchitectureFileThatCannotBeUsedChangesNothing(t *testing.T) 
 
 func TestReapply_TheStarterThatCoversSomeLanguagesIsWrittenAndTheRestIsSaid(t *testing.T) {
 	env := newWorld()
-	view := reappliedView()
-	view.View.Projects[0].ToolSelection = map[string][]string{"go": {"archtest"}, "python": {"archtest"}}
-	env.loadResult = view
+	env.loadResult = reappliedWith(t, map[string][]string{"go": {"archtest"}, "python": {"archtest"}})
 	env.folders = goFolders
 
 	result, err := env.handler().Execute(context.Background(), reapply(t))
@@ -643,7 +662,7 @@ func TestReapply_TheStarterThatCoversSomeLanguagesIsWrittenAndTheRestIsSaid(t *t
 
 func TestReapply_ACopyThatFailsIsNamed(t *testing.T) {
 	env := newWorld()
-	env.loadResult = reappliedView()
+	env.loadResult = reappliedView(t)
 	env.policy = policyOf(t)
 	env.copyErr = errors.New("disk full")
 
@@ -737,9 +756,7 @@ func TestStart_WithoutAFileAndWithoutArchtestThereIsNothingToDoAboutArchitecture
 
 func TestReapply_AnArchitectureFileThatCannotBeUsedChangesNothingEvenWhenNobodySelectsArchtest(t *testing.T) {
 	env := newWorld()
-	view := reappliedView()
-	view.View.Projects[0].ToolSelection = map[string][]string{"go": {"golangci-lint"}}
-	env.loadResult = view
+	env.loadResult = reappliedWith(t, map[string][]string{"go": {"golangci-lint"}})
 	env.policyErr = errors.New("layers that match no folder of the repository: domain (x/...)")
 
 	_, err := env.handler().Execute(context.Background(), reapply(t))
@@ -750,9 +767,7 @@ func TestReapply_AnArchitectureFileThatCannotBeUsedChangesNothingEvenWhenNobodyS
 
 func TestReapply_AGoodArchitectureFileIsKeptEvenWhenNobodySelectsArchtest(t *testing.T) {
 	env := newWorld()
-	view := reappliedView()
-	view.View.Projects[0].ToolSelection = map[string][]string{"go": {"golangci-lint"}}
-	env.loadResult = view
+	env.loadResult = reappliedWith(t, map[string][]string{"go": {"golangci-lint"}})
 	env.policy = policyOf(t)
 
 	result, err := env.handler().Execute(context.Background(), reapply(t))
@@ -775,7 +790,7 @@ func TestStart_AnInstallThatFailsLeavesNoDeclarationNorStarterBehind(t *testing.
 
 func TestReapply_AnInstallThatFailsLeavesTheDeclarationUntouched(t *testing.T) {
 	env := newWorld()
-	env.loadResult = reappliedView()
+	env.loadResult = reappliedView(t)
 	env.folders = goFolders
 	env.modified = nil
 	env.installErr = errors.New("two bridges with one name")
@@ -793,7 +808,7 @@ func TestStart_TheBlanksAroundTheNameAndThePatternOfAProjectAreNotPartOfThem(t *
 	result, err := env.handler().Execute(context.Background(), start(t, projects))
 
 	require.NoError(t, err)
-	declared := env.declaration.Projects.List()[0]
+	declared := env.declaration.Projects().List()[0]
 	assert.Equal(t, "backend", declared.Name())
 	assert.Equal(t, "//backend/...", declared.Pattern().String())
 	assert.Equal(t, initworkspace.ProjectSummary{Name: "backend", Pattern: "//backend/...", Languages: []string{"java"}}, result.Projects[0])
@@ -801,9 +816,7 @@ func TestStart_TheBlanksAroundTheNameAndThePatternOfAProjectAreNotPartOfThem(t *
 
 func TestReapply_AToolThatReadsTheFileCountsEvenWithoutArchtest(t *testing.T) {
 	env := newWorld()
-	view := reappliedView()
-	view.View.Projects[0].ToolSelection = map[string][]string{"go": {"golangci-lint", "dddcheck"}}
-	env.loadResult = view
+	env.loadResult = reappliedWith(t, map[string][]string{"go": {"golangci-lint", "dddcheck"}})
 	env.folders = []string{"cmd/app"}
 
 	_, err := env.handler().Execute(context.Background(), reapply(t))

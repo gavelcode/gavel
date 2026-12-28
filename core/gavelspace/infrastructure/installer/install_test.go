@@ -615,17 +615,6 @@ func TestInstall_Bridges_SameBridgeDeclaredByTwoProjectsIsWrittenOnce(t *testing
 	assert.Equal(t, 1, strings.Count(readRaw(t, filepath.Join(root, installer.GavelBazelrc)), "build:gavel-bridge-shellcheck --aspects="))
 }
 
-func TestInstall_Bridges_RejectsSameNameWithDifferentDefinitions(t *testing.T) {
-	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
-	other := shellcheckBridge()
-	other.Aspect = "//tools/lint:other.bzl%other"
-
-	_, err := installer.NewInstaller().Install(root, nil, shellcheckBridge(), other)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "shellcheck")
-}
-
 func TestInstall_NoBridges_OmitsBridgeSection(t *testing.T) {
 	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
 

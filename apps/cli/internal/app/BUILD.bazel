@@ -58,6 +58,7 @@ go_test(
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/validateworkspace",
         "//core/gavelspace/domain/valueobjects/archpolicy",
+        "//core/gavelspace/domain/valueobjects/declaration",
         "//core/gavelspace/domain/valueobjects/declaredproject",
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",

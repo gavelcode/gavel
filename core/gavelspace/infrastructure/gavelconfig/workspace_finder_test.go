@@ -34,13 +34,13 @@ func TestWorkspaceFinderLoadsTheExplicitPathAndSaysWhichOne(t *testing.T) {
 	writeAt(t, explicit, minimalConfig)
 	writeAt(t, filepath.Join(workspace, ".gavel", "gavel.yaml"), "name: other\nprojects: []\n")
 
-	declaration, err := gavelconfig.NewWorkspaceFinder().Load(workspace, explicit)
+	found, err := gavelconfig.NewWorkspaceFinder().Load(workspace, explicit)
 
 	require.NoError(t, err)
-	assert.Equal(t, "test-mono", declaration.Name.String())
-	assert.Equal(t, explicit, declaration.ConfigPath)
-	assert.Equal(t, tenant.LocalTenantID, declaration.TenantID)
-	projects := declaration.Projects.List()
+	assert.Equal(t, "test-mono", found.Declaration.Name().String())
+	assert.Equal(t, explicit, found.ConfigPath)
+	assert.Equal(t, tenant.LocalTenantID, found.TenantID)
+	projects := found.Declaration.Projects().List()
 	require.Len(t, projects, 1)
 	assert.Equal(t, "//api/...", projects[0].Pattern().String())
 }
@@ -59,7 +59,7 @@ func TestWorkspaceFinderLooksInsideDotGavelFirstThenAtTheRoot(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, filepath.Join(both, ".gavel", "gavel.yaml"), first.ConfigPath)
-	assert.Equal(t, "test-mono", first.Name.String())
+	assert.Equal(t, "test-mono", first.Declaration.Name().String())
 	assert.Equal(t, filepath.Join(onlyRoot, "gavel.yaml"), second.ConfigPath)
 }
 

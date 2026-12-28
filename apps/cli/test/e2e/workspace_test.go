@@ -206,11 +206,7 @@ func TestInit_AFileAtTheRootDeclaresTheWorkspaceAndIsNeverReplaced(t *testing.T)
 	assert.NoError(t, err)
 }
 
-func TestInit_FromAFileTheInstallerRefusesLeavesTheWorkspaceUndeclared(t *testing.T) {
-	workspace := copiedWorkspace(t)
-	require.NoError(t, os.Remove(filepath.Join(workspace, ".gavel", "gavel.yaml")))
-	clashing := filepath.Join(t.TempDir(), "clashing.yaml")
-	text := `name: example-go-repo
+const oneBridgeNameForTwoAspects = `name: example-go-repo
 projects:
     - name: one
       pattern: //a/...
@@ -229,14 +225,35 @@ projects:
           aspect: //tools:two.bzl%two
           sarif_suffix: .shared.sarif
 `
-	require.NoError(t, os.WriteFile(clashing, []byte(text), 0o644))
+
+func TestValidate_OneBridgeNameGivenToTwoAspectsIsInvalid(t *testing.T) {
+	workspace := initializedWorkspace(t)
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "gavel.yaml"), []byte(oneBridgeNameForTwoAspects), 0o644))
+
+	result := runGavelInDir(t, workspace, "validate")
+
+	assert.Equal(t, 1, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+	assert.Contains(t, result.Stdout, "INVALID")
+	assert.Contains(t, result.Stdout, `bridge "shared" is declared with different aspects or build_flags in different projects`)
+}
+
+func TestInit_FromAFileThatGivesOneBridgeNameToTwoAspectsChangesNothing(t *testing.T) {
+	workspace := copiedWorkspace(t)
+	require.NoError(t, os.Remove(filepath.Join(workspace, ".gavel", "gavel.yaml")))
+	bazelrcBefore, err := os.ReadFile(filepath.Join(workspace, ".bazelrc"))
+	require.NoError(t, err)
+	clashing := filepath.Join(t.TempDir(), "clashing.yaml")
+	require.NoError(t, os.WriteFile(clashing, []byte(oneBridgeNameForTwoAspects), 0o644))
 
 	result := runGavelInDir(t, workspace, "init", "--from="+clashing)
 
 	assert.Equal(t, 1, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
 	assert.Contains(t, result.Stdout+result.Stderr, "different aspects")
-	_, err := os.Stat(filepath.Join(workspace, ".gavel", "gavel.yaml"))
+	_, err = os.Stat(filepath.Join(workspace, ".gavel", "gavel.yaml"))
 	assert.ErrorIs(t, err, fs.ErrNotExist)
+	bazelrcAfter, err := os.ReadFile(filepath.Join(workspace, ".bazelrc"))
+	require.NoError(t, err)
+	assert.Equal(t, string(bazelrcBefore), string(bazelrcAfter))
 }
 
 func TestInit_FromAFileThatSelectsDDDCheckWithoutFoldersToProposeLayersChangesNothing(t *testing.T) {

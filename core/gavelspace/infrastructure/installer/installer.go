@@ -117,19 +117,12 @@ func renderTemplate(tmpl *template.Template, data any) (string, error) {
 	return buf.String(), nil
 }
 
-func distinctBridges(bridges []loadgavelspace.BridgeView) ([]loadgavelspace.BridgeView, error) {
-	byName := make(map[string]loadgavelspace.BridgeView, len(bridges))
+func distinctBridges(bridges []loadgavelspace.BridgeView) []loadgavelspace.BridgeView {
 	var distinct []loadgavelspace.BridgeView
 	for _, bridge := range bridges {
-		seen, ok := byName[bridge.Name]
-		if !ok {
-			byName[bridge.Name] = bridge
+		if !slices.ContainsFunc(distinct, func(seen loadgavelspace.BridgeView) bool { return seen.Name == bridge.Name }) {
 			distinct = append(distinct, bridge)
-			continue
-		}
-		if seen.Aspect != bridge.Aspect || !slices.Equal(seen.BuildFlags, bridge.BuildFlags) {
-			return nil, fmt.Errorf("bridge %q is declared with different aspects or build_flags in different projects; give them distinct names", bridge.Name)
 		}
 	}
-	return distinct, nil
+	return distinct
 }

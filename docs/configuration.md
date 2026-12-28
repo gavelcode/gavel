@@ -229,7 +229,9 @@ Gavel's side of the arrangement:
   namespaced `bridge/<name>/...`, so baselines never collide with a catalog tool.
   A bridge `name` that equals a catalog tool listed in the same project's
   `tooling` is a config error, as are duplicate names, a missing field, an
-  `aspect` without `%`, and a `sarif_suffix` that does not end in `.sarif`.
+  `aspect` without `%`, a `sarif_suffix` that does not end in `.sarif`, and one
+  bridge `name` given to different aspects or `build_flags` in two projects
+  (the same definition in several projects is one bridge).
 - `gavel init` writes a `build:gavel-bridge-<name>` config (aspect, output group,
   flags) for each declared bridge into `.gavel/gavel.bazelrc`, so the same aspect
   can be run by hand. It adds no `bazel_dep`. `gavel init --from <file>` reads the bridges of the

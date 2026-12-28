@@ -11,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
@@ -37,7 +38,7 @@ func locateGavelYaml(t *testing.T) string {
 	}
 }
 
-func only(t *testing.T, config gavelconfig.WorkspaceConfig) declaredproject.Project {
+func only(t *testing.T, config declaration.Declaration) declaredproject.Project {
 	t.Helper()
 	projects := config.Projects().List()
 	require.Len(t, projects, 1)

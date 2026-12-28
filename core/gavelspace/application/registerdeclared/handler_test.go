@@ -13,6 +13,8 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -54,10 +56,12 @@ func declared(t *testing.T, name, pattern string) declaredproject.Project {
 func loaded(t *testing.T, names ...string) loadgavelspace.Result {
 	t.Helper()
 	result := loadgavelspace.Result{View: loadgavelspace.WorkspaceView{TenantID: testTenant, GavelspaceName: "repo"}}
+	projects := make([]declaredproject.Project, 0, len(names))
 	for _, name := range names {
-		result.Declared = append(result.Declared, declared(t, name, "//"+name+"/..."))
+		projects = append(projects, declared(t, name, "//"+name+"/..."))
 		result.View.Projects = append(result.View.Projects, loadgavelspace.ProjectView{Name: name, Key: name, TargetPattern: "//" + name + "/..."})
 	}
+	result.Declaration = gavelspacetest.Declaration(t, "repo", workspace.Workspace{}, projects...)
 	return result
 }
 
@@ -130,7 +134,7 @@ func TestNewCommandRefusesWhatDoesNotAddUp(t *testing.T) {
 		}},
 		{name: "fewer declared projects than in the view", loaded: func() loadgavelspace.Result {
 			result := loaded(t, "core", "web")
-			result.Declared = result.Declared[:1]
+			result.Declaration = gavelspacetest.Declaration(t, "repo", workspace.Workspace{}, declared(t, "core", "//core/..."))
 			return result
 		}},
 		{name: "names that differ", loaded: func() loadgavelspace.Result {

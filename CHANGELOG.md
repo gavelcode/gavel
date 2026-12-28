@@ -7,6 +7,10 @@
   does not publish, a server address that is not `http(s)` and `archtest` or
   `dddcheck` selected without `.gavel/architecture.yml` stop the run and `gavel config`
   instead of passing or failing later.
+- **One bridge name means one aspect in the whole `gavel.yaml`.** `gavel
+  validate`, `gavel config`, `gavel projects` and every run now refuse a file
+  that gives the same bridge `name` to different aspects or `build_flags` in
+  two projects, as `gavel init` already did.
 - **A token gives at most what it has; an email is what the API accepts.**
   `POST /me/tokens` with a token refuses scopes it lacks and a later end; an
   email `POST /sessions` would refuse is not an email; names are printable text

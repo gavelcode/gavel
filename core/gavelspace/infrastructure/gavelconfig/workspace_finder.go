@@ -14,19 +14,13 @@ func NewWorkspaceFinder() *WorkspaceFinder {
 	return &WorkspaceFinder{}
 }
 
-func (f *WorkspaceFinder) Load(workspace, explicitConfig string) (loadgavelspace.Declaration, error) {
+func (f *WorkspaceFinder) Load(workspace, explicitConfig string) (loadgavelspace.Found, error) {
 	configPath, _ := Locate(workspace, explicitConfig)
-	cfg, err := ParseFile(configPath)
+	declared, err := ParseFile(configPath)
 	if err != nil {
-		return loadgavelspace.Declaration{}, loadgavelspace.NewDeclarationError(configPath, err)
+		return loadgavelspace.Found{}, loadgavelspace.NewDeclarationError(configPath, err)
 	}
-	return loadgavelspace.Declaration{
-		ConfigPath: configPath,
-		TenantID:   tenant.LocalTenantID,
-		Name:       cfg.Name(),
-		Projects:   cfg.Projects(),
-		Workspace:  cfg.Workspace(),
-	}, nil
+	return loadgavelspace.Found{ConfigPath: configPath, TenantID: tenant.LocalTenantID, Declaration: declared}, nil
 }
 
 func Locate(workspace, explicit string) (string, bool) {

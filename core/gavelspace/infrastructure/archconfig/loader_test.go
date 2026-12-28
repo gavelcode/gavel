@@ -3,6 +3,7 @@ package archconfig_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -111,6 +112,21 @@ func TestLoadPolicyOfALayerThatMatchesNoFolderIsAnErrorOfTheFile(t *testing.T) {
 	require.NotErrorIs(t, err, loadgavelspace.ErrNoArchPolicy)
 	assert.Contains(t, err.Error(), "domain (internal/domian/...)")
 	assert.NotContains(t, err.Error(), "other (")
+	assert.True(t, strings.HasSuffix(err.Error(), ": correct the pattern or take the layer out"), err.Error())
+	assert.NotContains(t, err.Error(), workspace)
+}
+
+func TestLoadPolicyDoesNotMindAFolderThatCannotBeReadWhenEveryLayerWasFound(t *testing.T) {
+	workspace := writePolicy(t, "layers:\n  domain: [\"d/...\"]\n")
+	blocked := filepath.Join(workspace, "a")
+	require.NoError(t, os.MkdirAll(blocked, 0o755))
+	require.NoError(t, os.Chmod(blocked, 0o000))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(blocked, 0o755)) })
+
+	policy, err := archconfig.NewPolicyLoader().LoadPolicy(workspace)
+
+	require.NoError(t, err)
+	assert.Len(t, policy.Layers(), 1)
 }
 
 func TestLoadPolicyReturnsTheLibrariesOfTheAppliedPolicy(t *testing.T) {

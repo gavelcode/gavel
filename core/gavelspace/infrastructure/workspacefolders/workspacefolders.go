@@ -1,12 +1,14 @@
 package workspacefolders
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"iter"
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 )
 
 const workspaceRoot = "."
@@ -16,6 +18,14 @@ var skipped = map[string]bool{".git": true, "node_modules": true}
 type Walk struct {
 	workspace string
 	err       error
+	real      string
+	seen      map[string]bool
+	links     []link
+}
+
+type link struct {
+	folder string
+	real   string
 }
 
 func In(workspace string) *Walk {
@@ -25,30 +35,84 @@ func In(workspace string) *Walk {
 func (w *Walk) Folders() iter.Seq[string] {
 	return func(yield func(string) bool) {
 		w.err = nil
-		w.visit(workspaceRoot, yield)
+		w.seen = map[string]bool{}
+		w.links = nil
+		realRoot, err := filepath.EvalSymlinks(w.workspace)
+		if err != nil {
+			w.err = fmt.Errorf("read folder %q of the workspace: %w", workspaceRoot, err)
+			return
+		}
+		w.real = realRoot
+		if !w.visit(workspaceRoot, realRoot, true, yield) {
+			return
+		}
+		for len(w.links) > 0 {
+			next := w.links[0]
+			w.links = w.links[1:]
+			if w.seen[next.real] {
+				continue
+			}
+			if !w.visit(next.folder, next.real, false, yield) {
+				return
+			}
+		}
 	}
 }
 
 func (w *Walk) Err() error { return w.err }
 
-func (w *Walk) visit(folder string, yield func(string) bool) bool {
+func (w *Walk) remember(err error) {
+	if w.err == nil {
+		w.err = err
+	}
+}
+
+func (w *Walk) visit(folder, real string, root bool, yield func(string) bool) bool {
+	w.seen[real] = true
 	entries, err := os.ReadDir(filepath.Join(w.workspace, filepath.FromSlash(folder)))
 	if err != nil {
-		w.err = fmt.Errorf("read folder %q of the workspace: %w", folder, err)
-		return false
+		if root || !errors.Is(err, fs.ErrNotExist) {
+			w.remember(fmt.Errorf("read folder %q of the workspace: %w", folder, err))
+		}
+		return true
 	}
 	if holdsFile(entries) && !yield(folder) {
 		return false
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() || skipped[entry.Name()] {
+		if skipped[entry.Name()] {
 			continue
 		}
-		if !w.visit(path.Join(folder, entry.Name()), yield) {
-			return false
+		switch {
+		case entry.IsDir():
+			if !w.visit(path.Join(folder, entry.Name()), filepath.Join(real, entry.Name()), false, yield) {
+				return false
+			}
+		case entry.Type()&fs.ModeSymlink != 0:
+			w.queue(path.Join(folder, entry.Name()))
 		}
 	}
 	return true
+}
+
+func (w *Walk) queue(folder string) {
+	target, err := filepath.EvalSymlinks(filepath.Join(w.workspace, filepath.FromSlash(folder)))
+	if err != nil {
+		return
+	}
+	info, err := os.Stat(target)
+	if err != nil || !info.IsDir() || !inside(w.real, target) {
+		return
+	}
+	w.links = append(w.links, link{folder: folder, real: target})
+}
+
+func inside(root, target string) bool {
+	relative, err := filepath.Rel(root, target)
+	if err != nil {
+		return false
+	}
+	return relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 func holdsFile(entries []fs.DirEntry) bool {

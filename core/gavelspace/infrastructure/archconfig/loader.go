@@ -28,11 +28,11 @@ func (l *PolicyLoader) LoadPolicy(workspace string) (archpolicy.Policy, error) {
 	}
 	walk := workspacefolders.In(workspace)
 	applied, err := policy.AppliedTo(walk.Folders())
-	if walkErr := walk.Err(); walkErr != nil {
-		return archpolicy.Policy{}, fmt.Errorf("check the layers of %s against the folders of the repository: %w", configPath, walkErr)
-	}
 	if err != nil {
-		return archpolicy.Policy{}, fmt.Errorf("%s: %w", configPath, err)
+		if walkErr := walk.Err(); walkErr != nil {
+			return archpolicy.Policy{}, fmt.Errorf("check the layers against the folders of the repository: %w", walkErr)
+		}
+		return archpolicy.Policy{}, fmt.Errorf("%w: correct the pattern or take the layer out", err)
 	}
 	return applied, nil
 }

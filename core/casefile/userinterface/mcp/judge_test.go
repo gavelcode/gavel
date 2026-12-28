@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -23,7 +24,7 @@ func TestFormatJudgeOutput_PassingVerdict(t *testing.T) {
 }
 
 func TestFormatJudgeOutput_FailingVerdict(t *testing.T) {
-	input := []byte(`{"projects":[{"name":"cli","verdict":"fail","findings_count":5,"violations_count":2,"rulings":[{"subtype":"findings","passed":false,"detail":"5 > 0"}]}]}`)
+	input := []byte(`{"projects":[{"name":"cli","verdict":"fail","findings_count":5,"violations_count":2,"newness":{"new_violations":2},"rulings":[{"subtype":"findings","passed":false,"detail":"5 > 0"}]}]}`)
 
 	result, err := formatJudgeOutput(judged(input, 1))
 
@@ -122,7 +123,7 @@ func judgeJSON(project string) []byte {
 }
 
 func TestFormatJudgeOutput_ListsWhatIsNewWithFileAndLineAndCountsWhatIsAccepted(t *testing.T) {
-	input := judgeJSON(`{"name":"core","verdict":"fail",` + judgedWithServerGate + `,"findings_count":3,"violations_count":1,
+	input := judgeJSON(`{"name":"core","verdict":"fail",` + judgedWithServerGate + `,"findings_count":3,"violations_count":1,"newness":{"findings_compared":true,"violations_compared":true,"new_findings":2,"accepted_findings":1,"new_violations":1,"accepted_violations":2},
 		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"2 errors (max 0)"}],
 		"delta":{"has_previous":true,"new_count":2,"fixed_count":0,"existing_count":1,"new_violations_count":1,"existing_violations_count":2},
 		"findings":[
@@ -263,6 +264,7 @@ func TestFormatJudgeOutput_AnIncompleteAnalysisIsNotAPass(t *testing.T) {
 
 func TestFormatJudgeOutput_AcceptedViolationsAreCountedFromTheDeltaBecauseTheRunOnlyListsTheNewOnes(t *testing.T) {
 	input := judgeJSON(`{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","findings_count":0,"violations_count":0,"rulings":[],
+		"newness":{"findings_compared":true,"violations_compared":true,"accepted_violations":3},
 		"delta":{"has_previous":true,"new_count":0,"existing_count":0,"existing_violations_count":3}}`)
 
 	result, err := formatJudgeOutput(judged(input, 0))
@@ -270,4 +272,36 @@ func TestFormatJudgeOutput_AcceptedViolationsAreCountedFromTheDeltaBecauseTheRun
 	require.NoError(t, err)
 	assert.Contains(t, result, "already accepted: 0 findings, 3 violations")
 	assert.Contains(t, result, "Architecture violations: 3 (0 new)")
+}
+
+const twoFilesOneViolation = `"violations":[
+	{"id":"layer:api:domain","rule":"layers","source_pkg":"api","target_pkg":"domain","message":"api/a.go imports domain","status":"new"},
+	{"id":"layer:api:domain","rule":"layers","source_pkg":"api","target_pkg":"domain","message":"api/b.go imports domain","status":"new"}]`
+
+func TestFormatJudgeOutput_AViolationInTwoFilesIsOneNewViolationInEveryCount(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"rulings":[],
+		"newness":{"findings_compared":true,"violations_compared":true,"new_violations":1,"accepted_violations":10},` + twoFilesOneViolation + `}`)
+
+	result, err := formatJudgeOutput(judged(input, 1))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Architecture violations: 11 (1 new)")
+	assert.Contains(t, result, "0 new findings, 1 new architecture violation; already accepted: 0 findings, 10 violations")
+	assert.Contains(t, result, "New architecture violations (1):")
+	assert.Equal(t, 1, strings.Count(result, "  layers: api → domain"))
+	assert.Contains(t, result, "api/a.go imports domain")
+	assert.Contains(t, result, "api/b.go imports domain")
+}
+
+func TestRunArch_AViolationInTwoFilesIsOneNewViolation(t *testing.T) {
+	archJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"rulings":[{"subtype":"architecture","passed":false,"detail":"11 violations"}],
+		"newness":{"findings_compared":true,"violations_compared":true,"new_violations":1,"accepted_violations":10},` + twoFilesOneViolation + `}]}`
+
+	result, err := runArch(context.Background(), fakeCLIWithExitCode(t, archJSON, 1), ArchInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "core — 1 new violation (10 already accepted)")
+	assert.Equal(t, 1, strings.Count(result, "  layers: api → domain"))
+	assert.Contains(t, result, "api/a.go imports domain")
+	assert.Contains(t, result, "api/b.go imports domain")
 }

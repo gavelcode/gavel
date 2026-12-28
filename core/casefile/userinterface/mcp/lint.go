@@ -58,12 +58,13 @@ type lintProject struct {
 	Name         string             `json:"name"`
 	TargetFile   string             `json:"target_file,omitempty"`
 	Delta        *judgeDelta        `json:"delta,omitempty"`
+	Newness      judgeNewness       `json:"newness"`
 	Findings     []lintFinding      `json:"findings"`
 	Violations   []judgeViolation   `json:"violations,omitempty"`
 	ToolFailures []judgeToolFailure `json:"tool_failures,omitempty"`
 }
 
-func (project lintProject) compared() bool { return project.Delta != nil && project.Delta.HasPrevious }
+func (project lintProject) compared() bool { return project.Newness.FindingsCompared }
 
 const noTargetBuildsFile = "no Bazel target builds "
 
@@ -99,7 +100,7 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			target = path.Clean(filepath.ToSlash(input.File))
 		}
 		file = target
-		violations.add(project, path.Dir(target))
+		violations.add(project, path.Dir(target), target)
 		for _, finding := range project.Findings {
 			if finding.FilePath != target {
 				continue
@@ -123,26 +124,36 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 }
 
 type packageViolations struct {
-	fresh      []judgeViolation
+	fresh      []violationGroup
 	accepted   int
 	uncompared []string
 }
 
-func (found *packageViolations) add(project lintProject, folder string) {
-	if project.Delta != nil {
-		found.accepted += project.Delta.ExistingViolations
-	}
+func (found *packageViolations) add(project lintProject, folder, file string) {
+	found.accepted += project.Newness.AcceptedViolations
+	var inPackage []judgeViolation
 	for _, violation := range project.Violations {
-		if violation.SourcePkg != folder || violation.accepted() {
-			continue
+		if violation.SourcePkg == folder {
+			inPackage = append(inPackage, violation)
 		}
-		if !project.compared() && !slices.Contains(found.uncompared, project.Name) {
+	}
+	for _, group := range groupViolations(inPackage) {
+		if !project.Newness.ViolationsCompared && !slices.Contains(found.uncompared, project.Name) {
 			found.uncompared = append(found.uncompared, project.Name)
 		}
-		if !slices.ContainsFunc(found.fresh, func(seen judgeViolation) bool {
-			return seen.Rule == violation.Rule && seen.SourcePkg == violation.SourcePkg && seen.TargetPkg == violation.TargetPkg
-		}) {
-			found.fresh = append(found.fresh, violation)
+		found.keep(group.aboutFirst(file))
+	}
+}
+
+func (found *packageViolations) keep(group violationGroup) {
+	position := slices.IndexFunc(found.fresh, func(seen violationGroup) bool { return seen.id == group.id })
+	if position < 0 {
+		found.fresh = append(found.fresh, group)
+		return
+	}
+	for _, message := range group.messages {
+		if !slices.Contains(found.fresh[position].messages, message) {
+			found.fresh[position].messages = append(found.fresh[position].messages, message)
 		}
 	}
 }

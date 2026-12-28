@@ -136,7 +136,7 @@ func TestRunArch_AnIncompleteAnalysisIsNotReportedAsNoViolations(t *testing.T) {
 }
 
 func TestRunArch_TheIncompleteNoticeComesBeforeTheViolationsThatWereFound(t *testing.T) {
-	cli := fakeCLIWithExitCode(t, `{"projects":[{"name":"core","violations_count":1,"violations":[{"rule":"layer","source_pkg":"api","target_pkg":"domain","message":"forbidden"}],"tool_failures":[{"tool":"bazel","reason":"some targets failed to build","degraded":false,"provenance":"catalog"}]}]}`, 1)
+	cli := fakeCLIWithExitCode(t, `{"projects":[{"name":"core","violations_count":1,"newness":{"new_violations":1},"violations":[{"rule":"layer","source_pkg":"api","target_pkg":"domain","message":"forbidden"}],"tool_failures":[{"tool":"bazel","reason":"some targets failed to build","degraded":false,"provenance":"catalog"}]}]}`, 1)
 
 	result, err := runArch(context.Background(), cli, ArchInput{})
 
@@ -147,13 +147,13 @@ func TestRunArch_TheIncompleteNoticeComesBeforeTheViolationsThatWereFound(t *tes
 
 func indexOf(text, part string) int { return strings.Index(text, part) }
 
-const violationOfThePackage = `{"rule":"application-imports-domain-only","source_pkg":"internal/application/order","target_pkg":"internal/infrastructure/db","message":"internal/application/order/order.go imports internal/infrastructure/db (layer infrastructure denied by rule application-imports-domain-only)","status":"new"}`
+const violationOfThePackage = `{"id":"application-imports-domain-only:order:db","rule":"application-imports-domain-only","source_pkg":"internal/application/order","target_pkg":"internal/infrastructure/db","message":"internal/application/order/order.go imports internal/infrastructure/db (layer infrastructure denied by rule application-imports-domain-only)","status":"new"}`
 
-const violationOfAnotherPackage = `{"rule":"domain-isolation","source_pkg":"internal/domain/order","target_pkg":"internal/application/order","message":"other","status":"new"}`
+const violationOfAnotherPackage = `{"id":"domain-isolation:order","rule":"domain-isolation","source_pkg":"internal/domain/order","target_pkg":"internal/application/order","message":"other","status":"new"}`
 
 func lintViolationsProject(name string, compared bool, existing int, violations ...string) string {
-	return fmt.Sprintf(`{"name":%q,"delta":{"has_previous":%t,"existing_violations_count":%d},"findings":[],"violations":[%s]}`,
-		name, compared, existing, strings.Join(violations, ","))
+	return fmt.Sprintf(`{"name":%q,"delta":{"has_previous":%t,"existing_violations_count":%d},"newness":{"findings_compared":%t,"violations_compared":%t,"new_violations":%d,"accepted_violations":%d},"findings":[],"violations":[%s]}`,
+		name, compared, existing, compared, compared, len(violations), existing, strings.Join(violations, ","))
 }
 
 func TestRunLintFile_AnArchitectureViolationOfThePackageOfTheFileIsListed(t *testing.T) {
@@ -171,7 +171,7 @@ func TestRunLintFile_AnArchitectureViolationOfThePackageOfTheFileIsListed(t *tes
 }
 
 func TestRunLintFile_TheViolationsFollowTheFindings(t *testing.T) {
-	project := `{"name":"core","delta":{"has_previous":true},"findings":[{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"internal/application/order/order.go","line":10,"message":"unused var","fingerprint":"fp1","status":"new"}],"violations":[` + violationOfThePackage + `]}`
+	project := `{"name":"core","delta":{"has_previous":true},"newness":{"findings_compared":true,"violations_compared":true,"new_violations":1},"findings":[{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"internal/application/order/order.go","line":10,"message":"unused var","fingerprint":"fp1","status":"new"}],"violations":[` + violationOfThePackage + `]}`
 	cli := fakeCLI(t, `{"projects":[`+project+`]}`)
 
 	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
@@ -192,7 +192,7 @@ func TestRunLintFile_WithoutABaselineTheViolationsAreNotCalledNewAndTheNoteIsGiv
 }
 
 func TestRunLintFile_TheViolationsOfTheRootPackageAreThoseOfTheRootFile(t *testing.T) {
-	root := `{"rule":"r","source_pkg":".","target_pkg":"internal/x","message":"m","status":"new"}`
+	root := `{"id":"r:root","rule":"r","source_pkg":".","target_pkg":"internal/x","message":"m","status":"new"}`
 	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, root)+`]}`)
 
 	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
@@ -209,6 +209,20 @@ func TestRunLintFile_TheSameViolationOfTwoProjectsIsListedOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, result, "New architecture violations of its package (1):")
 	assert.Equal(t, 1, strings.Count(result, "application-imports-domain-only:"))
+}
+
+func TestRunLintFile_AllTheMessagesOfAViolationAreListedAndThoseOfTheFileComeFirst(t *testing.T) {
+	first := `{"id":"layer:order:db","rule":"layer","source_pkg":"internal/order","target_pkg":"internal/db","message":"internal/order/a.go imports internal/db","status":"new"}`
+	second := `{"id":"layer:order:db","rule":"layer","source_pkg":"internal/order","target_pkg":"internal/db","message":"internal/order/b.go imports internal/db","status":"new"}`
+	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, first, second)+`]}`)
+
+	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/order/b.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "New architecture violations of its package (1):")
+	assert.Equal(t, 1, strings.Count(result, "  layer: internal/order → internal/db"))
+	assert.Contains(t, result, "internal/order/a.go imports internal/db")
+	assert.Less(t, indexOf(result, "internal/order/b.go imports"), indexOf(result, "internal/order/a.go imports"))
 }
 
 func TestRunLintFile_ViolationsAlreadyAcceptedAreCounted(t *testing.T) {

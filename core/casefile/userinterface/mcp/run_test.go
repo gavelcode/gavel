@@ -326,7 +326,7 @@ func TestTrendTimeAgo_MinutesAgo(t *testing.T) {
 }
 
 func TestRunJudge_ShowsViolationDetails(t *testing.T) {
-	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":2,"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/foo","target_pkg":"infra/bar","message":"forbidden import"},{"rule":"no_ui_in_app","source_pkg":"application/baz","target_pkg":"userinterface/qux","message":"layer violation"}]}]}`
+	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":2,"newness":{"new_violations":2},"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/foo","target_pkg":"infra/bar","message":"forbidden import"},{"rule":"no_ui_in_app","source_pkg":"application/baz","target_pkg":"userinterface/qux","message":"layer violation"}]}]}`
 	cli := fakeCLIWithExitCode(t, judgeJSON, 1)
 
 	result, err := runJudge(context.Background(), cli, JudgeInput{})
@@ -338,7 +338,7 @@ func TestRunJudge_ShowsViolationDetails(t *testing.T) {
 }
 
 func TestRunJudge_ShowsNewViolationMarker(t *testing.T) {
-	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"rulings":[{"subtype":"architecture","passed":false,"detail":"1 violation"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/x","target_pkg":"infra/y","message":"bad import","status":"new"}]}]}`
+	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"newness":{"new_violations":1},"rulings":[{"subtype":"architecture","passed":false,"detail":"1 violation"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/x","target_pkg":"infra/y","message":"bad import","status":"new"}]}]}`
 	cli := fakeCLIWithExitCode(t, judgeJSON, 1)
 
 	result, err := runJudge(context.Background(), cli, JudgeInput{})
@@ -359,7 +359,7 @@ func TestRunArch_NoViolations(t *testing.T) {
 }
 
 func TestRunArch_WithViolations(t *testing.T) {
-	archJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":2,"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/foo","target_pkg":"infra/bar","message":"forbidden import"},{"rule":"no_ui_in_app","source_pkg":"application/baz","target_pkg":"userinterface/qux","message":"layer violation","status":"new"}]}]}`
+	archJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":2,"newness":{"new_violations":2},"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/foo","target_pkg":"infra/bar","message":"forbidden import"},{"rule":"no_ui_in_app","source_pkg":"application/baz","target_pkg":"userinterface/qux","message":"layer violation","status":"new"}]}]}`
 	cli := fakeCLIWithExitCode(t, archJSON, 1)
 
 	result, err := runArch(context.Background(), cli, ArchInput{})
@@ -670,6 +670,7 @@ func TestRunLintFile_AnyOtherFailureOfTheCLIStaysAnError(t *testing.T) {
 
 func TestRunArch_AcceptedViolationsAreCountedAndNotListedBecauseTheRunOnlyListsTheNewOnes(t *testing.T) {
 	onlyAccepted := `{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"architecture","passed":true,"detail":"0 new"}],
+		"newness":{"findings_compared":true,"violations_compared":true,"accepted_violations":2},
 		"delta":{"has_previous":true,"existing_violations_count":2}}]}`
 
 	result, err := runArch(context.Background(), fakeCLI(t, onlyAccepted), ArchInput{})
@@ -680,7 +681,7 @@ func TestRunArch_AcceptedViolationsAreCountedAndNotListedBecauseTheRunOnlyListsT
 }
 
 func TestRunArch_TheTitleAndTheListSayThatTheyAreTheNewOnes(t *testing.T) {
-	someNew := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"rulings":[{"subtype":"architecture","passed":false,"detail":"3 violations (max 0)"}],
+	someNew := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"newness":{"findings_compared":true,"violations_compared":true,"new_violations":1,"accepted_violations":2},"rulings":[{"subtype":"architecture","passed":false,"detail":"3 violations (max 0)"}],
 		"delta":{"has_previous":true,"new_violations_count":1,"existing_violations_count":2},
 		"violations":[{"rule":"layers","source_pkg":"api","target_pkg":"domain","message":"forbidden","status":"new"}]}]}`
 
@@ -693,6 +694,7 @@ func TestRunArch_TheTitleAndTheListSayThatTheyAreTheNewOnes(t *testing.T) {
 
 func TestRunArch_AFailedRulingWithOnlyAcceptedViolationsIsNotAnArchitectureThatWasNotEvaluated(t *testing.T) {
 	onlyAccepted := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":0,"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations (max 0)"}],
+		"newness":{"findings_compared":true,"violations_compared":true,"accepted_violations":2},
 		"delta":{"has_previous":true,"existing_violations_count":2}}]}`
 
 	result, err := runArch(context.Background(), fakeCLIWithExitCode(t, onlyAccepted, 1), ArchInput{})
@@ -703,7 +705,7 @@ func TestRunArch_AFailedRulingWithOnlyAcceptedViolationsIsNotAnArchitectureThatW
 }
 
 func TestRunJudge_ACircleBetweenLayersIsNotAnArrowToNowhere(t *testing.T) {
-	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"rulings":[{"subtype":"architecture","passed":false,"detail":"1 violation"}],"violations":[{"rule":"detect_cycles","source_pkg":"application,platform","target_pkg":"","message":"layers application, platform depend on one another in a circle: application -> platform (a.go:3 imports b), platform -> application (b.go:4 imports a)","status":"new"}]}]}`
+	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"newness":{"new_violations":1},"rulings":[{"subtype":"architecture","passed":false,"detail":"1 violation"}],"violations":[{"rule":"detect_cycles","source_pkg":"application,platform","target_pkg":"","message":"layers application, platform depend on one another in a circle: application -> platform (a.go:3 imports b), platform -> application (b.go:4 imports a)","status":"new"}]}]}`
 	cli := fakeCLIWithExitCode(t, judgeJSON, 1)
 
 	result, err := runJudge(context.Background(), cli, JudgeInput{})

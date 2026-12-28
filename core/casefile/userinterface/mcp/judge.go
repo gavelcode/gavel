@@ -66,6 +66,7 @@ type judgeProject struct {
 	TargetFile      string              `json:"target_file,omitempty"`
 	FindingsCount   int                 `json:"findings_count"`
 	ViolationsCount int                 `json:"violations_count"`
+	Newness         judgeNewness        `json:"newness"`
 	CoveragePercent *float64            `json:"coverage_percent,omitempty"`
 	CoverageByFile  []judgeFileCoverage `json:"coverage_by_file,omitempty"`
 	CoverageTree    *judgeCoverageNode  `json:"coverage_tree,omitempty"`
@@ -112,6 +113,7 @@ type judgeFileCoverage struct {
 }
 
 type judgeViolation struct {
+	ID        string `json:"id"`
 	Rule      string `json:"rule"`
 	SourcePkg string `json:"source_pkg"`
 	TargetPkg string `json:"target_pkg"`
@@ -173,12 +175,9 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 		if line := judgedAgainst(proj); line != "" {
 			builder.WriteString(line + "\n")
 		}
-		fmt.Fprintf(&builder, "Findings: %d\n", proj.FindingsCount)
-		switch {
-		case proj.Delta != nil && proj.Delta.HasPrevious && proj.Delta.ExistingViolations > 0:
-			fmt.Fprintf(&builder, "Architecture violations: %d (%d new)\n", proj.ViolationsCount+proj.Delta.ExistingViolations, proj.ViolationsCount)
-		case proj.ViolationsCount > 0:
-			fmt.Fprintf(&builder, "Architecture violations: %d\n", proj.ViolationsCount)
+		fmt.Fprintf(&builder, "Findings: %d (%d new)\n", proj.FindingsCount, proj.Newness.NewFindings)
+		if proj.Newness.violations() > 0 {
+			fmt.Fprintf(&builder, "Architecture violations: %d (%d new)\n", proj.Newness.violations(), proj.Newness.NewViolations)
 		}
 		if proj.CoveragePercent != nil {
 			fmt.Fprintf(&builder, "Coverage: %.1f%%\n", *proj.CoveragePercent)
@@ -186,7 +185,7 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 
 		news := whatIsNew(proj)
 		builder.WriteString(news.summary() + "\n")
-		anythingNew = anythingNew || news.any()
+		anythingNew = anythingNew || news.counts.anyNew()
 
 		if len(proj.Rulings) > 0 {
 			builder.WriteString("\nRulings:\n")

@@ -52,19 +52,15 @@ func architectureNotEvaluated(proj judgeProject) (string, bool) {
 		switch {
 		case ruling.notEvaluated():
 			return "the run did not collect architecture evidence", true
-		case !ruling.Passed && proj.ViolationsCount == 0 && acceptedViolationsOf(proj) == 0:
+		case !ruling.Passed && proj.Newness.violations() == 0:
 			return ruling.Detail, true
 		}
 		return "", false
 	}
-	if proj.ViolationsCount > 0 || acceptedViolationsOf(proj) > 0 {
+	if proj.Newness.violations() > 0 {
 		return "", false
 	}
 	return "its gate has no architecture rule", true
-}
-
-func acceptedViolationsOf(proj judgeProject) int {
-	return whatIsNew(proj).acceptedViolations
 }
 
 func formatArchOutput(output []byte) (string, error) {
@@ -77,8 +73,8 @@ func formatArchOutput(output []byte) (string, error) {
 	var skipped strings.Builder
 	var evaluated []string
 	for _, proj := range resp.Projects {
-		totalNew += len(whatIsNew(proj).newViolations)
-		totalAccepted += acceptedViolationsOf(proj)
+		totalNew += proj.Newness.NewViolations
+		totalAccepted += proj.Newness.AcceptedViolations
 		if reason, notEvaluated := architectureNotEvaluated(proj); notEvaluated {
 			fmt.Fprintf(&skipped, "## %s — architecture was not evaluated: %s\n", proj.Name, reason)
 			continue
@@ -112,19 +108,16 @@ func formatArchOutput(output []byte) (string, error) {
 	builder.WriteString(notice)
 	for _, proj := range resp.Projects {
 		news := whatIsNew(proj)
-		if len(news.newViolations) == 0 {
+		if news.counts.NewViolations == 0 {
 			continue
 		}
-		if news.compared {
-			fmt.Fprintf(&builder, "## %s — %s (%d already accepted)\n\n", proj.Name, plural(len(news.newViolations), "new violation"), news.acceptedViolations)
+		if news.counts.ViolationsCompared {
+			fmt.Fprintf(&builder, "## %s — %s (%d already accepted)\n\n", proj.Name, plural(news.counts.NewViolations, "new violation"), news.counts.AcceptedViolations)
 		} else {
-			fmt.Fprintf(&builder, "## %s — %s\n\nNo baseline to compare with: every violation counts as new.\n\n", proj.Name, plural(len(news.newViolations), "violation"))
+			fmt.Fprintf(&builder, "## %s — %s\n\nNo baseline to compare with: every violation counts as new.\n\n", proj.Name, plural(news.counts.NewViolations, "violation"))
 		}
 		for _, violation := range news.newViolations {
-			fmt.Fprintf(&builder, "  %s: %s\n", violation.Rule, violationPlace(violation.SourcePkg, violation.TargetPkg))
-			if violation.Message != "" {
-				fmt.Fprintf(&builder, "    %s\n", violation.Message)
-			}
+			writeViolation(&builder, violation)
 		}
 		builder.WriteString("\n")
 	}

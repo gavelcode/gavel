@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
 
 type PatchContent struct {
@@ -103,10 +104,7 @@ func (c PatchContent) UnmeasuredFiles() []string {
 }
 
 func (c PatchContent) Percent() float64 {
-	if c.coverableLines == 0 {
-		return 0
-	}
-	return float64(c.coveredLines) / float64(c.coverableLines) * percentMultiplier
+	return percent.Of(c.coveredLines, c.coverableLines)
 }
 
 func (c PatchContent) Merge(other evidence.Content) (evidence.Content, error) {

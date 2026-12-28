@@ -3,6 +3,7 @@ package coverage
 import (
 	"fmt"
 
+	"github.com/usegavel/gavel/core/platform/domain/percent"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
@@ -35,8 +36,5 @@ func (lc LanguageStats) TotalLines() int             { return lc.totalLines }
 func (lc LanguageStats) CoveredLines() int           { return lc.coveredLines }
 
 func (lc LanguageStats) Percent() float64 {
-	if lc.totalLines == 0 {
-		return 0
-	}
-	return float64(lc.coveredLines) / float64(lc.totalLines) * percentMultiplier
+	return percent.Of(lc.coveredLines, lc.totalLines)
 }

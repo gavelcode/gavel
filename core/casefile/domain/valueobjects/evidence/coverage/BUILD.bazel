@@ -16,6 +16,7 @@ go_library(
     deps = [
         "//core/casefile/domain/valueobjects/evidence",
         "//core/platform/domain/failure",
+        "//core/platform/domain/percent",
         "//core/project/domain/valueobjects/language",
     ],
 )
@@ -30,6 +31,7 @@ go_test(
         "language_stats_test.go",
         "language_test.go",
         "patch_content_test.go",
+        "percent_test.go",
     ],
     deps = [
         ":coverage",

@@ -20,6 +20,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/platform/domain/percent"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -766,4 +767,26 @@ func TestCaseFileQueryPublishesTheScopeOfARunWithoutExcludesAsAnEmptyList(t *tes
 	require.NotNil(t, detail.Scope)
 	assert.Equal(t, "//...", detail.Scope.Pattern)
 	assert.Empty(t, detail.Scope.Excludes)
+}
+
+func TestCaseFileFinderReportsTheSamePercentageTheDomainComputes(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	cfRepo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "four-of-twenty-nine", "main")
+	require.NoError(t, caseFile.AddEvidence(coverageEvidenceOf(t, 29, 4), time.Now().UTC()))
+	require.NoError(t, cfRepo.Save(ctx, caseFile))
+
+	items, _, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
+	require.NoError(t, err)
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID())
+	require.NoError(t, err)
+
+	require.Len(t, items, 1)
+	require.NotNil(t, items[0].CoveragePercent)
+	assert.Equal(t, percent.Of(4, 29), *items[0].CoveragePercent)
+	require.NotNil(t, detail.CoveragePercent)
+	assert.Equal(t, percent.Of(4, 29), *detail.CoveragePercent)
 }

@@ -572,3 +572,20 @@ func TestParseDecidesWhichExcludesBelongToThePattern(t *testing.T) {
 		})
 	}
 }
+
+func TestParseShouldRefuseASecondYAMLDocument(t *testing.T) {
+	data := []byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n---\nname: other\n")
+
+	_, err := gavelconfig.Parse(data)
+
+	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	assert.Contains(t, err.Error(), "second YAML document")
+}
+
+func TestParseShouldAcceptAFileThatStartsWithTheDocumentMarker(t *testing.T) {
+	data := []byte("---\nname: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n")
+
+	_, err := gavelconfig.Parse(data)
+
+	require.NoError(t, err)
+}

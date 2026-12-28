@@ -25,8 +25,14 @@ func Parse(data []byte) (archpolicy.Policy, error) {
 	var dto configDTO
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
-	if err := decoder.Decode(&dto); err != nil && !errors.Is(err, io.EOF) {
-		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, err)
+	decodeErr := decoder.Decode(&dto)
+	if decodeErr != nil && !errors.Is(decodeErr, io.EOF) {
+		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, decodeErr)
+	}
+	if decodeErr == nil {
+		if err := refuseSecondDocument(decoder); err != nil {
+			return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, err)
+		}
 	}
 	policy, err := mapToDomain(dto)
 	if err != nil {
@@ -34,6 +40,18 @@ func Parse(data []byte) (archpolicy.Policy, error) {
 		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, err)
 	}
 	return policy, nil
+}
+
+func refuseSecondDocument(decoder *yaml.Decoder) error {
+	var next yaml.Node
+	err := decoder.Decode(&next)
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read what follows the first YAML document: %w", err)
+	}
+	return errors.New("the file holds a second YAML document, which is not read: put everything in the first one")
 }
 
 func mapToDomain(dto configDTO) (archpolicy.Policy, error) {

@@ -3,6 +3,7 @@ package gavelconfig
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -34,6 +35,9 @@ func Parse(data []byte) (declaration.Declaration, error) {
 	if err := decoder.Decode(&dto); err != nil {
 		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}
+	if err := refuseSecondDocument(decoder); err != nil {
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+	}
 	if err := noteWrittenGates(data, &dto); err != nil {
 		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}
@@ -46,6 +50,18 @@ func Parse(data []byte) (declaration.Declaration, error) {
 		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}
 	return declared, nil
+}
+
+func refuseSecondDocument(decoder *yaml.Decoder) error {
+	var next yaml.Node
+	err := decoder.Decode(&next)
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read what follows the first YAML document: %w", err)
+	}
+	return errors.New("the file holds a second YAML document, which is not read: put everything in the first one")
 }
 
 type declarationParts struct {

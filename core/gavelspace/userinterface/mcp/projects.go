@@ -89,6 +89,9 @@ func readProjects(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResu
 
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "# Projects (%d)\n\n", len(data.Projects))
+	if data.Server != "" {
+		fmt.Fprintf(&builder, "%s\n\n", serverGateNote(data.Server, "rules"))
+	}
 	if data.ArchitectureError != "" {
 		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(data.ArchitectureError))
 	}
@@ -192,5 +195,5 @@ func extractProjectName(uri, suffix string) string {
 }
 
 func serverGateNote(server, what string) string {
-	return fmt.Sprintf("A server is configured (%s): a run judges with the quality gate of that server, the one CI uses. The %s below come from gavel.yaml and are not the ones that judge; gavel_judge says which gate judged.", server, what)
+	return fmt.Sprintf("A server is configured (%s): a run judges with the quality gate that the server has decided for the project, the one CI uses; if the server has none decided, with the %s below, which come from gavel.yaml. These commands never ask the server, so those below may or may not be the ones that judge; gavel_judge says which gate judged.", server, what)
 }

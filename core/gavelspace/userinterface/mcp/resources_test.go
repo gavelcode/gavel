@@ -264,9 +264,26 @@ func TestReadQualityGate_WithAServerSaysThatTheServersGateIsTheOneThatJudges(t *
 	require.NoError(t, err)
 	text := result.Contents[0].Text
 	assert.Contains(t, text, "https://gavel.example")
-	assert.Contains(t, text, "judges with the quality gate of that server")
-	assert.Contains(t, text, "gavel.yaml")
-	assert.Contains(t, text, "not the ones that judge")
+	assert.Contains(t, text, "judges with the quality gate that the server has decided")
+	assert.Contains(t, text, "if the server has none decided, with the rules below, which come from gavel.yaml")
+	assert.Contains(t, text, "never ask the server")
+	assert.NotContains(t, text, "not the ones that judge")
+}
+
+func TestReadProjects_WithAServerSaysWhichGateJudges(t *testing.T) {
+	result, err := readProjects(context.Background(), fakeCLI(t, serverProjectsJSON))
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "A server is configured (https://gavel.example)")
+	assert.Contains(t, text, "if the server has none decided, with the rules below, which come from gavel.yaml")
+}
+
+func TestReadProjects_WithoutAServerSaysNothingAboutOne(t *testing.T) {
+	result, err := readProjects(context.Background(), fakeCLI(t, `{"projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{}}]}`))
+
+	require.NoError(t, err)
+	assert.NotContains(t, result.Contents[0].Text, "server")
 }
 
 func TestReadBaseline_WithAServerSaysThatTheServersBaselineIsTheOneThatJudges(t *testing.T) {
@@ -415,7 +432,7 @@ func TestReadConfig_WithAServerSaysThatTheServersGateIsTheOneThatJudges(t *testi
 	require.NoError(t, err)
 	text := result.Contents[0].Text
 	assert.Contains(t, text, "A server is configured (https://gavel.example)")
-	assert.Contains(t, text, "judges with the quality gate of that server")
+	assert.Contains(t, text, "judges with the quality gate that the server has decided")
 }
 
 func TestReadConfig_WithoutAServerSaysNothingAboutOne(t *testing.T) {

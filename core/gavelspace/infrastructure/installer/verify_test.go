@@ -217,3 +217,16 @@ func TestInstall_ACommentedOutLintConfigFilegroupIsNotThere(t *testing.T) {
 	assert.Empty(t, verify(t, root, []string{"go"}))
 	assert.Equal(t, 1, activeLines(readRaw(t, filepath.Join(root, "BUILD.bazel")), `name = "gavel_lint_config",`))
 }
+
+func TestVerifyStructure_AModuleFileThatCannotBeReadIsReportedNotTakenForUndeclared(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	require.NoError(t, os.Remove(filepath.Join(root, installer.GavelModule)))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, installer.GavelModule), 0o755))
+
+	issues := verify(t, root, []string{"go"})
+
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], "gavel.MODULE.bazel")
+	assert.Contains(t, issues[0], "cannot be read")
+	assert.NotContains(t, issues[0], "declared neither")
+}

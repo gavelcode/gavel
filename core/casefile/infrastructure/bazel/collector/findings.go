@@ -23,7 +23,11 @@ func NewBazelFindingsCollector(r AnalysisRunner) *BazelFindingsCollector {
 }
 
 func (c *BazelFindingsCollector) CollectFindings(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) (collectevidence.FindingsRun, error) {
-	selected, err := catalog.SelectedAspects(selection, moduledeps.Detect(workspace))
+	deps, err := moduledeps.Detect(workspace)
+	if err != nil {
+		return collectevidence.FindingsRun{}, fmt.Errorf("select aspects: %w", err)
+	}
+	selected, err := catalog.SelectedAspects(selection, deps)
 	if err != nil {
 		return collectevidence.FindingsRun{}, fmt.Errorf("select aspects: %w", err)
 	}

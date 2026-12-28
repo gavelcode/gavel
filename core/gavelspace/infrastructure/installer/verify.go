@@ -83,7 +83,10 @@ func registryIssue(registry string) string {
 }
 
 func missingModules(workspacePath string, tooling []string, toolingKnown bool) []string {
-	deps := moduledeps.Detect(workspacePath)
+	deps, err := moduledeps.Detect(workspacePath)
+	if err != nil {
+		return []string{fmt.Sprintf("the module files cannot be read, so the declared dependencies are unknown: %s", err)}
+	}
 	var issues []string
 	if !isSelfModule(workspacePath) && !deps["gavel_tools"] {
 		issues = append(issues, fmt.Sprintf("MODULE.bazel does not declare bazel_dep(name = %q)", "gavel_tools"))

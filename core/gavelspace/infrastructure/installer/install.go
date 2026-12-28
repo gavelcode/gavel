@@ -33,7 +33,10 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		return nil, fmt.Errorf("create %s directory: %w", gavelDir, err)
 	}
 
-	deps := moduledeps.Detect(workspace)
+	deps, err := moduledeps.Detect(workspace)
+	if err != nil {
+		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+	}
 
 	bazelrcMod, err := i.installBazelrc(workspace, tooling, declared, deps)
 	if err != nil {

@@ -417,33 +417,19 @@ func TestRunAnalysis_EmptySuffixMeansDotSARIF(t *testing.T) {
 	assert.Len(t, result.SARIFFiles["plain"], 1)
 }
 
-func TestRunAnalysis_DropsReportedFilesOutsideThePositiveTargetPackages(t *testing.T) {
+func TestRunAnalysis_ReturnsEveryReportTheBuildReportedWhateverTheTargets(t *testing.T) {
 	dir := t.TempDir()
-	reported := []string{"apps/web/web.archtest.sarif", "apps/web/deep/x.archtest.sarif", "core/core.archtest.sarif", "tools/t.archtest.sarif", "apps/webx/y.archtest.sarif"}
+	reported := []string{"apps/web/web.archtest.sarif", "apps/web/deep/x.archtest.sarif", "core/core.archtest.sarif", "tools/t.archtest.sarif"}
 	for _, name := range reported {
 		writeFile(t, dir, name, `{}`)
 	}
-	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, reported, false)}
-
-	result, err := runAnalysis(t.Context(), fake, analysisConfig("//apps/web/...", "//core:all", "-//core/gen/..."))
-
-	require.NoError(t, err)
-	assert.Len(t, result.SARIFFiles["archtest"], 3, "web, web/deep and core are in scope; tools and apps/webx are not")
-}
-
-func TestRunAnalysis_RootPatternKeepsEverythingReported(t *testing.T) {
-	dir := t.TempDir()
-	reported := []string{"apps/web/web.archtest.sarif", "core/core.archtest.sarif"}
-	for _, name := range reported {
-		writeFile(t, dir, name, `{}`)
-	}
-	for _, targets := range [][]string{{"//..."}, nil, {"-//core/gen/..."}, {"not-a-label"}} {
+	for _, targets := range [][]string{{"//apps/web/..."}, {"//core:all", "-//core/gen/..."}, nil} {
 		fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, reported, false)}
 
 		result, err := runAnalysis(t.Context(), fake, analysisConfig(targets...))
 
 		require.NoError(t, err)
-		assert.Len(t, result.SARIFFiles["archtest"], 2, "targets %v", targets)
+		assert.Len(t, result.SARIFFiles["archtest"], 4, "what is in the scope of the project is decided by the application, targets %v", targets)
 	}
 }
 

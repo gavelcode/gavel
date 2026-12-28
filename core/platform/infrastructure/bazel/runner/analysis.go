@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path"
 	"slices"
 	"strings"
 
@@ -235,63 +234,9 @@ func validateBazelConfigName(name string) error {
 	return nil
 }
 
-type targetScope struct {
-	pkg      string
-	name     string
-	negative bool
-}
-
-func parseTargetScope(target string) (targetScope, bool) {
-	scope := targetScope{}
-	if strings.HasPrefix(target, "-") {
-		scope.negative = true
-		target = target[1:]
-	}
-	target = strings.TrimPrefix(target, "@")
-	if !strings.HasPrefix(target, "//") {
-		return targetScope{}, false
-	}
-	target = strings.TrimPrefix(target, "//")
-	beforeLabel, label, hasLabel := strings.Cut(target, ":")
-	recursive := strings.HasSuffix(beforeLabel, "...")
-	pkg := extractPackagePath("//" + target)
-	scope.pkg = pkg
-	switch {
-	case recursive:
-	case !hasLabel:
-		scope.name = path.Base(pkg)
-		if pkg == "" {
-			scope.name = ""
-		}
-	case label == "all" || label == "*" || label == "all-targets" || label == "":
-	default:
-		scope.name = label
-	}
-	return scope, true
-}
-
-func parseTargetScopes(targets []string) (include, exclude []targetScope) {
-	for _, target := range targets {
-		scope, ok := parseTargetScope(target)
-		if !ok {
-			continue
-		}
-		if scope.negative {
-			exclude = append(exclude, scope)
-		} else {
-			include = append(include, scope)
-		}
-	}
-	return include, exclude
-}
-
 func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[string][]SARIFFile, error) {
-	include, _ := parseTargetScopes(config.Targets)
 	result := make(map[string][]SARIFFile)
 	for _, file := range reported {
-		if !inTargetScope(file.name, include) {
-			continue
-		}
 		owners := ownersOfReport(file, config.Aspects)
 		if len(owners) == 0 {
 			continue
@@ -344,28 +289,6 @@ func sarifSuffix(asp catalog.Aspect) string {
 		return ".sarif"
 	}
 	return asp.SARIFSuffix
-}
-
-func inTargetScope(name string, include []targetScope) bool {
-	if len(include) == 0 {
-		return true
-	}
-	for _, scope := range include {
-		if scope.pkg == "" || strings.HasPrefix(name, scope.pkg+"/") {
-			return true
-		}
-	}
-	return false
-}
-
-func extractPackagePath(target string) string {
-	target = strings.TrimPrefix(target, "//")
-	if idx := strings.LastIndex(target, ":"); idx >= 0 {
-		target = target[:idx]
-	}
-	target = strings.TrimSuffix(target, "...")
-	target = strings.TrimSuffix(target, "/")
-	return target
 }
 
 func SARIFReportsFromResult(result *AnalysisResult, aspects []catalog.Aspect) []SARIFReport {

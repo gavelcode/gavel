@@ -21,22 +21,6 @@ func TestBuildOwnerTarget_RootPackage(t *testing.T) {
 	assert.Equal(t, "//:all", got)
 }
 
-func TestExtractPackagePath_WithTargetName(t *testing.T) {
-	assert.Equal(t, "internal/domain/order", extractPackagePath("//internal/domain/order:all"))
-}
-
-func TestExtractPackagePath_WildcardPattern(t *testing.T) {
-	assert.Equal(t, "core", extractPackagePath("//core/..."))
-}
-
-func TestExtractPackagePath_BareLabel(t *testing.T) {
-	assert.Equal(t, "pkg/data", extractPackagePath("//pkg/data:go_default_library"))
-}
-
-func TestExtractPackagePath_RootTarget(t *testing.T) {
-	assert.Equal(t, "", extractPackagePath("//:main"))
-}
-
 func TestFindOwnerTarget_Success(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{
 		{Stdout: []byte("pkg/data/service\n")},

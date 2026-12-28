@@ -37,8 +37,12 @@ func (c *BazelBridgeCollector) CollectBridge(ctx context.Context, workspace stri
 	if err != nil {
 		return nil, bridgeBuildError{cause: err}
 	}
+	scoped, err := inScope(workspace, targets, map[string][]runner.SARIFFile{bridge.Aspect: built.Files})
+	if err != nil {
+		return nil, err
+	}
 	files := make([]collectevidence.BridgeFile, 0, len(built.Files))
-	for _, file := range built.Files {
+	for _, file := range scoped[bridge.Aspect] {
 		files = append(files, collectevidence.BridgeFile{Name: file.Name, Data: file.Data})
 	}
 	return files, nil

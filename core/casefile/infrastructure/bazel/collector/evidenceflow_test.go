@@ -75,10 +75,10 @@ func executeFlow(t *testing.T, fake *flowRunner, bridges ...collectevidence.Brid
 	parser := sarif.NewParser()
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": parser})
 	handler := collectevidence.NewHandler(
-		collector.NewBazelFindingsCollector(fake, findingsHandler), nil, nil,
+		collector.NewBazelFindingsCollector(fake), nil, nil,
 		findingsHandler, nil, nil,
 		collectevidence.WithToolExecutionParser(parser),
-		collectevidence.WithBridgeCollector(collector.NewBazelBridgeCollector(fake, findingsHandler)),
+		collectevidence.WithBridgeCollector(collector.NewBazelBridgeCollector(fake), sarif.NewBridgeSubmissions()),
 	)
 	cmd, err := collectevidence.NewCommand(t.TempDir(), "//app/...", "app", "main", nil, true,
 		collectevidence.WithToolSelection(map[string][]string{"go": {"golangci-lint", "dddcheck"}}),

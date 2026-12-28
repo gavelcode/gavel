@@ -23,6 +23,7 @@ type Handler struct {
 	changedLines   ChangedLinesSource
 	toolExecution  ToolExecutionParser
 	bridges        BridgeCollector
+	submissions    BridgeSubmissions
 	batcher        Batcher
 }
 
@@ -36,8 +37,14 @@ func WithToolExecutionParser(p ToolExecutionParser) HandlerOption {
 	return func(h *Handler) { h.toolExecution = p }
 }
 
-func WithBridgeCollector(b BridgeCollector) HandlerOption {
-	return func(h *Handler) { h.bridges = b }
+func WithBridgeCollector(b BridgeCollector, submissions BridgeSubmissions) HandlerOption {
+	if b == nil || submissions == nil {
+		panic("collectevidence: WithBridgeCollector requires a collector and the reader of its submissions")
+	}
+	return func(h *Handler) {
+		h.bridges = b
+		h.submissions = submissions
+	}
 }
 
 func WithBatcher(b Batcher) HandlerOption {
@@ -63,6 +70,9 @@ func NewHandler(
 	}
 	for _, o := range opts {
 		o(handler)
+	}
+	if (handler.findings != nil || handler.bridges != nil) && handler.parseFindings == nil {
+		panic("collectevidence: a findings or bridge collector requires the parsefindings handler")
 	}
 	return handler
 }
@@ -92,18 +102,16 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		defer end()
 	}
 
-	findingsEvidences, rawSARIF, buildWarning, unanalyzedTools, err := h.collectFindings(ctx, cmd, targets)
+	found, err := h.collectFindings(ctx, cmd, targets)
 	if err != nil {
 		return Result{}, fmt.Errorf("findings: %w", err)
 	}
+	buildWarning, unanalyzedTools := found.buildWarning, found.unreported
 
-	bridged, err := h.collectBridges(ctx, cmd, targets)
-	if err != nil {
-		return Result{}, fmt.Errorf("bridges: %w", err)
-	}
-	catalogSARIF := rawSARIF
-	findingsEvidences = append(findingsEvidences, bridged.Evidences...)
-	rawSARIF = append(append([]RawFile(nil), rawSARIF...), bridged.RawFiles...)
+	bridged := h.collectBridges(ctx, cmd, targets)
+	catalogSARIF := found.rawFiles
+	findingsEvidences := append(found.evidences, bridged.Evidences...)
+	rawSARIF := append(append([]RawFile(nil), found.rawFiles...), bridged.RawFiles...)
 
 	allFindings := evidencedto.ExtractFindings(findingsEvidences)
 	findingsCount := len(allFindings)
@@ -263,21 +271,6 @@ func (h *Handler) appendToolExecutionEvidence(evidences []evidencedto.Evidence, 
 		CollectedAt:   time.Now(),
 		ToolExecution: &evidencedto.ToolExecution{Failures: failures},
 	}), nil
-}
-
-func (h *Handler) collectBridges(ctx context.Context, cmd Command, targets []string) (BridgeResult, error) {
-	bridges := cmd.Bridges()
-	if h.bridges == nil || len(bridges) == 0 {
-		return BridgeResult{}, nil
-	}
-	return h.bridges.CollectBridges(ctx, cmd.Workspace(), targets, bridges, cmd.BazelConfigs())
-}
-
-func (h *Handler) collectFindings(ctx context.Context, cmd Command, targets []string) ([]evidencedto.Evidence, []RawFile, string, []string, error) {
-	if h.findings == nil {
-		return nil, nil, "", nil, nil
-	}
-	return h.findings.CollectFindings(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
 }
 
 type coverageOutcome struct {

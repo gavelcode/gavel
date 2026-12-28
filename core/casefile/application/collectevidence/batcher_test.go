@@ -8,7 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 )
 
 type recordingBatcher struct {
@@ -24,9 +25,9 @@ func (b *recordingBatcher) Begin(plan collectevidence.CollectionPlan) func() {
 
 type eventFindings struct{ batcher *recordingBatcher }
 
-func (f *eventFindings) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
+func (f *eventFindings) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (collectevidence.FindingsRun, error) {
 	f.batcher.events = append(f.batcher.events, "findings")
-	return nil, nil, "", nil, nil
+	return collectevidence.FindingsRun{}, nil
 }
 
 func batchCoverageOptions() collectevidence.CoverageOptions {
@@ -37,7 +38,7 @@ func TestExecute_TheAnnouncedPlanCarriesTheFilterThatTheCoverageRunWillUse(t *te
 	batcher := &recordingBatcher{}
 	handler := collectevidence.NewHandler(
 		&eventFindings{batcher: batcher}, &fakeCoverageCollector{}, &fakeArchCollector{},
-		nil, nil, nil, collectevidence.WithBatcher(batcher))
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}), nil, nil, collectevidence.WithBatcher(batcher))
 	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, false,
 		collectevidence.WithExcludePatterns([]string{"//app/gen/..."}))
 	require.NoError(t, err)
@@ -65,7 +66,7 @@ func TestExecute_FullRunAnnouncesThePlanBeforeAnyCollectorAndEndsAfterThem(t *te
 	batcher := &recordingBatcher{}
 	handler := collectevidence.NewHandler(
 		&eventFindings{batcher: batcher}, &fakeCoverageCollector{}, &fakeArchCollector{},
-		nil, nil, nil, collectevidence.WithBatcher(batcher))
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}), nil, nil, collectevidence.WithBatcher(batcher))
 
 	_, err := handler.Execute(context.Background(), batchCommand(t, false))
 
@@ -86,7 +87,7 @@ func TestExecute_QuickRunAnnouncesThePlanSoItsCollectorsShareOneBuild(t *testing
 	batcher := &recordingBatcher{}
 	handler := collectevidence.NewHandler(
 		&eventFindings{batcher: batcher}, &fakeCoverageCollector{}, &fakeArchCollector{},
-		nil, nil, nil, collectevidence.WithBatcher(batcher))
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}), nil, nil, collectevidence.WithBatcher(batcher))
 
 	_, err := handler.Execute(context.Background(), batchCommand(t, true))
 

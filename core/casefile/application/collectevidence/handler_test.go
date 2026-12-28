@@ -21,15 +21,14 @@ import (
 )
 
 type fakeFindingsCollector struct {
-	evidences       []evidencedto.Evidence
-	rawFiles        []collectevidence.RawFile
+	reports         []collectevidence.FindingsReport
 	buildWarning    string
 	unanalyzedTools []string
 	err             error
 }
 
-func (f *fakeFindingsCollector) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
-	return f.evidences, f.rawFiles, f.buildWarning, f.unanalyzedTools, f.err
+func (f *fakeFindingsCollector) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (collectevidence.FindingsRun, error) {
+	return collectevidence.FindingsRun{Reports: f.reports, BuildWarning: f.buildWarning, Unreported: f.unanalyzedTools}, f.err
 }
 
 type fakeCoverageCollector struct {
@@ -102,14 +101,12 @@ func (f *fakeChangedLinesSource) ChangedLines(_ context.Context, _, _ string) (m
 type capturingFindingsCollector struct {
 	capturedTargets      []string
 	capturedBazelConfigs []string
-	evidences            []evidencedto.Evidence
-	rawFiles             []collectevidence.RawFile
 }
 
-func (c *capturingFindingsCollector) CollectFindings(_ context.Context, _ string, targets []string, _ map[string][]string, bazelConfigs []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
+func (c *capturingFindingsCollector) CollectFindings(_ context.Context, _ string, targets []string, _ map[string][]string, bazelConfigs []string) (collectevidence.FindingsRun, error) {
 	c.capturedTargets = targets
 	c.capturedBazelConfigs = bazelConfigs
-	return c.evidences, c.rawFiles, "", nil, nil
+	return collectevidence.FindingsRun{}, nil
 }
 
 func newHandlerWith(findings *fakeFindingsCollector, opts ...collectevidence.HandlerOption) *collectevidence.Handler {
@@ -142,12 +139,7 @@ func newHandler(findings *fakeFindingsCollector, coverage *fakeCoverageCollector
 }
 
 func TestExecute_FindingsOnly_QuickMode(t *testing.T) {
-	findings := &fakeFindingsCollector{
-		evidences: []evidencedto.Evidence{
-			{Subtype: "code_quality", Findings: []evidencedto.Finding{{RuleID: "r1", FingerprintID: "fp1"}}},
-		},
-		rawFiles: []collectevidence.RawFile{{Format: "sarif", Source: "test.sarif"}},
-	}
+	findings := &fakeFindingsCollector{reports: []collectevidence.FindingsReport{{Source: "golangci-lint", Data: []byte(golangciReport)}}}
 
 	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
 
@@ -159,7 +151,7 @@ func TestExecute_FindingsOnly_QuickMode(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.FindingsCount)
 	require.Len(t, result.Findings, 1)
-	assert.Equal(t, "fp1", result.Findings[0].FingerprintID)
+	assert.Equal(t, "errcheck", result.Findings[0].RuleID)
 }
 
 func TestExecute_QuickModeCollectsArchitectureButNotCoverage(t *testing.T) {
@@ -188,7 +180,6 @@ func TestExecute_QuickModeCollectsArchitectureButNotCoverage(t *testing.T) {
 
 func TestExecute_PropagatesBuildWarning(t *testing.T) {
 	findings := &fakeFindingsCollector{
-		evidences:    []evidencedto.Evidence{{Subtype: "code_quality"}},
 		buildWarning: "bazel build had failures",
 	}
 
@@ -205,7 +196,6 @@ func TestExecute_PropagatesBuildWarning(t *testing.T) {
 
 func TestExecute_PropagatesUnanalyzedTools(t *testing.T) {
 	findings := &fakeFindingsCollector{
-		evidences:       []evidencedto.Evidence{{Subtype: "code_quality"}},
 		unanalyzedTools: []string{"typescript_eslint_submission_aspect"},
 	}
 
@@ -232,7 +222,6 @@ func toolFailuresOf(result collectevidence.Result) []evidencedto.ToolFailure {
 
 func TestExecute_AToolThatAnalysedNothingIsADegradedToolFailure(t *testing.T) {
 	findings := &fakeFindingsCollector{
-		evidences:       []evidencedto.Evidence{{Subtype: "code_quality"}},
 		unanalyzedTools: []string{"golangci-lint", "eslint"},
 	}
 	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
@@ -255,7 +244,6 @@ func TestExecute_AToolThatAnalysedNothingIsADegradedToolFailure(t *testing.T) {
 
 func TestExecute_ARunOverPartOfTheProjectDoesNotBlameTheToolsThatHadNothingToDo(t *testing.T) {
 	findings := &fakeFindingsCollector{
-		evidences:       []evidencedto.Evidence{{Subtype: "code_quality"}},
 		unanalyzedTools: []string{"golangci-lint"},
 	}
 	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
@@ -271,7 +259,7 @@ func TestExecute_ARunOverPartOfTheProjectDoesNotBlameTheToolsThatHadNothingToDo(
 }
 
 func TestExecute_NoToolFailureWhenEveryToolAnalysedSomething(t *testing.T) {
-	findings := &fakeFindingsCollector{evidences: []evidencedto.Evidence{{Subtype: "code_quality"}}}
+	findings := &fakeFindingsCollector{}
 	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
 	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 	require.NoError(t, err)
@@ -283,9 +271,7 @@ func TestExecute_NoToolFailureWhenEveryToolAnalysedSomething(t *testing.T) {
 }
 
 func TestExecute_NoBuildWarning_WhenCleanBuild(t *testing.T) {
-	findings := &fakeFindingsCollector{
-		evidences: []evidencedto.Evidence{{Subtype: "code_quality"}},
-	}
+	findings := &fakeFindingsCollector{}
 
 	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
 
@@ -1116,7 +1102,7 @@ func (unreadableReports) ParseToolExecutions([]byte) ([]evidencedto.ToolFailure,
 func TestExecute_AReportWhoseToolFailuresCannotBeReadStopsTheRun(t *testing.T) {
 	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 	require.NoError(t, err)
-	findings := &fakeFindingsCollector{rawFiles: []collectevidence.RawFile{{Format: "sarif", Source: "golangci-lint.sarif", Data: []byte("x")}}}
+	findings := &fakeFindingsCollector{reports: []collectevidence.FindingsReport{{Source: "golangci-lint", Data: []byte(golangciReport)}}}
 	arch := &fakeArchCollector{evidence: emptyArchEvidence(), docs: [][]byte{[]byte("x")}}
 
 	_, err = newHandlerWithArch(findings, &fakeArchCollector{}, collectevidence.WithToolExecutionParser(unreadableReports{})).Execute(context.Background(), cmd)
@@ -1126,4 +1112,45 @@ func TestExecute_AReportWhoseToolFailuresCannotBeReadStopsTheRun(t *testing.T) {
 	_, err = newHandlerWithArch(&fakeFindingsCollector{}, arch, collectevidence.WithToolExecutionParser(unreadableReports{})).Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "architecture report")
+}
+
+const golangciReport = `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[
+{"ruleId":"errcheck","message":{"text":"unchecked"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"app/a.go"},"region":{"startLine":3}}}]}]}]}`
+
+func executeQuick(t *testing.T, handler *collectevidence.Handler) (collectevidence.Result, error) {
+	t.Helper()
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
+	require.NoError(t, err)
+	return handler.Execute(context.Background(), cmd)
+}
+
+func TestExecute_EachReportOfTheCollectorBecomesEvidenceAndARawFileNamedAfterItsTool(t *testing.T) {
+	findings := &fakeFindingsCollector{reports: []collectevidence.FindingsReport{
+		{Source: "golangci-lint", Data: []byte(golangciReport)},
+		{Source: "pmd", Data: []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[]}]}`)},
+	}}
+
+	result, err := executeQuick(t, newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{}))
+
+	require.NoError(t, err)
+	require.Len(t, result.Evidences, 2)
+	assert.Equal(t, "golangci-lint", result.Evidences[0].Source)
+	assert.Equal(t, "pmd", result.Evidences[1].Source)
+	require.Len(t, result.RawSARIF, 2)
+	assert.Equal(t, collectevidence.RawFile{Format: "sarif", Source: "golangci-lint.sarif", Data: []byte(golangciReport)}, result.RawSARIF[0])
+	assert.Equal(t, "pmd.sarif", result.RawSARIF[1].Source)
+	assert.Len(t, result.SARIFDocs, 2)
+}
+
+func TestExecute_AReportThatCannotBeReadEndsTheRunNamingItsTool(t *testing.T) {
+	for name, data := range map[string][]byte{"empty": {}, "not json": []byte("{nope")} {
+		t.Run(name, func(t *testing.T) {
+			findings := &fakeFindingsCollector{reports: []collectevidence.FindingsReport{{Source: "golangci-lint", Data: data}}}
+
+			_, err := executeQuick(t, newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{}))
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "parse report of golangci-lint")
+		})
+	}
 }

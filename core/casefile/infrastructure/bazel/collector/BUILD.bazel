@@ -17,8 +17,6 @@ go_library(
     deps = [
         "//core/casefile/application/collectevidence",
         "//core/casefile/application/evidencedto",
-        "//core/casefile/application/parsefindings",
-        "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/infrastructure/sarif",
         "//core/platform/infrastructure/bazel/catalog",
         "//core/platform/infrastructure/bazel/moduledeps",
@@ -41,9 +39,7 @@ go_test(
     deps = [
         ":collector",
         "//core/casefile/application/collectevidence",
-        "//core/casefile/application/evidencedto",
         "//core/casefile/application/parsefindings",
-        "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/infrastructure/sarif",
         "//core/platform/infrastructure/bazel/catalog",
         "//core/platform/infrastructure/bazel/runner",

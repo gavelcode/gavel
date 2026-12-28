@@ -345,13 +345,8 @@ func (f fixtureProjects) Register(ctx context.Context, tenantID tenant.TenantID,
 
 type stubFindingsCollector struct{}
 
-func (s stubFindingsCollector) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
-	return []evidencedto.Evidence{{
-		Subtype:     "code_quality",
-		Source:      "empty.sarif",
-		CollectedAt: time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
-		Findings:    []evidencedto.Finding{},
-	}}, nil, "", nil, nil
+func (s stubFindingsCollector) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (collectevidence.FindingsRun, error) {
+	return collectevidence.FindingsRun{Reports: []collectevidence.FindingsReport{{Source: "empty", Data: []byte("{}")}}}, nil
 }
 
 type stubTargetResolver struct {
@@ -841,7 +836,7 @@ func TestRun_VerdictFail_ReturnsError(t *testing.T) {
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
 
 	dependencies.collectEvH = collectevidence.NewHandler(
-		&findingsCollectorWithData{findings: findingsParser.results, parser: findingsHandler},
+		&findingsCollectorWithData{findings: findingsParser.results},
 		nil, nil, findingsHandler, testCoverageHandler(), nil,
 	)
 
@@ -858,19 +853,10 @@ func TestRun_VerdictFail_ReturnsError(t *testing.T) {
 
 type findingsCollectorWithData struct {
 	findings []parsefind.Parsed
-	parser   *parsefind.Handler
 }
 
-func (f *findingsCollectorWithData) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
-	cmd, err := parsefind.NewQuery([]byte(`{"runs":[]}`), "sarif", "test.sarif", "code_quality")
-	if err != nil {
-		return nil, nil, "", nil, err
-	}
-	res, err := f.parser.Execute(context.Background(), cmd)
-	if err != nil {
-		return nil, nil, "", nil, err
-	}
-	return []evidencedto.Evidence{res.Evidence}, nil, "", nil, nil
+func (f *findingsCollectorWithData) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (collectevidence.FindingsRun, error) {
+	return collectevidence.FindingsRun{Reports: []collectevidence.FindingsReport{{Source: "test", Data: []byte(`{"runs":[]}`)}}}, nil
 }
 
 func mustFP(t *testing.T, value string) finding.FingerprintID {
@@ -1009,8 +995,8 @@ type failingCollector struct {
 	err error
 }
 
-func (f *failingCollector) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
-	return nil, nil, "", nil, f.err
+func (f *failingCollector) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (collectevidence.FindingsRun, error) {
+	return collectevidence.FindingsRun{}, f.err
 }
 
 func TestRun_CollectEvidenceError(t *testing.T) {
@@ -1039,13 +1025,8 @@ func TestRun_CollectEvidenceError(t *testing.T) {
 
 type buildWarningCollector struct{}
 
-func (b *buildWarningCollector) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
-	return []evidencedto.Evidence{{
-		Subtype:     "code_quality",
-		Source:      "empty.sarif",
-		CollectedAt: time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
-		Findings:    []evidencedto.Finding{},
-	}}, nil, "partial build failure", nil, nil
+func (b *buildWarningCollector) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (collectevidence.FindingsRun, error) {
+	return collectevidence.FindingsRun{Reports: []collectevidence.FindingsReport{{Source: "empty", Data: []byte("{}")}}, BuildWarning: "partial build failure"}, nil
 }
 
 func TestRun_BuildWarning(t *testing.T) {
@@ -1078,13 +1059,8 @@ func TestRun_BuildWarning(t *testing.T) {
 
 type unanalyzedToolCollector struct{ tools []string }
 
-func (c unanalyzedToolCollector) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
-	return []evidencedto.Evidence{{
-		Subtype:     "code_quality",
-		Source:      "empty.sarif",
-		CollectedAt: time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
-		Findings:    []evidencedto.Finding{},
-	}}, nil, "", c.tools, nil
+func (c unanalyzedToolCollector) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (collectevidence.FindingsRun, error) {
+	return collectevidence.FindingsRun{Reports: []collectevidence.FindingsReport{{Source: "empty", Data: []byte("{}")}}, Unreported: c.tools}, nil
 }
 
 func TestRun_AToolThatAnalysedNothingIsSaidOnceInTheText(t *testing.T) {
@@ -1155,7 +1131,7 @@ type countingFindingsCollector struct {
 	calls *int
 }
 
-func (c countingFindingsCollector) CollectFindings(ctx context.Context, project string, targets []string, languages map[string][]string, excluded []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
+func (c countingFindingsCollector) CollectFindings(ctx context.Context, project string, targets []string, languages map[string][]string, excluded []string) (collectevidence.FindingsRun, error) {
 	*c.calls++
 	return c.stubFindingsCollector.CollectFindings(ctx, project, targets, languages, excluded)
 }
@@ -2437,7 +2413,7 @@ func runOneErrorFinding(t *testing.T, server *judgingServer, yamlProject project
 	}}
 	handler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": parsed})
 	dependencies.collectEvH = collectevidence.NewHandler(
-		&findingsCollectorWithData{findings: parsed.results, parser: handler},
+		&findingsCollectorWithData{findings: parsed.results},
 		nil, nil, handler, testCoverageHandler(), nil,
 	)
 	var cmd = NewCommand(runnerOf(dependencies))

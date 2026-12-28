@@ -2,6 +2,8 @@ package collectevidence_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,23 +11,34 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 )
 
-type fakeBridgeCollector struct {
-	result collectevidence.BridgeResult
-	err    error
+const validBridgeDoc = `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"todo"}},"results":[
+{"ruleId":"todo:found","message":{"text":"TODO"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"app/a.sh"},"region":{"startLine":2}}}]}]}]}`
 
-	called    bool
+const brokenContractDoc = `{"runs":[{"tool":{"driver":{"name":"todo"}},"results":[{"ruleId":"","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.sh"},"region":{"startLine":1}}}]}]}]}`
+
+type fakeBridgeCollector struct {
+	files map[string][]collectevidence.BridgeFile
+	errs  map[string]error
+
+	called    []string
 	workspace string
 	targets   []string
-	bridges   []collectevidence.BridgeSpec
+	specs     []collectevidence.BridgeSpec
 	configs   []string
 }
 
-func (f *fakeBridgeCollector) CollectBridges(_ context.Context, workspace string, targets []string, bridges []collectevidence.BridgeSpec, bazelConfigs []string) (collectevidence.BridgeResult, error) {
-	f.called = true
-	f.workspace, f.targets, f.bridges, f.configs = workspace, targets, bridges, bazelConfigs
-	return f.result, f.err
+func (f *fakeBridgeCollector) CollectBridge(_ context.Context, workspace string, targets []string, bridge collectevidence.BridgeSpec, bazelConfigs []string) ([]collectevidence.BridgeFile, error) {
+	f.called = append(f.called, bridge.Name)
+	f.workspace, f.targets, f.configs = workspace, targets, bazelConfigs
+	f.specs = append(f.specs, bridge)
+	if err := f.errs[bridge.Name]; err != nil {
+		return nil, err
+	}
+	return f.files[bridge.Name], nil
 }
 
 type countingToolExecParser struct{ calls int }
@@ -36,82 +49,180 @@ func (p *countingToolExecParser) ParseToolExecutions(_ []byte) ([]evidencedto.To
 }
 
 func bridgeSpec() collectevidence.BridgeSpec {
-	return collectevidence.BridgeSpec{Name: "todo", Aspect: "//tools:todo.bzl%todo", SARIFSuffix: ".todo.sarif"}
+	return namedBridge("todo")
+}
+
+func namedBridge(name string) collectevidence.BridgeSpec {
+	return collectevidence.BridgeSpec{Name: name, Aspect: "//tools:" + name + ".bzl%" + name, SARIFSuffix: "." + name + ".sarif"}
+}
+
+func bridgeDocs(docs ...string) []collectevidence.BridgeFile {
+	var files []collectevidence.BridgeFile
+	for index, doc := range docs {
+		files = append(files, collectevidence.BridgeFile{Name: fmt.Sprintf("pkg%d/x.sarif", index), Data: []byte(doc)})
+	}
+	return files
 }
 
 func bridgeHandler(bridges collectevidence.BridgeCollector, opts ...collectevidence.HandlerOption) *collectevidence.Handler {
-	return newHandlerWith(&fakeFindingsCollector{}, append([]collectevidence.HandlerOption{collectevidence.WithBridgeCollector(bridges)}, opts...)...)
+	options := append([]collectevidence.HandlerOption{collectevidence.WithBridgeCollector(bridges, sarif.NewBridgeSubmissions())}, opts...)
+	return newHandlerWith(&fakeFindingsCollector{}, options...)
 }
 
-func TestExecute_RunsBridgesOverTheProjectTargetsAndCountsTheirFindings(t *testing.T) {
-	bridges := &fakeBridgeCollector{result: collectevidence.BridgeResult{
-		Evidences: []evidencedto.Evidence{{Subtype: "code_quality", Source: "todo", Findings: []evidencedto.Finding{
-			{Tool: "todo", RuleID: "todo:found", FingerprintID: "bridge/todo/fp", Provenance: "bridge"},
-		}}},
-		RawFiles: []collectevidence.RawFile{{Format: "sarif", Source: "todo", Data: []byte("{}"), Provenance: "bridge"}},
-	}}
+func executeBridges(t *testing.T, handler *collectevidence.Handler, specs ...collectevidence.BridgeSpec) collectevidence.Result {
+	t.Helper()
 	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true,
-		collectevidence.WithBridges([]collectevidence.BridgeSpec{bridgeSpec()}),
+		collectevidence.WithBridges(specs),
 		collectevidence.WithScopedTargets([]string{"//app:a"}),
 		collectevidence.WithBazelConfigs([]string{"ci"}))
 	require.NoError(t, err)
-
-	result, err := bridgeHandler(bridges).Execute(context.Background(), cmd)
-
+	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
-	assert.Equal(t, "/ws", bridges.workspace)
-	assert.Equal(t, []string{"//app:a"}, bridges.targets)
-	assert.Equal(t, []collectevidence.BridgeSpec{bridgeSpec()}, bridges.bridges)
-	assert.Equal(t, []string{"ci"}, bridges.configs)
-	assert.Equal(t, 1, result.FindingsCount)
-	require.Len(t, result.Findings, 1)
-	assert.Equal(t, "bridge", result.Findings[0].Provenance)
-	require.Len(t, result.RawSARIF, 1)
-	assert.Equal(t, "bridge", result.RawSARIF[0].Provenance)
-	assert.Len(t, result.SARIFDocs, 1)
+	return result
 }
 
-func TestExecute_KeepsBridgeFailuresAsToolExecutionEvidence(t *testing.T) {
-	failure := evidencedto.Evidence{Subtype: "tool_execution", Source: "todo", ToolExecution: &evidencedto.ToolExecution{
-		Failures: []evidencedto.ToolFailure{{Tool: "todo", Reason: "boom", Provenance: "bridge"}},
-	}}
-	bridges := &fakeBridgeCollector{result: collectevidence.BridgeResult{Evidences: []evidencedto.Evidence{failure}}}
-	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true,
-		collectevidence.WithBridges([]collectevidence.BridgeSpec{bridgeSpec()}))
-	require.NoError(t, err)
+func TestExecute_RunsEachBridgeOverTheProjectTargetsAndCountsTheirFindings(t *testing.T) {
+	bridges := &fakeBridgeCollector{files: map[string][]collectevidence.BridgeFile{"todo": bridgeDocs(validBridgeDoc), "other": bridgeDocs(validBridgeDoc)}}
 
-	result, err := bridgeHandler(bridges).Execute(context.Background(), cmd)
+	result := executeBridges(t, bridgeHandler(bridges), bridgeSpec(), namedBridge("other"))
 
-	require.NoError(t, err)
+	assert.Equal(t, "/ws", bridges.workspace)
+	assert.Equal(t, []string{"//app:a"}, bridges.targets)
+	assert.Equal(t, []collectevidence.BridgeSpec{bridgeSpec(), namedBridge("other")}, bridges.specs)
+	assert.Equal(t, []string{"ci"}, bridges.configs)
+	assert.Equal(t, 2, result.FindingsCount)
+	require.Len(t, result.RawSARIF, 2)
+	assert.Len(t, result.SARIFDocs, 2)
+}
+
+func TestExecute_MarksBridgeFindingsAsBridgeAndNamesTheToolAfterTheBridge(t *testing.T) {
+	bridges := &fakeBridgeCollector{files: map[string][]collectevidence.BridgeFile{"todo": bridgeDocs(validBridgeDoc)}}
+
+	result := executeBridges(t, bridgeHandler(bridges), bridgeSpec())
+
+	require.Len(t, result.Evidences, 1)
+	assert.Equal(t, "todo", result.Evidences[0].Source, "the bridge name, not the SARIF driver name, is the tool")
+	require.Len(t, result.Findings, 1)
+	assert.Equal(t, "bridge", result.Findings[0].Provenance)
+	assert.Equal(t, "todo", result.Findings[0].Tool)
+	assert.Empty(t, evidencedto.ExtractToolFailures(result.Evidences))
+	require.Len(t, result.RawSARIF, 1)
+	assert.Equal(t, "bridge", result.RawSARIF[0].Provenance)
+	assert.Equal(t, "todo", result.RawSARIF[0].Source)
+	assert.Equal(t, "sarif", result.RawSARIF[0].Format)
+	assert.Contains(t, string(result.RawSARIF[0].Data), `"provenance":"bridge"`, "emitted SARIF carries the marker in the run property bag")
+	assert.Contains(t, string(result.RawSARIF[0].Data), `"bridge":"todo"`)
+}
+
+func TestExecute_ABridgeThatFailsToBuildIsAFailedToolExecutionOfThatBridge(t *testing.T) {
+	bridges := &fakeBridgeCollector{errs: map[string]error{"todo": errors.New("bazel build failed: boom")}}
+
+	result := executeBridges(t, bridgeHandler(bridges), bridgeSpec())
+
 	failures := evidencedto.ExtractToolFailures(result.Evidences)
 	require.Len(t, failures, 1)
+	assert.Equal(t, "todo", failures[0].Tool)
 	assert.Equal(t, "bridge", failures[0].Provenance)
+	assert.False(t, failures[0].Degraded)
+	assert.Equal(t, "bazel build failed: boom", failures[0].Reason)
+	assert.Empty(t, result.RawSARIF)
+}
+
+func TestExecute_AContractViolationFailsTheWholeBridgeAndNamesAtMostThreeFiles(t *testing.T) {
+	bridges := &fakeBridgeCollector{files: map[string][]collectevidence.BridgeFile{
+		"todo": bridgeDocs(validBridgeDoc, brokenContractDoc, "{nope", brokenContractDoc, brokenContractDoc),
+	}}
+
+	result := executeBridges(t, bridgeHandler(bridges), bridgeSpec())
+
+	failures := evidencedto.ExtractToolFailures(result.Evidences)
+	require.Len(t, failures, 1)
+	assert.Contains(t, failures[0].Reason, "SARIF contract violated in 4 of 5 files")
+	assert.Contains(t, failures[0].Reason, "pkg1/x.sarif: runs[0]: results[0]: ruleId must be non-empty")
+	assert.Contains(t, failures[0].Reason, "pkg2/x.sarif: not valid SARIF JSON")
+	assert.Contains(t, failures[0].Reason, "pkg3/x.sarif")
+	assert.NotContains(t, failures[0].Reason, "pkg4/x.sarif", "only the first offending files are listed")
+	assert.Contains(t, failures[0].Reason, "and 1 more")
+	assert.Empty(t, result.Findings, "no finding of a contract-breaking bridge is ingested, even from its valid files")
+	assert.Empty(t, result.RawSARIF)
+}
+
+func TestExecute_AnUnsuccessfulInvocationIsAFailureWithItsReason(t *testing.T) {
+	doc := `{"runs":[{"tool":{"driver":{"name":"todo"}},"results":[],"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"message":{"text":"tool crashed on a.sh"}}]}]}]}`
+	bridges := &fakeBridgeCollector{files: map[string][]collectevidence.BridgeFile{"todo": bridgeDocs(doc)}}
+
+	result := executeBridges(t, bridgeHandler(bridges), bridgeSpec())
+
+	failures := evidencedto.ExtractToolFailures(result.Evidences)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "todo", failures[0].Tool, "named after the bridge, not the SARIF driver")
+	assert.Equal(t, "bridge", failures[0].Provenance)
+	assert.Contains(t, failures[0].Reason, "tool crashed on a.sh")
+}
+
+func TestExecute_BridgesAreIndependent(t *testing.T) {
+	bridges := &fakeBridgeCollector{
+		files: map[string][]collectevidence.BridgeFile{"other": bridgeDocs(validBridgeDoc)},
+		errs:  map[string]error{"todo": errors.New("boom")},
+	}
+
+	result := executeBridges(t, bridgeHandler(bridges), bridgeSpec(), namedBridge("other"))
+
+	assert.Len(t, evidencedto.ExtractToolFailures(result.Evidences), 1)
+	assert.Len(t, result.Findings, 1)
+	assert.Equal(t, []string{"todo", "other"}, bridges.called)
+}
+
+func TestExecute_ABridgeFailureIsAToolExecutionThatConvertsToDomain(t *testing.T) {
+	bridges := &fakeBridgeCollector{errs: map[string]error{"todo": errors.New("boom")}}
+
+	result := executeBridges(t, bridgeHandler(bridges), bridgeSpec())
+
+	require.Len(t, result.Evidences, 1)
+	assert.Equal(t, evidence.SubtypeToolExecution.String(), result.Evidences[0].Subtype)
+	_, err := evidencedto.EvidenceToDomain(result.Evidences[0])
+	require.NoError(t, err)
+}
+
+type unmarkableSubmissions struct{ *sarif.BridgeSubmissions }
+
+func (unmarkableSubmissions) MarkAsBridge([]byte, string) ([]byte, error) {
+	return nil, errors.New("cannot mark")
+}
+
+func TestExecute_AReportThatCannotBeReadIsAFailedExecutionOfThatBridgeNamingTheFile(t *testing.T) {
+	bridges := &fakeBridgeCollector{files: map[string][]collectevidence.BridgeFile{"todo": bridgeDocs(validBridgeDoc)}}
+	handler := newHandlerWith(&fakeFindingsCollector{},
+		collectevidence.WithBridgeCollector(bridges, unmarkableSubmissions{sarif.NewBridgeSubmissions()}))
+
+	result := executeBridges(t, handler, bridgeSpec())
+
+	failures := evidencedto.ExtractToolFailures(result.Evidences)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "pkg0/x.sarif: cannot mark", failures[0].Reason)
+	assert.Empty(t, result.RawSARIF)
 }
 
 func TestExecute_DoesNotReparseBridgeSARIFForToolExecutions(t *testing.T) {
 	parser := &countingToolExecParser{}
-	bridges := &fakeBridgeCollector{result: collectevidence.BridgeResult{
-		RawFiles: []collectevidence.RawFile{{Format: "sarif", Source: "todo", Data: []byte("{}"), Provenance: "bridge"}},
-	}}
-	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true,
-		collectevidence.WithBridges([]collectevidence.BridgeSpec{bridgeSpec()}))
-	require.NoError(t, err)
+	bridges := &fakeBridgeCollector{files: map[string][]collectevidence.BridgeFile{"todo": bridgeDocs(validBridgeDoc)}}
 
-	_, err = bridgeHandler(bridges, collectevidence.WithToolExecutionParser(parser)).Execute(context.Background(), cmd)
+	executeBridges(t, bridgeHandler(bridges, collectevidence.WithToolExecutionParser(parser)), bridgeSpec())
 
-	require.NoError(t, err)
-	assert.Zero(t, parser.calls, "the bridge collector already turned its SARIF failures into bridge-marked tool executions")
+	assert.Zero(t, parser.calls, "the bridge failures were already turned into bridge-marked tool executions")
 }
 
 func TestExecute_SkipsBridgeCollectorWhenProjectDeclaresNone(t *testing.T) {
 	bridges := &fakeBridgeCollector{}
-	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true)
-	require.NoError(t, err)
 
-	_, err = bridgeHandler(bridges).Execute(context.Background(), cmd)
+	executeBridges(t, bridgeHandler(bridges))
 
-	require.NoError(t, err)
-	assert.False(t, bridges.called)
+	assert.Empty(t, bridges.called)
+}
+
+func TestWithBridgeCollector_RequiresBothCollaborators(t *testing.T) {
+	assert.Panics(t, func() { collectevidence.WithBridgeCollector(nil, sarif.NewBridgeSubmissions()) })
+	assert.Panics(t, func() { collectevidence.WithBridgeCollector(&fakeBridgeCollector{}, nil) })
 }
 
 func TestCommandBridgesAreDefensivelyCopied(t *testing.T) {

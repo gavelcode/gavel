@@ -11,7 +11,6 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
@@ -143,6 +142,6 @@ func TestAnAbsoluteRunAlsoComparesNewCodeWithTheBranchTheServerFollows(t *testin
 
 type emptyFindings struct{}
 
-func (emptyFindings) CollectFindings(context.Context, string, []string, map[string][]string, []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
-	return nil, nil, "", nil, nil
+func (emptyFindings) CollectFindings(context.Context, string, []string, map[string][]string, []string) (collectevidence.FindingsRun, error) {
+	return collectevidence.FindingsRun{}, nil
 }

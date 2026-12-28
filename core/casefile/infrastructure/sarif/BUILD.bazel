@@ -6,6 +6,7 @@ go_library(
         "architecture.go",
         "artifact_location.go",
         "bridge.go",
+        "bridgesubmissions.go",
         "configuration.go",
         "document.go",
         "driver.go",
@@ -28,6 +29,7 @@ go_library(
     deps = [
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/parsefindings",
+        "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/namedlist",
         "//core/platform/domain/failure",
@@ -39,6 +41,7 @@ go_test(
     srcs = [
         "architecture_test.go",
         "bridge_test.go",
+        "bridgesubmissions_test.go",
         "executions_test.go",
         "filesource_test.go",
         "parser_test.go",

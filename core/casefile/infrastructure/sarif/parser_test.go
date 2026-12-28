@@ -441,3 +441,20 @@ func TestParseFallsBackToTheLineNumberWhenTheFileHasNoSuchLine(t *testing.T) {
 	require.Len(t, findings, 1)
 	assert.Empty(t, findings[0].LineText)
 }
+
+func TestParseDecodesTheEscapesOfTheURIOfAFile(t *testing.T) {
+	cases := map[string]string{
+		"app/caf%C3%A9.go":                       "app/café.go",
+		"app/my%20file.go":                       "app/my file.go",
+		"file:///ws/execroot/_main/app/a%20b.go": "app/a b.go",
+		"app/100%.go":                            "app/100%.go",
+		"app/50%zz.go":                           "app/50%zz.go",
+		"app/a%20b%zz.go":                        "app/a b%zz.go",
+		"app/plain+plus.go":                      "app/plain+plus.go",
+	}
+	for uri, want := range cases {
+		t.Run(uri, func(t *testing.T) {
+			assert.Equal(t, want, parseSingleFilePath(t, uri))
+		})
+	}
+}

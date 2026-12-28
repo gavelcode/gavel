@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/parsefindings"
@@ -149,11 +150,33 @@ const (
 )
 
 func normalizePath(path string) string {
+	path = unescapeURI(path)
 	path = strings.TrimPrefix(path, fileURIPrefix)
 	if idx := strings.Index(path, execrootMarker); idx != -1 {
 		path = path[idx+len(execrootMarker):]
 	}
 	return trimBazelBinPrefix(path)
+}
+
+func unescapeURI(uri string) string {
+	if !strings.Contains(uri, "%") {
+		return uri
+	}
+	var decoded strings.Builder
+	for index := 0; index < len(uri); index++ {
+		if uri[index] == '%' && index+2 < len(uri) && isHex(uri[index+1]) && isHex(uri[index+2]) {
+			value, _ := strconv.ParseUint(uri[index+1:index+3], 16, 8)
+			decoded.WriteByte(byte(value))
+			index += 2
+			continue
+		}
+		decoded.WriteByte(uri[index])
+	}
+	return decoded.String()
+}
+
+func isHex(character byte) bool {
+	return character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F'
 }
 
 func trimBazelBinPrefix(path string) string {

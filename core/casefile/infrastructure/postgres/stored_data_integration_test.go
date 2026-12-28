@@ -19,32 +19,44 @@ import (
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
+type storedRun struct {
+	project  projectagg.Project
+	caseFile casefileagg.CaseFile
+}
+
+func requireInternal(t *testing.T, err error) {
+	t.Helper()
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+}
+
+func caseFileByID(t *testing.T, testDB *database.DB, stored storedRun) {
+	t.Helper()
+	_, err := casefilepostgres.NewRepository(testDB).FindByID(context.Background(), testTenantID, stored.caseFile.ID())
+	requireInternal(t, err)
+}
+
+func latestVerdictOf(t *testing.T, testDB *database.DB, stored storedRun) {
+	t.Helper()
+	commit := latestverdicts.ProjectCommit{ProjectID: stored.project.ID(), CommitSHA: stored.caseFile.CommitSHA().String(), Branch: stored.caseFile.Branch()}
+	_, err := casefilepostgres.NewLatestVerdictFinder(testDB).LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commit}, true)
+	requireInternal(t, err)
+}
+
+func baselineOfMain(t *testing.T, testDB *database.DB, stored storedRun) {
+	t.Helper()
+	branch, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	_, err = casefilepostgres.NewBaselineRepository(testDB).FindByBranch(context.Background(), testTenantID, stored.project.ID(), branch)
+	requireInternal(t, err)
+}
+
 func TestStoredCaseFilesAndBaselinesThatCannotBeRebuiltAreAFaultOfTheServer(t *testing.T) {
-	ctx := context.Background()
-	type stored struct {
-		project  projectagg.Project
-		caseFile casefileagg.CaseFile
-	}
-	caseFileByID := func(db *database.DB, s stored) error {
-		_, err := casefilepostgres.NewRepository(db).FindByID(ctx, testTenantID, s.caseFile.ID())
-		return err
-	}
-	latestVerdict := func(db *database.DB, s stored) error {
-		commit := latestverdicts.ProjectCommit{ProjectID: s.project.ID(), CommitSHA: s.caseFile.CommitSHA().String(), Branch: s.caseFile.Branch()}
-		_, err := casefilepostgres.NewLatestVerdictFinder(db).LatestVerdicts(ctx, testTenantID, []latestverdicts.ProjectCommit{commit}, true)
-		return err
-	}
-	baselineOf := func(db *database.DB, s stored) error {
-		branch, err := casefilevo.NewBranch("main")
-		require.NoError(t, err)
-		_, err = casefilepostgres.NewBaselineRepository(db).FindByBranch(ctx, testTenantID, s.project.ID(), branch)
-		return err
-	}
 	const conditionThatIsNotOne = `UPDATE rulings SET conditions = '[{"name":"","operator":"??","measured":1,"limit":1,"unit":"x"}]'`
 	cases := []struct {
 		breakage  string
 		statement string
-		read      func(*database.DB, stored) error
+		read      func(*testing.T, *database.DB, storedRun)
 	}{
 		{"evidence without a source", `UPDATE evidences SET source = ''`, caseFileByID},
 		{"evidence collected on a date that is not one", `UPDATE evidences SET collected_at = 'not-a-date'`, caseFileByID},
@@ -55,27 +67,24 @@ func TestStoredCaseFilesAndBaselinesThatCannotBeRebuiltAreAFaultOfTheServer(t *t
 		{"a ruling in an unknown state", `UPDATE rulings SET state = 'maybe'`, caseFileByID},
 		{"a scope that is not a pattern", `UPDATE casefiles SET scope_pattern = 'not-a-pattern', scope_excludes = '[]'`, caseFileByID},
 		{"a ruling with a condition that is not one", conditionThatIsNotOne, caseFileByID},
-		{"a ruling with a condition that is not one in the latest verdicts", conditionThatIsNotOne, latestVerdict},
-		{"a baseline with an origin without a source", `UPDATE project_baselines SET finding_origins = '{"fp-1":{"source":" ","file":"a.go"}}'`, baselineOf},
+		{"a ruling with a condition that is not one in the latest verdicts", conditionThatIsNotOne, latestVerdictOf},
+		{"a baseline with an origin without a source", `UPDATE project_baselines SET finding_origins = '{"fp-1":{"source":" ","file":"a.go"}}'`, baselineOfMain},
 	}
 	for _, scenario := range cases {
 		t.Run(scenario.breakage, func(t *testing.T) {
-			db := setupDB(t)
-			project := insertTestProject(t, db)
+			testDB := setupDB(t)
+			project := insertTestProject(t, testDB)
 			caseFile := newTestCaseFile(t, project.ID(), "stored-data", "main")
 			require.NoError(t, caseFile.AddEvidence(newFindingsEvidence(t), time.Now().UTC()))
-			repo := casefilepostgres.NewRepository(db)
+			repo := casefilepostgres.NewRepository(testDB)
 			judged, err := judgedCaseFile(t, repo, caseFile, newTestVerdict(t))
 			require.NoError(t, err)
-			require.NoError(t, repo.Save(ctx, judged))
-			seedBaseline(t, casefilepostgres.NewBaselineRepository(db), project, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1"}), standing.KnownViolations(nil), standing.Unmeasured()))
-			_, err = db.ExecContext(ctx, scenario.statement)
+			require.NoError(t, repo.Save(context.Background(), judged))
+			seedBaseline(t, casefilepostgres.NewBaselineRepository(testDB), project, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1"}), standing.KnownViolations(nil), standing.Unmeasured()))
+			_, err = testDB.ExecContext(context.Background(), scenario.statement)
 			require.NoError(t, err)
 
-			err = scenario.read(db, stored{project: project, caseFile: judged})
-
-			require.Error(t, err)
-			assert.Equal(t, failure.Internal, failure.Of(err))
+			scenario.read(t, testDB, storedRun{project: project, caseFile: judged})
 		})
 	}
 }

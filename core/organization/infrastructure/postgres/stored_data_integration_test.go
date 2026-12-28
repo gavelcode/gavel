@@ -15,39 +15,51 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
+type storedPeople struct {
+	organization tenantagg.Tenant
+	person       useragg.User
+}
+
+func requireInternal(t *testing.T, err error) {
+	t.Helper()
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+}
+
 func TestStoredPeopleAndOrganizationsThatCannotBeRebuiltAreAFaultOfTheServer(t *testing.T) {
-	ctx := context.Background()
-	type stored struct {
-		organization tenantagg.Tenant
-		person       useragg.User
+	people := map[string]func(*testing.T, *database.DB, storedPeople){
+		"user by id": func(t *testing.T, testDB *database.DB, stored storedPeople) {
+			t.Helper()
+			_, err := pgorg.NewUserRepo(testDB).ByID(context.Background(), stored.person.ID())
+			requireInternal(t, err)
+		},
+		"user by email": func(t *testing.T, testDB *database.DB, stored storedPeople) {
+			t.Helper()
+			_, err := pgorg.NewUserRepo(testDB).ByEmail(context.Background(), stored.organization.ID(), stored.person.Email())
+			requireInternal(t, err)
+		},
+		"change member": func(t *testing.T, testDB *database.DB, stored storedPeople) {
+			t.Helper()
+			err := pgorg.NewUserRepo(testDB).ChangeMember(context.Background(), stored.organization.ID(), stored.person.ID(), func(*useragg.User, uservo.OtherAdministrators) error { return nil })
+			requireInternal(t, err)
+		},
 	}
-	people := map[string]func(*database.DB, stored) error{
-		"user by id": func(db *database.DB, s stored) error {
-			_, err := pgorg.NewUserRepo(db).ByID(ctx, s.person.ID())
-			return err
+	organizations := map[string]func(*testing.T, *database.DB, storedPeople){
+		"organization by id": func(t *testing.T, testDB *database.DB, stored storedPeople) {
+			t.Helper()
+			_, err := pgorg.NewTenantRepo(testDB).ByID(context.Background(), stored.organization.ID())
+			requireInternal(t, err)
 		},
-		"user by email": func(db *database.DB, s stored) error {
-			_, err := pgorg.NewUserRepo(db).ByEmail(ctx, s.organization.ID(), s.person.Email())
-			return err
-		},
-		"change member": func(db *database.DB, s stored) error {
-			return pgorg.NewUserRepo(db).ChangeMember(ctx, s.organization.ID(), s.person.ID(), func(*useragg.User, uservo.OtherAdministrators) error { return nil })
-		},
-	}
-	organizations := map[string]func(*database.DB, stored) error{
-		"organization by id": func(db *database.DB, s stored) error {
-			_, err := pgorg.NewTenantRepo(db).ByID(ctx, s.organization.ID())
-			return err
-		},
-		"organization by slug": func(db *database.DB, s stored) error {
-			_, err := pgorg.NewTenantRepo(db).BySlug(ctx, s.organization.Slug())
-			return err
+		"organization by slug": func(t *testing.T, testDB *database.DB, stored storedPeople) {
+			t.Helper()
+			_, err := pgorg.NewTenantRepo(testDB).BySlug(context.Background(), stored.organization.Slug())
+			requireInternal(t, err)
 		},
 	}
 	cases := []struct {
 		breakage  string
 		statement string
-		reads     map[string]func(*database.DB, stored) error
+		reads     map[string]func(*testing.T, *database.DB, storedPeople)
 	}{
 		{"a person without a name", `UPDATE iam_users SET display_name = ''`, people},
 		{"a person with an unknown role", `ALTER TABLE iam_users DROP CONSTRAINT IF EXISTS iam_users_role_check; UPDATE iam_users SET role = 'owner'`, people},
@@ -56,22 +68,19 @@ func TestStoredPeopleAndOrganizationsThatCannotBeRebuiltAreAFaultOfTheServer(t *
 	for _, scenario := range cases {
 		for name, read := range scenario.reads {
 			t.Run(scenario.breakage+" through "+name, func(t *testing.T) {
-				db := setupDB(t)
+				testDB := setupDB(t)
 				t.Cleanup(func() {
-					_, restoreErr := db.ExecContext(ctx, `TRUNCATE iam_users CASCADE`)
+					_, restoreErr := testDB.ExecContext(context.Background(), `TRUNCATE iam_users CASCADE`)
 					require.NoError(t, restoreErr)
-					_, restoreErr = db.ExecContext(ctx, `ALTER TABLE iam_users DROP CONSTRAINT IF EXISTS iam_users_role_check; ALTER TABLE iam_users ADD CONSTRAINT iam_users_role_check CHECK (role IN ('admin','maintainer','viewer'))`)
+					_, restoreErr = testDB.ExecContext(context.Background(), `ALTER TABLE iam_users DROP CONSTRAINT IF EXISTS iam_users_role_check; ALTER TABLE iam_users ADD CONSTRAINT iam_users_role_check CHECK (role IN ('admin','maintainer','viewer'))`)
 					require.NoError(t, restoreErr)
 				})
-				organization := seedTenant(t, db, "acme")
-				person := seedUser(t, db, organization.ID(), "alice@example.com")
-				_, err := db.ExecContext(ctx, scenario.statement)
+				organization := seedTenant(t, testDB, "acme")
+				person := seedUser(t, testDB, organization.ID(), "alice@example.com")
+				_, err := testDB.ExecContext(context.Background(), scenario.statement)
 				require.NoError(t, err)
 
-				err = read(db, stored{organization: organization, person: person})
-
-				require.Error(t, err)
-				assert.Equal(t, failure.Internal, failure.Of(err))
+				read(t, testDB, storedPeople{organization: organization, person: person})
 			})
 		}
 	}

@@ -47,7 +47,6 @@ func (s storedServer) judgedRun(t *testing.T, projectID, commit string) string {
 }
 
 func TestStoredDataThatCannotBeReadIsAnInternalErrorOverHTTP(t *testing.T) {
-	ctx := context.Background()
 	server := serverOverPostgres(t)
 	created := server.send(t, http.MethodPost, "/projects", `{"key":"p","name":"P","target_pattern":"//..."}`)
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
@@ -63,7 +62,7 @@ func TestStoredDataThatCannotBeReadIsAnInternalErrorOverHTTP(t *testing.T) {
 
 	command, err := authcreateuser.NewCommand(server.tenantID(t), storedPersonEmail, "Person", "viewer", "person-password-1", false, time.Now().UTC())
 	require.NoError(t, err)
-	person, err := server.createUser.Execute(ctx, command)
+	person, err := server.createUser.Execute(context.Background(), command)
 	require.NoError(t, err)
 
 	for _, statement := range []string{
@@ -72,7 +71,7 @@ func TestStoredDataThatCannotBeReadIsAnInternalErrorOverHTTP(t *testing.T) {
 		`INSERT INTO project_quality_gate_rules (project_id, subtype, strategy_type, strategy_params, sort_order) VALUES ('` + projectID + `', 'coverage', 'min_percentage', '{"min": 180}', 0)`,
 		`UPDATE pleadings SET title = ''`,
 	} {
-		_, err := server.db.ExecContext(ctx, statement)
+		_, err := server.db.ExecContext(context.Background(), statement)
 		require.NoError(t, err)
 	}
 

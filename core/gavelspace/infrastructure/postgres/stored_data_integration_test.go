@@ -15,46 +15,47 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
+func requireInternal(t *testing.T, err error) {
+	t.Helper()
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+}
+
 func TestStoredGavelspacesThatCannotBeReadAreAFaultOfTheServer(t *testing.T) {
-	ctx := context.Background()
-	reads := map[string]func(*database.DB, gavelspaceagg.Gavelspace) error{
-		"find by name": func(db *database.DB, stored gavelspaceagg.Gavelspace) error {
-			_, err := gspostgres.NewRepository(db).FindByName(ctx, testTenantID, stored.ID())
-			return err
-		},
-		"get by name": func(db *database.DB, stored gavelspaceagg.Gavelspace) error {
-			_, err := gspostgres.NewGavelspaceFinder(db).GetByName(ctx, testTenantID, stored.ID().String())
-			return err
-		},
-		"list": func(db *database.DB, _ gavelspaceagg.Gavelspace) error {
-			_, _, err := gspostgres.NewGavelspaceFinder(db).List(ctx, testTenantID, 10, 0)
-			return err
-		},
+	findByName := func(t *testing.T, testDB *database.DB, stored gavelspaceagg.Gavelspace) {
+		t.Helper()
+		_, err := gspostgres.NewRepository(testDB).FindByName(context.Background(), testTenantID, stored.ID())
+		requireInternal(t, err)
+	}
+	getByName := func(t *testing.T, testDB *database.DB, stored gavelspaceagg.Gavelspace) {
+		t.Helper()
+		_, err := gspostgres.NewGavelspaceFinder(testDB).GetByName(context.Background(), testTenantID, stored.ID().String())
+		requireInternal(t, err)
+	}
+	list := func(t *testing.T, testDB *database.DB, _ gavelspaceagg.Gavelspace) {
+		t.Helper()
+		_, _, err := gspostgres.NewGavelspaceFinder(testDB).List(context.Background(), testTenantID, 10, 0)
+		requireInternal(t, err)
 	}
 	cases := []struct {
 		breakage  string
 		statement string
-		reads     []string
+		read      func(*testing.T, *database.DB, gavelspaceagg.Gavelspace)
 	}{
-		{"a version of zero", `UPDATE gavelspaces SET version = 0`, []string{"find by name"}},
-		{"a creation date that is not one", `UPDATE gavelspaces SET created_at = 'not-a-date'`, []string{"get by name", "list"}},
+		{"a version of zero through find by name", `UPDATE gavelspaces SET version = 0`, findByName},
+		{"a creation date that is not one through get by name", `UPDATE gavelspaces SET created_at = 'not-a-date'`, getByName},
+		{"a creation date that is not one through list", `UPDATE gavelspaces SET created_at = 'not-a-date'`, list},
 	}
 	for _, scenario := range cases {
-		for _, name := range scenario.reads {
-			t.Run(scenario.breakage+" through "+name, func(t *testing.T) {
-				db := setupDB(t)
-				now := time.Now().UTC()
-				stored, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "my-monorepo"), now)
-				require.NoError(t, err)
-				require.NoError(t, gspostgres.NewRepository(db).Save(ctx, stored))
-				_, err = db.ExecContext(ctx, scenario.statement)
-				require.NoError(t, err)
+		t.Run(scenario.breakage, func(t *testing.T) {
+			testDB := setupDB(t)
+			stored, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "my-monorepo"), time.Now().UTC())
+			require.NoError(t, err)
+			require.NoError(t, gspostgres.NewRepository(testDB).Save(context.Background(), stored))
+			_, err = testDB.ExecContext(context.Background(), scenario.statement)
+			require.NoError(t, err)
 
-				err = reads[name](db, stored)
-
-				require.Error(t, err)
-				assert.Equal(t, failure.Internal, failure.Of(err))
-			})
-		}
+			scenario.read(t, testDB, stored)
+		})
 	}
 }

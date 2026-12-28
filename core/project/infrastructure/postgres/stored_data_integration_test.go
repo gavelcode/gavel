@@ -25,58 +25,53 @@ func savedProject(t *testing.T, testDB *database.DB, key string) projectagg.Proj
 	return project
 }
 
+func requireInternal(t *testing.T, err error) {
+	t.Helper()
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+}
+
 func TestStoredProjectDataThatCannotBeReadIsAFaultOfTheServerInEveryFinder(t *testing.T) {
-	ctx := context.Background()
-	asked := func(project projectagg.Project) []valueobjects.ProjectID {
-		return []valueobjects.ProjectID{project.ID()}
-	}
-	finders := map[string]func(*database.DB, projectagg.Project) error{
-		"GetByKey": func(db *database.DB, project projectagg.Project) error {
-			_, err := projectpostgres.NewProjectFinder(db).GetByKey(ctx, testTenantID, project.Key().String())
-			return err
+	finders := map[string]func(*testing.T, *database.DB, projectagg.Project){
+		"GetByKey": func(t *testing.T, testDB *database.DB, project projectagg.Project) {
+			t.Helper()
+			_, err := projectpostgres.NewProjectFinder(testDB).GetByKey(context.Background(), testTenantID, project.Key().String())
+			requireInternal(t, err)
 		},
-		"List": func(db *database.DB, project projectagg.Project) error {
-			_, _, err := projectpostgres.NewProjectFinder(db).List(ctx, testTenantID, 10, 0)
-			return err
+		"List": func(t *testing.T, testDB *database.DB, _ projectagg.Project) {
+			t.Helper()
+			_, _, err := projectpostgres.NewProjectFinder(testDB).List(context.Background(), testTenantID, 10, 0)
+			requireInternal(t, err)
 		},
-		"SummariesOf": func(db *database.DB, project projectagg.Project) error {
-			_, err := projectpostgres.NewProjectFinder(db).SummariesOf(ctx, testTenantID, asked(project))
-			return err
+		"SummariesOf": func(t *testing.T, testDB *database.DB, project projectagg.Project) {
+			t.Helper()
+			_, err := projectpostgres.NewProjectFinder(testDB).SummariesOf(context.Background(), testTenantID, []valueobjects.ProjectID{project.ID()})
+			requireInternal(t, err)
 		},
 	}
-	breakages := map[string]string{
-		"created_at": "UPDATE projects SET created_at = 'not-a-date' WHERE id = '%s'",
-	}
-	for breakage, statement := range breakages {
-		for finder, read := range finders {
-			t.Run(breakage+" through "+finder, func(t *testing.T) {
-				testDB := setupDB(t)
-				project := savedProject(t, testDB, "stored")
-				_, err := testDB.ExecContext(ctx, fmt.Sprintf(statement, project.ID().String()))
-				require.NoError(t, err)
+	for finder, read := range finders {
+		t.Run("created_at through "+finder, func(t *testing.T) {
+			testDB := setupDB(t)
+			project := savedProject(t, testDB, "stored")
+			_, err := testDB.ExecContext(context.Background(), fmt.Sprintf("UPDATE projects SET created_at = 'not-a-date' WHERE id = '%s'", project.ID().String()))
+			require.NoError(t, err)
 
-				err = read(testDB, project)
-
-				require.Error(t, err)
-				assert.Equal(t, failure.Internal, failure.Of(err))
-			})
-		}
+			read(t, testDB, project)
+		})
 	}
 }
 
 func TestGetByKeyOfAProjectWithAStoredRuleThatIsNoLongerValidIsAFaultOfTheServer(t *testing.T) {
-	ctx := context.Background()
 	testDB := setupDB(t)
 	project := savedProject(t, testDB, "old-rule")
-	_, err := testDB.ExecContext(ctx, `
+	_, err := testDB.ExecContext(context.Background(), `
 		INSERT INTO project_quality_gate_rules (project_id, subtype, strategy_type, strategy_params, sort_order)
 		VALUES (?, 'coverage', 'min_percentage', '{"min": 180}', 0)
 	`, uuid.MustParse(project.ID().String()))
 	require.NoError(t, err)
 
-	_, err = projectpostgres.NewProjectFinder(testDB).GetByKey(ctx, testTenantID, "old-rule")
+	_, err = projectpostgres.NewProjectFinder(testDB).GetByKey(context.Background(), testTenantID, "old-rule")
 
-	require.Error(t, err)
-	assert.Equal(t, failure.Internal, failure.Of(err))
+	requireInternal(t, err)
 	assert.Contains(t, err.Error(), "stored project "+project.ID().String()+" cannot be read: ")
 }

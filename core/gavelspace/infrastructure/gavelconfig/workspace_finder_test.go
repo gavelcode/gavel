@@ -104,3 +104,17 @@ func TestWorkspaceFinderNamesTheFileInEveryError(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkspaceFinderTakesARelativeExplicitPathFromWhereTheCommandRuns(t *testing.T) {
+	workspace := t.TempDir()
+	cwd := t.TempDir()
+	writeAt(t, filepath.Join(cwd, "ci", "gavel.yaml"), minimalConfig)
+	t.Chdir(cwd)
+	want, err := filepath.Abs(filepath.Join("ci", "gavel.yaml"))
+	require.NoError(t, err)
+
+	found, err := gavelconfig.NewWorkspaceFinder().Load(workspace, filepath.Join("ci", "gavel.yaml"))
+
+	require.NoError(t, err)
+	assert.Equal(t, want, found.ConfigPath)
+}

@@ -38,8 +38,8 @@ type BazelInstaller interface {
 }
 
 type ToolCatalog interface {
+	loadgavelspace.KnownTools
 	Catalog(tooling []string) (aspects []string, binaries []string)
-	ToolsForLanguage(language string) []string
 }
 
 type Dependencies struct {

@@ -185,8 +185,8 @@ func installLintConfigFilegroup(root string) (bool, error) {
 }
 
 const (
-	gavelRegistryLine = "common --registry=https://raw.githubusercontent.com/gavelcode/registry/main/"
-	bcrRegistryLine   = "common --registry=https://bcr.bazel.build"
+	gavelRegistryLine = "common --registry=" + gavelRegistryURL
+	bcrRegistryLine   = "common --registry=" + bcrRegistryURL
 	registryLineCount = 2
 )
 
@@ -199,10 +199,10 @@ func ensureRegistryLines(root string) (bool, error) {
 	content := string(existing)
 
 	missing := make([]string, 0, registryLineCount)
-	if !hasLine(content, bcrRegistryLine) {
+	if !registryDeclared(root, bcrRegistryURL) {
 		missing = append(missing, bcrRegistryLine)
 	}
-	if !hasLine(content, gavelRegistryLine) {
+	if !registryDeclared(root, gavelRegistryURL) {
 		missing = append(missing, gavelRegistryLine)
 	}
 	if len(missing) == 0 {

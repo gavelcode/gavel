@@ -134,28 +134,6 @@ func TestParseShouldRejectAToolingEntryWithNoTools(t *testing.T) {
 	}
 }
 
-func TestParseShouldRejectAToolThatTheCatalogDoesNotKnow(t *testing.T) {
-	cases := map[string]struct {
-		tooling string
-		message string
-	}{
-		"a misspelled tool":                 {"{go: [golangci-lnt]}", `tooling: language "go": unknown tool "golangci-lnt" (known: golangci-lint, archtest, dddcheck)`},
-		"a tool of another language":        {"{go: [golangci-lint, pmd]}", `tooling: language "go": unknown tool "pmd" (known: golangci-lint, archtest, dddcheck)`},
-		"a common tool that does not exist": {"{common: [nocommnts]}", `tooling: language "common": unknown tool "nocommnts" (known: nocomments)`},
-		"a language without tools":          {"{kotlin: [detekt]}", `tooling: language "kotlin": unknown tool "detekt" (no tools are known for this language)`},
-	}
-	for name, scenario := range cases {
-		t.Run(name, func(t *testing.T) {
-			data := []byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n    tooling: " + scenario.tooling + "\n")
-
-			_, err := gavelconfig.Parse(data)
-
-			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
-			assert.Contains(t, err.Error(), `projects[0] "backend": `+scenario.message)
-		})
-	}
-}
-
 func TestParseShouldProduceProjectWithExcludePatterns(t *testing.T) {
 	backend := parseOne(t, "    exclude:\n      - //backend/gen/...\n")
 

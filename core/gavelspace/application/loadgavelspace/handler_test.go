@@ -117,8 +117,15 @@ func query(t *testing.T, opts ...loadgavelspace.QueryOption) loadgavelspace.Quer
 	return q
 }
 
+var knownTools = gavelspacetest.Tools{
+	"go":         {"golangci-lint", "archtest", "dddcheck"},
+	"python":     {"ruff"},
+	"typescript": {"eslint", "archtest"},
+	"common":     {"nocomments"},
+}
+
 func handlerOf(finder loadgavelspace.Finder, rules loadgavelspace.ProjectRules, opts ...loadgavelspace.HandlerOption) *loadgavelspace.Handler {
-	return loadgavelspace.NewHandler(finder, rules, opts...)
+	return loadgavelspace.NewHandler(finder, rules, knownTools, opts...)
 }
 
 func TestExecute_ViewCarriesTheGavelspaceAndTheProjects(t *testing.T) {
@@ -531,8 +538,9 @@ func TestFileErrorKeepsItsCause(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
-	assert.Panics(t, func() { loadgavelspace.NewHandler(nil, &fakeRules{}) })
-	assert.Panics(t, func() { loadgavelspace.NewHandler(&fakeFinder{}, nil) })
+	assert.Panics(t, func() { loadgavelspace.NewHandler(nil, &fakeRules{}, knownTools) })
+	assert.Panics(t, func() { loadgavelspace.NewHandler(&fakeFinder{}, nil, knownTools) })
+	assert.Panics(t, func() { loadgavelspace.NewHandler(&fakeFinder{}, &fakeRules{}, nil) })
 }
 
 func TestExecute_WithLoggerOption(t *testing.T) {
@@ -623,4 +631,46 @@ func TestExecute_AServerGivenThatIsNotAnAddressIsNotAFaultOfTheFile(t *testing.T
 	require.EqualError(t, err, `execute: load workspace: --server: invalid server: the address "localhost:8080" must start with http:// or https://`)
 	assert.NotContains(t, err.Error(), "hand-token")
 	assert.NotContains(t, err.Error(), "file-token")
+}
+
+func TestExecute_RefusesAToolTheCatalogDoesNotKnow(t *testing.T) {
+	cases := map[string]struct {
+		selection map[string][]string
+		message   string
+	}{
+		"a misspelled tool":                 {map[string][]string{"go": {"golangci-lnt"}}, `tooling: language "go": unknown tool "golangci-lnt" (known: golangci-lint, archtest, dddcheck)`},
+		"a tool of another language":        {map[string][]string{"go": {"golangci-lint", "ruff"}}, `tooling: language "go": unknown tool "ruff" (known: golangci-lint, archtest, dddcheck)`},
+		"a common tool that does not exist": {map[string][]string{"common": {"nocommnts"}}, `tooling: language "common": unknown tool "nocommnts" (known: nocomments)`},
+		"a language without tools":          {map[string][]string{"kotlin": {"detekt"}}, `tooling: language "kotlin": unknown tool "detekt" (no tools are known for this language)`},
+		"a language written in uppercase":   {map[string][]string{"Go": {"golangci-lint"}}, `tooling: language "Go": unknown tool "golangci-lint" (languages are written in lowercase: "go")`},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			found := declaration(t, "test", declared(t, "core", "//core/..."), declared(t, "backend", "//backend/...", withSelection(scenario.selection)))
+			h := handlerOf(&fakeFinder{declaration: found}, &fakeRules{})
+
+			_, err := h.Execute(context.Background(), query(t))
+
+			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+			assert.Equal(t, `load workspace: parse gavel config: projects[1] "backend": `+scenario.message, err.Error())
+		})
+	}
+}
+
+func TestExecute_AcceptsTheToolsTheCatalogKnows(t *testing.T) {
+	found := declaration(t, "test", declared(t, "core", "//core/...", withSelection(map[string][]string{"go": {"golangci-lint", "archtest"}, "common": {"nocomments"}})))
+	h := handlerOf(&fakeFinder{declaration: found}, &fakeRules{})
+
+	_, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+}
+
+func TestExecute_LeavesToTheProjectContextALanguageItRefuses(t *testing.T) {
+	found := declaration(t, "test", declared(t, "core", "//core/...", withSelection(map[string][]string{"  ": {"x"}})))
+	h := handlerOf(&fakeFinder{declaration: found}, &fakeRules{})
+
+	_, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
 }

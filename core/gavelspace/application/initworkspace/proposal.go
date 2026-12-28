@@ -50,9 +50,6 @@ func (h *Handler) declare(answer ProjectAnswer, plan architecturePlan) (declared
 	selection := make(map[string][]string, len(answer.Languages))
 	for _, language := range answer.Languages {
 		tools := declaredproject.ToolCandidates(h.deps.Catalog.ToolsForLanguage(language)).ForStarter(plan.archtestFor(language))
-		if len(tools) == 0 {
-			return declaredproject.Project{}, fmt.Errorf("language %q has no tool to run", language)
-		}
 		selection[language] = tools
 	}
 	scope, err := projectvo.NewScope(pattern, nil)

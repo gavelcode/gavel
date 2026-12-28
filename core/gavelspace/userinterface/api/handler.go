@@ -33,6 +33,22 @@ type Handler struct {
 }
 
 func New(deps Deps) *Handler {
+	switch {
+	case deps.ListGavelspaces == nil:
+		panic("gavelspace api: list handler must not be nil")
+	case deps.CreateGavelspace == nil:
+		panic("gavelspace api: create handler must not be nil")
+	case deps.GetGavelspace == nil:
+		panic("gavelspace api: get handler must not be nil")
+	case deps.DeleteGavelspace == nil:
+		panic("gavelspace api: delete handler must not be nil")
+	case deps.DeclareGavelspace == nil:
+		panic("gavelspace api: declare handler must not be nil")
+	case deps.RegisterGavelspaceProject == nil:
+		panic("gavelspace api: register project handler must not be nil")
+	case deps.RemoveGavelspaceProject == nil:
+		panic("gavelspace api: remove project handler must not be nil")
+	}
 	return &Handler{deps: deps}
 }
 

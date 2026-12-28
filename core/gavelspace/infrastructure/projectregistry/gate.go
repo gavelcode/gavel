@@ -58,24 +58,17 @@ func findingsInput(rule declaredproject.GateRule) gateinput.RuleInput {
 		Strategy:    gateinput.StrategyInput{Type: gateinput.StrategyTypeZeroTolerance},
 		MinResolved: rule.MinResolved(),
 	}
-	if rule.MaxError() != nil || rule.MaxWarning() != nil || rule.MaxNote() != nil {
+	if limits, counted := rule.SeverityLimits(); counted {
 		input.Strategy = gateinput.StrategyInput{
 			Type: gateinput.StrategyTypeCountBySeverity,
 			CountBySeverity: &gateinput.CountBySeverity{
-				MaxError:   ptrTo(valueOrZero(rule.MaxError())),
-				MaxWarning: ptrTo(valueOrZero(rule.MaxWarning())),
-				MaxNote:    ptrTo(valueOrZero(rule.MaxNote())),
+				MaxError:   ptrTo(limits.MaxError()),
+				MaxWarning: ptrTo(limits.MaxWarning()),
+				MaxNote:    ptrTo(limits.MaxNote()),
 			},
 		}
 	}
 	return input
-}
-
-func valueOrZero(value *int) int {
-	if value == nil {
-		return 0
-	}
-	return *value
 }
 
 func ptrTo[T any](value T) *T { return &value }

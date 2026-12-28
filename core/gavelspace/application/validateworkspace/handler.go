@@ -14,7 +14,8 @@ import (
 const defaultDeclaration = ".gavel/gavel.yaml"
 
 type StructureVerifier interface {
-	VerifyStructure(workspace string) ([]string, error)
+	VerifyStructure(workspace string, tooling []string) ([]string, error)
+	VerifyStructureWithoutTooling(workspace string) ([]string, error)
 }
 
 type Loader interface {
@@ -53,27 +54,34 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		result.ConfigPath = relativeTo(query.Workspace(), loaded.ConfigPath)
 	}
 
-	structure, err := h.verifier.VerifyStructure(query.Workspace())
+	structure, err := h.verifyStructure(query.Workspace(), loaded, loadErr)
 	if err != nil {
-		return Result{}, fmt.Errorf("verify the structure of the workspace: %w", err)
+		return Result{}, err
 	}
 	for _, text := range structure {
 		result.Issues = append(result.Issues, Issue{Kind: Structure, Text: text})
 	}
 
 	if loadErr == nil {
-		if loaded.View.ArchPolicyError != "" {
-			result.Issues = append(result.Issues, Issue{Kind: Architecture, Text: ".gavel/architecture.yml cannot be used: " + loaded.View.ArchPolicyError})
-		}
-		if policy := loaded.View.ArchPolicy; policy != nil {
-			for _, layer := range policy.Layers {
-				if layer.Library {
-					result.Libraries = append(result.Libraries, layer.Name)
-				}
-			}
-		}
+		result.Issues = append(result.Issues, architectureIssues(loaded.View)...)
+		result.Libraries = append(result.Libraries, libraryLayers(loaded.View)...)
 	}
 	return result, nil
+}
+
+func (h *Handler) verifyStructure(workspace string, loaded loadgavelspace.Result, loadErr error) ([]string, error) {
+	if loadErr != nil {
+		issues, err := h.verifier.VerifyStructureWithoutTooling(workspace)
+		if err != nil {
+			return nil, fmt.Errorf("verify the structure of the workspace: %w", err)
+		}
+		return issues, nil
+	}
+	issues, err := h.verifier.VerifyStructure(workspace, loaded.Declaration.Tooling())
+	if err != nil {
+		return nil, fmt.Errorf("verify the structure of the workspace: %w", err)
+	}
+	return issues, nil
 }
 
 func declarationIssue(query Query, err error) Issue {
@@ -111,4 +119,28 @@ func relativeTo(workspace, path string) string {
 		return path
 	}
 	return filepath.ToSlash(relative)
+}
+
+func architectureIssues(view loadgavelspace.WorkspaceView) []Issue {
+	if view.ArchPolicyError == "" {
+		return nil
+	}
+	kind := Architecture
+	if view.ArchPolicyMissing {
+		kind = MissingArchitecture
+	}
+	return []Issue{{Kind: kind, Text: ".gavel/architecture.yml cannot be used: " + view.ArchPolicyError}}
+}
+
+func libraryLayers(view loadgavelspace.WorkspaceView) []string {
+	if view.ArchPolicy == nil {
+		return nil
+	}
+	var libraries []string
+	for _, layer := range view.ArchPolicy.Layers {
+		if layer.Library {
+			libraries = append(libraries, layer.Name)
+		}
+	}
+	return libraries
 }

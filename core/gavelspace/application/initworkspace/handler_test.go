@@ -86,7 +86,10 @@ func (w *world) wrote() bool {
 func (w *world) Locate(_, explicit string) (string, bool) {
 	w.explicitSeen = explicit
 	if explicit != "" {
-		return explicit, w.exists
+		if filepath.IsAbs(explicit) {
+			return explicit, w.exists
+		}
+		return filepath.Join("/where-the-command-runs", explicit), w.exists
 	}
 	return w.locatedPath, w.exists
 }
@@ -234,7 +237,7 @@ func TestStart_OverwritingReplacesADeclaredWorkspace(t *testing.T) {
 	assert.Equal(t, "write declaration", env.events[len(env.events)-1])
 }
 
-func TestIsDeclaredAsksTheFileWithTheExplicitPathMadeAbsolute(t *testing.T) {
+func TestIsDeclaredAsksTheFileWithTheExplicitPathAsGiven(t *testing.T) {
 	env := newWorld()
 	env.exists = true
 
@@ -242,8 +245,8 @@ func TestIsDeclaredAsksTheFileWithTheExplicitPathMadeAbsolute(t *testing.T) {
 	assert.True(t, declared)
 	path, declared := env.handler().IsDeclared(workspace, "ci/gavel.yaml")
 	assert.True(t, declared)
-	assert.Equal(t, "ci/gavel.yaml", path)
-	assert.Equal(t, "/repo/ci/gavel.yaml", env.explicitSeen)
+	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", path)
+	assert.Equal(t, "ci/gavel.yaml", env.explicitSeen)
 
 	env.exists = false
 	_, declared = env.handler().IsDeclared(workspace, "")
@@ -506,14 +509,14 @@ func TestStart_FailuresOfWritingAndInstallingAreNamed(t *testing.T) {
 	assert.Contains(t, err.Error(), "no MODULE.bazel")
 }
 
-func TestStart_AnExplicitRelativePathIsTakenFromTheWorkspace(t *testing.T) {
+func TestStart_AnExplicitRelativePathIsTakenFromWhereTheCommandRuns(t *testing.T) {
 	env := newWorld()
 
 	result, err := env.handler().Execute(context.Background(), start(t, answers("java"), initworkspace.WithConfigPath("ci/gavel.yaml")))
 
 	require.NoError(t, err)
-	assert.Equal(t, "/repo/ci/gavel.yaml", env.writtenTo)
-	assert.Equal(t, "ci/gavel.yaml", result.ConfigPath)
+	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", env.writtenTo)
+	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", result.ConfigPath)
 }
 
 var selectingArchtest = map[string][]string{"go": {"golangci-lint", "archtest"}, "common": {"nocomments"}}
@@ -826,4 +829,13 @@ func TestReapply_AToolThatReadsTheFileCountsEvenWithoutArchtest(t *testing.T) {
 	assert.Contains(t, err.Error(), "or take dddcheck out of its tooling")
 	assert.NotContains(t, err.Error(), "archtest")
 	assert.False(t, env.wrote())
+}
+
+func TestStart_ALanguageTheCatalogDoesNotKnowIsRefusedAsALanguageWithoutTools(t *testing.T) {
+	env := newWorld()
+
+	_, err := env.handler().Execute(context.Background(), start(t, []initworkspace.ProjectAnswer{{Name: "a", Pattern: "//a/...", Languages: []string{"cobol"}}}))
+
+	require.ErrorIs(t, err, initworkspace.ErrRefusedProject)
+	assert.Contains(t, err.Error(), `language "cobol" must list at least one tool`)
 }

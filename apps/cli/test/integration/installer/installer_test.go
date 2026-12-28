@@ -177,7 +177,7 @@ func TestVerifyStructure_ValidInstallation(t *testing.T) {
 	_, err := inst.Install(dir, []string{"go"})
 	require.NoError(t, err)
 
-	issues, err := inst.VerifyStructure(dir)
+	issues, err := inst.VerifyStructure(dir, []string{"go"})
 
 	require.NoError(t, err)
 	assert.Empty(t, issues)
@@ -188,7 +188,7 @@ func TestVerifyStructure_MissingFiles(t *testing.T) {
 
 	inst := installer.NewInstaller()
 
-	issues, err := inst.VerifyStructure(dir)
+	issues, err := inst.VerifyStructure(dir, []string{"go"})
 
 	require.NoError(t, err)
 	require.NotEmpty(t, issues)

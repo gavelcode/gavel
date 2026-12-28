@@ -31,6 +31,7 @@ go_library(
 go_test(
     name = "api_test",
     srcs = [
+        "baseline_failure_test.go",
         "case_file_scope_test.go",
         "default_branch_change_test.go",
         "fakes_test.go",
@@ -81,6 +82,7 @@ go_test(
         "//core/casefile/infrastructure/projectpolicy",
         "//core/casefile/infrastructure/sarif",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/application/apperr",
         "//core/platform/domain/failure",
         "//core/platform/infrastructure/gavelapi/gen",
         "//core/platform/userinterface/api/gen",

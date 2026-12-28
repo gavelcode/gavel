@@ -49,7 +49,7 @@ func (q *GavelspaceFinder) List(ctx context.Context, tenantID tenant.TenantID, l
 		}
 		summary.CreatedAt, err = database.ParseTime(createdAtStr)
 		if err != nil {
-			return nil, 0, fmt.Errorf("gavelspace %s created_at: %w", summary.Name, err)
+			return nil, 0, database.Unreadable("gavelspace "+summary.Name, fmt.Errorf("created_at: %w", err))
 		}
 		items = append(items, summary)
 	}
@@ -70,7 +70,7 @@ func (q *GavelspaceFinder) GetByName(ctx context.Context, tenantID tenant.Tenant
 	}
 	record.CreatedAt, err = database.ParseTime(createdAtStr)
 	if err != nil {
-		return nil, fmt.Errorf("gavelspace %s created_at: %w", record.Name, err)
+		return nil, database.Unreadable("gavelspace "+record.Name, fmt.Errorf("created_at: %w", err))
 	}
 
 	record.ProjectIDs, err = q.ProjectIDsOf(ctx, tenantID, name)

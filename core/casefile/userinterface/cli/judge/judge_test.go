@@ -1517,7 +1517,7 @@ func TestEmitResults_SummaryOmitsFindingList(t *testing.T) {
 
 func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T) {
 	results := []judgeworkspace.ProjectResult{
-		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageNotes: []judgeworkspace.CoverageNote{judgeworkspace.CoverageIncompleteTestsFailed}},
+		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed}}},
 	}
 	var buf bytes.Buffer
 

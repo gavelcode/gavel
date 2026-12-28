@@ -31,6 +31,7 @@ const (
 type CoverageResult struct {
 	Data    []byte
 	Warning CoverageWarning
+	Reason  string
 	Tests   TestOutcome
 }
 

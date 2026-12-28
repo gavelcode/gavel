@@ -35,6 +35,7 @@ func (f *fakeFindingsCollector) CollectFindings(_ context.Context, _ string, _ [
 type fakeCoverageCollector struct {
 	data    []byte
 	warning collectevidence.CoverageWarning
+	reason  string
 	tests   collectevidence.TestOutcome
 	err     error
 	calls   int
@@ -44,7 +45,7 @@ type fakeCoverageCollector struct {
 func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	f.calls++
 	f.options = options
-	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Tests: f.tests}, f.err
+	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Reason: f.reason, Tests: f.tests}, f.err
 }
 
 type fakeArchCollector struct {
@@ -700,6 +701,12 @@ func TestExecute_CarriesTheCoverageWarningWhenCoverageWasStillCollected(t *testi
 
 	assert.Equal(t, collectevidence.CoverageWarningPartial, result.CoverageWarning)
 	assert.False(t, result.NoCoverageData)
+}
+
+func TestExecute_CarriesTheReasonWhyCoverageCouldNotBeRead(t *testing.T) {
+	result := executeFull(t, &fakeCoverageCollector{warning: collectevidence.CoverageWarningPartial, reason: "//pkg:lib did not build"}, false)
+
+	assert.Equal(t, "//pkg:lib did not build", result.CoverageReason)
 }
 
 func TestExecute_NoCoverageDataIsNotSetWhenCoverageIsSkipped(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 )
 
 func TestCoverageNotes_EachNoteHasItsSentence(t *testing.T) {
-	cases := map[judgeworkspace.CoverageNote]string{
+	cases := map[judgeworkspace.CoverageNoteKind]string{
 		judgeworkspace.CoverageIncompleteTestsFailed: "coverage is incomplete — some tests failed",
 		judgeworkspace.CoverageNoTests:               "no tests found for coverage",
 		judgeworkspace.CoverageRunPartial:            "the coverage run had partial failures — coverage may be incomplete",
@@ -18,16 +18,22 @@ func TestCoverageNotes_EachNoteHasItsSentence(t *testing.T) {
 		judgeworkspace.TestRunIncomplete:             "the test run did not complete; the reason is above",
 	}
 	for note, want := range cases {
-		assert.Equal(t, want, render.CoverageNotes([]judgeworkspace.CoverageNote{note}), string(note))
+		assert.Equal(t, want, render.CoverageNotes([]judgeworkspace.CoverageNote{{Kind: note}}), string(note))
 	}
 }
 
 func TestCoverageNotes_AreJoinedInTheOrderTheyCame(t *testing.T) {
-	got := render.CoverageNotes([]judgeworkspace.CoverageNote{judgeworkspace.CoverageRunPartial, judgeworkspace.TestRunIncomplete})
+	got := render.CoverageNotes([]judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial}, {Kind: judgeworkspace.TestRunIncomplete}})
 
 	assert.Equal(t, "the coverage run had partial failures — coverage may be incomplete; the test run did not complete; the reason is above", got)
 }
 
 func TestCoverageNotes_NoNotesNoText(t *testing.T) {
 	assert.Empty(t, render.CoverageNotes(nil))
+}
+
+func TestCoverageNotes_TheReasonFollowsTheSentenceInOneLine(t *testing.T) {
+	got := render.CoverageNotes([]judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial, Reason: "  //pkg:lib did not build  \nERROR: the whole output of bazel\nmore"}})
+
+	assert.Equal(t, "the coverage run had partial failures — coverage may be incomplete: //pkg:lib did not build", got)
 }

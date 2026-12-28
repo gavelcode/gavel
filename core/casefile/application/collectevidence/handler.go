@@ -123,20 +123,16 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		evidences = appendUnanalyzedTools(evidences, unanalyzedTools)
 	}
 
-	var covPercent float64
-	var coverageByFile []evidencedto.FileCoverage
-	var rawLCOV []byte
-	var coverageWarning CoverageWarning
-	var tests TestOutcome
+	var coverage coverageOutcome
 	var architecture architectureOutcome
 
 	if !cmd.Quick() {
-		covPercent, coverageByFile, rawLCOV, coverageWarning, tests, err = h.collectCoverage(ctx, cmd, scope, targets, &evidences)
+		coverage, err = h.collectCoverage(ctx, cmd, scope, targets, &evidences)
 		if err != nil {
 			return Result{}, err
 		}
-
 	}
+	rawLCOV := coverage.raw
 
 	architecture, err = h.collectArchitecture(ctx, cmd, targets, &evidences)
 	if err != nil {
@@ -163,19 +159,20 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		Evidences:         evidences,
 		FindingsCount:     findingsCount,
 		ViolationsCount:   len(architecture.violations),
-		CovPercent:        covPercent,
+		CovPercent:        coverage.percent,
 		NCCPercent:        newCode.percent,
 		NewCodeUnmeasured: newCode.unmeasured,
-		CoverageByFile:    coverageByFile,
+		CoverageByFile:    coverage.byFile,
 		RawSARIF:          rawSARIF,
 		RawLCOV:           rawLCOV,
 		SARIFDocs:         sarifDocs,
 		Findings:          allFindings,
 		Violations:        architecture.violations,
 		BuildWarning:      buildWarning,
-		CoverageWarning:   coverageWarning,
+		CoverageWarning:   coverage.warning,
+		CoverageReason:    coverage.reason,
 		NoCoverageData:    !cmd.Quick() && rawLCOV == nil,
-		Tests:             tests,
+		Tests:             coverage.tests,
 		UnanalyzedTools:   unanalyzedTools,
 	}, nil
 }
@@ -283,30 +280,43 @@ func (h *Handler) collectFindings(ctx context.Context, cmd Command, targets []st
 	return h.findings.CollectFindings(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
 }
 
-func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope targetscope.Scope, targets []string, evidences *[]evidencedto.Evidence) (float64, []evidencedto.FileCoverage, []byte, CoverageWarning, TestOutcome, error) {
+type coverageOutcome struct {
+	percent float64
+	byFile  []evidencedto.FileCoverage
+	raw     []byte
+	warning CoverageWarning
+	reason  string
+	tests   TestOutcome
+}
+
+func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope targetscope.Scope, targets []string, evidences *[]evidencedto.Evidence) (coverageOutcome, error) {
 	if h.coverage == nil {
-		return 0, nil, nil, CoverageWarningNone, TestsNotRun, nil
+		return coverageOutcome{}, nil
 	}
 	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.BazelConfigs(), coverageOptionsOf(cmd, scope))
 	if err != nil {
-		return 0, nil, nil, CoverageWarningNone, TestsNotRun, fmt.Errorf("coverage: %w", err)
+		return coverageOutcome{}, fmt.Errorf("coverage: %w", err)
 	}
+	outcome := coverageOutcome{warning: collected.Warning, reason: collected.Reason, tests: collected.Tests}
 	data := collected.Data
 	if data == nil {
-		return 0, nil, nil, collected.Warning, collected.Tests, nil
+		return outcome, nil
 	}
 
 	covCmd, err := parsecov.NewQuery(data, "lcov", "bazel", parsecov.WithSources(cmd.Workspace(), cmd.Languages()))
 	if err != nil {
-		return 0, nil, nil, CoverageWarningNone, TestsNotRun, fmt.Errorf("build coverage query: %w", err)
+		return coverageOutcome{}, fmt.Errorf("build coverage query: %w", err)
 	}
 	covRes, err := h.parseCoverage.Execute(ctx, covCmd)
 	if err != nil {
-		return 0, nil, nil, CoverageWarningNone, TestsNotRun, fmt.Errorf("parse coverage: %w", err)
+		return coverageOutcome{}, fmt.Errorf("parse coverage: %w", err)
 	}
 
 	*evidences = append(*evidences, covRes.Evidence)
-	return covRes.Percent, covRes.Evidence.Coverage.ByFile, data, collected.Warning, collected.Tests, nil
+	outcome.percent = covRes.Percent
+	outcome.byFile = covRes.Evidence.Coverage.ByFile
+	outcome.raw = data
+	return outcome, nil
 }
 
 func appendUnanalyzedTools(evidences []evidencedto.Evidence, tools []string) []evidencedto.Evidence {

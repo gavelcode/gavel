@@ -190,12 +190,12 @@ func TestBazelArchitectureCollector_SaysWhichSourceHasAReportThatDoesNotSayItsDe
 }
 
 func TestBazelArchitectureCollector_AModuleFileThatCannotBeReadStopsTheRun(t *testing.T) {
-	r := &fakeAnalysisRunner{}
-	c := collector.NewBazelArchitectureCollector(r)
+	analysis := &fakeAnalysisRunner{}
+	c := collector.NewBazelArchitectureCollector(analysis)
 
 	_, _, err := c.CollectViolations(context.Background(), workspaceWithAnUnreadableModule(t), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "module file")
-	assert.Empty(t, r.config.Workspace)
+	assert.Empty(t, analysis.config.Workspace)
 }

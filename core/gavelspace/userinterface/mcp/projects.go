@@ -155,27 +155,36 @@ func readBaseline(ctx context.Context, cli *executor.CLI, projectName, uri strin
 		if data.Server != "" {
 			fmt.Fprintf(&builder, "A server is configured (%s): a run judges against the baseline of that server, the one CI uses. The counts below are those of the local copy in .gavel/baseline, which does not judge.\n\n", data.Server)
 		}
-		if !proj.Baseline.Known {
-			if data.Server != "" {
-				fmt.Fprintf(&builder, "No baseline data found in .gavel/baseline, and a run with a server does not write it: the baseline is kept by the server %s.\n", data.Server)
-			} else {
-				fmt.Fprintln(&builder, "No baseline data found. Run `gavel judge` to establish a baseline.")
-			}
-		} else {
-			if proj.Baseline.FindingsKnown {
-				fmt.Fprintf(&builder, "Findings fingerprints: %d\n", proj.Baseline.FindingsCount)
-			}
-			if proj.Baseline.ViolationsKnown {
-				fmt.Fprintf(&builder, "Architecture violations: %d\n", proj.Baseline.ViolationsCount)
-			}
-			fmt.Fprintf(&builder, "%s.\n", strings.Join(acceptedOf(proj.Baseline), ", "))
-		}
+		builder.WriteString(baselineText(proj.Baseline, data.Server))
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{URI: uri, Text: builder.String()}},
 		}, nil
 	}
 
 	return nil, fmt.Errorf("project %q not found", projectName)
+}
+
+func baselineText(baseline projectBase, server string) string {
+	switch {
+	case baseline.Known:
+		return knownBaselineText(baseline)
+	case server != "":
+		return fmt.Sprintf("No baseline data found in .gavel/baseline, and a run with a server does not write it: the baseline is kept by the server %s.\n", server)
+	default:
+		return "No baseline data found. Run `gavel judge` to establish a baseline.\n"
+	}
+}
+
+func knownBaselineText(baseline projectBase) string {
+	var builder strings.Builder
+	if baseline.FindingsKnown {
+		fmt.Fprintf(&builder, "Findings fingerprints: %d\n", baseline.FindingsCount)
+	}
+	if baseline.ViolationsKnown {
+		fmt.Fprintf(&builder, "Architecture violations: %d\n", baseline.ViolationsCount)
+	}
+	fmt.Fprintf(&builder, "%s.\n", strings.Join(acceptedOf(baseline), ", "))
+	return builder.String()
 }
 
 func acceptedOf(baseline projectBase) []string {

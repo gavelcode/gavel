@@ -100,3 +100,65 @@ func TestRunAnalysis_AReportOfAnAspectNoSelectedAspectHasTheNameOfFallsBackToIts
 	assert.Len(t, result.SARIFFiles["go_archtest_submission_aspect"], 1)
 	assert.Len(t, result.SARIFFiles["typescript_archtest_submission_aspect"], 1)
 }
+
+func bridgeAspect(label string) catalog.Aspect {
+	_, name, _ := strings.Cut(label, "%")
+	return catalog.Aspect{Name: "bridge:" + name, Path: label, SARIFSuffix: ".todo.sarif"}
+}
+
+func TestRunAnalysis_TwoBridgesWithTheSameSuffixKeepEachItsOwnReports(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "app/a.todo.sarif", `{"bridge":"first"}`)
+	writeFile(t, dir, "app/b.todo.sarif", `{"bridge":"second"}`)
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepOfAspects(t, dir, map[string][]string{
+		"first":  {"app/a.todo.sarif"},
+		"second": {"app/b.todo.sarif"},
+	})}
+	first, second := bridgeAspect("//tools:first.bzl%first"), bridgeAspect("//tools:second.bzl%second")
+	config := AnalysisConfig{Workspace: "/ws", Targets: []string{"//..."}, Aspects: []catalog.Aspect{first, second}}
+
+	result, err := runAnalysis(t.Context(), fake, config)
+
+	require.NoError(t, err)
+	require.Len(t, result.SARIFFiles[first.Name], 1)
+	assert.JSONEq(t, `{"bridge":"first"}`, string(result.SARIFFiles[first.Name][0].Data))
+	require.Len(t, result.SARIFFiles[second.Name], 1)
+	assert.JSONEq(t, `{"bridge":"second"}`, string(result.SARIFFiles[second.Name][0].Data))
+}
+
+func TestRunAnalysis_ABridgeWithTheSuffixOfACatalogToolDoesNotTakeItsReports(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "core/core.archtest.sarif", `{"catalog":true}`)
+	writeFile(t, dir, "core/core.todo.sarif", `{"bridge":true}`)
+	bridge := bridgeAspect("//tools:todo.bzl%todo")
+	bridge.SARIFSuffix = ".archtest.sarif"
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepOfAspects(t, dir, map[string][]string{
+		"go_archtest_submission_aspect": {"core/core.archtest.sarif"},
+		"todo":                          {"core/core.todo.sarif"},
+	})}
+	config := AnalysisConfig{Workspace: "/ws", Targets: []string{"//..."}, Aspects: append(archtestsOfTwoLanguages()[:1], bridge)}
+
+	result, err := runAnalysis(t.Context(), fake, config)
+
+	require.NoError(t, err)
+	require.Len(t, result.SARIFFiles["go_archtest_submission_aspect"], 1)
+	assert.JSONEq(t, `{"catalog":true}`, string(result.SARIFFiles["go_archtest_submission_aspect"][0].Data))
+	require.Len(t, result.SARIFFiles[bridge.Name], 1)
+	assert.JSONEq(t, `{"bridge":true}`, string(result.SARIFFiles[bridge.Name][0].Data))
+}
+
+func TestRunBridge_KeepsOnlyTheFilesTheAspectWroteWhenTheEventsNameThem(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "app/a.todo.sarif", `{"by":"todo_gavel"}`)
+	writeFile(t, dir, "app/b.todo.sarif", `{"by":"another"}`)
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepOfAspects(t, dir, map[string][]string{
+		"todo_gavel": {"app/a.todo.sarif"},
+		"another":    {"app/b.todo.sarif"},
+	})}
+
+	result, err := runBridge(t.Context(), fake, bridgeConfig())
+
+	require.NoError(t, err)
+	require.Len(t, result.Files, 1)
+	assert.JSONEq(t, `{"by":"todo_gavel"}`, string(result.Files[0].Data))
+}

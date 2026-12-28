@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ func TestAbandonedRunDisappearsFromTheListWhenTheProjectOpensAnother(t *testing.
 	project := insertTestProject(t, testDB)
 	caseFiles := casefilepostgres.NewRepository(testDB)
 	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewRepository(testDB)))
-	open := createcasefile.NewHandler(caseFiles, policies)
+	open := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	finder := casefilepostgres.NewCaseFileFinder(testDB)
 	ctx := context.Background()
 	opening := func(commit string) createcasefile.Command {

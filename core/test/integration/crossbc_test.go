@@ -2,6 +2,7 @@ package appintegration_test
 
 import (
 	"context"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"testing"
 	"time"
 
@@ -54,7 +55,7 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 
 	baselines := casefiletest.NewBaselines()
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
-	createCF := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCF := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestEv := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
 

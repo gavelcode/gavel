@@ -3,6 +3,7 @@ package appintegration_test
 import (
 	"context"
 	"errors"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"sync"
 	"testing"
 	"time"
@@ -128,7 +129,7 @@ func TestCaseFileSubmitChainJudgesWhatTheClientReported(t *testing.T) {
 	project.EnforceGate(gatepolicy.Policy{}, time.Now())
 	require.NoError(t, projRepo.Save(context.Background(), project))
 
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
 
@@ -221,7 +222,7 @@ func TestCaseFileSubmitChainFinalizingAgainAnswersTheStoredVerdict(t *testing.T)
 }
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
 	return submit.NewHandler(createH, ingestH, finalizeH)

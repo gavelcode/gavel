@@ -168,7 +168,7 @@ func newFixture(t *testing.T) *fixture {
 	baselines := casefiletest.NewBaselines()
 	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 	submitHandler := submit.NewHandler(
-		createcasefile.NewHandler(caseFiles, policies),
+		createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{}),
 		ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{}),
 		finalize.NewHandler(caseFiles, policies, baselines, recordbaseline.NewHandler(caseFiles, policies, baselines)),
 	)

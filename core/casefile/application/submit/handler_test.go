@@ -3,6 +3,7 @@ package submit_test
 import (
 	"context"
 	"errors"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"testing"
 	"time"
 
@@ -421,7 +422,7 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 	projRepo := projectmemory.NewProjectRepository()
 	baselines := casefiletest.NewBaselines()
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 
 	assert.Panics(t, func() {
@@ -437,7 +438,7 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	return submit.NewHandler(createH, ingestH, finalizeH)
 }

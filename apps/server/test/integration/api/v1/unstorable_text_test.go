@@ -142,7 +142,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 			ListFindings:     findinglist.NewHandler(findingQuery, spaceProjects, projectkeys.New(projectgetkeys.NewHandler(projectQuery)), followedbranches.New(projectgetfollowedbranches.NewHandler(projectQuery))),
 			FindingsHistory:  findingshistory.NewHandler(casefilepostgres.NewFindingsHistoryFinder(dbConn), spaceProjects, followedbranches.New(projectgetfollowedbranches.NewHandler(projectQuery)), now),
 			GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(baselines), casefileprojectids.New(projectIDs), memcasefile.LocalRegistry{}),
-			CreateCaseFile:   createcasefile.NewHandler(caseFiles, policies),
+			CreateCaseFile:   createcasefile.NewHandler(caseFiles, policies, memcasefile.LocalRegistry{}),
 			IngestEvidence:   ingestevidence.NewHandler(caseFiles, casefilepostgres.NewFileCoverageStore(dbConn)),
 			FinalizeCaseFile: finalize.NewHandler(caseFiles, policies, baselines, recordBaseline),
 			Logger:           logger,

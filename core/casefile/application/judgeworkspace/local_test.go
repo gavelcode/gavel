@@ -48,7 +48,7 @@ func newTestDepsWithBaselines(t *testing.T) (judgeworkspace.Deps, *projectmemory
 	projectRepo := projectmemory.NewProjectRepository()
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)

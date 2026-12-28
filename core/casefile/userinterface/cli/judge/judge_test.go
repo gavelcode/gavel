@@ -97,7 +97,7 @@ func newTestDeps() deps {
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 	baselines := casefiletest.NewBaselines()
 
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
@@ -401,7 +401,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
 	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverageParser}, stubSourceCode{})
 
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
@@ -2156,7 +2156,7 @@ func TestRun_ALintOfTheWholeProjectWithAServerNeverWritesTheBaselineFiles(t *tes
 	caseFiles := casefilememory.NewCaseFileRepository()
 	dependencies.baselines = baselines
 	dependencies.submitH = submit.NewHandler(
-		createcasefile.NewHandler(caseFiles, policies),
+		createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{}),
 		ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{}),
 		finalize.NewHandler(caseFiles, policies, baselines, recordbaseline.NewHandler(caseFiles, policies, baselines)),
 	)

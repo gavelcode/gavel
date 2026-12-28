@@ -2,6 +2,7 @@ package submit_test
 
 import (
 	"context"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"testing"
 	"time"
 
@@ -33,7 +34,7 @@ func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
 	projectRepo := projectpostgres.NewRepository(testDB)
 	caseFileRepo := casefilepostgres.NewRepository(testDB)
 
-	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
@@ -69,7 +70,7 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	seedLocalTenant(t, ctx, testDB)
 	projectRepo := projectpostgres.NewRepository(testDB)
 	caseFileRepo := casefilepostgres.NewRepository(testDB)
-	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
@@ -106,7 +107,7 @@ func TestSubmitFlow_FinalizingAgainAnswersTheStoredVerdict(t *testing.T) {
 	seedLocalTenant(t, ctx, testDB)
 	projectRepo := projectpostgres.NewRepository(testDB)
 	caseFileRepo := casefilepostgres.NewRepository(testDB)
-	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))

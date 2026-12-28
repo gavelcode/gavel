@@ -210,7 +210,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 
 	cfRepo := memcasefile.NewCaseFileRepository()
 	cfFinder := &repoBackedCaseFileFinder{repo: cfRepo}
-	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), memcasefile.LocalRegistry{})
 	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	cfGetH := casefileget.NewHandler(cfFinder)
 	cfListH := casefilelist.NewHandler(emptyCaseFileSummaries{}, noGavelspaceProjects{}, casefileprojectids.New(projIDH))

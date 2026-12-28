@@ -9,11 +9,12 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 )
 
 func TestExecuteKeepsTheScopeTheRunLookedAt(t *testing.T) {
 	caseFiles, policies := setup(t)
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	cmd, err := createcasefile.NewCommand(testTenantExternal.String(), seededProjectID(t, policies).String(), "abc123", "main", testTime,
 		createcasefile.WithScope("//backend/...", []string{"//backend/legacy/..."}))
 	require.NoError(t, err)
@@ -34,7 +35,7 @@ func TestExecuteKeepsTheScopeTheRunLookedAt(t *testing.T) {
 
 func TestExecuteWithoutAScopeLooksAtEverything(t *testing.T) {
 	caseFiles, policies := setup(t)
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	cmd, err := createcasefile.NewCommand(testTenantExternal.String(), seededProjectID(t, policies).String(), "abc123", "main", testTime)
 	require.NoError(t, err)
 

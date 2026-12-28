@@ -475,7 +475,7 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 	cfRepo := memcf.NewCaseFileRepository()
 	projRepo := memproject.NewProjectRepository()
 
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), memcf.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	baselines := memcf.NewBaselineRepository()
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
@@ -927,7 +927,7 @@ func TestFinalizeCaseFile_ABaselineThatCouldNotBeRecordedIsAnError(t *testing.T)
 	baselines := &failingBaselines{BaselineRepository: memcf.NewBaselineRepository()}
 	policies := judgingPolicies(projRepo)
 	handler := casefile.New(casefile.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, baselines, recordbaseline.NewHandler(cfRepo, policies, baselines)),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
@@ -1255,7 +1255,7 @@ func (r *failingSaves) Save(ctx context.Context, caseFile casefileagg.CaseFile) 
 func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject.ProjectRepository) *casefile.Handler {
 	baselines := memcf.NewBaselineRepository()
 	return casefile.New(casefile.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo)),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },

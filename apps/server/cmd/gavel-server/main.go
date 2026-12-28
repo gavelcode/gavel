@@ -285,7 +285,6 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 
 	baselineRepo := casefilepostgres.NewBaselineRepository(dbConn)
 	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(coreProjectRepo))
-	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies, createcasefile.WithLogger(logger))
 	ingestEvH := ingestevidence.NewHandler(caseFileRepo, fileCoverageStore)
 	recordBaselineH := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineH, finalize.WithLogger(logger))
@@ -308,6 +307,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	projectIDH := projectgetid.NewHandler(sqlProjectQuery)
 	projectIDs := casefileprojectids.New(projectIDH)
 	gavelspaceCheck := checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(sqlGavelspaceQuery)), projectKeys)
+	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies, gavelspaceCheck, createcasefile.WithLogger(logger))
 	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery, gavelspaceProjects, projectIDs)
 	caseFileGetH := casefileget.NewHandler(sqlCaseFileQuery)
 	followedBranches := followedbranches.New(projectgetfollowedbranches.NewHandler(sqlProjectQuery))
@@ -337,7 +337,6 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			CreateCaseFile:   createCFH,
 			IngestEvidence:   ingestEvH,
 			FinalizeCaseFile: finalizeH,
-			GavelspaceCheck:  gavelspaceCheck,
 			Logger:           logger,
 			Now:              time.Now,
 		}),

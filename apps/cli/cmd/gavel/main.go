@@ -118,7 +118,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: logLevel}))
 
 	judgingPolicies := projectpolicy.NewTranslator(projectPolicies)
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies, casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	recordBaselineHandler := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineHandler, finalize.WithLogger(logger))

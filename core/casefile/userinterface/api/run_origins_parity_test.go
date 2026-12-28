@@ -91,7 +91,7 @@ func serverAndLocalWith(t *testing.T) twoPlaces {
 	serverBaselines := memcf.NewBaselineRepository()
 	policies := judgingPolicies(projects)
 	server := casefilev1.New(casefilev1.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
 		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
@@ -104,7 +104,7 @@ func serverAndLocalWith(t *testing.T) twoPlaces {
 		local:   localBaselines,
 		project: project.ID().String(),
 		submit: submit.NewHandler(
-			createcasefile.NewHandler(localCaseFiles, policies),
+			createcasefile.NewHandler(localCaseFiles, policies, memcf.LocalRegistry{}),
 			ingestevidence.NewHandler(localCaseFiles, ingestevidence.DiscardedFileCoverage{}),
 			finalize.NewHandler(localCaseFiles, policies, localBaselines, recordbaseline.NewHandler(localCaseFiles, policies, localBaselines)),
 		),

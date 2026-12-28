@@ -12,6 +12,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/application/createcasefile",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/casefile/application/checkgavelspace",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/repositories",
         "//core/casefile/domain/services",
@@ -29,6 +30,7 @@ go_test(
         "abandoned_runs_test.go",
         "commit_seen_test.go",
         "fakes_test.go",
+        "gavelspace_test.go",
         "handler_internal_test.go",
         "handler_test.go",
         "ids_test.go",
@@ -36,6 +38,7 @@ go_test(
     ],
     embed = [":createcasefile"],
     deps = [
+        "//core/casefile/application/checkgavelspace",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/judgingpolicy",

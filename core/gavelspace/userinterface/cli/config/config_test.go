@@ -232,3 +232,50 @@ func TestConfigTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 	assert.Contains(t, out["architecture_error"], "deny_rules")
 }
+
+func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
+	gs := newGavelspace(t, "myrepo")
+	proj := newProject(t, "core", "//core/...")
+	resolved := 3
+	delta := -0.5
+	gate := map[string][]loadgavelspace.GateRuleView{"core": {
+		{Subtype: "code_quality", Strategy: "count_by_severity", Thresholds: map[string]float64{"maxError": 0, "maxWarning": 10}, MinResolved: &resolved},
+		{Subtype: "coverage", Strategy: "min_percentage", Thresholds: map[string]float64{"min": 80.5}, MinDelta: &delta},
+		{Subtype: "license", Strategy: "forbidden_list", Forbidden: []string{"GPL-3.0", "AGPL-3.0"}},
+		{Subtype: "violations", Strategy: "max_violations"},
+	}}
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID(), Projects: gavelspacetest.Projects(t, proj)}}
+	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(finder, fakeRules{gate: gate}))
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{})
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	rules := out["projects"].([]any)[0].(map[string]any)["quality_gate"].(map[string]any)["rules"].([]any)
+	require.Len(t, rules, 4)
+	quality := rules[0].(map[string]any)
+	assert.Equal(t, map[string]any{"maxError": float64(0), "maxWarning": float64(10)}, quality["thresholds"])
+	assert.Equal(t, float64(3), quality["min_resolved"])
+	assert.NotContains(t, quality, "forbidden")
+	assert.NotContains(t, quality, "min_delta")
+	coverage := rules[1].(map[string]any)
+	assert.Equal(t, map[string]any{"min": 80.5}, coverage["thresholds"])
+	assert.Equal(t, -0.5, coverage["min_delta"])
+	license := rules[2].(map[string]any)
+	assert.Equal(t, []any{"GPL-3.0", "AGPL-3.0"}, license["forbidden"])
+	assert.NotContains(t, license, "thresholds")
+	bare := rules[3].(map[string]any)
+	assert.Equal(t, map[string]any{"subtype": "violations"}, bare)
+}
+
+func TestRegisterFlagsGivesTheCommandItsConfigFlagFromTheGeneratedOptions(t *testing.T) {
+	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(fakeFinder{}, fakeRules{}))
+
+	flag := cmd.Flags().Lookup("config")
+
+	require.NotNil(t, flag)
+	assert.Equal(t, "Path to gavel.yaml.", flag.Usage)
+}

@@ -58,11 +58,7 @@ type projectEntry struct {
 }
 
 type projectGate struct {
-	Rules []projectRule `json:"rules"`
-}
-
-type projectRule struct {
-	Subtype string `json:"subtype"`
+	Rules []gateRule `json:"rules"`
 }
 
 type projectBase struct {
@@ -127,7 +123,7 @@ func readQualityGate(ctx context.Context, cli *executor.CLI, projectName, uri st
 			fmt.Fprintln(&builder, "No quality gate rules configured.")
 		}
 		for _, r := range proj.Gate.Rules {
-			fmt.Fprintf(&builder, "- %s\n", r.Subtype)
+			fmt.Fprintf(&builder, "- %s\n", describeRule(r))
 		}
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{URI: uri, Text: builder.String()}},

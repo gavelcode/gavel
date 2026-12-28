@@ -346,3 +346,40 @@ func TestReadQualityGateAndBaseline_FindAProjectWhoseNameNeedsEscaping(t *testin
 	assert.Contains(t, gate.Contents[0].Text, "coverage")
 	assert.Contains(t, baseline.Contents[0].Text, "Findings fingerprints: 3")
 }
+
+const demandingGateJSON = `{
+	"name": "core", "pattern": "//core/...", "languages": ["go"], "baseline": {},
+	"quality_gate": {"rules": [
+		{"subtype": "code_quality", "thresholds": {"maxWarning": 10, "maxError": 0}, "min_resolved": 3},
+		{"subtype": "coverage", "thresholds": {"min": 90.5}, "min_delta": 0},
+		{"subtype": "new_code_coverage", "thresholds": {"min": 0.5}},
+		{"subtype": "license", "forbidden": ["GPL-3.0", "AGPL-3.0"]},
+		{"subtype": "violations"}
+	]}
+}`
+
+func TestReadQualityGate_SaysWhatEachRuleAsksFor(t *testing.T) {
+	cli := fakeCLI(t, `{"projects": [`+demandingGateJSON+`]}`)
+
+	result, err := readQualityGate(context.Background(), cli, "core", "gavel://projects/core/quality-gate")
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "- code_quality: max_error 0, max_warning 10, min_resolved 3\n")
+	assert.Contains(t, text, "- coverage: min 90.5, min_delta 0\n")
+	assert.Contains(t, text, "- new_code_coverage: min 0.5\n")
+	assert.Contains(t, text, "- license: forbidden: GPL-3.0, AGPL-3.0\n")
+	assert.Contains(t, text, "- violations\n")
+}
+
+func TestReadConfig_SaysWhatEachRuleAsksFor(t *testing.T) {
+	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "projects": [`+demandingGateJSON+`]}`)
+
+	result, err := readConfig(context.Background(), cli)
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "    - code_quality: max_error 0, max_warning 10, min_resolved 3\n")
+	assert.Contains(t, text, "    - license: forbidden: GPL-3.0, AGPL-3.0\n")
+	assert.Contains(t, text, "    - violations\n")
+}

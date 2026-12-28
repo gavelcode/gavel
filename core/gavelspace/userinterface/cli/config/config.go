@@ -33,20 +33,24 @@ type gateDTO struct {
 }
 
 type ruleDTO struct {
-	Subtype string `json:"subtype"`
+	Subtype     string             `json:"subtype"`
+	Thresholds  map[string]float64 `json:"thresholds,omitempty"`
+	Forbidden   []string           `json:"forbidden,omitempty"`
+	MinResolved *int               `json:"min_resolved,omitempty"`
+	MinDelta    *float64           `json:"min_delta,omitempty"`
 }
 
 func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler) *cobra.Command {
-	var configPath string
+	var opts Options
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Show workspace configuration",
 		Long:  `Read gavel.yaml and output the parsed workspace configuration as JSON.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, configPath, resolveWorkspace, handler)
+			return run(cmd, opts.Config, resolveWorkspace, handler)
 		},
 	}
-	cmd.Flags().StringVar(&configPath, "config", "", "Path to gavel.yaml")
+	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
@@ -77,7 +81,13 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 	for _, proj := range view.Projects {
 		var rules []ruleDTO
 		for _, r := range proj.GateRules {
-			rules = append(rules, ruleDTO{Subtype: r.Subtype})
+			rules = append(rules, ruleDTO{
+				Subtype:     r.Subtype,
+				Thresholds:  r.Thresholds,
+				Forbidden:   r.Forbidden,
+				MinResolved: r.MinResolved,
+				MinDelta:    r.MinDelta,
+			})
 		}
 		out.Projects = append(out.Projects, projectDTO{
 			Name:      proj.Name,

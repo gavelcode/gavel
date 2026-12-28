@@ -180,6 +180,14 @@
 
 ### CLI
 
+- **Fixed: a bridge with nothing to analyse in a `--target-file` run no longer
+  fails the verdict**; in a whole run it still does, with the reason it gave.
+  A file of the root package has the target `//:all`, so `gavel lint
+  --target-file` works on it. The commit and the branch of a run come from the
+  judged workspace, not from where `gavel` was started. "No test ran" names the
+  size and tag filters in force. A `verdict.json` that is not a verdict is
+  unreadable, not a pass.
+
 - **The output says why nothing is new, and who looked.** An absolute run
   writes "not compared: absolute run" instead of "0 new" (`newness` has
   `findings_comparison` and `violations_comparison`); a baseline that knows no
@@ -422,6 +430,14 @@
   nor digit is refused with that rule.
 
 ### Server
+
+- **Fixed: the coverage of a run, the report that stands for a repeated
+  finding and the files of an evidence are worked out and stored once.** The
+  coverage of a run and the report kept for a finding two tools both report
+  are stored when the run is saved (migration 00036, forward only, fills the
+  existing runs with what the lists showed); an evidence and its covered
+  lines are stored in one transaction, so a retry cannot answer 201 without
+  them. Stored lines that cannot be read answer 500.
 
 - **Fixed: a baseline that was not recorded answers 500**, whatever the cause,
   and the GitHub check says what was not compared nor analysed, and tells a
@@ -980,6 +996,12 @@
   unchanged.
 
 ### Findings
+
+- **Fixed: a SARIF result of kind `pass` or `notApplicable` is not a finding,
+  and a configuration notification of level `error` makes the analysis
+  incomplete** even when the tool says it ended well. A path of the build
+  output (`execroot/`, `bazel-out/`) is the same file in SARIF and LCOV and
+  never counts as source.
 
 - **Fixed: findings under `bazel-out/<config>/bin/` are reported at their
   workspace path.** ESLint findings carried the Bazel output prefix, so

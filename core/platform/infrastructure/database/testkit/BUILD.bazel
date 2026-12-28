@@ -16,6 +16,7 @@ go_library(
         "//core/organization/infrastructure/bootstrap",
         "//core/organization/infrastructure/postgres",
         "//core/platform/infrastructure/database",
+        "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//require",
         "@com_github_testcontainers_testcontainers_go//:testcontainers-go",
         "@com_github_testcontainers_testcontainers_go//wait",

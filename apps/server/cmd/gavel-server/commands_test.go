@@ -267,12 +267,11 @@ func TestServeFailsWhenTheDataDirectoryCannotBeCreated(t *testing.T) {
 	require.Error(t, err)
 }
 
-func scratchDatabase(t *testing.T, env serverEnv, name string) *database.DB {
+func scratchDatabase(t *testing.T, env serverEnv, purpose string) *database.DB {
 	t.Helper()
 	ctx := context.Background()
-	_, err := env.database.ExecContext(ctx, "DROP DATABASE IF EXISTS "+name)
-	require.NoError(t, err)
-	_, err = env.database.ExecContext(ctx, "CREATE DATABASE "+name)
+	name := testkit.OwnDatabaseName(purpose)
+	_, err := env.database.ExecContext(ctx, "CREATE DATABASE "+name)
 	require.NoError(t, err)
 	scratchDSN := strings.Replace(env.dsn, "/gaveltest?", "/"+name+"?", 1)
 	scratch, err := database.Open(ctx, scratchDSN)

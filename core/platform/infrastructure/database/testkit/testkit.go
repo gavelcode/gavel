@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	tcpg "github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -110,6 +111,10 @@ func TestDSN(t *testing.T) string {
 		skipOrFail(t)
 	}
 	return sharedDSN
+}
+
+func OwnDatabaseName(purpose string) string {
+	return fmt.Sprintf("%s_%x", purpose, uuid.New().ID())
 }
 
 func initialize() {

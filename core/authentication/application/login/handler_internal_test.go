@@ -14,7 +14,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -206,6 +205,4 @@ type stubSecrets struct {
 }
 
 func (s *stubSecrets) NewSessionToken() (sessionvo.Token, error) { return s.token, s.tokenErr }
-func (s *stubSecrets) NewAPITokenSecret() (apitoken.Secret, error) {
-	return apitoken.Secret{}, nil
-}
+func (s *stubSecrets) NewRandomSecret() (string, error)          { return "", nil }

@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/members"
-	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
@@ -70,10 +69,20 @@ func TestExecuteReturnsErrorOnSecretGeneratorFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "generate api token secret")
 }
 
+func TestExecuteReturnsErrorOnARandomTextThatMakesNoSecret(t *testing.T) {
+	foundUser := seedInternalUser(t)
+	secrets := &stubSecrets{random: "short"}
+	handler := NewHandler(&stubMembers{member: memberOf(foundUser)}, &stubCredentials{}, &stubTokenRepo{}, secrets)
+
+	cmd := Command{userID: foundUser.ID(), name: "ci", scopes: []string{"read"}, occurredAt: internalTestTime, asker: internalAsker()}
+	_, err := handler.Execute(context.Background(), cmd)
+	require.ErrorIs(t, err, apitokenvo.ErrInvalid)
+	assert.Contains(t, err.Error(), "build api token secret")
+}
+
 func TestExecuteReturnsErrorOnNewAPITokenDomainFailure(t *testing.T) {
 	foundUser := seedInternalUser(t)
-	secret := authenticationtest.APITokenSecret(t, "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	secrets := &stubSecrets{secret: secret}
+	secrets := &stubSecrets{random: randomForSecret}
 	handler := NewHandler(&stubMembers{member: memberOf(foundUser)}, &stubCredentials{}, &stubTokenRepo{}, secrets)
 
 	cmd := Command{userID: foundUser.ID(), name: "", scopes: []string{"read"}, occurredAt: internalTestTime, asker: internalAsker()}
@@ -84,8 +93,7 @@ func TestExecuteReturnsErrorOnNewAPITokenDomainFailure(t *testing.T) {
 
 func TestExecuteReturnsErrorOnTokenSaveFailure(t *testing.T) {
 	foundUser := seedInternalUser(t)
-	secret := authenticationtest.APITokenSecret(t, "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	secrets := &stubSecrets{secret: secret}
+	secrets := &stubSecrets{random: randomForSecret}
 	tokenRepo := &stubTokenRepo{saveErr: errors.New("save broken")}
 	handler := NewHandler(&stubMembers{member: memberOf(foundUser)}, &stubCredentials{}, tokenRepo, secrets)
 
@@ -150,13 +158,15 @@ func (r *stubTokenRepo) ByTokenHash(_ context.Context, _ apitokenvo.SecretHash) 
 	return apitoken.APIToken{}, nil
 }
 
+const randomForSecret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
 type stubSecrets struct {
-	secret apitokenvo.Secret
+	random string
 	err    error
 }
 
-func (s *stubSecrets) NewAPITokenSecret() (apitokenvo.Secret, error) { return s.secret, s.err }
-func (s *stubSecrets) NewSessionToken() (session.Token, error)       { return session.Token{}, nil }
+func (s *stubSecrets) NewRandomSecret() (string, error)        { return s.random, s.err }
+func (s *stubSecrets) NewSessionToken() (session.Token, error) { return session.Token{}, nil }
 
 func internalAsker() Asker {
 	asker, err := NewAsker(uservo.RoleAdmin.Permissions().Strings(), time.Time{})

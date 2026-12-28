@@ -9,9 +9,8 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 )
-
-const defaultDeclaration = ".gavel/gavel.yaml"
 
 type StructureVerifier interface {
 	VerifyStructure(workspace string, tooling []string) ([]string, error)
@@ -50,9 +49,11 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	loaded, loadErr := h.loader.Execute(ctx, loadQuery)
 	if loadErr != nil {
 		result.ConfigPath = declarationPath(query, loadErr)
+		result.Repair = createCommand(result.ConfigPath)
 		result.Issues = append(result.Issues, declarationIssue(result.ConfigPath, loadErr))
 	} else {
 		result.ConfigPath = relativeTo(query.Workspace(), loaded.ConfigPath)
+		result.Repair = reapplyCommand(result.ConfigPath)
 	}
 
 	structure, err := h.verifyStructure(query.Workspace(), loaded, loadErr)
@@ -85,14 +86,28 @@ func (h *Handler) verifyStructure(workspace string, loaded loadgavelspace.Result
 	return issues, nil
 }
 
+func createCommand(declared string) string {
+	if declared == declaration.DefaultPath {
+		return "gavel init"
+	}
+	return "gavel init --config=" + declared
+}
+
+func reapplyCommand(declared string) string {
+	if declared == declaration.DefaultPath {
+		return "gavel init --from=" + declared
+	}
+	return "gavel init --from=" + declared + " --config=" + declared
+}
+
 func declarationPath(query Query, err error) string {
 	path := query.ConfigPath()
-	var declaration *loadgavelspace.DeclarationError
-	if errors.As(err, &declaration) {
-		path = declaration.Path()
+	var failed *loadgavelspace.DeclarationError
+	if errors.As(err, &failed) {
+		path = failed.Path()
 	}
 	if path == "" {
-		return defaultDeclaration
+		return declaration.DefaultPath
 	}
 	return relativeTo(query.Workspace(), path)
 }

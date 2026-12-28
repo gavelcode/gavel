@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 )
 
 type Handler struct {
@@ -32,9 +33,19 @@ func NewHandler(deps Dependencies) *Handler {
 	return &Handler{deps: deps}
 }
 
-func (h *Handler) IsDeclared(workspace, configPath string) (string, bool) {
+type Placement struct {
+	Declared   bool
+	DeclaredAt string
+	WrittenTo  string
+}
+
+func (h *Handler) Declaration(workspace, configPath string) Placement {
 	path, exists := h.deps.Files.Locate(workspace, configPath)
-	return shown(workspace, path), exists
+	return Placement{
+		Declared:   exists,
+		DeclaredAt: shown(workspace, path),
+		WrittenTo:  shown(workspace, h.target(workspace, configPath)),
+	}
 }
 
 func (h *Handler) Execute(ctx context.Context, command Command) (Result, error) {
@@ -45,9 +56,9 @@ func (h *Handler) Execute(ctx context.Context, command Command) (Result, error) 
 }
 
 func (h *Handler) start(command Command) (Result, error) {
-	declaredAt, exists := h.IsDeclared(command.workspace, command.configPath)
-	if exists && !command.overwriting {
-		return Result{AlreadyDeclared: true, ConfigPath: declaredAt, Name: command.name.String()}, nil
+	placement := h.Declaration(command.workspace, command.configPath)
+	if placement.Declared && !command.overwriting {
+		return Result{AlreadyDeclared: true, ConfigPath: placement.DeclaredAt, WrittenWithForce: placement.WrittenTo, Name: command.name.String()}, nil
 	}
 	path := h.target(command.workspace, command.configPath)
 
@@ -143,7 +154,7 @@ func (h *Handler) report(workspace, path, name string, projects []ProjectSummary
 
 func (h *Handler) target(workspace, configPath string) string {
 	if configPath == "" {
-		return filepath.Join(workspace, filepath.FromSlash(defaultDeclaration))
+		return filepath.Join(workspace, filepath.FromSlash(declaration.DefaultPath))
 	}
 	path, _ := h.deps.Files.Locate(workspace, configPath)
 	return path

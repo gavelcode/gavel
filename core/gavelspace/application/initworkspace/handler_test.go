@@ -237,31 +237,52 @@ func TestStart_OverwritingReplacesADeclaredWorkspace(t *testing.T) {
 	assert.Equal(t, "write declaration", env.events[len(env.events)-1])
 }
 
-func TestIsDeclaredAsksTheFileWithTheExplicitPathAsGiven(t *testing.T) {
+func TestDeclarationAsksTheFileWithTheExplicitPathAsGiven(t *testing.T) {
 	env := newWorld()
 	env.exists = true
 
-	_, declared := env.handler().IsDeclared(workspace, "")
-	assert.True(t, declared)
-	path, declared := env.handler().IsDeclared(workspace, "ci/gavel.yaml")
-	assert.True(t, declared)
-	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", path)
+	assert.True(t, env.handler().Declaration(workspace, "").Declared)
+	placement := env.handler().Declaration(workspace, "ci/gavel.yaml")
+	assert.True(t, placement.Declared)
+	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", placement.DeclaredAt)
+	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", placement.WrittenTo)
 	assert.Equal(t, "ci/gavel.yaml", env.explicitSeen)
 
 	env.exists = false
-	_, declared = env.handler().IsDeclared(workspace, "")
-	assert.False(t, declared)
+	assert.False(t, env.handler().Declaration(workspace, "").Declared)
 }
 
-func TestIsDeclaredNamesTheFileAtTheRootWhenThatIsTheOneThatDeclares(t *testing.T) {
+func TestDeclarationNamesTheFileAtTheRootWhenThatIsTheOneThatDeclares(t *testing.T) {
 	env := newWorld()
 	env.exists = true
 	env.locatedPath = rootFile
 
-	path, declared := env.handler().IsDeclared(workspace, "")
+	placement := env.handler().Declaration(workspace, "")
 
-	assert.True(t, declared)
-	assert.Equal(t, "gavel.yaml", path)
+	assert.True(t, placement.Declared)
+	assert.Equal(t, "gavel.yaml", placement.DeclaredAt)
+	assert.Equal(t, ".gavel/gavel.yaml", placement.WrittenTo)
+}
+
+func TestDeclarationWithoutAFileSaysTheDefaultIsTheOneThatWillBeWritten(t *testing.T) {
+	env := newWorld()
+
+	placement := env.handler().Declaration(workspace, "")
+
+	assert.False(t, placement.Declared)
+	assert.Equal(t, ".gavel/gavel.yaml", placement.WrittenTo)
+}
+
+func TestStart_ADeclaredWorkspaceSaysWhichFileForceWouldOverwrite(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.locatedPath = rootFile
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.NoError(t, err)
+	assert.Equal(t, "gavel.yaml", result.ConfigPath)
+	assert.Equal(t, ".gavel/gavel.yaml", result.WrittenWithForce)
 }
 
 func TestStart_AFileAtTheRootDeclaresTheWorkspaceAndIsNamedAsSuch(t *testing.T) {

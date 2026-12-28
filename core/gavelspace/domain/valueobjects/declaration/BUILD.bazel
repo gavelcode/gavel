@@ -6,6 +6,7 @@ go_library(
         "architecture_need.go",
         "declaration.go",
         "errors.go",
+        "path.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration",
     visibility = ["//visibility:public"],

@@ -24,6 +24,7 @@ type UncheckedLanguage struct {
 type Result struct {
 	AlreadyDeclared     bool
 	ConfigPath          string
+	WrittenWithForce    string
 	Name                string
 	Projects            []ProjectSummary
 	Aspects             []string

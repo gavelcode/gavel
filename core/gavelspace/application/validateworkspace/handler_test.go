@@ -257,3 +257,27 @@ func TestExecute_AMissingArchitectureFileIsNotOneThatCannotBeCorrected(t *testin
 	require.Len(t, result.Issues, 1)
 	assert.Equal(t, validateworkspace.MissingArchitecture, result.Issues[0].Kind)
 }
+
+func TestExecute_TheRepairOfAMissingDeclarationCreatesTheDefaultFile(t *testing.T) {
+	result := run(t, &fakeVerifier{}, &fakeLoader{err: missingFile(filepath.Join(workspace, ".gavel", "gavel.yaml"))})
+
+	assert.Equal(t, "gavel init", result.Repair)
+}
+
+func TestExecute_TheRepairOfAMissingDeclarationThatWasAskedForCreatesThatFile(t *testing.T) {
+	result := run(t, &fakeVerifier{}, &fakeLoader{err: missingFile("/repo/ci/gavel.yaml")}, validateworkspace.WithConfigPath("ci/gavel.yaml"))
+
+	assert.Equal(t, "gavel init --config=ci/gavel.yaml", result.Repair)
+}
+
+func TestExecute_TheRepairOfADeclaredWorkspaceAppliesTheDeclarationAgain(t *testing.T) {
+	result := run(t, &fakeVerifier{}, &fakeLoader{result: declared("/repo/.gavel/gavel.yaml")})
+
+	assert.Equal(t, "gavel init --from=.gavel/gavel.yaml", result.Repair)
+}
+
+func TestExecute_TheRepairOfADeclarationElsewhereNamesItTwice(t *testing.T) {
+	result := run(t, &fakeVerifier{}, &fakeLoader{result: declared("/repo/gavel.yaml")})
+
+	assert.Equal(t, "gavel init --from=gavel.yaml --config=gavel.yaml", result.Repair)
+}

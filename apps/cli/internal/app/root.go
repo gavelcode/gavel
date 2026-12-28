@@ -2,6 +2,7 @@ package app
 
 import (
 	"log/slog"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -77,7 +78,7 @@ func NewRootCommand(deps Deps) *cobra.Command {
 aspects, collects coverage via bazel coverage, enforces architecture constraints,
 and evaluates a configurable quality gate to produce a pass/fail verdict.
 
-Gavel supports Go, Java, Kotlin, Python, TypeScript, and Rust. All analysis runs
+Gavel supports the languages gavel.yaml names: ` + strings.Join(deps.Languages.Languages(), ", ") + `. All analysis runs
 through Bazel's action cache for fast incremental builds.
 
 Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,

@@ -288,3 +288,22 @@ type stubBaselineFinder struct{}
 func (stubBaselineFinder) Find(context.Context, tenant.TenantID, projectvo.ProjectID, ...casefilevo.Branch) (getbaseline.Result, bool, error) {
 	return getbaseline.Result{}, false, nil
 }
+
+func TestRootHelpNamesTheLanguagesOfTheCatalog(t *testing.T) {
+	deps := minimalDeps()
+	deps.Languages = stubOffer{languages: []string{"go", "java", "rust"}}
+	root := app.NewRootCommand(deps)
+
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"--help"})
+	require.NoError(t, root.Execute())
+
+	assert.Contains(t, out.String(), "go, java, rust")
+	assert.NotContains(t, out.String(), "Kotlin")
+}
+
+type stubOffer struct{ languages []string }
+
+func (offer stubOffer) Languages() []string              { return offer.languages }
+func (offer stubOffer) ToolsForLanguage(string) []string { return nil }

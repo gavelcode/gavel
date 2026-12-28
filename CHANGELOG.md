@@ -342,6 +342,11 @@
 
 ### Server
 
+- **Fixed: a report too long for GitHub is cut and says so.** The check and
+  the comment list the architecture violations that fit and end with `… and N
+  more architecture violations`; the table and the unreadable verdicts are
+  always there, and the message and title of an annotation are cut to what
+  GitHub accepts.
 - **Fixed: where a finding or a violation comes from does not depend on the
   order its evidences arrived.** When several sources bring the same one, the
   smallest source and place is kept, and a fingerprint reported under two

@@ -122,11 +122,6 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			found.fresh = append(found.fresh, finding)
 		}
 	}
-	for _, name := range violations.uncompared {
-		if !slices.Contains(found.uncompared, name) {
-			found.uncompared = append(found.uncompared, name)
-		}
-	}
 	return renderFileFindings(file, found, violations, input.IncludeAccepted, incompleteAnalysisNotice(lintToolFailures(resp)), unlooked), nil
 }
 
@@ -173,6 +168,9 @@ func renderFileFindings(file string, found sortedFindings, violations packageVio
 	if len(found.uncompared) > 0 {
 		builder.WriteString(noBaselineNote(found.uncompared))
 	}
+	if len(violations.uncompared) > 0 {
+		builder.WriteString(noArchitectureBaselineNote(violations.uncompared))
+	}
 	nothingFound := len(found.fresh) == 0 && len(found.accepted) == 0
 	switch {
 	case nothingFound && len(violations.fresh) == 0 && notice != "":
@@ -189,7 +187,7 @@ func renderFileFindings(file string, found sortedFindings, violations packageVio
 	builder.WriteString(acceptedFindings(found, includeAccepted))
 	if len(violations.fresh) > 0 {
 		title := "New architecture violations of its package"
-		if len(found.uncompared) > 0 && violations.accepted == 0 {
+		if len(violations.uncompared) > 0 && violations.accepted == 0 {
 			title = "Architecture violations of its package"
 		}
 		startBlock(&builder)

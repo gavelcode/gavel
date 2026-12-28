@@ -170,6 +170,10 @@ func noBaselineNote(projects []string) string {
 	return fmt.Sprintf("No baseline to compare with for %s: every finding there counts as new.\n", strings.Join(projects, ", "))
 }
 
+func noArchitectureBaselineNote(projects []string) string {
+	return fmt.Sprintf("No baseline of the architecture to compare with for %s: every violation there counts as new.\n", strings.Join(projects, ", "))
+}
+
 func renderFindings(found sortedFindings, includeAccepted bool, limit int) string {
 	var builder strings.Builder
 	if len(found.uncompared) > 0 {

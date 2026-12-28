@@ -186,7 +186,7 @@ func TestRunLintFile_WithoutABaselineTheViolationsAreNotCalledNewAndTheNoteIsGiv
 	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "No baseline to compare with for core")
+	assert.Contains(t, result, "No baseline of the architecture to compare with for core")
 	assert.Contains(t, result, "Architecture violations of its package (1):")
 	assert.NotContains(t, result, "New architecture violations")
 }
@@ -289,4 +289,25 @@ func TestRunLintFile_NoFindingsIsSaidWhenAProjectLookedEvenIfAnotherDidNot(t *te
 
 	require.NoError(t, err)
 	assert.Equal(t, "No findings in main.go", result)
+}
+
+func TestRunLintFile_ABaselineThatKnowsFindingsButNoArchitectureSaysWhichKindHasNoBaseline(t *testing.T) {
+	project := `{"name":"core","delta":{"has_previous":true},"newness":{"findings_compared":true,"violations_compared":false,"new_violations":1},"findings":[],"reported_tools":["golangci-lint"],"violations":[` + violationOfThePackage + `]}`
+
+	result, err := runLintFile(context.Background(), fakeCLI(t, `{"projects":[`+project+`]}`), LintFileInput{File: "internal/application/order/order.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No baseline of the architecture to compare with for core")
+	assert.NotContains(t, result, "every finding")
+	assert.NotContains(t, result, "No baseline to compare with for core: every finding")
+}
+
+func TestRunLintFile_AFileWithFindingsAndNoBaselineOfFindingsStillSaysEveryFindingCountsAsNew(t *testing.T) {
+	project := `{"name":"core","newness":{"findings_compared":false,"violations_compared":true},"findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":5,"message":"first","status":""}]}`
+
+	result, err := runLintFile(context.Background(), fakeCLI(t, `{"projects":[`+project+`]}`), LintFileInput{File: "core/a.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No baseline to compare with for core: every finding there counts as new")
+	assert.NotContains(t, result, "architecture")
 }

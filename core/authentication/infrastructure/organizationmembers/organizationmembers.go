@@ -69,7 +69,7 @@ func (m *Members) Add(ctx context.Context, member members.NewMember) (members.Ad
 	if err != nil {
 		return members.Addition{}, translate(fmt.Errorf("add member: %w", err))
 	}
-	added, err := memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, false, true, member.OccurredAt)
+	added, err := memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.Pending, result.ActiveSince)
 	if err != nil {
 		return members.Addition{}, err
 	}
@@ -128,7 +128,7 @@ func (m *Members) Provision(ctx context.Context, organization members.NewOrganiz
 		return members.Organization{}, fmt.Errorf("provisioned tenant id: %w", err)
 	}
 	admin, err := memberOf(result.AdminUserID, result.TenantID, organization.AdminEmail.String(),
-		organization.AdminDisplayName.String(), uservo.RoleAdmin.String(), false, true, organization.OccurredAt)
+		organization.AdminDisplayName.String(), result.AdminRole, result.AdminAdmitted, result.AdminPending, result.AdminActiveSince)
 	if err != nil {
 		return members.Organization{}, err
 	}

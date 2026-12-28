@@ -29,6 +29,7 @@ go_library(
         "//core/casefile/domain/valueobjects/evidence/license",
         "//core/casefile/domain/valueobjects/evidence/toolexecution",
         "//core/platform/domain/failure",
+        "//core/platform/domain/percent",
         "//core/project/domain/valueobjects/language",
         "@com_github_google_uuid//:uuid",
     ],

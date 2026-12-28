@@ -157,7 +157,7 @@ func printConfigPhase(writer io.Writer) error {
 }
 
 func printResult(writer io.Writer, result initworkspace.Result) error {
-	if err := write(writer, ui.PhaseItem(result.ConfigPath, "CREATED", true)); err != nil {
+	if err := write(writer, ui.PhaseItem(result.ConfigPath, "WRITTEN", true)); err != nil {
 		return err
 	}
 	if err := printArchitecture(writer, result); err != nil {
@@ -168,14 +168,14 @@ func printResult(writer io.Writer, result initworkspace.Result) error {
 	if err := write(writer, ui.PhaseHeader(phaseBazel, totalPhases, "BAZEL", "Registering analysis aspects")); err != nil {
 		return err
 	}
-	if err := write(writer, ui.PhaseItem(gavelBazelrc, "CREATED", true)); err != nil {
+	if err := write(writer, ui.PhaseItem(gavelBazelrc, "WRITTEN", true)); err != nil {
 		return err
 	}
-	if err := write(writer, ui.PhaseItem(".bazelrc", fileStatus(result.Modified, ".bazelrc", "UPDATED"), true)); err != nil {
+	if err := write(writer, ui.PhaseItem(".bazelrc", fileStatus(result.Modified, ".bazelrc", "WRITTEN"), true)); err != nil {
 		return err
 	}
 	for _, name := range otherFilesChanged(result.Modified) {
-		if err := write(writer, ui.PhaseItem(name, "UPDATED", true)); err != nil {
+		if err := write(writer, ui.PhaseItem(name, "WRITTEN", true)); err != nil {
 			return err
 		}
 	}
@@ -188,10 +188,10 @@ func printResult(writer io.Writer, result initworkspace.Result) error {
 	if err := write(writer, ui.PhaseHeader(totalPhases, totalPhases, "MODULE", "Installing tool dependencies")); err != nil {
 		return err
 	}
-	if err := write(writer, ui.PhaseItem(gavelModule, "CREATED", true)); err != nil {
+	if err := write(writer, ui.PhaseItem(gavelModule, "WRITTEN", true)); err != nil {
 		return err
 	}
-	if err := write(writer, ui.PhaseItem("MODULE.bazel", fileStatus(result.Modified, "MODULE.bazel", "UPDATED"), true)); err != nil {
+	if err := write(writer, ui.PhaseItem("MODULE.bazel", fileStatus(result.Modified, "MODULE.bazel", "WRITTEN"), true)); err != nil {
 		return err
 	}
 	for _, binary := range result.Binaries {
@@ -215,7 +215,7 @@ func printResult(writer io.Writer, result initworkspace.Result) error {
 func printArchitecture(writer io.Writer, result initworkspace.Result) error {
 	switch result.Architecture {
 	case initworkspace.ArchitectureCreated:
-		if err := write(writer, ui.PhaseItem(architectureFile, "CREATED", true)); err != nil {
+		if err := write(writer, ui.PhaseItem(architectureFile, "WRITTEN", true)); err != nil {
 			return err
 		}
 	case initworkspace.ArchitectureKept:

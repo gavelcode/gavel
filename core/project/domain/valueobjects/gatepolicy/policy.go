@@ -27,6 +27,10 @@ func (p Policy) Rules() []Rule {
 	return slices.Clone(p.rules)
 }
 
+func (p Policy) GateDecided(stored bool) bool {
+	return stored || len(p.rules) > 0
+}
+
 func (p Policy) Equal(other Policy) bool {
 	if len(p.rules) != len(other.rules) {
 		return false

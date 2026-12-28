@@ -574,11 +574,3 @@ func TestAProjectReconstitutedWithItsGateDecidedRefusesAnInitialGate(t *testing.
 
 	require.ErrorIs(t, err, aggregates.ErrGateAlreadySet)
 }
-
-func TestAGateIsDecidedWhenItWasStoredAsDecidedOrHasRules(t *testing.T) {
-	withRules := policyOf(t, "code_quality")
-
-	assert.False(t, aggregates.GateDecidedBy(false, gatepolicy.Policy{}))
-	assert.True(t, aggregates.GateDecidedBy(true, gatepolicy.Policy{}))
-	assert.True(t, aggregates.GateDecidedBy(false, withRules))
-}

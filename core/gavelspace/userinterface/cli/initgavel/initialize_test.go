@@ -58,6 +58,7 @@ func (w *world) Execute(context.Context, loadgavelspace.Query) (loadgavelspace.R
 func (w *world) Preview(tenant.TenantID, declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
 	return loadgavelspace.ProjectDraft{}, nil
 }
+
 type architecture struct{ *world }
 
 func (a architecture) LoadPolicy(string) (archpolicy.Policy, error) {

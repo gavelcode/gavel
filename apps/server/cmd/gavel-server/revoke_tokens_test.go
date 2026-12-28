@@ -89,15 +89,15 @@ func TestReportingTheRefusedTokensSaysExactlyWhatTheyWaitFor(t *testing.T) {
 			"they will work again when the person is active, the organization is active and the password has been changed",
 		},
 	}
-	for name, tc := range cases {
+	for name, scenario := range cases {
 		t.Run(name, func(t *testing.T) {
 			var out bytes.Buffer
-			result := setpassword.Result{StandingKnown: true, Standing: tokenstanding.Result{Refused: refused, Missing: tc.missing}}
+			result := setpassword.Result{StandingKnown: true, Standing: tokenstanding.Result{Refused: refused, Missing: scenario.missing}}
 
 			err := reportTokens(&out, result, false)
 
 			require.NoError(t, err)
-			assert.Contains(t, out.String(), tc.contains)
+			assert.Contains(t, out.String(), scenario.contains)
 		})
 	}
 }

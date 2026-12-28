@@ -127,7 +127,7 @@ func TestLoadPolicyOfAFolderThatCannotBeReadSaysSo(t *testing.T) {
 	blocked := filepath.Join(workspace, "b")
 	require.NoError(t, os.MkdirAll(blocked, 0o755))
 	require.NoError(t, os.Chmod(blocked, 0o000))
-	t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
+	t.Cleanup(func() { require.NoError(t, os.Chmod(blocked, 0o755)) })
 
 	_, err := archconfig.NewPolicyLoader().LoadPolicy(workspace)
 

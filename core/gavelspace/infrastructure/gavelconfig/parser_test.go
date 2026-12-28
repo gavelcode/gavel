@@ -330,7 +330,7 @@ func TestParseShouldRejectAServerAddressThatIsNotHttp(t *testing.T) {
 			_, err := gavelconfig.Parse(data)
 
 			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
-			assert.EqualError(t, err, scenario.message)
+			require.EqualError(t, err, scenario.message)
 			assert.NotContains(t, err.Error(), "secret")
 		})
 	}

@@ -109,13 +109,13 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 	var projects []projectDTO
 	for _, proj := range view.Projects {
 		var rules []ruleDTO
-		for _, r := range proj.GateRules {
+		for _, gate := range proj.GateRules {
 			rules = append(rules, ruleDTO{
-				Subtype:     r.Subtype,
-				Thresholds:  r.Thresholds,
-				Forbidden:   r.Forbidden,
-				MinResolved: r.MinResolved,
-				MinDelta:    r.MinDelta,
+				Subtype:     gate.Subtype,
+				Thresholds:  gate.Thresholds,
+				Forbidden:   gate.Forbidden,
+				MinResolved: gate.MinResolved,
+				MinDelta:    gate.MinDelta,
 			})
 		}
 		findings, violations, err := summary.CountsOf(cmd.Context(), view.TenantID, proj.ID)

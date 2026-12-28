@@ -200,25 +200,25 @@ func TestAppliedTo_LibraryLayers(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			policy := policyOf(t, tt.layers, tt.rules...)
+	for _, scenario := range tests {
+		t.Run(scenario.name, func(t *testing.T) {
+			policy := policyOf(t, scenario.layers, scenario.rules...)
 
-			applied, err := policy.AppliedTo(folders(tt.folders...))
+			applied, err := policy.AppliedTo(folders(scenario.folders...))
 
-			if len(tt.failing) > 0 {
+			if len(scenario.failing) > 0 {
 				require.ErrorIs(t, err, archpolicy.ErrLayerWithoutFolder)
-				for _, name := range tt.failing {
+				for _, name := range scenario.failing {
 					assert.Contains(t, err.Error(), name+" (")
 				}
 				return
 			}
 			require.NoError(t, err)
-			if len(tt.want) == 0 {
+			if len(scenario.want) == 0 {
 				assert.Empty(t, applied.LibraryLayers())
 				return
 			}
-			assert.Equal(t, tt.want, applied.LibraryLayers())
+			assert.Equal(t, scenario.want, applied.LibraryLayers())
 		})
 	}
 }

@@ -75,7 +75,7 @@ func TestFolders_StopsWhenTheConsumerStops(t *testing.T) {
 	require.NoError(t, os.MkdirAll(blocked, 0o755))
 	writeFile(t, root, "c/inner/file.go")
 	require.NoError(t, os.Chmod(blocked, 0o000))
-	t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
+	t.Cleanup(func() { require.NoError(t, os.Chmod(blocked, 0o755)) })
 
 	walk := workspacefolders.In(root)
 	var first string
@@ -94,7 +94,7 @@ func TestErr_ReportsAFolderThatCannotBeRead(t *testing.T) {
 	blocked := filepath.Join(root, "b")
 	require.NoError(t, os.MkdirAll(blocked, 0o755))
 	require.NoError(t, os.Chmod(blocked, 0o000))
-	t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
+	t.Cleanup(func() { require.NoError(t, os.Chmod(blocked, 0o755)) })
 
 	walk := workspacefolders.In(root)
 	folders := collect(walk)

@@ -60,10 +60,10 @@ func (s ServerConfig) URL() string        { return s.url }
 func (s ServerConfig) Token() string      { return s.token }
 func (s ServerConfig) IsConfigured() bool { return s.url != "" }
 
-type serverFault string
+type serverError string
 
-func invalidServer(reason string) error { return serverFault(reason) }
+func invalidServer(reason string) error { return serverError(reason) }
 
-func (f serverFault) Error() string { return string(f) }
+func (f serverError) Error() string { return string(f) }
 
-func (f serverFault) Unwrap() error { return ErrInvalidServer }
+func (f serverError) Unwrap() error { return ErrInvalidServer }

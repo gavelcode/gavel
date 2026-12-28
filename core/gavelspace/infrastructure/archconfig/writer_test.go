@@ -32,6 +32,7 @@ func policyWith(t *testing.T, layers map[string][]string, order []string, rules 
 }
 
 func starterLike(t *testing.T) archpolicy.Policy {
+	t.Helper()
 	return policyWith(t,
 		map[string][]string{
 			"domain":         {"internal/domain/..."},

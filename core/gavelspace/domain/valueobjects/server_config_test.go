@@ -73,7 +73,7 @@ func TestNewServerConfig_RefusesWhatIsNotAnHttpAddress(t *testing.T) {
 			_, err := valueobjects.NewServerConfig(tt.address, "tok")
 
 			require.ErrorIs(t, err, valueobjects.ErrInvalidServer)
-			assert.EqualError(t, err, tt.message)
+			require.EqualError(t, err, tt.message)
 			assert.Equal(t, failure.Validation, failure.Of(err))
 		})
 	}
@@ -113,7 +113,7 @@ func TestNewServerConfig_CredentialsInTheAddressNeverAppearInAnError(t *testing.
 			_, err := valueobjects.NewServerConfig(tt.address, "tok")
 
 			require.ErrorIs(t, err, valueobjects.ErrInvalidServer)
-			assert.EqualError(t, err, tt.message)
+			require.EqualError(t, err, tt.message)
 			assert.NotContains(t, err.Error(), "secret")
 			assert.NotContains(t, err.Error(), "sec%zzret")
 		})

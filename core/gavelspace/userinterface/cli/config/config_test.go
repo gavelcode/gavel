@@ -233,7 +233,7 @@ func TestConfigTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 }
 
 func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
-	gs := newGavelspace(t, "myrepo")
+	space := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	resolved := 3
 	delta := -0.5
@@ -243,7 +243,7 @@ func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 		{Subtype: "license", Strategy: "forbidden_list", Forbidden: []string{"GPL-3.0", "AGPL-3.0"}},
 		{Subtype: "violations", Strategy: "max_violations"},
 	}}
-	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID(), Projects: gavelspacetest.Projects(t, proj)}}
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: space.TenantID(), Name: space.ID(), Projects: gavelspacetest.Projects(t, proj)}}
 	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(finder, fakeRules{gate: gate}))
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)

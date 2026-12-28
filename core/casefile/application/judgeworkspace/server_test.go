@@ -545,6 +545,21 @@ func TestRunServer_SendsTheGateOfTheConfigurationToAProjectWithout(t *testing.T)
 	assert.Equal(t, []sendtoserver.Gate{gate}, server.adopted)
 }
 
+func TestRunProject_ALintAgainstAServerSavesNoBaselineToDiskSoItDoesNotSayItDid(t *testing.T) {
+	server := newRecordingServer()
+	deps, projectRepo, _, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+
+	result, err := judgeworkspace.RunProject(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "main",
+		analysisStart, withKey(judgeworkspace.Options{Quick: true}),
+	)
+
+	require.NoError(t, err)
+	assert.False(t, result.FirstRun, "the baseline of a run with a server is the server's: nothing is written on this disk")
+}
+
 type gateless struct{ *recordingServer }
 
 func (g *gateless) FindProject(ctx context.Context, key string) (sendtoserver.ProjectInfo, error) {

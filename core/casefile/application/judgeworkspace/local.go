@@ -54,6 +54,7 @@ func runLocal(
 	result.Branch = branch
 	result.StartedAt = startedAt
 	result.JudgedBy = JudgedByLocal
+	result.FirstRun = result.FirstRun && deps.Server == nil
 	return result, nil
 }
 

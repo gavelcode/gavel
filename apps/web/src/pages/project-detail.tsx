@@ -17,6 +17,7 @@ import { Button } from "@/shared/ui/button";
 import { LoadMore } from "@/shared/ui/load-more";
 import { LoadError } from "@/shared/ui/load-error";
 import { usePagedList } from "@/shared/lib/use-paged-list";
+import { floorToTenth, percentText } from "@/shared/lib/percent";
 import {
   BarChart,
   Bar,
@@ -113,7 +114,7 @@ export function ProjectDetailPage() {
     .reverse()
     .map((cf) => ({
       commit: cf.commitSha.slice(0, 7),
-      coverage: Math.round((cf.coveragePercent as number) * 10) / 10,
+      coverage: floorToTenth(cf.coveragePercent as number),
     }));
 
   const severityCounts = project.severityCounts ?? {};
@@ -238,7 +239,7 @@ export function ProjectDetailPage() {
                     fontSize: 12,
                     color: "hsl(var(--foreground))",
                   }}
-                  formatter={(value) => [`${value as number}%`, "Coverage"]}
+                  formatter={(value) => [`${percentText(value as number)}%`, "Coverage"]}
                 />
                 <Area
                   type="monotone"

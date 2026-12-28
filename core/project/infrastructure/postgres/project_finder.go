@@ -133,6 +133,7 @@ func projectDetailIn(ctx context.Context, transaction *database.Tx, query string
 		return nil, fmt.Errorf("load quality gate of project %s: %w", detail.id, err)
 	}
 	detail.qgRules = policy.Rules()
+	detail.gateDecided = aggregates.GateDecidedBy(detail.gateDecided, policy)
 
 	return &detail, nil
 }

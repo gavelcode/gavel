@@ -449,3 +449,22 @@ func TestProjectQueryGetByKeySaysWhetherTheGateWasDecided(t *testing.T) {
 	assert.True(t, emptiedDetail.QualityGateDecided)
 	assert.Empty(t, emptiedDetail.QualityGateRules)
 }
+
+func TestProjectQueryGetByKeyCallsTheGateDecidedWhenItHasRulesWhateverTheColumnSays(t *testing.T) {
+	db := setupDB(t)
+	projRepo := projectpostgres.NewRepository(db)
+	query := projectpostgres.NewProjectFinder(db)
+	ctx := context.Background()
+	ruled, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "gate-ruled"), projecttest.Name(t, "Gate Ruled"), projecttest.TargetPattern(t, "//r/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, ruled.AdoptInitialGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC()))
+	require.NoError(t, projRepo.Save(ctx, ruled))
+	_, err = db.ExecContext(ctx, `UPDATE projects SET quality_gate_decided = false WHERE key = 'gate-ruled'`)
+	require.NoError(t, err)
+
+	detail, err := query.GetByKey(ctx, testTenantID, "gate-ruled")
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, detail.QualityGateRules)
+	assert.True(t, detail.QualityGateDecided)
+}

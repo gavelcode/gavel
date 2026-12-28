@@ -80,6 +80,10 @@ func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobject
 	return project, nil
 }
 
+func GateDecidedBy(stored bool, policy gatepolicy.Policy) bool {
+	return stored || len(policy.Rules()) > 0
+}
+
 func ReconstituteProject(
 	projectID valueobjects.ProjectID, tenantID tenant.TenantID,
 	key valueobjects.Key, name valueobjects.Name, branch valueobjects.Branch,
@@ -121,7 +125,7 @@ func ReconstituteProject(
 		formerBranches: slices.Clone(formerDefaultBranches),
 		languages:      distinctLanguages(languages),
 		gatePolicy:     gatePolicy,
-		gateDecided:    gateDecided || len(gatePolicy.Rules()) > 0,
+		gateDecided:    GateDecidedBy(gateDecided, gatePolicy),
 		version:        version,
 	}, nil
 }

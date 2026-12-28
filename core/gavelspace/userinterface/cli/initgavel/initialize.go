@@ -213,7 +213,7 @@ func printArchitecture(writer io.Writer, result initworkspace.Result) error {
 		}
 	}
 	if len(result.WithoutArchitecture) > 0 {
-		advice := "Describe your layers in " + architectureFile + " and add archtest to the tooling of gavel.yaml."
+		advice := "Describe your layers in " + architectureFile + " and add " + strings.Join(result.ToolsLeftOut, " and ") + " to the tooling of gavel.yaml."
 		if err := writef(writer, "  %s\n", ui.Dim.Render(advice)); err != nil {
 			return err
 		}

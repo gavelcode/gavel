@@ -95,6 +95,7 @@ func (h *Handler) start(command Command) (Result, error) {
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, display, err)
 	}
 	aspects, binaries := h.deps.Catalog.Catalog(languages)
+	without, leftOut := h.unchecked(plan)
 	return Result{
 		ConfigPath:          display,
 		Name:                command.name.String(),
@@ -103,7 +104,8 @@ func (h *Handler) start(command Command) (Result, error) {
 		Binaries:            binaries,
 		Modified:            modified,
 		Architecture:        plan.state(),
-		WithoutArchitecture: h.unchecked(plan),
+		WithoutArchitecture: without,
+		ToolsLeftOut:        leftOut,
 	}, nil
 }
 
@@ -121,7 +123,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 	display := shown(command.workspace, path)
 	view := loaded.View
 
-	selecting := map[string][]string{}
+	selecting := map[string][]selection{}
 	var tooling []string
 	var bridges []loadgavelspace.BridgeView
 	summaries := make([]ProjectSummary, 0, len(view.Projects))
@@ -132,8 +134,8 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 			if !slices.Contains(tooling, language) {
 				tooling = append(tooling, language)
 			}
-			if slices.Contains(project.ToolSelection[language], analysisplan.ArchitectureTool) {
-				selecting[language] = append(selecting[language], project.Name)
+			if reading := toolsReadingTheFile(project.ToolSelection[language]); len(reading) > 0 {
+				selecting[language] = append(selecting[language], selection{project: project.Name, tools: reading})
 			}
 		}
 		bridges = append(bridges, project.Bridges...)
@@ -159,6 +161,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, display, err)
 	}
 	aspects, binaries := h.deps.Catalog.Catalog(tooling)
+	without, leftOut := h.unchecked(plan)
 	return Result{
 		ConfigPath:          display,
 		Name:                view.GavelspaceName,
@@ -167,7 +170,8 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 		Binaries:            binaries,
 		Modified:            modified,
 		Architecture:        plan.state(),
-		WithoutArchitecture: h.unchecked(plan),
+		WithoutArchitecture: without,
+		ToolsLeftOut:        leftOut,
 	}, nil
 }
 
@@ -234,23 +238,48 @@ func (h *Handler) writeStarter(workspace string, plan architecturePlan) error {
 	return nil
 }
 
-func (h *Handler) unchecked(plan architecturePlan) []UncheckedLanguage {
+func (h *Handler) unchecked(plan architecturePlan) ([]UncheckedLanguage, []string) {
 	if plan.kept {
-		return nil
+		return nil, nil
 	}
 	var languages []UncheckedLanguage
+	var all []string
 	for _, language := range plan.needing {
-		if !plan.archtestFor(language) {
-			languages = append(languages, UncheckedLanguage{Language: language, Folders: archpolicy.ConventionOf(language).Folders()})
+		if plan.archtestFor(language) {
+			continue
+		}
+		tools := toolsReadingTheFile(h.deps.Catalog.ToolsForLanguage(language))
+		languages = append(languages, UncheckedLanguage{Language: language, Folders: archpolicy.ConventionOf(language).Folders(), Tools: tools})
+		for _, tool := range tools {
+			if !slices.Contains(all, tool) {
+				all = append(all, tool)
+			}
 		}
 	}
-	return languages
+	slices.Sort(all)
+	return languages, all
+}
+
+type selection struct {
+	project string
+	tools   []string
+}
+
+func toolsReadingTheFile(tools []string) []string {
+	var reading []string
+	for _, tool := range tools {
+		if analysisplan.NeedsArchitectureFile(tool) && !slices.Contains(reading, tool) {
+			reading = append(reading, tool)
+		}
+	}
+	slices.Sort(reading)
+	return reading
 }
 
 func (h *Handler) withArchtest(languages []string) []string {
 	var needing []string
 	for _, language := range languages {
-		if slices.Contains(h.deps.Catalog.ToolsForLanguage(language), analysisplan.ArchitectureTool) {
+		if len(toolsReadingTheFile(h.deps.Catalog.ToolsForLanguage(language))) > 0 {
 			needing = append(needing, language)
 		}
 	}
@@ -312,7 +341,7 @@ func (h *Handler) declare(answer ProjectAnswer, plan architecturePlan) (declared
 func (h *Handler) toolsFor(language string, plan architecturePlan) []string {
 	var tools []string
 	for _, tool := range h.deps.Catalog.ToolsForLanguage(language) {
-		if tool == analysisplan.ArchitectureTool && !plan.archtestFor(language) {
+		if analysisplan.NeedsArchitectureFile(tool) && !plan.archtestFor(language) {
 			continue
 		}
 		tools = append(tools, tool)
@@ -320,23 +349,30 @@ func (h *Handler) toolsFor(language string, plan architecturePlan) []string {
 	return tools
 }
 
-func missingArchitecture(selecting map[string][]string) error {
-	var names []string
+func missingArchitecture(selecting map[string][]selection) error {
+	var names, tools []string
 	looked := make([]string, 0, len(selecting))
 	for _, language := range sortedKeys(selecting) {
-		for _, name := range selecting[language] {
-			if quoted := fmt.Sprintf("%q", name); !slices.Contains(names, quoted) {
+		for _, chosen := range selecting[language] {
+			if quoted := fmt.Sprintf("%q", chosen.project); !slices.Contains(names, quoted) {
 				names = append(names, quoted)
+			}
+			for _, tool := range chosen.tools {
+				if !slices.Contains(tools, tool) {
+					tools = append(tools, tool)
+				}
 			}
 		}
 		looked = append(looked, fmt.Sprintf("%s: %s", language, strings.Join(archpolicy.ConventionOf(language).Folders(), ", ")))
 	}
-	noun := "project"
+	slices.Sort(tools)
+	noun, verb := "project", "selects"
 	if len(names) > 1 {
-		noun = "projects"
+		noun, verb = "projects", "select"
 	}
-	return fmt.Errorf("%w: %s %s selects archtest and there is no .gavel/architecture.yml, nor any folder gavel knows to propose one (%s): write .gavel/architecture.yml, or take archtest out of its tooling",
-		ErrMissingArchitecture, noun, strings.Join(names, ", "), strings.Join(looked, "; "))
+	joined := strings.Join(tools, " and ")
+	return fmt.Errorf("%w: %s %s %s %s and there is no .gavel/architecture.yml, nor any folder gavel knows to propose one (%s): write .gavel/architecture.yml, or take %s out of its tooling",
+		ErrMissingArchitecture, noun, strings.Join(names, ", "), verb, joined, strings.Join(looked, "; "), joined)
 }
 
 func answeredLanguages(projects []ProjectAnswer) []string {

@@ -92,7 +92,7 @@ func (catalog) Catalog([]string) ([]string, []string) {
 }
 func (catalog) ToolsForLanguage(language string) []string {
 	if language == "go" {
-		return []string{"golangci-lint", "archtest"}
+		return []string{"golangci-lint", "archtest", "dddcheck"}
 	}
 	return nil
 }
@@ -258,7 +258,7 @@ func TestRun_ALanguageWithoutArchitectureIsToldWhatToDo(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, output, "Architecture is not checked for go: none of the folders gavel knows is there (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...).")
-	assert.Equal(t, 1, strings.Count(output, "Describe your layers in .gavel/architecture.yml and add archtest to the tooling of gavel.yaml."))
+	assert.Equal(t, 1, strings.Count(output, "Describe your layers in .gavel/architecture.yml and add archtest and dddcheck to the tooling of gavel.yaml."))
 	assert.NotContains(t, output, "architecture.yml  CREATED")
 }
 

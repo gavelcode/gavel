@@ -352,12 +352,14 @@ func TestStart_WithoutConventionalFoldersArchtestIsLeftOutAndSaidSo(t *testing.T
 
 	require.NoError(t, err)
 	project := env.declaration.Projects.List()[0]
-	assert.Equal(t, map[string][]string{"go": {"golangci-lint", "dddcheck"}}, project.Plan().Selection())
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint"}}, project.Plan().Selection())
 	assert.Equal(t, []declaredproject.GateKind{declaredproject.KindFindings, declaredproject.KindCoverage}, ruleKinds(project.Gate()))
 	assert.Nil(t, env.policyWritten)
 	assert.Equal(t, initworkspace.ArchitectureAbsent, result.Architecture)
+	assert.Equal(t, []string{"archtest", "dddcheck"}, result.ToolsLeftOut)
 	require.Len(t, result.WithoutArchitecture, 1)
 	assert.Equal(t, "go", result.WithoutArchitecture[0].Language)
+	assert.Equal(t, []string{"archtest", "dddcheck"}, result.WithoutArchitecture[0].Tools)
 	assert.Equal(t, archpolicy.ConventionOf("go").Folders(), result.WithoutArchitecture[0].Folders)
 	assert.Contains(t, env.events, "install")
 }
@@ -375,6 +377,29 @@ func TestStart_ArchtestStaysOnlyForTheLanguagesTheFoldersCover(t *testing.T) {
 	assert.Equal(t, []string{"ruff"}, selection["python"])
 	require.Len(t, result.WithoutArchitecture, 1)
 	assert.Equal(t, "python", result.WithoutArchitecture[0].Language)
+	assert.Equal(t, []string{"archtest"}, result.WithoutArchitecture[0].Tools)
+	assert.Equal(t, []string{"archtest"}, result.ToolsLeftOut)
+}
+
+func TestStart_ALanguageWhoseOnlyToolsNeedTheFileIsRefusedWithoutIt(t *testing.T) {
+	env := newWorld()
+	env.tools["ddd"] = []string{"dddcheck"}
+	env.folders = []string{"cmd/app"}
+
+	_, err := env.handler().Execute(context.Background(), start(t, answers("ddd")))
+
+	require.ErrorIs(t, err, initworkspace.ErrRefusedProject)
+	assert.False(t, env.wrote())
+}
+
+func TestStart_AKeptFileKeepsEveryToolThatReadsIt(t *testing.T) {
+	env := newWorld()
+	env.policy = policyOf(t)
+
+	_, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"golangci-lint", "archtest", "dddcheck"}, env.declaration.Projects.List()[0].Plan().Selection()["go"])
 }
 
 func TestStart_ALanguageWithoutArchtestInTheCatalogIsNotReportedAsUnchecked(t *testing.T) {
@@ -770,4 +795,20 @@ func TestStart_TheBlanksAroundTheNameAndThePatternOfAProjectAreNotPartOfThem(t *
 	assert.Equal(t, "backend", declared.Name())
 	assert.Equal(t, "//backend/...", declared.Pattern().String())
 	assert.Equal(t, initworkspace.ProjectSummary{Name: "backend", Pattern: "//backend/...", Languages: []string{"java"}}, result.Projects[0])
+}
+
+func TestReapply_AToolThatReadsTheFileCountsEvenWithoutArchtest(t *testing.T) {
+	env := newWorld()
+	view := reappliedView()
+	view.View.Projects[0].ToolSelection = map[string][]string{"go": {"golangci-lint", "dddcheck"}}
+	env.loadResult = view
+	env.folders = []string{"cmd/app"}
+
+	_, err := env.handler().Execute(context.Background(), reapply(t))
+
+	require.ErrorIs(t, err, initworkspace.ErrMissingArchitecture)
+	assert.Contains(t, err.Error(), `project "backend" selects dddcheck and there is no .gavel/architecture.yml`)
+	assert.Contains(t, err.Error(), "or take dddcheck out of its tooling")
+	assert.NotContains(t, err.Error(), "archtest")
+	assert.False(t, env.wrote())
 }

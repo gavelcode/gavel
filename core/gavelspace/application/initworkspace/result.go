@@ -17,6 +17,7 @@ type ProjectSummary struct {
 type UncheckedLanguage struct {
 	Language string
 	Folders  []string
+	Tools    []string
 }
 
 type Result struct {
@@ -29,4 +30,5 @@ type Result struct {
 	Modified            map[string]bool
 	Architecture        ArchitectureState
 	WithoutArchitecture []UncheckedLanguage
+	ToolsLeftOut        []string
 }

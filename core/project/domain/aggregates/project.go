@@ -121,7 +121,7 @@ func ReconstituteProject(
 		formerBranches: slices.Clone(formerDefaultBranches),
 		languages:      distinctLanguages(languages),
 		gatePolicy:     gatePolicy,
-		gateDecided:    gateDecided || len(gatePolicy.Rules()) > 0,
+		gateDecided:    gatePolicy.GateDecided(gateDecided),
 		version:        version,
 	}, nil
 }

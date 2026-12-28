@@ -2,6 +2,7 @@ package setpassword_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -281,4 +282,26 @@ func TestExecuteSaysWhichTokensAreRefusedWhileThePersonIsNotActive(t *testing.T)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"refused"}, tokenNames(result.Standing.Refused))
 	assert.Empty(t, result.Standing.OnHold)
+}
+
+type failingFinder struct{}
+
+func (failingFinder) ListOfUser(context.Context, uservo.UserID, int, int) ([]listmytokens.TokenRecord, int, error) {
+	return nil, 0, errors.New("the database went away")
+}
+
+func TestExecuteSaysWhetherTheStandingOfTheTokensIsKnown(t *testing.T) {
+	world := newSetup(t)
+	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", false, testTime.Add(time.Hour))
+	require.NoError(t, err)
+	counted, err := world.handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	blind := setpassword.NewHandler(world.organization, world.credentials, world.sessions, world.hasher, world.tokens, failingFinder{})
+	uncounted, err := blind.Execute(context.Background(), cmd)
+
+	require.Error(t, err)
+	assert.True(t, counted.StandingKnown)
+	assert.False(t, uncounted.StandingKnown)
+	assert.NotEmpty(t, uncounted.UserID)
 }

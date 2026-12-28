@@ -449,6 +449,15 @@
   worked again once the person was active. It now revokes every token that is
   not revoked or expired and says how many, which could not be revoked and how
   the rest stand (working, on hold, refused).
+- **`user set-password` says only what it knows about the tokens.** When it
+  could not count or revoke them it printed that there was no token next to
+  the error; now it says they could not be counted and, with `--revoke-tokens`,
+  that some may still be alive. For refused tokens it says exactly what they
+  wait for: the person active, the organization active and the password
+  changed.
+- **Fixed: one person with an email that is no longer valid does not take
+  `GET /admin/users` down,** nor `PATCH /admin/users/{id}`, `GET /me` or the
+  other answers that carry a stored email: they answer the email as stored.
 - **Fixed: the lists of projects and pleadings answer 500, not 400,** when a
   stored default branch, commit or run branch cannot be read.
 - **Fixed: the total and the page of a list agree.** Pleadings, members and

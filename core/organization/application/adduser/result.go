@@ -7,13 +7,15 @@ import (
 )
 
 type Result struct {
-	UserID      string
-	TenantID    string
-	Email       string
-	DisplayName string
-	Role        string
-	Admitted    bool
-	Pending     bool
-	ActiveSince time.Time
-	Events      []event.Event
+	UserID             string
+	TenantID           string
+	Email              string
+	DisplayName        string
+	Role               string
+	Admitted           bool
+	PersonActive       bool
+	OrganizationActive bool
+	Pending            bool
+	ActiveSince        time.Time
+	Events             []event.Event
 }

@@ -10,14 +10,16 @@ import (
 )
 
 type Member struct {
-	UserID      uservo.UserID
-	TenantID    tenantvo.TenantID
-	Email       uservo.Email
-	DisplayName string
-	Role        uservo.Role
-	Admitted    bool
-	Pending     bool
-	ActiveSince time.Time
+	UserID             uservo.UserID
+	TenantID           tenantvo.TenantID
+	Email              uservo.Email
+	DisplayName        string
+	Role               uservo.Role
+	Admitted           bool
+	PersonActive       bool
+	OrganizationActive bool
+	Pending            bool
+	ActiveSince        time.Time
 }
 
 type NewMember struct {

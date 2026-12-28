@@ -20,9 +20,8 @@ func (s *stubParser) Parse(_ context.Context, _ []byte) (Parsed, error) {
 
 type stubSourceCode struct{}
 
-func (stubSourceCode) LanguageOf(string) string               { return "" }
-func (stubSourceCode) CountsAsSource(string, string) bool     { return true }
-func (stubSourceCode) ExecutableLinesOf(string, string) []int { return nil }
+func (stubSourceCode) DeclaresItselfGenerated(string, string) bool { return false }
+func (stubSourceCode) ExecutableLinesOf(string, string) []int      { return nil }
 
 func TestExecuteNewEvidenceError(t *testing.T) {
 	handler := &Handler{

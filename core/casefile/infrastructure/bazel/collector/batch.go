@@ -110,14 +110,11 @@ func (b *BatchRunner) RunBridge(ctx context.Context, config runner.BridgeConfig)
 		return b.runBridgeAlone(ctx, config)
 	}
 	lint, err := b.lintRun(ctx, entry)
-	if entry.soloBridges {
+	if entry.soloBridges || (err == nil && lint.BuildWarning != nil) {
 		return b.runBridgeAlone(ctx, config)
 	}
 	if err != nil {
 		return nil, err
-	}
-	if lint.BuildWarning != nil {
-		return nil, fmt.Errorf("bazel build failed (%w)", lint.BuildWarning)
 	}
 	files := lint.SARIFFiles[bridgeAspectPrefix+config.Aspect]
 	if len(files) == 0 {

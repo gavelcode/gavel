@@ -11,7 +11,6 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
@@ -47,8 +46,7 @@ func (source *changedOnlyOnTheBranch) ChangedLines(_ context.Context, _, baseRef
 
 type goSources struct{}
 
-func (goSources) LanguageOf(string) string                       { return "go" }
-func (goSources) CountsAsSource(string, string) bool             { return true }
+func (goSources) DeclaresItselfGenerated(string, string) bool    { return false }
 func (goSources) ExecutableLinesOf(string, string) []int         { return nil }
 func (goSources) PackageOf(_, file string) (string, bool)        { return path.Dir(file), true }
 func (goSources) ExecutableLines(_, _ string, lines []int) []int { return lines }
@@ -143,6 +141,6 @@ func TestAnAbsoluteRunAlsoComparesNewCodeWithTheBranchTheServerFollows(t *testin
 
 type emptyFindings struct{}
 
-func (emptyFindings) CollectFindings(context.Context, string, []string, map[string][]string, []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
-	return nil, nil, "", nil, nil
+func (emptyFindings) CollectFindings(context.Context, string, []string, map[string][]string, []string) (collectevidence.FindingsRun, error) {
+	return collectevidence.FindingsRun{}, nil
 }

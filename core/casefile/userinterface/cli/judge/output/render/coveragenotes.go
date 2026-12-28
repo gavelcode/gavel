@@ -6,7 +6,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 )
 
-var coverageNoteTexts = map[judgeworkspace.CoverageNote]string{
+var coverageNoteTexts = map[judgeworkspace.CoverageNoteKind]string{
 	judgeworkspace.CoverageIncompleteTestsFailed: "coverage is incomplete — some tests failed",
 	judgeworkspace.CoverageNoTests:               "no tests found for coverage",
 	judgeworkspace.CoverageRunPartial:            "the coverage run had partial failures — coverage may be incomplete",
@@ -17,7 +17,16 @@ var coverageNoteTexts = map[judgeworkspace.CoverageNote]string{
 func CoverageNotes(notes []judgeworkspace.CoverageNote) string {
 	texts := make([]string, 0, len(notes))
 	for _, note := range notes {
-		texts = append(texts, coverageNoteTexts[note])
+		text := coverageNoteTexts[note.Kind]
+		if reason := firstLine(note.Reason); reason != "" {
+			text += ": " + reason
+		}
+		texts = append(texts, text)
 	}
 	return strings.Join(texts, "; ")
+}
+
+func firstLine(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return strings.TrimSpace(line)
 }

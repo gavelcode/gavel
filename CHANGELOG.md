@@ -180,6 +180,12 @@
 
 ### CLI
 
+- **Fixed: a bridge that builds is not lost because another one broke the
+  build, and a coverage run that fails says why.** A warning on the shared
+  build builds each bridge on its own, as `docs/configuration.md` says; the
+  coverage note of a run that could not be read adds the first line of the
+  reason. A refusal (403) from the server is the same answer in every call,
+  with the text the server gave.
 - **`.gavel/results/<project>/verdict.json` keeps what `gavel report` reads.**
   The trees and the coverage per file are no longer written; `--json` is
   unchanged and files written by earlier versions are still read.

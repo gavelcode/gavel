@@ -6,8 +6,19 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 )
 
+type FindingsReport struct {
+	Source string
+	Data   []byte
+}
+
+type FindingsRun struct {
+	Reports      []FindingsReport
+	BuildWarning string
+	Unreported   []string
+}
+
 type FindingsCollector interface {
-	CollectFindings(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) ([]evidencedto.Evidence, []RawFile, string, []string, error)
+	CollectFindings(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) (FindingsRun, error)
 }
 
 type CoverageWarning string
@@ -31,6 +42,7 @@ const (
 type CoverageResult struct {
 	Data    []byte
 	Warning CoverageWarning
+	Reason  string
 	Tests   TestOutcome
 }
 
@@ -71,13 +83,24 @@ type BridgeSpec struct {
 	BuildFlags  []string
 }
 
+type BridgeFile struct {
+	Name string
+	Data []byte
+}
+
 type BridgeResult struct {
 	Evidences []evidencedto.Evidence
 	RawFiles  []RawFile
 }
 
 type BridgeCollector interface {
-	CollectBridges(ctx context.Context, workspace string, targets []string, bridges []BridgeSpec, bazelConfigs []string) (BridgeResult, error)
+	CollectBridge(ctx context.Context, workspace string, targets []string, bridge BridgeSpec, bazelConfigs []string) ([]BridgeFile, error)
+}
+
+type BridgeSubmissions interface {
+	ContractProblems(data []byte) []string
+	MarkAsBridge(data []byte, bridge string) ([]byte, error)
+	ToolFailures(data []byte) ([]evidencedto.ToolFailure, error)
 }
 
 type CollectionPlan struct {

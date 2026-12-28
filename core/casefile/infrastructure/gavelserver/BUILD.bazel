@@ -29,6 +29,7 @@ go_test(
         "client_test.go",
         "export_test.go",
         "published_gate_test.go",
+        "refusals_test.go",
         "transport_test.go",
     ],
     embed = [":gavelserver"],

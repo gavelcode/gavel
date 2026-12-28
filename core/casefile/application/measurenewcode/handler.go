@@ -55,9 +55,6 @@ type changedSourcesIn struct {
 	code      SourceCode
 }
 
-func (s changedSourcesIn) LanguageOf(file string) coverage.Language {
-	return coverage.NewLanguage(s.code.LanguageOf(file))
-}
 func (s changedSourcesIn) ExecutableLines(file string, lines []int) []int {
 	return s.code.ExecutableLines(s.workspace, file, lines)
 }

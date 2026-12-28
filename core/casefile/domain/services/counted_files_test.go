@@ -10,15 +10,11 @@ import (
 )
 
 type fakeCoverageSources struct {
-	languages  map[string]string
-	notSource  map[string]bool
+	generated  map[string]bool
 	executable map[string][]int
 }
 
-func (f fakeCoverageSources) CountsAsSource(file string) bool { return !f.notSource[file] }
-func (f fakeCoverageSources) LanguageOf(file string) coverage.Language {
-	return coverage.NewLanguage(f.languages[file])
-}
+func (f fakeCoverageSources) DeclaresItselfGenerated(file string) bool { return f.generated[file] }
 func (f fakeCoverageSources) ExecutableLinesOf(file string) []int {
 	return f.executable[file]
 }
@@ -32,7 +28,7 @@ func pathsOf(files []coverage.File) []string {
 }
 
 func TestCountedFilesNeverCountsWhatIsNotSource(t *testing.T) {
-	code := fakeCoverageSources{notSource: map[string]bool{"a_test.go": true, "gen.go": true}}
+	code := fakeCoverageSources{generated: map[string]bool{"gen.go": true}}
 	reported := []coverage.File{
 		coverage.NewFile("a_test.go", coverage.NewLanguage("go"), map[int]int{1: 1}),
 		coverage.NewSummarizedFile("gen.go", coverage.NewLanguage("go"), 4, 4),
@@ -41,6 +37,18 @@ func TestCountedFilesNeverCountsWhatIsNotSource(t *testing.T) {
 	}
 
 	counted := services.CountedFiles(code, reported, nil)
+
+	assert.Equal(t, []string{"a.go"}, pathsOf(counted))
+}
+
+func TestCountedFilesNeverCountsATestOrGeneratedPathWhateverTheSourceSays(t *testing.T) {
+	reported := []coverage.File{
+		coverage.NewFile("a_test.go", coverage.NewLanguage("go"), map[int]int{1: 1}),
+		coverage.NewFile("api.gen.go", coverage.NewLanguage("go"), map[int]int{1: 1}),
+		coverage.NewFile("a.go", coverage.NewLanguage("go"), map[int]int{1: 1}),
+	}
+
+	counted := services.CountedFiles(fakeCoverageSources{}, reported, nil)
 
 	assert.Equal(t, []string{"a.go"}, pathsOf(counted))
 }
@@ -59,7 +67,6 @@ func TestCountedFilesKeepsFilesWithLinesOrTotals(t *testing.T) {
 
 func TestCountedFilesAddsAFileWithoutLinesOfAMeasuredLanguageAtZero(t *testing.T) {
 	code := fakeCoverageSources{
-		languages:  map[string]string{"a.go": "go", "b.go": "go"},
 		executable: map[string][]int{"b.go": {2, 5}},
 	}
 	reported := []coverage.File{
@@ -76,7 +83,6 @@ func TestCountedFilesAddsAFileWithoutLinesOfAMeasuredLanguageAtZero(t *testing.T
 
 func TestCountedFilesAddsAFileWithoutLinesOfADeclaredLanguage(t *testing.T) {
 	code := fakeCoverageSources{
-		languages:  map[string]string{"a.go": "go", "m.py": "python"},
 		executable: map[string][]int{"m.py": {1}},
 	}
 	reported := []coverage.File{
@@ -90,7 +96,6 @@ func TestCountedFilesAddsAFileWithoutLinesOfADeclaredLanguage(t *testing.T) {
 
 func TestCountedFilesAddsATypeScriptOrJavaScriptFileWithoutLinesOfADeclaredLanguageAtZero(t *testing.T) {
 	code := fakeCoverageSources{
-		languages:  map[string]string{"a.ts": "typescript", "b.js": "javascript", "t.ts": "typescript"},
 		executable: map[string][]int{"a.ts": {1, 3}, "b.js": {2}},
 	}
 	reported := []coverage.File{
@@ -110,7 +115,6 @@ func TestCountedFilesAddsATypeScriptOrJavaScriptFileWithoutLinesOfADeclaredLangu
 
 func TestCountedFilesAddsATypeScriptFileWithoutLinesWhenTypeScriptWasMeasuredEvenIfNotDeclared(t *testing.T) {
 	code := fakeCoverageSources{
-		languages:  map[string]string{"a.ts": "typescript", "c.ts": "typescript"},
 		executable: map[string][]int{"a.ts": {1}},
 	}
 	reported := []coverage.File{
@@ -123,7 +127,6 @@ func TestCountedFilesAddsATypeScriptFileWithoutLinesWhenTypeScriptWasMeasuredEve
 
 func TestCountedFilesIgnoresATypeScriptFileWithoutLinesWhenTypeScriptIsNeitherDeclaredNorMeasured(t *testing.T) {
 	code := fakeCoverageSources{
-		languages:  map[string]string{"a.ts": "typescript"},
 		executable: map[string][]int{"a.ts": {1}},
 	}
 	reported := []coverage.File{
@@ -136,7 +139,6 @@ func TestCountedFilesIgnoresATypeScriptFileWithoutLinesWhenTypeScriptIsNeitherDe
 
 func TestCountedFilesAddsNothingWhenTheReportMeasuredNothing(t *testing.T) {
 	code := fakeCoverageSources{
-		languages:  map[string]string{"b.go": "go"},
 		executable: map[string][]int{"b.go": {1}},
 	}
 	reported := []coverage.File{coverage.NewSummarizedFile("b.go", coverage.NewLanguage("go"), 0, 0)}
@@ -146,7 +148,6 @@ func TestCountedFilesAddsNothingWhenTheReportMeasuredNothing(t *testing.T) {
 
 func TestCountedFilesSkipsALinelessFileWithUnknownLanguageOrNoExecutableLines(t *testing.T) {
 	code := fakeCoverageSources{
-		languages:  map[string]string{"a.go": "go", "b.go": "go"},
 		executable: map[string][]int{},
 	}
 	reported := []coverage.File{
@@ -160,7 +161,6 @@ func TestCountedFilesSkipsALinelessFileWithUnknownLanguageOrNoExecutableLines(t 
 
 func TestCountedFilesCountsAJavaScriptFileWithoutLinesWhenTypeScriptIsDeclared(t *testing.T) {
 	code := fakeCoverageSources{
-		languages:  map[string]string{"pay.js": "javascript", "eslint.config.js": "javascript"},
 		executable: map[string][]int{"pay.js": {1, 2}},
 	}
 	reported := []coverage.File{
@@ -176,7 +176,6 @@ func TestCountedFilesCountsAJavaScriptFileWithoutLinesWhenTypeScriptIsDeclared(t
 
 func TestCountedFilesDoesNotCountATypeScriptFileWhenOnlyJavaScriptIsDeclared(t *testing.T) {
 	code := fakeCoverageSources{
-		languages:  map[string]string{"a.ts": "typescript"},
 		executable: map[string][]int{"a.ts": {1}},
 	}
 	reported := []coverage.File{

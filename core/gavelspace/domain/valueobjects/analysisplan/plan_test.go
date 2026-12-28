@@ -103,26 +103,32 @@ func TestPlanCopiesOutputsOnTheWayOut(t *testing.T) {
 	assert.Equal(t, "shellcheck", plan.Bridges()[0].Name())
 }
 
-func TestChecksArchitecture(t *testing.T) {
+func TestToolsNeedingTheArchitectureFile(t *testing.T) {
 	tests := []struct {
 		name      string
 		selection map[string][]string
-		want      bool
+		want      []string
 	}{
-		{"withoutToolingNothingIsChecked", nil, false},
-		{"aLinterAloneChecksNoArchitecture", map[string][]string{"go": {"golangci-lint"}}, false},
-		{"archtestOfALanguage", map[string][]string{"go": {"golangci-lint", "archtest"}}, true},
-		{"archtestOfAnyLanguage", map[string][]string{"go": {"golangci-lint"}, "java": {"pmd", "archtest"}}, true},
-		{"theDDDCheckerIsNotArchtest", map[string][]string{"go": {"dddcheck"}}, false},
+		{"withoutToolingNone", nil, nil},
+		{"aLinterAloneNeedsNoFile", map[string][]string{"go": {"golangci-lint"}}, nil},
+		{"archtestOfALanguage", map[string][]string{"go": {"golangci-lint", "archtest"}}, []string{"archtest"}},
+		{"theDDDCheckerReadsTheFileToo", map[string][]string{"go": {"dddcheck"}}, []string{"dddcheck"}},
+		{"sortedAndWithoutRepeats", map[string][]string{"go": {"dddcheck", "archtest"}, "java": {"pmd", "archtest"}}, []string{"archtest", "dddcheck"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			plan, err := analysisplan.NewPlan(coreScope(t), tt.selection, nil, analysisplan.CoverageOptions{})
 			require.NoError(t, err)
 
-			assert.Equal(t, tt.want, plan.ChecksArchitecture())
+			assert.Equal(t, tt.want, plan.ToolsNeedingArchitectureFile())
 		})
 	}
+}
+
+func TestNeedsArchitectureFile(t *testing.T) {
+	assert.True(t, analysisplan.NeedsArchitectureFile("archtest"))
+	assert.True(t, analysisplan.NeedsArchitectureFile("dddcheck"))
+	assert.False(t, analysisplan.NeedsArchitectureFile("golangci-lint"))
 }
 
 func TestArchitectureToolIsTheNameOfTheCatalogTool(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -108,18 +109,27 @@ func indexByName(projects []declaredproject.Project, name string) int {
 }
 
 func missingPolicyReason(projects []declaredproject.Project) string {
-	var names []string
+	var names, tools []string
 	for _, project := range projects {
-		if project.Plan().ChecksArchitecture() {
-			names = append(names, strconv.Quote(project.Name()))
+		needing := project.Plan().ToolsNeedingArchitectureFile()
+		if len(needing) == 0 {
+			continue
+		}
+		names = append(names, strconv.Quote(project.Name()))
+		for _, tool := range needing {
+			if !slices.Contains(tools, tool) {
+				tools = append(tools, tool)
+			}
 		}
 	}
+	slices.Sort(tools)
+	selected := strings.Join(tools, " and ")
 	switch len(names) {
 	case 0:
 		return ""
 	case 1:
-		return "it does not exist, and project " + names[0] + " selects archtest"
+		return "it does not exist, and project " + names[0] + " selects " + selected
 	default:
-		return "it does not exist, and projects " + strings.Join(names, ", ") + " select archtest"
+		return "it does not exist, and projects " + strings.Join(names, ", ") + " select " + selected
 	}
 }

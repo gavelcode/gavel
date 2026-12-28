@@ -335,6 +335,27 @@ func TestExecute_NoArchitectureFileNamesEveryProjectThatSelectsArchtest(t *testi
 	assert.Equal(t, `it does not exist, and projects "a", "b" select archtest`, result.View.ArchPolicyError)
 }
 
+func TestExecute_NoArchitectureFileNamesTheToolsThatNeedIt(t *testing.T) {
+	one := map[string][]string{"go": {"golangci-lint", "dddcheck"}}
+	both := map[string][]string{"go": {"archtest", "dddcheck"}}
+	single := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "api", "//api/...", withSelection(one)))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	several := handlerOf(&fakeFinder{declaration: declaration(t, "test",
+		declared(t, "a", "//a/...", withSelection(map[string][]string{"go": {"archtest"}})),
+		declared(t, "b", "//b/...", withSelection(one)))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	twoTools := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "api", "//api/...", withSelection(both)))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+
+	one1, err := single.Execute(context.Background(), query(t))
+	require.NoError(t, err)
+	two, err := twoTools.Execute(context.Background(), query(t))
+	require.NoError(t, err)
+	many, err := several.Execute(context.Background(), query(t))
+	require.NoError(t, err)
+
+	assert.Equal(t, `it does not exist, and project "api" selects dddcheck`, one1.View.ArchPolicyError)
+	assert.Equal(t, `it does not exist, and project "api" selects archtest and dddcheck`, two.View.ArchPolicyError)
+	assert.Equal(t, `it does not exist, and projects "a", "b" select archtest and dddcheck`, many.View.ArchPolicyError)
+}
+
 func TestExecute_NoArchitectureFileOnlyMattersForTheProjectsTheQueryKeeps(t *testing.T) {
 	archtest := map[string][]string{"go": {"archtest"}}
 	projects := []declaredproject.Project{

@@ -9,6 +9,12 @@ import (
 
 const ArchitectureTool = "archtest"
 
+var toolsReadingTheArchitectureFile = []string{ArchitectureTool, "dddcheck"}
+
+func NeedsArchitectureFile(tool string) bool {
+	return slices.Contains(toolsReadingTheArchitectureFile, tool)
+}
+
 type Plan struct {
 	scope     valueobjects.Scope
 	selection map[string][]string
@@ -45,13 +51,17 @@ func (plan Plan) Scope() valueobjects.Scope { return plan.scope }
 
 func (plan Plan) Selection() map[string][]string { return copySelection(plan.selection) }
 
-func (plan Plan) ChecksArchitecture() bool {
+func (plan Plan) ToolsNeedingArchitectureFile() []string {
+	var needing []string
 	for _, tools := range plan.selection {
-		if slices.Contains(tools, ArchitectureTool) {
-			return true
+		for _, tool := range tools {
+			if NeedsArchitectureFile(tool) && !slices.Contains(needing, tool) {
+				needing = append(needing, tool)
+			}
 		}
 	}
-	return false
+	slices.Sort(needing)
+	return needing
 }
 
 func (plan Plan) Bridges() []Bridge { return append([]Bridge(nil), plan.bridges...) }

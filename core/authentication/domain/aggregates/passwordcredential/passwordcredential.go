@@ -25,7 +25,15 @@ type PasswordCredential struct {
 	events         []event.DomainEvent
 }
 
-func NewPasswordCredential(userID uservo.UserID, hash password.PasswordHash, mustChange bool, changedAt time.Time) (PasswordCredential, error) {
+func NewTemporaryPasswordCredential(userID uservo.UserID, hash password.PasswordHash, changedAt time.Time) (PasswordCredential, error) {
+	return newCredential(userID, hash, true, changedAt)
+}
+
+func NewChosenPasswordCredential(userID uservo.UserID, hash password.PasswordHash, changedAt time.Time) (PasswordCredential, error) {
+	return newCredential(userID, hash, false, changedAt)
+}
+
+func newCredential(userID uservo.UserID, hash password.PasswordHash, mustChange bool, changedAt time.Time) (PasswordCredential, error) {
 	if err := validate(userID, hash, changedAt); err != nil {
 		return PasswordCredential{}, err
 	}
@@ -91,15 +99,11 @@ func (c *PasswordCredential) Change(newHash password.PasswordHash, changedAt tim
 }
 
 func (c *PasswordCredential) ReplaceWithTemporary(newHash password.PasswordHash, changedAt time.Time) error {
-	return c.Reissue(newHash, true, changedAt)
-}
-
-func (c *PasswordCredential) Reissue(newHash password.PasswordHash, mustChange bool, changedAt time.Time) error {
 	if err := validate(c.userID, newHash, changedAt); err != nil {
 		return err
 	}
 	c.hash = newHash
-	c.mustChange = mustChange
+	c.mustChange = true
 	c.changedAt = changedAt
 	c.ClearAttempts()
 	c.events = append(c.events, NewPasswordReplaced(c.userID, changedAt))

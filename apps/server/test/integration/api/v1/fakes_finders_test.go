@@ -38,7 +38,6 @@ import (
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/search/application/find"
@@ -369,45 +368,16 @@ func (s *sourceStore) Find(ctx context.Context, tenantID tenant.TenantID, caseFi
 
 type keyIndexedProjects struct {
 	*memproject.ProjectRepository
-	mu       sync.Mutex
-	idsByKey map[string]projectvo.ProjectID
 }
 
 func newKeyIndexedProjects() *keyIndexedProjects {
-	return &keyIndexedProjects{
-		ProjectRepository: memproject.NewProjectRepository(),
-		idsByKey:          make(map[string]projectvo.ProjectID),
-	}
-}
-
-func (r *keyIndexedProjects) Save(ctx context.Context, project projectagg.Project) error {
-	if err := r.ProjectRepository.Save(ctx, project); err != nil {
-		return fmt.Errorf("save project: %w", err)
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.idsByKey[project.Key().String()] = project.ID()
-	return nil
+	return &keyIndexedProjects{ProjectRepository: memproject.NewProjectRepository()}
 }
 
 type noAnalyses struct{}
 
 func (noAnalyses) OfProjects(context.Context, tenant.TenantID, []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
 	return map[string]latestanalysis.Analysis{}, nil
-}
-
-func (r *keyIndexedProjects) FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (projectagg.Project, error) {
-	r.mu.Lock()
-	id, ok := r.idsByKey[key]
-	r.mu.Unlock()
-	if !ok {
-		return projectagg.Project{}, fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, key)
-	}
-	found, err := r.FindByID(ctx, tenantID, id)
-	if err != nil {
-		return projectagg.Project{}, fmt.Errorf("find project: %w", err)
-	}
-	return found, nil
 }
 
 type noGavelspaceProjects struct{}

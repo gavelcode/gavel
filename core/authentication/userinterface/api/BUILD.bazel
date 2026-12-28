@@ -69,6 +69,7 @@ go_test(
         "//core/organization/domain/valueobjects/user",
         "//core/organization/infrastructure/memory",
         "//core/organization/organizationtest",
+        "//core/platform/domain/failure",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx/auth",
         "@com_github_google_uuid//:uuid",

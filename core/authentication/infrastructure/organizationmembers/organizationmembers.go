@@ -17,6 +17,7 @@ import (
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/application/event"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
 var _ members.Members = (*Members)(nil)
@@ -69,7 +70,7 @@ func (m *Members) Add(ctx context.Context, member members.NewMember) (members.Ad
 	if err != nil {
 		return members.Addition{}, translate(fmt.Errorf("add member: %w", err))
 	}
-	added, err := memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, false, true, member.OccurredAt)
+	added, err := memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.Pending, result.ActiveSince)
 	if err != nil {
 		return members.Addition{}, err
 	}
@@ -128,7 +129,7 @@ func (m *Members) Provision(ctx context.Context, organization members.NewOrganiz
 		return members.Organization{}, fmt.Errorf("provisioned tenant id: %w", err)
 	}
 	admin, err := memberOf(result.AdminUserID, result.TenantID, organization.AdminEmail.String(),
-		organization.AdminDisplayName.String(), uservo.RoleAdmin.String(), false, true, organization.OccurredAt)
+		organization.AdminDisplayName.String(), result.AdminRole, result.AdminAdmitted, result.AdminPending, result.AdminActiveSince)
 	if err != nil {
 		return members.Organization{}, err
 	}
@@ -166,19 +167,19 @@ func (m *Members) Population(ctx context.Context, slug tenantvo.Slug) (members.P
 func memberOf(userID, tenantID, email, displayName, role string, admitted, pending bool, activeSince time.Time) (members.Member, error) {
 	parsedUser, err := uservo.ParseUserID(userID)
 	if err != nil {
-		return members.Member{}, fmt.Errorf("member id %q: %w", userID, err)
+		return members.Member{}, database.Unreadable("user "+userID, fmt.Errorf("id: %w", err))
 	}
 	parsedTenant, err := tenantvo.ParseTenantID(tenantID)
 	if err != nil {
-		return members.Member{}, fmt.Errorf("member tenant id %q: %w", tenantID, err)
+		return members.Member{}, database.Unreadable("user "+userID, fmt.Errorf("organization id: %w", err))
 	}
 	parsedEmail, err := uservo.ReconstituteEmail(email)
 	if err != nil {
-		return members.Member{}, fmt.Errorf("member email: %w", err)
+		return members.Member{}, database.Unreadable("user "+userID, fmt.Errorf("email: %w", err))
 	}
 	parsedRole, err := uservo.NewRole(role)
 	if err != nil {
-		return members.Member{}, fmt.Errorf("member role: %w", err)
+		return members.Member{}, database.Unreadable("user "+userID, fmt.Errorf("role: %w", err))
 	}
 	return members.Member{UserID: parsedUser, TenantID: parsedTenant, Email: parsedEmail, DisplayName: displayName, Role: parsedRole, Admitted: admitted, Pending: pending, ActiveSince: activeSince}, nil
 }

@@ -84,6 +84,7 @@ go_test(
         "search_finders_integration_test.go",
         "server_judging_integration_test.go",
         "source_store_integration_test.go",
+        "stored_data_integration_test.go",
         "test_helpers_test.go",
         "whole_reading_integration_test.go",
         "writes_only_what_is_new_integration_test.go",

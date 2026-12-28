@@ -21,6 +21,7 @@ import (
 	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
 	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	authlisttokens "github.com/usegavel/gavel/core/authentication/application/listtokens"
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
 	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
@@ -40,6 +41,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/getsource"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
+	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
@@ -61,6 +63,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/application/adduser"
 	"github.com/usegavel/gavel/core/organization/application/admituser"
 	"github.com/usegavel/gavel/core/organization/application/changemember"
+	"github.com/usegavel/gavel/core/organization/application/listmembers"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
 	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
@@ -70,9 +73,20 @@ import (
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
+	organizationv1 "github.com/usegavel/gavel/core/organization/userinterface/api"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
+	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
+	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
+	pleadingjudgedruns "github.com/usegavel/gavel/core/pleading/infrastructure/casefilejudgedruns"
+	pleadingverdicts "github.com/usegavel/gavel/core/pleading/infrastructure/casefileverdicts"
+	pleadinggavelspaces "github.com/usegavel/gavel/core/pleading/infrastructure/gavelspaceprojects"
+	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
+	pleadingprojectids "github.com/usegavel/gavel/core/pleading/infrastructure/projectids"
+	pleadingprojectkeys "github.com/usegavel/gavel/core/pleading/infrastructure/projectkeys"
+	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectgetfollowedbranches "github.com/usegavel/gavel/core/project/application/getfollowedbranches"
@@ -91,15 +105,19 @@ import (
 )
 
 type storedServer struct {
-	mux    http.Handler
-	cookie *http.Cookie
+	mux        http.Handler
+	cookie     *http.Cookie
+	db         *database.DB
+	logs       *strings.Builder
+	createUser *authcreateuser.Handler
 }
 
 func serverOverPostgres(t *testing.T) storedServer {
 	t.Helper()
 	ctx := context.Background()
 	dbConn := testkit.TestDB(t)
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logs := &strings.Builder{}
+	logger := slog.New(slog.NewTextHandler(logs, nil))
 	now := func() time.Time { return time.Now().UTC() }
 
 	tenants, users, sessions, tokens := pgorg.NewTenantRepo(dbConn), pgorg.NewUserRepo(dbConn), pgauth.NewSessionRepo(dbConn), pgauth.NewAPITokenRepo(dbConn)
@@ -134,8 +152,33 @@ func serverOverPostgres(t *testing.T) storedServer {
 	spaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(gavelspaceQuery))
 	recordBaseline := recordbaseline.NewHandler(caseFiles, policies, baselines)
 	sourceStore := casefilepostgres.NewSourceStore(dbConn)
+	members := newMembersFor(dbConn, tenants, users)
+	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, sessions, hasher))
+	myTokens := authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
+	latestVerdicts := latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(dbConn))
+	pleadingFinder := pleadingpostgres.NewPleadingFinder(dbConn)
+	pleadingKeys := pleadingprojectkeys.New(projectgetkeys.NewHandler(projectQuery))
 
 	server := &apiv1.Server{
+		AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
+			Login:          authlogin.NewHandler(ctx, members, credentials, sessions, hasher, secrets, time.Now),
+			ListMyTokens:   myTokens,
+			ListUserTokens: authlisttokens.NewHandler(members, myTokens),
+			CreateUser:     createUser,
+			Cookie:         cookie,
+			DefaultTenant:  bootstrap.DefaultTenantSlug,
+			Now:            now,
+		}),
+		OrganizationHandler: organizationv1.New(organizationv1.Deps{
+			ListMembers:  listmembers.NewHandler(pgorg.NewMemberFinder(dbConn)),
+			ChangeMember: changemember.NewHandler(users),
+			Now:          now,
+		}),
+		PleadingHandler: pleadingv1.New(pleadingv1.Deps{
+			ListPleadings: pleadinglist.NewHandler(pleadingFinder, pleadinggavelspaces.New(gsgetprojectids.NewHandler(gavelspaceQuery)), pleadingverdicts.New(latestVerdicts), pleadingKeys, pleadingprojectids.New(projectIDs)),
+			GetPleading:   pleadingget.NewHandler(pleadingFinder, pleadingverdicts.New(latestVerdicts), pleadingKeys),
+			FilePleading:  pleadingfile.NewHandler(pleadingpostgres.NewRepository(dbConn), pleadingjudgedruns.New(latestVerdicts), pleadingprojectids.New(projectIDs)),
+		}),
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{
 			ListCaseFiles:    casefilelist.NewHandler(caseFileQuery, spaceProjects, casefileprojectids.New(projectIDs)),
 			GetCaseFile:      casefileget.NewHandler(caseFileQuery),
@@ -152,7 +195,6 @@ func serverOverPostgres(t *testing.T) storedServer {
 			ListProjects:           projectlist.NewHandler(projectQuery, analyses),
 			CreateProject:          projectcreate.NewHandler(projects),
 			GetProject:             projectgetbykey.NewHandler(projectQuery, analyses),
-			GetProjectID:           projectIDs,
 			UpdateProjectLanguages: updatelanguages.NewHandler(projects),
 		}),
 		SourceHandler: sourcev1.New(sourcev1.Deps{
@@ -165,7 +207,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 			sources.NewFindingSource(searchfindings.NewHandler(casefilepostgres.NewFindingSearchFinder(dbConn), followedbranches.New(projectgetfollowedbranches.NewHandler(projectQuery)), projectkeys.New(projectgetkeys.NewHandler(projectQuery)))),
 		)}),
 	}
-	return storedServer{mux: apiv1.NewMux(server, middleware, logger), cookie: &http.Cookie{Name: "gavel_session", Value: session.SessionToken}}
+	return storedServer{mux: apiv1.NewMux(server, middleware, logger), cookie: &http.Cookie{Name: "gavel_session", Value: session.SessionToken}, db: dbConn, logs: logs, createUser: createUser}
 }
 
 func (s storedServer) send(t *testing.T, method, target, body string) *httptest.ResponseRecorder {
@@ -253,6 +295,7 @@ type authenticationOverPostgres struct {
 	createUser  *authcreateuser.Handler
 	change      *changemember.Handler
 	issueTokens *authissuetoken.Handler
+	changePw    *authchangepw.Handler
 }
 
 func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
@@ -273,10 +316,11 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	home, err := tenants.BySlug(context.Background(), tenantSlugOf(t, bootstrap.DefaultTenantSlug))
 	require.NoError(t, err)
 	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, sessions, hasher))
+	changePw := authchangepw.NewHandler(credentials, sessions, hasher, now)
 	server := &apiv1.Server{AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
 		Login:          authlogin.NewHandler(context.Background(), members, credentials, sessions, hasher, secrets, now),
 		Logout:         authlogout.NewHandler(sessions),
-		ChangePassword: authchangepw.NewHandler(credentials, sessions, hasher, now),
+		ChangePassword: changePw,
 		IssueToken:     authissuetoken.NewHandler(members, credentials, tokens, secrets),
 		RevokeToken:    authrevoketoken.NewHandler(tokens),
 		ListMyTokens:   authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(store)),
@@ -289,6 +333,7 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 		mux: apiv1.NewMux(server, middleware, logger), db: store, tenantID: home.ID().String(), createUser: createUser,
 		change:      changemember.NewHandler(users),
 		issueTokens: authissuetoken.NewHandler(members, credentials, tokens, secrets),
+		changePw:    changePw,
 	}
 }
 
@@ -374,11 +419,19 @@ func tenantSlugOf(t *testing.T, raw string) tenantvo.Slug {
 
 func (a authenticationOverPostgres) addPerson(t *testing.T, email, role, plain string) string {
 	t.Helper()
-	command, err := authcreateuser.NewCommand(a.tenantID, email, "Person", role, plain, false, time.Now().UTC())
+	command, err := authcreateuser.NewCommand(a.tenantID, email, "Person", role, plain, time.Now().UTC())
 	require.NoError(t, err)
 	created, err := a.createUser.Execute(context.Background(), command)
 	require.NoError(t, err)
 	return created.UserID
+}
+
+func (a authenticationOverPostgres) settle(t *testing.T, userID, temporary, chosen string) {
+	t.Helper()
+	command, err := authchangepw.NewCommand(userID, temporary, chosen, time.Now().UTC())
+	require.NoError(t, err)
+	_, err = a.changePw.Execute(context.Background(), command)
+	require.NoError(t, err)
 }
 
 func (a authenticationOverPostgres) signIn(t *testing.T, email, plain string) *httptest.ResponseRecorder {
@@ -390,7 +443,8 @@ func (a authenticationOverPostgres) signIn(t *testing.T, email, plain string) *h
 
 func TestActivatingAPersonAgainGivesBackTheirTokensButNotTheSessionsTheyHad(t *testing.T) {
 	server := newAuthenticationOverPostgres(t)
-	userID := server.addPerson(t, "person@example.com", "viewer", "person-password-1")
+	userID := server.addPerson(t, "person@example.com", "viewer", "temporary-password-1")
+	server.settle(t, userID, "temporary-password-1", "person-password-1")
 	cookie := sessionCookieOf(t, server.signIn(t, "person@example.com", "person-password-1"))
 	issue, err := authissuetoken.NewCommand(userID, "ci", []string{"read"}, time.Now().UTC(), authissuetoken.NoDuration(), everyPermission())
 	require.NoError(t, err)

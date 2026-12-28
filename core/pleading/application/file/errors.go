@@ -9,6 +9,7 @@ import (
 var (
 	ErrInvalidCommand = failure.New("invalid file pleading command", failure.Validation)
 	ErrNoJudgedRun    = failure.New("no judged run", failure.Conflict)
+	ErrUnknownProject = failure.New("project not found", failure.NotFound)
 )
 
 func noJudgedRun(commit, branch string) error {

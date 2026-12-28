@@ -11,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/gavelspaceprojects"
 )
 
@@ -67,6 +68,15 @@ func TestProjectIDsOfReportsAFailure(t *testing.T) {
 	_, err := resolver.ProjectIDsOf(context.Background(), testTenant, "gavel")
 
 	require.ErrorIs(t, err, boom)
+}
+
+func TestProjectIDsOfThatStoresAnIdThatIsNotOneIsAFaultOfTheServer(t *testing.T) {
+	resolver := gavelspaceprojects.New(getprojectids.NewHandler(&fakeFinder{ids: []string{uuid.NewString(), "p-2"}}))
+
+	_, err := resolver.ProjectIDsOf(context.Background(), testTenant, "gavel")
+
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
 }
 
 func TestProjectIDsOfRejectsAnEmptyName(t *testing.T) {

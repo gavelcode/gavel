@@ -11,6 +11,7 @@ import (
 type Query struct {
 	tenantID   tenant.TenantID
 	projectID  projectvo.ProjectID
+	projectKey projectvo.Key
 	gavelspace string
 	limit      int
 	offset     int
@@ -40,8 +41,25 @@ func NewQuery(tenantID, projectID, gavelspace string, limit, offset int) (Query,
 	return Query{tenantID: parsedTenantID, projectID: parsedProjectID, gavelspace: gavelspace, limit: limit, offset: offset}, nil
 }
 
+func NewQueryByKey(tenantID, rawKey string, limit, offset int) (Query, error) {
+	query, err := NewQuery(tenantID, "", "", limit, offset)
+	if err != nil {
+		return Query{}, err
+	}
+	if strings.TrimSpace(rawKey) == "" {
+		return Query{}, fmt.Errorf("%w: project key must not be empty", ErrInvalidQuery)
+	}
+	key, err := projectvo.NewKey(rawKey)
+	if err != nil {
+		return Query{}, fmt.Errorf("%w: %q is not a project key: %w", ErrUnknownProject, rawKey, err)
+	}
+	query.projectKey = key
+	return query, nil
+}
+
 func (q Query) TenantID() tenant.TenantID      { return q.tenantID }
 func (q Query) ProjectID() projectvo.ProjectID { return q.projectID }
+func (q Query) ProjectKey() projectvo.Key      { return q.projectKey }
 func (q Query) Gavelspace() string             { return q.gavelspace }
 func (q Query) Limit() int                     { return q.limit }
 func (q Query) Offset() int                    { return q.offset }

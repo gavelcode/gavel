@@ -236,3 +236,31 @@ func TestProjectRepositoryKeepsTheBranchesTheProjectFollowedBefore(t *testing.T)
 	assert.Equal(t, "trunk", former[0].String())
 	assert.Equal(t, "main", former[1].String())
 }
+
+func TestProjectRepositoryFindByKeyOfTheTenant(t *testing.T) {
+	repo := memory.NewProjectRepository()
+	ctx := context.Background()
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, project))
+
+	found, err := repo.FindByKey(ctx, testTenantID, projecttest.Key(t, "backend"))
+
+	require.NoError(t, err)
+	assert.Equal(t, project.ID(), found.ID())
+}
+
+func TestProjectRepositoryFindByKeyDoesNotSeeTheProjectsOfAnotherTenant(t *testing.T) {
+	repo := memory.NewProjectRepository()
+	ctx := context.Background()
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, project))
+
+	_, err = repo.FindByKey(ctx, tenant.NewTenantID(uuid.New()), projecttest.Key(t, "backend"))
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+
+	_, err = repo.FindByKey(ctx, testTenantID, projecttest.Key(t, "missing"))
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}

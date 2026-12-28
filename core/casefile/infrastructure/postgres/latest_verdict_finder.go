@@ -88,19 +88,19 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		}
 		branch, err := casefilevo.NewBranch(branchName)
 		if err != nil {
-			return nil, fmt.Errorf("read the branch of a latest verdict: %w", err)
+			return nil, database.Unreadable("case file "+caseFileID, fmt.Errorf("branch: %w", err))
 		}
 		startedAt, err := database.ParseTime(startedAtText)
 		if err != nil {
-			return nil, fmt.Errorf("read when a latest verdict started: %w", err)
+			return nil, database.Unreadable("case file "+caseFileID, fmt.Errorf("started_at: %w", err))
 		}
 		commitSeenAt, err := database.ParseTime(commitSeenAtText)
 		if err != nil {
-			return nil, fmt.Errorf("read when the commit of a latest verdict was first seen: %w", err)
+			return nil, database.Unreadable("case file "+caseFileID, fmt.Errorf("commit_seen_at: %w", err))
 		}
 		parsed, err := projectvo.ParseProjectID(projectID)
 		if err != nil {
-			return nil, fmt.Errorf("read the project of a latest verdict: %w", err)
+			return nil, database.Unreadable("case file "+caseFileID, fmt.Errorf("project id: %w", err))
 		}
 		key := latestverdicts.ProjectCommit{ProjectID: parsed, CommitSHA: commitSHA, Branch: branch}
 		verdict := verdicts[key]
@@ -111,7 +111,7 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		if subtype.Valid {
 			conditions, err := conditionViewsFrom(conditionsJSON)
 			if err != nil {
-				return nil, fmt.Errorf("read conditions of a latest verdict: %w", err)
+				return nil, database.Unreadable("case file "+caseFileID, fmt.Errorf("ruling conditions: %w", err))
 			}
 			verdict.Rulings = append(verdict.Rulings, latestverdicts.Ruling{Subtype: subtype.String, State: state.String, Detail: detail.String, Conditions: conditions})
 		}

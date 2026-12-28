@@ -68,3 +68,15 @@ func (r *ProjectRepository) FindByID(_ context.Context, tenantID tenant.TenantID
 	}
 	return aggregates.Project{}, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, projectID)
 }
+
+func (r *ProjectRepository) FindByKey(_ context.Context, tenantID tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	for _, project := range r.byTenant[tenantID.String()] {
+		if project.Key().Equal(key) {
+			return project, nil
+		}
+	}
+	return aggregates.Project{}, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, key)
+}

@@ -82,9 +82,9 @@ func newSetup(t *testing.T) *setup {
 	}
 }
 
-func (s *setup) command(t *testing.T, email, plain string, mustChange bool) createuser.Command {
+func (s *setup) command(t *testing.T, email, plain string) createuser.Command {
 	t.Helper()
-	cmd, err := createuser.NewCommand(s.tenant.ID().String(), email, "Alice", "admin", plain, mustChange, testTime)
+	cmd, err := createuser.NewCommand(s.tenant.ID().String(), email, "Alice", "admin", plain, testTime)
 	require.NoError(t, err)
 	return cmd
 }
@@ -92,7 +92,7 @@ func (s *setup) command(t *testing.T, email, plain string, mustChange bool) crea
 func TestExecuteCreatesTheMemberAndItsCredential(t *testing.T) {
 	world := newSetup(t)
 
-	result, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", true))
+	result, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22"))
 
 	require.NoError(t, err)
 	assert.Equal(t, "alice@example.com", result.Email)
@@ -114,7 +114,7 @@ func TestExecuteCreatesTheMemberAndItsCredential(t *testing.T) {
 func TestExecuteSaysThatThePersonWasCreatedAndGotAPassword(t *testing.T) {
 	world := newSetup(t)
 
-	result, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", true))
+	result, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22"))
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{user.EventNameUserCreated, passwordcredential.EventNamePasswordSet, user.EventNameUserActivated}, eventNames(result.Events))
@@ -131,7 +131,7 @@ func eventNames(events []event.Event) []string {
 func TestExecuteRefusesAPasswordThatBreaksTheRuleBeforeWritingAnything(t *testing.T) {
 	world := newSetup(t)
 
-	_, err := createuser.NewCommand(world.tenant.ID().String(), "alice@example.com", "Alice", "admin", "short", false, testTime)
+	_, err := createuser.NewCommand(world.tenant.ID().String(), "alice@example.com", "Alice", "admin", "short", testTime)
 
 	require.ErrorIs(t, err, createuser.ErrInvalidCommand)
 	require.ErrorIs(t, err, password.ErrInvalid)
@@ -143,7 +143,7 @@ func TestExecuteRefusesAPasswordThatBreaksTheRuleBeforeWritingAnything(t *testin
 
 func TestExecuteRejectsMissingTenant(t *testing.T) {
 	world := newSetup(t)
-	cmd, err := createuser.NewCommand(uuid.NewString(), "alice@example.com", "Alice", "admin", "hunter22", false, testTime)
+	cmd, err := createuser.NewCommand(uuid.NewString(), "alice@example.com", "Alice", "admin", "hunter22", testTime)
 	require.NoError(t, err)
 
 	_, err = world.handler.Execute(context.Background(), cmd)
@@ -157,17 +157,17 @@ func TestExecuteRejectsSuspendedTenant(t *testing.T) {
 	world.tenant.ClearEvents()
 	require.NoError(t, world.tenants.Save(context.Background(), world.tenant))
 
-	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", false))
+	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22"))
 
 	require.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
 
 func TestExecuteRefusesAnEmailThatAlreadyHasACredential(t *testing.T) {
 	world := newSetup(t)
-	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", false))
+	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22"))
 	require.NoError(t, err)
 
-	_, err = world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "another-pass", false))
+	_, err = world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "another-pass"))
 
 	require.ErrorIs(t, err, members.ErrEmailTaken)
 	require.ErrorIs(t, err, user.ErrEmailAlreadyInUse)
@@ -178,7 +178,7 @@ func TestExecuteGivesACredentialToAMemberThatWasLeftWithoutOne(t *testing.T) {
 	failing := &failingCredentials{PasswordCredentialRepository: world.credentials, failures: 1}
 	organization := authenticationtest.Members(world.tenants, world.users)
 	handler := handlerOver(organization, failing, world.hasher)
-	cmd := world.command(t, "alice@example.com", "hunter22", true)
+	cmd := world.command(t, "alice@example.com", "hunter22")
 
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err, "the credential could not be stored")
@@ -207,7 +207,7 @@ func (s *setup) handlerLosingTheCredential(failures int) *createuser.Handler {
 
 func (s *setup) commandAs(t *testing.T, email, name, role string) createuser.Command {
 	t.Helper()
-	cmd, err := createuser.NewCommand(s.tenant.ID().String(), email, name, role, "hunter22", false, testTime)
+	cmd, err := createuser.NewCommand(s.tenant.ID().String(), email, name, role, "hunter22", testTime)
 	require.NoError(t, err)
 	return cmd
 }
@@ -274,22 +274,22 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 		fn   func() (createuser.Command, error)
 	}{
 		{name: "empty tenant", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand("", "a@b.com", "A", "admin", "hunter22", false, testTime)
+			return createuser.NewCommand("", "a@b.com", "A", "admin", "hunter22", testTime)
 		}},
 		{name: "empty email", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand(uuid.NewString(), "", "A", "admin", "hunter22", false, testTime)
+			return createuser.NewCommand(uuid.NewString(), "", "A", "admin", "hunter22", testTime)
 		}},
 		{name: "empty name", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand(uuid.NewString(), "a@b.com", "", "admin", "hunter22", false, testTime)
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "", "admin", "hunter22", testTime)
 		}},
 		{name: "empty role", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "", "hunter22", false, testTime)
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "", "hunter22", testTime)
 		}},
 		{name: "short password", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "admin", "short", false, testTime)
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "admin", "short", testTime)
 		}},
 		{name: "zero time", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "admin", "hunter22", false, time.Time{})
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "admin", "hunter22", time.Time{})
 		}},
 	}
 	for _, tc := range tests {
@@ -342,7 +342,7 @@ func TestExecuteTellsThePersonExistsAndFinishesAdmittingWhoAlreadyHasTheCredenti
 	world := newSetup(t)
 	pending := world.pendingWithCredential(t)
 
-	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", true))
+	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22"))
 
 	require.ErrorIs(t, err, members.ErrEmailTaken, "the credential is another request's: only one password is the good one")
 	admitted, err := world.users.ByID(context.Background(), pending.ID())
@@ -359,7 +359,7 @@ func TestExecuteToCompleteReplacesTheCredentialThatWasLeftBehind(t *testing.T) {
 	world := newSetup(t)
 	pending := world.pendingWithCredential(t)
 
-	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", true).ToComplete())
+	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22").ToComplete())
 
 	require.NoError(t, err, "who completes an administrator at start chooses the password")
 	admitted, err := world.users.ByID(context.Background(), pending.ID())

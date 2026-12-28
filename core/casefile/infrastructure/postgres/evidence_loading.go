@@ -65,15 +65,15 @@ func (r reading) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]cas
 		}
 		collectedAt, err := database.ParseTime(each.collectedAt)
 		if err != nil {
-			return nil, fmt.Errorf("evidence %s collected_at: %w", each.evidenceID, err)
+			return nil, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("evidence %s collected_at: %w", each.evidenceID, err))
 		}
 		named, err := evidence.NewSource(each.source)
 		if err != nil {
-			return nil, fmt.Errorf("evidence %s source: %w", each.evidenceID, err)
+			return nil, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("evidence %s source: %w", each.evidenceID, err))
 		}
 		held, err := casefileagg.ReconstituteEvidence(casefileagg.NewEvidenceID(each.evidenceID), each.subtype, named, content, collectedAt)
 		if err != nil {
-			return nil, fmt.Errorf("reconstitute evidence %s: %w", each.evidenceID, err)
+			return nil, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("reconstitute evidence %s: %w", each.evidenceID, err))
 		}
 		evidences = append(evidences, held)
 	}
@@ -95,7 +95,7 @@ func (r reading) storedEvidences(ctx context.Context, caseFileID uuid.UUID) ([]s
 		var subtypeErr error
 		each.subtype, subtypeErr = evidence.NewSubtype(subtype)
 		if subtypeErr != nil {
-			return fmt.Errorf("evidence %s: %w", each.evidenceID, subtypeErr)
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("evidence %s: %w", each.evidenceID, subtypeErr))
 		}
 		stored = append(stored, each)
 		return nil
@@ -154,7 +154,7 @@ func (r reading) loadFindingContents(ctx context.Context, caseFileID uuid.UUID, 
 		}
 		found, err := findingOf(tool, ruleID, severityStr, filePath, line, message, fingerprint, provenanceStr)
 		if err != nil {
-			return err
+			return database.Unreadable("case file "+caseFileID.String(), err)
 		}
 		byEvidence[evidenceID] = append(byEvidence[evidenceID], found)
 		return nil
@@ -165,7 +165,7 @@ func (r reading) loadFindingContents(ctx context.Context, caseFileID uuid.UUID, 
 	for _, evidenceID := range held {
 		content, err := finding.NewContent(subtype, byEvidence[evidenceID])
 		if err != nil {
-			return fmt.Errorf("evidence %s: %w", evidenceID, err)
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("evidence %s: %w", evidenceID, err))
 		}
 		contents[evidenceID] = content
 	}
@@ -209,7 +209,7 @@ func (r reading) loadCoverageContents(ctx context.Context, caseFileID uuid.UUID,
 	for evidenceID, current := range totals {
 		content, err := coverage.NewContent(current.total, current.covered, byLanguage[evidenceID], coverage.Untested(current.untested...))
 		if err != nil {
-			return fmt.Errorf("coverage content: %w", err)
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("coverage content: %w", err))
 		}
 		contents[evidenceID] = content
 	}
@@ -231,7 +231,7 @@ func (r reading) coverageTotals(ctx context.Context, caseFileID uuid.UUID) (map[
 		}
 		files, err := fileListFrom(untestedColumn)
 		if err != nil {
-			return fmt.Errorf("untested files: %w", err)
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("untested files: %w", err))
 		}
 		current.untested = files
 		totals[evidenceID] = current
@@ -256,11 +256,11 @@ func (r reading) coverageByLanguage(ctx context.Context, caseFileID uuid.UUID) (
 		}
 		named, err := language.NewLanguage(name)
 		if err != nil {
-			return fmt.Errorf("language of the coverage: %w", err)
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("language of the coverage: %w", err))
 		}
 		stats, err := coverage.NewLanguageStats(named, total, covered)
 		if err != nil {
-			return fmt.Errorf("coverage of a language: %w", err)
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("coverage of a language: %w", err))
 		}
 		byLanguage[evidenceID] = append(byLanguage[evidenceID], stats)
 		return nil
@@ -282,11 +282,11 @@ func (r reading) loadNewCodeCoverageContents(ctx context.Context, caseFileID uui
 		}
 		files, err := fileListFrom(unmeasured)
 		if err != nil {
-			return fmt.Errorf("unmeasured files: %w", err)
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("unmeasured files: %w", err))
 		}
 		content, err := coverage.NewPatchContent(coveredLines, coverableLines, coverage.NotMeasured(files...))
 		if err != nil {
-			return fmt.Errorf("new code coverage evidence: %w", err)
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("new code coverage evidence: %w", err))
 		}
 		contents[evidenceID] = content
 		return nil
@@ -307,7 +307,7 @@ func (r reading) loadArchitectureContents(ctx context.Context, caseFileID uuid.U
 		}
 		violation, err := architecture.NewViolation(rule, sourcePkg, targetPkg, message, architecture.BetweenLayers(sourceLayer, targetLayer))
 		if err != nil {
-			return fmt.Errorf("an architecture violation: %w", err)
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("an architecture violation: %w", err))
 		}
 		byEvidence[evidenceID] = append(byEvidence[evidenceID], violation)
 		return nil
@@ -339,11 +339,11 @@ func (r reading) loadToolExecutionContents(ctx context.Context, caseFileID uuid.
 		}
 		provenance, err := evidence.NewProvenance(provenanceStr)
 		if err != nil {
-			return fmt.Errorf("provenance of a tool failure: %w", err)
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("provenance of a tool failure: %w", err))
 		}
 		failed, err := newToolFailure(tool, reason, degraded)
 		if err != nil {
-			return err
+			return database.Unreadable("case file "+caseFileID.String(), err)
 		}
 		byEvidence[evidenceID] = append(byEvidence[evidenceID], failed.WithProvenance(provenance))
 		return nil
@@ -374,7 +374,7 @@ func (r reading) loadLicenseContents(ctx context.Context, caseFileID uuid.UUID, 
 		}
 		dependency, err := license.NewDependency(name, version, licenseName)
 		if err != nil {
-			return fmt.Errorf("a license dependency: %w", err)
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("a license dependency: %w", err))
 		}
 		byEvidence[evidenceID] = append(byEvidence[evidenceID], dependency)
 		return nil
@@ -407,7 +407,7 @@ func (r reading) fillContents(ctx context.Context, caseFileID uuid.UUID, subtype
 	for _, evidenceID := range held {
 		content, err := build(evidenceID)
 		if err != nil {
-			return err
+			return database.Unreadable("case file "+caseFileID.String(), err)
 		}
 		contents[evidenceID] = content
 	}

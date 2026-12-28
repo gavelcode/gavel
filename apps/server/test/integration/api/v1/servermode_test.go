@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -66,6 +67,8 @@ import (
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 )
 
@@ -129,8 +132,20 @@ type repoBackedProjectFinder struct {
 	repo *keyIndexedProjects
 }
 
-func (finder *repoBackedProjectFinder) IDOf(ctx context.Context, tenantID tenantvo.TenantID, key string) (string, error) {
+func (finder *repoBackedProjectFinder) byKey(ctx context.Context, tenantID tenantvo.TenantID, rawKey string) (projectagg.Project, error) {
+	key, err := projectvo.NewKey(rawKey)
+	if err != nil {
+		return projectagg.Project{}, fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, rawKey)
+	}
 	project, err := finder.repo.FindByKey(ctx, tenantID, key)
+	if err != nil {
+		return projectagg.Project{}, fmt.Errorf("find project by key: %w", err)
+	}
+	return project, nil
+}
+
+func (finder *repoBackedProjectFinder) IDOf(ctx context.Context, tenantID tenantvo.TenantID, key string) (string, error) {
+	project, err := finder.byKey(ctx, tenantID, key)
 	if err != nil {
 		return "", err
 	}
@@ -138,7 +153,7 @@ func (finder *repoBackedProjectFinder) IDOf(ctx context.Context, tenantID tenant
 }
 
 func (finder *repoBackedProjectFinder) GetByKey(ctx context.Context, tenantID tenantvo.TenantID, key string) (*projectgetbykey.ProjectDetail, error) {
-	project, err := finder.repo.FindByKey(ctx, tenantID, key)
+	project, err := finder.byKey(ctx, tenantID, key)
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +233,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 	baselineRepo := memcasefile.NewBaselineRepository()
 	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
 
-	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{})
+	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{}, pleadingprojectids.New(projIDH))
 
 	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false, TTL: 24 * time.Hour}
 	authMw := auth.NewMiddleware(resolveH, cookie, clock, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
@@ -248,13 +263,11 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 		OpsHandler: opsv1.New(),
 		PleadingHandler: pleadingv1.New(pleadingv1.Deps{
 			FilePleading: plFileH,
-			ProjectIDs:   pleadingprojectids.New(projIDH),
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{
 			ListProjects:               projListH,
 			CreateProject:              projCreateH,
 			GetProject:                 projGetH,
-			GetProjectID:               projIDH,
 			AdoptProjectQualityGate:    projAdoptGateH,
 			UpdateProjectQualityGate:   projUpdGateH,
 			UpdateProjectDefaultBranch: projUpdDefaultBranchH,

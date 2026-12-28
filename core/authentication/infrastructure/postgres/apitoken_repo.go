@@ -122,18 +122,18 @@ func (r *APITokenRepo) scanRow(row scanner) (apitoken.APIToken, error) {
 	userID := user.NewUserID(userIDVal)
 	hash, err := apitokenvo.NewSecretHash(hashRaw)
 	if err != nil {
-		return apitoken.APIToken{}, fmt.Errorf("hydrate token hash: %w", err)
+		return apitoken.APIToken{}, database.Unreadable("api token "+idVal.String(), fmt.Errorf("token hash: %w", err))
 	}
 
 	var scopeStrings []string
 	if err := json.Unmarshal([]byte(scopesRaw), &scopeStrings); err != nil {
-		return apitoken.APIToken{}, fmt.Errorf("unmarshal scopes: %w", err)
+		return apitoken.APIToken{}, database.Unreadable("api token "+idVal.String(), fmt.Errorf("scopes: %w", err))
 	}
 	scopes := make(apitokenvo.Scopes, 0, len(scopeStrings))
 	for _, s := range scopeStrings {
 		sc, err := apitokenvo.NewScope(s)
 		if err != nil {
-			return apitoken.APIToken{}, fmt.Errorf("hydrate scope: %w", err)
+			return apitoken.APIToken{}, database.Unreadable("api token "+idVal.String(), fmt.Errorf("scope: %w", err))
 		}
 		scopes = append(scopes, sc)
 	}
@@ -143,7 +143,7 @@ func (r *APITokenRepo) scanRow(row scanner) (apitoken.APIToken, error) {
 		createdAt.Time, expiresAt.Time, lastUsedAt.Time, isRevoked, version,
 	)
 	if err != nil {
-		return apitoken.APIToken{}, fmt.Errorf("reconstitute api token: %w", err)
+		return apitoken.APIToken{}, database.Unreadable("api token "+idVal.String(), fmt.Errorf("reconstitute: %w", err))
 	}
 	return tok, nil
 }

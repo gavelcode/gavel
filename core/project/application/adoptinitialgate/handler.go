@@ -22,7 +22,7 @@ func NewHandler(projects repositories.ProjectRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	revision, err := h.reviser.Revise(ctx, cmd.TenantID(), cmd.ProjectID(), func(project *aggregates.Project, now time.Time) (bool, error) {
+	revision, err := h.reviser.Revise(ctx, cmd.TenantID(), cmd.Target(), func(project *aggregates.Project, now time.Time) (bool, error) {
 		if err := project.AdoptInitialGate(cmd.GatePolicy(), now); err != nil {
 			return false, fmt.Errorf("adopt initial gate: %w", err)
 		}

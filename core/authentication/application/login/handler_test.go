@@ -66,7 +66,7 @@ func newSetup(t *testing.T) *setup {
 	require.NoError(t, err)
 	hash, err := hasher.Hash(context.Background(), initial)
 	require.NoError(t, err)
-	credential, err := passwordcredential.NewPasswordCredential(foundUser.ID(), hash, false, testTime)
+	credential, err := passwordcredential.NewChosenPasswordCredential(foundUser.ID(), hash, testTime)
 	require.NoError(t, err)
 	require.NoError(t, credentials.Save(context.Background(), credential))
 

@@ -15,7 +15,6 @@ import (
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
-	"github.com/usegavel/gavel/core/project/application/getid"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
@@ -31,12 +30,13 @@ import (
 func newTestHandler(listFinder *fakeListFinder, getByKeyFinder *fakeGetByKeyFinder) *project.Handler {
 	repo := memproject.NewProjectRepository()
 	return project.New(project.Deps{
-		ListProjects:             projectlist.NewHandler(listFinder, uniformAnalyses{}),
-		GetProject:               projectgetbykey.NewHandler(getByKeyFinder, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(getByKeyFinder),
-		CreateProject:            projectcreate.NewHandler(repo),
-		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
-		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
+		ListProjects:               projectlist.NewHandler(listFinder, uniformAnalyses{}),
+		GetProject:                 projectgetbykey.NewHandler(getByKeyFinder, uniformAnalyses{}),
+		CreateProject:              projectcreate.NewHandler(repo),
+		UpdateProjectLanguages:     updatelanguages.NewHandler(repo),
+		UpdateProjectQualityGate:   updatequalitygate.NewHandler(repo),
+		AdoptProjectQualityGate:    adoptinitialgate.NewHandler(repo),
+		UpdateProjectDefaultBranch: updatedefaultbranch.NewHandler(repo),
 	})
 }
 
@@ -128,7 +128,6 @@ func TestCreateProject_Success(t *testing.T) {
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -174,7 +173,6 @@ func TestCreateProject_ConflictOnDuplicate(t *testing.T) {
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -242,7 +240,6 @@ func TestUpdateProjectQualityGate_Success(t *testing.T) {
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(finder, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(finder),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -345,7 +342,6 @@ func TestUpdateProjectLanguages_Success(t *testing.T) {
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(finder, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(finder),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -381,7 +377,6 @@ func newHandlerOverStaleRepo(t *testing.T) *project.Handler {
 	return project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -428,7 +423,6 @@ func TestCreateProject_WithoutTargetPatternCoversTheWholeRepository(t *testing.T
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -472,7 +466,6 @@ func handlerOver(repo *memproject.ProjectRepository, detail *projectgetbykey.Pro
 	return project.New(project.Deps{
 		ListProjects:               projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:                 projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detail}, uniformAnalyses{}),
-		GetProjectID:               getid.NewHandler(&fakeGetByKeyFinder{detail: detail}),
 		CreateProject:              projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:     updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate:   updatequalitygate.NewHandler(repo),
@@ -782,4 +775,27 @@ func TestTheBodyOfARequestKeepsWhichParametersItCarried(t *testing.T) {
 	value, sent := body.Rules[1].Strategy.MaxViolations.Max.Get()
 	assert.True(t, sent)
 	assert.Zero(t, value)
+}
+
+func TestAKeyThatCannotExistIsAProjectNotFoundOnEveryUpdate(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetByKeyFinder{})
+	gate := zeroToleranceGate()
+	branch := gen.UpdateDefaultBranchRequest{DefaultBranch: "master"}
+	languages := gen.UpdateLanguagesRequest{Languages: []string{"go"}}
+
+	quality, err := handler.UpdateProjectQualityGate(authContext(), gen.UpdateProjectQualityGateRequestObject{Key: "Not A Key", Body: &gate})
+	require.NoError(t, err)
+	assert.IsType(t, gen.UpdateProjectQualityGate404JSONResponse{}, quality)
+
+	adopt, err := handler.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "Not A Key", Body: &gate})
+	require.NoError(t, err)
+	assert.IsType(t, gen.AdoptProjectQualityGate404JSONResponse{}, adopt)
+
+	follow, err := handler.UpdateProjectDefaultBranch(authContext(), gen.UpdateProjectDefaultBranchRequestObject{Key: "Not A Key", Body: &branch})
+	require.NoError(t, err)
+	assert.IsType(t, gen.UpdateProjectDefaultBranch404JSONResponse{}, follow)
+
+	adopted, err := handler.UpdateProjectLanguages(authContext(), gen.UpdateProjectLanguagesRequestObject{Key: "Not A Key", Body: &languages})
+	require.NoError(t, err)
+	assert.IsType(t, gen.UpdateProjectLanguages404JSONResponse{}, adopted)
 }

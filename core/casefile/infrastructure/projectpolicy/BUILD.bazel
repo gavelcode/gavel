@@ -15,6 +15,7 @@ go_library(
         "//core/casefile/domain/valueobjects/judgingpolicy",
         "//core/casefile/domain/valueobjects/qualitygate",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/infrastructure/database",
         "//core/project/application/getpolicy",
         "//core/project/domain/valueobjects",
     ],

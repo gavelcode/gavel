@@ -14,7 +14,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -145,7 +144,7 @@ func seedInternalCredential(t *testing.T) passwordcredential.PasswordCredential 
 	t.Helper()
 	hash, err := password.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	require.NoError(t, err)
-	credential, err := passwordcredential.NewPasswordCredential(uservo.NewUserID(uuid.New()), hash, false, internalTestTime)
+	credential, err := passwordcredential.NewChosenPasswordCredential(uservo.NewUserID(uuid.New()), hash, internalTestTime)
 	require.NoError(t, err)
 	return credential
 }
@@ -206,6 +205,4 @@ type stubSecrets struct {
 }
 
 func (s *stubSecrets) NewSessionToken() (sessionvo.Token, error) { return s.token, s.tokenErr }
-func (s *stubSecrets) NewAPITokenSecret() (apitoken.Secret, error) {
-	return apitoken.Secret{}, nil
-}
+func (s *stubSecrets) NewRandomSecret() (string, error)          { return "", nil }

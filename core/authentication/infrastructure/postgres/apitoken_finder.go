@@ -65,7 +65,7 @@ func scanTokenRecord(row scanner) (listmytokens.TokenRecord, error) {
 	}
 	var scopes []string
 	if err := json.Unmarshal([]byte(scopesRaw), &scopes); err != nil {
-		return listmytokens.TokenRecord{}, fmt.Errorf("unmarshal scopes of token %s: %w", tokenID, err)
+		return listmytokens.TokenRecord{}, database.Unreadable("api token "+tokenID, fmt.Errorf("scopes: %w", err))
 	}
 	return listmytokens.TokenRecord{
 		ID:         tokenID,

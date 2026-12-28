@@ -70,7 +70,7 @@ func (r *Repository) refuseProject(ctx context.Context, gavelspace gavelspaceagg
 	}
 	ownerID, err := gavelspacevo.NewGavelspaceID(owner)
 	if err != nil {
-		return fmt.Errorf("read the gavelspace %q that owns project %s: %w", owner, project, err)
+		return database.Unreadable("gavelspace "+owner, fmt.Errorf("name: %w", err))
 	}
 	return gavelspaceagg.NewProjectTakenError(project, ownerID)
 }
@@ -174,7 +174,7 @@ func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, n
 	}
 	rebuilt, err := gavelspaceagg.ReconstituteGavelspace(name, tenantID, projects, version)
 	if err != nil {
-		return gavelspaceagg.Gavelspace{}, fmt.Errorf("rebuild gavelspace %s: %w", name, err)
+		return gavelspaceagg.Gavelspace{}, database.Unreadable("gavelspace "+name.String(), fmt.Errorf("reconstitute: %w", err))
 	}
 	return rebuilt, nil
 }

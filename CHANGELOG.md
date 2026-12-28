@@ -386,6 +386,16 @@
 
 ### Server
 
+- **Fixed: data that is stored and cannot be read is a fault of the server.**
+  A person stored without a name, a pleading with an empty title, evidence
+  without a source or a gate rule that is no longer valid made login, changing
+  a person, the tokens of a person, filing a pleading, finalizing a run and
+  reading a project answer 400 as if the caller had sent it. They answer 500
+  with a reference, and the log says which stored object could not be read.
+- **A password someone else gives is always temporary; creating a user says
+  "email already exists" only when the email is taken.** Other conflicts keep
+  their own text, and the server cleans expired sessions through a use case.
+
 - **Fixed: executable lines of Rust, Java and TypeScript.** A Rust line that
   starts with `*` (`*total += 1;`) is code, and a Java or TypeScript method
   whose `{` is alone on the next line no longer makes the file vanish from

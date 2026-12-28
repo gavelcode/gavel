@@ -84,11 +84,19 @@ func mustCreateTenant(t *testing.T, fixture authenticationFixture) string {
 
 func mustCreateUser(t *testing.T, f authenticationFixture, tenantID, email, password string) string {
 	t.Helper()
-	cmd, err := createuser.NewCommand(tenantID, email, "Test User", "admin", password, false, testTime)
+	cmd, err := createuser.NewCommand(tenantID, email, "Test User", "admin", password, testTime)
 	require.NoError(t, err)
 	result, err := f.createUser.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 	return result.UserID
+}
+
+func mustSettlePassword(t *testing.T, f authenticationFixture, userID, temporary string) {
+	t.Helper()
+	cmd, err := changepassword.NewCommand(userID, temporary, "settled-password", testTime)
+	require.NoError(t, err)
+	_, err = f.changePw.Execute(context.Background(), cmd)
+	require.NoError(t, err)
 }
 
 func mustLogin(t *testing.T, f authenticationFixture, tenantSlug, email, password string) login.Result {
@@ -126,6 +134,7 @@ func TestAuthenticationLifecycle_TokenIssueAndRevoke(t *testing.T) {
 
 	tenantID := mustCreateTenant(t, fixture)
 	userID := mustCreateUser(t, fixture, tenantID, "bob@example.com", "password123")
+	mustSettlePassword(t, fixture, userID, "password123")
 
 	issueCmd, err := issuetoken.NewCommand(userID, "ci-token", []string{"ingest"}, testTime, apitoken.NoDuration(), fullAsker())
 	require.NoError(t, err)
@@ -265,6 +274,7 @@ func TestAuthenticationLifecycle_ResolvePrincipal_APIToken(t *testing.T) {
 
 	tenantID := mustCreateTenant(t, fixture)
 	userID := mustCreateUser(t, fixture, tenantID, "grace@example.com", "password123")
+	mustSettlePassword(t, fixture, userID, "password123")
 
 	issueCmd, err := issuetoken.NewCommand(userID, "deploy-token", []string{"ingest"}, testTime, apitoken.NoDuration(), fullAsker())
 	require.NoError(t, err)

@@ -154,16 +154,16 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 	detail.VerdictOutcome = verdictOutcome.String
 	detail.Scope, err = scopeViewOf(scopePattern, scopeExcludes)
 	if err != nil {
-		return nil, fmt.Errorf("case file %s scope: %w", detail.ID, err)
+		return nil, database.Unreadable("case file "+detail.ID, fmt.Errorf("scope: %w", err))
 	}
 	detail.CoveragePercent = coveragePercentOf(coveredLines, totalLines)
 	detail.StartedAt, err = database.ParseTime(startedAtStr)
 	if err != nil {
-		return nil, fmt.Errorf("case file %s started_at: %w", detail.ID, err)
+		return nil, database.Unreadable("case file "+detail.ID, fmt.Errorf("started_at: %w", err))
 	}
 	detail.CreatedAt, err = database.ParseTime(createdAtStr)
 	if err != nil {
-		return nil, fmt.Errorf("case file %s created_at: %w", detail.ID, err)
+		return nil, database.Unreadable("case file "+detail.ID, fmt.Errorf("created_at: %w", err))
 	}
 
 	evidences, err := loadEvidenceSummaries(ctx, transaction, caseFileID.String())
@@ -201,7 +201,7 @@ func loadEvidenceSummaries(ctx context.Context, transaction *database.Tx, caseFi
 		}
 		summary.CollectedAt, err = database.ParseTime(collectedAtStr)
 		if err != nil {
-			return nil, fmt.Errorf("evidence %s collected_at: %w", summary.ID, err)
+			return nil, database.Unreadable("evidence "+summary.ID, fmt.Errorf("collected_at: %w", err))
 		}
 		items = append(items, summary)
 	}
@@ -248,16 +248,16 @@ func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
 	summary.VerdictOutcome = verdictOutcome.String
 	summary.Scope, err = scopeViewOf(scopePattern, scopeExcludes)
 	if err != nil {
-		return casefilelist.CaseFileSummary{}, fmt.Errorf("case file %s scope: %w", summary.ID, err)
+		return casefilelist.CaseFileSummary{}, database.Unreadable("case file "+summary.ID, fmt.Errorf("scope: %w", err))
 	}
 	summary.CoveragePercent = coveragePercentOf(coveredLines, totalLines)
 	summary.StartedAt, err = database.ParseTime(startedAtStr)
 	if err != nil {
-		return casefilelist.CaseFileSummary{}, fmt.Errorf("case file %s started_at: %w", summary.ID, err)
+		return casefilelist.CaseFileSummary{}, database.Unreadable("case file "+summary.ID, fmt.Errorf("started_at: %w", err))
 	}
 	summary.CreatedAt, err = database.ParseTime(createdAtStr)
 	if err != nil {
-		return casefilelist.CaseFileSummary{}, fmt.Errorf("case file %s created_at: %w", summary.ID, err)
+		return casefilelist.CaseFileSummary{}, database.Unreadable("case file "+summary.ID, fmt.Errorf("created_at: %w", err))
 	}
 
 	return summary, nil

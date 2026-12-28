@@ -23,10 +23,9 @@ func newTestHandlerWithRuns(listFinder *fakeListFinder, getFinder *fakeGetFinder
 	repo := mempleading.NewPleadingRepository()
 	keys := fakeKeys{}
 	return pleading.New(pleading.Deps{
-		ListPleadings: pleadinglist.NewHandler(listFinder, listFinder, listFinder, keys),
+		ListPleadings: pleadinglist.NewHandler(listFinder, listFinder, listFinder, keys, projectIDs),
 		GetPleading:   pleadingget.NewHandler(getFinder, getFinder, keys),
-		FilePleading:  pleadingfile.NewHandler(repo, runs),
-		ProjectIDs:    projectIDs,
+		FilePleading:  pleadingfile.NewHandler(repo, runs, projectIDs),
 	})
 }
 
@@ -375,4 +374,25 @@ func TestFileProjectPleading_ARunRecordedUnderHEADCanStandBehindAPullRequest(t *
 	_, ok := fileWith(t, handler, body).(gen.FileProjectPleading201JSONResponse)
 
 	require.True(t, ok)
+}
+
+func TestListProjectPleadings_AKeyThatCannotExistReturns404(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeProjectIDs{id: testProjectID})
+
+	resp, err := handler.ListProjectPleadings(authContext(), gen.ListProjectPleadingsRequestObject{Key: "Not A Key"})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.ListProjectPleadings404JSONResponse)
+	assert.True(t, ok, "expected 404 response, got %T", resp)
+}
+
+func TestFileProjectPleading_AKeyThatCannotExistReturns404(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeProjectIDs{id: testProjectID})
+	body := validBody()
+
+	resp, err := handler.FileProjectPleading(authContext(), gen.FileProjectPleadingRequestObject{Key: "Not A Key", Body: &body})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.FileProjectPleading404JSONResponse)
+	assert.True(t, ok, "expected 404 response, got %T", resp)
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -63,6 +64,7 @@ func TestProjectIDsOfRefusesAProjectThatIsNotAnId(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `"p-2"`)
+	assert.Equal(t, failure.Internal, failure.Of(err))
 }
 
 func TestProjectIDsOfRejectsAnEmptyName(t *testing.T) {

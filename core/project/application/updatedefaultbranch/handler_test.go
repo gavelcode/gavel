@@ -106,3 +106,43 @@ func TestNewCommandRejectsBlankFields(t *testing.T) {
 func TestNewHandlerRejectsNilRepo(t *testing.T) {
 	assert.Panics(t, func() { updatedefaultbranch.NewHandler(nil) })
 }
+
+func TestHandlerExecuteByTheKeyOfTheProject(t *testing.T) {
+	projects := newFakeProjectRepo()
+	project := mustProject(t)
+	projects.seed(project)
+	cmd, err := updatedefaultbranch.NewCommandByKey(testTenant.String(), "svc", "master")
+	require.NoError(t, err)
+
+	_, err = updatedefaultbranch.NewHandler(projects).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	persisted, err := projects.FindByID(context.Background(), testTenant, project.ID())
+	require.NoError(t, err)
+	assert.Equal(t, "master", persisted.DefaultBranch().String())
+}
+
+func TestHandlerExecuteByAKeyThatDoesNotExistIsNotFound(t *testing.T) {
+	projects := newFakeProjectRepo()
+	projects.seed(mustProject(t))
+	cmd, err := updatedefaultbranch.NewCommandByKey(testTenant.String(), "other", "master")
+	require.NoError(t, err)
+
+	_, err = updatedefaultbranch.NewHandler(projects).Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestNewCommandByKeyRefusesWhatCannotBeAKeyAsAProjectThatDoesNotExist(t *testing.T) {
+	_, err := updatedefaultbranch.NewCommandByKey(testTenant.String(), "Not A Key", "master")
+
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestNewCommandByKeyRefusesABlankKey(t *testing.T) {
+	_, err := updatedefaultbranch.NewCommandByKey(testTenant.String(), " ", "master")
+
+	require.ErrorIs(t, err, updatedefaultbranch.ErrInvalidCommand)
+}

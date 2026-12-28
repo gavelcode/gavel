@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/pleading/application/projectids"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -12,9 +13,10 @@ type Handler struct {
 	gavelspaces GavelspaceProjects
 	verdicts    Verdicts
 	keys        ProjectKeys
+	projects    projectids.ProjectIDs
 }
 
-func NewHandler(lister Finder, gavelspaces GavelspaceProjects, verdicts Verdicts, keys ProjectKeys) *Handler {
+func NewHandler(lister Finder, gavelspaces GavelspaceProjects, verdicts Verdicts, keys ProjectKeys, projects projectids.ProjectIDs) *Handler {
 	if lister == nil {
 		panic("query/pleading/list: lister must not be nil")
 	}
@@ -27,11 +29,22 @@ func NewHandler(lister Finder, gavelspaces GavelspaceProjects, verdicts Verdicts
 	if keys == nil {
 		panic("query/pleading/list: keys must not be nil")
 	}
-	return &Handler{lister: lister, gavelspaces: gavelspaces, verdicts: verdicts, keys: keys}
+	if projects == nil {
+		panic("query/pleading/list: projects must not be nil")
+	}
+	return &Handler{lister: lister, gavelspaces: gavelspaces, verdicts: verdicts, keys: keys, projects: projects}
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	tenantID := query.TenantID()
+	projectID := query.ProjectID()
+	if !query.ProjectKey().IsZero() {
+		var err error
+		projectID, err = h.projects.IDOf(ctx, tenantID, query.ProjectKey())
+		if err != nil {
+			return Result{}, fmt.Errorf("id of project %s: %w", query.ProjectKey(), err)
+		}
+	}
 	var inProjects []projectvo.ProjectID
 	if query.Gavelspace() != "" {
 		var err error
@@ -43,7 +56,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 			return Result{}, nil
 		}
 	}
-	items, total, err := h.lister.ListByProject(ctx, tenantID, query.ProjectID(), inProjects, query.Limit(), query.Offset())
+	items, total, err := h.lister.ListByProject(ctx, tenantID, projectID, inProjects, query.Limit(), query.Offset())
 	if err != nil {
 		return Result{}, err
 	}

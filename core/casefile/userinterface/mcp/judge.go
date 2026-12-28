@@ -244,11 +244,38 @@ func judgedAgainst(proj judgeProject) string {
 	return ""
 }
 
+var rulesThatDoNotFailForWhatIsNew = []string{"coverage", "new_code_coverage", "tests", "tool_execution"}
+
 func failedGateAdvice(anythingNew bool, failedRules []string) string {
-	if anythingNew {
-		return "Quality gate FAILED. Fix everything listed as new above before saying that the work is finished; findings that are already accepted stay as they are unless you are asked to fix them.\n"
+	var fromNew, fromElsewhere []string
+	for _, rule := range failedRules {
+		if slices.Contains(rulesThatDoNotFailForWhatIsNew, rule) {
+			fromElsewhere = append(fromElsewhere, rule)
+		} else {
+			fromNew = append(fromNew, rule)
+		}
 	}
-	return "Quality gate FAILED, and no finding or violation is new: see the rules marked FAIL above (" + strings.Join(failedRules, ", ") + ").\n"
+	var builder strings.Builder
+	builder.WriteString("Quality gate FAILED")
+	if len(failedRules) > 0 {
+		builder.WriteString(" by " + strings.Join(failedRules, ", "))
+	}
+	builder.WriteString(".")
+	switch {
+	case len(fromNew) > 0 && anythingNew:
+		fmt.Fprintf(&builder, " Fix everything listed as new above, which is what %s failed for, before saying that the work is finished; findings that are already accepted stay as they are unless you are asked to fix them.", strings.Join(fromNew, ", "))
+	case !anythingNew:
+		builder.WriteString(" No finding or violation is new: see the rules marked FAIL above.")
+	}
+	if len(fromElsewhere) > 0 {
+		verb := "does"
+		if len(fromElsewhere) > 1 {
+			verb = "do"
+		}
+		fmt.Fprintf(&builder, " %s %s not fail because of new findings: see their rulings above.", strings.Join(fromElsewhere, ", "), verb)
+	}
+	builder.WriteString("\n")
+	return builder.String()
 }
 
 func reasonSuffix(outcome executor.Outcome) string {

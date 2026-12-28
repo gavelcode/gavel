@@ -255,6 +255,33 @@ func TestFormatJudgeOutput_NoTreesOfFindingsNorOfCoverage(t *testing.T) {
 	assert.Contains(t, result, "Coverage: 80.0%")
 }
 
+func TestFormatJudgeOutput_TheAdviceNamesEveryRuleThatFailedAndSaysToFixWhatIsNewOnlyForTheOnesNewThingsFail(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","coverage_percent":70.0,
+		"rulings":[{"subtype":"coverage","passed":false,"state":"failed","detail":"70.0% (min 80.0%)"},{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 new"}],
+		"newness":{"findings_compared":true,"findings_comparison":"compared","new_findings":1},
+		"findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":1,"message":"fresh","status":"new"}]}`)
+
+	result, err := formatJudgeOutput(judged(input, 1))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Quality gate FAILED by coverage, code_quality.")
+	assert.Contains(t, result, "Fix everything listed as new above, which is what code_quality failed for")
+	assert.Contains(t, result, "coverage does not fail because of new findings")
+}
+
+func TestFormatJudgeOutput_ARuleThatFailsForNewThingsAloneNeverSaysThereIsNothingToFix(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml",
+		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 new"}],
+		"newness":{"findings_compared":true,"findings_comparison":"compared","new_findings":1},
+		"findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":1,"message":"fresh","status":"new"}]}`)
+
+	result, err := formatJudgeOutput(judged(input, 1))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Quality gate FAILED by code_quality.")
+	assert.NotContains(t, result, "does not fail because of new findings")
+}
+
 func TestFormatJudgeOutput_AFailureWithNothingNewPointsAtTheRuleThatFailed(t *testing.T) {
 	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","coverage_percent":70.0,
 		"rulings":[{"subtype":"coverage","passed":false,"state":"failed","detail":"70.0% (min 80.0%)"}],
@@ -265,7 +292,7 @@ func TestFormatJudgeOutput_AFailureWithNothingNewPointsAtTheRuleThatFailed(t *te
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Quality gate FAILED")
-	assert.Contains(t, result, "no finding or violation is new")
+	assert.Contains(t, result, "No finding or violation is new")
 	assert.Contains(t, result, "coverage")
 	assert.NotContains(t, result, "Fix everything listed as new")
 }

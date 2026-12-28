@@ -755,3 +755,16 @@ func TestReapply_AnInstallThatFailsLeavesTheDeclarationUntouched(t *testing.T) {
 	require.ErrorIs(t, err, initworkspace.ErrInstallBazelFiles)
 	assert.Equal(t, []string{"install"}, env.events)
 }
+
+func TestStart_TheBlanksAroundTheNameAndThePatternOfAProjectAreNotPartOfThem(t *testing.T) {
+	env := newWorld()
+	projects := []initworkspace.ProjectAnswer{{Name: " backend ", Pattern: " //backend/... ", Languages: []string{"java"}}}
+
+	result, err := env.handler().Execute(context.Background(), start(t, projects))
+
+	require.NoError(t, err)
+	declared := env.declaration.Projects.List()[0]
+	assert.Equal(t, "backend", declared.Name())
+	assert.Equal(t, "//backend/...", declared.Pattern().String())
+	assert.Equal(t, initworkspace.ProjectSummary{Name: "backend", Pattern: "//backend/...", Languages: []string{"java"}}, result.Projects[0])
+}

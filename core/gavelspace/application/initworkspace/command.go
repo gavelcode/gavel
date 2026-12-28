@@ -43,15 +43,19 @@ func NewStartCommand(workspace, name string, projects []ProjectAnswer, opts ...O
 	if len(projects) == 0 {
 		return Command{}, fmt.Errorf("%w: at least one project is required", ErrInvalidCommand)
 	}
+	trimmed := make([]ProjectAnswer, 0, len(projects))
 	for index, project := range projects {
-		if strings.TrimSpace(project.Name) == "" {
+		project.Name = strings.TrimSpace(project.Name)
+		project.Pattern = strings.TrimSpace(project.Pattern)
+		if project.Name == "" {
 			return Command{}, fmt.Errorf("%w: projects[%d] has no name", ErrInvalidCommand, index)
 		}
 		if len(project.Languages) == 0 {
 			return Command{}, fmt.Errorf("%w: project %q has no language", ErrInvalidCommand, project.Name)
 		}
+		trimmed = append(trimmed, project)
 	}
-	command := Command{workspace: workspace, name: gavelspaceID, projects: append([]ProjectAnswer(nil), projects...)}
+	command := Command{workspace: workspace, name: gavelspaceID, projects: trimmed}
 	for _, opt := range opts {
 		opt(&command)
 	}

@@ -230,3 +230,13 @@ func TestValidateReturnsWriteErrors(t *testing.T) {
 func TestNewCommandPanicsWithoutItsHandler(t *testing.T) {
 	assert.Panics(t, func() { validate.NewCommand(stubWorkspaceResolver, nil) })
 }
+
+func TestValidateAdvisesWritingAnArchitectureFileThatDoesNotExist(t *testing.T) {
+	loader := &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: `it does not exist, and project "api" selects archtest: write it, or take archtest out of its tooling`, ArchPolicyMissing: true}}}
+
+	out, err := execute(t, stubVerifier{}, loader)
+
+	require.Error(t, err)
+	assert.Contains(t, out, "Write .gavel/architecture.yml, or run gavel init --from=.gavel/gavel.yaml to propose one from the folders it knows")
+	assert.NotContains(t, out, "Correct it by hand")
+}

@@ -102,6 +102,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	view := buildView(found.TenantID, declared, server, drafts)
 	view.ArchPolicyError = archPolicyError
 	if need, lacking := declared.LackingArchitecture(); lacking && missingArchPolicy {
+		view.ArchPolicyMissing = true
 		view.ArchPolicyError = "it does not exist, and " + need.Sentence() + ": write it, or " + need.TakeOut()
 	}
 	return Result{ConfigPath: found.ConfigPath, View: view, Declaration: declared}, nil

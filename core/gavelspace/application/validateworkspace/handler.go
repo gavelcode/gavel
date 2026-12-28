@@ -64,7 +64,11 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 
 	if loadErr == nil {
 		if loaded.View.ArchPolicyError != "" {
-			result.Issues = append(result.Issues, Issue{Kind: Architecture, Text: ".gavel/architecture.yml cannot be used: " + loaded.View.ArchPolicyError})
+			kind := Architecture
+			if loaded.View.ArchPolicyMissing {
+				kind = MissingArchitecture
+			}
+			result.Issues = append(result.Issues, Issue{Kind: kind, Text: ".gavel/architecture.yml cannot be used: " + loaded.View.ArchPolicyError})
 		}
 		if policy := loaded.View.ArchPolicy; policy != nil {
 			for _, layer := range policy.Layers {

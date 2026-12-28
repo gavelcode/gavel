@@ -242,3 +242,12 @@ func TestExecute_WhenTheDeclarationCannotBeReadOnlyWhatDoesNotDependOnTheTooling
 	assert.True(t, verifier.toolingUnknown)
 	assert.False(t, verifier.toolingKnown)
 }
+
+func TestExecute_AMissingArchitectureFileIsNotOneThatCannotBeCorrected(t *testing.T) {
+	loader := &fakeLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: "it does not exist, and project \"api\" selects archtest", ArchPolicyMissing: true}}}
+
+	result := run(t, &fakeVerifier{}, loader)
+
+	require.Len(t, result.Issues, 1)
+	assert.Equal(t, validateworkspace.MissingArchitecture, result.Issues[0].Kind)
+}

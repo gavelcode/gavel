@@ -222,7 +222,7 @@ func TestStart_OverwritingReplacesADeclaredWorkspace(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.False(t, result.AlreadyDeclared)
-	assert.Equal(t, "write declaration", env.events[0])
+	assert.Equal(t, "write declaration", env.events[len(env.events)-1])
 }
 
 func TestIsDeclaredAsksTheFileWithTheExplicitPathMadeAbsolute(t *testing.T) {
@@ -285,7 +285,7 @@ func TestStart_WritesWhatInitProposesWithTheLayersThatExist(t *testing.T) {
 	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"write declaration", "write architecture", "install"}, env.events)
+	assert.Equal(t, []string{"install", "write architecture", "write declaration"}, env.events)
 	assert.Equal(t, "/repo/.gavel/gavel.yaml", env.writtenTo)
 	projects := env.declaration.Projects.List()
 	require.Len(t, projects, 1)
@@ -508,7 +508,7 @@ func TestReapply_CopiesTheFileInstallsAndWritesTheStarterWhenArchtestIsSelected(
 
 	require.NoError(t, err)
 	assert.Equal(t, "/src/gavel.yaml", env.loadedWith.ConfigPath())
-	assert.Equal(t, []string{"copy declaration", "write architecture", "install"}, env.events)
+	assert.Equal(t, []string{"install", "write architecture", "copy declaration"}, env.events)
 	assert.Equal(t, "/src/gavel.yaml", env.copiedFrom)
 	assert.Equal(t, "/repo/.gavel/gavel.yaml", env.copiedTo)
 	assert.Equal(t, []string{"common", "go"}, env.installTool)
@@ -570,7 +570,7 @@ func TestReapply_ArchtestNotSelectedWritesNoArchitectureFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, initworkspace.ArchitectureAbsent, result.Architecture)
 	assert.Nil(t, env.policyWritten)
-	assert.Equal(t, []string{"copy declaration", "install"}, env.events)
+	assert.Equal(t, []string{"install", "copy declaration"}, env.events)
 }
 
 func TestReapply_AGoodArchitectureFileIsKept(t *testing.T) {
@@ -620,7 +620,7 @@ func TestReapply_ACopyThatFailsIsNamed(t *testing.T) {
 	_, err := env.handler().Execute(context.Background(), reapply(t))
 
 	require.ErrorIs(t, err, initworkspace.ErrWriteDeclaration)
-	assert.NotContains(t, env.events, "install")
+	assert.Equal(t, []string{"install", "copy declaration"}, env.events)
 }
 
 func TestCommandsAreValidatedWhenBuilt(t *testing.T) {
@@ -729,4 +729,29 @@ func TestReapply_AGoodArchitectureFileIsKeptEvenWhenNobodySelectsArchtest(t *tes
 
 	require.NoError(t, err)
 	assert.Equal(t, initworkspace.ArchitectureKept, result.Architecture)
+}
+
+func TestStart_AnInstallThatFailsLeavesNoDeclarationNorStarterBehind(t *testing.T) {
+	env := newWorld()
+	env.folders = goFolders
+	env.modified = nil
+	env.installErr = errors.New("two bridges with one name")
+
+	_, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.ErrorIs(t, err, initworkspace.ErrInstallBazelFiles)
+	assert.Equal(t, []string{"install"}, env.events)
+}
+
+func TestReapply_AnInstallThatFailsLeavesTheDeclarationUntouched(t *testing.T) {
+	env := newWorld()
+	env.loadResult = reappliedView()
+	env.folders = goFolders
+	env.modified = nil
+	env.installErr = errors.New("two bridges with one name")
+
+	_, err := env.handler().Execute(context.Background(), reapply(t))
+
+	require.ErrorIs(t, err, initworkspace.ErrInstallBazelFiles)
+	assert.Equal(t, []string{"install"}, env.events)
 }

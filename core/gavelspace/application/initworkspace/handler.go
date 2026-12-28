@@ -86,15 +86,15 @@ func (h *Handler) start(command Command) (Result, error) {
 	}
 	declaration.ConfigPath = path
 
-	if err := h.deps.Files.Write(path, declaration); err != nil {
-		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, display, err)
+	modified, err := h.deps.Installer.Install(command.workspace, languages)
+	if err != nil {
+		return Result{}, fmt.Errorf("%w: %w", ErrInstallBazelFiles, err)
 	}
 	if err := h.writeStarter(command.workspace, plan); err != nil {
 		return Result{}, err
 	}
-	modified, err := h.deps.Installer.Install(command.workspace, languages)
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: %w", ErrInstallBazelFiles, err)
+	if err := h.deps.Files.Write(path, declaration); err != nil {
+		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, display, err)
 	}
 	aspects, binaries := h.deps.Catalog.Catalog(languages)
 	return Result{
@@ -150,15 +150,15 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 		return Result{}, missingArchitecture(selecting)
 	}
 
-	if err := h.deps.Files.Copy(command.source, path); err != nil {
-		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, display, err)
+	modified, err := h.deps.Installer.Install(command.workspace, tooling, bridges...)
+	if err != nil {
+		return Result{}, fmt.Errorf("%w: %w", ErrInstallBazelFiles, err)
 	}
 	if err := h.writeStarter(command.workspace, plan); err != nil {
 		return Result{}, err
 	}
-	modified, err := h.deps.Installer.Install(command.workspace, tooling, bridges...)
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: %w", ErrInstallBazelFiles, err)
+	if err := h.deps.Files.Copy(command.source, path); err != nil {
+		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, display, err)
 	}
 	aspects, binaries := h.deps.Catalog.Catalog(tooling)
 	return Result{

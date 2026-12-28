@@ -155,7 +155,11 @@ func readBaseline(ctx context.Context, cli *executor.CLI, projectName, uri strin
 			fmt.Fprintf(&builder, "A server is configured (%s): a run judges against the baseline of that server, the one CI uses. The counts below are those of the local copy in .gavel/baseline, which does not judge.\n\n", data.Server)
 		}
 		if !proj.Baseline.Known {
-			fmt.Fprintln(&builder, "No baseline data found. Run `gavel judge` to establish a baseline.")
+			if data.Server != "" {
+				fmt.Fprintf(&builder, "No baseline data found in .gavel/baseline, and a run with a server does not write it: the baseline is kept by the server %s.\n", data.Server)
+			} else {
+				fmt.Fprintln(&builder, "No baseline data found. Run `gavel judge` to establish a baseline.")
+			}
 		} else {
 			if proj.Baseline.FindingsKnown {
 				fmt.Fprintf(&builder, "Findings fingerprints: %d\n", proj.Baseline.FindingsCount)

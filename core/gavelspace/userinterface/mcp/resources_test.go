@@ -456,6 +456,17 @@ func baselineJSON(known, findingsKnown, violationsKnown bool, findings, violatio
 	return fmt.Sprintf(`{"projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{"known":%t,"findings_known":%t,"violations_known":%t,"findings_count":%d,"violations_count":%d}}]}`, known, findingsKnown, violationsKnown, findings, violations)
 }
 
+func TestReadBaseline_WithAServerDoesNotAdviseJudgingToWriteALocalBaseline(t *testing.T) {
+	result, err := readBaseline(context.Background(), fakeCLI(t, `{"server":"https://gavel.example","projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{"known":false}}]}`), "core", "gavel://projects/core/baseline")
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "No baseline data found in .gavel/baseline")
+	assert.Contains(t, text, "a run with a server does not write it")
+	assert.Contains(t, text, "the baseline is kept by the server https://gavel.example")
+	assert.NotContains(t, text, "Run `gavel judge` to establish a baseline")
+}
+
 func TestReadBaseline_AKindTheBaselineNeverKnewIsNotZeroAccepted(t *testing.T) {
 	result, err := readBaseline(context.Background(), fakeCLI(t, baselineJSON(true, true, false, 4, 0)), "core", "gavel://projects/core/baseline")
 

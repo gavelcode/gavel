@@ -211,7 +211,6 @@ func TestStart_ADeclaredWorkspaceIsLeftAloneWithoutOverwriting(t *testing.T) {
 	assert.True(t, result.AlreadyDeclared)
 	assert.Equal(t, ".gavel/gavel.yaml", result.ConfigPath)
 	assert.False(t, env.wrote())
-	assert.False(t, env.policyChecked)
 }
 
 func TestStart_OverwritingReplacesADeclaredWorkspace(t *testing.T) {
@@ -383,7 +382,6 @@ func TestStart_ALanguageWithoutArchtestInTheCatalogIsNotReportedAsUnchecked(t *t
 	require.NoError(t, err)
 	assert.Empty(t, result.WithoutArchitecture)
 	assert.Equal(t, initworkspace.ArchitectureAbsent, result.Architecture)
-	assert.False(t, env.policyChecked)
 }
 
 func TestStart_TheLanguagesGoToTheInstallerInTheOrderAnsweredWithoutRepeats(t *testing.T) {
@@ -572,7 +570,6 @@ func TestReapply_ArchtestNotSelectedWritesNoArchitectureFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, initworkspace.ArchitectureAbsent, result.Architecture)
 	assert.Nil(t, env.policyWritten)
-	assert.False(t, env.policyChecked)
 	assert.Equal(t, []string{"copy declaration", "install"}, env.events)
 }
 
@@ -674,4 +671,62 @@ func TestNewHandlerPanicsWhenACollaboratorIsMissing(t *testing.T) {
 		})
 	}
 	assert.NotPanics(t, func() { initworkspace.NewHandler(complete) })
+}
+
+func TestStart_AnArchitectureFileThatCannotBeUsedStopsTheInitEvenWhenNobodySelectsArchtest(t *testing.T) {
+	env := newWorld()
+	env.policyErr = errors.New("layers that match no folder of the repository: domain (x/...)")
+
+	_, err := env.handler().Execute(context.Background(), start(t, answers("java")))
+
+	require.ErrorIs(t, err, initworkspace.ErrUnusableArchitecture)
+	assert.False(t, env.wrote())
+}
+
+func TestStart_AGoodArchitectureFileIsKeptEvenWhenNobodySelectsArchtest(t *testing.T) {
+	env := newWorld()
+	env.policy = policyOf(t)
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("java")))
+
+	require.NoError(t, err)
+	assert.Equal(t, initworkspace.ArchitectureKept, result.Architecture)
+	assert.Empty(t, result.WithoutArchitecture)
+}
+
+func TestStart_WithoutAFileAndWithoutArchtestThereIsNothingToDoAboutArchitecture(t *testing.T) {
+	env := newWorld()
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("java")))
+
+	require.NoError(t, err)
+	assert.Equal(t, initworkspace.ArchitectureAbsent, result.Architecture)
+	assert.Nil(t, env.policyWritten)
+	assert.Empty(t, result.WithoutArchitecture)
+}
+
+func TestReapply_AnArchitectureFileThatCannotBeUsedChangesNothingEvenWhenNobodySelectsArchtest(t *testing.T) {
+	env := newWorld()
+	view := reappliedView()
+	view.View.Projects[0].ToolSelection = map[string][]string{"go": {"golangci-lint"}}
+	env.loadResult = view
+	env.policyErr = errors.New("layers that match no folder of the repository: domain (x/...)")
+
+	_, err := env.handler().Execute(context.Background(), reapply(t))
+
+	require.ErrorIs(t, err, initworkspace.ErrUnusableArchitecture)
+	assert.False(t, env.wrote())
+}
+
+func TestReapply_AGoodArchitectureFileIsKeptEvenWhenNobodySelectsArchtest(t *testing.T) {
+	env := newWorld()
+	view := reappliedView()
+	view.View.Projects[0].ToolSelection = map[string][]string{"go": {"golangci-lint"}}
+	env.loadResult = view
+	env.policy = policyOf(t)
+
+	result, err := env.handler().Execute(context.Background(), reapply(t))
+
+	require.NoError(t, err)
+	assert.Equal(t, initworkspace.ArchitectureKept, result.Architecture)
 }

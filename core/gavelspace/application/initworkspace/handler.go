@@ -79,9 +79,6 @@ func (h *Handler) start(command Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if plan.mustExist && len(plan.covered) == 0 {
-		plan = plan.withoutCoverage()
-	}
 
 	declaration, summaries, err := h.proposal(command, plan)
 	if err != nil {
@@ -149,7 +146,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 	if err != nil {
 		return Result{}, err
 	}
-	if plan.mustExist && len(plan.covered) == 0 {
+	if len(needing) > 0 && len(plan.covered) == 0 {
 		return Result{}, missingArchitecture(selecting)
 	}
 
@@ -177,16 +174,10 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 }
 
 type architecturePlan struct {
-	needing   []string
-	kept      bool
-	mustExist bool
-	starter   *archpolicy.Starter
-	covered   []string
-}
-
-func (p architecturePlan) withoutCoverage() architecturePlan {
-	p.mustExist = false
-	return p
+	needing []string
+	kept    bool
+	starter *archpolicy.Starter
+	covered []string
 }
 
 func (p architecturePlan) state() ArchitectureState {
@@ -206,9 +197,6 @@ func (p architecturePlan) archtestFor(language string) bool {
 
 func (h *Handler) architectureFor(workspace string, needing []string) (architecturePlan, error) {
 	plan := architecturePlan{needing: needing}
-	if len(needing) == 0 {
-		return plan, nil
-	}
 	_, err := h.deps.Architecture.LoadPolicy(workspace)
 	switch {
 	case err == nil:
@@ -219,7 +207,9 @@ func (h *Handler) architectureFor(workspace string, needing []string) (architect
 		return architecturePlan{}, fmt.Errorf("%w: %w", ErrUnusableArchitecture, err)
 	}
 
-	plan.mustExist = true
+	if len(needing) == 0 {
+		return plan, nil
+	}
 	walk := h.deps.Folders.Walk(workspace)
 	starter, found := archpolicy.NewStarter(needing, walk.Folders())
 	if found {

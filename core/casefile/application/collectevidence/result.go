@@ -21,8 +21,11 @@ type Result struct {
 	CoverageWarning   CoverageWarning
 	CoverageReason    string
 	NoCoverageData    bool
+	CoverageEmpty     bool
+	NewCodeMeasured   bool
 	Tests             TestOutcome
 	UnanalyzedTools   []string
+	ReportedTools     []string
 	NewCodeUnmeasured bool
 }
 

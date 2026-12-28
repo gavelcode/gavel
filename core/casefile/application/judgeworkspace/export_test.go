@@ -21,3 +21,5 @@ var (
 	BridgeSpecs              = bridgeSpecs
 	NewViolationsOf          = newViolationsOf
 )
+
+func OptionsOf(command Command) Options { return command.options() }

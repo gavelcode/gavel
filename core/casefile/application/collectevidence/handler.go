@@ -3,6 +3,7 @@ package collectevidence
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
@@ -180,14 +181,18 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		CoverageWarning:   coverage.warning,
 		CoverageReason:    coverage.reason,
 		NoCoverageData:    !cmd.Quick() && rawLCOV == nil,
+		CoverageEmpty:     coverage.empty,
+		NewCodeMeasured:   newCode.measured,
 		Tests:             coverage.tests,
 		UnanalyzedTools:   unanalyzedTools,
+		ReportedTools:     reportedTools(found, bridged),
 	}, nil
 }
 
 type newCodeOutcome struct {
 	percent    float64
 	unmeasured bool
+	measured   bool
 }
 
 func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targetscope.Scope, rawLCOV []byte, evidences *[]evidencedto.Evidence) (newCodeOutcome, error) {
@@ -216,7 +221,7 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targets
 		return newCodeOutcome{}, fmt.Errorf("new code coverage: %w", err)
 	}
 	*evidences = append(*evidences, nccRes.Evidence)
-	return newCodeOutcome{percent: nccRes.Percent}, nil
+	return newCodeOutcome{percent: nccRes.Percent, measured: nccRes.Measured}, nil
 }
 
 func coverageOptionsOf(cmd Command, scope targetscope.Scope) CoverageOptions {
@@ -280,6 +285,7 @@ type coverageOutcome struct {
 	warning CoverageWarning
 	reason  string
 	tests   TestOutcome
+	empty   bool
 }
 
 func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope targetscope.Scope, targets []string, evidences *[]evidencedto.Evidence) (coverageOutcome, error) {
@@ -307,9 +313,20 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope target
 
 	*evidences = append(*evidences, covRes.Evidence)
 	outcome.percent = covRes.Percent
+	outcome.empty = !covRes.Measured
 	outcome.byFile = covRes.Evidence.Coverage.ByFile
 	outcome.raw = data
 	return outcome, nil
+}
+
+func reportedTools(found collectedFindings, bridged BridgeResult) []string {
+	reported := slices.Clone(found.reported)
+	for _, raw := range bridged.RawFiles {
+		if !slices.Contains(reported, raw.Source) {
+			reported = append(reported, raw.Source)
+		}
+	}
+	return reported
 }
 
 func appendUnanalyzedTools(evidences []evidencedto.Evidence, tools []string) []evidencedto.Evidence {

@@ -163,6 +163,18 @@ func TestRunTrends_WithBranchFilter(t *testing.T) {
 	assert.Contains(t, result, "core")
 }
 
+func TestRunTrends_AnOmittedLimitIsTenAndANegativeOneReachesTheCLIToBeRefused(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `[]`)
+
+	_, err := runTrends(context.Background(), cli, TrendsInput{Project: "core"})
+	require.NoError(t, err)
+	assert.Contains(t, args(), "--limit=10")
+
+	_, err = runTrends(context.Background(), cli, TrendsInput{Project: "core", Limit: -2})
+	require.NoError(t, err)
+	assert.Contains(t, args(), "--limit=-2")
+}
+
 func TestTrendArrow_PositiveDelta(t *testing.T) {
 	assert.Equal(t, "▲", trendArrow(5.0))
 }
@@ -261,7 +273,8 @@ func TestRunCoverage_ParseError(t *testing.T) {
 	cli := fakeCLI(t, "not json")
 	_, err := runCoverage(context.Background(), cli, CoverageInput{})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse judge output")
+	assert.Contains(t, err.Error(), "not json")
+	assert.NotContains(t, err.Error(), "invalid character")
 }
 
 func TestRunCoverage_NoCoveragePercent(t *testing.T) {
@@ -271,7 +284,8 @@ func TestRunCoverage_NoCoveragePercent(t *testing.T) {
 	result, err := runCoverage(context.Background(), cli, CoverageInput{})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "not collected")
+	assert.Contains(t, result, "Coverage: not measured")
+	assert.NotContains(t, result, "run gavel judge")
 }
 
 func TestRunLintFile_WithProjectFilter(t *testing.T) {
@@ -295,7 +309,8 @@ func TestRunLintFile_ParseError(t *testing.T) {
 	cli := fakeCLI(t, "not json")
 	_, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse lint output")
+	assert.Contains(t, err.Error(), "not json")
+	assert.NotContains(t, err.Error(), "invalid character")
 }
 
 func TestRunTrends_CLIError(t *testing.T) {
@@ -312,7 +327,7 @@ func TestTrendTimeAgo_MinutesAgo(t *testing.T) {
 }
 
 func TestRunJudge_ShowsViolationDetails(t *testing.T) {
-	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":2,"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/foo","target_pkg":"infra/bar","message":"forbidden import"},{"rule":"no_ui_in_app","source_pkg":"application/baz","target_pkg":"userinterface/qux","message":"layer violation"}]}]}`
+	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":2,"newness":{"new_violations":2},"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/foo","target_pkg":"infra/bar","message":"forbidden import"},{"rule":"no_ui_in_app","source_pkg":"application/baz","target_pkg":"userinterface/qux","message":"layer violation"}]}]}`
 	cli := fakeCLIWithExitCode(t, judgeJSON, 1)
 
 	result, err := runJudge(context.Background(), cli, JudgeInput{})
@@ -324,7 +339,7 @@ func TestRunJudge_ShowsViolationDetails(t *testing.T) {
 }
 
 func TestRunJudge_ShowsNewViolationMarker(t *testing.T) {
-	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"rulings":[{"subtype":"architecture","passed":false,"detail":"1 violation"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/x","target_pkg":"infra/y","message":"bad import","status":"new"}]}]}`
+	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"newness":{"new_violations":1},"rulings":[{"subtype":"architecture","passed":false,"detail":"1 violation"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/x","target_pkg":"infra/y","message":"bad import","status":"new"}]}]}`
 	cli := fakeCLIWithExitCode(t, judgeJSON, 1)
 
 	result, err := runJudge(context.Background(), cli, JudgeInput{})
@@ -345,7 +360,7 @@ func TestRunArch_NoViolations(t *testing.T) {
 }
 
 func TestRunArch_WithViolations(t *testing.T) {
-	archJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":2,"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/foo","target_pkg":"infra/bar","message":"forbidden import"},{"rule":"no_ui_in_app","source_pkg":"application/baz","target_pkg":"userinterface/qux","message":"layer violation","status":"new"}]}]}`
+	archJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":2,"newness":{"new_violations":2},"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/foo","target_pkg":"infra/bar","message":"forbidden import"},{"rule":"no_ui_in_app","source_pkg":"application/baz","target_pkg":"userinterface/qux","message":"layer violation","status":"new"}]}]}`
 	cli := fakeCLIWithExitCode(t, archJSON, 1)
 
 	result, err := runArch(context.Background(), cli, ArchInput{})
@@ -434,11 +449,18 @@ func TestRunLintFile_PassesNoBaselineUpdate(t *testing.T) {
 	assert.Contains(t, args(), "--no-baseline-update")
 }
 
-func TestRunCoverage_PassesNoBaselineUpdate(t *testing.T) {
+func TestRunCoverage_IsADryRunThatLeavesNothingBehind(t *testing.T) {
 	cli, args := fakeCLICapturingArgs(t, `{"projects":[]}`)
 	_, err := runCoverage(context.Background(), cli, CoverageInput{})
 	require.NoError(t, err)
-	assert.Contains(t, args(), "--no-baseline-update")
+	assert.Contains(t, args(), "--dry-run")
+}
+
+func TestRunJudge_IsADryRunThatLeavesNothingBehind(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `{"projects":[{"name":"core","verdict":"pass","rulings":[]}]}`)
+	_, err := runJudge(context.Background(), cli, JudgeInput{})
+	require.NoError(t, err)
+	assert.Contains(t, args(), "--dry-run")
 }
 
 func TestRunArch_InvokesTheLintVerb(t *testing.T) {
@@ -656,6 +678,7 @@ func TestRunLintFile_AnyOtherFailureOfTheCLIStaysAnError(t *testing.T) {
 
 func TestRunArch_AcceptedViolationsAreCountedAndNotListedBecauseTheRunOnlyListsTheNewOnes(t *testing.T) {
 	onlyAccepted := `{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"architecture","passed":true,"detail":"0 new"}],
+		"newness":{"findings_compared":true,"violations_compared":true,"accepted_violations":2},
 		"delta":{"has_previous":true,"existing_violations_count":2}}]}`
 
 	result, err := runArch(context.Background(), fakeCLI(t, onlyAccepted), ArchInput{})
@@ -666,7 +689,7 @@ func TestRunArch_AcceptedViolationsAreCountedAndNotListedBecauseTheRunOnlyListsT
 }
 
 func TestRunArch_TheTitleAndTheListSayThatTheyAreTheNewOnes(t *testing.T) {
-	someNew := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"rulings":[{"subtype":"architecture","passed":false,"detail":"3 violations (max 0)"}],
+	someNew := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"newness":{"findings_compared":true,"violations_compared":true,"new_violations":1,"accepted_violations":2},"rulings":[{"subtype":"architecture","passed":false,"detail":"3 violations (max 0)"}],
 		"delta":{"has_previous":true,"new_violations_count":1,"existing_violations_count":2},
 		"violations":[{"rule":"layers","source_pkg":"api","target_pkg":"domain","message":"forbidden","status":"new"}]}]}`
 
@@ -679,6 +702,7 @@ func TestRunArch_TheTitleAndTheListSayThatTheyAreTheNewOnes(t *testing.T) {
 
 func TestRunArch_AFailedRulingWithOnlyAcceptedViolationsIsNotAnArchitectureThatWasNotEvaluated(t *testing.T) {
 	onlyAccepted := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":0,"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations (max 0)"}],
+		"newness":{"findings_compared":true,"violations_compared":true,"accepted_violations":2},
 		"delta":{"has_previous":true,"existing_violations_count":2}}]}`
 
 	result, err := runArch(context.Background(), fakeCLIWithExitCode(t, onlyAccepted, 1), ArchInput{})
@@ -689,7 +713,7 @@ func TestRunArch_AFailedRulingWithOnlyAcceptedViolationsIsNotAnArchitectureThatW
 }
 
 func TestRunJudge_ACircleBetweenLayersIsNotAnArrowToNowhere(t *testing.T) {
-	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"rulings":[{"subtype":"architecture","passed":false,"detail":"1 violation"}],"violations":[{"rule":"detect_cycles","source_pkg":"application,platform","target_pkg":"","message":"layers application, platform depend on one another in a circle: application -> platform (a.go:3 imports b), platform -> application (b.go:4 imports a)","status":"new"}]}]}`
+	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"newness":{"new_violations":1},"rulings":[{"subtype":"architecture","passed":false,"detail":"1 violation"}],"violations":[{"rule":"detect_cycles","source_pkg":"application,platform","target_pkg":"","message":"layers application, platform depend on one another in a circle: application -> platform (a.go:3 imports b), platform -> application (b.go:4 imports a)","status":"new"}]}]}`
 	cli := fakeCLIWithExitCode(t, judgeJSON, 1)
 
 	result, err := runJudge(context.Background(), cli, JudgeInput{})

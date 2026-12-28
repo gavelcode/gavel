@@ -51,9 +51,8 @@ func TestReadArchitecture_APolicyThatCannotBeReadIsNotTheAbsenceOfOne(t *testing
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
-	assert.Contains(t, text, "cannot be used")
-	assert.Contains(t, text, "a quality gate with an architecture rule fails until it is corrected")
-	assert.Contains(t, text, `unknown layer "domein"`)
+	assert.Contains(t, text, ".gavel/architecture.yml cannot be used, so gavel judge does not run until it is fixed: parse architecture config: rule r: unknown layer \"domein\"")
+	assert.NotContains(t, text, "a quality gate with an architecture rule fails")
 	assert.NotContains(t, text, "No architecture policy")
 	assert.NotContains(t, text, "Create .gavel/architecture.yml")
 }
@@ -69,7 +68,8 @@ func TestReadArchitecture_InvalidJSON(t *testing.T) {
 	cli := fakeCLI(t, "not valid json")
 	_, err := readArchitecture(context.Background(), cli)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse projects output")
+	assert.Contains(t, err.Error(), "not valid json")
+	assert.NotContains(t, err.Error(), "invalid character")
 }
 
 func TestReadArchitecture_SaysThatCirclesAreLookedForWhenDetectCyclesIsOn(t *testing.T) {

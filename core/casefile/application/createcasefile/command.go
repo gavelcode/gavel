@@ -17,6 +17,9 @@ type Command struct {
 	startedAt time.Time
 	absolute  bool
 
+	gavelspace    string
+	hasGavelspace bool
+
 	scope         projectvo.Scope
 	hasScope      bool
 	scopePattern  string
@@ -57,6 +60,9 @@ func NewCommand(rawTenantID, rawProjectID, commitSHA, branch string, startedAt t
 	for _, opt := range opts {
 		opt(&cmd)
 	}
+	if cmd.hasGavelspace && cmd.gavelspace == "" {
+		return Command{}, fmt.Errorf("%w: gavelspace must not be empty", ErrInvalidCommand)
+	}
 	if cmd.hasScope {
 		scope, err := scopeOf(cmd.scopePattern, cmd.scopeExcludes)
 		if err != nil {
@@ -73,6 +79,8 @@ func (c Command) CommitSHA() string              { return c.commitSHA }
 func (c Command) Branch() string                 { return c.branch }
 func (c Command) StartedAt() time.Time           { return c.startedAt }
 func (c Command) Absolute() bool                 { return c.absolute }
+
+func (c Command) Gavelspace() (string, bool) { return c.gavelspace, c.hasGavelspace }
 
 func (c Command) Scope() (projectvo.Scope, bool) { return c.scope, c.hasScope }
 

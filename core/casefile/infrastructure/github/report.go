@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
+	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
 
 const (
@@ -98,9 +99,19 @@ func summaryOf(report reportchecks.Report, limit int) string {
 	head.WriteString("## Gavel verdict\n\n")
 	head.WriteString("| Project | Verdict | New | Fixed | Coverage |\n")
 	head.WriteString("|---------|---------|-----|-------|----------|\n")
+	var uncompared []string
 	for _, project := range report.Projects {
-		fmt.Fprintf(&head, "| %s | %s | %d | %d | %s |\n",
-			project.Name, verdictMark(project.Passed), project.New, project.Fixed, coverageCell(project.Coverage))
+		fixed := "—"
+		if project.Compared {
+			fixed = fmt.Sprintf("%d", project.Fixed)
+		} else {
+			uncompared = append(uncompared, project.Name)
+		}
+		fmt.Fprintf(&head, "| %s | %s | %d | %s | %s |\n",
+			project.Name, verdictMark(project.Passed), project.New, fixed, coverageCell(project.Coverage))
+	}
+	if len(uncompared) > 0 {
+		fmt.Fprintf(&head, "\nNo baseline to compare with for %s: every finding counts as new.\n", strings.Join(uncompared, ", "))
 	}
 	var tail strings.Builder
 	writeUnreadable(&tail, report.Unreadable)
@@ -185,9 +196,9 @@ func verdictMark(passed bool) string {
 	return "❌ fail"
 }
 
-func coverageCell(percent *float64) string {
-	if percent == nil {
+func coverageCell(measured *float64) string {
+	if measured == nil {
 		return "—"
 	}
-	return fmt.Sprintf("%.1f%%", *percent)
+	return percent.Figure(*measured).Text()
 }

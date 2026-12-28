@@ -66,13 +66,14 @@ func TestReadConfig_NoGavelspaceOrServer(t *testing.T) {
 	assert.NotContains(t, text, "Server")
 }
 
-func TestReadConfig_InvalidJSON_ReturnsRawOutput(t *testing.T) {
+func TestReadConfig_NotJSON_SaysWhatTheCommandSaid(t *testing.T) {
 	cli := fakeCLI(t, "not json at all")
 
-	result, err := readConfig(context.Background(), cli)
+	_, err := readConfig(context.Background(), cli)
 
-	require.NoError(t, err)
-	assert.Contains(t, result.Contents[0].Text, "not json at all")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not json at all")
+	assert.NotContains(t, err.Error(), "invalid character")
 }
 
 func TestReadProjects_FormatsOutput(t *testing.T) {
@@ -222,7 +223,8 @@ func TestFetchProjects_InvalidJSON(t *testing.T) {
 	cli := fakeCLI(t, "broken json")
 	_, err := fetchProjects(context.Background(), cli)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse projects output")
+	assert.Contains(t, err.Error(), "broken json")
+	assert.NotContains(t, err.Error(), "invalid character")
 }
 
 func TestReadQualityGate_SkipsNonMatchingProjects(t *testing.T) {

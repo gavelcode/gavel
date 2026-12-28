@@ -144,8 +144,8 @@ func TestSummaryListsProjectsCoverageAndViolations(t *testing.T) {
 	sent := sentFor(t, reportchecks.Report{
 		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,
 		Projects: []reportchecks.Project{
-			{Name: "core", Passed: true, Fixed: 2, Coverage: &coverage},
-			{Name: "web", Passed: false, New: 3},
+			{Name: "core", Passed: true, Fixed: 2, Compared: true, Coverage: &coverage},
+			{Name: "web", Passed: false, New: 3, Compared: true},
 		},
 		Violations: []reportchecks.Violation{{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "forbidden import"}},
 	})
@@ -157,6 +157,31 @@ func TestSummaryListsProjectsCoverageAndViolations(t *testing.T) {
 		"| web | ❌ fail | 3 | 0 | — |\n"+
 		"\n### Architecture violations\n\n"+
 		"- `web/a` → `web/b` (deny): forbidden import\n", sent.Output.Summary)
+}
+
+func TestSummaryOfAFirstRunSaysThereWasNothingToCompareWithAndCountsEverythingAsNew(t *testing.T) {
+	sent := sentFor(t, reportchecks.Report{
+		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,
+		Projects: []reportchecks.Project{
+			{Name: "core", Passed: true, Compared: true},
+			{Name: "web", Passed: false, New: 3},
+		},
+	})
+
+	assert.Equal(t, "## Gavel verdict\n\n"+
+		"| Project | Verdict | New | Fixed | Coverage |\n"+
+		"|---------|---------|-----|-------|----------|\n"+
+		"| core | ✅ pass | 0 | 0 | — |\n"+
+		"| web | ❌ fail | 3 | — | — |\n"+
+		"\nNo baseline to compare with for web: every finding counts as new.\n", sent.Output.Summary)
+}
+
+func TestTheCoverageOfTheSummaryIsRoundedDownLikeTheRule(t *testing.T) {
+	coverage := 79.96
+
+	sent := sentFor(t, reportchecks.Report{Name: "gavel", HeadSHA: "abc", Projects: []reportchecks.Project{{Name: "core", Compared: true, Coverage: &coverage}}})
+
+	assert.Contains(t, sent.Output.Summary, "| 79.9% |")
 }
 
 func TestBridgeFindingAnnotationIsMarkedAndCatalogIsNot(t *testing.T) {
@@ -217,7 +242,7 @@ func manyViolations(count int) []reportchecks.Violation {
 func reportWithTooManyViolations() reportchecks.Report {
 	return reportchecks.Report{
 		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,
-		Projects:   []reportchecks.Project{{Name: "core", Passed: false, New: 1}},
+		Projects:   []reportchecks.Project{{Name: "core", Passed: false, New: 1, Compared: true}},
 		Violations: manyViolations(200),
 		Unreadable: []string{"web"},
 	}

@@ -26,6 +26,9 @@ func NewQuery(project string, limit int, opts ...QueryOption) (Query, error) {
 	if strings.TrimSpace(project) == "" {
 		return Query{}, fmt.Errorf("%w: project must not be empty", ErrInvalidQuery)
 	}
+	if limit < 1 {
+		return Query{}, fmt.Errorf("%w: limit must be at least 1, got %d", ErrInvalidQuery, limit)
+	}
 	query := Query{project: project, limit: limit}
 	for _, opt := range opts {
 		opt(&query)

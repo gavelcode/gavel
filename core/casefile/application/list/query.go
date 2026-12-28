@@ -11,6 +11,7 @@ import (
 
 type Query struct {
 	tenantID   tenant.TenantID
+	projectKey projectvo.Key
 	filters    Filters
 	gavelspace string
 	limit      int
@@ -25,10 +26,22 @@ func NewQuery(rawTenantID string, criteria Criteria, limit, offset int) (Query, 
 	if err != nil {
 		return Query{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidQuery, err)
 	}
-	if strings.TrimSpace(criteria.ProjectID) == "" && strings.TrimSpace(criteria.Gavelspace) == "" {
-		return Query{}, fmt.Errorf("%w: projectID or gavelspace must be set", ErrInvalidQuery)
+	hasID := strings.TrimSpace(criteria.ProjectID) != ""
+	hasKey := strings.TrimSpace(criteria.ProjectKey) != ""
+	if hasID && hasKey {
+		return Query{}, fmt.Errorf("%w: the project is given by its id or by its key, not both", ErrInvalidQuery)
+	}
+	if !hasID && !hasKey && strings.TrimSpace(criteria.Gavelspace) == "" {
+		return Query{}, fmt.Errorf("%w: projectID, project key or gavelspace must be set", ErrInvalidQuery)
 	}
 	var filters Filters
+	var projectKey projectvo.Key
+	if hasKey {
+		projectKey, err = projectvo.NewKey(criteria.ProjectKey)
+		if err != nil {
+			return Query{}, fmt.Errorf("%w: %q is not a project key: %w", ErrUnknownProject, criteria.ProjectKey, err)
+		}
+	}
 	if strings.TrimSpace(criteria.ProjectID) != "" {
 		filters.ProjectID, err = projectvo.ParseProjectID(criteria.ProjectID)
 		if err != nil {
@@ -48,10 +61,11 @@ func NewQuery(rawTenantID string, criteria Criteria, limit, offset int) (Query, 
 	if offset < 0 {
 		return Query{}, fmt.Errorf("%w: offset must not be negative", ErrInvalidQuery)
 	}
-	return Query{tenantID: tenantID, filters: filters, gavelspace: criteria.Gavelspace, limit: limit, offset: offset}, nil
+	return Query{tenantID: tenantID, projectKey: projectKey, filters: filters, gavelspace: criteria.Gavelspace, limit: limit, offset: offset}, nil
 }
 
 func (q Query) TenantID() tenant.TenantID { return q.tenantID }
+func (q Query) ProjectKey() projectvo.Key { return q.projectKey }
 func (q Query) Filters() Filters          { return q.filters }
 func (q Query) Gavelspace() string        { return q.gavelspace }
 func (q Query) Limit() int                { return q.limit }

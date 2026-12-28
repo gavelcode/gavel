@@ -72,7 +72,7 @@ func seedCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, pr
 	project.ClearEvents()
 	require.NoError(t, projects.Save(context.Background(), project))
 
-	h := createcasefile.NewHandler(caseFiles, judgingPolicies(projects))
+	h := createcasefile.NewHandler(caseFiles, judgingPolicies(projects), casefilememory.LocalRegistry{})
 	cmd, err := createcasefile.NewCommand(testTenantExternal.String(), project.ID().String(), "abc123", "main", testTime)
 	require.NoError(t, err)
 	res, err := h.Execute(context.Background(), cmd)

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/usegavel/gavel/core/casefile/application/checkgavelspace"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
@@ -17,9 +18,10 @@ import (
 )
 
 type Handler struct {
-	caseFiles casefilerepo.CaseFileRepository
-	policies  services.JudgingPolicies
-	log       *slog.Logger
+	caseFiles   casefilerepo.CaseFileRepository
+	policies    services.JudgingPolicies
+	gavelspaces checkgavelspace.Checker
+	log         *slog.Logger
 }
 
 type HandlerOption func(*Handler)
@@ -28,14 +30,17 @@ func WithLogger(log *slog.Logger) HandlerOption {
 	return func(h *Handler) { h.log = log }
 }
 
-func NewHandler(caseFiles casefilerepo.CaseFileRepository, policies services.JudgingPolicies, opts ...HandlerOption) *Handler {
+func NewHandler(caseFiles casefilerepo.CaseFileRepository, policies services.JudgingPolicies, gavelspaces checkgavelspace.Checker, opts ...HandlerOption) *Handler {
 	if caseFiles == nil {
 		panic("createcasefile: caseFiles repository must not be nil")
 	}
 	if policies == nil {
 		panic("createcasefile: judging policies must not be nil")
 	}
-	handler := &Handler{caseFiles: caseFiles, policies: policies, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if gavelspaces == nil {
+		panic("createcasefile: gavelspace check must not be nil")
+	}
+	handler := &Handler{caseFiles: caseFiles, policies: policies, gavelspaces: gavelspaces, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	for _, opt := range opts {
 		opt(handler)
 	}
@@ -46,6 +51,15 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	tenantID := cmd.TenantID()
 
 	projectID := cmd.ProjectID()
+	if name, given := cmd.Gavelspace(); given {
+		check, err := checkgavelspace.NewQuery(tenantID.String(), projectID.String(), name)
+		if err != nil {
+			return Result{}, fmt.Errorf("gavelspace of the run: %w", err)
+		}
+		if err := h.gavelspaces.Execute(ctx, check); err != nil {
+			return Result{}, fmt.Errorf("check the gavelspace of the run: %w", err)
+		}
+	}
 	if _, err := h.policies.ForProject(ctx, tenantID, projectID); err != nil {
 		return Result{}, fmt.Errorf("load judging policy: %w", err)
 	}

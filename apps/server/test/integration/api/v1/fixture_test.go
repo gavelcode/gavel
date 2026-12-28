@@ -192,11 +192,12 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfStore := newCaseFileStore()
 	cfStore.limits = limits
 	cfRepo := memcasefile.NewCaseFileRepository()
-	cfListH := casefilelist.NewHandler(casefileSummaries{store: cfStore}, noGavelspaceProjects{})
+	cfListH := casefilelist.NewHandler(casefileSummaries{store: cfStore}, noGavelspaceProjects{}, casefileprojectids.New(projIDH))
 	cfGetH := casefileget.NewHandler(cfStore)
 	findListH := findinglist.NewHandler(cfStore, noGavelspaceProjects{}, noProjectKeys{}, everyProjectOnMain{})
 	findHistoryH := findingshistory.NewHandler(noFindingsHistory{}, oneGavelspaceProject{}, everyProjectOnMain{}, clock)
-	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	gavelspaceCheck := checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(gsStore)), keyOfEveryProject{})
+	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), gavelspaceCheck)
 	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	baselineRepo := memcasefile.NewBaselineRepository()
 	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
@@ -222,12 +223,10 @@ func newTestFixture(t *testing.T) *testFixture {
 			GetCaseFile:      cfGetH,
 			ListFindings:     findListH,
 			FindingsHistory:  findHistoryH,
-			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselineRepo)),
+			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselineRepo), casefileprojectids.New(projIDH), gavelspaceCheck),
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,
-			GavelspaceCheck:  checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(gsStore)), keyOfEveryProject{}),
-			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),
 		GavelspaceHandler: gavelspacev1.New(gavelspacev1.Deps{

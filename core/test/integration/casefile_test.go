@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -53,7 +54,8 @@ func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
 
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 	assert.Equal(t, 2, result.Counters.FindingsCount)
-	assert.InDelta(t, 85.0, result.Counters.CoveragePercent, 0.001)
+	require.NotNil(t, result.Counters.CoveragePercent)
+	assert.InDelta(t, 85.0, *result.Counters.CoveragePercent, 0.001)
 }
 
 func TestCaseFileSubmitChainFailingGate(t *testing.T) {
@@ -128,7 +130,7 @@ func TestCaseFileSubmitChainJudgesWhatTheClientReported(t *testing.T) {
 	project.EnforceGate(gatepolicy.Policy{}, time.Now())
 	require.NoError(t, projRepo.Save(context.Background(), project))
 
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
 
@@ -221,7 +223,7 @@ func TestCaseFileSubmitChainFinalizingAgainAnswersTheStoredVerdict(t *testing.T)
 }
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
 	return submit.NewHandler(createH, ingestH, finalizeH)

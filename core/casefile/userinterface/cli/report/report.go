@@ -9,16 +9,15 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
-	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 )
 
 const sinkGitHubChecks = "github-checks"
 
 type WorkspaceResolver func() (string, error)
 
-type PublisherFactory func(token, repo string) (reportchecks.Publisher, error)
+type ReportsConnector func(token, repo string) (*reportchecks.Handler, error)
 
-func NewCommand(verdicts storedverdicts.Verdicts, resolveWorkspace WorkspaceResolver, newPublisher PublisherFactory) *cobra.Command {
+func NewCommand(resolveWorkspace WorkspaceResolver, connect ReportsConnector) *cobra.Command {
 	opts := Options{}
 	cmd := &cobra.Command{
 		Use:   "report",
@@ -33,7 +32,7 @@ same-repo pull requests need no extra setup.`,
 		Example: `  gavel report
   gavel report --project=payments`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return run(cmd.Context(), cmd.OutOrStdout(), opts, resolveWorkspace, verdicts, newPublisher)
+			return run(cmd.Context(), cmd.OutOrStdout(), opts, resolveWorkspace, connect)
 		},
 	}
 	RegisterFlags(cmd, &opts)
@@ -47,12 +46,12 @@ func (w skippedWarning) Skipped(location string) error {
 	return err
 }
 
-func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace WorkspaceResolver, stored storedverdicts.Verdicts, newPublisher PublisherFactory) error {
+func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace WorkspaceResolver, connect ReportsConnector) error {
 	if opts.To != sinkGitHubChecks {
 		return fmt.Errorf("unsupported sink %q (only %q is supported)", opts.To, sinkGitHubChecks)
 	}
 
-	publisher, err := newPublisher(opts.GithubToken, opts.Repo)
+	handler, err := connect(opts.GithubToken, opts.Repo)
 	if err != nil {
 		return err
 	}
@@ -66,7 +65,7 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 	if err != nil {
 		return err
 	}
-	result, err := reportchecks.NewHandler(stored, publisher).Execute(ctx, cmd, skippedWarning{writer: writer})
+	result, err := handler.Execute(ctx, cmd, skippedWarning{writer: writer})
 	if err != nil {
 		return explained(err)
 	}

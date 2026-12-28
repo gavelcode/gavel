@@ -46,22 +46,21 @@ type archDeny struct {
 }
 
 func readArchitecture(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult, error) {
-	output, _, err := cli.Run(ctx, "projects")
+	outcome, err := cli.RunDocument(ctx, "projects")
 	if err != nil {
 		return nil, fmt.Errorf("run gavel projects: %w", err)
 	}
 
 	var data archOutput
-	if err := json.Unmarshal(output, &data); err != nil {
-		return nil, fmt.Errorf("parse projects output: %w", err)
+	if err := json.Unmarshal([]byte(outcome.Stdout), &data); err != nil {
+		return nil, fmt.Errorf("read the answer of gavel projects: %w", err)
 	}
 
 	if data.ArchitectureError != "" {
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{
-				URI: "gavel://architecture",
-				Text: "The architecture policy .gavel/architecture.yml exists but cannot be used: " + data.ArchitectureError +
-					"\nNothing is measured with it, and a quality gate with an architecture rule fails until it is corrected.",
+				URI:  "gavel://architecture",
+				Text: architectureProblem(data.ArchitectureError),
 			}},
 		}, nil
 	}
@@ -112,4 +111,8 @@ func libraryNote(layer archLayer) string {
 		return ""
 	}
 	return " (a library, outside the repository)"
+}
+
+func architectureProblem(reason string) string {
+	return ".gavel/architecture.yml cannot be used, so gavel judge does not run until it is fixed: " + reason
 }

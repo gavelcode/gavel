@@ -65,11 +65,10 @@ func TestNewCodeWithoutTestsFailsWhenTheServerFollowsAnotherBranchThanGavelYaml(
 	serverBaselines := memcf.NewBaselineRepository()
 	policies := judgingPolicies(projects)
 	server := casefilev1.New(casefilev1.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
-		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
-		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	prepare, err := preparebaseline.NewCommand(testTenant, []preparebaseline.ProjectInput{{ID: project.ID().String(), Key: "core", Name: "core", DefaultBranch: "develop"}})
@@ -106,11 +105,10 @@ func TestAnAbsoluteRunAlsoComparesNewCodeWithTheBranchTheServerFollows(t *testin
 	serverBaselines := memcf.NewBaselineRepository()
 	policies := judgingPolicies(projects)
 	server := casefilev1.New(casefilev1.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
-		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
-		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	prepare, err := preparebaseline.NewCommand(testTenant, []preparebaseline.ProjectInput{{ID: project.ID().String(), Key: "core", Name: "core", DefaultBranch: "develop"}})

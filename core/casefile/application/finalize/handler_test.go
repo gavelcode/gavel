@@ -309,7 +309,8 @@ func TestExecuteMergesTheCoverageOfEveryCoverageEvidence(t *testing.T) {
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	assert.InDelta(t, 50.0, result.Counters.CoveragePercent, 0.001)
+	require.NotNil(t, result.Counters.CoveragePercent)
+	assert.InDelta(t, 50.0, *result.Counters.CoveragePercent, 0.001)
 }
 
 func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
@@ -883,4 +884,14 @@ func TestExecuteAPreviousCleanBaselineWithKnownViolationsCountsAsPrevious(t *tes
 	result := executeFinalize(t, env, project)
 
 	assert.True(t, result.Delta.HasPrevious)
+}
+
+func TestExecuteDoesNotCountCoverageThatWasNotMeasuredAsZero(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+
+	result := executeUnmeasured(t, project, env)
+
+	assert.Nil(t, result.Counters.CoveragePercent)
 }

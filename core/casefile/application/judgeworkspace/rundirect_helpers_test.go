@@ -47,7 +47,7 @@ func newLocalFixture(t *testing.T) localFixture {
 	projRepo := memproject.NewProjectRepository()
 	baselines := casefiletest.NewBaselines()
 
-	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), memcasefile.LocalRegistry{})
 	ingestEv := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)

@@ -4,8 +4,11 @@ import (
 	"context"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
 func TestRunInit_Success(t *testing.T) {
@@ -20,11 +23,18 @@ func TestRunInit_Success(t *testing.T) {
 func TestRunInit_Failure(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, "missing gavel.yaml", 1)
 
-	result, err := runInit(context.Background(), cli, InitInput{From: "missing.yaml"})
+	_, err := runInit(context.Background(), cli, InitInput{From: "missing.yaml"})
 
-	require.NoError(t, err)
-	assert.Contains(t, result, "failed")
-	assert.Contains(t, result, "missing gavel.yaml")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "gavel init failed")
+	assert.Contains(t, err.Error(), "missing gavel.yaml")
+}
+
+func TestInit_TheReasonOfTheCLIReachesTheToolAsAnError(t *testing.T) {
+	result := executor.Answer(runInit(context.Background(), failingCLI(t), InitInput{From: "x.yaml"}))
+
+	assert.True(t, result.IsError)
+	assert.Contains(t, result.Content[0].(*mcp.TextContent).Text, "command failed")
 }
 
 func TestRunValidate_Valid(t *testing.T) {
@@ -50,7 +60,8 @@ func TestRunInit_CLIError(t *testing.T) {
 	cli := failingCLI(t)
 	_, err := runInit(context.Background(), cli, InitInput{From: "gavel.yaml"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "execute gavel init")
+	assert.Contains(t, err.Error(), "gavel init failed")
+	assert.Contains(t, err.Error(), "command failed")
 }
 
 func TestRunInit_WithGavelspace(t *testing.T) {
@@ -64,7 +75,8 @@ func TestRunValidate_CLIError(t *testing.T) {
 	cli := failingCLI(t)
 	_, err := runValidate(context.Background(), cli, ValidateInput{})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "execute gavel validate")
+	assert.Contains(t, err.Error(), "gavel validate failed")
+	assert.Contains(t, err.Error(), "command failed")
 }
 
 func TestRunValidate_WithGavelspace(t *testing.T) {

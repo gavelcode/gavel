@@ -3,7 +3,6 @@ package json
 import (
 	encjson "encoding/json"
 	"io"
-	"math"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
@@ -12,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
+	"github.com/usegavel/gavel/core/platform/application/figures"
 )
 
 type rulingDTO struct {
@@ -42,7 +42,17 @@ type toolFailureDTO struct {
 	Provenance string `json:"provenance"`
 }
 
+type newnessDTO struct {
+	FindingsCompared   bool `json:"findings_compared"`
+	NewFindings        int  `json:"new_findings"`
+	AcceptedFindings   int  `json:"accepted_findings"`
+	ViolationsCompared bool `json:"violations_compared"`
+	NewViolations      int  `json:"new_violations"`
+	AcceptedViolations int  `json:"accepted_violations"`
+}
+
 type violationDTO struct {
+	ID        string `json:"id"`
 	Rule      string `json:"rule"`
 	SourcePkg string `json:"source_pkg"`
 	TargetPkg string `json:"target_pkg"`
@@ -88,7 +98,7 @@ type projectDTO struct {
 	FindingsCount          int                `json:"findings_count"`
 	ViolationsCount        int                `json:"violations_count"`
 	CoveragePercent        *float64           `json:"coverage_percent,omitempty"`
-	NewCodeCoveragePercent float64            `json:"new_code_coverage_percent"`
+	NewCodeCoveragePercent *float64           `json:"new_code_coverage_percent,omitempty"`
 	CoverageByFile         []fileCoverageDTO  `json:"coverage_by_file,omitempty"`
 	Rulings                []rulingDTO        `json:"rulings"`
 	Findings               []findingDTO       `json:"findings"`
@@ -96,9 +106,11 @@ type projectDTO struct {
 	FindingsTree           *tree.FindingsNode `json:"findings_tree,omitempty"`
 	Violations             []violationDTO     `json:"violations,omitempty"`
 	Delta                  *deltaDTO          `json:"delta,omitempty"`
+	Newness                newnessDTO         `json:"newness"`
 	BuildWarning           string             `json:"build_warning,omitempty"`
 	CoverageWarning        string             `json:"coverage_warning,omitempty"`
 	UnanalyzedTools        []string           `json:"unanalyzed_tools,omitempty"`
+	ReportedTools          []string           `json:"reported_tools"`
 	ToolFailures           []toolFailureDTO   `json:"tool_failures,omitempty"`
 }
 
@@ -143,7 +155,7 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		FindingsCount:          result.FindingsCount,
 		ViolationsCount:        result.ViolationsCount,
 		CoveragePercent:        covPct,
-		NewCodeCoveragePercent: result.NewCodeCoveragePercent,
+		NewCodeCoveragePercent: newCodePercent(result),
 		CoverageByFile:         toFileCoverageDTOs(result),
 		CoverageTree:           buildCoverageTree(result),
 		FindingsTree:           buildFindingsTree(result),
@@ -151,20 +163,13 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		Findings:               toFindingDTOs(result),
 		Violations:             toViolationDTOs(result),
 		Delta:                  toDeltaDTO(result),
+		Newness:                newnessDTO(result.Newness),
 		BuildWarning:           result.BuildWarning,
 		CoverageWarning:        render.CoverageNotes(result.CoverageNotes),
 		UnanalyzedTools:        result.UnanalyzedTools,
+		ReportedTools:          reportedToolsOf(result),
 		ToolFailures:           toToolFailureDTOs(result.ToolFailures),
 	}
-}
-
-const (
-	percentScale   = 100
-	decimalQuantum = 10
-)
-
-func roundPercent(p float64) float64 {
-	return math.Round(p*decimalQuantum) / decimalQuantum
 }
 
 func toFileCoverageDTOs(result judgeworkspace.ProjectResult) []fileCoverageDTO {
@@ -174,27 +179,21 @@ func toFileCoverageDTOs(result judgeworkspace.ProjectResult) []fileCoverageDTO {
 	previous := previousPercents(result.PreviousCoverageByFile)
 	out := make([]fileCoverageDTO, 0, len(result.CoverageByFile))
 	for _, fileCov := range result.CoverageByFile {
-		covered := len(fileCov.Covered)
-		total := covered + len(fileCov.Uncovered)
-		var percent float64
-		if total > 0 {
-			percent = roundPercent(float64(covered) / float64(total) * percentScale)
-		}
 		dto := fileCoverageDTO{
 			FilePath:     fileCov.FilePath,
-			CoveredLines: covered,
-			TotalLines:   total,
-			Percent:      percent,
+			CoveredLines: fileCov.CoveredLines(),
+			TotalLines:   fileCov.TotalLines(),
+			Percent:      fileCov.Percent(),
 			Covered:      fileCov.Covered,
 			Uncovered:    fileCov.Uncovered,
 		}
-		applyCoverageDiff(&dto, len(previous) > 0, previous, percent)
+		applyCoverageDiff(&dto, len(previous) > 0, previous)
 		out = append(out, dto)
 	}
 	return out
 }
 
-func applyCoverageDiff(dto *fileCoverageDTO, hasPrevious bool, previous map[string]float64, percent float64) {
+func applyCoverageDiff(dto *fileCoverageDTO, hasPrevious bool, previous map[string]float64) {
 	if !hasPrevious {
 		return
 	}
@@ -203,7 +202,7 @@ func applyCoverageDiff(dto *fileCoverageDTO, hasPrevious bool, previous map[stri
 		dto.IsNew = true
 		return
 	}
-	delta := roundPercent(percent - prev)
+	delta := figures.Figure(dto.Percent).Minus(figures.Figure(prev)).Float()
 	dto.PreviousPercent = &prev
 	dto.CoverageDelta = &delta
 }
@@ -211,13 +210,7 @@ func applyCoverageDiff(dto *fileCoverageDTO, hasPrevious bool, previous map[stri
 func previousPercents(entries []evidencedto.FileCoverage) map[string]float64 {
 	out := make(map[string]float64, len(entries))
 	for _, entry := range entries {
-		covered := len(entry.Covered)
-		total := covered + len(entry.Uncovered)
-		var percent float64
-		if total > 0 {
-			percent = roundPercent(float64(covered) / float64(total) * percentScale)
-		}
-		out[entry.FilePath] = percent
+		out[entry.FilePath] = entry.Percent()
 	}
 	return out
 }
@@ -259,6 +252,7 @@ func toViolationDTOs(result judgeworkspace.ProjectResult) []violationDTO {
 	out := make([]violationDTO, 0, len(result.Violations))
 	for _, violation := range result.Violations {
 		out = append(out, violationDTO{
+			ID:        violation.ID(),
 			Rule:      violation.Rule,
 			SourcePkg: violation.SourcePkg,
 			TargetPkg: violation.TargetPkg,
@@ -277,8 +271,9 @@ func buildCoverageTree(result judgeworkspace.ProjectResult) *tree.CoverageNode {
 	for _, fileCov := range result.CoverageByFile {
 		files = append(files, tree.FileCoverage{
 			FilePath:     fileCov.FilePath,
-			CoveredLines: len(fileCov.Covered),
-			TotalLines:   len(fileCov.Covered) + len(fileCov.Uncovered),
+			CoveredLines: fileCov.CoveredLines(),
+			TotalLines:   fileCov.TotalLines(),
+			Percent:      fileCov.Percent(),
 		})
 	}
 	return tree.BuildCoverageTree(files)
@@ -314,6 +309,20 @@ func toDeltaDTO(result judgeworkspace.ProjectResult) *deltaDTO {
 		FixedViolationsCount:    result.Delta.FixedViolationsCount,
 		ExistingViolationsCount: result.Delta.ExistingViolationsCount,
 	}
+}
+
+func reportedToolsOf(result judgeworkspace.ProjectResult) []string {
+	if result.ReportedTools == nil {
+		return []string{}
+	}
+	return result.ReportedTools
+}
+
+func newCodePercent(result judgeworkspace.ProjectResult) *float64 {
+	if !result.NewCodeMeasured {
+		return nil
+	}
+	return &result.NewCodeCoveragePercent
 }
 
 func gateFromOf(result judgeworkspace.ProjectResult) string {

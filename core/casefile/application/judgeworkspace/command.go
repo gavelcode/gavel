@@ -28,6 +28,7 @@ type Command struct {
 	absolute              bool
 	findingsOnly          bool
 	withoutBaselineUpdate bool
+	dryRun                bool
 	pullRequest           PullRequest
 }
 
@@ -70,6 +71,13 @@ func FindingsOnly() CommandOption {
 
 func WithoutBaselineUpdate() CommandOption {
 	return func(c *Command) { c.withoutBaselineUpdate = true }
+}
+
+func DryRun() CommandOption {
+	return func(c *Command) {
+		c.dryRun = true
+		c.withoutBaselineUpdate = true
+	}
 }
 
 func WithPullRequest(pullRequest PullRequest) CommandOption {

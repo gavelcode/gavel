@@ -5,7 +5,9 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/projectids"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getid"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var _ projectids.ProjectIDs = (*Resolver)(nil)
@@ -21,14 +23,18 @@ func New(ids *getid.Handler) *Resolver {
 	return &Resolver{ids: ids}
 }
 
-func (r *Resolver) IDOf(ctx context.Context, tenantID, key string) (string, error) {
-	query, err := getid.NewQuery(tenantID, key)
+func (r *Resolver) IDOf(ctx context.Context, tenantID tenant.TenantID, key projectvo.Key) (projectvo.ProjectID, error) {
+	query, err := getid.NewQuery(tenantID.String(), key.String())
 	if err != nil {
-		return "", fmt.Errorf("project id query: %w", err)
+		return projectvo.ProjectID{}, fmt.Errorf("project id query: %w", err)
 	}
 	result, err := r.ids.Execute(ctx, query)
 	if err != nil {
-		return "", fmt.Errorf("id of project %q: %w", key, err)
+		return projectvo.ProjectID{}, fmt.Errorf("id of project %q: %w", key, err)
 	}
-	return result.ID, nil
+	id, err := projectvo.ParseProjectID(result.ID)
+	if err != nil {
+		return projectvo.ProjectID{}, fmt.Errorf("id of project %q is not an id: %w", key, err)
+	}
+	return id, nil
 }

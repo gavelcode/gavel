@@ -50,3 +50,12 @@ func TestFileCoverageFromPerLine_SortsLineNumbers(t *testing.T) {
 	assert.Equal(t, []int{2, 5, 10}, got[0].Covered)
 	assert.Equal(t, []int{1, 7}, got[0].Uncovered)
 }
+
+func TestFileCoverage_SaysItsLinesAndItsPercentage(t *testing.T) {
+	file := evidencedto.FileCoverage{FilePath: "main.go", Covered: []int{1, 2}, Uncovered: []int{3}}
+
+	assert.Equal(t, 2, file.CoveredLines())
+	assert.Equal(t, 3, file.TotalLines())
+	assert.InDelta(t, 66.666666, file.Percent(), 0.00001)
+	assert.Zero(t, evidencedto.FileCoverage{}.Percent())
+}

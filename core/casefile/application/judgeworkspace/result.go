@@ -24,12 +24,14 @@ type ProjectResult struct {
 	CoveragePercent        float64
 	CoverageSkipped        bool
 	NewCodeCoveragePercent float64
+	NewCodeMeasured        bool
 	CoverageByFile         []evidencedto.FileCoverage
 	PreviousCoverageByFile []evidencedto.FileCoverage
 	Rulings                []finalize.RulingView
 	Findings               []evidencedto.Finding
 	Violations             []evidencedto.Violation
 	Delta                  Delta
+	Newness                Newness
 	FirstRun               bool
 	RawSARIFDocs           [][]byte
 	RawLCOV                []byte
@@ -42,6 +44,7 @@ type ProjectResult struct {
 	CoverageNotes          []CoverageNote
 	NoCoverageData         bool
 	UnanalyzedTools        []string
+	ReportedTools          []string
 	ToolFailures           []evidencedto.ToolFailure
 }
 

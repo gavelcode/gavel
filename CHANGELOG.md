@@ -180,6 +180,28 @@
 
 ### CLI
 
+- **`gavel judge --dry-run`** judges and writes neither the baseline nor
+  `.gavel/results/<project>/verdict.json` and sends nothing to a server.
+  `--no-baseline-update` keeps writing the verdict that `gavel report`
+  publishes.
+- **The JSON of `judge` and `lint` says what is new** (`newness`: findings and
+  architecture violations, new and accepted, a violation counted once however
+  many files it names; `id` in each violation; `reported_tools`). The last
+  line of the verdict says both the total and how many are new. With `--json`,
+  stdout is only the document: the issues of a workspace without init go to
+  stderr.
+- **Fixed: coverage that had no line to count is not 0 %.** The CLI, the JSON
+  (`coverage_percent` and `new_code_coverage_percent` are omitted), the MCP
+  and the GitHub report say it was not measured. Percentages are written
+  rounded down to a tenth everywhere.
+- **Fixed: `gavel lint --target-file` says when no analyzer of the project
+  looks at the file** instead of leaving a file that nobody checked looking
+  clean.
+- **Fixed: the GitHub report of a first run counts every finding as new** and
+  says that there was nothing to compare with.
+- **`gavel trends --limit` must be at least 1.** `--limit=0` and negative values
+  asked for nothing and were accepted; they are now refused, also through the
+  `gavel_trends` MCP tool.
 - **Fixed: `gavel validate` checks what `gavel init` installs.** It now reports a
   workspace without the `gavel_tools` dependency, without the Gavel registry in
   `.bazelrc`, or whose tooling needs a module nobody declares.
@@ -394,6 +416,10 @@
   never reads as reached.** 29 of 50 lines is exactly 58 %, a failed minimum
   shows the measured figure rounded down (`79.9% coverage (min 80.0%)`), and
   the latest verdicts carry the figures as text next to the numbers.
+- **Fixed: a run that measured no coverage is not at 0%.** `POST
+  /casefiles/{id}/finalize` answers `counters.coverage_percent: null` when
+  nothing was measured. A CLI that predates this reads the null as 0, as before;
+  update it to tell the two apart.
 - **Fixed: the source of a judged run is not changed.** `POST
   /casefiles/{id}/source` answers `409` once the verdict is written, as the
   evidence already did.
@@ -828,6 +854,23 @@
 
 ### MCP
 
+- **The tools say what the command said.** A command that is killed, times
+  out or does not start is an error that says so; with `--json` anything but
+  one JSON document is an error with what the command wrote; `gavel_init`
+  answers `isError` with the reason. The verdict of `gavel_judge` is the one of
+  the projects, never the exit code, and approved projects with a bad end are
+  an error. `gavel_judge` and `gavel_coverage` run `gavel judge --dry-run`, so
+  they leave nothing behind.
+- **Fixed: the counts of what is new agree.** A violation in two files read as
+  `11 (1 new)`, `2 new` and `2` in one answer; each tool repeats the counts of
+  the CLI and lists each violation once with all its messages
+  (`gavel_lint_file` puts those that name the file first).
+- **Fixed: `gavel_coverage` says when coverage is incomplete and why it is
+  empty**, refuses a file without coverage, and `limit` of `gavel_findings`
+  also cuts the accepted findings that `include_accepted` lists.
+- **Fixed: `gavel_lint_file` does not say `No findings` for a file that no
+  analyzer looks at**, and `gavel://architecture` says that `gavel judge` does
+  not run with a broken `architecture.yml`.
 - **Fixed: `gavel_lint_file` says the architecture violations of the package
   of the file**, as `gavel lint --target-file` fails for them; before it
   answered `No findings`. `gavel://architecture` also says whether circles

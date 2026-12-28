@@ -20,25 +20,19 @@ func RegisterInit(server *mcp.Server, cli *executor.CLI) {
 		Name:        "gavel_init",
 		Description: "Initialize Gavel in the workspace from an existing gavel.yaml. Installs Bazel aspects, registers tool dependencies in MODULE.bazel, and sets up .bazelrc includes. A file that cannot be used, or that selects archtest or dddcheck with no architecture.yml to propose, changes nothing.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input InitInput) (*mcp.CallToolResult, any, error) {
-		result, err := runInit(ctx, cli, input)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil, nil
+		return executor.Answer(runInit(ctx, cli, input)), nil, nil
 	})
 }
 
 func runInit(ctx context.Context, cli *executor.CLI, input InitInput) (string, error) {
 	args := []string{"init", "--from", input.From, "--force"}
 
-	output, exitCode, err := cli.RunIn(ctx, input.Gavelspace, args...)
+	outcome, err := cli.RunIn(ctx, input.Gavelspace, args...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel init: %w", err)
 	}
-
-	text := strings.TrimSpace(string(output))
-	if exitCode != 0 {
-		return fmt.Sprintf("gavel init failed:\n\n%s", text), nil
+	if outcome.ExitCode != 0 {
+		return "", fmt.Errorf("gavel init failed: %s", outcome.Said())
 	}
-	return text, nil
+	return strings.TrimSpace(outcome.Stdout), nil
 }

@@ -10,14 +10,14 @@ import (
 )
 
 func TestJudgeVerdictPass(t *testing.T) {
-	got := render.JudgeVerdict("pass", "/tmp/case.json", 0, 0, 85.5, render.CoverageShown, 90*time.Second)
+	got := render.JudgeVerdict("pass", "/tmp/case.json", render.Counts{}, 85.5, render.CoverageShown, 90*time.Second)
 	assert.Contains(t, got, "PASS")
 	assert.Contains(t, got, "85.5%")
 	assert.Contains(t, got, "1m 30s")
 }
 
 func TestJudgeVerdictFailWithFindings(t *testing.T) {
-	got := render.JudgeVerdict("fail", "/tmp/case.json", 3, 0, 40.0, render.CoverageShown, 5*time.Second)
+	got := render.JudgeVerdict("fail", "/tmp/case.json", render.Counts{Findings: 3, NewFindings: 3}, 40.0, render.CoverageShown, 5*time.Second)
 	assert.Contains(t, got, "FAIL")
 	assert.Contains(t, got, "3 findings")
 	assert.NotContains(t, got, "violations")
@@ -25,15 +25,31 @@ func TestJudgeVerdictFailWithFindings(t *testing.T) {
 }
 
 func TestJudgeVerdictFailWithViolations(t *testing.T) {
-	got := render.JudgeVerdict("fail", "/tmp/case.json", 2, 5, 60.0, render.CoverageShown, 3723*time.Second)
+	got := render.JudgeVerdict("fail", "/tmp/case.json", render.Counts{Findings: 2, NewFindings: 2, Violations: 5, NewViolations: 5}, 60.0, render.CoverageShown, 3723*time.Second)
 	assert.Contains(t, got, "FAIL")
 	assert.Contains(t, got, "2 findings")
 	assert.Contains(t, got, "5 violations")
 	assert.Contains(t, got, "1h 2m 3s")
 }
 
+func TestJudgeVerdictSaysTheTotalAndHowManyAreNewForFindingsAndViolationsAlike(t *testing.T) {
+	counts := render.Counts{Findings: 11, NewFindings: 2, Violations: 3, NewViolations: 1}
+
+	got := render.JudgeVerdict("fail", "core", counts, 60.0, render.CoverageShown, time.Second)
+
+	assert.Contains(t, got, "11 findings (2 new)")
+	assert.Contains(t, got, "3 violations (1 new)")
+}
+
+func TestJudgeVerdictNamesNoViolationsWhenThereAreNone(t *testing.T) {
+	got := render.JudgeVerdict("fail", "core", render.Counts{Findings: 1, NewFindings: 1}, 60.0, render.CoverageShown, time.Second)
+
+	assert.Contains(t, got, "1 findings (1 new)")
+	assert.NotContains(t, got, "violations")
+}
+
 func TestJudgeVerdictCoverageSkipped(t *testing.T) {
-	got := render.JudgeVerdict("pass", "/tmp/case.json", 0, 0, 0, render.CoverageOmitted, 10*time.Second)
+	got := render.JudgeVerdict("pass", "/tmp/case.json", render.Counts{}, 0, render.CoverageOmitted, 10*time.Second)
 	assert.Contains(t, got, "PASS")
 	assert.NotContains(t, got, "coverage")
 }
@@ -79,7 +95,7 @@ func TestRulingNotEvaluatedLineIsNeitherPassNorFail(t *testing.T) {
 
 func TestSummaryTableMultipleProjects(t *testing.T) {
 	projects := []render.ProjectSummary{
-		{Name: "core", Verdict: "fail", Findings: 792, NewFindings: 0, Coverage: 73.1, Violations: 13},
+		{Name: "core", Verdict: "fail", Findings: 792, NewFindings: 0, Coverage: 73.1, Violations: 13, NewViolations: 4},
 		{Name: "cli", Verdict: "pass", Findings: 667, NewFindings: 0, Coverage: 0.0, Violations: 0},
 		{Name: "server", Verdict: "pass", Findings: 794, NewFindings: 0, Coverage: 0.0, Violations: 0},
 	}
@@ -93,7 +109,7 @@ func TestSummaryTableMultipleProjects(t *testing.T) {
 	assert.Contains(t, got, "FAIL")
 	assert.Contains(t, got, "PASS")
 	assert.Contains(t, got, "73.1%")
-	assert.Contains(t, got, "13 violations")
+	assert.Contains(t, got, "13 violations (4 new)")
 	assert.Contains(t, got, "1/3 FAILED")
 	assert.Contains(t, got, "1m 30s")
 }
@@ -188,9 +204,9 @@ func TestCoverageBlockEmpty(t *testing.T) {
 }
 
 func TestJudgeVerdictNoCoverageDataIsNotShownAsZero(t *testing.T) {
-	got := render.JudgeVerdict("pass", "/tmp/case.json", 0, 0, 0, render.CoverageMissing, 10*time.Second)
+	got := render.JudgeVerdict("pass", "/tmp/case.json", render.Counts{}, 0, render.CoverageMissing, 10*time.Second)
 
-	assert.Contains(t, got, "no coverage")
+	assert.Contains(t, got, "coverage not measured")
 	assert.NotContains(t, got, "0.0%")
 }
 
@@ -212,4 +228,16 @@ func TestCoverageWarningLineStatesTheWarning(t *testing.T) {
 
 	assert.Contains(t, got, "tests failed during the coverage run")
 	assert.NotContains(t, got, "verdict is unreliable")
+}
+
+func TestTheVerdictLineAndTheTableWriteTheSameFigureRoundedDown(t *testing.T) {
+	line := render.JudgeVerdict("pass", "core", render.Counts{}, 66.69, render.CoverageShown, time.Second)
+	table := render.SummaryTable([]render.ProjectSummary{
+		{Name: "core", Verdict: "pass", Coverage: 66.69},
+		{Name: "cli", Verdict: "pass", Coverage: 80},
+	}, time.Second)
+
+	assert.Contains(t, line, "66.6% coverage")
+	assert.Contains(t, table, "66.6%")
+	assert.NotContains(t, table, "66.7%")
 }

@@ -32,11 +32,7 @@ func RegisterFindings(server *mcp.Server, cli *executor.CLI) {
 		Name:        "gavel_findings",
 		Description: "List the findings that are new for the quality gate that CI uses, across a project, in one call: a by-rule summary plus a flat file:line list, and how many findings are already accepted by the baseline (include_accepted: true lists those too). Without a baseline to compare with, everything counts as new and the answer says so. Runs gavel lint (findings only, no coverage). Filter by project, rule, or severity. Use it for what gavel_judge cuts off after 50.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input FindingsInput) (*mcp.CallToolResult, any, error) {
-		result, err := runFindings(ctx, cli, input)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil, nil
+		return executor.Answer(runFindings(ctx, cli, input)), nil, nil
 	})
 }
 
@@ -52,10 +48,12 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		args = append(args, "--project", input.Project)
 	}
 
-	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
+	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel lint: %w", err)
 	}
+
+	output := []byte(outcome.Stdout)
 
 	var resp lintResponse
 	if err := json.Unmarshal(output, &resp); err != nil {
@@ -177,8 +175,15 @@ func renderFindings(found sortedFindings, includeAccepted bool, limit int) strin
 	switch {
 	case len(found.accepted) > 0 && includeAccepted:
 		fmt.Fprintf(&builder, "\nAlready accepted (%d):\n", len(found.accepted))
-		for _, finding := range found.accepted {
+		shownAccepted := found.accepted
+		if len(shownAccepted) > limit {
+			shownAccepted = shownAccepted[:limit]
+		}
+		for _, finding := range shownAccepted {
 			writeAcceptedLine(&builder, finding)
+		}
+		if len(found.accepted) > limit {
+			fmt.Fprintf(&builder, "\nShowing %d of %d already accepted — raise limit= to list more.\n", limit, len(found.accepted))
 		}
 	case len(found.accepted) > 0:
 		fmt.Fprintf(&builder, "\n%d already accepted; include_accepted: true lists them.\n", len(found.accepted))

@@ -195,3 +195,12 @@ func TestHandler_FailsWhenTheServerHasNoDefaultBranchForTheProject(t *testing.T)
 	require.ErrorAs(t, err, &missing)
 	assert.Equal(t, "core", missing.Project)
 }
+
+func TestNewQuery_RefusesALimitThatAsksForNothing(t *testing.T) {
+	for _, limit := range []int{0, -1} {
+		_, err := listserverruns.NewQuery("core", limit)
+
+		require.ErrorIs(t, err, listserverruns.ErrInvalidQuery)
+		assert.Contains(t, err.Error(), "limit must be at least 1")
+	}
+}

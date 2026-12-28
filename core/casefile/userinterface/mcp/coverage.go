@@ -11,6 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
@@ -36,11 +37,7 @@ func RegisterCoverage(server *mcp.Server, cli *executor.CLI) {
 		Name:        "gavel_coverage",
 		Description: "Get code coverage for a project. Runs a full analysis and reports the overall percentage plus a per-file breakdown. Pass 'files' to focus on specific files and see their uncovered line ranges.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input CoverageInput) (*mcp.CallToolResult, any, error) {
-		result, err := runCoverage(ctx, cli, input)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil, nil
+		return executor.Answer(runCoverage(ctx, cli, input)), nil, nil
 	})
 }
 
@@ -49,15 +46,17 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 		return "", err
 	}
 
-	args := []string{"judge", "--no-baseline-update"}
+	args := []string{"judge", "--dry-run"}
 	if input.Project != "" {
 		args = append(args, "--project", input.Project)
 	}
 
-	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
+	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel judge: %w", err)
 	}
+
+	output := []byte(outcome.Stdout)
 
 	var resp judgeResponse
 	if err := json.Unmarshal(output, &resp); err != nil {
@@ -69,6 +68,11 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 	}
 
 	files := input.Files
+	if len(input.Files) > 0 {
+		if err := checkFiles(resp, input.Files); err != nil {
+			return "", err
+		}
+	}
 	if len(input.Packages) > 0 {
 		files, err = resolvePackages(resp, input.Packages)
 		if err != nil {
@@ -83,9 +87,8 @@ func formatCoverageDiff(resp judgeResponse) string {
 	var builder strings.Builder
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
-		if proj.CoveragePercent != nil {
-			fmt.Fprintf(&builder, "Coverage: %.1f%%\n", *proj.CoveragePercent)
-		}
+		builder.WriteString(coverageIncompleteNotice(proj))
+		builder.WriteString(coverageLine(proj))
 		if proj.Delta == nil || !proj.Delta.HasPrevious {
 			builder.WriteString("No previous baseline to diff against.\n\n")
 			continue
@@ -104,10 +107,10 @@ func writeCoverageDiff(builder *strings.Builder, byFile []judgeFileCoverage) {
 		}
 		switch {
 		case file.IsNew:
-			fmt.Fprintf(builder, "  %s — %.1f%% (new)\n", file.FilePath, file.Percent)
+			fmt.Fprintf(builder, "  %s — %s (new)\n", file.FilePath, figures.Figure(file.Percent).Text())
 			changed = true
 		case file.CoverageDelta != nil && *file.CoverageDelta != 0 && file.PreviousPercent != nil:
-			fmt.Fprintf(builder, "  %s — %.1f%% (%+.1f%% from baseline %.1f%%)\n", file.FilePath, file.Percent, *file.CoverageDelta, *file.PreviousPercent)
+			fmt.Fprintf(builder, "  %s — %s (%s from baseline %s)\n", file.FilePath, figures.Figure(file.Percent).Text(), figures.Figure(*file.CoverageDelta).Signed(), figures.Figure(*file.PreviousPercent).Text())
 			changed = true
 		}
 	}
@@ -123,6 +126,21 @@ func writeCoverageDiff(builder *strings.Builder, byFile []judgeFileCoverage) {
 func validateCoverageInput(input CoverageInput) error {
 	if len(input.Packages) > 0 && len(input.Files) > 0 {
 		return fmt.Errorf("'packages' and 'files' are mutually exclusive; pass only one")
+	}
+	return nil
+}
+
+func checkFiles(resp judgeResponse, files []string) error {
+	covered := make(map[string]bool)
+	for _, proj := range resp.Projects {
+		for _, fc := range proj.CoverageByFile {
+			covered[fc.FilePath] = true
+		}
+	}
+	for _, file := range files {
+		if !covered[file] {
+			return fmt.Errorf("no coverage data for file %q (typo, no production code, or outside the analyzed project?)", file)
+		}
 	}
 	return nil
 }
@@ -169,11 +187,8 @@ func formatCoverage(resp judgeResponse, files []string) string {
 	var builder strings.Builder
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
-		if proj.CoveragePercent != nil {
-			fmt.Fprintf(&builder, "Coverage: %.1f%%\n", *proj.CoveragePercent)
-		} else {
-			builder.WriteString("Coverage: not collected (run gavel judge for a full analysis)\n")
-		}
+		builder.WriteString(coverageIncompleteNotice(proj))
+		builder.WriteString(coverageLine(proj))
 		for _, ruling := range proj.Rulings {
 			if strings.Contains(ruling.Subtype, "coverage") {
 				fmt.Fprintf(&builder, "Rule %s: %s — %s\n", ruling.Subtype, ruling.status(), ruling.Detail)
@@ -191,12 +206,62 @@ func formatCoverage(resp judgeResponse, files []string) string {
 	return builder.String()
 }
 
+const noCoverageDataReason = "the run produced no coverage data"
+
+func coverageLine(proj judgeProject) string {
+	if proj.CoveragePercent != nil {
+		return "Coverage: " + figures.Figure(*proj.CoveragePercent).Text() + "\n"
+	}
+	return "Coverage: not measured — " + whyNoCoverage(proj) + "\n"
+}
+
+func whyNoCoverage(proj judgeProject) string {
+	if proj.CoverageWarning != "" {
+		return proj.CoverageWarning
+	}
+	for _, subtype := range []string{"tests", "coverage"} {
+		for _, ruling := range proj.Rulings {
+			if ruling.Subtype == subtype && !ruling.Passed && ruling.Detail != "" {
+				return ruling.Detail
+			}
+		}
+	}
+	return noCoverageDataReason
+}
+
+func coverageIncompleteNotice(proj judgeProject) string {
+	var said []string
+	if proj.CoverageWarning != "" && proj.CoveragePercent != nil {
+		said = append(said, proj.CoverageWarning)
+	}
+	if proj.BuildWarning != "" {
+		said = append(said, "the build had failures: "+proj.BuildWarning)
+	}
+	for _, ruling := range proj.Rulings {
+		if ruling.Subtype == "tests" && !ruling.Passed && ruling.Detail != "" && proj.CoveragePercent != nil {
+			said = append(said, "the tests did not pass: "+ruling.Detail)
+		}
+	}
+	var builder strings.Builder
+	if len(said) > 0 || len(proj.ToolFailures) > 0 {
+		builder.WriteString("Coverage may be incomplete — do not read the figures below as the coverage of the whole project:\n")
+		for _, text := range said {
+			fmt.Fprintf(&builder, "  %s\n", text)
+		}
+		for _, failed := range proj.ToolFailures {
+			builder.WriteString("  ")
+			writeToolFailure(&builder, failed)
+		}
+	}
+	return builder.String()
+}
+
 func writeCoverageTree(builder *strings.Builder, node *judgeCoverageNode, depth int) {
 	indent := strings.Repeat("  ", depth)
 	for _, child := range node.Children {
-		fmt.Fprintf(builder, "%s%s/ — %.1f%% (%d/%d)\n", indent, child.Path, child.Percent, child.CoveredLines, child.TotalLines)
+		fmt.Fprintf(builder, "%s%s/ — %s (%d/%d)\n", indent, child.Path, figures.Figure(child.Percent).Text(), child.CoveredLines, child.TotalLines)
 		for _, f := range child.Files {
-			fmt.Fprintf(builder, "%s  %s — %.1f%% (%d/%d)\n", indent, f.Name, f.Percent, f.CoveredLines, f.TotalLines)
+			fmt.Fprintf(builder, "%s  %s — %s (%d/%d)\n", indent, f.Name, figures.Figure(f.Percent).Text(), f.CoveredLines, f.TotalLines)
 		}
 		writeCoverageTree(builder, &child, depth+1)
 	}
@@ -217,7 +282,7 @@ func writeFileBreakdown(builder *strings.Builder, byFile []judgeFileCoverage, fi
 
 	builder.WriteString("\nBy file:\n")
 	for _, fc := range rows {
-		fmt.Fprintf(builder, "  %s — %.1f%% (%d/%d)", fc.FilePath, fc.Percent, fc.CoveredLines, fc.TotalLines)
+		fmt.Fprintf(builder, "  %s — %s (%d/%d)", fc.FilePath, figures.Figure(fc.Percent).Text(), fc.CoveredLines, fc.TotalLines)
 		if wanted != nil && len(fc.Uncovered) > 0 {
 			builder.WriteString(", uncovered: ")
 			builder.WriteString(compressRanges(fc.Uncovered))

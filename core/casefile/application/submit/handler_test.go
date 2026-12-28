@@ -18,6 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -421,7 +422,7 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 	projRepo := projectmemory.NewProjectRepository()
 	baselines := casefiletest.NewBaselines()
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 
 	assert.Panics(t, func() {
@@ -437,7 +438,7 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	return submit.NewHandler(createH, ingestH, finalizeH)
 }

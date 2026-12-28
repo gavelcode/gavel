@@ -3,12 +3,15 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
@@ -33,7 +36,7 @@ func RegisterJudge(server *mcp.Server, cli *executor.CLI) {
 }
 
 func judgeArgs(input JudgeInput) []string {
-	args := []string{"judge", "--no-baseline-update"}
+	args := []string{"judge", "--dry-run"}
 	if input.Project != "" {
 		args = append(args, "--project", input.Project)
 	}
@@ -43,12 +46,12 @@ func judgeArgs(input JudgeInput) []string {
 func runJudge(ctx context.Context, cli *executor.CLI, input JudgeInput) (string, error) {
 	args := judgeArgs(input)
 
-	output, exitCode, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
+	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel judge: %w", err)
 	}
 
-	return formatJudgeOutput(output, exitCode)
+	return formatJudgeOutput(outcome)
 }
 
 type judgeResponse struct {
@@ -64,6 +67,7 @@ type judgeProject struct {
 	TargetFile      string              `json:"target_file,omitempty"`
 	FindingsCount   int                 `json:"findings_count"`
 	ViolationsCount int                 `json:"violations_count"`
+	Newness         judgeNewness        `json:"newness"`
 	CoveragePercent *float64            `json:"coverage_percent,omitempty"`
 	CoverageByFile  []judgeFileCoverage `json:"coverage_by_file,omitempty"`
 	CoverageTree    *judgeCoverageNode  `json:"coverage_tree,omitempty"`
@@ -72,6 +76,8 @@ type judgeProject struct {
 	Violations      []judgeViolation    `json:"violations,omitempty"`
 	Delta           *judgeDelta         `json:"delta,omitempty"`
 	ToolFailures    []judgeToolFailure  `json:"tool_failures,omitempty"`
+	CoverageWarning string              `json:"coverage_warning,omitempty"`
+	BuildWarning    string              `json:"build_warning,omitempty"`
 }
 
 type judgeToolFailure struct {
@@ -110,6 +116,7 @@ type judgeFileCoverage struct {
 }
 
 type judgeViolation struct {
+	ID        string `json:"id"`
 	Rule      string `json:"rule"`
 	SourcePkg string `json:"source_pkg"`
 	TargetPkg string `json:"target_pkg"`
@@ -146,10 +153,16 @@ type judgeDelta struct {
 
 const maxNewListed = 50
 
-func formatJudgeOutput(output []byte, exitCode int) (string, error) {
+func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 	var resp judgeResponse
-	if err := json.Unmarshal(output, &resp); err != nil {
-		return string(output), nil
+	if err := json.Unmarshal([]byte(outcome.Stdout), &resp); err != nil {
+		return "", fmt.Errorf("read the answer of gavel judge: %w", err)
+	}
+	if len(resp.Projects) == 0 {
+		return "", errors.New("gavel judge answered no project: there is no verdict")
+	}
+	if !anyUnapproved(resp.Projects) && outcome.ExitCode != 0 {
+		return "", fmt.Errorf("gavel judge ended with exit status %d although every project is approved, so the verdict is not valid%s", outcome.ExitCode, reasonSuffix(outcome))
 	}
 
 	var builder strings.Builder
@@ -165,20 +178,19 @@ func formatJudgeOutput(output []byte, exitCode int) (string, error) {
 		if line := judgedAgainst(proj); line != "" {
 			builder.WriteString(line + "\n")
 		}
-		fmt.Fprintf(&builder, "Findings: %d\n", proj.FindingsCount)
-		switch {
-		case proj.Delta != nil && proj.Delta.HasPrevious && proj.Delta.ExistingViolations > 0:
-			fmt.Fprintf(&builder, "Architecture violations: %d (%d new)\n", proj.ViolationsCount+proj.Delta.ExistingViolations, proj.ViolationsCount)
-		case proj.ViolationsCount > 0:
-			fmt.Fprintf(&builder, "Architecture violations: %d\n", proj.ViolationsCount)
+		fmt.Fprintf(&builder, "Findings: %d (%d new)\n", proj.FindingsCount, proj.Newness.NewFindings)
+		if proj.Newness.violations() > 0 {
+			fmt.Fprintf(&builder, "Architecture violations: %d (%d new)\n", proj.Newness.violations(), proj.Newness.NewViolations)
 		}
 		if proj.CoveragePercent != nil {
-			fmt.Fprintf(&builder, "Coverage: %.1f%%\n", *proj.CoveragePercent)
+			fmt.Fprintf(&builder, "Coverage: %s\n", figures.Figure(*proj.CoveragePercent).Text())
+		} else {
+			builder.WriteString("Coverage: not measured\n")
 		}
 
 		news := whatIsNew(proj)
 		builder.WriteString(news.summary() + "\n")
-		anythingNew = anythingNew || news.any()
+		anythingNew = anythingNew || news.counts.anyNew()
 
 		if len(proj.Rulings) > 0 {
 			builder.WriteString("\nRulings:\n")
@@ -206,14 +218,19 @@ func formatJudgeOutput(output []byte, exitCode int) (string, error) {
 		builder.WriteString("\n")
 	}
 
-	if exitCode == 1 && len(resp.Projects) > 0 {
+	failed := anyUnapproved(resp.Projects)
+	if failed {
 		builder.WriteString(failedGateAdvice(anythingNew, failedRules))
 	}
-	if incomplete && exitCode != 1 {
+	if incomplete && !failed {
 		builder.WriteString("The verdict above comes from an incomplete analysis: do not report the work as finished until it is complete.\n")
 	}
 
 	return builder.String(), nil
+}
+
+func anyUnapproved(projects []judgeProject) bool {
+	return slices.ContainsFunc(projects, func(proj judgeProject) bool { return !finalize.Approves(proj.Verdict) })
 }
 
 func judgedAgainst(proj judgeProject) string {
@@ -248,4 +265,11 @@ func writeToolFailure(builder *strings.Builder, failed judgeToolFailure) {
 		label = " (incomplete)"
 	}
 	fmt.Fprintf(builder, "  %s%s: %s\n", failed.Tool, label, failed.Reason)
+}
+
+func reasonSuffix(outcome executor.Outcome) string {
+	if said := outcome.Said(); said != "" && !json.Valid([]byte(said)) {
+		return ": " + said
+	}
+	return ""
 }

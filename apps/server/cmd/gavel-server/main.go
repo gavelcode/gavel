@@ -286,7 +286,6 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 
 	baselineRepo := casefilepostgres.NewBaselineRepository(dbConn)
 	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(coreProjectRepo))
-	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies, createcasefile.WithLogger(logger))
 	ingestEvH := ingestevidence.NewHandler(caseFileRepo, fileCoverageStore)
 	recordBaselineH := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineH, finalize.WithLogger(logger))
@@ -307,7 +306,11 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 
 	gavelspaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery))
 	projectKeys := projectkeys.New(projectgetkeys.NewHandler(sqlProjectQuery))
-	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery, gavelspaceProjects)
+	projectIDH := projectgetid.NewHandler(sqlProjectQuery)
+	projectIDs := casefileprojectids.New(projectIDH)
+	gavelspaceCheck := checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(sqlGavelspaceQuery)), projectKeys)
+	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies, gavelspaceCheck, createcasefile.WithLogger(logger))
+	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery, gavelspaceProjects, projectIDs)
 	caseFileGetH := casefileget.NewHandler(sqlCaseFileQuery)
 	followedBranches := followedbranches.New(projectgetfollowedbranches.NewHandler(sqlProjectQuery))
 	findingListH := findinglist.NewHandler(sqlFindingQuery, gavelspaceProjects, projectKeys, followedBranches)
@@ -319,7 +322,6 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	)
 	projectListH := projectlist.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
 	projectGetH := projectgetbykey.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
-	projectIDH := projectgetid.NewHandler(sqlProjectQuery)
 	pleadingVerdicts := pleadingverdicts.New(latestVerdictH)
 	pleadingKeys := pleadingprojectkeys.New(projectgetkeys.NewHandler(sqlProjectQuery))
 	plListH := pleadinglist.NewHandler(sqlPleadingQuery, pleadinggavelspaces.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery)), pleadingVerdicts, pleadingKeys, pleadingProjects)
@@ -333,13 +335,11 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			GetCaseFile:      caseFileGetH,
 			ListFindings:     findingListH,
 			FindingsHistory:  findingsHistoryH,
-			GetBaseline:      getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),
+			GetBaseline:      getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo), projectIDs, gavelspaceCheck),
 			CreateCaseFile:   createCFH,
 			IngestEvidence:   ingestEvH,
 			FinalizeCaseFile: finalizeH,
-			GavelspaceCheck:  checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(sqlGavelspaceQuery)), projectKeys),
 			Logger:           logger,
-			ProjectIDs:       casefileprojectids.New(projectIDH),
 			Now:              time.Now,
 		}),
 		GavelspaceHandler: gavelspacev1.New(gavelspacev1.Deps{

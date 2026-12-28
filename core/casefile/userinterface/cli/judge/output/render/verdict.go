@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -17,22 +18,29 @@ const (
 	CoverageMissing
 )
 
-func JudgeVerdict(verdict, caseFilePath string, findings, violations int, coveragePercent float64, coverage CoverageDisplay, elapsed time.Duration) string {
+type Counts struct {
+	Findings      int
+	NewFindings   int
+	Violations    int
+	NewViolations int
+}
+
+func JudgeVerdict(verdict, caseFilePath string, counts Counts, coveragePercent float64, coverage CoverageDisplay, elapsed time.Duration) string {
 	coverageInfo := ""
 	switch coverage {
 	case CoverageShown:
-		coverageInfo = fmt.Sprintf(" | %.1f%% coverage", coveragePercent)
+		coverageInfo = " | " + figures.Figure(coveragePercent).Text() + " coverage"
 	case CoverageMissing:
-		coverageInfo = " | no coverage"
+		coverageInfo = " | coverage not measured"
 	case CoverageOmitted:
 	}
 	elapsedInfo := ui.Dim.Render(fmt.Sprintf("  (%s)", ui.Elapsed(elapsed)))
 	if finalize.Approves(verdict) {
 		return "\n" + ui.Success.Render("\u2696  VERDICT: PASS") + ui.Dim.Render(coverageInfo+" \u2014 "+caseFilePath) + elapsedInfo + "\n"
 	}
-	detail := fmt.Sprintf("%d findings", findings)
-	if violations > 0 {
-		detail += fmt.Sprintf(", %d violations", violations)
+	detail := fmt.Sprintf("%d findings (%d new)", counts.Findings, counts.NewFindings)
+	if counts.Violations > 0 {
+		detail += fmt.Sprintf(", %d violations (%d new)", counts.Violations, counts.NewViolations)
 	}
 	return "\n" + ui.Error.Render(fmt.Sprintf("\u2696  VERDICT: FAIL \u2014 %s", detail)) + ui.Dim.Render(coverageInfo+" \u2014 "+caseFilePath) + elapsedInfo + "\n"
 }
@@ -89,6 +97,11 @@ func CoverageWarning(message string) string {
 	return ui.GoldBar.Render("  ⚠ "+message) + "\n"
 }
 
+func NoAnalyzerLooked(project, file string) string {
+	msg := fmt.Sprintf("  ⚠ no analyzer of %s looks at %s: no finding is not a clean file", project, file)
+	return ui.GoldBar.Render(msg) + "\n"
+}
+
 func MissingTargetsWarning(project string, tools []string) string {
 	msg := fmt.Sprintf("  ⚠ project %s enables %s, but no analyzable targets were found — those tools produced zero findings and are not covered by this verdict",
 		project, strings.Join(tools, ", "))
@@ -103,6 +116,7 @@ type ProjectSummary struct {
 	Coverage    float64
 	Violations  int
 
+	NewViolations   int
 	CoverageDisplay CoverageDisplay
 }
 
@@ -133,11 +147,11 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 		findingsCol := fmt.Sprintf("%d (%d new)", proj.Findings, proj.NewFindings)
 		coverageCol := "—"
 		if proj.CoverageDisplay == CoverageShown {
-			coverageCol = fmt.Sprintf("%.1f%%", proj.Coverage)
+			coverageCol = figures.Figure(proj.Coverage).Text()
 		}
 		archCol := "—"
 		if proj.Violations > 0 {
-			archCol = fmt.Sprintf("%d violations", proj.Violations)
+			archCol = fmt.Sprintf("%d violations (%d new)", proj.Violations, proj.NewViolations)
 		}
 		rows += fmt.Sprintf("  %-*s  %s   %10s  %10s  %s\n",
 			nameW, proj.Name, verdict, findingsCol, coverageCol, archCol)
@@ -170,7 +184,7 @@ func CoverageBlock(items []CoverageItem) string {
 		if i == len(items)-1 {
 			prefix = ui.BranchLast
 		}
-		pct := fmt.Sprintf("%.1f%%", item.Percent)
+		pct := figures.Figure(item.Percent).Text()
 		detail := ui.Dim.Render(fmt.Sprintf(" (%d/%d)", item.CoveredLines, item.TotalLines))
 		out += fmt.Sprintf("  %s %s %s%s\n", prefix, item.Path, pct, detail)
 	}

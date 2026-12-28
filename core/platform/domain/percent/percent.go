@@ -45,6 +45,14 @@ func (p Percent) Text() string {
 	return fmt.Sprintf("%.1f%%", floored)
 }
 
+func (p Percent) Signed() string {
+	text := p.Text()
+	if p.value > 0 && !strings.HasPrefix(text, "-") {
+		return "+" + text
+	}
+	return text
+}
+
 func (p Percent) Exact() string {
 	written := strconv.FormatFloat(p.value, 'f', -1, 64)
 	if !strings.Contains(written, ".") {

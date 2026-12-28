@@ -32,6 +32,7 @@ go_test(
         "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/infrastructure/memory",
         "//core/casefile/infrastructure/projectpolicy",
         "//core/gavelspace/application/create",
         "//core/gavelspace/application/registerproject",

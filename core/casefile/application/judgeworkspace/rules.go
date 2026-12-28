@@ -13,6 +13,6 @@ func pullRequestHasNoBranch(sent bool, requestedBranch, resolvedBranch string) b
 	return sent && requestedBranch == "" && resolvedBranch == detachedHead
 }
 
-func storesVerdict(findingsOnly bool) bool {
-	return !findingsOnly
+func storesVerdict(findingsOnly, dryRun bool) bool {
+	return !findingsOnly && !dryRun
 }

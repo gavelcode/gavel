@@ -48,7 +48,7 @@ func newTestDepsWithBaselines(t *testing.T) (judgeworkspace.Deps, *projectmemory
 	projectRepo := projectmemory.NewProjectRepository()
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
@@ -354,6 +354,12 @@ func TestMapSubmitResult_CoverageWarningsAreTheirOwnNotes(t *testing.T) {
 		assert.Equal(t, scenario.want, got.CoverageNotes, scenario.scenario)
 		assert.Empty(t, got.BuildWarning)
 	}
+}
+
+func TestMapSubmitResult_AReportWithNoLineToCountIsNotedBecauseNoRulingSaysIt(t *testing.T) {
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageEmpty: true}, "web", judgeworkspace.Options{})
+
+	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNothingToCount}}, got.CoverageNotes)
 }
 
 func TestMapSubmitResult_TheCoverageNoteCarriesTheReason(t *testing.T) {

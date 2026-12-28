@@ -103,7 +103,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 	if err := progress.Judged(outcome); err != nil {
 		return Result{}, asItIs(err)
 	}
-	if storesVerdict(cmd.findingsOnly) {
+	if storesVerdict(cmd.findingsOnly, cmd.dryRun) {
 		if err := h.deps.Verdicts.Save(ctx, cmd.workspace, storedOf(results)); err != nil {
 			return Result{}, fmt.Errorf("write results cache: %w", err)
 		}

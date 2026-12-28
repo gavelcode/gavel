@@ -43,3 +43,14 @@ func (f *fakeGavelspaces) ProjectIDsOf(_ context.Context, _ tenant.TenantID, gav
 	f.asked = append(f.asked, gavelspace)
 	return f.ids[gavelspace], f.err
 }
+
+type fakeProjects struct {
+	id    projectvo.ProjectID
+	err   error
+	asked []string
+}
+
+func (f *fakeProjects) IDOf(_ context.Context, _ tenant.TenantID, key projectvo.Key) (projectvo.ProjectID, error) {
+	f.asked = append(f.asked, key.String())
+	return f.id, f.err
+}

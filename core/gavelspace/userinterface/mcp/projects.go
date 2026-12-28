@@ -68,13 +68,13 @@ type projectBase struct {
 }
 
 func fetchProjects(ctx context.Context, cli *executor.CLI) (projectsOutput, error) {
-	output, _, err := cli.Run(ctx, "projects")
+	outcome, err := cli.RunDocument(ctx, "projects")
 	if err != nil {
 		return projectsOutput{}, fmt.Errorf("run gavel projects: %w", err)
 	}
 	var out projectsOutput
-	if err := json.Unmarshal(output, &out); err != nil {
-		return projectsOutput{}, fmt.Errorf("parse projects output: %w", err)
+	if err := json.Unmarshal([]byte(outcome.Stdout), &out); err != nil {
+		return projectsOutput{}, fmt.Errorf("read the answer of gavel projects: %w", err)
 	}
 	return out, nil
 }

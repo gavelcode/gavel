@@ -80,7 +80,7 @@ func circumstancesOf(reported Reported) (circumstances.Circumstances, error) {
 		circumstance = circumstance.WithTests(casefilevo.TestsIncomplete)
 	case "not_run":
 	default:
-		return circumstances.Circumstances{}, fmt.Errorf("%w: tests must be one of passed, failed, incomplete, not_run, got %q", ErrInvalidCommand, reported.Tests)
+		return circumstances.Circumstances{}, fmt.Errorf("%w: %w, got %q", ErrInvalidCommand, ErrUnknownTests, reported.Tests)
 	}
 	switch reported.CoverageGap {
 	case "":

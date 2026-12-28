@@ -130,7 +130,7 @@ func minimalDeps() app.Deps {
 		Baselines:           casefiletest.NewBaselines(),
 		SourceContext:       stubSource{},
 		JudgeTargetResolver: stubOwners{},
-		ChecksPublisher:     func(string, string) (reportchecks.Publisher, error) { return nil, errors.New("no github") },
+		ReportsConnector:    func(string, string) (*reportchecks.Handler, error) { return nil, errors.New("no github") },
 		Verdicts:            verdictfile.Store{},
 		WorkspaceFiles:      workspacefiles.Disk{},
 		RunsConnector:       func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
@@ -138,7 +138,7 @@ func minimalDeps() app.Deps {
 		Languages:           stubLanguages{},
 		LoadWsHandler:       loadgavelspace.NewHandler(stubFinder{}, stubProjectRules{}, stubLanguages{}),
 		OpenWorkspace:       openworkspace.NewHandler(stubLoader{}, stubRegisterDeclared{}),
-		GetBaselineHandler:  getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}),
+		GetBaselineHandler:  getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}, casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}),
 	}
 }
 
@@ -239,7 +239,7 @@ func stubSubmit() *submit.Handler {
 	baselines := casefiletest.NewBaselines()
 	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 	return submit.NewHandler(
-		createcasefile.NewHandler(caseFiles, policies),
+		createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{}),
 		ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{}),
 		finalize.NewHandler(caseFiles, policies, baselines, recordbaseline.NewHandler(caseFiles, policies, baselines)),
 	)

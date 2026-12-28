@@ -15,6 +15,7 @@ go_library(
         "//core/casefile/application/finalize",
         "//core/casefile/application/judgeworkspace",
         "//core/casefile/userinterface/cli/judge/output/tree",
+        "//core/platform/application/figures",
         "//core/platform/userinterface/cli/ui",
         "@com_github_charmbracelet_lipgloss//:lipgloss",
     ],

@@ -225,10 +225,10 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 
 	cfRepo := memcasefile.NewCaseFileRepository()
 	cfFinder := &repoBackedCaseFileFinder{repo: cfRepo}
-	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), memcasefile.LocalRegistry{})
 	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	cfGetH := casefileget.NewHandler(cfFinder)
-	cfListH := casefilelist.NewHandler(emptyCaseFileSummaries{}, noGavelspaceProjects{})
+	cfListH := casefilelist.NewHandler(emptyCaseFileSummaries{}, noGavelspaceProjects{}, casefileprojectids.New(projIDH))
 	findListH := findinglist.NewHandler(cfFinder, noGavelspaceProjects{}, noProjectKeys{}, everyProjectOnMain{})
 	baselineRepo := memcasefile.NewBaselineRepository()
 	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
@@ -243,11 +243,10 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 			ListCaseFiles:    cfListH,
 			GetCaseFile:      cfGetH,
 			ListFindings:     findListH,
-			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselineRepo)),
+			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselineRepo), casefileprojectids.New(projIDH), memcasefile.LocalRegistry{}),
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,
-			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),
 		AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{

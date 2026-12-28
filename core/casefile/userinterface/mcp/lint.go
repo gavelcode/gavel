@@ -28,11 +28,7 @@ func RegisterLintFile(server *mcp.Server, cli *executor.CLI) {
 		Name:        "gavel_lint_file",
 		Description: "Call it after changing a file. Returns the findings of that file and the architecture violations of its package that are new for the quality gate that CI uses, plus how many findings are already accepted by the baseline (include_accepted: true lists those too); fix what is new. Circles between layers are only looked for by gavel_judge and gavel_arch, not here. Without a baseline to compare with, everything counts as new and the answer says so. Runs gavel lint on the target that owns the file (no tests, no coverage). A path outside the workspace, or of a file that does not exist, is an error. gavel_judge is the verdict for the whole project.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input LintFileInput) (*mcp.CallToolResult, any, error) {
-		result, err := runLintFile(ctx, cli, input)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil, nil
+		return executor.Answer(runLintFile(ctx, cli, input)), nil, nil
 	})
 }
 
@@ -59,15 +55,21 @@ type lintResponse struct {
 }
 
 type lintProject struct {
-	Name         string             `json:"name"`
-	TargetFile   string             `json:"target_file,omitempty"`
-	Delta        *judgeDelta        `json:"delta,omitempty"`
-	Findings     []lintFinding      `json:"findings"`
-	Violations   []judgeViolation   `json:"violations,omitempty"`
-	ToolFailures []judgeToolFailure `json:"tool_failures,omitempty"`
+	Name          string             `json:"name"`
+	TargetFile    string             `json:"target_file,omitempty"`
+	Delta         *judgeDelta        `json:"delta,omitempty"`
+	Newness       judgeNewness       `json:"newness"`
+	ReportedTools *[]string          `json:"reported_tools,omitempty"`
+	Findings      []lintFinding      `json:"findings"`
+	Violations    []judgeViolation   `json:"violations,omitempty"`
+	ToolFailures  []judgeToolFailure `json:"tool_failures,omitempty"`
 }
 
-func (project lintProject) compared() bool { return project.Delta != nil && project.Delta.HasPrevious }
+func (project lintProject) nobodyLooked() bool {
+	return project.ReportedTools != nil && len(*project.ReportedTools) == 0
+}
+
+func (project lintProject) compared() bool { return project.Newness.FindingsCompared }
 
 const noTargetBuildsFile = "no Bazel target builds "
 
@@ -80,13 +82,14 @@ func lintFileArgs(input LintFileInput) []string {
 }
 
 func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (string, error) {
-	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, lintFileArgs(input)...)
+	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, lintFileArgs(input)...)
 	if err != nil {
 		if _, answer, found := strings.Cut(err.Error(), noTargetBuildsFile); found {
 			return strings.TrimSpace(noTargetBuildsFile + answer), nil
 		}
 		return "", fmt.Errorf("execute gavel lint: %w", err)
 	}
+	output := []byte(outcome.Stdout)
 
 	var resp lintResponse
 	if err := json.Unmarshal(output, &resp); err != nil {
@@ -94,6 +97,7 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 	}
 
 	file := input.File
+	unlooked := len(resp.Projects) > 0
 	var found sortedFindings
 	var violations packageViolations
 	for _, project := range resp.Projects {
@@ -102,7 +106,8 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			target = path.Clean(filepath.ToSlash(input.File))
 		}
 		file = target
-		violations.add(project, path.Dir(target))
+		unlooked = unlooked && project.nobodyLooked()
+		violations.add(project, path.Dir(target), target)
 		for _, finding := range project.Findings {
 			if finding.FilePath != target {
 				continue
@@ -122,35 +127,45 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			found.uncompared = append(found.uncompared, name)
 		}
 	}
-	return renderFileFindings(file, found, violations, input.IncludeAccepted, incompleteAnalysisNotice(lintToolFailures(resp))), nil
+	return renderFileFindings(file, found, violations, input.IncludeAccepted, incompleteAnalysisNotice(lintToolFailures(resp)), unlooked), nil
 }
 
 type packageViolations struct {
-	fresh      []judgeViolation
+	fresh      []violationGroup
 	accepted   int
 	uncompared []string
 }
 
-func (found *packageViolations) add(project lintProject, folder string) {
-	if project.Delta != nil {
-		found.accepted += project.Delta.ExistingViolations
-	}
+func (found *packageViolations) add(project lintProject, folder, file string) {
+	found.accepted += project.Newness.AcceptedViolations
+	var inPackage []judgeViolation
 	for _, violation := range project.Violations {
-		if violation.SourcePkg != folder || violation.accepted() {
-			continue
+		if violation.SourcePkg == folder {
+			inPackage = append(inPackage, violation)
 		}
-		if !project.compared() && !slices.Contains(found.uncompared, project.Name) {
+	}
+	for _, group := range groupViolations(inPackage) {
+		if !project.Newness.ViolationsCompared && !slices.Contains(found.uncompared, project.Name) {
 			found.uncompared = append(found.uncompared, project.Name)
 		}
-		if !slices.ContainsFunc(found.fresh, func(seen judgeViolation) bool {
-			return seen.Rule == violation.Rule && seen.SourcePkg == violation.SourcePkg && seen.TargetPkg == violation.TargetPkg
-		}) {
-			found.fresh = append(found.fresh, violation)
+		found.keep(group.aboutFirst(file))
+	}
+}
+
+func (found *packageViolations) keep(group violationGroup) {
+	position := slices.IndexFunc(found.fresh, func(seen violationGroup) bool { return seen.id == group.id })
+	if position < 0 {
+		found.fresh = append(found.fresh, group)
+		return
+	}
+	for _, message := range group.messages {
+		if !slices.Contains(found.fresh[position].messages, message) {
+			found.fresh[position].messages = append(found.fresh[position].messages, message)
 		}
 	}
 }
 
-func renderFileFindings(file string, found sortedFindings, violations packageViolations, includeAccepted bool, notice string) string {
+func renderFileFindings(file string, found sortedFindings, violations packageViolations, includeAccepted bool, notice string, unlooked bool) string {
 	sortFindingsByPlace(found.fresh)
 	sortFindingsByPlace(found.accepted)
 	var builder strings.Builder
@@ -162,6 +177,8 @@ func renderFileFindings(file string, found sortedFindings, violations packageVio
 	switch {
 	case nothingFound && len(violations.fresh) == 0 && notice != "":
 		fmt.Fprintf(&builder, "Nothing was reported for %s by the part of the analysis that ran.\n", file)
+	case nothingFound && len(violations.fresh) == 0 && unlooked:
+		fmt.Fprintf(&builder, "No analyzer of the project looks at %s: nothing was checked in it, so this is not a clean file.", file)
 	case nothingFound && len(violations.fresh) == 0:
 		fmt.Fprintf(&builder, "No findings in %s", file)
 	case len(found.fresh) == 0:

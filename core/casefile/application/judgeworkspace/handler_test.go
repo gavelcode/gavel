@@ -168,7 +168,7 @@ func newFixture(t *testing.T) *fixture {
 	baselines := casefiletest.NewBaselines()
 	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 	submitHandler := submit.NewHandler(
-		createcasefile.NewHandler(caseFiles, policies),
+		createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{}),
 		ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{}),
 		finalize.NewHandler(caseFiles, policies, baselines, recordbaseline.NewHandler(caseFiles, policies, baselines)),
 	)
@@ -359,6 +359,15 @@ func TestExecute_AFindingsOnlyRunStoresNoVerdict(t *testing.T) {
 	setup := newFixture(t)
 
 	_, err := setup.execute(t, "/ws", judgeworkspace.FindingsOnly())
+
+	require.NoError(t, err)
+	assert.Empty(t, setup.verdicts.saved)
+}
+
+func TestExecute_ADryRunStoresNoVerdict(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.execute(t, "/ws", judgeworkspace.DryRun())
 
 	require.NoError(t, err)
 	assert.Empty(t, setup.verdicts.saved)

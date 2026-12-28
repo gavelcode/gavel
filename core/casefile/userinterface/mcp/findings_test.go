@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -137,7 +138,8 @@ func TestRunFindings_ParseError(t *testing.T) {
 	cli := fakeCLI(t, "not json")
 	_, err := runFindings(context.Background(), cli, FindingsInput{})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse lint output")
+	assert.Contains(t, err.Error(), "not json")
+	assert.NotContains(t, err.Error(), "invalid character")
 }
 
 const twoFindings = `{"projects":[{"name":"core","findings":[
@@ -205,4 +207,19 @@ func TestFindingsInputTellsTheAcceptedSeverities(t *testing.T) {
 
 	require.True(t, found)
 	assert.Contains(t, field.Tag.Get("jsonschema"), "error, warning, note")
+}
+
+func TestRunFindings_LimitAppliesToTheAcceptedOnesThatAreListed(t *testing.T) {
+	var accepted []string
+	for line := 1; line <= 5; line++ {
+		accepted = append(accepted, fmt.Sprintf(`{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"old.go","line":%d,"message":"old","fingerprint":"o%d","status":"existing"}`, line, line))
+	}
+	document := `{"projects":[{"name":"core","newness":{"findings_compared":true,"accepted_findings":5},"findings":[` + strings.Join(accepted, ",") + `]}]}`
+
+	result, err := runFindings(context.Background(), fakeCLI(t, document), FindingsInput{IncludeAccepted: true, Limit: 2})
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, strings.Count(result, "[already accepted]"))
+	assert.Contains(t, result, "Showing 2 of 5 already accepted")
+	assert.Contains(t, result, "Already accepted (5)")
 }

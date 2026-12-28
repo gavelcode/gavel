@@ -121,6 +121,7 @@ go_test(
         "//core/casefile/domain/valueobjects/verdict",
         "//core/casefile/infrastructure/followedbranches",
         "//core/casefile/infrastructure/gavelspaceprojects",
+        "//core/casefile/infrastructure/memory",
         "//core/casefile/infrastructure/projectkeys",
         "//core/casefile/infrastructure/projectpolicy",
         "//core/gavelspace/application/getprojectids",

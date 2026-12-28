@@ -19,7 +19,11 @@ type terminal struct {
 }
 
 func (t terminal) StructureIssue(issue string) error {
-	if _, err := fmt.Fprintf(t.writer, "  %s %s\n", ui.Dim.Render("·"), issue); err != nil {
+	writer := t.writer
+	if t.opts.JSONOutput {
+		writer = t.stderr
+	}
+	if _, err := fmt.Fprintf(writer, "  %s %s\n", ui.Dim.Render("·"), issue); err != nil {
 		return fmt.Errorf("write the structure issue: %w", err)
 	}
 	return nil

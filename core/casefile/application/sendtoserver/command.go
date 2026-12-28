@@ -24,7 +24,7 @@ type Verdict struct {
 
 type Counters struct {
 	FindingsCount   int
-	CoveragePercent float64
+	CoveragePercent *float64
 	HasTracking     bool
 	NewCount        int
 	ExistingCount   int

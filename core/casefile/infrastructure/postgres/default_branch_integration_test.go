@@ -14,6 +14,7 @@ import (
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
@@ -184,7 +185,7 @@ func TestCaseFilesCanBeListedByBranchThroughTheHandler(t *testing.T) {
 	project := insertProjectKeyed(t, database, "service")
 	saveRunOn(t, database, project.ID(), "main", "on-main", branchEpoch, true)
 	saveRunOn(t, database, project.ID(), "feature/x", "on-feature", branchEpoch.Add(time.Hour), true)
-	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database))))
+	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database))), memory.LocalRegistry{})
 
 	query, err := casefilelist.NewQuery(testTenantID.String(), casefilelist.Criteria{ProjectID: project.ID().String(), Branch: "feature/x"}, 10, 0)
 	require.NoError(t, err)

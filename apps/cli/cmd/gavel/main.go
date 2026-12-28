@@ -25,6 +25,8 @@ import (
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
@@ -82,6 +84,16 @@ func connectRuns(keys listserverruns.ProjectKeys, logger *slog.Logger) func(serv
 	}
 }
 
+func connectReports(verdicts storedverdicts.Verdicts) func(token, repo string) (*reportchecks.Handler, error) {
+	return func(token, repo string) (*reportchecks.Handler, error) {
+		publisher, err := github.NewChecksPublisher(token, repo)
+		if err != nil {
+			return nil, fmt.Errorf("connect to GitHub checks: %w", err)
+		}
+		return reportchecks.NewHandler(verdicts, publisher), nil
+	}
+}
+
 func main() {
 	root := newRootCommand(os.Stderr)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -119,7 +131,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: logLevel}))
 
 	judgingPolicies := projectpolicy.NewTranslator(projectPolicies)
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies, casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	recordBaselineHandler := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineHandler, finalize.WithLogger(logger))
@@ -179,7 +191,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		Languages:           inst,
 		WorkspaceRegistrar:  gavelspaceworkspace.New(openWorkspaceHandler),
 		Baselines:           baselineRepo,
-		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),
+		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}),
 		SourceContext:       sourceContext,
 		Verifier:            inst.WithoutTooling(),
 		JudgeTargetResolver: targetResolver,
@@ -188,7 +200,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		SourceReader:        sourcefiles.NewReader(),
 		RunsServers:         gavelspaceworkspace.NewRunsServers(resolveserver.NewHandler(gavelconfig.NewWorkspaceFinder()), bazel.WorkspaceDir),
 		RunsConnector:       connectRuns(gavelspaceworkspace.NewProjectKeys(loadWsHandler, bazel.WorkspaceDir), logger),
-		ChecksPublisher:     github.NewChecksPublisher,
+		ReportsConnector:    connectReports(verdictfile.Store{}),
 		Verdicts:            verdictfile.Store{},
 		WorkspaceFiles:      workspacefiles.Disk{},
 	}

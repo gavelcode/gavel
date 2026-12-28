@@ -685,3 +685,107 @@ func TestWrite_SaysWhereTheGateCameFromAndTheServerWhenThereIsOne(t *testing.T) 
 	assert.NotContains(t, projects[1].(map[string]any), "server_url")
 	assert.Equal(t, "gavel.yaml", projects[2].(map[string]any)["gate_from"], "a result from before the field existed was judged with gavel.yaml")
 }
+
+func TestWrite_SaysHowManyFindingsAndViolationsAreNewAndHowManyAreAccepted(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{
+		Name: "core",
+		Newness: judgeworkspace.Newness{
+			FindingsCompared: true, NewFindings: 2, AcceptedFindings: 9,
+			ViolationsCompared: true, NewViolations: 1, AcceptedViolations: 3,
+		},
+	}}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	newness := got["projects"].([]any)[0].(map[string]any)["newness"].(map[string]any)
+	assert.Equal(t, map[string]any{
+		"findings_compared": true, "new_findings": float64(2), "accepted_findings": float64(9),
+		"violations_compared": true, "new_violations": float64(1), "accepted_violations": float64(3),
+	}, newness)
+}
+
+func TestWrite_EachViolationCarriesItsIdentity(t *testing.T) {
+	var buf bytes.Buffer
+	first := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "api/a.go imports domain"}
+	second := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "api/b.go imports domain"}
+	results := []judgeworkspace.ProjectResult{{Name: "core", Violations: []evidencedto.Violation{first, second}}}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	violations := got["projects"].([]any)[0].(map[string]any)["violations"].([]any)
+	require.Len(t, violations, 2)
+	assert.Equal(t, first.ID(), violations[0].(map[string]any)["id"])
+	assert.Equal(t, violations[0].(map[string]any)["id"], violations[1].(map[string]any)["id"])
+	assert.NotEmpty(t, first.ID())
+}
+
+func TestWrite_CoverageThatWasNotMeasuredIsOmittedNotWrittenAsZero(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", NoCoverageData: true, CoveragePercent: 0}}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	project := got["projects"].([]any)[0].(map[string]any)
+	assert.NotContains(t, project, "coverage_percent")
+	assert.NotContains(t, project, "coverage_by_file")
+	assert.NotContains(t, project, "coverage_tree")
+}
+
+func TestWrite_NewCodeCoverageIsWrittenOnlyWhenSomethingWasMeasured(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "unmeasured"},
+		{Name: "measured", NewCodeMeasured: true, NewCodeCoveragePercent: 50},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	projects := got["projects"].([]any)
+	assert.NotContains(t, projects[0], "new_code_coverage_percent")
+	assert.Equal(t, 50.0, projects[1].(map[string]any)["new_code_coverage_percent"])
+}
+
+func TestWrite_ThePercentageOfAFileIsTheOneTheApplicationComputesAndTheTreeRepeatsIt(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{
+		Name:            "core",
+		CoveragePercent: 66.6,
+		CoverageByFile:  []evidencedto.FileCoverage{{FilePath: "pkg/a.go", Covered: []int{1, 2}, Uncovered: []int{3}}},
+	}}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	project := got["projects"].([]any)[0].(map[string]any)
+	byFile := project["coverage_by_file"].([]any)[0].(map[string]any)["percent"].(float64)
+	assert.InDelta(t, 66.666666666, byFile, 1e-6)
+	root := project["coverage_tree"].(map[string]any)
+	assert.Equal(t, byFile, root["percent"])
+	assert.Equal(t, byFile, root["children"].([]any)[0].(map[string]any)["files"].([]any)[0].(map[string]any)["percent"])
+}
+
+func TestWrite_SaysWhichToolsReportedAndAlwaysWritesTheList(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "looked", ReportedTools: []string{"golangci-lint"}},
+		{Name: "nobody"},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	projects := got["projects"].([]any)
+	assert.Equal(t, []any{"golangci-lint"}, projects[0].(map[string]any)["reported_tools"])
+	assert.Equal(t, []any{}, projects[1].(map[string]any)["reported_tools"])
+}

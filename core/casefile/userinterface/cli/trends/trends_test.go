@@ -636,6 +636,22 @@ func TestTrends_CustomLimit(t *testing.T) {
 	assert.Equal(t, "core", finder.project)
 }
 
+func TestTrends_ALimitThatAsksForNothingIsRefusedBeforeAskingTheServer(t *testing.T) {
+	for _, limit := range []string{"0", "-3"} {
+		connect, finder := connectorFor(t, nil)
+		cmd := trends.NewCommand(echoServers{}, connect)
+		var buf bytes.Buffer
+		cmd.SetOut(&buf)
+		cmd.SetErr(&buf)
+		cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok", "--limit=" + limit})
+
+		err := cmd.Execute()
+
+		require.ErrorContains(t, err, "limit must be at least 1")
+		assert.Empty(t, finder.project)
+	}
+}
+
 type failWriter struct{}
 
 func (failWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }

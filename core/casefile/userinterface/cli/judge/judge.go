@@ -143,6 +143,9 @@ func commandOf(workspace string, opts RunOptions) (judgeworkspace.Command, error
 	if opts.NoBaselineUpdate {
 		options = append(options, judgeworkspace.WithoutBaselineUpdate())
 	}
+	if opts.DryRun {
+		options = append(options, judgeworkspace.DryRun())
+	}
 	command, err := judgeworkspace.NewCommand(workspace, options...)
 	if err != nil {
 		return judgeworkspace.Command{}, fmt.Errorf("build the judge command: %w", err)
@@ -157,9 +160,11 @@ func summariesOf(results []judgeworkspace.ProjectResult) []render.ProjectSummary
 			Name:        projResult.Name,
 			Verdict:     projResult.Verdict,
 			Findings:    projResult.FindingsCount,
-			NewFindings: projResult.Delta.NewCount,
+			NewFindings: projResult.Newness.NewFindings,
 			Coverage:    projResult.CoveragePercent,
-			Violations:  projResult.ViolationsCount,
+			Violations:  projResult.Newness.NewViolations + projResult.Newness.AcceptedViolations,
+
+			NewViolations: projResult.Newness.NewViolations,
 
 			CoverageDisplay: coverageDisplay(projResult),
 		})
@@ -193,7 +198,7 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 				return err
 			}
 		}
-		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, projResult.FindingsCount, projResult.ViolationsCount, projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
+		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, countsOf(projResult), projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
 			return err
 		}
 		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPrevious, projResult.Delta.NewViolationsCount, projResult.Delta.FixedViolationsCount, projResult.Delta.ExistingViolationsCount, projResult.Delta.HasArchPrevious)); err != nil {
@@ -228,6 +233,11 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 				return err
 			}
 		}
+		if projResult.TargetFile != "" && len(projResult.ReportedTools) == 0 {
+			if _, err := fmt.Fprint(writer, render.NoAnalyzerLooked(projResult.Name, projResult.TargetFile)); err != nil {
+				return err
+			}
+		}
 		if unsaid := toolsNotYetSaid(projResult.UnanalyzedTools, projResult.ToolFailures); len(unsaid) > 0 {
 			if _, err := fmt.Fprint(writer, render.MissingTargetsWarning(projResult.Name, unsaid)); err != nil {
 				return err
@@ -235,6 +245,15 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 		}
 	}
 	return nil
+}
+
+func countsOf(result judgeworkspace.ProjectResult) render.Counts {
+	return render.Counts{
+		Findings:      result.FindingsCount,
+		NewFindings:   result.Newness.NewFindings,
+		Violations:    result.Newness.NewViolations + result.Newness.AcceptedViolations,
+		NewViolations: result.Newness.NewViolations,
+	}
 }
 
 func judgedLine(result judgeworkspace.ProjectResult) string {

@@ -103,6 +103,8 @@ commands:
         description: Write merged LCOV coverage report
       - command: gavel judge --json
         description: Output results as JSON
+      - command: gavel judge --dry-run
+        description: Judge without writing the baseline or the verdict, and without sending anything to a server
 
     flags:
       <<: *analysis_flags
@@ -110,6 +112,10 @@ commands:
         type: string
         field: OutputLCOV
         description: Write the merged LCOV coverage report to the specified file path.
+      dry-run:
+        type: bool
+        default: false
+        description: Judge and write nothing and send nothing to a server — neither the baseline, nor .gavel/results/<project>/verdict.json that gavel report publishes. Implies no-baseline-update. For readers of the verdict that must leave the workspace as it was (the MCP tools).
       require-submit:
         type: bool
         default: false
@@ -178,12 +184,14 @@ commands:
                     coverage_percent:
                       type: float
                       nullable: true
-                      description: Omitted when coverage was skipped (gavel lint) or the run produced no coverage data.
+                      description: Omitted when coverage was skipped (gavel lint), the run produced no coverage data, or the report had no line to count (what was not measured is not 0 %).
                     coverage_warning:
                       type: string
                       description: Present when the coverage run had failed tests, found no tests, or had partial failures.
                     new_code_coverage_percent:
                       type: float
+                      nullable: true
+                      description: Omitted when the coverage of the new code was not measured (gavel lint, no coverage data, or no executable line was changed).
                     rulings:
                       type: array
                       items:
@@ -236,6 +244,9 @@ commands:
                       items:
                         type: object
                         properties:
+                          id:
+                            type: string
+                            description: Identity of the violation. Violations of different files that share it are one violation; their messages name the files.
                           rule:
                             type: string
                           source_pkg:
@@ -286,6 +297,27 @@ commands:
                         existing_violations_count:
                           type: int
                           nullable: true
+                    reported_tools:
+                      type: array
+                      items:
+                        type: string
+                      description: The analyzers that reported on what was analysed. Empty when none did (for a run with --target-file, no analyzer of the project looks at that file, and no finding is not a clean file).
+                    newness:
+                      type: object
+                      description: How many findings and architecture violations are new and how many are accepted by the baseline, as the quality gate counts them (a violation is one identity, however many files it names). Without a baseline to compare with, everything is new.
+                      properties:
+                        findings_compared:
+                          type: bool
+                        new_findings:
+                          type: int
+                        accepted_findings:
+                          type: int
+                        violations_compared:
+                          type: bool
+                        new_violations:
+                          type: int
+                        accepted_violations:
+                          type: int
         sarif:
           flag: output-sarif
           description: >

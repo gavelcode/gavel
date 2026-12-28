@@ -42,6 +42,10 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 		opts = append(opts, createcasefile.WithScope(req.Body.Scope.Pattern, excludes))
 	}
 
+	if req.Body.Gavelspace != nil {
+		opts = append(opts, createcasefile.WithGavelspace(*req.Body.Gavelspace))
+	}
+
 	cmd, err := createcasefile.NewCommand(
 		principal.TenantID,
 		req.Body.ProjectId.String(),
@@ -54,15 +58,14 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 		return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
 
-	if response, refused, err := h.refuseGavelspace(ctx, principal.TenantID, req.Body); refused || err != nil {
-		return response, err
-	}
-
 	res, err := h.deps.CreateCaseFile.Execute(ctx, cmd)
 	if err != nil {
 		switch apperr.Of(err) {
 		case apperr.NotFound:
 			return gen.CreateCaseFile404JSONResponse(httpx.NewProblem(http.StatusNotFound, "project not found")), nil
+		case apperr.Conflict:
+			reason, _ := conflictOf(err)
+			return gen.CreateCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
 		case apperr.Validation:
 			return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 		default:
@@ -115,7 +118,7 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	if !ok {
 		return gen.FinalizeCaseFile401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	if req.Body == nil || !validTests(string(req.Body.Tests)) {
+	if req.Body == nil {
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(outdatedClientMessage)}, nil
 	}
 
@@ -127,6 +130,9 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 		reported.NewCodeGap = *req.Body.NewCodeGap
 	}
 	cmd, err := finalize.NewCommand(principal.TenantID, req.Id.String(), reported)
+	if errors.Is(err, finalize.ErrUnknownTests) {
+		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(outdatedClientMessage)}, nil
+	}
 	if err != nil {
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
@@ -162,15 +168,6 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 }
 
 const outdatedClientMessage = "this server judges the run itself: send tests (passed, failed, incomplete or not_run) and update the gavel CLI"
-
-func validTests(tests string) bool {
-	switch tests {
-	case "passed", "failed", "incomplete", "not_run":
-		return true
-	default:
-		return false
-	}
-}
 
 func mapFinalizeError(err error) (gen.FinalizeCaseFileResponseObject, error) {
 	switch apperr.Of(err) {
@@ -307,21 +304,4 @@ func stringOrEmpty(text *string) string {
 		return ""
 	}
 	return *text
-}
-
-func (h *Handler) refuseGavelspace(ctx context.Context, tenantID string, body *gen.CreateCaseFileRequest) (gen.CreateCaseFileResponseObject, bool, error) {
-	if body.Gavelspace == nil {
-		return nil, false, nil
-	}
-	err := h.checkGavelspace(ctx, tenantID, body.ProjectId.String(), *body.Gavelspace)
-	if err == nil {
-		return nil, false, nil
-	}
-	if reason, conflict := conflictOf(err); conflict {
-		return gen.CreateCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), true, nil
-	}
-	if apperr.Of(err) == apperr.Validation {
-		return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, true, nil
-	}
-	return nil, false, fmt.Errorf("open a case file: %w", err)
 }

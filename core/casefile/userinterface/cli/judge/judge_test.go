@@ -98,7 +98,7 @@ func newTestDeps() deps {
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 	baselines := casefiletest.NewBaselines()
 
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
@@ -402,7 +402,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
 	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverageParser}, stubSourceCode{})
 
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
@@ -870,6 +870,33 @@ func (w *countFailWriter) Write(p []byte) (int, error) {
 	}
 	w.n++
 	return len(p), nil
+}
+
+func TestEmitResults_ATargetFileThatNoAnalyzerLooksAtIsNotSaidAsClean(t *testing.T) {
+	var out bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", TargetFile: "docs/notes.md"}}
+
+	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+
+	assert.Contains(t, out.String(), "no analyzer of core looks at docs/notes.md")
+}
+
+func TestEmitResults_ATargetFileThatSomeAnalyzerLookedAtSaysNothingAboutIt(t *testing.T) {
+	var out bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", TargetFile: "main.go", ReportedTools: []string{"golangci-lint"}}}
+
+	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+
+	assert.NotContains(t, out.String(), "no analyzer")
+}
+
+func TestEmitResults_AWholeProjectRunSaysNothingAboutTargets(t *testing.T) {
+	var out bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass"}}
+
+	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+
+	assert.NotContains(t, out.String(), "no analyzer")
 }
 
 func TestEmitResults_TextWriteError(t *testing.T) {
@@ -1495,7 +1522,7 @@ func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T)
 	require.NoError(t, err)
 	out := buf.String()
 	assert.Contains(t, out, "coverage is incomplete — some tests failed")
-	assert.Contains(t, out, "no coverage")
+	assert.Contains(t, out, "coverage not measured")
 	assert.NotContains(t, out, "verdict is unreliable")
 	assert.NotContains(t, out, "0.0%")
 }
@@ -1541,7 +1568,7 @@ func TestRun_UnmeasuredCoverageWithoutACoverageRuleStillPasses(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, out, "VERDICT: PASS")
-	assert.Contains(t, out, "no coverage")
+	assert.Contains(t, out, "coverage not measured")
 }
 
 func TestRun_QuickRunDoesNotEvaluateTheCoverageRule(t *testing.T) {
@@ -1909,13 +1936,17 @@ func runDelegated(t *testing.T, server *judgingServer, proj projectagg.Project, 
 
 func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Project, seed func(*deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
 	t.Helper()
+	return runDelegatedAt(t, t.TempDir(), server, proj, seed, out, errOut, args...)
+}
+
+func runDelegatedAt(t *testing.T, workspace string, server *judgingServer, proj projectagg.Project, seed func(*deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
+	t.Helper()
 	gs := newGavelspace(t, "test")
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	if seed != nil {
 		seed(&dependencies)
 	}
 	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return server, nil }
-	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 	opts := RunOptions{}
@@ -2043,6 +2074,21 @@ func TestRun_NoBaselineUpdateJudgesLocallyEvenWithAServer(t *testing.T) {
 	assert.NotContains(t, buf.String(), "judged by the quality gate of")
 }
 
+func TestRun_ADryRunWritesNoVerdictAndSendsNothingWhereNoBaselineUpdateKeepsTheVerdict(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProject(t, "core", "//core/...")
+	dry, kept := t.TempDir(), t.TempDir()
+
+	_, err := runDelegatedAt(t, dry, server, proj, nil, &bytes.Buffer{}, &bytes.Buffer{}, "--dry-run")
+	require.NoError(t, err)
+	_, err = runDelegatedAt(t, kept, server, proj, nil, &bytes.Buffer{}, &bytes.Buffer{}, "--no-baseline-update")
+	require.NoError(t, err)
+
+	assert.NoDirExists(t, filepath.Join(dry, ".gavel", "results"))
+	assert.DirExists(t, filepath.Join(kept, ".gavel", "results", "core"))
+	assert.Empty(t, server.opened)
+}
+
 func TestRun_ATargetFileRunWithAServerIsJudgedLocallyAndSendsNothing(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail"}}}
 	proj := newProject(t, "core", "//core/...")
@@ -2157,7 +2203,7 @@ func TestRun_ALintOfTheWholeProjectWithAServerNeverWritesTheBaselineFiles(t *tes
 	caseFiles := casefilememory.NewCaseFileRepository()
 	dependencies.baselines = baselines
 	dependencies.submitH = submit.NewHandler(
-		createcasefile.NewHandler(caseFiles, policies),
+		createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{}),
 		ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{}),
 		finalize.NewHandler(caseFiles, policies, baselines, recordbaseline.NewHandler(caseFiles, policies, baselines)),
 	)

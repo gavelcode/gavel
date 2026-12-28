@@ -13,6 +13,7 @@ go_library(
         "//core/casefile/application/preparegate",
         "//core/casefile/userinterface/cli/judge/output/render",
         "//core/casefile/userinterface/cli/judge/output/tree",
+        "//core/platform/application/figures",
     ],
 )
 

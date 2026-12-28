@@ -132,7 +132,19 @@ type projectDTO struct {
 }
 
 type responseDTO struct {
-	Projects []projectDTO `json:"projects"`
+	Projects       []projectDTO       `json:"projects"`
+	NoTargetBuilds *noTargetBuildsDTO `json:"no_target_builds,omitempty"`
+}
+
+type noTargetBuildsDTO struct {
+	File    string `json:"file"`
+	Message string `json:"message"`
+}
+
+func WriteNoTargetBuilds(writer io.Writer, file, message string) error {
+	enc := encjson.NewEncoder(writer)
+	enc.SetIndent("", "  ")
+	return enc.Encode(responseDTO{Projects: []projectDTO{}, NoTargetBuilds: &noTargetBuildsDTO{File: file, Message: message}})
 }
 
 func Write(writer io.Writer, results []judgeworkspace.ProjectResult) error {

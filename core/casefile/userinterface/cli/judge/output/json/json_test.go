@@ -15,6 +15,14 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 )
 
+func TestWriteNoTargetBuilds_AnswersWithoutProjects(t *testing.T) {
+	var buf bytes.Buffer
+
+	require.NoError(t, json.WriteNoTargetBuilds(&buf, "main.go", "no Bazel target builds main.go"))
+
+	assert.JSONEq(t, `{"projects":[],"no_target_builds":{"file":"main.go","message":"no Bazel target builds main.go"}}`, buf.String())
+}
+
 func TestWrite_EmptyResults(t *testing.T) {
 	var buf bytes.Buffer
 

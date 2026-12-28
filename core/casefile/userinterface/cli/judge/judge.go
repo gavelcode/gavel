@@ -98,6 +98,12 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	progress := terminal{log: runner.log, writer: writer, stderr: cmd.ErrOrStderr(), opts: opts.Options, interactive: !opts.JSONOutput && ui.IsTerminal(writer)}
 	result, err := runner.handler.Execute(ctx, command, progress)
 	if err != nil {
+		var unbuilt judgeworkspace.NoTargetBuildsFileError
+		if opts.JSONOutput && errors.As(err, &unbuilt) {
+			if written := outputjson.WriteNoTargetBuilds(writer, unbuilt.File, err.Error()); written != nil {
+				return written
+			}
+		}
 		return explained(err)
 	}
 

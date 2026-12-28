@@ -51,7 +51,13 @@ const provenanceBridge = "bridge"
 func isBridge(provenance string) bool { return provenance == provenanceBridge }
 
 type lintResponse struct {
-	Projects []lintProject `json:"projects"`
+	Projects       []lintProject   `json:"projects"`
+	NoTargetBuilds *noTargetBuilds `json:"no_target_builds,omitempty"`
+}
+
+type noTargetBuilds struct {
+	File    string `json:"file"`
+	Message string `json:"message"`
 }
 
 type lintProject struct {
@@ -71,8 +77,6 @@ func (project lintProject) nobodyLooked() bool {
 
 func (project lintProject) compared() bool { return project.Newness.FindingsCompared }
 
-const noTargetBuildsFile = "no Bazel target builds "
-
 func lintFileArgs(input LintFileInput) []string {
 	args := []string{"lint", "--no-baseline-update", "--target-file", input.File}
 	if input.Project != "" {
@@ -84,9 +88,6 @@ func lintFileArgs(input LintFileInput) []string {
 func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (string, error) {
 	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, lintFileArgs(input)...)
 	if err != nil {
-		if _, answer, found := strings.Cut(err.Error(), noTargetBuildsFile); found {
-			return strings.TrimSpace(noTargetBuildsFile + answer), nil
-		}
 		return "", fmt.Errorf("execute gavel lint: %w", err)
 	}
 	output := []byte(outcome.Stdout)
@@ -94,6 +95,9 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 	var resp lintResponse
 	if err := json.Unmarshal(output, &resp); err != nil {
 		return "", fmt.Errorf("parse lint output: %w", err)
+	}
+	if resp.NoTargetBuilds != nil {
+		return resp.NoTargetBuilds.Message, nil
 	}
 
 	file := input.File

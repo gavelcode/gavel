@@ -663,10 +663,18 @@ func TestRunLintFile_AFileNoProjectCoversIsSaidAsTheCLISaysIt(t *testing.T) {
 func TestRunLintFile_AFileNoBazelTargetBuildsIsAnAnswerNotAnError(t *testing.T) {
 	message := "no Bazel target builds README.md: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again"
 
-	result, err := runLintFile(context.Background(), fakeCLIFailing(t, message), LintFileInput{File: "README.md"})
+	document := `{"projects":[],"no_target_builds":{"file":"README.md","message":"` + message + `"}}`
+
+	result, err := runLintFile(context.Background(), fakeCLIWithExitCode(t, document, 1), LintFileInput{File: "README.md"})
 
 	require.NoError(t, err)
 	assert.Equal(t, message, result)
+}
+
+func TestRunLintFile_AFailureThatWordsLookLikeNoTargetBuildsIsStillAnError(t *testing.T) {
+	_, err := runLintFile(context.Background(), fakeCLIFailing(t, "no Bazel target builds README.md: say anything"), LintFileInput{File: "README.md"})
+
+	require.Error(t, err)
 }
 
 func TestRunLintFile_AnyOtherFailureOfTheCLIStaysAnError(t *testing.T) {

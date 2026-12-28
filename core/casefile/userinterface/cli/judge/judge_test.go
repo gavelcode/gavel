@@ -2708,6 +2708,38 @@ func TestRun_AFileNoBazelTargetBuildsSaysSoAndWhatToDo(t *testing.T) {
 	assert.Equal(t, "no Bazel target builds main.go: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again", err.Error())
 }
 
+func TestRun_AFileNoBazelTargetBuildsIsAnsweredAsAFieldOfTheJSONWithTheSameFailure(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
+	dependencies.targetResolver = &stubTargetResolver{ownerErr: noTargetBuildsItError{}}
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(io.Discard)
+	cmd.SilenceUsage = true
+	cmd.SilenceErrors = true
+	cmd.SetArgs([]string{"--target-file=main.go", "--json"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err, "the exit code is the one of a failure, as without --json")
+	var document struct {
+		Projects       []any `json:"projects"`
+		NoTargetBuilds *struct {
+			File    string `json:"file"`
+			Message string `json:"message"`
+		} `json:"no_target_builds"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &document))
+	require.NotNil(t, document.NoTargetBuilds)
+	assert.Equal(t, "main.go", document.NoTargetBuilds.File)
+	assert.Equal(t, err.Error(), document.NoTargetBuilds.Message)
+	assert.Empty(t, document.Projects)
+}
+
 type deps struct {
 	submitH          *submit.Handler
 	collectEvH       *collectevidence.Handler

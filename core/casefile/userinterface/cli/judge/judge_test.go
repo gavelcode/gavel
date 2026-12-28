@@ -835,7 +835,7 @@ func TestRun_VerdictFail_ReturnsError(t *testing.T) {
 	findingsParser := stubFindingsParser{
 		results: []parsefind.Parsed{
 			{RuleID: "R1", Severity: finding.SeverityError, FilePath: "a.go", Line: 1, Message: "m",
-				FingerprintID: mustFP(t, "fp-err-001")},
+				Driver: "tool", ToolFingerprint: "fp-err-001"},
 		},
 	}
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
@@ -871,13 +871,6 @@ func (f *findingsCollectorWithData) CollectFindings(_ context.Context, _ string,
 		return nil, nil, "", nil, err
 	}
 	return []evidencedto.Evidence{res.Evidence}, nil, "", nil, nil
-}
-
-func mustFP(t *testing.T, value string) finding.FingerprintID {
-	t.Helper()
-	fp, err := finding.NewFingerprintID(value)
-	require.NoError(t, err)
-	return fp
 }
 
 type countFailWriter struct {
@@ -2433,7 +2426,7 @@ func runOneErrorFinding(t *testing.T, server *judgingServer, yamlProject project
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 	parsed := stubFindingsParser{results: []parsefind.Parsed{
-		{RuleID: "R1", Severity: finding.SeverityError, FilePath: "a.go", Line: 1, Message: "m", FingerprintID: mustFP(t, "fp-err-001")},
+		{RuleID: "R1", Severity: finding.SeverityError, FilePath: "a.go", Line: 1, Message: "m", Driver: "tool", ToolFingerprint: "fp-err-001"},
 	}}
 	handler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": parsed})
 	dependencies.collectEvH = collectevidence.NewHandler(

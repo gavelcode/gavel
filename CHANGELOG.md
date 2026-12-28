@@ -173,6 +173,10 @@
 - **A run is `pass` or `fail`, nothing else.** The outcome `warning` is gone
   from the contract, and a CLI refuses an outcome it does not know instead of
   taking it as a pass. Update the CLI and the server together.
+- **A finding is identified by its tool, rule, file and place.** A bridge
+  whose tool writes its own fingerprints no longer merges two files that
+  share a line: its accepted findings show as new once. Catalog tools do not
+  change.
 
 ### CLI
 
@@ -338,6 +342,10 @@
 
 ### Server
 
+- **Fixed: a coverage that reaches the minimum passes, and one that misses it
+  never reads as reached.** 29 of 50 lines is exactly 58 %, a failed minimum
+  shows the measured figure rounded down (`79.9% coverage (min 80.0%)`), and
+  the latest verdicts carry the figures as text next to the numbers.
 - **Fixed: the source of a judged run is not changed.** `POST
   /casefiles/{id}/source` answers `409` once the verdict is written, as the
   evidence already did.

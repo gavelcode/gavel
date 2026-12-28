@@ -2,7 +2,6 @@ package sarif
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -58,7 +57,6 @@ func (p *Parser) Parse(_ context.Context, data []byte) ([]parsefindings.Parsed, 
 	}
 
 	var out []parsefindings.Parsed
-	seen := make(map[string]int)
 	for _, run := range doc.Runs {
 		toolName := run.Tool.Driver.Name
 		ruleLevels := indexRuleLevels(run.Tool.Driver.Rules)
@@ -67,14 +65,6 @@ func (p *Parser) Parse(_ context.Context, data []byte) ([]parsefindings.Parsed, 
 			if err != nil {
 				return nil, fmt.Errorf("%w: result %d: %w", ErrInvalidResult, i, err)
 			}
-			fingerprint := parsed.FingerprintID.Value()
-			if n := seen[fingerprint]; n > 0 {
-				deduped, fpErr := finding.NewFingerprintID(fmt.Sprintf("%s:%d", fingerprint, n))
-				if fpErr == nil {
-					parsed.FingerprintID = deduped
-				}
-			}
-			seen[fingerprint]++
 			out = append(out, parsed)
 		}
 	}
@@ -104,19 +94,21 @@ func toParsed(toolName string, ruleLevels map[string]string, result result, src 
 	severity := mapLevel(level)
 
 	filePath, line := extractLocation(result)
-	fpValue := extractFingerprintValue(result, toolName, filePath, line, src)
-	fingerprint, err := finding.NewFingerprintID(fpValue)
-	if err != nil {
-		return parsefindings.Parsed{}, fmt.Errorf("fingerprint: %w", err)
+	toolFingerprint := toolFingerprintOf(result)
+	lineText := ""
+	if toolFingerprint == "" {
+		lineText = lineTextOf(src, filePath, line)
 	}
 
 	return parsefindings.Parsed{
-		RuleID:        result.RuleID,
-		Severity:      severity,
-		FilePath:      filePath,
-		Line:          line,
-		Message:       result.Message.Text,
-		FingerprintID: fingerprint,
+		Driver:          toolName,
+		RuleID:          result.RuleID,
+		Severity:        severity,
+		FilePath:        filePath,
+		Line:            line,
+		Message:         result.Message.Text,
+		LineText:        lineText,
+		ToolFingerprint: toolFingerprint,
 	}, nil
 }
 
@@ -173,23 +165,22 @@ func trimBazelBinPrefix(path string) string {
 	return tail
 }
 
-func extractFingerprintValue(run result, toolName, filePath string, line int, src SourceReader) string {
+func toolFingerprintOf(run result) string {
 	if v := firstNonEmptyByKey(run.Fingerprints); v != "" {
 		return v
 	}
-	if v := firstNonEmptyByKey(run.PartialFingerprints); v != "" {
-		return v
+	return firstNonEmptyByKey(run.PartialFingerprints)
+}
+
+func lineTextOf(src SourceReader, filePath string, line int) string {
+	if src == nil {
+		return ""
 	}
-	if src != nil {
-		if content, err := src.ReadLine(filePath, line); err == nil && content != "" {
-			input := fmt.Sprintf("%s:%s:%s:%s", toolName, run.RuleID, filePath, content)
-			hash := sha256.Sum256([]byte(input))
-			return fmt.Sprintf("%x", hash[:16])
-		}
+	content, err := src.ReadLine(filePath, line)
+	if err != nil {
+		return ""
 	}
-	input := fmt.Sprintf("%s:%s:%s:%d", toolName, run.RuleID, filePath, line)
-	hash := sha256.Sum256([]byte(input))
-	return fmt.Sprintf("%x", hash[:16])
+	return content
 }
 
 func firstNonEmptyByKey(message map[string]string) string {

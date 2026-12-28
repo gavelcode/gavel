@@ -55,18 +55,6 @@ linters:
         - err error
     errcheck:
       check-blank: true
-    wrapcheck:
-      ignore-sigs:
-        - .Errorf(
-        - errors.New(
-        - errors.Unwrap(
-        - errors.Join(
-        - .Wrap(
-        - .Wrapf(
-        - .WithMessage(
-        - .WithMessagef(
-        - .WithStack(
-        - database.Unreadable(
     staticcheck:
       checks:
         - all

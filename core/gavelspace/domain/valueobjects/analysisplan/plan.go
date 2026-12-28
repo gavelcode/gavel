@@ -7,6 +7,8 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
+const architectureTool = "archtest"
+
 type Plan struct {
 	scope     valueobjects.Scope
 	selection map[string][]string
@@ -42,6 +44,15 @@ func NewPlan(scope valueobjects.Scope, selection map[string][]string, bridges []
 func (plan Plan) Scope() valueobjects.Scope { return plan.scope }
 
 func (plan Plan) Selection() map[string][]string { return copySelection(plan.selection) }
+
+func (plan Plan) ChecksArchitecture() bool {
+	for _, tools := range plan.selection {
+		if slices.Contains(tools, architectureTool) {
+			return true
+		}
+	}
+	return false
+}
 
 func (plan Plan) Bridges() []Bridge { return append([]Bridge(nil), plan.bridges...) }
 

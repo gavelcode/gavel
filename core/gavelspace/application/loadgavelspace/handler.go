@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
+	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 )
@@ -49,10 +51,12 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	declared := declaration.Workspace
 
 	var archPolicyError string
+	missingArchPolicy := false
 	if h.archLoader != nil {
 		policy, err := h.archLoader.LoadPolicy(query.Workspace())
 		switch {
 		case errors.Is(err, ErrNoArchPolicy):
+			missingArchPolicy = true
 			h.log.DebugContext(ctx, "no architecture policy", "reason", err)
 		case err != nil:
 			archPolicyError = err.Error()
@@ -88,6 +92,9 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 
 	view := buildView(declaration.TenantID, declaration.Name, declared, projects, drafts)
 	view.ArchPolicyError = archPolicyError
+	if missingArchPolicy {
+		view.ArchPolicyError = missingPolicyReason(projects)
+	}
 	return Result{ConfigPath: declaration.ConfigPath, View: view, Declared: projects}, nil
 }
 
@@ -98,4 +105,21 @@ func indexByName(projects []declaredproject.Project, name string) int {
 		}
 	}
 	return -1
+}
+
+func missingPolicyReason(projects []declaredproject.Project) string {
+	var names []string
+	for _, project := range projects {
+		if project.Plan().ChecksArchitecture() {
+			names = append(names, strconv.Quote(project.Name()))
+		}
+	}
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return "it does not exist, and project " + names[0] + " selects archtest"
+	default:
+		return "it does not exist, and projects " + strings.Join(names, ", ") + " select archtest"
+	}
 }

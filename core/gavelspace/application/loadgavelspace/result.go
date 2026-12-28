@@ -1,6 +1,8 @@
 package loadgavelspace
 
 import (
+	"slices"
+
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
@@ -71,6 +73,7 @@ type ArchPolicyView struct {
 type ArchLayerView struct {
 	Name     string
 	Patterns []string
+	Library  bool
 }
 
 type ArchDenyRuleView struct {
@@ -124,8 +127,9 @@ func archPolicyView(declared workspace.Workspace) *ArchPolicyView {
 		return nil
 	}
 	policyView := ArchPolicyView{DetectCycles: policy.DetectCycles()}
+	libraries := policy.LibraryLayers()
 	for _, l := range policy.Layers() {
-		policyView.Layers = append(policyView.Layers, ArchLayerView{Name: l.Name(), Patterns: l.Patterns()})
+		policyView.Layers = append(policyView.Layers, ArchLayerView{Name: l.Name(), Patterns: l.Patterns(), Library: slices.Contains(libraries, l.Name())})
 	}
 	for _, r := range policy.DenyRules() {
 		policyView.Rules = append(policyView.Rules, ArchDenyRuleView{Name: r.Name(), Source: r.Source(), Deny: r.Deny()})

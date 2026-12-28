@@ -10,6 +10,7 @@ go_library(
         "querier.go",
         "tx.go",
         "unique_violation.go",
+        "unreadable.go",
     ],
     embedsrcs = [
         "migrations/00001_bootstrap.sql",
@@ -51,6 +52,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/platform/domain/failure",
         "@com_github_jackc_pgx_v5//pgconn",
         "@com_github_jackc_pgx_v5//stdlib",
         "@com_github_pressly_goose_v3//:goose",
@@ -77,6 +79,7 @@ go_test(
         "source_migration_integration_test.go",
         "tenant_active_since_migration_integration_test.go",
         "unique_violation_test.go",
+        "unreadable_test.go",
     ],
     embedsrcs = [
         "migrations/00001_bootstrap.sql",
@@ -138,6 +141,7 @@ go_test(
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "//core/organization/infrastructure/postgres",
+        "//core/platform/domain/failure",
         "//core/platform/infrastructure/database/testkit",
         "//core/pleading/application/get",
         "//core/pleading/application/list",

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -39,7 +40,7 @@ func (q *ProjectFinder) FollowedBranchesOf(ctx context.Context, tenantID tenant.
 		}
 		projectID, parseErr := valueobjects.ParseProjectID(rawID)
 		if parseErr != nil {
-			return nil, fmt.Errorf("stored project id %q: %w", rawID, parseErr)
+			return nil, database.Unreadable("project "+rawID, fmt.Errorf("id: %w", parseErr))
 		}
 		followed = append(followed, getfollowedbranches.Followed{ProjectID: projectID, Branch: rawBranch})
 	}

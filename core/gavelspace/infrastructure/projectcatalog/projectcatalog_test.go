@@ -133,3 +133,14 @@ func mustKey(t *testing.T, value string) projectvo.Key {
 	require.NoError(t, err)
 	return key
 }
+
+func TestIDsOfAProjectStoredWithAnIdThatIsNotOneIsAFaultOfTheServer(t *testing.T) {
+	projects := &fakeProjects{idByKey: map[string]string{"core": "p-1"}}
+	key, err := projectvo.NewKey("core")
+	require.NoError(t, err)
+
+	_, err = resolver(projects).IDsOf(context.Background(), testTenant, []projectvo.Key{key})
+
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+}

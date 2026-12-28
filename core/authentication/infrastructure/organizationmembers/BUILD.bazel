@@ -17,5 +17,6 @@ go_library(
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "//core/platform/application/event",
+        "//core/platform/infrastructure/database",
     ],
 )

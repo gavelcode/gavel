@@ -10,6 +10,7 @@ go_library(
         "//core/gavelspace/application/registerproject",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
+        "//core/platform/infrastructure/database",
         "//core/project/application/getid",
         "//core/project/application/getkeys",
         "//core/project/domain/valueobjects",

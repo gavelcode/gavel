@@ -452,7 +452,7 @@ func (r *Repository) CommitSeenAt(ctx context.Context, tenantID tenant.TenantID,
 	}
 	seen, err := database.ParseTime(first.String)
 	if err != nil {
-		return time.Time{}, false, fmt.Errorf("parse commit_seen_at: %w", err)
+		return time.Time{}, false, database.Unreadable("commit "+commitSHA.String()+" of project "+projectID.String(), fmt.Errorf("commit_seen_at: %w", err))
 	}
 	return seen, true, nil
 }
@@ -546,12 +546,12 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 
 	startedAt, err := database.ParseTime(startedAtStr)
 	if err != nil {
-		return casefileagg.CaseFile{}, fmt.Errorf("parse started_at: %w", err)
+		return casefileagg.CaseFile{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("started_at: %w", err))
 	}
 
 	commitSeenAt, err := database.ParseTime(commitSeenAtStr)
 	if err != nil {
-		return casefileagg.CaseFile{}, fmt.Errorf("parse commit_seen_at: %w", err)
+		return casefileagg.CaseFile{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("commit_seen_at: %w", err))
 	}
 
 	evidences, err := r.loadEvidences(ctx, cfID)
@@ -579,23 +579,23 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 
 	commit, err := casefilevo.NewCommitSHA(commitSHA)
 	if err != nil {
-		return casefileagg.CaseFile{}, fmt.Errorf("stored commit sha of case file %s: %w", caseFileID, err)
+		return casefileagg.CaseFile{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("commit sha: %w", err))
 	}
 	branchName, err := casefilevo.NewBranch(branch)
 	if err != nil {
-		return casefileagg.CaseFile{}, fmt.Errorf("stored branch of case file %s: %w", caseFileID, err)
+		return casefileagg.CaseFile{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("branch: %w", err))
 	}
 	scannedCaseFileID := casefilevo.NewCaseFileID(cfID)
 	projID := projectvo.NewProjectID(projectID)
 
 	looked, err := scopeFrom(scopePattern, scopeExcludes)
 	if err != nil {
-		return casefileagg.CaseFile{}, fmt.Errorf("case file %s: %w", caseFileID, err)
+		return casefileagg.CaseFile{}, database.Unreadable("case file "+caseFileID.String(), err)
 	}
 	looked = append(looked, casefileagg.WithWhatMayBecomeTheBaseline(takesWhatWasSeen, takesCoverage))
 	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commit, branchName, startedAt, commitSeenAt, evidences, verdict, found, isFreshEval, version, looked...)
 	if err != nil {
-		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
+		return casefileagg.CaseFile{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("reconstitute: %w", err))
 	}
 	return reconstituted, nil
 }
@@ -622,10 +622,10 @@ func (r reading) loadChanges(ctx context.Context, caseFileID uuid.UUID, newCount
 	}
 	found, err := changes.New(fingerprints, existingCount, resolvedCount)
 	if err != nil {
-		return changes.Changes{}, fmt.Errorf("changes stored for the case file are inconsistent: %w", err)
+		return changes.Changes{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("changes are inconsistent: %w", err))
 	}
 	if found.NewCount() != newCount {
-		return changes.Changes{}, fmt.Errorf("changes stored for the case file are inconsistent: %d new findings counted, %d marked new", newCount, found.NewCount())
+		return changes.Changes{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("changes are inconsistent: %d new findings counted, %d marked new", newCount, found.NewCount()))
 	}
 	return found, nil
 }
@@ -645,7 +645,7 @@ func newToolFailure(tool, reason string, degraded bool) (toolexecution.Failure, 
 func (r reading) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outcomeStr, evaluatedAtStr string) (verdict.Result, error) {
 	evaluatedAt, err := database.ParseTime(evaluatedAtStr)
 	if err != nil {
-		return verdict.Result{}, fmt.Errorf("parse verdict evaluated_at: %w", err)
+		return verdict.Result{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("verdict evaluated_at: %w", err))
 	}
 
 	rows, err := r.transaction.QueryContext(ctx, `
@@ -666,15 +666,15 @@ func (r reading) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outcomeS
 		}
 		state, err := verdict.NewState(stateStr)
 		if err != nil {
-			return verdict.Result{}, fmt.Errorf("read the state of a ruling: %w", err)
+			return verdict.Result{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("state of a ruling: %w", err))
 		}
 		subtype, err := evidence.NewSubtype(subtypeStr)
 		if err != nil {
-			return verdict.Result{}, err
+			return verdict.Result{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("subtype of a ruling: %w", err))
 		}
 		conditions, err := conditionsFrom(conditionsJSON)
 		if err != nil {
-			return verdict.Result{}, err
+			return verdict.Result{}, database.Unreadable("case file "+caseFileID.String(), err)
 		}
 		rulings = append(rulings, verdict.ReconstituteRuling(subtype, state, detail, conditions...))
 	}
@@ -682,5 +682,9 @@ func (r reading) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outcomeS
 		return verdict.Result{}, err
 	}
 
-	return verdict.ReconstituteResult(outcomeStr, rulings, evaluatedAt)
+	result, err := verdict.ReconstituteResult(outcomeStr, rulings, evaluatedAt)
+	if err != nil {
+		return verdict.Result{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("verdict: %w", err))
+	}
+	return result, nil
 }

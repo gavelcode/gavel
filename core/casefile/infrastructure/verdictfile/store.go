@@ -145,7 +145,12 @@ func (Store) Load(_ context.Context, workspace string) (storedverdicts.Loaded, e
 			loaded.Unreadable = append(loaded.Unreadable, storedverdicts.Unreadable{Project: projectOf(dir, path), Location: path})
 			continue
 		}
-		loaded.Verdicts = append(loaded.Verdicts, verdictOf(content))
+		verdict, err := verdictOf(content)
+		if err != nil {
+			loaded.Unreadable = append(loaded.Unreadable, storedverdicts.Unreadable{Project: projectOf(dir, path), Location: path})
+			continue
+		}
+		loaded.Verdicts = append(loaded.Verdicts, verdict)
 	}
 	if len(loaded.Verdicts) == 0 {
 		return loaded, storedverdicts.ErrNoResults
@@ -161,7 +166,7 @@ func projectOf(results, verdictPath string) string {
 	return filepath.ToSlash(name)
 }
 
-func verdictOf(content verdictContent) storedverdicts.Verdict {
+func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
 	verdict := storedverdicts.Verdict{
 		Name:            content.Name,
 		Outcome:         content.Verdict,
@@ -169,7 +174,11 @@ func verdictOf(content verdictContent) storedverdicts.Verdict {
 		Branch:          content.Branch,
 		CoveragePercent: content.CoveragePercent,
 	}
-	if startedAt, err := time.Parse(time.RFC3339, content.StartedAt); err == nil {
+	if content.StartedAt != "" {
+		startedAt, err := time.Parse(time.RFC3339, content.StartedAt)
+		if err != nil {
+			return storedverdicts.Verdict{}, fmt.Errorf("started_at of %s: %w", content.Name, err)
+		}
 		verdict.StartedAt = startedAt
 	}
 	for _, finding := range content.Findings {
@@ -182,5 +191,5 @@ func verdictOf(content verdictContent) storedverdicts.Verdict {
 		delta := storedverdicts.Delta(*content.Delta)
 		verdict.Delta = &delta
 	}
-	return verdict
+	return verdict, nil
 }

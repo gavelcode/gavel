@@ -21,6 +21,9 @@ const (
 	levelWarning = "warning"
 	levelNote    = "note"
 	levelNone    = "none"
+
+	kindPass          = "pass"
+	kindNotApplicable = "notApplicable"
 )
 
 type SourceReader interface {
@@ -64,6 +67,9 @@ func (p *Parser) Parse(_ context.Context, data []byte) ([]parsefindings.Parsed, 
 		toolName := run.Tool.Driver.Name
 		ruleLevels := indexRuleLevels(run.Tool.Driver.Rules)
 		for position, result := range run.Results {
+			if isNotAFinding(result) {
+				continue
+			}
 			parsed, err := toParsed(toolName, ruleLevels, result)
 			if err != nil {
 				return nil, fmt.Errorf("%w: result %d: %w", ErrInvalidResult, position, err)
@@ -78,6 +84,10 @@ func (p *Parser) Parse(_ context.Context, data []byte) ([]parsefindings.Parsed, 
 		}
 	}
 	return out, nil
+}
+
+func isNotAFinding(r result) bool {
+	return r.Kind == kindPass || r.Kind == kindNotApplicable
 }
 
 func indexRuleLevels(rules []ruleDescriptor) map[string]string {

@@ -458,3 +458,29 @@ func TestParseDecodesTheEscapesOfTheURIOfAFile(t *testing.T) {
 		})
 	}
 }
+
+func resultOfKind(kind string) []byte {
+	field := ""
+	if kind != "" {
+		field = `"kind":"` + kind + `",`
+	}
+	return []byte(`{"runs":[{"tool":{"driver":{"name":"eslint"}},"results":[{` + field + `"ruleId":"no-var","level":"error","message":{"text":"msg"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.js"},"region":{"startLine":3}}}]}]}]}`)
+}
+
+func TestParseAResultThatPassedOrDoesNotApplyIsNotAFinding(t *testing.T) {
+	for _, kind := range []string{"pass", "notApplicable"} {
+		findings, err := sarif.NewParser().Parse(context.Background(), resultOfKind(kind))
+
+		require.NoError(t, err, kind)
+		assert.Empty(t, findings, kind)
+	}
+}
+
+func TestParseTheOtherKindsOfResultStayFindings(t *testing.T) {
+	for _, kind := range []string{"", "fail", "review", "open", "informational"} {
+		findings, err := sarif.NewParser().Parse(context.Background(), resultOfKind(kind))
+
+		require.NoError(t, err, kind)
+		assert.Len(t, findings, 1, kind)
+	}
+}

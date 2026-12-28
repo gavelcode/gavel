@@ -57,6 +57,7 @@ go_test(
         "//core/casefile/domain/valueobjects/qualitygate",
         "//core/casefile/infrastructure/baselinefinder",
         "//core/casefile/infrastructure/verdictfile",
+        "//core/casefile/infrastructure/workspacefiles",
         "//core/gavelspace/application/initworkspace",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/validateworkspace",

@@ -9,7 +9,6 @@ go_library(
         "flags.gen.go",
         "helpers.go",
         "judge.go",
-        "target_file.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge",
     deps = [
@@ -23,7 +22,6 @@ go_library(
         "//core/casefile/application/sendtoserver",
         "//core/casefile/application/storedverdicts",
         "//core/casefile/application/submit",
-        "//core/casefile/application/targetscope",
         "//core/casefile/userinterface/cli/judge/output/json",
         "//core/casefile/userinterface/cli/judge/output/render",
         "//core/casefile/userinterface/cli/judge/output/sarif",
@@ -69,6 +67,7 @@ go_test(
         "//core/casefile/infrastructure/projectgate",
         "//core/casefile/infrastructure/projectpolicy",
         "//core/casefile/infrastructure/verdictfile",
+        "//core/casefile/infrastructure/workspacefiles",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/registerdeclared",
         "//core/gavelspace/domain/aggregates",

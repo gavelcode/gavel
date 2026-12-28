@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "workspacefiles",
+    srcs = ["disk.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles",
+    visibility = ["//visibility:public"],
+    deps = ["//core/casefile/application/judgeworkspace"],
+)
+
+go_test(
+    name = "workspacefiles_test",
+    srcs = ["disk_test.go"],
+    deps = [
+        ":workspacefiles",
+        "//core/casefile/application/judgeworkspace",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -62,6 +62,7 @@ type Deps struct {
 	RunsServers         listserverruns.Servers
 	ChecksPublisher     report.PublisherFactory
 	Verdicts            storedverdicts.Verdicts
+	WorkspaceFiles      judgeworkspace.WorkspaceFiles
 }
 
 func NewRootCommand(deps Deps) *cobra.Command {
@@ -95,6 +96,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,
 		deps.Logger, deps.JudgeTargetResolver,
 		deps.ServerConnector, deps.SourceReader, deps.ProjectGates, deps.Verdicts,
+		deps.WorkspaceFiles,
 	)
 	root.AddCommand(judge.NewCommand(runner))
 	root.AddCommand(lint.NewCommand(runner))

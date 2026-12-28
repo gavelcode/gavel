@@ -31,4 +31,9 @@ type deps struct {
 	server           judgeworkspace.RemoteServer
 	sendToServer     *sendtoserver.Handler
 	targetResolver   judgeworkspace.TargetResolver
+	files            judgeworkspace.WorkspaceFiles
+}
+
+func (d deps) targetFiles() judgeworkspace.TargetFiles {
+	return judgeworkspace.TargetFiles{Files: d.files, Resolver: d.targetResolver, Log: d.log}
 }

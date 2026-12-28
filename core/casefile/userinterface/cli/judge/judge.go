@@ -23,7 +23,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
-	"github.com/usegavel/gavel/core/casefile/application/targetscope"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
@@ -31,12 +30,6 @@ import (
 )
 
 var ErrVerdictFail = errors.New("one or more projects failed the quality gate")
-
-var (
-	errProjectOutOfScope    = errors.New("project outside target-file scope")
-	errTargetFileExcluded   = errors.New("target file excluded by project")
-	errTargetFileNotCovered = errors.New("no project covers the target file")
-)
 
 type RunOptions struct {
 	Options
@@ -62,6 +55,7 @@ func NewRunner(
 	sources sendtoserver.SourceReader,
 	projectGates preparegate.ProjectGates,
 	verdicts storedverdicts.Verdicts,
+	files judgeworkspace.WorkspaceFiles,
 ) Runner {
 	if registrar == nil {
 		panic("judge: Registrar must not be nil")
@@ -84,6 +78,9 @@ func NewRunner(
 	if verdicts == nil {
 		panic("judge: Verdicts must not be nil")
 	}
+	if files == nil {
+		panic("judge: WorkspaceFiles must not be nil")
+	}
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
@@ -102,6 +99,7 @@ func NewRunner(
 		sources:          sources,
 		projectGates:     projectGates,
 		verdicts:         verdicts,
+		files:            files,
 	}}
 }
 
@@ -159,7 +157,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		return err
 	}
 	if opts.TargetFile != "" {
-		opts.TargetFile, err = targetFileInWorkspace(workspace, opts.TargetFile)
+		opts.TargetFile, err = deps.targetFiles().InWorkspace(workspace, opts.TargetFile)
 		if err != nil {
 			return err
 		}
@@ -328,14 +326,14 @@ func executeProjects(
 		}
 		projResult, err := runProject(ctx, writer, deps, workspace, tenantID, project, comparedBranches[project.Name], commitSHA, branch, startedAt, opts, interactive)
 		if err != nil {
-			if errors.Is(err, errProjectOutOfScope) {
+			if errors.Is(err, judgeworkspace.ErrProjectOutOfScope) {
 				continue
 			}
-			if errors.Is(err, errTargetFileExcluded) {
+			if errors.Is(err, judgeworkspace.ErrTargetFileExcluded) {
 				excludedBy = append(excludedBy, project.Name)
 				continue
 			}
-			var unbuilt noTargetBuildsFileError
+			var unbuilt judgeworkspace.NoTargetBuildsFileError
 			if errors.As(err, &unbuilt) {
 				return nil, unbuilt
 			}
@@ -345,9 +343,9 @@ func executeProjects(
 	}
 	if opts.TargetFile != "" && deps.targetResolver != nil && len(results) == 0 {
 		if len(excludedBy) > 0 {
-			return nil, fmt.Errorf("%w: %s is excluded by project %s", errTargetFileExcluded, opts.TargetFile, strings.Join(excludedBy, ", "))
+			return nil, fmt.Errorf("%w: %s is excluded by project %s", judgeworkspace.ErrTargetFileExcluded, opts.TargetFile, strings.Join(excludedBy, ", "))
 		}
-		return nil, fmt.Errorf("%w: %s", errTargetFileNotCovered, opts.TargetFile)
+		return nil, fmt.Errorf("%w: %s", judgeworkspace.ErrNoProjectCoversTargetFile, opts.TargetFile)
 	}
 	return results, nil
 }
@@ -522,42 +520,6 @@ func writeLCOV(path string, data []byte) error {
 	return os.WriteFile(path, data, lcovFilePermission)
 }
 
-type noTargetBuildsFileError struct{ file string }
-
-func (e noTargetBuildsFileError) Error() string {
-	return fmt.Sprintf("no Bazel target builds %s: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again", e.file)
-}
-
-func narrowToTargetFile(ctx context.Context, deps deps, workspace string, project declaredworkspace.Project, targetFile string) ([]string, error) {
-	ownerTarget, err := deps.targetResolver.FindOwnerTarget(ctx, workspace, targetFile)
-	var buildsNothing interface{ BuildsNothing() bool }
-	if errors.As(err, &buildsNothing) {
-		return nil, noTargetBuildsFileError{file: targetFile}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("find owner target: %w", err)
-	}
-	patterns, err := targetscope.ParsePatterns([]string{project.TargetPattern})
-	if err != nil {
-		return nil, fmt.Errorf("read the pattern of project %s: %w", project.Name, err)
-	}
-	excludes, err := targetscope.ParsePatterns(project.ExcludePatterns)
-	if err != nil {
-		return nil, fmt.Errorf("read the excludes of project %s: %w", project.Name, err)
-	}
-	projectScope := targetscope.Of(patterns, excludes)
-	scoped := projectScope.Narrow([]string{ownerTarget})
-	if len(scoped) == 0 {
-		deps.log.DebugContext(ctx, "target-file outside project scope, skipping", "file", targetFile, "target", ownerTarget, "project", project.Name)
-		if projectScope.ContainsTarget(ownerTarget) {
-			return nil, errTargetFileExcluded
-		}
-		return nil, errProjectOutOfScope
-	}
-	deps.log.DebugContext(ctx, "target-file analysis", "file", targetFile, "target", ownerTarget)
-	return scoped, nil
-}
-
 func runProject(
 	ctx context.Context,
 	writer io.Writer,
@@ -574,7 +536,7 @@ func runProject(
 	var cmdOpts []collectevidence.CommandOption
 	scopedRun := false
 	if opts.TargetFile != "" && deps.targetResolver != nil {
-		scoped, narrowErr := narrowToTargetFile(ctx, deps, workspace, project, opts.TargetFile)
+		scoped, narrowErr := deps.targetFiles().Narrow(ctx, workspace, project, opts.TargetFile)
 		if narrowErr != nil {
 			return judgeworkspace.Result{}, narrowErr
 		}

@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles"
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
@@ -110,6 +111,7 @@ func minimalDeps() app.Deps {
 		WorkspaceRegistrar: stubRegistrar{},
 		ChecksPublisher:    func(string, string) (reportchecks.Publisher, error) { return nil, errors.New("no github") },
 		Verdicts:           verdictfile.Store{},
+		WorkspaceFiles:     workspacefiles.Disk{},
 		RunsConnector:      func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
 		RunsServers:        stubServers{},
 	}

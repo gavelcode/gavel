@@ -14,7 +14,8 @@ import (
 const defaultDeclaration = ".gavel/gavel.yaml"
 
 type StructureVerifier interface {
-	VerifyStructure(workspace string) ([]string, error)
+	VerifyStructure(workspace string, tooling []string) ([]string, error)
+	VerifyStructureWithoutTooling(workspace string) ([]string, error)
 }
 
 type Loader interface {
@@ -53,7 +54,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		result.ConfigPath = relativeTo(query.Workspace(), loaded.ConfigPath)
 	}
 
-	structure, err := h.verifier.VerifyStructure(query.Workspace())
+	structure, err := h.verifyStructure(query.Workspace(), loaded, loadErr)
 	if err != nil {
 		return Result{}, fmt.Errorf("verify the structure of the workspace: %w", err)
 	}
@@ -74,6 +75,13 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		}
 	}
 	return result, nil
+}
+
+func (h *Handler) verifyStructure(workspace string, loaded loadgavelspace.Result, loadErr error) ([]string, error) {
+	if loadErr != nil {
+		return h.verifier.VerifyStructureWithoutTooling(workspace)
+	}
+	return h.verifier.VerifyStructure(workspace, loaded.Declaration.Tooling())
 }
 
 func declarationIssue(query Query, err error) Issue {

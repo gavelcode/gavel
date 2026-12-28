@@ -4,9 +4,31 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
 )
 
-func (i *Installer) VerifyStructure(workspacePath string) ([]string, error) {
+func (i *Installer) VerifyStructure(workspacePath string, tooling []string) ([]string, error) {
+	return verifyStructure(workspacePath, tooling, true), nil
+}
+
+func (i *Installer) VerifyStructureWithoutTooling(workspacePath string) ([]string, error) {
+	return verifyStructure(workspacePath, nil, false), nil
+}
+
+type StructureOnly struct {
+	installer *Installer
+}
+
+func (i *Installer) WithoutTooling() StructureOnly {
+	return StructureOnly{installer: i}
+}
+
+func (s StructureOnly) VerifyStructure(workspacePath string) ([]string, error) {
+	return s.installer.VerifyStructureWithoutTooling(workspacePath)
+}
+
+func verifyStructure(workspacePath string, tooling []string, toolingKnown bool) []string {
 	var issues []string
 
 	for _, file := range []string{GavelBazelrc, GavelModule} {
@@ -18,13 +40,49 @@ func (i *Installer) VerifyStructure(workspacePath string) ([]string, error) {
 
 	if err := verifyIncludeLine(workspacePath, ".bazelrc", bazelrcInclude); err != nil {
 		issues = append(issues, err.Error())
+	} else {
+		issues = append(issues, missingRegistries(workspacePath)...)
 	}
 
 	if err := verifyIncludeLine(workspacePath, "MODULE.bazel", moduleInclude); err != nil {
 		issues = append(issues, err.Error())
 	}
+	if _, err := os.Stat(filepath.Join(workspacePath, "MODULE.bazel")); err == nil {
+		issues = append(issues, missingModules(workspacePath, tooling, toolingKnown)...)
+	}
 
-	return issues, nil
+	return issues
+}
+
+func missingRegistries(workspacePath string) []string {
+	if !registryDeclared(workspacePath, gavelRegistryURL) {
+		return []string{registryIssue(gavelRegistryURL)}
+	}
+	if !registryDeclared(workspacePath, bcrRegistryURL) {
+		return []string{registryIssue(bcrRegistryURL)}
+	}
+	return nil
+}
+
+func registryIssue(registry string) string {
+	return fmt.Sprintf(".bazelrc does not set the registry %s (--registry, for common, build or fetch)", registry)
+}
+
+func missingModules(workspacePath string, tooling []string, toolingKnown bool) []string {
+	deps := moduledeps.Detect(workspacePath)
+	var issues []string
+	if !isSelfModule(workspacePath) && !deps["gavel_tools"] {
+		issues = append(issues, fmt.Sprintf("MODULE.bazel does not declare bazel_dep(name = %q)", "gavel_tools"))
+	}
+	if !toolingKnown {
+		return issues
+	}
+	for _, module := range toModuleData(tooling, deps).Modules {
+		if !deps[module] {
+			issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is declared neither in MODULE.bazel nor in %s, and the tooling needs it", module, GavelModule))
+		}
+	}
+	return issues
 }
 
 func verifyIncludeLine(root, filename, line string) error {

@@ -8,6 +8,7 @@ go_library(
         "install.go",
         "installer.go",
         "lines.go",
+        "registries.go",
         "verify.go",
     ],
     embedsrcs = [
@@ -27,6 +28,7 @@ go_test(
     name = "installer_test",
     srcs = [
         "install_test.go",
+        "verify_test.go",
         "version_test.go",
     ],
     data = glob(["testdata/*"]) + [

@@ -25,7 +25,11 @@ type stubVerifier struct {
 	err    error
 }
 
-func (s stubVerifier) VerifyStructure(string) ([]string, error) { return s.issues, s.err }
+func (s stubVerifier) VerifyStructure(string, []string) ([]string, error) { return s.issues, s.err }
+
+func (s stubVerifier) VerifyStructureWithoutTooling(string) ([]string, error) {
+	return s.issues, s.err
+}
 
 type stubLoader struct {
 	result loadgavelspace.Result

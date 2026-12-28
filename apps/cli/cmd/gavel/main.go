@@ -178,7 +178,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		Baselines:           baselineRepo,
 		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),
 		SourceContext:       sourceContext,
-		Verifier:            inst,
+		Verifier:            inst.WithoutTooling(),
 		JudgeTargetResolver: targetResolver,
 		ServerConnector:     connectServer,
 		ProjectGates:        projectgate.New(updatequalitygate.NewHandler(projectRepo)),

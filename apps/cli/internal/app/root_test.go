@@ -114,7 +114,7 @@ func minimalDeps() app.Deps {
 		Logger:              slog.Default(),
 		LogLevel:            logLevel,
 		Verifier:            stubVerifier{},
-		ValidateWorkspace:   validateworkspace.NewHandler(stubVerifier{}, stubLoader{}),
+		ValidateWorkspace:   validateworkspace.NewHandler(stubWorkspaceVerifier{}, stubLoader{}),
 		InitWorkspace:       initworkspace.NewHandler(stubInitDependencies()),
 		ServerConnector:     func(string, string, string) (judgeworkspace.RemoteServer, error) { return nil, errors.New("no server") },
 		SourceReader:        stubSources{},
@@ -158,6 +158,14 @@ func (stubSources) ReadSource(string, string) ([]byte, error) { return nil, nil 
 type stubVerifier struct{}
 
 func (stubVerifier) VerifyStructure(string) ([]string, error) { return nil, nil }
+
+type stubWorkspaceVerifier struct{}
+
+func (stubWorkspaceVerifier) VerifyStructure(string, []string) ([]string, error) { return nil, nil }
+
+func (stubWorkspaceVerifier) VerifyStructureWithoutTooling(string) ([]string, error) {
+	return nil, nil
+}
 
 type stubLoader struct{}
 

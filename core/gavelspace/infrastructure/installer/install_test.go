@@ -215,7 +215,7 @@ func TestVerifyStructure_AllPresent(t *testing.T) {
 	_, err := inst.Install(root, []string{"go"})
 	require.NoError(t, err)
 
-	issues, err := inst.VerifyStructure(root)
+	issues, err := inst.VerifyStructure(root, []string{"go"})
 	require.NoError(t, err)
 	assert.Empty(t, issues)
 }
@@ -228,7 +228,7 @@ func TestVerifyStructure_MissingGavelBazelrc(t *testing.T) {
 
 	require.NoError(t, os.Remove(filepath.Join(root, installer.GavelBazelrc)))
 
-	issues, err := inst.VerifyStructure(root)
+	issues, err := inst.VerifyStructure(root, []string{"go"})
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(issues, "\n"), installer.GavelBazelrc+" not found")
 }
@@ -241,7 +241,7 @@ func TestVerifyStructure_MissingBazelrc(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "MODULE.bazel"), []byte(`include("//:.gavel/gavel.MODULE.bazel")`), 0o644))
 
 	inst := installer.NewInstaller()
-	issues, err := inst.VerifyStructure(root)
+	issues, err := inst.VerifyStructure(root, []string{"go"})
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(issues, "\n"), ".bazelrc not found")
 }
@@ -255,9 +255,10 @@ func TestVerifyStructure_MissingIncludeLine(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "MODULE.bazel"), []byte(`module(name = "app")`+"\n"), 0o644))
 
 	inst := installer.NewInstaller()
-	issues, err := inst.VerifyStructure(root)
+	issues, err := inst.VerifyStructure(root, []string{"go"})
 	require.NoError(t, err)
-	assert.Len(t, issues, 2, "both .bazelrc and MODULE.bazel should report missing include lines")
+	assert.Contains(t, strings.Join(issues, "\n"), ".bazelrc missing")
+	assert.Contains(t, strings.Join(issues, "\n"), "MODULE.bazel missing")
 }
 
 func TestCatalog_ReturnsAspectAndBinaryNames(t *testing.T) {
@@ -357,7 +358,7 @@ func TestVerifyStructure_MissingGavelModule(t *testing.T) {
 
 	require.NoError(t, os.Remove(filepath.Join(root, installer.GavelModule)))
 
-	issues, err := inst.VerifyStructure(root)
+	issues, err := inst.VerifyStructure(root, []string{"go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(issues, "\n"), installer.GavelModule+" not found")
@@ -832,7 +833,7 @@ func TestVerifyStructure_ACommentedOutIncludeIsMissing(t *testing.T) {
 	module := readFile(t, filepath.Join(root, "MODULE.bazel"))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "MODULE.bazel"), []byte(strings.ReplaceAll(module, moduleIncludeLine, "# "+moduleIncludeLine)), 0o644))
 
-	issues, err := inst.VerifyStructure(root)
+	issues, err := inst.VerifyStructure(root, []string{"go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(issues, "\n"), "MODULE.bazel missing")

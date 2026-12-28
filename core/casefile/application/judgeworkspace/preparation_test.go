@@ -23,7 +23,6 @@ import (
 )
 
 const (
-	localTenantID = "11111111-1111-1111-1111-111111111111"
 	coreProjectID = "33333333-3333-3333-3333-333333333333"
 )
 
@@ -187,7 +186,7 @@ func TestPrepareBaselines_WithoutAServerTheLocalBaselineStillCounts(t *testing.T
 }
 
 func TestMarkWhereTheGateCameFrom(t *testing.T) {
-	results := []judgeworkspace.Result{
+	results := []judgeworkspace.ProjectResult{
 		{Name: "served", JudgedBy: judgeworkspace.JudgedByServer},
 		{Name: "adopted", JudgedBy: judgeworkspace.JudgedByServer, GateAdopted: true},
 		{Name: "draft", JudgedBy: judgeworkspace.JudgedByLocal},

@@ -74,7 +74,7 @@ func (p Preparation) PrepareGates(ctx context.Context, view declaredworkspace.Wo
 	return from, nil
 }
 
-func (p Preparation) DeclareGavelspace(ctx context.Context, view declaredworkspace.Workspace, results []Result) {
+func (p Preparation) DeclareGavelspace(ctx context.Context, view declaredworkspace.Workspace, results []ProjectResult) {
 	if p.Server == nil {
 		return
 	}
@@ -103,7 +103,7 @@ func (p Preparation) DeclareGavelspace(ctx context.Context, view declaredworkspa
 	}
 }
 
-func MarkWhereTheGateCameFrom(results []Result, drafts GateSources, serverURL string) {
+func MarkWhereTheGateCameFrom(results []ProjectResult, drafts GateSources, serverURL string) {
 	for index := range results {
 		result := &results[index]
 		switch {

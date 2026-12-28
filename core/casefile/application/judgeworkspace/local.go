@@ -19,7 +19,7 @@ func RunLocal(
 	tenantID, projectID, projectName, commitSHA, branch string,
 	startedAt time.Time,
 	opts Options,
-) (Result, error) {
+) (ProjectResult, error) {
 	cmd, err := submit.NewCommand(
 		tenantID, projectID, commitSHA, branch,
 		collected.Evidences,
@@ -30,7 +30,7 @@ func RunLocal(
 		startedAt,
 	)
 	if err != nil {
-		return Result{}, err
+		return ProjectResult{}, asItIs(err)
 	}
 	cmd = cmd.WithoutBaselineUpdate(opts.NoBaselineUpdate)
 	if opts.PartOfTheProject {
@@ -40,11 +40,11 @@ func RunLocal(
 	}
 	res, err := deps.Submit.Execute(ctx, cmd)
 	if err != nil {
-		return Result{}, err
+		return ProjectResult{}, asItIs(err)
 	}
 
 	if res.BaselineFailure != nil {
-		return Result{}, fmt.Errorf("the run of %s was judged %s but its baseline was not recorded: %w", projectName, res.Verdict.Outcome, res.BaselineFailure)
+		return ProjectResult{}, fmt.Errorf("the run of %s was judged %s but its baseline was not recorded: %w", projectName, res.Verdict.Outcome, res.BaselineFailure)
 	}
 
 	result := mapSubmitResult(res, collected, projectName, opts)
@@ -85,9 +85,9 @@ func netChange(introduced, fixed int, compared bool) int {
 	return introduced - fixed
 }
 
-func mapSubmitResult(res submit.Result, collected collectevidence.Result, projectName string, opts Options) Result {
+func mapSubmitResult(res submit.Result, collected collectevidence.Result, projectName string, opts Options) ProjectResult {
 	violations, violationsCount := newViolationsOf(collected, res.Delta, opts.Absolute)
-	return Result{
+	return ProjectResult{
 		Name:                   projectName,
 		Verdict:                res.Verdict.Outcome,
 		FindingsCount:          collected.FindingsCount,

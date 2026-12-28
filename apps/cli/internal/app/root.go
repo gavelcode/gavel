@@ -90,14 +90,21 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	}
 	root.PersistentFlags().BoolVar(&verbose, "verbose", false, "Enable debug logging")
 
-	runner := judge.NewRunner(
-		deps.SubmitHandler, deps.CollectEvHandler,
-		deps.WorkspaceRegistrar, deps.Baselines,
-		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,
-		deps.Logger, deps.JudgeTargetResolver,
-		deps.ServerConnector, deps.SourceReader, deps.ProjectGates, deps.Verdicts,
-		deps.WorkspaceFiles,
-	)
+	runner := judge.NewRunner(judgeworkspace.NewHandler(judgeworkspace.Dependencies{
+		Submit:         deps.SubmitHandler,
+		Collect:        deps.CollectEvHandler,
+		Registrar:      deps.WorkspaceRegistrar,
+		Baselines:      deps.Baselines,
+		SourceContext:  deps.SourceContext,
+		Verifier:       deps.Verifier,
+		Files:          deps.WorkspaceFiles,
+		TargetResolver: deps.JudgeTargetResolver,
+		Connector:      deps.ServerConnector,
+		Sources:        deps.SourceReader,
+		ProjectGates:   deps.ProjectGates,
+		Verdicts:       deps.Verdicts,
+		Log:            deps.Logger,
+	}), deps.WorkspaceResolver, deps.Logger)
 	root.AddCommand(judge.NewCommand(runner))
 	root.AddCommand(lint.NewCommand(runner))
 	root.AddCommand(initgavel.NewCommand(deps.WorkspaceResolver, deps.InitWorkspace, initgavel.NewPrompts()))

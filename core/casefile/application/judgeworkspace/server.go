@@ -19,14 +19,14 @@ func RunServer(
 	tenantID, projectID, projectName, commitSHA, branch string,
 	startedAt time.Time,
 	opts Options,
-) (Result, error) {
+) (ProjectResult, error) {
 	log := deps.Log.With("project", projectName)
 
 	compareOpts := opts
 	compareOpts.NoBaselineUpdate = true
 	compared, err := RunLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, compareOpts)
 	if err != nil {
-		return Result{}, err
+		return ProjectResult{}, err
 	}
 
 	if opts.PRNumber > 0 && opts.PRBranch == "" && branch == detachedBranch {
@@ -36,11 +36,11 @@ func RunServer(
 
 	cmd, err := sendCommand(projectName, commitSHA, branch, startedAt, collected, compared, opts)
 	if err != nil {
-		return Result{}, err
+		return ProjectResult{}, err
 	}
 	sent, err := deps.Server.Execute(ctx, cmd)
 	if err != nil {
-		return Result{}, fmt.Errorf("the quality gate of %s could not judge the run: %w", opts.ServerURL, err)
+		return ProjectResult{}, fmt.Errorf("the quality gate of %s could not judge the run: %w", opts.ServerURL, err)
 	}
 	if sent.PleadingFailure != nil {
 		log.WarnContext(ctx, "failed to file pleading", "error", sent.PleadingFailure)
@@ -58,7 +58,7 @@ func RunServer(
 
 const detachedBranch = "HEAD"
 
-func judgedByServer(compared Result, judgement sendtoserver.Judgement, opts Options) Result {
+func judgedByServer(compared ProjectResult, judgement sendtoserver.Judgement, opts Options) ProjectResult {
 	compared.Verdict = judgement.Verdict.Outcome
 	compared.Rulings = make([]finalize.RulingView, 0, len(judgement.Verdict.Rulings))
 	for _, ruling := range judgement.Verdict.Rulings {
@@ -74,7 +74,7 @@ func sendCommand(
 	projectName, commitSHA, branch string,
 	startedAt time.Time,
 	collected collectevidence.Result,
-	compared Result,
+	compared ProjectResult,
 	opts Options,
 ) (sendtoserver.Command, error) {
 	cmdOpts := []sendtoserver.CommandOption{

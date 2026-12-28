@@ -1,4 +1,4 @@
-package judgeworkspace
+package judgeworkspace_test
 
 import (
 	"context"
@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
@@ -35,13 +36,13 @@ import (
 
 const localTenantID = "11111111-1111-1111-1111-111111111111"
 
-func newTestDeps(t *testing.T) (Deps, *projectmemory.ProjectRepository) {
+func newTestDeps(t *testing.T) (judgeworkspace.Deps, *projectmemory.ProjectRepository) {
 	t.Helper()
 	deps, projectRepo, _ := newTestDepsWithBaselines(t)
 	return deps, projectRepo
 }
 
-func newTestDepsWithBaselines(t *testing.T) (Deps, *projectmemory.ProjectRepository, *casefiletest.Baselines) {
+func newTestDepsWithBaselines(t *testing.T) (judgeworkspace.Deps, *projectmemory.ProjectRepository, *casefiletest.Baselines) {
 	t.Helper()
 	baselines := casefiletest.NewBaselines()
 	projectRepo := projectmemory.NewProjectRepository()
@@ -52,7 +53,7 @@ func newTestDepsWithBaselines(t *testing.T) (Deps, *projectmemory.ProjectReposit
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
-	deps := Deps{
+	deps := judgeworkspace.Deps{
 		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Submit: submitHandler,
 	}
@@ -101,10 +102,10 @@ func TestRunLocal_PassVerdict(t *testing.T) {
 	}
 	startedAt := time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC)
 
-	result, err := RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
 		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
-		startedAt, Options{Quick: true},
+		startedAt, judgeworkspace.Options{Quick: true},
 	)
 
 	require.NoError(t, err)
@@ -124,10 +125,10 @@ func TestRunLocal_AFailureToRecordTheBaselineFailsTheRun(t *testing.T) {
 	baselines.SaveErr = errors.New("disk full")
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}}
 
-	_, err = RunLocal(
+	_, err = judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
 		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC), Options{Quick: true},
+		time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC), judgeworkspace.Options{Quick: true},
 	)
 
 	require.ErrorIs(t, err, baselines.SaveErr)
@@ -152,10 +153,10 @@ func TestRunLocal_WithFindings(t *testing.T) {
 		},
 	}
 
-	result, err := RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
 		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{Quick: true},
+		time.Now(), judgeworkspace.Options{Quick: true},
 	)
 
 	require.NoError(t, err)
@@ -178,10 +179,10 @@ func TestRunLocal_WithCoverage(t *testing.T) {
 		},
 	}
 
-	result, err := RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
 		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{Quick: false},
+		time.Now(), judgeworkspace.Options{Quick: false},
 	)
 
 	require.NoError(t, err)
@@ -197,7 +198,7 @@ func TestRunLocal_ABaselineThatNeverMeasuredCoverageHasNoCoverageDelta(t *testin
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-1"}, nil))
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, CovPercent: 90.0}
 
-	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), Options{})
+	result, err := judgeworkspace.RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	assert.True(t, result.Delta.HasPrevious)
@@ -221,10 +222,10 @@ func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
 		},
 	}
 
-	result, err := RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
 		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{Quick: false},
+		time.Now(), judgeworkspace.Options{Quick: false},
 	)
 	require.NoError(t, err)
 
@@ -244,10 +245,10 @@ func TestRunLocal_SubmitNewCommandError(t *testing.T) {
 		Evidences: []evidencedto.Evidence{minimalEvidence()},
 	}
 
-	_, err := RunLocal(
+	_, err := judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
 		collected, localTenantID, "not-a-uuid", "backend", "abc123", "main",
-		time.Now(), Options{Quick: true},
+		time.Now(), judgeworkspace.Options{Quick: true},
 	)
 
 	require.Error(t, err)
@@ -260,10 +261,10 @@ func TestRunLocal_SubmitExecuteError(t *testing.T) {
 		Evidences: []evidencedto.Evidence{minimalEvidence()},
 	}
 
-	_, err := RunLocal(
+	_, err := judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
 		collected, localTenantID, "550e8400-e29b-41d4-a716-446655440000", "backend", "abc123", "main",
-		time.Now(), Options{Quick: true},
+		time.Now(), judgeworkspace.Options{Quick: true},
 	)
 
 	require.Error(t, err)
@@ -276,11 +277,11 @@ func TestRunProject_NoServerDelegatesToLocal(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 
-	result, err := RunProject(
+	result, err := judgeworkspace.RunProject(
 		context.Background(), deps, "/workspace",
 		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
 		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{Quick: true},
+		time.Now(), judgeworkspace.Options{Quick: true},
 	)
 
 	require.NoError(t, err)
@@ -294,14 +295,14 @@ func TestMapSubmitResult_ExposesToolFailuresWithProvenance(t *testing.T) {
 		}}},
 	}}
 
-	result := mapSubmitResult(submit.Result{}, collected, "payments", Options{})
+	result := judgeworkspace.MapSubmitResult(submit.Result{}, collected, "payments", judgeworkspace.Options{})
 
 	require.Len(t, result.ToolFailures, 1)
 	assert.Equal(t, "shellcheck", result.ToolFailures[0].Tool)
 	assert.Equal(t, "bridge", result.ToolFailures[0].Provenance)
 }
 
-func runLocalWithOptions(t *testing.T, opts Options) Result {
+func runLocalWithOptions(t *testing.T, opts judgeworkspace.Options) judgeworkspace.ProjectResult {
 	t.Helper()
 	deps, projectRepo := newTestDeps(t)
 	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
@@ -309,7 +310,7 @@ func runLocalWithOptions(t *testing.T, opts Options) Result {
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}}
 
-	result, err := RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
 		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
 		time.Now(), opts,
@@ -319,19 +320,19 @@ func runLocalWithOptions(t *testing.T, opts Options) Result {
 }
 
 func TestRunLocal_FirstRunHintWhenBaselineWasSaved(t *testing.T) {
-	assert.True(t, runLocalWithOptions(t, Options{}).FirstRun)
+	assert.True(t, runLocalWithOptions(t, judgeworkspace.Options{}).FirstRun)
 }
 
 func TestRunLocal_NoFirstRunHintInAbsoluteMode(t *testing.T) {
-	assert.False(t, runLocalWithOptions(t, Options{Absolute: true}).FirstRun)
+	assert.False(t, runLocalWithOptions(t, judgeworkspace.Options{Absolute: true}).FirstRun)
 }
 
 func TestRunLocal_NoFirstRunHintWhenBaselineUpdateIsDisabled(t *testing.T) {
-	assert.False(t, runLocalWithOptions(t, Options{NoBaselineUpdate: true}).FirstRun)
+	assert.False(t, runLocalWithOptions(t, judgeworkspace.Options{NoBaselineUpdate: true}).FirstRun)
 }
 
 func TestRunLocal_NoFirstRunHintWhenAbsoluteAndBaselineUpdateIsDisabled(t *testing.T) {
-	assert.False(t, runLocalWithOptions(t, Options{Absolute: true, NoBaselineUpdate: true}).FirstRun)
+	assert.False(t, runLocalWithOptions(t, judgeworkspace.Options{Absolute: true, NoBaselineUpdate: true}).FirstRun)
 }
 
 func TestMapSubmitResult_CoverageWarningsAreTheirOwnMessages(t *testing.T) {
@@ -348,7 +349,7 @@ func TestMapSubmitResult_CoverageWarningsAreTheirOwnMessages(t *testing.T) {
 		{collectevidence.CoverageWarningNone, true, "", "none"},
 	}
 	for _, scenario := range cases {
-		got := mapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: scenario.kind, NoCoverageData: scenario.noData}, "web", Options{})
+		got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: scenario.kind, NoCoverageData: scenario.noData}, "web", judgeworkspace.Options{})
 
 		assert.Equal(t, scenario.want, got.CoverageWarning, scenario.scenario)
 		assert.Empty(t, got.BuildWarning)
@@ -356,31 +357,31 @@ func TestMapSubmitResult_CoverageWarningsAreTheirOwnMessages(t *testing.T) {
 }
 
 func TestMapSubmitResult_AdvisesWhatToDoWhenTheChangedLinesCouldNotBeDetermined(t *testing.T) {
-	got := mapSubmitResult(submit.Result{}, collectevidence.Result{NewCodeUnmeasured: true}, "web", Options{})
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{NewCodeUnmeasured: true}, "web", judgeworkspace.Options{})
 
 	assert.Equal(t, "the lines changed since the default branch could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml", got.CoverageWarning)
 }
 
 func TestMapSubmitResult_AdvisesWhichRunDidNotCompleteWhenTheTestsDidNot(t *testing.T) {
-	got := mapSubmitResult(submit.Result{}, collectevidence.Result{Tests: collectevidence.TestsIncomplete}, "web", Options{})
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{Tests: collectevidence.TestsIncomplete}, "web", judgeworkspace.Options{})
 
 	assert.Equal(t, "the test run did not complete; the reason is above", got.CoverageWarning)
 }
 
 func TestMapSubmitResult_JoinsTheAdviceWithTheCoverageWarning(t *testing.T) {
-	got := mapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningPartial, Tests: collectevidence.TestsIncomplete}, "web", Options{})
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningPartial, Tests: collectevidence.TestsIncomplete}, "web", judgeworkspace.Options{})
 
 	assert.Equal(t, "the coverage run had partial failures — coverage may be incomplete; the test run did not complete; the reason is above", got.CoverageWarning)
 }
 
 func TestMapSubmitResult_SaysNothingExtraWhenNothingWentWrong(t *testing.T) {
-	got := mapSubmitResult(submit.Result{}, collectevidence.Result{Tests: collectevidence.TestsPassed}, "web", Options{})
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{Tests: collectevidence.TestsPassed}, "web", judgeworkspace.Options{})
 
 	assert.Empty(t, got.CoverageWarning)
 }
 
 func TestMapSubmitResult_CarriesNoCoverageData(t *testing.T) {
-	got := mapSubmitResult(submit.Result{}, collectevidence.Result{NoCoverageData: true}, "web", Options{})
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{NoCoverageData: true}, "web", judgeworkspace.Options{})
 
 	assert.True(t, got.NoCoverageData)
 }
@@ -414,7 +415,7 @@ func TestRunLocal_UnmeasuredCoverageFailsAProjectWithACoverageRule(t *testing.T)
 			CoverageWarning: warning,
 		}
 
-		result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Absolute: true})
+		result, err := judgeworkspace.RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), judgeworkspace.Options{Absolute: true})
 
 		require.NoError(t, err)
 		assert.Equal(t, "fail", result.Verdict)
@@ -435,7 +436,7 @@ func TestRunLocal_QuickRunDoesNotEvaluateTheCoverageRule(t *testing.T) {
 	project := projectWithCoverageGate(t, projectRepo)
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}}
 
-	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Quick: true})
+	result, err := judgeworkspace.RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), judgeworkspace.Options{Quick: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
@@ -451,7 +452,7 @@ func TestRunLocal_QuickRunReportsTheArchitectureViolations(t *testing.T) {
 		Violations:      []evidencedto.Violation{violation},
 	}
 
-	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Quick: true})
+	result, err := judgeworkspace.RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), judgeworkspace.Options{Quick: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.ViolationsCount)
@@ -464,7 +465,7 @@ func TestRunLocal_UnmeasuredCoverageShowsNeitherADropToZeroNorABaselineOverwrite
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", standing.New(standing.UnknownFindings(), standing.UnknownViolations(), casefiletest.Measured(t, 85.0)))
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NoCoverageData: true}
 
-	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{})
+	result, err := judgeworkspace.RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	assert.Nil(t, result.Delta.CoverageDelta, "nothing was compared")
@@ -474,7 +475,7 @@ func TestRunLocal_UnmeasuredCoverageShowsNeitherADropToZeroNorABaselineOverwrite
 }
 
 func TestRunLocal_FailedTestsFailAProjectWithoutAnyCoverageRule(t *testing.T) {
-	for name, opts := range map[string]Options{"delta": {}, "absolute": {Absolute: true}} {
+	for name, opts := range map[string]judgeworkspace.Options{"delta": {}, "absolute": {Absolute: true}} {
 		t.Run(name, func(t *testing.T) {
 			deps, projectRepo := newTestDeps(t)
 			project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
@@ -487,7 +488,7 @@ func TestRunLocal_FailedTestsFailAProjectWithoutAnyCoverageRule(t *testing.T) {
 				Tests:           collectevidence.TestsFailed,
 			}
 
-			result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), opts)
+			result, err := judgeworkspace.RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), opts)
 
 			require.NoError(t, err)
 			assert.Equal(t, "fail", result.Verdict)
@@ -509,7 +510,7 @@ func TestRunLocal_NoTestsFoundDoesNotFailTheTestsRuling(t *testing.T) {
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NoCoverageData: true, CoverageWarning: collectevidence.CoverageWarningNoTests}
 
-	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{})
+	result, err := judgeworkspace.RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
@@ -525,7 +526,7 @@ func TestRunLocal_AnIncompleteTestRunFailsTheTestsRuling(t *testing.T) {
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, Tests: collectevidence.TestsIncomplete}
 
-	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{})
+	result, err := judgeworkspace.RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Verdict)
@@ -554,7 +555,7 @@ func TestRunLocal_UnmeasuredNewCodeFailsAProjectWithANewCodeCoverageRule(t *test
 	project := projectWithNewCodeCoverageGate(t, projectRepo)
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NewCodeUnmeasured: true}
 
-	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Absolute: true})
+	result, err := judgeworkspace.RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), judgeworkspace.Options{Absolute: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Verdict)
@@ -572,7 +573,7 @@ func TestRunLocal_UnmeasuredNewCodeDoesNotChangeTheVerdictOfAProjectWithoutThatR
 	project := projectWithCoverageGate(t, projectRepo)
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NewCodeUnmeasured: true}
 
-	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Quick: true})
+	result, err := judgeworkspace.RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), judgeworkspace.Options{Quick: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
@@ -581,7 +582,7 @@ func TestRunLocal_UnmeasuredNewCodeDoesNotChangeTheVerdictOfAProjectWithoutThatR
 func TestMapSubmitResult_FindingsDeltaIsNewMinusFixedWhenThereWasABaseline(t *testing.T) {
 	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 5, FixedCount: 2}}
 
-	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
 
 	assert.Equal(t, 3, got.Delta.FindingsDelta)
 }
@@ -589,7 +590,7 @@ func TestMapSubmitResult_FindingsDeltaIsNewMinusFixedWhenThereWasABaseline(t *te
 func TestMapSubmitResult_FindingsDeltaIsNegativeWhenMoreWereFixedThanIntroduced(t *testing.T) {
 	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 1, FixedCount: 4}}
 
-	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
 
 	assert.Equal(t, -3, got.Delta.FindingsDelta)
 }
@@ -597,7 +598,7 @@ func TestMapSubmitResult_FindingsDeltaIsNegativeWhenMoreWereFixedThanIntroduced(
 func TestMapSubmitResult_FindingsDeltaIsZeroWithoutABaseline(t *testing.T) {
 	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: false, NewCount: 7}}
 
-	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
 
 	assert.Zero(t, got.Delta.FindingsDelta)
 }
@@ -605,7 +606,7 @@ func TestMapSubmitResult_FindingsDeltaIsZeroWithoutABaseline(t *testing.T) {
 func TestMapSubmitResult_ViolationsDeltaIsNewMinusFixedWhenThereWereViolationsToCompareWith(t *testing.T) {
 	submitted := submit.Result{Delta: finalize.Delta{HasArchPrevious: true, NewViolationsCount: 2, FixedViolationsCount: 5}}
 
-	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
 
 	assert.Equal(t, -3, got.Delta.ViolationsDelta)
 }
@@ -613,7 +614,7 @@ func TestMapSubmitResult_ViolationsDeltaIsNewMinusFixedWhenThereWereViolationsTo
 func TestMapSubmitResult_ViolationsDeltaIsZeroWithoutAnArchitectureBaseline(t *testing.T) {
 	submitted := submit.Result{Delta: finalize.Delta{HasArchPrevious: false, NewViolationsCount: 2}}
 
-	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
 
 	assert.Zero(t, got.Delta.ViolationsDelta)
 }
@@ -626,10 +627,10 @@ func TestRunLocal_ARunOverPartOfTheProjectFixesNothingWhateverTheBaselineHad(t *
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-1", "fp-2", "fp-3"}, nil))
 	collected := collectevidence.Result{FindingsCount: 1, Evidences: []evidencedto.Evidence{findingsEvidence("fp-1")}}
 
-	result, err := RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
 		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{NoBaselineUpdate: true, PartOfTheProject: true},
+		time.Now(), judgeworkspace.Options{NoBaselineUpdate: true, PartOfTheProject: true},
 	)
 
 	require.NoError(t, err)
@@ -648,10 +649,10 @@ func TestRunLocal_AWholeProjectRunStillCountsWhatItFixed(t *testing.T) {
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-1", "fp-2", "fp-3"}, nil))
 	collected := collectevidence.Result{FindingsCount: 1, Evidences: []evidencedto.Evidence{findingsEvidence("fp-1")}}
 
-	result, err := RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
 		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{NoBaselineUpdate: true},
+		time.Now(), judgeworkspace.Options{NoBaselineUpdate: true},
 	)
 
 	require.NoError(t, err)
@@ -666,18 +667,18 @@ func TestAnAbsoluteRunCountsAViolationOnceWhateverTheFilesThatBreakIt(t *testing
 		{Rule: "r", SourcePkg: "ui/b", TargetPkg: "infra/x", SourceLayer: "ui", TargetLayer: "infra", Message: "c.go imports infra/x"},
 	}}
 
-	listed, count := newViolationsOf(collected, finalize.Delta{}, true)
+	listed, count := judgeworkspace.NewViolationsOf(collected, finalize.Delta{}, true)
 
 	assert.Equal(t, 2, count)
 	assert.Len(t, listed, 3)
 }
 
-func runLookingAt(t *testing.T, deps Deps, project aggregates.Project, commit string, pattern string, evidences ...evidencedto.Evidence) Result {
+func runLookingAt(t *testing.T, deps judgeworkspace.Deps, project aggregates.Project, commit string, pattern string, evidences ...evidencedto.Evidence) judgeworkspace.ProjectResult {
 	t.Helper()
-	result, err := RunLocal(
+	result, err := judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
 		collectevidence.Result{Evidences: evidences}, localTenantID, project.ID().String(), "backend", commit, "main",
-		time.Now().UTC(), Options{Quick: true, TargetPattern: pattern},
+		time.Now().UTC(), judgeworkspace.Options{Quick: true, TargetPattern: pattern},
 	)
 	require.NoError(t, err)
 	return result
@@ -743,7 +744,7 @@ func TestRunLocal_DetectCyclesWithoutAnArchitectureToolDoesNotApproveTheArchitec
 	require.NoError(t, err)
 	collected.Evidences = append(collected.Evidences, findingsEvidence())
 
-	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Absolute: true})
+	result, err := judgeworkspace.RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), judgeworkspace.Options{Absolute: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Verdict)

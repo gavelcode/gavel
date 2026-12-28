@@ -13,11 +13,20 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
+	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles"
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
@@ -27,7 +36,9 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
 func TestNewRootCommandHasExpectedSubcommands(t *testing.T) {
@@ -99,21 +110,26 @@ func TestVersionFlagPrintsVersion(t *testing.T) {
 func minimalDeps() app.Deps {
 	logLevel := new(slog.LevelVar)
 	return app.Deps{
-		WorkspaceResolver:  func() (string, error) { return "/tmp", nil },
-		Logger:             slog.Default(),
-		LogLevel:           logLevel,
-		Verifier:           stubVerifier{},
-		ValidateWorkspace:  validateworkspace.NewHandler(stubVerifier{}, stubLoader{}),
-		InitWorkspace:      initworkspace.NewHandler(stubInitDependencies()),
-		ServerConnector:    func(string, string, string) (judgeworkspace.RemoteServer, error) { return nil, errors.New("no server") },
-		SourceReader:       stubSources{},
-		ProjectGates:       stubGates{},
-		WorkspaceRegistrar: stubRegistrar{},
-		ChecksPublisher:    func(string, string) (reportchecks.Publisher, error) { return nil, errors.New("no github") },
-		Verdicts:           verdictfile.Store{},
-		WorkspaceFiles:     workspacefiles.Disk{},
-		RunsConnector:      func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
-		RunsServers:        stubServers{},
+		WorkspaceResolver:   func() (string, error) { return "/tmp", nil },
+		Logger:              slog.Default(),
+		LogLevel:            logLevel,
+		Verifier:            stubVerifier{},
+		ValidateWorkspace:   validateworkspace.NewHandler(stubVerifier{}, stubLoader{}),
+		InitWorkspace:       initworkspace.NewHandler(stubInitDependencies()),
+		ServerConnector:     func(string, string, string) (judgeworkspace.RemoteServer, error) { return nil, errors.New("no server") },
+		SourceReader:        stubSources{},
+		ProjectGates:        stubGates{},
+		WorkspaceRegistrar:  stubRegistrar{},
+		SubmitHandler:       stubSubmit(),
+		CollectEvHandler:    collectevidence.NewHandler(nil, nil, nil, nil, nil, nil),
+		Baselines:           casefiletest.NewBaselines(),
+		SourceContext:       stubSource{},
+		JudgeTargetResolver: stubOwners{},
+		ChecksPublisher:     func(string, string) (reportchecks.Publisher, error) { return nil, errors.New("no github") },
+		Verdicts:            verdictfile.Store{},
+		WorkspaceFiles:      workspacefiles.Disk{},
+		RunsConnector:       func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
+		RunsServers:         stubServers{},
 	}
 }
 
@@ -194,3 +210,24 @@ func stubInitDependencies() initworkspace.Dependencies {
 		Folders: stubFolders{}, Installer: stubInstaller{}, Catalog: stubCatalog{},
 	}
 }
+
+func stubSubmit() *submit.Handler {
+	projects := projectmemory.NewProjectRepository()
+	caseFiles := casefilememory.NewCaseFileRepository()
+	baselines := casefiletest.NewBaselines()
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return submit.NewHandler(
+		createcasefile.NewHandler(caseFiles, policies),
+		ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{}),
+		finalize.NewHandler(caseFiles, policies, baselines, recordbaseline.NewHandler(caseFiles, policies, baselines)),
+	)
+}
+
+type stubSource struct{}
+
+func (stubSource) CommitSHA(context.Context) (string, error) { return "abc", nil }
+func (stubSource) Branch(context.Context) (string, error)    { return "main", nil }
+
+type stubOwners struct{}
+
+func (stubOwners) FindOwnerTarget(context.Context, string, string) (string, error) { return "", nil }

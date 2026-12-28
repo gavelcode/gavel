@@ -13,7 +13,7 @@ const (
 	JudgedByServer = "server"
 )
 
-type Result struct {
+type ProjectResult struct {
 	Name                   string
 	Verdict                string
 	CommitSHA              string
@@ -47,7 +47,7 @@ type Result struct {
 
 const catalogProvenance = "catalog"
 
-func (r Result) FindingStatus(fingerprint string) string {
+func (r ProjectResult) FindingStatus(fingerprint string) string {
 	if !r.Delta.HasPrevious {
 		return ""
 	}
@@ -57,7 +57,7 @@ func (r Result) FindingStatus(fingerprint string) string {
 	return storedverdicts.StatusExisting
 }
 
-func (r Result) ViolationStatus(violation evidencedto.Violation) string {
+func (r ProjectResult) ViolationStatus(violation evidencedto.Violation) string {
 	if !r.Delta.HasArchPrevious {
 		return ""
 	}
@@ -67,7 +67,7 @@ func (r Result) ViolationStatus(violation evidencedto.Violation) string {
 	return storedverdicts.StatusExisting
 }
 
-func (r Result) Stored() storedverdicts.Verdict {
+func (r ProjectResult) Stored() storedverdicts.Verdict {
 	stored := storedverdicts.Verdict{
 		Name:      r.Name,
 		Outcome:   r.Verdict,
@@ -114,4 +114,18 @@ func (r Result) Stored() storedverdicts.Verdict {
 		}
 	}
 	return stored
+}
+
+type Result struct {
+	Projects  []ProjectResult
+	StartedAt time.Time
+}
+
+func (r Result) Unapproved() bool {
+	for _, project := range r.Projects {
+		if !finalize.Approves(project.Verdict) {
+			return true
+		}
+	}
+	return false
 }

@@ -1,0 +1,115 @@
+package judgeworkspace
+
+import (
+	"context"
+
+	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+)
+
+func (h *Handler) judgeProject(ctx context.Context, current *run, project declaredworkspace.Project, progress Progress) (ProjectResult, error) {
+	cmd := current.command
+	options := collectOptionsOf(project)
+	scopedRun := false
+	if current.targetFile != "" {
+		files := TargetFiles{Files: h.deps.Files, Resolver: h.deps.TargetResolver, Log: h.deps.Log}
+		scoped, err := files.Narrow(ctx, cmd.workspace, project, current.targetFile)
+		if err != nil {
+			return ProjectResult{}, err
+		}
+		options = append([]collectevidence.CommandOption{collectevidence.WithScopedTargets(scoped)}, options...)
+		scopedRun = true
+	}
+
+	compared := BranchToCompareWith(current.comparedBranches[project.Name], project.DefaultBranch)
+	collectCmd, err := collectevidence.NewCommand(cmd.workspace, project.TargetPattern, project.Name, compared, project.Languages, cmd.findingsOnly, options...)
+	if err != nil {
+		return ProjectResult{}, asItIs(err)
+	}
+
+	finished := progress.Working(StepCollectingEvidence)
+	collected, err := h.deps.Collect.Execute(ctx, collectCmd)
+	finished()
+	if err != nil {
+		return ProjectResult{}, asItIs(err)
+	}
+	if collected.BuildWarning != "" {
+		h.deps.Log.WarnContext(ctx, "bazel build had partial failures", "detail", collected.BuildWarning)
+	}
+
+	deps := Deps{Log: h.deps.Log, Submit: h.deps.Submit, Server: current.sendToServer}
+	opts := Options{
+		ProjectKey:       project.Key,
+		Quick:            cmd.findingsOnly,
+		Absolute:         cmd.absolute,
+		NoBaselineUpdate: cmd.withoutBaselineUpdate,
+		PartOfTheProject: scopedRun,
+		PRNumber:         cmd.pullRequest.Number,
+		PRTitle:          cmd.pullRequest.Title,
+		PRAuthor:         cmd.pullRequest.Author,
+		PRBranch:         cmd.pullRequest.Branch,
+		PRTarget:         cmd.pullRequest.Target,
+		TargetPattern:    project.TargetPattern,
+		ExcludePatterns:  project.ExcludePatterns,
+		Workspace:        cmd.workspace,
+		ServerURL:        current.view.ServerURL,
+		DefaultBranch:    project.DefaultBranch,
+		Gate:             gateOf(project),
+	}
+	finished = progress.Working(StepEvaluatingGate)
+	result, err := RunProject(ctx, deps, cmd.workspace, collected, current.view.TenantID, project.ID, project.Name, current.commit, current.branch, current.startedAt, opts)
+	finished()
+	return result, err
+}
+
+func collectOptionsOf(project declaredworkspace.Project) []collectevidence.CommandOption {
+	var options []collectevidence.CommandOption
+	if len(project.ExcludePatterns) > 0 {
+		options = append(options, collectevidence.WithExcludePatterns(project.ExcludePatterns))
+	}
+	if len(project.ToolSelection) > 0 {
+		options = append(options, collectevidence.WithToolSelection(project.ToolSelection))
+	}
+	if len(project.BazelConfigs) > 0 {
+		options = append(options, collectevidence.WithBazelConfigs(project.BazelConfigs))
+	}
+	options = append(options, collectevidence.WithCoverageOptions(collectevidence.CoverageOptions{
+		TestSizeFilters:       project.CoverageOptions.TestSizeFilters,
+		TestTagFilters:        project.CoverageOptions.TestTagFilters,
+		InstrumentationFilter: project.CoverageOptions.InstrumentationFilter,
+	}))
+	options = append(options, collectevidence.WithDetectCycles(project.DetectsCycles))
+	if bridges := bridgeSpecs(project); len(bridges) > 0 {
+		options = append(options, collectevidence.WithBridges(bridges))
+	}
+	return options
+}
+
+func bridgeSpecs(project declaredworkspace.Project) []collectevidence.BridgeSpec {
+	specs := make([]collectevidence.BridgeSpec, 0, len(project.Bridges))
+	for _, bridge := range project.Bridges {
+		specs = append(specs, collectevidence.BridgeSpec{
+			Name:        bridge.Name,
+			Aspect:      bridge.Aspect,
+			SARIFSuffix: bridge.SARIFSuffix,
+			BuildFlags:  bridge.BuildFlags,
+		})
+	}
+	return specs
+}
+
+func gateOf(project declaredworkspace.Project) sendtoserver.Gate {
+	rules := make([]sendtoserver.GateRule, 0, len(project.GateRules))
+	for _, rule := range project.GateRules {
+		rules = append(rules, sendtoserver.GateRule{
+			Subtype:     rule.Subtype,
+			Strategy:    rule.Strategy,
+			Thresholds:  rule.Thresholds,
+			Forbidden:   rule.Forbidden,
+			MinResolved: rule.MinResolved,
+			MinDelta:    rule.MinDelta,
+		})
+	}
+	return sendtoserver.Gate{Rules: rules}
+}

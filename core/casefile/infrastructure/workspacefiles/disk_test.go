@@ -1,7 +1,6 @@
 package workspacefiles_test
 
 import (
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -34,7 +33,7 @@ func TestKindOfAMissingFileSaysItDoesNotExist(t *testing.T) {
 	_, err := workspacefiles.Disk{}.KindOf(filepath.Join(t.TempDir(), "missing.go"))
 
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, fs.ErrNotExist))
+	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
 func TestResolveLinksFollowsASymlinkToTheRealPlace(t *testing.T) {

@@ -15,7 +15,7 @@ func RunProject(
 	tenantID, projectID, projectName, commitSHA, branch string,
 	startedAt time.Time,
 	opts Options,
-) (Result, error) {
+) (ProjectResult, error) {
 	if opts.ServerJudges(deps.Server != nil) {
 		return RunServer(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
 	}

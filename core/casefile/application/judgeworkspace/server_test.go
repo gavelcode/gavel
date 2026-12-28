@@ -1,9 +1,10 @@
-package judgeworkspace
+package judgeworkspace_test
 
 import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -131,7 +133,7 @@ func (s *recordingServer) architecture() []evidencedto.Evidence {
 	return found
 }
 
-func withKey(opts Options) Options {
+func withKey(opts judgeworkspace.Options) judgeworkspace.Options {
 	opts.ProjectKey = "backend"
 	return opts
 }
@@ -142,7 +144,7 @@ func (noSources) ReadSource(_, _ string) ([]byte, error) {
 	return nil, errors.New("no sources")
 }
 
-func serverDeps(t *testing.T, server *recordingServer) (Deps, *projectmemory.ProjectRepository, *casefiletest.Baselines, *bytes.Buffer) {
+func serverDeps(t *testing.T, server *recordingServer) (judgeworkspace.Deps, *projectmemory.ProjectRepository, *casefiletest.Baselines, *bytes.Buffer) {
 	t.Helper()
 	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
 	logs := &bytes.Buffer{}
@@ -159,22 +161,25 @@ func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) aggrega
 	return project
 }
 
-func runServer(t *testing.T, server *recordingServer, collected collectevidence.Result, opts Options) (Result, *bytes.Buffer, error) {
+func runServer(t *testing.T, server *recordingServer, collected collectevidence.Result, opts judgeworkspace.Options) (judgeworkspace.ProjectResult, *bytes.Buffer, error) {
 	t.Helper()
 	result, _, logs, err := runServerOver(t, server, collected, opts)
 	return result, logs, err
 }
 
-func runServerOver(t *testing.T, server *recordingServer, collected collectevidence.Result, opts Options) (Result, *casefiletest.Baselines, *bytes.Buffer, error) {
+func runServerOver(t *testing.T, server *recordingServer, collected collectevidence.Result, opts judgeworkspace.Options) (judgeworkspace.ProjectResult, *casefiletest.Baselines, *bytes.Buffer, error) {
 	t.Helper()
 	deps, projectRepo, baselines, logs := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
-	result, err := RunServer(
+	result, err := judgeworkspace.RunServer(
 		context.Background(), deps, "/workspace", collected,
 		localTenantID, project.ID().String(), "backend", "abc123", "main",
 		analysisStart, withKey(opts),
 	)
-	return result, baselines, logs, err
+	if err != nil {
+		return result, baselines, logs, fmt.Errorf("run server: %w", err)
+	}
+	return result, baselines, logs, nil
 }
 
 func withMinimalEvidence() collectevidence.Result {
@@ -190,7 +195,7 @@ func TestRunServer_ReportsTheVerdictOfTheServerNotTheLocalOne(t *testing.T) {
 		},
 	}
 
-	result, _, err := runServer(t, server, withMinimalEvidence(), Options{ServerURL: "https://gavel.example"})
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{ServerURL: "https://gavel.example"})
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Verdict)
@@ -198,7 +203,7 @@ func TestRunServer_ReportsTheVerdictOfTheServerNotTheLocalOne(t *testing.T) {
 	assert.Equal(t, "coverage", result.Rulings[0].Subtype)
 	assert.False(t, result.Rulings[0].Passed)
 	assert.Equal(t, "70.0% (min 80.0%)", result.Rulings[0].Detail)
-	assert.Equal(t, JudgedByServer, result.JudgedBy)
+	assert.Equal(t, judgeworkspace.JudgedByServer, result.JudgedBy)
 	assert.Equal(t, "https://gavel.example", result.ServerURL)
 	assert.Equal(t, []string{"find", "open", "ingest", "finalize"}, server.calls)
 }
@@ -215,7 +220,7 @@ func TestRunServer_SendsOneEvidenceForEachToolAndNotOneForEachTarget(t *testing.
 		}
 	}
 
-	_, _, err := runServer(t, server, collectevidence.Result{Evidences: evidences}, Options{ServerURL: "https://gavel.example"})
+	_, _, err := runServer(t, server, collectevidence.Result{Evidences: evidences}, judgeworkspace.Options{ServerURL: "https://gavel.example"})
 
 	require.NoError(t, err)
 	require.Len(t, server.ingested, 2)
@@ -225,7 +230,7 @@ func TestRunServer_SendsOneEvidenceForEachToolAndNotOneForEachTarget(t *testing.
 func TestRunServer_TellsTheServerWhatTheRunLookedAt(t *testing.T) {
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{ServerURL: "https://gavel.example", TargetPattern: "//backend/...", ExcludePatterns: []string{"//backend/legacy/..."}})
+	_, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{ServerURL: "https://gavel.example", TargetPattern: "//backend/...", ExcludePatterns: []string{"//backend/legacy/..."}})
 
 	require.NoError(t, err)
 	assert.Equal(t, []*sendtoserver.RunScope{{Pattern: "//backend/...", Excludes: []string{"//backend/legacy/..."}}}, server.scopes)
@@ -244,8 +249,8 @@ func TestRunServer_APassingServerVerdictPassesEvenWhenTheLocalGateWouldFail(t *t
 		FindingsCount: 1,
 	}
 
-	result, err := RunServer(context.Background(), deps, "/workspace", collected,
-		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(Options{}))
+	result, err := judgeworkspace.RunServer(context.Background(), deps, "/workspace", collected,
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(judgeworkspace.Options{}))
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
@@ -264,8 +269,8 @@ func TestRunServer_KeepsTheDeltaOfTheBaselineComparison(t *testing.T) {
 		FindingsCount: 2,
 	}
 
-	result, err := RunServer(context.Background(), deps, "/workspace", collected,
-		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(Options{}))
+	result, err := judgeworkspace.RunServer(context.Background(), deps, "/workspace", collected,
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(judgeworkspace.Options{}))
 
 	require.NoError(t, err)
 	assert.True(t, result.Delta.HasPrevious)
@@ -280,8 +285,8 @@ func TestRunServer_NeverWritesTheBaseline(t *testing.T) {
 	deps, projectRepo, baselines, _ := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
 
-	result, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
-		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(Options{}))
+	result, err := judgeworkspace.RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(judgeworkspace.Options{}))
 
 	require.NoError(t, err)
 	assert.False(t, result.FirstRun)
@@ -302,11 +307,11 @@ func TestRunServer_FailsWithTheReasonAndNoVerdictWhenTheServerCannotJudge(t *tes
 		server := newRecordingServer()
 		server.failAt[step] = errServerDown
 
-		result, _, err := runServer(t, server, withMinimalEvidence(), Options{ServerURL: "https://gavel.example"})
+		result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{ServerURL: "https://gavel.example"})
 
 		require.ErrorIs(t, err, errServerDown, step)
 		assert.Contains(t, err.Error(), "https://gavel.example", step)
-		assert.Equal(t, Result{}, result, step)
+		assert.Equal(t, judgeworkspace.ProjectResult{}, result, step)
 		assert.Empty(t, server.filings, step)
 	}
 }
@@ -315,7 +320,7 @@ func TestRunServer_DoesNotFileThePleadingWhenTheServerCannotJudge(t *testing.T) 
 	server := newRecordingServer()
 	server.failAt["open"] = errServerDown
 
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{PRNumber: 42})
+	_, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{PRNumber: 42})
 
 	require.Error(t, err)
 	assert.Empty(t, server.filings)
@@ -325,7 +330,7 @@ func TestRunServer_FilesPleading(t *testing.T) {
 	server := newRecordingServer()
 
 	_, _, err := runServer(t, server, withMinimalEvidence(),
-		Options{PRNumber: 42, PRTitle: "fix", PRAuthor: "user", PRBranch: "feat/fix", PRTarget: "release"})
+		judgeworkspace.Options{PRNumber: 42, PRTitle: "fix", PRAuthor: "user", PRBranch: "feat/fix", PRTarget: "release"})
 
 	require.NoError(t, err)
 	assert.Equal(t, []sendtoserver.PleadingFiling{{
@@ -338,7 +343,7 @@ func TestRunServer_FilesThePleadingAgainstTheDefaultBranchOfTheServerWhenNoneIsG
 	server := newRecordingServer()
 	server.defaultBranch = "trunk"
 
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{PRNumber: 42, DefaultBranch: "other"})
+	_, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{PRNumber: 42, DefaultBranch: "other"})
 
 	require.NoError(t, err)
 	require.Len(t, server.filings, 1)
@@ -349,7 +354,7 @@ func TestRunServer_FilesThePleadingAgainstTheDefaultBranchOfTheServerWhenNoneIsG
 func TestRunServer_DoesNotFileAPleadingWithoutAPullRequest(t *testing.T) {
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{})
+	_, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	assert.Empty(t, server.filings)
@@ -359,7 +364,7 @@ func TestRunServer_FilePleadingWarning(t *testing.T) {
 	server := newRecordingServer()
 	server.failAt["pleading"] = errServerDown
 
-	result, logs, err := runServer(t, server, withMinimalEvidence(), Options{PRNumber: 42})
+	result, logs, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{PRNumber: 42})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
@@ -370,10 +375,10 @@ func TestRunServer_RunLocalError(t *testing.T) {
 	server := newRecordingServer()
 	deps, _, _, _ := serverDeps(t, server)
 
-	_, err := RunServer(
+	_, err := judgeworkspace.RunServer(
 		context.Background(), deps, "/workspace", withMinimalEvidence(),
 		localTenantID, "not-a-uuid", "backend", "abc123", "main",
-		time.Now(), Options{},
+		time.Now(), judgeworkspace.Options{},
 	)
 
 	require.Error(t, err)
@@ -388,7 +393,7 @@ func TestRunServer_SendsTheCollectedEvidenceAndNothingRaw(t *testing.T) {
 	}
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, collected, Options{})
+	_, _, err := runServer(t, server, collected, judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	require.Len(t, server.ingested, 2)
@@ -403,7 +408,7 @@ func TestRunServer_SendsToolFailures(t *testing.T) {
 	}
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence(), failure}}, Options{})
+	_, _, err := runServer(t, server, collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence(), failure}}, judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	require.Len(t, server.ingested, 2)
@@ -428,7 +433,7 @@ func TestRunServer_SendsTheFullArchitectureEvidenceIncludingTheKnownViolations(t
 	}
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, collected, Options{})
+	_, _, err := runServer(t, server, collected, judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	sent := server.architecture()
@@ -440,7 +445,7 @@ func TestRunServer_SendsArchitectureEvidenceWithoutViolationsWhenItWasEvaluatedA
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence(), *architectureEvidence()}}
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, collected, Options{})
+	_, _, err := runServer(t, server, collected, judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	sent := server.architecture()
@@ -451,7 +456,7 @@ func TestRunServer_SendsArchitectureEvidenceWithoutViolationsWhenItWasEvaluatedA
 func TestRunServer_SendsNoArchitectureEvidenceWhenArchitectureWasNotEvaluated(t *testing.T) {
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{})
+	_, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	assert.Empty(t, server.architecture())
@@ -475,7 +480,7 @@ func TestRunServer_ReportsWhatTheCollectorsCouldNotMeasure(t *testing.T) {
 			server := newRecordingServer()
 			tcase.collected.Evidences = []evidencedto.Evidence{minimalEvidence()}
 
-			_, _, err := runServer(t, server, tcase.collected, Options{})
+			_, _, err := runServer(t, server, tcase.collected, judgeworkspace.Options{})
 
 			require.NoError(t, err)
 			assert.Equal(t, []sendtoserver.Report{tcase.want}, server.reported)
@@ -486,7 +491,7 @@ func TestRunServer_ReportsWhatTheCollectorsCouldNotMeasure(t *testing.T) {
 func TestRunServer_TheServerLearnsWhenTheAnalysisStarted(t *testing.T) {
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{})
+	_, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	assert.Equal(t, []time.Time{analysisStart}, server.starts)
@@ -495,7 +500,7 @@ func TestRunServer_TheServerLearnsWhenTheAnalysisStarted(t *testing.T) {
 func TestRunServer_AnAbsoluteRunIsAFreshEvaluation(t *testing.T) {
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{Absolute: true})
+	_, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{Absolute: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, []bool{true}, server.opened)
@@ -504,7 +509,7 @@ func TestRunServer_AnAbsoluteRunIsAFreshEvaluation(t *testing.T) {
 func TestRunServer_ARegularRunIsNotAFreshEvaluation(t *testing.T) {
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{})
+	_, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{})
 
 	require.NoError(t, err)
 	assert.Equal(t, []bool{false}, server.opened)
@@ -517,8 +522,8 @@ func TestRunServer_SendsTheGateOfTheConfigurationToAProjectWithout(t *testing.T)
 	deps.Server = sendtoserver.NewHandler(&gateless{recordingServer: server}, noSources{})
 	project := newTestProject(t, projectRepo)
 
-	_, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
-		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(Options{Gate: gate}))
+	_, err := judgeworkspace.RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(judgeworkspace.Options{Gate: gate}))
 
 	require.NoError(t, err)
 	assert.Equal(t, []sendtoserver.Gate{gate}, server.adopted)
@@ -537,8 +542,8 @@ func TestRunServer_AsksTheServerForTheKeyOfTheProjectNotForItsName(t *testing.T)
 	deps, projectRepo, _, _ := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
 
-	_, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
-		localTenantID, project.ID().String(), "My Service", "abc123", "main", time.Now(), Options{ProjectKey: "my-service"})
+	_, err := judgeworkspace.RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "My Service", "abc123", "main", time.Now(), judgeworkspace.Options{ProjectKey: "my-service"})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"my-service"}, server.asked)
@@ -550,8 +555,8 @@ func TestRunServer_CreatesTheProjectWithItsKeyAndItsName(t *testing.T) {
 	deps, projectRepo, _, _ := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
 
-	_, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
-		localTenantID, project.ID().String(), "My Service", "abc123", "main", time.Now(), Options{ProjectKey: "my-service"})
+	_, err := judgeworkspace.RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "My Service", "abc123", "main", time.Now(), judgeworkspace.Options{ProjectKey: "my-service"})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"my-service|My Service"}, server.created)
@@ -563,8 +568,8 @@ func TestRunServer_NamesTheDefaultBranchHintAfterTheKey(t *testing.T) {
 	deps, projectRepo, _, logs := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
 
-	_, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
-		localTenantID, project.ID().String(), "My Service", "abc123", "main", time.Now(), Options{ProjectKey: "my-service", DefaultBranch: "main"})
+	_, err := judgeworkspace.RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "My Service", "abc123", "main", time.Now(), judgeworkspace.Options{ProjectKey: "my-service", DefaultBranch: "main"})
 
 	require.NoError(t, err)
 	assert.Contains(t, logs.String(), "/api/v1/projects/my-service/default-branch")
@@ -574,7 +579,7 @@ func TestRunServer_WarnsOnceWhenTheDefaultBranchOfTheServerDiffers(t *testing.T)
 	server := newRecordingServer()
 	server.defaultBranch = "master"
 
-	_, logs, err := runServer(t, server, withMinimalEvidence(), Options{DefaultBranch: "main"})
+	_, logs, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{DefaultBranch: "main"})
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, strings.Count(logs.String(), "default branch"))
@@ -585,48 +590,51 @@ func TestRunServer_WarnsOnceWhenTheDefaultBranchOfTheServerDiffers(t *testing.T)
 func TestRunServer_SaysNothingWhenTheDefaultBranchesAgree(t *testing.T) {
 	server := newRecordingServer()
 
-	_, logs, err := runServer(t, server, withMinimalEvidence(), Options{DefaultBranch: "main"})
+	_, logs, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{DefaultBranch: "main"})
 
 	require.NoError(t, err)
 	assert.NotContains(t, logs.String(), "default branch")
 }
 
-func runProjectWithServer(t *testing.T, opts Options) (Result, *recordingServer, error) {
+func runProjectWithServer(t *testing.T, opts judgeworkspace.Options) (judgeworkspace.ProjectResult, *recordingServer, error) {
 	t.Helper()
 	server := newRecordingServer()
 	deps, projectRepo, _, _ := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
 
-	result, err := RunProject(
+	result, err := judgeworkspace.RunProject(
 		context.Background(), deps, "/workspace", withMinimalEvidence(),
 		localTenantID, project.ID().String(), "backend", "abc123", "main",
 		time.Now(), withKey(opts),
 	)
-	return result, server, err
+	if err != nil {
+		return result, server, fmt.Errorf("run project: %w", err)
+	}
+	return result, server, nil
 }
 
 func TestRunProject_NoBaselineUpdateJudgesLocallyWithoutTheServer(t *testing.T) {
-	result, server, err := runProjectWithServer(t, Options{NoBaselineUpdate: true})
+	result, server, err := runProjectWithServer(t, judgeworkspace.Options{NoBaselineUpdate: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
-	assert.Equal(t, JudgedByLocal, result.JudgedBy)
+	assert.Equal(t, judgeworkspace.JudgedByLocal, result.JudgedBy)
 	assert.Empty(t, server.calls)
 }
 
 func TestRunProject_QuickRunJudgesLocallyWithoutTheServer(t *testing.T) {
-	result, server, err := runProjectWithServer(t, Options{Quick: true})
+	result, server, err := runProjectWithServer(t, judgeworkspace.Options{Quick: true})
 
 	require.NoError(t, err)
-	assert.Equal(t, JudgedByLocal, result.JudgedBy)
+	assert.Equal(t, judgeworkspace.JudgedByLocal, result.JudgedBy)
 	assert.Empty(t, server.calls)
 }
 
 func TestRunProject_FullRunIsJudgedByTheServer(t *testing.T) {
-	result, server, err := runProjectWithServer(t, Options{})
+	result, server, err := runProjectWithServer(t, judgeworkspace.Options{})
 
 	require.NoError(t, err)
-	assert.Equal(t, JudgedByServer, result.JudgedBy)
+	assert.Equal(t, judgeworkspace.JudgedByServer, result.JudgedBy)
 	assert.NotEmpty(t, server.calls)
 }
 
@@ -634,15 +642,15 @@ func TestRunProject_WithoutServerRunsLocally(t *testing.T) {
 	deps, projectRepo := newTestDeps(t)
 	project := newTestProject(t, projectRepo)
 
-	result, err := RunProject(
+	result, err := judgeworkspace.RunProject(
 		context.Background(), deps, "/workspace", withMinimalEvidence(),
 		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{},
+		time.Now(), judgeworkspace.Options{},
 	)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
-	assert.Equal(t, JudgedByLocal, result.JudgedBy)
+	assert.Equal(t, judgeworkspace.JudgedByLocal, result.JudgedBy)
 }
 
 func failingGate(t *testing.T) gatepolicy.Policy {
@@ -654,22 +662,25 @@ func failingGate(t *testing.T) gatepolicy.Policy {
 	return gate
 }
 
-func runServerOnBranch(t *testing.T, server *recordingServer, branch string, opts Options) (Result, *bytes.Buffer, error) {
+func runServerOnBranch(t *testing.T, server *recordingServer, branch string, opts judgeworkspace.Options) (judgeworkspace.ProjectResult, *bytes.Buffer, error) {
 	t.Helper()
 	deps, projectRepo, _, logs := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
-	result, err := RunServer(
+	result, err := judgeworkspace.RunServer(
 		context.Background(), deps, "/workspace", withMinimalEvidence(),
 		localTenantID, project.ID().String(), "backend", "abc123", branch,
 		analysisStart, withKey(opts),
 	)
-	return result, logs, err
+	if err != nil {
+		return result, logs, fmt.Errorf("run server: %w", err)
+	}
+	return result, logs, nil
 }
 
 func TestRunServer_ACheckoutWithoutABranchFilesNothingAndSaysToPassPRBranch(t *testing.T) {
 	server := newRecordingServer()
 
-	result, logs, err := runServerOnBranch(t, server, "HEAD", Options{PRNumber: 42, PRTitle: "fix"})
+	result, logs, err := runServerOnBranch(t, server, "HEAD", judgeworkspace.Options{PRNumber: 42, PRTitle: "fix"})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
@@ -681,7 +692,7 @@ func TestRunServer_ACheckoutWithoutABranchFilesNothingAndSaysToPassPRBranch(t *t
 func TestRunServer_ACheckoutWithoutABranchFilesThePullRequestWhenTheSourceIsGiven(t *testing.T) {
 	server := newRecordingServer()
 
-	_, _, err := runServerOnBranch(t, server, "HEAD", Options{PRNumber: 42, PRBranch: "feat/fix"})
+	_, _, err := runServerOnBranch(t, server, "HEAD", judgeworkspace.Options{PRNumber: 42, PRBranch: "feat/fix"})
 
 	require.NoError(t, err)
 	require.Len(t, server.filings, 1)

@@ -14,7 +14,6 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles"
 )
 
 func workspaceWithFile(t *testing.T) (workspace string) {
@@ -26,7 +25,7 @@ func workspaceWithFile(t *testing.T) (workspace string) {
 }
 
 func onDisk() judgeworkspace.TargetFiles {
-	return judgeworkspace.TargetFiles{Files: workspacefiles.Disk{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	return judgeworkspace.TargetFiles{Files: osFiles{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 }
 
 func TestTargetFileInWorkspace_EveryWayOfWritingTheSamePathIsTheSamePath(t *testing.T) {
@@ -111,10 +110,10 @@ func (r *ownerResolver) FindOwnerTarget(_ context.Context, _, file string) (stri
 	return r.owner, r.err
 }
 
-type buildsNothing struct{}
+type buildsNothingError struct{}
 
-func (buildsNothing) Error() string       { return "bazel query owner: not declared in package" }
-func (buildsNothing) BuildsNothing() bool { return true }
+func (buildsNothingError) Error() string       { return "bazel query owner: not declared in package" }
+func (buildsNothingError) BuildsNothing() bool { return true }
 
 func TestNarrowToTheTargetOfAFile(t *testing.T) {
 	project := declaredworkspace.Project{Name: "core", TargetPattern: "//core/...", ExcludePatterns: []string{"//core/gen/..."}}
@@ -128,13 +127,13 @@ func TestNarrowToTheTargetOfAFile(t *testing.T) {
 		"the owner is inside the project":      {resolver: &ownerResolver{owner: "//core/lib:lib"}, project: project, want: []string{"//core/lib:lib"}},
 		"the owner is excluded by the project": {resolver: &ownerResolver{owner: "//core/gen/api:api"}, project: project, wantErr: judgeworkspace.ErrTargetFileExcluded},
 		"the owner is another project's":       {resolver: &ownerResolver{owner: "//web/ui:ui"}, project: project, wantErr: judgeworkspace.ErrProjectOutOfScope},
-		"no target builds the file":            {resolver: &ownerResolver{err: buildsNothing{}}, project: project, wantText: "no Bazel target builds pkg/a.go: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again"},
+		"no target builds the file":            {resolver: &ownerResolver{err: buildsNothingError{}}, project: project, wantText: "no Bazel target builds pkg/a.go: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again"},
 		"the resolver fails":                   {resolver: &ownerResolver{err: errors.New("bazel down")}, project: project, wantText: "find owner target: bazel down"},
 		"the pattern of the project is wrong":  {resolver: &ownerResolver{owner: "//core/lib:lib"}, project: declaredworkspace.Project{Name: "core", TargetPattern: "not a pattern"}, wantText: "read the pattern of project core"},
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {
-			files := judgeworkspace.TargetFiles{Files: workspacefiles.Disk{}, Resolver: each.resolver, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+			files := judgeworkspace.TargetFiles{Files: osFiles{}, Resolver: each.resolver, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 
 			got, err := files.Narrow(context.Background(), "/ws", each.project, "pkg/a.go")
 
@@ -154,7 +153,7 @@ func TestNarrowToTheTargetOfAFile(t *testing.T) {
 }
 
 func TestNoTargetBuildsFileIsATypedError(t *testing.T) {
-	files := judgeworkspace.TargetFiles{Files: workspacefiles.Disk{}, Resolver: &ownerResolver{err: buildsNothing{}}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	files := judgeworkspace.TargetFiles{Files: osFiles{}, Resolver: &ownerResolver{err: buildsNothingError{}}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 
 	_, err := files.Narrow(context.Background(), "/ws", declaredworkspace.Project{Name: "core", TargetPattern: "//core/..."}, "main.go")
 

@@ -103,6 +103,14 @@ func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.T
 		return baseline.Baseline{}, fmt.Errorf("query baseline: %w", err)
 	}
 
+	rebuilt, err := rebuildBaseline(tenantID, projectID, branch, fingerprintsJSON, violationsJSON, findingOriginsJSON, violationOriginsJSON, percent, byFileJSON, standsForRun.Time, version)
+	if err != nil {
+		return baseline.Baseline{}, database.Unreadable("baseline of project "+projectID.String()+" on "+branch.String(), err)
+	}
+	return rebuilt, nil
+}
+
+func rebuildBaseline(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, fingerprintsJSON, violationsJSON, findingOriginsJSON, violationOriginsJSON string, percent *float64, byFileJSON *string, standsForRun time.Time, version int) (baseline.Baseline, error) {
 	findings, err := findingsFrom(fingerprintsJSON)
 	if err != nil {
 		return baseline.Baseline{}, err
@@ -125,7 +133,7 @@ func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.T
 	if err != nil {
 		return baseline.Baseline{}, fmt.Errorf("coverage: %w", err)
 	}
-	stored, err := baseline.Reconstitute(tenantID, projectID, branch, standing.New(findings, violations, coverage), standsForRun.Time.UTC(), version)
+	stored, err := baseline.Reconstitute(tenantID, projectID, branch, standing.New(findings, violations, coverage), standsForRun.UTC(), version)
 	if err != nil {
 		return baseline.Baseline{}, fmt.Errorf("reconstitute baseline: %w", err)
 	}

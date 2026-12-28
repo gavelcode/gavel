@@ -126,7 +126,7 @@ func (m *Members) Provision(ctx context.Context, organization members.NewOrganiz
 	}
 	tenantID, err := tenantvo.ParseTenantID(result.TenantID)
 	if err != nil {
-		return members.Organization{}, fmt.Errorf("provisioned tenant id: %w", err)
+		return members.Organization{}, database.Unreadable("organization "+result.TenantID, fmt.Errorf("id: %w", err))
 	}
 	admin, err := memberOf(result.AdminUserID, result.TenantID, organization.AdminEmail.String(),
 		organization.AdminDisplayName.String(), result.AdminRole, result.AdminAdmitted, result.AdminPersonActive, result.AdminOrganizationActive, result.AdminPending, result.AdminActiveSince)
@@ -159,7 +159,7 @@ func (m *Members) Population(ctx context.Context, slug tenantvo.Slug) (members.P
 	}
 	tenantID, err := tenantvo.ParseTenantID(result.TenantID)
 	if err != nil {
-		return members.Population{}, fmt.Errorf("tenant id of the population: %w", err)
+		return members.Population{}, database.Unreadable("organization "+result.TenantID, fmt.Errorf("id: %w", err))
 	}
 	return members.Population{TenantID: tenantID, Members: result.Members}, nil
 }

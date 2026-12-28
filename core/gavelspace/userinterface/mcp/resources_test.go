@@ -296,6 +296,8 @@ func TestReadConfig_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
 	require.NoError(t, err)
 	text := result.Contents[0].Text
 	assert.Contains(t, text, "architecture.yml cannot be used")
+	assert.Contains(t, text, "gavel judge does not run until it is fixed")
+	assert.NotContains(t, text, "no architecture rule is checked")
 	assert.Contains(t, text, "deny_rules")
 }
 
@@ -307,6 +309,8 @@ func TestReadProjects_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
 	require.NoError(t, err)
 	text := result.Contents[0].Text
 	assert.Contains(t, text, "architecture.yml cannot be used")
+	assert.Contains(t, text, "gavel judge does not run until it is fixed")
+	assert.NotContains(t, text, "no architecture rule is checked")
 	assert.Contains(t, text, "deny_rules")
 }
 

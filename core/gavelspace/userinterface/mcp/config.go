@@ -94,5 +94,5 @@ func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult
 }
 
 func architectureProblem(reason string) string {
-	return ".gavel/architecture.yml cannot be used, so no architecture rule is checked: " + reason
+	return ".gavel/architecture.yml cannot be used, so gavel judge does not run until it is fixed: " + reason
 }

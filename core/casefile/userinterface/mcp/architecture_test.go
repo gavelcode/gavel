@@ -71,3 +71,37 @@ func TestReadArchitecture_InvalidJSON(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "parse projects output")
 }
+
+func TestReadArchitecture_SaysThatCirclesAreLookedForWhenDetectCyclesIsOn(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[],"architecture":{"layers":[{"name":"domain","patterns":["core/domain/..."]}],"deny_rules":[],"detect_cycles":true}}`)
+
+	result, err := readArchitecture(context.Background(), cli)
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "## Cycles")
+	assert.Contains(t, text, "Layers may not depend on one another in a circle (detect_cycles).")
+	assert.NotContains(t, text, "not checked")
+}
+
+func TestReadArchitecture_SaysThatCirclesAreNotCheckedWhenDetectCyclesIsOff(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[],"architecture":{"layers":[{"name":"domain","patterns":["core/domain/..."]}],"deny_rules":[],"detect_cycles":false}}`)
+
+	result, err := readArchitecture(context.Background(), cli)
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "Circles between layers are not checked (detect_cycles is off).")
+	assert.NotContains(t, text, "## Cycles")
+}
+
+func TestReadArchitecture_ALibraryLayerSaysItIsOutsideTheRepository(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[],"architecture":{"layers":[{"name":"domain","patterns":["core/domain/..."]},{"name":"spring","patterns":["org/springframework/..."],"library":true}],"deny_rules":[]}}`)
+
+	result, err := readArchitecture(context.Background(), cli)
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "  spring: org/springframework/... (a library, outside the repository)\n")
+	assert.Contains(t, text, "  domain: core/domain/...\n")
+}

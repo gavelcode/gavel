@@ -89,14 +89,18 @@ func (n newness) writeList(builder *strings.Builder) {
 		shown := min(len(violations), remaining)
 		fmt.Fprintf(builder, "\nNew architecture violations (%d):\n", len(violations))
 		for _, violation := range violations[:shown] {
-			fmt.Fprintf(builder, "  %s: %s\n", violation.Rule, violationPlace(violation.SourcePkg, violation.TargetPkg))
-			if violation.Message != "" {
-				fmt.Fprintf(builder, "    %s\n", violation.Message)
-			}
+			writeViolation(builder, violation)
 		}
 		if hidden := len(violations) - shown; hidden > 0 {
 			fmt.Fprintf(builder, "  … %s: gavel_arch lists them all.\n", plural(hidden, "more new architecture violation"))
 		}
+	}
+}
+
+func writeViolation(builder *strings.Builder, violation judgeViolation) {
+	fmt.Fprintf(builder, "  %s: %s\n", violation.Rule, violationPlace(violation.SourcePkg, violation.TargetPkg))
+	if violation.Message != "" {
+		fmt.Fprintf(builder, "    %s\n", violation.Message)
 	}
 }
 

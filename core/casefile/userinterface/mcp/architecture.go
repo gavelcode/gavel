@@ -15,7 +15,7 @@ func RegisterArchitecture(server *mcp.Server, cli *executor.CLI) {
 	server.AddResource(&mcp.Resource{
 		URI:         "gavel://architecture",
 		Name:        "Architecture policy",
-		Description: "Layer definitions and deny rules from architecture.yml — what imports are forbidden",
+		Description: "The architecture policy of architecture.yml: layers (and which are libraries), deny rules for forbidden imports, and whether circles between layers are checked",
 		MIMEType:    "text/plain",
 	}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return readArchitecture(ctx, cli)
@@ -28,13 +28,15 @@ type archOutput struct {
 }
 
 type archDetail struct {
-	Layers []archLayer `json:"layers"`
-	Rules  []archDeny  `json:"deny_rules"`
+	Layers       []archLayer `json:"layers"`
+	Rules        []archDeny  `json:"deny_rules"`
+	DetectCycles bool        `json:"detect_cycles"`
 }
 
 type archLayer struct {
 	Name     string   `json:"name"`
 	Patterns []string `json:"patterns"`
+	Library  bool     `json:"library,omitempty"`
 }
 
 type archDeny struct {
@@ -80,7 +82,7 @@ func readArchitecture(ctx context.Context, cli *executor.CLI) (*mcp.ReadResource
 	if len(data.Architecture.Layers) > 0 {
 		fmt.Fprintln(&builder, "## Layers")
 		for _, l := range data.Architecture.Layers {
-			fmt.Fprintf(&builder, "  %s: %s\n", l.Name, strings.Join(l.Patterns, ", "))
+			fmt.Fprintf(&builder, "  %s: %s%s\n", l.Name, strings.Join(l.Patterns, ", "), libraryNote(l))
 		}
 		fmt.Fprintln(&builder)
 	}
@@ -93,7 +95,21 @@ func readArchitecture(ctx context.Context, cli *executor.CLI) (*mcp.ReadResource
 		fmt.Fprintln(&builder)
 	}
 
+	if data.Architecture.DetectCycles {
+		fmt.Fprintln(&builder, "## Cycles")
+		fmt.Fprintln(&builder, "  Layers may not depend on one another in a circle (detect_cycles).")
+	} else {
+		fmt.Fprintln(&builder, "Circles between layers are not checked (detect_cycles is off).")
+	}
+
 	return &mcp.ReadResourceResult{
 		Contents: []*mcp.ResourceContents{{URI: "gavel://architecture", Text: builder.String()}},
 	}, nil
+}
+
+func libraryNote(layer archLayer) string {
+	if !layer.Library {
+		return ""
+	}
+	return " (a library, outside the repository)"
 }

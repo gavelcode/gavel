@@ -137,7 +137,11 @@ func (finder *repoBackedProjectFinder) byKey(ctx context.Context, tenantID tenan
 	if err != nil {
 		return projectagg.Project{}, fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, rawKey)
 	}
-	return finder.repo.FindByKey(ctx, tenantID, key)
+	project, err := finder.repo.FindByKey(ctx, tenantID, key)
+	if err != nil {
+		return projectagg.Project{}, fmt.Errorf("find project by key: %w", err)
+	}
+	return project, nil
 }
 
 func (finder *repoBackedProjectFinder) IDOf(ctx context.Context, tenantID tenantvo.TenantID, key string) (string, error) {

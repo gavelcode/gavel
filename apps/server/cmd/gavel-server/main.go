@@ -443,14 +443,14 @@ func runSessionCleanup(ctx context.Context, expiredSessions *removeexpiredsessio
 		case <-ticker.C:
 			cmd, err := removeexpiredsessions.NewCommand(time.Now())
 			if err != nil {
-				logger.Error("session cleanup failed", "err", err)
+				logger.ErrorContext(ctx, "session cleanup failed", "err", err)
 				continue
 			}
 			result, err := expiredSessions.Execute(ctx, cmd)
 			if err != nil {
-				logger.Error("session cleanup failed", "err", err)
+				logger.ErrorContext(ctx, "session cleanup failed", "err", err)
 			} else if result.Removed > 0 {
-				logger.Info("expired sessions cleaned", "count", result.Removed)
+				logger.InfoContext(ctx, "expired sessions cleaned", "count", result.Removed)
 			}
 		case <-ctx.Done():
 			return

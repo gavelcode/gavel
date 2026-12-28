@@ -175,8 +175,15 @@ func renderFindings(found sortedFindings, includeAccepted bool, limit int) strin
 	switch {
 	case len(found.accepted) > 0 && includeAccepted:
 		fmt.Fprintf(&builder, "\nAlready accepted (%d):\n", len(found.accepted))
-		for _, finding := range found.accepted {
+		shownAccepted := found.accepted
+		if len(shownAccepted) > limit {
+			shownAccepted = shownAccepted[:limit]
+		}
+		for _, finding := range shownAccepted {
 			writeAcceptedLine(&builder, finding)
+		}
+		if len(found.accepted) > limit {
+			fmt.Fprintf(&builder, "\nShowing %d of %d already accepted — raise limit= to list more.\n", limit, len(found.accepted))
 		}
 	case len(found.accepted) > 0:
 		fmt.Fprintf(&builder, "\n%d already accepted; include_accepted: true lists them.\n", len(found.accepted))

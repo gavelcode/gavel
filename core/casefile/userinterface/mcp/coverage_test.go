@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -205,4 +206,71 @@ func TestFormatCoverage_ARulingNotEvaluatedIsNeverCalledPassed(t *testing.T) {
 
 	assert.Contains(t, out, "Rule coverage: NOT EVALUATED")
 	assert.NotContains(t, out, "PASS")
+}
+
+func runCoverageOn(t *testing.T, document string, input CoverageInput) (string, error) {
+	t.Helper()
+	return runCoverage(context.Background(), fakeCLI(t, document), input)
+}
+
+func TestRunCoverage_IncompleteCoverageIsSaidBeforeTheFigures(t *testing.T) {
+	document := `{"projects":[{"name":"core","verdict":"fail","coverage_percent":50.0,"coverage_warning":"coverage is incomplete — some tests failed",
+		"build_warning":"//core:lib failed to build",
+		"rulings":[{"subtype":"tests","passed":false,"state":"failed","detail":"2 tests failed"}],
+		"tool_failures":[{"tool":"bazel","reason":"some targets failed to build","degraded":false,"provenance":"catalog"}]}]}`
+
+	result, err := runCoverageOn(t, document, CoverageInput{})
+
+	require.NoError(t, err)
+	figures := indexOf(result, "Coverage: 50.0%")
+	require.GreaterOrEqual(t, figures, 0)
+	for _, said := range []string{"coverage is incomplete — some tests failed", "//core:lib failed to build", "2 tests failed", "some targets failed to build"} {
+		position := indexOf(result, said)
+		require.GreaterOrEqual(t, position, 0, said)
+		assert.Less(t, position, figures, said)
+	}
+}
+
+func TestRunCoverage_CompleteCoverageSaysNothingOfBeingIncomplete(t *testing.T) {
+	result, err := runCoverageOn(t, `{"projects":[{"name":"core","verdict":"pass","coverage_percent":90.0,"rulings":[{"subtype":"tests","passed":true,"state":"passed","detail":""}]}]}`, CoverageInput{})
+
+	require.NoError(t, err)
+	assert.NotContains(t, result, "incomplete")
+}
+
+func TestRunCoverage_WithoutCoverageSaysWhyFromWhatTheRunAnswered(t *testing.T) {
+	cases := map[string]struct {
+		project string
+		reason  string
+	}{
+		"tests failed": {`{"name":"core","verdict":"fail","rulings":[{"subtype":"tests","passed":false,"state":"failed","detail":"3 tests failed"}]}`, "3 tests failed"},
+		"warning":      {`{"name":"core","verdict":"fail","coverage_warning":"no tests found for coverage","rulings":[]}`, "no tests found for coverage"},
+		"the rule":     {`{"name":"core","verdict":"fail","rulings":[{"subtype":"coverage","passed":false,"state":"failed","detail":"coverage was not measured: no coverage data"}]}`, "coverage was not measured: no coverage data"},
+		"nothing else": {`{"name":"core","verdict":"pass","rulings":[]}`, "the run produced no coverage data"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			result, err := runCoverageOn(t, `{"projects":[`+each.project+`]}`, CoverageInput{})
+
+			require.NoError(t, err)
+			assert.Contains(t, result, "Coverage: not measured")
+			assert.Contains(t, result, each.reason)
+			assert.NotContains(t, result, "run gavel judge")
+			assert.NotContains(t, result, "0.0%")
+		})
+	}
+}
+
+func TestRunCoverage_AFileWithoutCoverageIsAnError(t *testing.T) {
+	_, err := runCoverageOn(t, coverageJSON, CoverageInput{Files: []string{"a.go", "typo.go"}})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `no coverage data for file "typo.go"`)
+}
+
+func TestRunCoverage_FilesThatHaveCoverageAreAnswered(t *testing.T) {
+	result, err := runCoverageOn(t, coverageJSON, CoverageInput{Files: []string{"a.go"}})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "uncovered: 3-4")
 }

@@ -356,6 +356,12 @@ func TestMapSubmitResult_CoverageWarningsAreTheirOwnNotes(t *testing.T) {
 	}
 }
 
+func TestMapSubmitResult_AReportWithNoLineToCountIsNotedBecauseNoRulingSaysIt(t *testing.T) {
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageEmpty: true}, "web", judgeworkspace.Options{})
+
+	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNothingToCount}}, got.CoverageNotes)
+}
+
 func TestMapSubmitResult_TheCoverageNoteCarriesTheReason(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningPartial, CoverageReason: "//pkg:lib did not build"}, "web", judgeworkspace.Options{})
 

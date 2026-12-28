@@ -68,6 +68,11 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 	}
 
 	files := input.Files
+	if len(input.Files) > 0 {
+		if err := checkFiles(resp, input.Files); err != nil {
+			return "", err
+		}
+	}
 	if len(input.Packages) > 0 {
 		files, err = resolvePackages(resp, input.Packages)
 		if err != nil {
@@ -82,9 +87,8 @@ func formatCoverageDiff(resp judgeResponse) string {
 	var builder strings.Builder
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
-		if proj.CoveragePercent != nil {
-			fmt.Fprintf(&builder, "Coverage: %s\n", figures.Figure(*proj.CoveragePercent).Text())
-		}
+		builder.WriteString(coverageIncompleteNotice(proj))
+		builder.WriteString(coverageLine(proj))
 		if proj.Delta == nil || !proj.Delta.HasPrevious {
 			builder.WriteString("No previous baseline to diff against.\n\n")
 			continue
@@ -122,6 +126,21 @@ func writeCoverageDiff(builder *strings.Builder, byFile []judgeFileCoverage) {
 func validateCoverageInput(input CoverageInput) error {
 	if len(input.Packages) > 0 && len(input.Files) > 0 {
 		return fmt.Errorf("'packages' and 'files' are mutually exclusive; pass only one")
+	}
+	return nil
+}
+
+func checkFiles(resp judgeResponse, files []string) error {
+	covered := make(map[string]bool)
+	for _, proj := range resp.Projects {
+		for _, fc := range proj.CoverageByFile {
+			covered[fc.FilePath] = true
+		}
+	}
+	for _, file := range files {
+		if !covered[file] {
+			return fmt.Errorf("no coverage data for file %q (typo, no production code, or outside the analyzed project?)", file)
+		}
 	}
 	return nil
 }
@@ -168,11 +187,8 @@ func formatCoverage(resp judgeResponse, files []string) string {
 	var builder strings.Builder
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
-		if proj.CoveragePercent != nil {
-			fmt.Fprintf(&builder, "Coverage: %s\n", figures.Figure(*proj.CoveragePercent).Text())
-		} else {
-			builder.WriteString("Coverage: not collected (run gavel judge for a full analysis)\n")
-		}
+		builder.WriteString(coverageIncompleteNotice(proj))
+		builder.WriteString(coverageLine(proj))
 		for _, ruling := range proj.Rulings {
 			if strings.Contains(ruling.Subtype, "coverage") {
 				fmt.Fprintf(&builder, "Rule %s: %s — %s\n", ruling.Subtype, ruling.status(), ruling.Detail)
@@ -186,6 +202,56 @@ func formatCoverage(resp judgeResponse, files []string) string {
 			writeFileBreakdown(&builder, proj.CoverageByFile, nil)
 		}
 		builder.WriteString("\n")
+	}
+	return builder.String()
+}
+
+const noCoverageDataReason = "the run produced no coverage data"
+
+func coverageLine(proj judgeProject) string {
+	if proj.CoveragePercent != nil {
+		return "Coverage: " + figures.Figure(*proj.CoveragePercent).Text() + "\n"
+	}
+	return "Coverage: not measured — " + whyNoCoverage(proj) + "\n"
+}
+
+func whyNoCoverage(proj judgeProject) string {
+	if proj.CoverageWarning != "" {
+		return proj.CoverageWarning
+	}
+	for _, subtype := range []string{"tests", "coverage"} {
+		for _, ruling := range proj.Rulings {
+			if ruling.Subtype == subtype && !ruling.Passed && ruling.Detail != "" {
+				return ruling.Detail
+			}
+		}
+	}
+	return noCoverageDataReason
+}
+
+func coverageIncompleteNotice(proj judgeProject) string {
+	var said []string
+	if proj.CoverageWarning != "" && proj.CoveragePercent != nil {
+		said = append(said, proj.CoverageWarning)
+	}
+	if proj.BuildWarning != "" {
+		said = append(said, "the build had failures: "+proj.BuildWarning)
+	}
+	for _, ruling := range proj.Rulings {
+		if ruling.Subtype == "tests" && !ruling.Passed && ruling.Detail != "" && proj.CoveragePercent != nil {
+			said = append(said, "the tests did not pass: "+ruling.Detail)
+		}
+	}
+	var builder strings.Builder
+	if len(said) > 0 || len(proj.ToolFailures) > 0 {
+		builder.WriteString("Coverage may be incomplete — do not read the figures below as the coverage of the whole project:\n")
+		for _, text := range said {
+			fmt.Fprintf(&builder, "  %s\n", text)
+		}
+		for _, failed := range proj.ToolFailures {
+			builder.WriteString("  ")
+			writeToolFailure(&builder, failed)
+		}
 	}
 	return builder.String()
 }

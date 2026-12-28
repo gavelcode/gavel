@@ -76,6 +76,8 @@ type judgeProject struct {
 	Violations      []judgeViolation    `json:"violations,omitempty"`
 	Delta           *judgeDelta         `json:"delta,omitempty"`
 	ToolFailures    []judgeToolFailure  `json:"tool_failures,omitempty"`
+	CoverageWarning string              `json:"coverage_warning,omitempty"`
+	BuildWarning    string              `json:"build_warning,omitempty"`
 }
 
 type judgeToolFailure struct {

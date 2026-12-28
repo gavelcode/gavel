@@ -284,7 +284,8 @@ func TestRunCoverage_NoCoveragePercent(t *testing.T) {
 	result, err := runCoverage(context.Background(), cli, CoverageInput{})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "not collected")
+	assert.Contains(t, result, "Coverage: not measured")
+	assert.NotContains(t, result, "run gavel judge")
 }
 
 func TestRunLintFile_WithProjectFilter(t *testing.T) {

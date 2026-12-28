@@ -13,6 +13,7 @@ const (
 	CoverageIncompleteTestsFailed CoverageNoteKind = "coverage_incomplete_tests_failed"
 	CoverageNoTests               CoverageNoteKind = "coverage_no_tests"
 	CoverageRunPartial            CoverageNoteKind = "coverage_run_partial"
+	CoverageNothingToCount        CoverageNoteKind = "coverage_nothing_to_count"
 	ChangedLinesUndetermined      CoverageNoteKind = "changed_lines_undetermined"
 	TestRunIncomplete             CoverageNoteKind = "test_run_incomplete"
 )
@@ -21,6 +22,9 @@ func notesOf(collected collectevidence.Result) []CoverageNote {
 	var notes []CoverageNote
 	if kind, noted := coverageNote(collected.CoverageWarning, collected.NoCoverageData); noted {
 		notes = append(notes, CoverageNote{Kind: kind, Reason: collected.CoverageReason})
+	}
+	if collected.CoverageEmpty {
+		notes = append(notes, CoverageNote{Kind: CoverageNothingToCount})
 	}
 	if collected.NewCodeUnmeasured {
 		notes = append(notes, CoverageNote{Kind: ChangedLinesUndetermined})

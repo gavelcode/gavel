@@ -8,6 +8,7 @@ go_library(
     deps = [
         "//core/casefile/application/projectids",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/infrastructure/database",
         "//core/project/application/getid",
         "//core/project/domain/valueobjects",
     ],

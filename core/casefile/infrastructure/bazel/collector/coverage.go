@@ -32,7 +32,7 @@ func (c *BazelCoverageCollector) CollectCoverage(ctx context.Context, workspace 
 	if err != nil {
 		return collectevidence.CoverageResult{}, fmt.Errorf("run coverage: %w", err)
 	}
-	return collectevidence.CoverageResult{Data: result.CoverageData, Warning: coverageWarningKind(result.CoverageWarning), Reason: coverageReason(result.CoverageWarning), Tests: testOutcomeOf(result.Tests)}, nil
+	return collectevidence.CoverageResult{Data: result.CoverageData, Warning: coverageWarningKind(result.CoverageWarning), Reason: coverageReason(result.CoverageWarning, options), Tests: testOutcomeOf(result.Tests)}, nil
 }
 
 func testOutcomeOf(outcome runner.TestOutcome) collectevidence.TestOutcome {
@@ -61,8 +61,11 @@ func coverageWarningKind(warning error) collectevidence.CoverageWarning {
 	}
 }
 
-func coverageReason(warning error) string {
-	if warning == nil || errors.Is(warning, runner.ErrCoverageTestsFailed) || errors.Is(warning, runner.ErrCoverageNoTests) {
+func coverageReason(warning error, options collectevidence.CoverageOptions) string {
+	if errors.Is(warning, runner.ErrCoverageNoTests) {
+		return fmt.Sprintf("no test of the sizes %q was found; change them with coverage_options.test_size_filters in gavel.yaml", options.TestSizeFilters)
+	}
+	if warning == nil || errors.Is(warning, runner.ErrCoverageTestsFailed) {
 		return ""
 	}
 	return warning.Error()

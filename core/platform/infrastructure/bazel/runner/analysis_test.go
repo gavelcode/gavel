@@ -113,7 +113,6 @@ func TestBuildBazelArgs_CoverageMode(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "coverage", args[0])
-	assert.Contains(t, args, "--test_size_filters=small,medium")
 	assert.Contains(t, args, "--combined_report=lcov")
 	for _, a := range args {
 		assert.NotContains(t, a, "instrumentation_filter")
@@ -149,7 +148,7 @@ func TestBuildBazelArgs_BuildMode(t *testing.T) {
 	}
 }
 
-func TestBuildBazelArgs_DefaultTestSizeFilters(t *testing.T) {
+func TestBuildBazelArgs_WithoutTestSizeFiltersTheRunnerPassesNone(t *testing.T) {
 	config := AnalysisConfig{
 		Targets:         []string{"//..."},
 		Aspects:         []catalog.Aspect{{Path: "p"}},
@@ -159,7 +158,9 @@ func TestBuildBazelArgs_DefaultTestSizeFilters(t *testing.T) {
 	args, err := buildBazelArgs(config, "bep.json")
 	require.NoError(t, err)
 
-	assert.Contains(t, args, "--test_size_filters=small,medium")
+	for _, arg := range args {
+		assert.NotContains(t, arg, "--test_size_filters", "the default of the sizes is decided by the application")
+	}
 }
 
 func TestBuildBazelArgs_CustomTestSizeFilters(t *testing.T) {
@@ -210,7 +211,6 @@ func TestBuildBazelArgs_CoverageWithoutOptionsIsTheCommandLineItAlwaysWas(t *tes
 		"--keep_going",
 		"--build_event_json_file=bep.json",
 		"--remote_download_toplevel",
-		"--test_size_filters=small,medium",
 		"--local_resources=memory=HOST_RAM*0.67",
 		"--platform_suffix=gavel-coverage",
 		"--combined_report=lcov",

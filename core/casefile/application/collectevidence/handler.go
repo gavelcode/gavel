@@ -14,6 +14,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
+const DefaultTestSizeFilters = "small,medium"
+
 type Handler struct {
 	findings       FindingsCollector
 	coverage       CoverageCollector
@@ -226,6 +228,9 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targets
 
 func coverageOptionsOf(cmd Command, scope targetscope.Scope) CoverageOptions {
 	options := cmd.CoverageOptions()
+	if options.TestSizeFilters == "" {
+		options.TestSizeFilters = DefaultTestSizeFilters
+	}
 	options.InstrumentationFilter = scope.InstrumentationFilter()
 	return options
 }

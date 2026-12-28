@@ -12,8 +12,6 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 )
 
-const defaultTestSizeFilters = "small,medium"
-
 var (
 	ErrCoverageTestsFailed = errors.New("tests failed during the coverage run")
 	ErrCoverageNoTests     = errors.New("no tests found for coverage")
@@ -187,12 +185,10 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 	}
 
 	if config.IncludeCoverage {
-		sizeFilters := config.TestSizeFilters
-		if sizeFilters == "" {
-			sizeFilters = defaultTestSizeFilters
+		if config.TestSizeFilters != "" {
+			args = append(args, "--test_size_filters="+config.TestSizeFilters)
 		}
 		args = append(args,
-			"--test_size_filters="+sizeFilters,
 			"--local_resources="+coverageRAMBudget,
 			"--platform_suffix="+coveragePlatformSuffix,
 			"--combined_report=lcov",

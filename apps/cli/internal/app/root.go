@@ -60,7 +60,7 @@ type Deps struct {
 	SourceReader        sendtoserver.SourceReader
 	RunsConnector       trends.RunsConnector
 	RunsServers         listserverruns.Servers
-	ChecksPublisher     report.PublisherFactory
+	ReportsConnector    report.ReportsConnector
 	Verdicts            storedverdicts.Verdicts
 	WorkspaceFiles      judgeworkspace.WorkspaceFiles
 }
@@ -111,7 +111,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.ValidateWorkspace))
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
 	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, deps.RegisterDeclared, NewBaselineSummary(deps.GetBaselineHandler)))
-	root.AddCommand(report.NewCommand(deps.Verdicts, deps.WorkspaceResolver, deps.ChecksPublisher))
+	root.AddCommand(report.NewCommand(deps.WorkspaceResolver, deps.ReportsConnector))
 	root.AddCommand(trends.NewCommand(deps.RunsServers, deps.RunsConnector))
 	root.AddCommand(gavelmcp.NewCommand(deps.Version))
 

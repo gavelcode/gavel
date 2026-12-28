@@ -10,7 +10,6 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/reportchecks",
-        "//core/casefile/application/storedverdicts",
         "@com_github_spf13_cobra//:cobra",
     ],
 )

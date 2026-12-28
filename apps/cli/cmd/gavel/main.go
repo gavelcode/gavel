@@ -25,6 +25,8 @@ import (
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
@@ -78,6 +80,16 @@ func connectRuns(keys listserverruns.ProjectKeys, logger *slog.Logger) func(serv
 			return nil, fmt.Errorf("connect to Gavel server: %w", err)
 		}
 		return listserverruns.NewHandler(client, keys, listserverruns.WithLogger(logger)), nil
+	}
+}
+
+func connectReports(verdicts storedverdicts.Verdicts) func(token, repo string) (*reportchecks.Handler, error) {
+	return func(token, repo string) (*reportchecks.Handler, error) {
+		publisher, err := github.NewChecksPublisher(token, repo)
+		if err != nil {
+			return nil, err
+		}
+		return reportchecks.NewHandler(verdicts, publisher), nil
 	}
 }
 
@@ -185,7 +197,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		SourceReader:        sourcefiles.NewReader(),
 		RunsServers:         gavelspaceworkspace.NewRunsServers(resolveserver.NewHandler(gavelconfig.NewWorkspaceFinder()), bazel.WorkspaceDir),
 		RunsConnector:       connectRuns(gavelspaceworkspace.NewProjectKeys(loadWsHandler, bazel.WorkspaceDir), logger),
-		ChecksPublisher:     github.NewChecksPublisher,
+		ReportsConnector:    connectReports(verdictfile.Store{}),
 		Verdicts:            verdictfile.Store{},
 		WorkspaceFiles:      workspacefiles.Disk{},
 	}

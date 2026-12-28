@@ -125,7 +125,7 @@ func minimalDeps() app.Deps {
 		Baselines:           casefiletest.NewBaselines(),
 		SourceContext:       stubSource{},
 		JudgeTargetResolver: stubOwners{},
-		ChecksPublisher:     func(string, string) (reportchecks.Publisher, error) { return nil, errors.New("no github") },
+		ReportsConnector:    func(string, string) (*reportchecks.Handler, error) { return nil, errors.New("no github") },
 		Verdicts:            verdictfile.Store{},
 		WorkspaceFiles:      workspacefiles.Disk{},
 		RunsConnector:       func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },

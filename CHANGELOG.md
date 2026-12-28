@@ -199,7 +199,6 @@
   clean.
 - **Fixed: the GitHub report of a first run counts every finding as new** and
   says that there was nothing to compare with.
-
 - **`gavel trends --limit` must be at least 1.** `--limit=0` and negative values
   asked for nothing and were accepted; they are now refused, also through the
   `gavel_trends` MCP tool.
@@ -872,7 +871,6 @@
 - **Fixed: `gavel_lint_file` does not say `No findings` for a file that no
   analyzer looks at**, and `gavel://architecture` says that `gavel judge` does
   not run with a broken `architecture.yml`.
-
 - **Fixed: `gavel_lint_file` says the architecture violations of the package
   of the file**, as `gavel lint --target-file` fails for them; before it
   answered `No findings`. `gavel://architecture` also says whether circles

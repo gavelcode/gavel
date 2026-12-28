@@ -3,7 +3,6 @@ package gavelserver
 import (
 	"context"
 	"fmt"
-	"net/http"
 
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
@@ -16,7 +15,11 @@ func (c *Client) PublishedGate(ctx context.Context, projectKey string) (sendtose
 	if err != nil {
 		return sendtoserver.Gate{}, fmt.Errorf("request: %w", err)
 	}
-	if resp.StatusCode() == http.StatusNotFound {
+	missing, err := notThere(resp.StatusCode(), resp.HTTPResponse, resp.JSON404)
+	if err != nil {
+		return sendtoserver.Gate{}, fmt.Errorf("read the gate of %s: %w", projectKey, err)
+	}
+	if missing {
 		return sendtoserver.Gate{}, fmt.Errorf("project %s: status 404: %w", projectKey, preparegate.ErrProjectNotOnServer)
 	}
 	if resp.JSON200 == nil {

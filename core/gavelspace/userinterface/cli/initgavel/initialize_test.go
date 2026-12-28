@@ -32,6 +32,7 @@ const fixedWorkspace = "/repo"
 
 type world struct {
 	exists       bool
+	locatedAt    string
 	loadErr      error
 	installErr   error
 	policy       *archpolicy.Policy
@@ -50,6 +51,9 @@ func newWorld() *world {
 func (w *world) Locate(_, explicit string) (string, bool) {
 	if explicit != "" {
 		return explicit, w.exists
+	}
+	if w.locatedAt != "" {
+		return w.locatedAt, w.exists
 	}
 	return "/repo/.gavel/gavel.yaml", w.exists
 }
@@ -417,4 +421,37 @@ func TestRun_AFileInstallLeftAloneIsNotPrinted(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotContains(t, output, "BUILD")
+}
+
+func TestRun_AnExistingDeclarationAtTheRootSaysWhichFileForceWrites(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.locatedAt = "/repo/gavel.yaml"
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "Config already exists: gavel.yaml")
+	assert.Contains(t, output, "--force writes .gavel/gavel.yaml, not gavel.yaml")
+	assert.Contains(t, output, "--config=gavel.yaml")
+}
+
+func TestRun_AnExistingDeclarationThatForceWritesIsSaidToBeOverwritten(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "Use --force to overwrite .gavel/gavel.yaml.")
+}
+
+func TestRun_AnExistingDeclarationNamedWithConfigIsTheOneForceWrites(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--config", "ci/gavel.yaml")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "Use --force to overwrite ci/gavel.yaml.")
 }

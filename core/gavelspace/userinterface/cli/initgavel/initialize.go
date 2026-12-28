@@ -79,7 +79,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 			if err := printConfigPhase(writer); err != nil {
 				return err
 			}
-			return write(writer, ui.ExistingConfig(declaredAt))
+			return write(writer, ui.ExistingConfig(declaredAt, writtenByForce(declaredAt, opts.Config)))
 		}
 		command, err = asking(workspace, opts, questions)
 	}
@@ -98,9 +98,16 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		return err
 	}
 	if result.AlreadyDeclared {
-		return write(writer, ui.ExistingConfig(result.ConfigPath))
+		return write(writer, ui.ExistingConfig(result.ConfigPath, writtenByForce(result.ConfigPath, opts.Config)))
 	}
 	return printResult(writer, result)
+}
+
+func writtenByForce(declaredAt, explicit string) string {
+	if explicit != "" {
+		return declaredAt
+	}
+	return defaultConfigPath
 }
 
 func reapplying(workspace string, opts Options) (initworkspace.Command, error) {

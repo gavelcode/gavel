@@ -115,8 +115,7 @@ func TestReportErrorsWhenCommitSHAMissing(t *testing.T) {
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass"}`)
 
 	_, err := runReport(workspace, &fakePublisher{}, "--repo=o/r", "--github-token=tok")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "commit")
+	require.EqualError(t, err, "no commit SHA to attach the check run to: pass --commit, or run `gavel judge` where it can detect the commit")
 }
 
 func TestReportReportsOnlyTheLatestRun(t *testing.T) {
@@ -370,8 +369,7 @@ func TestReportPropagatesCommentError(t *testing.T) {
 
 func TestReportErrorsWithoutCache(t *testing.T) {
 	_, err := runReport(t.TempDir(), &fakePublisher{}, "--repo=o/r", "--github-token=tok")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "gavel judge")
+	require.EqualError(t, err, "nothing to report: run `gavel judge` first")
 }
 
 func TestReportRejectsUnsupportedSink(t *testing.T) {

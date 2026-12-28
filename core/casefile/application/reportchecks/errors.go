@@ -8,8 +8,8 @@ import (
 
 var (
 	ErrInvalidCommand  = failure.New("invalid reportchecks command", failure.Validation)
-	ErrNothingToReport = failure.New("nothing to report: run `gavel judge` first", failure.NotFound)
-	ErrNoCommit        = failure.New("no commit SHA to attach the check run to: pass --commit, or run `gavel judge` where it can detect the commit", failure.Validation)
+	ErrNothingToReport = failure.New("nothing to report", failure.NotFound)
+	ErrNoCommit        = failure.New("no commit SHA to attach the check run to", failure.Validation)
 )
 
 type NoVerdictForProjectError struct{ Project string }

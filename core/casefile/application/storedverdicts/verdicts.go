@@ -11,7 +11,7 @@ const (
 	StatusExisting = "existing"
 )
 
-var ErrNoResults = errors.New("no judge results found under .gavel/results; run `gavel judge` first")
+var ErrNoResults = errors.New("no judge results found under .gavel/results")
 
 type Finding struct {
 	Tool        string

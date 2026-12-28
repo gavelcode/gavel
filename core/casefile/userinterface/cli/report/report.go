@@ -2,6 +2,7 @@ package report
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 
@@ -67,7 +68,7 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 	}
 	result, err := reportchecks.NewHandler(stored, publisher).Execute(ctx, cmd, skippedWarning{writer: writer})
 	if err != nil {
-		return err
+		return explained(err)
 	}
 
 	if _, err := fmt.Fprintf(writer, "Reported %d project(s) to %s: %s\n",
@@ -88,4 +89,14 @@ func commandOptions(opts Options) []reportchecks.CommandOption {
 		chosen = append(chosen, reportchecks.OnlyNew())
 	}
 	return chosen
+}
+
+func explained(err error) error {
+	switch {
+	case errors.Is(err, reportchecks.ErrNothingToReport):
+		return fmt.Errorf("%w: run `gavel judge` first", err)
+	case errors.Is(err, reportchecks.ErrNoCommit):
+		return fmt.Errorf("%w: pass --commit, or run `gavel judge` where it can detect the commit", err)
+	}
+	return err
 }

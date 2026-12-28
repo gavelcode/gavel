@@ -158,8 +158,7 @@ func TestHandler_SaysThereIsNothingToReportWhenNothingWasJudged(t *testing.T) {
 	_, err := setup.run(t)
 
 	require.ErrorIs(t, err, reportchecks.ErrNothingToReport)
-	require.EqualError(t, reportchecks.ErrNothingToReport, "nothing to report: run `gavel judge` first")
-	assert.Empty(t, setup.publisher.calls)
+		assert.Empty(t, setup.publisher.calls)
 }
 
 func TestHandler_ReturnsTheErrorOfTheStoreThatIsNotTheAbsenceOfResults(t *testing.T) {
@@ -280,7 +279,6 @@ func TestHandler_RefusesToPublishWithoutACommit(t *testing.T) {
 	_, err := setup.run(t)
 
 	require.ErrorIs(t, err, reportchecks.ErrNoCommit)
-	assert.Contains(t, err.Error(), "commit")
 	assert.Empty(t, setup.publisher.calls)
 }
 

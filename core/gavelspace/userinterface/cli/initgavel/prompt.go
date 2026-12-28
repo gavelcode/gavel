@@ -19,7 +19,9 @@ type Prompts struct{}
 
 func NewPrompts() *Prompts { return &Prompts{} }
 
-func (*Prompts) ProjectName(defaultName string) (string, error) { return promptProjectName(defaultName) }
+func (*Prompts) ProjectName(defaultName string) (string, error) {
+	return promptProjectName(defaultName)
+}
 
 func (*Prompts) Projects() ([]initworkspace.ProjectAnswer, error) { return promptProjects() }
 

@@ -132,8 +132,8 @@ func TestNewStarter_TheLanguagesAreInTheOrderGivenWithoutDuplicates(t *testing.T
 	assert.Equal(t, []string{"src/domain/..."}, patternsOf(t, starter.Policy(), "domain"))
 }
 
-func TestConventionalFolders(t *testing.T) {
-	assert.Equal(t, []string{"internal/domain/...", "internal/application/...", "internal/infrastructure/...", "internal/userinterface/..."}, archpolicy.ConventionalFolders("go"))
-	assert.Equal(t, []string{"src/main/java/**/domain/...", "src/main/java/**/application/...", "src/main/java/**/infrastructure/...", "src/main/java/**/userinterface/..."}, archpolicy.ConventionalFolders("java"))
-	assert.Empty(t, archpolicy.ConventionalFolders("cobol"))
+func TestConventionFolders(t *testing.T) {
+	assert.Equal(t, []string{"internal/domain/...", "internal/application/...", "internal/infrastructure/...", "internal/userinterface/..."}, archpolicy.ConventionOf("go").Folders())
+	assert.Equal(t, []string{"src/main/java/**/domain/...", "src/main/java/**/application/...", "src/main/java/**/infrastructure/...", "src/main/java/**/userinterface/..."}, archpolicy.ConventionOf("java").Folders())
+	assert.Empty(t, archpolicy.ConventionOf("cobol").Folders())
 }

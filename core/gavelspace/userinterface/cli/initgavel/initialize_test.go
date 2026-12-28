@@ -58,34 +58,30 @@ func (w *world) Execute(context.Context, loadgavelspace.Query) (loadgavelspace.R
 func (w *world) Preview(tenant.TenantID, declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
 	return loadgavelspace.ProjectDraft{}, nil
 }
-func (w *world) LoadPolicy(string) (archpolicy.Policy, error) {
-	if w.policy == nil {
-		return archpolicy.Policy{}, loadgavelspace.ErrNoArchPolicy
-	}
-	return *w.policy, nil
-}
-
 type architecture struct{ *world }
 
-func (a architecture) LoadPolicy(workspace string) (archpolicy.Policy, error) {
-	return a.world.LoadPolicy(workspace)
+func (a architecture) LoadPolicy(string) (archpolicy.Policy, error) {
+	if a.policy == nil {
+		return archpolicy.Policy{}, loadgavelspace.ErrNoArchPolicy
+	}
+	return *a.policy, nil
 }
 func (a architecture) Write(string, archpolicy.Policy) error { return nil }
 
 type walk struct{ *world }
 
-func (w walk) Folders() iter.Seq[string] { return slices.Values(w.world.folders) }
+func (w walk) Folders() iter.Seq[string] { return slices.Values(w.folders) }
 func (w walk) Err() error                { return nil }
 
 type folders struct{ *world }
 
-func (f folders) Walk(string) initworkspace.FolderWalk { return walk{f.world} }
+func (f folders) Walk(string) initworkspace.FolderWalk { return walk(f) }
 
 type installer struct{ *world }
 
 func (i installer) Install(string, []string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
-	i.world.installCalls++
-	return map[string]bool{".bazelrc": true}, i.world.installErr
+	i.installCalls++
+	return map[string]bool{".bazelrc": true}, i.installErr
 }
 
 type catalog struct{}
@@ -143,47 +139,50 @@ func execute(t *testing.T, cmd *cobra.Command, args ...string) (string, error) {
 	return buf.String(), err
 }
 
-var policy = func() *archpolicy.Policy {
-	layer, _ := archpolicy.NewLayer("domain", []string{"internal/domain/..."})
-	built, _ := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, true)
+func goodPolicy(t *testing.T) *archpolicy.Policy {
+	t.Helper()
+	layer, err := archpolicy.NewLayer("domain", []string{"internal/domain/..."})
+	require.NoError(t, err)
+	built, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, true)
+	require.NoError(t, err)
 	return &built
-}()
+}
 
 var goFolders = []string{"internal/domain", "internal/application"}
 
 func TestRun_FromConfig(t *testing.T) {
-	w := newWorld()
-	w.folders = goFolders
+	env := newWorld()
+	env.folders = goFolders
 
-	output, err := execute(t, w.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
 
 	require.NoError(t, err)
 	for _, wanted := range []string{"INIT", "CONFIG", "CREATED", "BAZEL", "MODULE", "test-project", "api", "//api/...", "SO ORDERED", "golangci_lint_aspect", "golangci_lint_binary", ".bazelrc", "UPDATED"} {
 		assert.Contains(t, output, wanted)
 	}
-	assert.Empty(t, w.asked)
+	assert.Empty(t, env.asked)
 }
 
 func TestRun_FromAFileThatCannotBeUsedPrintsFailedAndReturnsTheReason(t *testing.T) {
-	w := newWorld()
-	w.loadErr = errors.New("load workspace: parse gavel config: coverage: min must be at most 100")
+	env := newWorld()
+	env.loadErr = errors.New("load workspace: parse gavel config: coverage: min must be at most 100")
 
-	output, err := execute(t, w.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "min must be at most 100")
 	assert.Contains(t, output, "FAILED")
 	assert.NotContains(t, output, "CREATED")
-	assert.False(t, w.declared)
-	assert.Zero(t, w.installCalls)
+	assert.False(t, env.declared)
+	assert.Zero(t, env.installCalls)
 }
 
 func TestRun_AnInstallFailurePrintsFailed(t *testing.T) {
-	w := newWorld()
-	w.policy = policy
-	w.installErr = errors.New("install failed")
+	env := newWorld()
+	env.policy = goodPolicy(t)
+	env.installErr = errors.New("install failed")
 
-	output, err := execute(t, w.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
 
 	require.Error(t, err)
 	assert.Contains(t, output, "FAILED")
@@ -199,28 +198,28 @@ func TestRun_WorkspaceError(t *testing.T) {
 }
 
 func TestRun_AnExistingDeclarationIsReportedBeforeAnyQuestion(t *testing.T) {
-	w := newWorld()
-	w.exists = true
+	env := newWorld()
+	env.exists = true
 
-	output, err := execute(t, w.command(resolver(fixedWorkspace)))
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
 
 	require.NoError(t, err)
-	assert.Empty(t, w.asked)
-	assert.False(t, w.declared)
+	assert.Empty(t, env.asked)
+	assert.False(t, env.declared)
 	assert.Contains(t, output, "CONFIG")
 	assert.Contains(t, output, ".gavel/gavel.yaml")
 	assert.NotContains(t, output, "CREATED")
 }
 
 func TestRun_AskingWritesWhatTheAnswersSay(t *testing.T) {
-	w := newWorld()
-	w.folders = goFolders
+	env := newWorld()
+	env.folders = goFolders
 
-	output, err := execute(t, w.command(resolver(fixedWorkspace)))
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"name", "projects"}, w.asked)
-	assert.True(t, w.declared)
+	assert.Equal(t, []string{"name", "projects"}, env.asked)
+	assert.True(t, env.declared)
 	assert.Contains(t, output, "asked-name")
 	assert.Contains(t, output, "backend")
 	assert.Contains(t, output, "//backend/...")
@@ -229,32 +228,32 @@ func TestRun_AskingWritesWhatTheAnswersSay(t *testing.T) {
 }
 
 func TestRun_ForceAsksAndReplacesADeclaredWorkspace(t *testing.T) {
-	w := newWorld()
-	w.exists = true
-	w.folders = goFolders
+	env := newWorld()
+	env.exists = true
+	env.folders = goFolders
 
-	_, err := execute(t, w.command(resolver(fixedWorkspace)), "--force")
+	_, err := execute(t, env.command(resolver(fixedWorkspace)), "--force")
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"name", "projects"}, w.asked)
-	assert.True(t, w.declared)
+	assert.Equal(t, []string{"name", "projects"}, env.asked)
+	assert.True(t, env.declared)
 }
 
 func TestRun_AKeptArchitectureFileIsPrintedAsKept(t *testing.T) {
-	w := newWorld()
-	w.policy = policy
+	env := newWorld()
+	env.policy = goodPolicy(t)
 
-	output, err := execute(t, w.command(resolver(fixedWorkspace)))
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
 
 	require.NoError(t, err)
 	assert.Regexp(t, `architecture\.yml.*KEPT|KEPT.*architecture\.yml`, output)
 }
 
 func TestRun_ALanguageWithoutArchitectureIsToldWhatToDo(t *testing.T) {
-	w := newWorld()
-	w.folders = []string{"cmd/app"}
+	env := newWorld()
+	env.folders = []string{"cmd/app"}
 
-	output, err := execute(t, w.command(resolver(fixedWorkspace)))
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
 
 	require.NoError(t, err)
 	assert.Contains(t, output, "Architecture is not checked for go: none of the folders gavel knows is there (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...).")
@@ -268,9 +267,9 @@ func (errWriter) Write([]byte) (int, error) { return 0, errors.New("write error"
 
 type countFailWriter struct{ n, max int }
 
-func (w *countFailWriter) Write(p []byte) (int, error) {
-	w.n++
-	if w.n > w.max {
+func (env *countFailWriter) Write(p []byte) (int, error) {
+	env.n++
+	if env.n > env.max {
 		return 0, errors.New("write error")
 	}
 	return len(p), nil
@@ -290,9 +289,9 @@ func TestRun_HeaderWriteError(t *testing.T) {
 func TestRun_WriteErrorsAtEachPoint(t *testing.T) {
 	for maxWrites := 1; maxWrites <= 18; maxWrites++ {
 		t.Run(fmt.Sprintf("failAfter%d", maxWrites), func(t *testing.T) {
-			w := newWorld()
-			w.folders = []string{"cmd/app"}
-			cmd := w.command(resolver(fixedWorkspace))
+			env := newWorld()
+			env.folders = []string{"cmd/app"}
+			cmd := env.command(resolver(fixedWorkspace))
 			cmd.SetOut(&countFailWriter{max: maxWrites})
 			cmd.SetArgs([]string{"--from", "x.yaml"})
 
@@ -302,9 +301,9 @@ func TestRun_WriteErrorsAtEachPoint(t *testing.T) {
 }
 
 func TestRun_AFailureAndAWriteErrorReturnTheWriteError(t *testing.T) {
-	w := newWorld()
-	w.loadErr = errors.New("boom")
-	cmd := w.command(resolver(fixedWorkspace))
+	env := newWorld()
+	env.loadErr = errors.New("boom")
+	cmd := env.command(resolver(fixedWorkspace))
 	cmd.SetOut(&countFailWriter{max: 3})
 	cmd.SetArgs([]string{"--from", "x.yaml"})
 
@@ -325,7 +324,7 @@ func TestNewCommand_HelpOnlyMentionsRealFlags(t *testing.T) {
 }
 
 func TestNewCommandPanicsWithoutItsCollaborators(t *testing.T) {
-	w := newWorld()
-	assert.Panics(t, func() { initgavel.NewCommand(resolver(fixedWorkspace), nil, questions{world: w}) })
-	assert.Panics(t, func() { initgavel.NewCommand(resolver(fixedWorkspace), w.handler(), nil) })
+	env := newWorld()
+	assert.Panics(t, func() { initgavel.NewCommand(resolver(fixedWorkspace), nil, questions{world: env}) })
+	assert.Panics(t, func() { initgavel.NewCommand(resolver(fixedWorkspace), env.handler(), nil) })
 }

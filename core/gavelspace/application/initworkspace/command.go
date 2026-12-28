@@ -36,7 +36,7 @@ func NewStartCommand(workspace, name string, projects []ProjectAnswer, opts ...O
 	if strings.TrimSpace(workspace) == "" {
 		return Command{}, fmt.Errorf("%w: workspace must not be empty", ErrInvalidCommand)
 	}
-	id, err := valueobjects.NewGavelspaceID(name)
+	gavelspaceID, err := valueobjects.NewGavelspaceID(name)
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: %w", ErrInvalidCommand, err)
 	}
@@ -51,7 +51,7 @@ func NewStartCommand(workspace, name string, projects []ProjectAnswer, opts ...O
 			return Command{}, fmt.Errorf("%w: project %q has no language", ErrInvalidCommand, project.Name)
 		}
 	}
-	command := Command{workspace: workspace, name: id, projects: append([]ProjectAnswer(nil), projects...)}
+	command := Command{workspace: workspace, name: gavelspaceID, projects: append([]ProjectAnswer(nil), projects...)}
 	for _, opt := range opts {
 		opt(&command)
 	}

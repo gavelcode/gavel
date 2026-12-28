@@ -61,11 +61,11 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 }
 
 func printValid(writer io.Writer, result validateworkspace.Result) error {
-	if _, err := fmt.Fprintf(writer, "%s  Gavel structure is valid\n", ui.Success.Render("VALID")); err != nil {
+	if err := writef(writer, "%s  Gavel structure is valid\n", ui.Success.Render("VALID")); err != nil {
 		return err
 	}
 	for _, layer := range result.Libraries {
-		if _, err := fmt.Fprintf(writer, "  %s\n", ui.Dim.Render(fmt.Sprintf("layer %q matches no folder: it can only be a library that rules deny", layer))); err != nil {
+		if err := writef(writer, "  %s\n", ui.Dim.Render(fmt.Sprintf("layer %q matches no folder: it can only be a library that rules deny", layer))); err != nil {
 			return err
 		}
 	}
@@ -73,16 +73,16 @@ func printValid(writer io.Writer, result validateworkspace.Result) error {
 }
 
 func printInvalid(writer io.Writer, result validateworkspace.Result) error {
-	if _, err := fmt.Fprintf(writer, "%s  Gavel structure has issues\n", ui.Error.Render("INVALID")); err != nil {
+	if err := writef(writer, "%s  Gavel structure has issues\n", ui.Error.Render("INVALID")); err != nil {
 		return err
 	}
 	for _, issue := range result.Issues {
-		if _, err := fmt.Fprintf(writer, "  %s %s\n", ui.Dim.Render("·"), issue.Text); err != nil {
+		if err := writef(writer, "  %s %s\n", ui.Dim.Render("·"), issue.Text); err != nil {
 			return err
 		}
 	}
 	for _, advice := range adviceFor(result) {
-		if _, err := fmt.Fprintf(writer, "\n%s\n", advice); err != nil {
+		if err := writef(writer, "\n%s\n", advice); err != nil {
 			return err
 		}
 	}

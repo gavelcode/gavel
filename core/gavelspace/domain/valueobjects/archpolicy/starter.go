@@ -133,8 +133,12 @@ func (s Starter) Policy() Policy { return s.policy }
 
 func (s Starter) Covers(language string) bool { return slices.Contains(s.covered, language) }
 
-func ConventionalFolders(language string) []string {
-	byLayer, known := conventionalLayers[language]
+type Convention struct{ language string }
+
+func ConventionOf(language string) Convention { return Convention{language: language} }
+
+func (c Convention) Folders() []string {
+	byLayer, known := conventionalLayers[c.language]
 	if !known {
 		return nil
 	}

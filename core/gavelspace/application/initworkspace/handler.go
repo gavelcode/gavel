@@ -243,7 +243,7 @@ func (h *Handler) unchecked(plan architecturePlan) []UncheckedLanguage {
 	var languages []UncheckedLanguage
 	for _, language := range plan.needing {
 		if !plan.archtestFor(language) {
-			languages = append(languages, UncheckedLanguage{Language: language, Folders: archpolicy.ConventionalFolders(language)})
+			languages = append(languages, UncheckedLanguage{Language: language, Folders: archpolicy.ConventionOf(language).Folders()})
 		}
 	}
 	return languages
@@ -286,7 +286,7 @@ func (h *Handler) proposal(command Command, plan architecturePlan) (loadgavelspa
 func (h *Handler) declare(answer ProjectAnswer, plan architecturePlan) (declaredproject.Project, error) {
 	pattern, err := projectvo.NewTargetPattern(answer.Pattern)
 	if err != nil {
-		return declaredproject.Project{}, err
+		return declaredproject.Project{}, fmt.Errorf("pattern: %w", err)
 	}
 	selection := make(map[string][]string, len(answer.Languages))
 	for _, language := range answer.Languages {
@@ -298,13 +298,17 @@ func (h *Handler) declare(answer ProjectAnswer, plan architecturePlan) (declared
 	}
 	scope, err := projectvo.NewScope(pattern, nil)
 	if err != nil {
-		return declaredproject.Project{}, err
+		return declaredproject.Project{}, fmt.Errorf("scope: %w", err)
 	}
 	analysis, err := analysisplan.NewPlan(scope, selection, nil, analysisplan.CoverageOptions{})
 	if err != nil {
-		return declaredproject.Project{}, err
+		return declaredproject.Project{}, fmt.Errorf("analysis plan: %w", err)
 	}
-	return declaredproject.New(answer.Name, pattern, answer.Languages, declaredproject.StarterGate(selection), analysis)
+	project, err := declaredproject.New(answer.Name, pattern, answer.Languages, declaredproject.StarterGate(selection), analysis)
+	if err != nil {
+		return declaredproject.Project{}, fmt.Errorf("project: %w", err)
+	}
+	return project, nil
 }
 
 func (h *Handler) toolsFor(language string, plan architecturePlan) []string {
@@ -320,14 +324,14 @@ func (h *Handler) toolsFor(language string, plan architecturePlan) []string {
 
 func missingArchitecture(selecting map[string][]string) error {
 	var names []string
-	var looked []string
+	looked := make([]string, 0, len(selecting))
 	for _, language := range sortedKeys(selecting) {
 		for _, name := range selecting[language] {
 			if quoted := fmt.Sprintf("%q", name); !slices.Contains(names, quoted) {
 				names = append(names, quoted)
 			}
 		}
-		looked = append(looked, fmt.Sprintf("%s: %s", language, strings.Join(archpolicy.ConventionalFolders(language), ", ")))
+		looked = append(looked, fmt.Sprintf("%s: %s", language, strings.Join(archpolicy.ConventionOf(language).Folders(), ", ")))
 	}
 	noun := "project"
 	if len(names) > 1 {

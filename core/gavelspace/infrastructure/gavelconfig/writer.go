@@ -1,7 +1,9 @@
 package gavelconfig
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -66,26 +68,30 @@ func replaceFile(path string, data []byte, wanted os.FileMode) error {
 	}
 	name := temporary.Name()
 	if err := writeAndClose(temporary, data); err != nil {
-		_ = os.Remove(name)
-		return fmt.Errorf("write %s: %w", path, err)
+		return fmt.Errorf("write %s: %w", path, abandon(name, err))
 	}
 	if err := os.Chmod(name, mode); err != nil {
-		_ = os.Remove(name)
-		return fmt.Errorf("write %s: %w", path, err)
+		return fmt.Errorf("write %s: %w", path, abandon(name, err))
 	}
 	if err := os.Rename(name, target); err != nil {
-		_ = os.Remove(name)
-		return fmt.Errorf("replace %s: %w", path, err)
+		return fmt.Errorf("replace %s: %w", path, abandon(name, err))
 	}
 	return nil
 }
 
-func writeAndClose(file *os.File, data []byte) error {
-	if _, err := file.Write(data); err != nil {
-		_ = file.Close()
-		return err
+func abandon(temporary string, cause error) error {
+	if err := os.Remove(temporary); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return errors.Join(cause, err)
 	}
-	return file.Close()
+	return cause
+}
+
+func writeAndClose(file *os.File, data []byte) error {
+	_, writeErr := file.Write(data)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return fmt.Errorf("write the temporary file: %w", err)
+	}
+	return nil
 }
 
 func declarationDTO(declaration loadgavelspace.Declaration) (configDTO, error) {

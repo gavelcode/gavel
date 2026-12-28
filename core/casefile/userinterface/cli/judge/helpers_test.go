@@ -108,6 +108,23 @@ func TestTerminal_AStructureIssueIsWrittenAsAListItem(t *testing.T) {
 	assert.Contains(t, out.String(), "missing .bazelrc")
 }
 
+func TestTerminal_AStructureIssueOfAJSONRunGoesToStderrAndStdoutStaysClean(t *testing.T) {
+	var out, stderr bytes.Buffer
+
+	err := terminal{writer: &out, stderr: &stderr, opts: Options{JSONOutput: true}}.StructureIssue("missing .bazelrc")
+
+	require.NoError(t, err)
+	assert.Empty(t, out.String())
+	assert.Contains(t, stderr.String(), "missing .bazelrc")
+}
+
+func TestTerminal_AStructureIssueOfAJSONRunThatCannotBeWrittenFailsTheRun(t *testing.T) {
+	err := terminal{writer: io.Discard, stderr: failWriter{}, opts: Options{JSONOutput: true}}.StructureIssue("missing file")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "write failed")
+}
+
 func TestTerminal_AStructureIssueThatCannotBeWrittenFailsTheRun(t *testing.T) {
 	err := terminal{writer: failWriter{}}.StructureIssue("missing file")
 

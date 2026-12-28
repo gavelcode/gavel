@@ -415,3 +415,33 @@ func TestExecutableLinesOfATypeScriptFileWithCodeHasItsLines(t *testing.T) {
 
 	assert.Equal(t, []int{5, 6}, got)
 }
+
+func TestInRustALineThatStartsWithAStarOutsideACommentIsCode(t *testing.T) {
+	got := allExecutableLinesOf(t, "src/lib.rs", "fn add(total: &mut i32) {\n    *total += 1;\n}\n")
+
+	assert.Equal(t, []int{1, 2}, got)
+}
+
+func TestInRustTheLinesOfABlockCommentAreStillNotCode(t *testing.T) {
+	got := allExecutableLinesOf(t, "src/lib.rs", "/*\n * what it does\n */\nfn add(total: &mut i32) {\n    *total += 1;\n}\n")
+
+	assert.Equal(t, []int{4, 5}, got)
+}
+
+func TestAJavaMethodWhoseBraceIsAloneOnTheNextLineIsStillAMethod(t *testing.T) {
+	got := allExecutableLinesOf(t, "src/A.java", "class A {\n    void run()\n    {\n        work();\n    }\n}\n")
+
+	assert.Equal(t, []int{2, 4}, got)
+}
+
+func TestATypeScriptMethodWhoseBraceIsAloneOnTheNextLineIsStillAMethod(t *testing.T) {
+	got := allExecutableLinesOf(t, "src/a.ts", "export class A {\n  run(): void\n  {\n    work()\n  }\n}\n")
+
+	assert.Equal(t, []int{2, 4}, got)
+}
+
+func TestAJavaFileOfOnlyFieldsStillHasNoExecutableLines(t *testing.T) {
+	got := allExecutableLinesOf(t, "src/B.java", "class B {\n    int limit = 3;\n}\n")
+
+	assert.Empty(t, got)
+}

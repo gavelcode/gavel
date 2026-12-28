@@ -342,6 +342,10 @@
 
 ### Server
 
+- **Fixed: executable lines of Rust, Java and TypeScript.** A Rust line that
+  starts with `*` (`*total += 1;`) is code, and a Java or TypeScript method
+  whose `{` is alone on the next line no longer makes the file vanish from
+  the coverage.
 - **Fixed: a report too long for GitHub is cut and says so.** The check and
   the comment list the architecture violations that fit and end with `… and N
   more architecture violations`; the table and the unreadable verdicts are

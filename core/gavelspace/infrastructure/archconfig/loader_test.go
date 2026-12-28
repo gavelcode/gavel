@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
 )
 
@@ -32,6 +33,8 @@ rules:
     deny: [application]
 `)
 	require.NoError(t, os.WriteFile(filepath.Join(gavelDir, "architecture.yml"), content, 0o644))
+	writeSource(t, workspace, "internal/domain/order.go")
+	writeSource(t, workspace, "internal/application/use.go")
 
 	loader := archconfig.NewPolicyLoader()
 	policy, err := loader.LoadPolicy(workspace)
@@ -48,9 +51,17 @@ func TestLoadPolicyOfAWorkspaceThatDoesNotExistIsNoPolicy(t *testing.T) {
 	assert.ErrorIs(t, err, loadgavelspace.ErrNoArchPolicy)
 }
 
+func writeSource(t *testing.T, workspace, relative string) {
+	t.Helper()
+	path := filepath.Join(workspace, filepath.FromSlash(relative))
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("x"), 0o644))
+}
+
 func writePolicy(t *testing.T, content string) string {
 	t.Helper()
 	workspace := t.TempDir()
+	writeSource(t, workspace, "d/file.go")
 	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "architecture.yml"), []byte(content), 0o644))
 	return workspace
@@ -89,4 +100,44 @@ func TestVerifyIsSilentWithoutAFileOrWithAGoodOneAndSaysWhyOtherwise(t *testing.
 	assert.Empty(t, archconfig.NewPolicyLoader().VerifyArchitecture(t.TempDir()))
 	assert.Empty(t, archconfig.NewPolicyLoader().VerifyArchitecture(good))
 	assert.Contains(t, archconfig.NewPolicyLoader().VerifyArchitecture(bad), "parse architecture config")
+}
+
+func TestLoadPolicyOfALayerThatMatchesNoFolderIsAnErrorOfTheFile(t *testing.T) {
+	workspace := writePolicy(t, "layers:\n  domain: [\"internal/domian/...\"]\n  other: [\"d/...\"]\n")
+
+	_, err := archconfig.NewPolicyLoader().LoadPolicy(workspace)
+
+	require.ErrorIs(t, err, archpolicy.ErrLayerWithoutFolder)
+	require.NotErrorIs(t, err, loadgavelspace.ErrNoArchPolicy)
+	assert.Contains(t, err.Error(), "domain (internal/domian/...)")
+	assert.NotContains(t, err.Error(), "other (")
+}
+
+func TestLoadPolicyReturnsTheLibrariesOfTheAppliedPolicy(t *testing.T) {
+	content := "layers:\n  domain: [\"d/...\"]\n  sql: [\"database/sql/...\"]\nrules:\n  - name: r\n    source: domain\n    deny: [sql]\n"
+
+	policy, err := archconfig.NewPolicyLoader().LoadPolicy(writePolicy(t, content))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"sql"}, policy.LibraryLayers())
+}
+
+func TestLoadPolicyOfAFolderThatCannotBeReadSaysSo(t *testing.T) {
+	workspace := writePolicy(t, "layers:\n  zzz: [\"zzz/...\"]\n")
+	blocked := filepath.Join(workspace, "b")
+	require.NoError(t, os.MkdirAll(blocked, 0o755))
+	require.NoError(t, os.Chmod(blocked, 0o000))
+	t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
+
+	_, err := archconfig.NewPolicyLoader().LoadPolicy(workspace)
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, archpolicy.ErrLayerWithoutFolder)
+	assert.Contains(t, err.Error(), `read folder "b"`)
+}
+
+func TestVerifyArchitectureTellsALayerThatMatchesNoFolder(t *testing.T) {
+	workspace := writePolicy(t, "layers:\n  domain: [\"internal/domian/...\"]\n")
+
+	assert.Contains(t, archconfig.NewPolicyLoader().VerifyArchitecture(workspace), "domain (internal/domian/...)")
 }

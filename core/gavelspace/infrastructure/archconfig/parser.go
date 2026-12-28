@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 
 	"gopkg.in/yaml.v3"
 
@@ -56,9 +57,14 @@ func mapToDomain(dto configDTO) (archpolicy.Policy, error) {
 }
 
 func buildLayers(raw map[string][]string) ([]archpolicy.Layer, error) {
+	names := make([]string, 0, len(raw))
+	for name := range raw {
+		names = append(names, name)
+	}
+	sort.Strings(names)
 	layers := make([]archpolicy.Layer, 0, len(raw))
-	for name, patterns := range raw {
-		layer, err := archpolicy.NewLayer(name, patterns)
+	for _, name := range names {
+		layer, err := archpolicy.NewLayer(name, raw[name])
 		if err != nil {
 			return nil, fmt.Errorf("layer %q: %w", name, err)
 		}

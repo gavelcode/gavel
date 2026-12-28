@@ -8,6 +8,7 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/workspacefolders"
 )
 
 type PolicyLoader struct{}
@@ -22,7 +23,18 @@ func (l *PolicyLoader) LoadPolicy(workspace string) (archpolicy.Policy, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return archpolicy.Policy{}, fmt.Errorf("%s: %w", configPath, loadgavelspace.ErrNoArchPolicy)
 	}
-	return policy, err
+	if err != nil {
+		return archpolicy.Policy{}, err
+	}
+	walk := workspacefolders.In(workspace)
+	applied, err := policy.AppliedTo(walk.Folders())
+	if walkErr := walk.Err(); walkErr != nil {
+		return archpolicy.Policy{}, fmt.Errorf("check the layers of %s against the folders of the repository: %w", configPath, walkErr)
+	}
+	if err != nil {
+		return archpolicy.Policy{}, fmt.Errorf("%s: %w", configPath, err)
+	}
+	return applied, nil
 }
 
 func (l *PolicyLoader) VerifyArchitecture(workspace string) string {

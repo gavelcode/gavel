@@ -3,7 +3,9 @@ package sarif
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"sort"
 	"strings"
 
@@ -61,9 +63,15 @@ func (p *Parser) Parse(_ context.Context, data []byte) ([]parsefindings.Parsed, 
 		toolName := run.Tool.Driver.Name
 		ruleLevels := indexRuleLevels(run.Tool.Driver.Rules)
 		for i, result := range run.Results {
-			parsed, err := toParsed(toolName, ruleLevels, result, p.source)
+			parsed, err := toParsed(toolName, ruleLevels, result)
 			if err != nil {
 				return nil, fmt.Errorf("%w: result %d: %w", ErrInvalidResult, i, err)
+			}
+			if parsed.ToolFingerprint == "" {
+				parsed.LineText, err = lineTextOf(p.source, parsed.FilePath, parsed.Line)
+				if err != nil {
+					return nil, fmt.Errorf("read the source line of result %d (%s:%d): %w", i, parsed.FilePath, parsed.Line, err)
+				}
 			}
 			out = append(out, parsed)
 		}
@@ -82,7 +90,7 @@ func indexRuleLevels(rules []ruleDescriptor) map[string]string {
 	return idx
 }
 
-func toParsed(toolName string, ruleLevels map[string]string, result result, src SourceReader) (parsefindings.Parsed, error) {
+func toParsed(toolName string, ruleLevels map[string]string, result result) (parsefindings.Parsed, error) {
 	if strings.TrimSpace(result.RuleID) == "" {
 		return parsefindings.Parsed{}, fmt.Errorf("%w: missing ruleId", ErrInvalidResult)
 	}
@@ -95,10 +103,6 @@ func toParsed(toolName string, ruleLevels map[string]string, result result, src 
 
 	filePath, line := extractLocation(result)
 	toolFingerprint := toolFingerprintOf(result)
-	lineText := ""
-	if toolFingerprint == "" {
-		lineText = lineTextOf(src, filePath, line)
-	}
 
 	return parsefindings.Parsed{
 		Driver:          toolName,
@@ -107,7 +111,6 @@ func toParsed(toolName string, ruleLevels map[string]string, result result, src 
 		FilePath:        filePath,
 		Line:            line,
 		Message:         result.Message.Text,
-		LineText:        lineText,
 		ToolFingerprint: toolFingerprint,
 	}, nil
 }
@@ -172,15 +175,18 @@ func toolFingerprintOf(run result) string {
 	return firstNonEmptyByKey(run.PartialFingerprints)
 }
 
-func lineTextOf(src SourceReader, filePath string, line int) string {
+func lineTextOf(src SourceReader, filePath string, line int) (string, error) {
 	if src == nil {
-		return ""
+		return "", nil
 	}
 	content, err := src.ReadLine(filePath, line)
-	if err != nil {
-		return ""
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrNoSuchLine) {
+		return "", nil
 	}
-	return content
+	if err != nil {
+		return "", err
+	}
+	return content, nil
 }
 
 func firstNonEmptyByKey(message map[string]string) string {

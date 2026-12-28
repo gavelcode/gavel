@@ -2,10 +2,12 @@ package sarif
 
 import (
 	"bufio"
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 type FileSourceReader struct {
@@ -18,24 +20,48 @@ func NewFileSourceReader(workspace string) *FileSourceReader {
 
 func (r *FileSourceReader) ReadLine(filePath string, line int) (string, error) {
 	if line <= 0 {
-		return "", fmt.Errorf("line must be positive, got %d", line)
+		return "", fmt.Errorf("%w: line must be positive, got %d", ErrNoSuchLine, line)
 	}
 	file, err := os.Open(filepath.Join(r.workspace, filePath))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("open %s: %w", filePath, err)
 	}
 	defer func() { _ = file.Close() }()
 
-	scanner := bufio.NewScanner(file)
-	current := 0
-	for scanner.Scan() {
-		current++
+	reader := bufio.NewReader(file)
+	for current := 1; ; current++ {
+		text, found, err := nextLine(reader, current == line)
+		if err != nil {
+			return "", fmt.Errorf("read %s: %w", filePath, err)
+		}
+		if !found {
+			return "", fmt.Errorf("%w: line %d of %s, which has %d", ErrNoSuchLine, line, filePath, current-1)
+		}
 		if current == line {
-			return strings.TrimSpace(scanner.Text()), nil
+			return string(bytes.TrimSpace(text)), nil
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return "", err
+}
+
+func nextLine(reader *bufio.Reader, keep bool) ([]byte, bool, error) {
+	var kept []byte
+	consumed := false
+	for {
+		chunk, err := reader.ReadSlice('\n')
+		if len(chunk) > 0 {
+			consumed = true
+		}
+		if keep {
+			kept = append(kept, chunk...)
+		}
+		switch {
+		case err == nil:
+			return kept, true, nil
+		case errors.Is(err, bufio.ErrBufferFull):
+		case errors.Is(err, io.EOF):
+			return kept, consumed, nil
+		default:
+			return nil, false, err
+		}
 	}
-	return "", fmt.Errorf("line %d out of range (file has %d lines)", line, current)
 }

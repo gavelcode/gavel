@@ -39,6 +39,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
+	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
@@ -46,6 +47,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/workspacefolders"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 	"github.com/usegavel/gavel/core/platform/infrastructure/git"
@@ -142,6 +144,16 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		loadgavelspace.WithLogger(logger),
 	)
 	registerDeclaredHandler := registerdeclared.NewHandler(projectRegistry)
+	archPolicies := archconfig.NewPolicyLoader()
+	initWorkspaceHandler := initworkspace.NewHandler(initworkspace.Dependencies{
+		Files:        gavelconfig.NewDeclarationFile(),
+		Loader:       loadWsHandler,
+		Rules:        projectRegistry,
+		Architecture: archPolicies,
+		Folders:      workspacefolders.NewSource(),
+		Installer:    inst,
+		Catalog:      inst,
+	})
 	execRunner := runner.NewExecRunner()
 	targetResolver := runner.NewBazelTargetResolver(execRunner)
 
@@ -156,15 +168,13 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		CollectEvHandler:    collectEvHandler,
 		LoadWsHandler:       loadWsHandler,
 		ValidateWorkspace:   validateworkspace.NewHandler(inst, loadWsHandler),
+		InitWorkspace:       initWorkspaceHandler,
 		RegisterDeclared:    registerDeclaredHandler,
 		WorkspaceRegistrar:  gavelspaceworkspace.New(loadWsHandler, registerDeclaredHandler),
 		Baselines:           baselineRepo,
 		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),
 		SourceContext:       sourceContext,
 		Verifier:            inst,
-		ConfigInstaller:     inst,
-		ToolCatalog:         inst,
-		ConfigReader:        gavelconfig.NewWorkspaceFinder(),
 		JudgeTargetResolver: targetResolver,
 		ServerConnector:     connectServer,
 		ProjectGates:        projectgate.New(updatequalitygate.NewHandler(projectRepo)),

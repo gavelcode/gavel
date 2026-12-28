@@ -17,7 +17,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -95,9 +94,6 @@ func minimalDeps() app.Deps {
 		Logger:             slog.Default(),
 		LogLevel:           logLevel,
 		Verifier:           stubVerifier{},
-		ConfigInstaller:    stubInstaller{},
-		ToolCatalog:        stubCatalog{},
-		ConfigReader:       stubConfigReader{},
 		ServerConnector:    func(string, string, string) (judge.RemoteServer, error) { return nil, errors.New("no server") },
 		SourceReader:       stubSources{},
 		ProjectGates:       stubGates{},
@@ -126,20 +122,3 @@ func (stubSources) ReadSource(string, string) ([]byte, error) { return nil, nil 
 type stubVerifier struct{}
 
 func (stubVerifier) VerifyStructure(string) ([]string, error) { return nil, nil }
-
-type stubInstaller struct{}
-
-func (stubInstaller) Install(string, []string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
-	return nil, nil
-}
-
-type stubCatalog struct{}
-
-func (stubCatalog) Catalog([]string) ([]string, []string) { return nil, nil }
-func (stubCatalog) ToolsForLanguage(string) []string      { return nil }
-
-type stubConfigReader struct{}
-
-func (stubConfigReader) Load(string, string) (loadgavelspace.Declaration, error) {
-	return loadgavelspace.Declaration{}, errors.New("no config")
-}

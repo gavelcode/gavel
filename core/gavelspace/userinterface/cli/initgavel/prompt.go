@@ -7,7 +7,21 @@ import (
 	"github.com/charmbracelet/huh"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/checkpattern"
+	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 )
+
+type Questions interface {
+	ProjectName(defaultName string) (string, error)
+	Projects() ([]initworkspace.ProjectAnswer, error)
+}
+
+type Prompts struct{}
+
+func NewPrompts() *Prompts { return &Prompts{} }
+
+func (*Prompts) ProjectName(defaultName string) (string, error) { return promptProjectName(defaultName) }
+
+func (*Prompts) Projects() ([]initworkspace.ProjectAnswer, error) { return promptProjects() }
 
 func promptProjectName(defaultName string) (string, error) {
 	name := defaultName
@@ -30,18 +44,18 @@ func promptProjectName(defaultName string) (string, error) {
 	return name, nil
 }
 
-func promptProjects() ([]Project, error) {
-	var projects []Project
+func promptProjects() ([]initworkspace.ProjectAnswer, error) {
+	var projects []initworkspace.ProjectAnswer
 
 	for i := 0; ; i++ {
 		proj, err := promptProject(i)
 		if err != nil {
 			return nil, err
 		}
-		projects = append(projects, Project{
-			Name:    proj.name,
-			Pattern: proj.pattern,
-			Tooling: proj.tooling,
+		projects = append(projects, initworkspace.ProjectAnswer{
+			Name:      proj.name,
+			Pattern:   proj.pattern,
+			Languages: proj.tooling,
 		})
 
 		more, err := promptAddAnother()

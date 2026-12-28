@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/lint"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/trends"
+	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
@@ -41,16 +42,14 @@ type Deps struct {
 	CollectEvHandler   *collectevidence.Handler
 	LoadWsHandler      *loadgavelspace.Handler
 	ValidateWorkspace  *validateworkspace.Handler
+	InitWorkspace      *initworkspace.Handler
 	RegisterDeclared   *registerdeclared.Handler
 	WorkspaceRegistrar declaredworkspace.Registrar
 	Baselines          preparebaseline.BaselineRepository
 	GetBaselineHandler *getbaseline.Handler
 	SourceContext      judge.SourceContext
 
-	Verifier        judge.StructureVerifier
-	ConfigInstaller initgavel.ConfigInstaller
-	ToolCatalog     initgavel.ToolCatalogProvider
-	ConfigReader    loadgavelspace.Finder
+	Verifier judge.StructureVerifier
 
 	JudgeTargetResolver judge.TargetResolver
 	ServerConnector     judge.ServerConnector
@@ -94,7 +93,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	)
 	root.AddCommand(judge.NewCommand(runner))
 	root.AddCommand(lint.NewCommand(runner))
-	root.AddCommand(initgavel.NewCommand(deps.WorkspaceResolver, deps.ConfigInstaller, deps.ToolCatalog, deps.ConfigReader))
+	root.AddCommand(initgavel.NewCommand(deps.WorkspaceResolver, deps.InitWorkspace, initgavel.NewPrompts()))
 	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.ValidateWorkspace))
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
 	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, deps.RegisterDeclared, NewBaselineSummary(deps.GetBaselineHandler)))

@@ -85,59 +85,64 @@ func (r *BaselineRepository) Save(ctx context.Context, toSave baseline.Baseline)
 	return nil
 }
 
+type storedBaseline struct {
+	fingerprints     string
+	violations       string
+	percent          *float64
+	byFile           *string
+	standsForRun     sql.NullTime
+	findingOrigins   string
+	violationOrigins string
+	version          int
+}
+
 func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) (baseline.Baseline, error) {
-	var fingerprintsJSON, violationsJSON, findingOriginsJSON, violationOriginsJSON string
-	var percent *float64
-	var byFileJSON *string
-	var standsForRun sql.NullTime
-	var version int
+	var stored storedBaseline
 	err := r.db.QueryRowContext(ctx, `
 		SELECT fingerprints, arch_ids, coverage_percent, coverage_by_file, stands_for_run_started_at, finding_origins, violation_origins, version
 		FROM project_baselines
 		WHERE project_id = ? AND branch = ? AND tenant_id = ?
-	`, projectID.UUID(), branch.String(), tenantID.UUID()).Scan(&fingerprintsJSON, &violationsJSON, &percent, &byFileJSON, &standsForRun, &findingOriginsJSON, &violationOriginsJSON, &version)
+	`, projectID.UUID(), branch.String(), tenantID.UUID()).Scan(&stored.fingerprints, &stored.violations, &stored.percent, &stored.byFile,
+		&stored.standsForRun, &stored.findingOrigins, &stored.violationOrigins, &stored.version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return baseline.Baseline{}, fmt.Errorf("%w: %s on %s", baseline.ErrBaselineNotFound, projectID, branch)
 	}
 	if err != nil {
 		return baseline.Baseline{}, fmt.Errorf("query baseline: %w", err)
 	}
-
-	rebuilt, err := rebuildBaseline(tenantID, projectID, branch, fingerprintsJSON, violationsJSON, findingOriginsJSON, violationOriginsJSON, percent, byFileJSON, standsForRun.Time, version)
+	known, err := stored.standing()
+	if err != nil {
+		return baseline.Baseline{}, database.Unreadable("baseline of project "+projectID.String()+" on "+branch.String(), err)
+	}
+	rebuilt, err := baseline.Reconstitute(tenantID, projectID, branch, known, stored.standsForRun.Time.UTC(), stored.version)
 	if err != nil {
 		return baseline.Baseline{}, database.Unreadable("baseline of project "+projectID.String()+" on "+branch.String(), err)
 	}
 	return rebuilt, nil
 }
 
-func rebuildBaseline(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, fingerprintsJSON, violationsJSON, findingOriginsJSON, violationOriginsJSON string, percent *float64, byFileJSON *string, standsForRun time.Time, version int) (baseline.Baseline, error) {
-	findings, err := findingsFrom(fingerprintsJSON)
+func (stored storedBaseline) standing() (standing.Standing, error) {
+	findings, err := findingsFrom(stored.fingerprints)
 	if err != nil {
-		return baseline.Baseline{}, err
+		return standing.Standing{}, err
 	}
-	violations, err := violationsFrom(violationsJSON)
+	violations, err := violationsFrom(stored.violations)
 	if err != nil {
-		return baseline.Baseline{}, err
+		return standing.Standing{}, err
 	}
-	findingOrigins, err := originsFrom(findingOriginsJSON)
+	findingOrigins, err := originsFrom(stored.findingOrigins)
 	if err != nil {
-		return baseline.Baseline{}, fmt.Errorf("finding origins: %w", err)
+		return standing.Standing{}, fmt.Errorf("finding origins: %w", err)
 	}
-	violationOrigins, err := originsFrom(violationOriginsJSON)
+	violationOrigins, err := originsFrom(stored.violationOrigins)
 	if err != nil {
-		return baseline.Baseline{}, fmt.Errorf("violation origins: %w", err)
+		return standing.Standing{}, fmt.Errorf("violation origins: %w", err)
 	}
-	findings = findings.WithOrigins(findingOrigins)
-	violations = violations.WithOrigins(violationOrigins)
-	coverage, err := coverageFrom(percent, byFileJSON)
+	coverage, err := coverageFrom(stored.percent, stored.byFile)
 	if err != nil {
-		return baseline.Baseline{}, fmt.Errorf("coverage: %w", err)
+		return standing.Standing{}, fmt.Errorf("coverage: %w", err)
 	}
-	stored, err := baseline.Reconstitute(tenantID, projectID, branch, standing.New(findings, violations, coverage), standsForRun.UTC(), version)
-	if err != nil {
-		return baseline.Baseline{}, fmt.Errorf("reconstitute baseline: %w", err)
-	}
-	return stored, nil
+	return standing.New(findings.WithOrigins(findingOrigins), violations.WithOrigins(violationOrigins), coverage), nil
 }
 
 func standsForColumn(standsFor time.Time) any {

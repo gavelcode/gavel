@@ -47,7 +47,7 @@ func Of(submissions []Submission) (Dossier, error) {
 		submittedBy:   make(map[evidence.Subtype][]evidence.Source),
 	}
 	var reported []finding.Finding
-	firstFiledUnder := make(map[string]evidence.Subtype)
+	filings := make(map[string]filing)
 	for _, submission := range submissions {
 		each := submission.content
 		subtype := each.Subtype()
@@ -77,17 +77,18 @@ func Of(submissions []Submission) (Dossier, error) {
 		made.submittedBy[subtype] = appendOnce(made.submittedBy[subtype], submission.source)
 		for _, found := range content.Findings() {
 			fingerprint := found.ID().Value()
-			if filedUnder, filed := firstFiledUnder[fingerprint]; !filed || subtype.String() < filedUnder.String() {
-				firstFiledUnder[fingerprint] = subtype
+			candidate := filing{subtype: subtype, origin: standing.NewOrigin(submission.source, found.FilePath())}
+			if held, filed := filings[fingerprint]; !filed || candidate.precedes(held) {
+				filings[fingerprint] = candidate
+				made.origins[fingerprint] = candidate.origin
 			}
-			made.origins[fingerprint] = earlierOf(made.origins, fingerprint, standing.NewOrigin(submission.source, found.FilePath()))
 			reported = append(reported, found)
 		}
 	}
 	made.findings = finding.Distinct(reported)
 	for _, listed := range made.findings {
 		fingerprint := listed.ID().Value()
-		subtype := firstFiledUnder[fingerprint]
+		subtype := filings[fingerprint].subtype
 		made.bySubtype[subtype] = append(made.bySubtype[subtype], fingerprint)
 	}
 	return made, nil
@@ -99,6 +100,18 @@ func earlierOf(held map[string]standing.Origin, key string, candidate standing.O
 		return candidate
 	}
 	return current
+}
+
+type filing struct {
+	subtype evidence.Subtype
+	origin  standing.Origin
+}
+
+func (candidate filing) precedes(held filing) bool {
+	if candidate.subtype != held.subtype {
+		return candidate.subtype.String() < held.subtype.String()
+	}
+	return originPrecedes(candidate.origin, held.origin)
 }
 
 func originPrecedes(candidate, current standing.Origin) bool {

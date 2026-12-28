@@ -501,3 +501,28 @@ func TestAViolationOutsideTheScopeOfTheRunThatSawItHasNoKnownDirectoryButKeepsIt
 		outside.ID(): standing.NewOrigin(tool, ""),
 	}, observed.Violations().Origins())
 }
+
+func TestAFindingTwoSourcesReportedUnderTwoSubtypesIsFiledWithOneSubmissionWhateverTheOrder(t *testing.T) {
+	sast, err := finding.NewContent(evidence.SubtypeSAST, []finding.Finding{foundIn(t, "a", "x.go")})
+	require.NoError(t, err)
+	alpha := dossier.Submitted(casefiletest.Source(t, "alpha"), sast)
+	beta := dossier.Submitted(casefiletest.Source(t, "beta"), qualityOf(t, foundIn(t, "a", "x.go")))
+	nothingFromAlpha, err := finding.NewContent(evidence.SubtypeSAST, nil)
+	require.NoError(t, err)
+	later := ofSubmissions(t,
+		dossier.Submitted(casefiletest.Source(t, "alpha"), nothingFromAlpha),
+		dossier.Submitted(casefiletest.Source(t, "beta"), qualityOf(t)),
+	)
+	laterStanding, err := later.Standing()
+	require.NoError(t, err)
+	for name, submissions := range map[string][]dossier.Submission{"alpha first": {alpha, beta}, "beta first": {beta, alpha}} {
+		t.Run(name, func(t *testing.T) {
+			observed, err := ofSubmissions(t, submissions...).Standing()
+
+			require.NoError(t, err)
+			assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"a"}, evidence.SubtypeSAST: nil}, observed.Findings().BySubtype())
+			assert.Equal(t, map[string]standing.Origin{"a": standing.NewOrigin(casefiletest.Source(t, "beta"), "x.go")}, observed.Findings().Origins())
+			assert.Empty(t, observed.RatchetedBy(laterStanding).Fingerprints(), "neither source reports it any more: it is resolved")
+		})
+	}
+}

@@ -272,6 +272,24 @@ func TestRunCoverage_AFileWithoutCoverageIsAnError(t *testing.T) {
 	assert.Contains(t, err.Error(), `no coverage data for file "typo.go"`)
 }
 
+func TestRunCoverage_WhenNothingWasMeasuredThatIsTheAnswerWhateverFilesOrPackagesAreAsked(t *testing.T) {
+	document := `{"projects":[{"name":"core","verdict":"fail","rulings":[],
+		"notes":[{"code":"coverage_not_measured","text":"Coverage was not measured: the run produced no coverage data."}]}]}`
+	for name, input := range map[string]CoverageInput{
+		"files":    {Files: []string{"a.go"}},
+		"packages": {Packages: []string{"core/..."}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result, err := runCoverageOn(t, document, input)
+
+			require.NoError(t, err)
+			assert.Contains(t, result, "Coverage was not measured: the run produced no coverage data.")
+			assert.Contains(t, result, "Coverage: not measured")
+			assert.NotContains(t, result, "typo")
+		})
+	}
+}
+
 func TestRunCoverage_FilesThatHaveCoverageAreAnswered(t *testing.T) {
 	result, err := runCoverageOn(t, coverageJSON, CoverageInput{Files: []string{"a.go"}})
 

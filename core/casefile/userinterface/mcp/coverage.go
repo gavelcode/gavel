@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,6 +68,10 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 		return formatCoverageDiff(resp), nil
 	}
 
+	if nothingMeasured(resp) {
+		return formatCoverage(resp, nil), nil
+	}
+
 	files := input.Files
 	if len(input.Files) > 0 {
 		if err := checkFiles(resp, input.Files); err != nil {
@@ -81,6 +86,10 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 	}
 
 	return formatCoverage(resp, files), nil
+}
+
+func nothingMeasured(resp judgeResponse) bool {
+	return !slices.ContainsFunc(resp.Projects, func(proj judgeProject) bool { return proj.CoveragePercent != nil })
 }
 
 func formatCoverageDiff(resp judgeResponse) string {

@@ -123,3 +123,19 @@ func TestCollectEvidence_FindingsAndBridgesOverTheRealCollectors(t *testing.T) {
 		"findings=2 docs=4 buildWarning=\"bazel build had failures\" unanalyzed=[dddcheck]",
 	}, summaryOf(result))
 }
+
+func TestCollectEvidence_AToolWhoseReportsAreAllOutOfTheScopeAnalysedNothing(t *testing.T) {
+	fake := &flowRunner{
+		analysis: &runner.AnalysisResult{
+			SARIFFiles: map[string][]runner.SARIFFile{"go_golangci_lint_submission_aspect": {{Name: "other/a.golangci.sarif", Data: []byte(golangciDoc)}}},
+		},
+		bridges: map[string]*runner.BridgeResult{"//tools:todo": {Files: []runner.SARIFFile{{Name: "other/a.todo.sarif", Data: []byte(validBridgeDoc)}}}},
+	}
+
+	result := executeFlow(t, fake, bridgeNamed("todo"))
+
+	assert.Empty(t, result.ReportedTools)
+	assert.Equal(t, []string{"golangci-lint", "dddcheck"}, result.UnanalyzedTools)
+	assert.Zero(t, result.FindingsCount)
+	assert.Contains(t, summaryOf(result), "evidence tool_execution source=todo findings=0 failure[todo|the bridge reported only on packages outside the project or excluded from it, so it analysed nothing here|degraded=false|bridge]")
+}

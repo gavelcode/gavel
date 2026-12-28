@@ -116,3 +116,16 @@ func TestBridgeCollectorGivesTheSameFilesWhenTheBridgeIsBuiltWithTheCatalog(t *t
 	assert.Equal(t, fromAlone, fromTogether)
 	assert.Len(t, fromTogether, 1)
 }
+
+func TestBridgeCollectorFailsWhenAllItsFilesAreOutOfTheScope(t *testing.T) {
+	workspace := packagesWithBuildFiles(t, "payments/app", "payments/gen")
+	built := &runner.BridgeResult{Files: []runner.SARIFFile{{Name: "payments/gen/gen.todo.sarif", Data: []byte(validBridgeDoc)}}}
+	c := collector.NewBazelBridgeCollector(&fakeBridgeRunner{results: map[string]*runner.BridgeResult{"//tools:todo.bzl%todo": built}})
+
+	got, err := c.CollectBridge(context.Background(), workspace, []string{"//payments/...", "-//payments/gen/..."}, spec("todo"), nil)
+
+	require.Error(t, err)
+	assert.Empty(t, got)
+	assert.Contains(t, err.Error(), "outside the project")
+	assert.Contains(t, err.Error(), "analysed nothing")
+}

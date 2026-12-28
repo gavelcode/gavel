@@ -2,6 +2,7 @@ package collector
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
@@ -40,6 +41,9 @@ func (c *BazelBridgeCollector) CollectBridge(ctx context.Context, workspace stri
 	scoped, err := inScope(workspace, targets, map[string][]runner.SARIFFile{bridge.Aspect: built.Files})
 	if err != nil {
 		return nil, err
+	}
+	if len(built.Files) > 0 && len(scoped[bridge.Aspect]) == 0 {
+		return nil, bridgeBuildError{cause: fmt.Errorf("the bridge reported only on packages outside the project or excluded from it, so it analysed nothing here")}
 	}
 	files := make([]collectevidence.BridgeFile, 0, len(built.Files))
 	for _, file := range scoped[bridge.Aspect] {

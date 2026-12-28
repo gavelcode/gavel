@@ -273,6 +273,16 @@ func TestRunLintFile_NoFindingsIsNotSaidWhenNoAnalyzerLookedAtTheFile(t *testing
 	assert.Contains(t, result, "No analyzer of the project looks at docs/notes.md")
 }
 
+func TestRunLintFile_AFindingWithoutALineHasNoLineZero(t *testing.T) {
+	document := `{"projects":[{"name":"core","target_file":"main.go","reported_tools":["golangci-lint"],"nobody_looked":false,"findings":[{"tool":"golangci-lint","rule_id":"gofmt","severity":"warning","file_path":"main.go","line":0,"message":"not formatted"}]}]}`
+
+	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "main.go"})
+
+	require.NoError(t, err)
+	assert.NotContains(t, result, "Line 0")
+	assert.Contains(t, result, "[warning] not formatted (golangci-lint:gofmt)")
+}
+
 func TestRunLintFile_NoFindingsIsSaidWhenAnAnalyzerLooked(t *testing.T) {
 	document := `{"projects":[{"name":"core","target_file":"main.go","reported_tools":["golangci-lint"],"nobody_looked":false,"findings":[]}]}`
 

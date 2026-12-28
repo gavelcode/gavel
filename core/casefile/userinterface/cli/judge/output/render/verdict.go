@@ -113,7 +113,7 @@ func CoverageWarning(message string) string {
 }
 
 func NoAnalyzerLooked(project, file string) string {
-	msg := fmt.Sprintf("  ⚠ no analyzer of %s reported anything: no finding is not a clean project", project)
+	msg := fmt.Sprintf("  ⚠ no analyzer looked for findings in %s: 0 findings does not mean that the code is clean", project)
 	if file != "" {
 		msg = fmt.Sprintf("  ⚠ no analyzer of %s looks at %s: no finding is not a clean file", project, file)
 	}

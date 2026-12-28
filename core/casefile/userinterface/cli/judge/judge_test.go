@@ -896,7 +896,7 @@ func TestEmitResults_AWholeProjectRunThatNoAnalyzerReportedOnIsNotSaidAsClean(t 
 
 	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
 
-	assert.Contains(t, out.String(), "no analyzer of core reported anything: no finding is not a clean project")
+	assert.Contains(t, out.String(), "no analyzer looked for findings in core: 0 findings does not mean that the code is clean")
 }
 
 func TestEmitResults_AWholeProjectRunThatAnAnalyzerReportedOnSaysNothingAboutIt(t *testing.T) {

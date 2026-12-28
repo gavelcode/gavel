@@ -226,7 +226,7 @@ func newFindings(file string, found sortedFindings) string {
 	}
 	fmt.Fprintf(&builder, "# %s %s (%d)\n\n", title, file, len(found.fresh))
 	for _, finding := range found.fresh {
-		fmt.Fprintf(&builder, "Line %d: [%s] %s (%s:%s)", finding.Line, finding.Severity, finding.Message, finding.Tool, finding.RuleID)
+		fmt.Fprintf(&builder, "%s[%s] %s (%s:%s)", linePrefix(finding.Line), finding.Severity, finding.Message, finding.Tool, finding.RuleID)
 		if isBridge(finding.Provenance) {
 			builder.WriteString(" " + bridgeLabel)
 		}
@@ -243,7 +243,7 @@ func acceptedFindings(found sortedFindings, includeAccepted bool) string {
 			fmt.Fprintf(&builder, "\nAlready accepted (%d):\n", len(found.accepted))
 		}
 		for _, finding := range found.accepted {
-			fmt.Fprintf(&builder, "Line %d: [%s] %s (%s:%s) [already accepted]\n", finding.Line, finding.Severity, finding.Message, finding.Tool, finding.RuleID)
+			fmt.Fprintf(&builder, "%s[%s] %s (%s:%s) [already accepted]\n", linePrefix(finding.Line), finding.Severity, finding.Message, finding.Tool, finding.RuleID)
 		}
 	case len(found.accepted) > 0 && len(found.fresh) > 0:
 		fmt.Fprintf(&builder, "\n%d already accepted; include_accepted: true lists them.\n", len(found.accepted))
@@ -256,4 +256,11 @@ func startBlock(builder *strings.Builder) {
 		builder.WriteString("\n")
 	}
 	builder.WriteString("\n")
+}
+
+func linePrefix(line int) string {
+	if line == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Line %d: ", line)
 }

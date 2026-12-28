@@ -124,7 +124,7 @@ func TestRunFindings_NoFindingsIsNotSaidWhenNoAnalyzerReported(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No findings")
-	assert.Contains(t, result, "No analyzer of core reported anything")
+	assert.Contains(t, result, "No analyzer looked for findings in core")
 }
 
 func TestRunFindings_NoFindingsIsSaidWhenSomeProjectWasAnalysed(t *testing.T) {
@@ -134,7 +134,7 @@ func TestRunFindings_NoFindingsIsSaidWhenSomeProjectWasAnalysed(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "No findings")
-	assert.Contains(t, result, "No analyzer of core reported anything")
+	assert.Contains(t, result, "No analyzer looked for findings in core")
 }
 
 func TestRunFindings_WithProjectFilter(t *testing.T) {

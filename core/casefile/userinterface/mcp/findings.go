@@ -103,7 +103,7 @@ func noAnalyzerReported(projects []string) string {
 	if len(projects) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("No analyzer of %s reported anything: no finding is not a clean project.\n\n", strings.Join(projects, ", "))
+	return fmt.Sprintf("No analyzer looked for findings in %s: 0 findings does not mean that the code is clean.\n\n", strings.Join(projects, ", "))
 }
 
 func countFindings(resp lintResponse) int {

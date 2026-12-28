@@ -105,7 +105,7 @@ func count(thresholds map[string]float64, name string) (*int, error) {
 	}
 	whole, err := gateinput.CountOf(name, value)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the limit of the gate: %w", err)
 	}
 	return &whole, nil
 }

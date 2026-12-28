@@ -2,6 +2,7 @@ package json
 
 import (
 	encjson "encoding/json"
+	"fmt"
 	"io"
 	"time"
 
@@ -144,7 +145,10 @@ type noTargetBuildsDTO struct {
 func WriteNoTargetBuilds(writer io.Writer, file, message string) error {
 	enc := encjson.NewEncoder(writer)
 	enc.SetIndent("", "  ")
-	return enc.Encode(responseDTO{Projects: []projectDTO{}, NoTargetBuilds: &noTargetBuildsDTO{File: file, Message: message}})
+	if err := enc.Encode(responseDTO{Projects: []projectDTO{}, NoTargetBuilds: &noTargetBuildsDTO{File: file, Message: message}}); err != nil {
+		return fmt.Errorf("write the answer for %s: %w", file, err)
+	}
+	return nil
 }
 
 func Write(writer io.Writer, results []judgeworkspace.ProjectResult) error {

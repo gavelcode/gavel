@@ -364,7 +364,7 @@ func TestNewCommandRefusesTheCoverageOfAFileThatIsNotInTheRepository(t *testing.
 			})
 
 			require.ErrorIs(t, err, ingestevidence.ErrInvalidCommand)
-			assert.ErrorIs(t, err, casefilevo.ErrInvalidSourcePath)
+			require.ErrorIs(t, err, casefilevo.ErrInvalidSourcePath)
 			assert.Equal(t, failure.Validation, failure.Of(err))
 		})
 	}

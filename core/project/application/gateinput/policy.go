@@ -115,9 +115,9 @@ func wholeNumber(value *int) *float64 {
 }
 
 func CountOf(name string, value float64) (int, error) {
-	count, err := gatepolicy.CountOf(name, value)
+	limit, err := gatepolicy.NewLimit(name, value)
 	if err != nil {
 		return 0, fmt.Errorf("limit %s: %w", name, err)
 	}
-	return count, nil
+	return limit.Whole(), nil
 }

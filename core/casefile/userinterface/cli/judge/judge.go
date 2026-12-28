@@ -101,7 +101,7 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 		var unbuilt judgeworkspace.NoTargetBuildsFileError
 		if opts.JSONOutput && errors.As(err, &unbuilt) {
 			if written := outputjson.WriteNoTargetBuilds(writer, unbuilt.File, err.Error()); written != nil {
-				return written
+				return fmt.Errorf("write the answer for %s: %w", unbuilt.File, written)
 			}
 		}
 		return explained(err)

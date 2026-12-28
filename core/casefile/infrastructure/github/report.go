@@ -19,6 +19,7 @@ const (
 	severityWarning  = "warning"
 	provenanceBridge = "bridge"
 	bridgeLabel      = "bridge — not guaranteed by gavel"
+	noFigure         = "—"
 	minGitHubLine    = 1
 
 	maxSummaryBytes           = 65535
@@ -116,7 +117,7 @@ func summaryOf(report reportchecks.Report, limit int) string {
 	head.WriteString("|---------|---------|-----|-------|----------|\n")
 	var uncompared, absolute []string
 	for _, project := range report.Projects {
-		fixed, fresh := "—", "—"
+		fixed, fresh := noFigure, noFigure
 		switch {
 		case project.Absolute:
 			absolute = append(absolute, project.Name)
@@ -238,7 +239,7 @@ func verdictMark(passed bool) string {
 
 func coverageCell(measured *float64) string {
 	if measured == nil {
-		return "—"
+		return noFigure
 	}
 	return percent.Figure(*measured).Text()
 }

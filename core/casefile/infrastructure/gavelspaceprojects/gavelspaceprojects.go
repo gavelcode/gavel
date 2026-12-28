@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -40,7 +41,7 @@ func (r *Resolver) ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, g
 	for _, raw := range result.ProjectIDs {
 		parsed, err := projectvo.ParseProjectID(raw)
 		if err != nil {
-			return nil, fmt.Errorf("project id %q of gavelspace %s: %w", raw, gavelspace, err)
+			return nil, database.Unreadable("gavelspace "+gavelspace, fmt.Errorf("project id %q: %w", raw, err))
 		}
 		ids = append(ids, parsed)
 	}

@@ -30,15 +30,15 @@ func TestRunArch_AProjectWithNoArchitectureRulingWasNotEvaluated(t *testing.T) {
 	assert.Contains(t, result, "architecture was not evaluated")
 }
 
-func TestRunArch_ARulingThatFailedWithoutViolationsSaysWhy(t *testing.T) {
+func TestRunArch_ARulingThatFailedWithoutViolationsIsNotCalledNotEvaluated(t *testing.T) {
 	archJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":0,"rulings":[{"subtype":"architecture","passed":false,"state":"failed","detail":"no architecture evidence was submitted"}]}]}`
 
 	result, err := runArch(context.Background(), fakeCLI(t, archJSON), ArchInput{})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No architecture violations found")
-	assert.Contains(t, result, "architecture was not evaluated")
-	assert.Contains(t, result, "no architecture evidence was submitted")
+	assert.NotContains(t, result, "not evaluated", "the rule was evaluated, and it failed")
+	assert.Contains(t, result, "core — architecture rule failed: no architecture evidence was submitted")
 }
 
 func TestRunArch_TheProjectsThatWereEvaluatedAreNotHiddenByTheOnesThatWereNot(t *testing.T) {

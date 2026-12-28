@@ -44,23 +44,23 @@ func runArch(ctx context.Context, cli *executor.CLI, input ArchInput) (string, e
 
 const archSubtype = "architecture"
 
-func architectureNotEvaluated(proj judgeProject) (string, bool) {
+func architectureUnanswered(proj judgeProject) (string, bool) {
 	for _, ruling := range proj.Rulings {
 		if ruling.Subtype != archSubtype {
 			continue
 		}
 		switch {
 		case ruling.notEvaluated():
-			return "the run did not collect architecture evidence", true
+			return "architecture was not evaluated: the run did not collect architecture evidence", true
 		case !ruling.Passed && proj.Newness.violations() == 0:
-			return ruling.Detail, true
+			return "architecture rule failed: " + ruling.Detail, true
 		}
 		return "", false
 	}
 	if proj.Newness.violations() > 0 {
 		return "", false
 	}
-	return "its gate has no architecture rule", true
+	return "architecture was not evaluated: its gate has no architecture rule", true
 }
 
 func formatArchOutput(output []byte) (string, error) {
@@ -75,8 +75,8 @@ func formatArchOutput(output []byte) (string, error) {
 	for _, proj := range resp.Projects {
 		totalNew += proj.Newness.NewViolations
 		totalAccepted += proj.Newness.AcceptedViolations
-		if reason, notEvaluated := architectureNotEvaluated(proj); notEvaluated {
-			fmt.Fprintf(&skipped, "## %s — architecture was not evaluated: %s\n", proj.Name, reason)
+		if unanswered, skippedProject := architectureUnanswered(proj); skippedProject {
+			fmt.Fprintf(&skipped, "## %s — %s\n", proj.Name, unanswered)
 			continue
 		}
 		evaluated = append(evaluated, proj.Name)

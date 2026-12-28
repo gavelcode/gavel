@@ -138,7 +138,7 @@ func minimalDeps() app.Deps {
 		Languages:           stubLanguages{},
 		LoadWsHandler:       loadgavelspace.NewHandler(stubFinder{}, stubProjectRules{}, stubLanguages{}),
 		OpenWorkspace:       openworkspace.NewHandler(stubLoader{}, stubRegisterDeclared{}),
-		GetBaselineHandler:  getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}),
+		GetBaselineHandler:  getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}, casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}),
 	}
 }
 

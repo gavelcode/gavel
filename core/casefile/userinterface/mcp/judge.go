@@ -178,8 +178,15 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 		if line := judgedAgainst(proj); line != "" {
 			builder.WriteString(line + "\n")
 		}
-		fmt.Fprintf(&builder, "Findings: %d (%d new)\n", proj.FindingsCount, proj.Newness.NewFindings)
-		if proj.Newness.violations() > 0 {
+		if proj.Newness.absolute() {
+			fmt.Fprintf(&builder, "Findings: %d (%s)\n", proj.FindingsCount, notComparedAbsolute)
+			if proj.ViolationsCount > 0 {
+				fmt.Fprintf(&builder, "Architecture violations: %d (%s)\n", proj.ViolationsCount, notComparedAbsolute)
+			}
+		} else {
+			fmt.Fprintf(&builder, "Findings: %d (%d new)\n", proj.FindingsCount, proj.Newness.NewFindings)
+		}
+		if !proj.Newness.absolute() && proj.Newness.violations() > 0 {
 			fmt.Fprintf(&builder, "Architecture violations: %d (%d new)\n", proj.Newness.violations(), proj.Newness.NewViolations)
 		}
 		if proj.CoveragePercent != nil {

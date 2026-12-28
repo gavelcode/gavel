@@ -188,6 +188,24 @@ func TestFormatJudgeOutput_WithoutABaselineEverythingCountsAsNewAndItSaysSo(t *t
 	assert.NotContains(t, result, "already accepted:")
 }
 
+func TestFormatJudgeOutput_AnAbsoluteRunSaysNothingWasComparedAndListsNothingAsNew(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","findings_count":1,"violations_count":2,
+		"newness":{"findings_compared":false,"findings_comparison":"absolute","new_findings":0,"accepted_findings":0,"violations_compared":false,"violations_comparison":"absolute","new_violations":0,"accepted_violations":0},
+		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 errors (max 0)"}],
+		"findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/a.go","line":3,"message":"unchecked error"}],
+		"violations":[{"rule":"layer","source_pkg":"api","target_pkg":"domain","message":"api imports domain"}]}`)
+
+	result, err := formatJudgeOutput(judged(input, 1))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Findings: 1 (not compared: absolute run)")
+	assert.Contains(t, result, "Architecture violations: 2 (not compared: absolute run)")
+	assert.Contains(t, result, "Not compared: absolute run")
+	assert.NotContains(t, result, "No baseline to compare with")
+	assert.NotContains(t, result, "New findings (")
+	assert.NotContains(t, result, "core/a.go:3")
+}
+
 func TestFormatJudgeOutput_ListsAtMostFiftyNewOnesAndSaysWhereTheRestAre(t *testing.T) {
 	var findings []string
 	for line := 1; line <= 60; line++ {

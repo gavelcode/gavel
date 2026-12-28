@@ -578,7 +578,7 @@ func TestSettingAPasswordThatBreaksTheRuleFails(t *testing.T) {
 	require.Error(t, err)
 }
 
-func personWithAToken(t *testing.T, env serverEnv) {
+func personWithAToken(t *testing.T, env serverEnv) string {
 	t.Helper()
 	first := login(t, env, "acme", "owner@acme.test", "acme-secret-1")
 	require.Equal(t, http.StatusOK, first.status, first.body)
@@ -592,6 +592,33 @@ func personWithAToken(t *testing.T, env serverEnv) {
 		[]byte(`{"name":"ci-bot","scopes":["read"],"expires_in_days":30}`), sessionOf(t, second))
 	require.NoError(t, err)
 	require.Equal(t, http.StatusCreated, created.status, created.body)
+	var issued struct {
+		Token string `json:"token"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(created.body), &issued))
+	require.NotEmpty(t, issued.Token)
+	return issued.Token
+}
+
+func statusWithToken(t *testing.T, env serverEnv, token string) int {
+	t.Helper()
+	request, err := http.NewRequestWithContext(context.Background(), http.MethodGet, env.url+"/api/v1/me", nil)
+	require.NoError(t, err)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response, err := http.DefaultClient.Do(request)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	return response.StatusCode
+}
+
+func changeThePasswordFromTheTemporaryOne(t *testing.T, env serverEnv, temporary string) {
+	t.Helper()
+	opened := login(t, env, "acme", "owner@acme.test", temporary)
+	require.Equal(t, http.StatusOK, opened.status, opened.body)
+	changed, err := send(t, http.MethodPost, env.url+"/api/v1/me/password",
+		[]byte(`{"current_password":"`+temporary+`","new_password":"acme-secret-3"}`), sessionOf(t, opened))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNoContent, changed.status, changed.body)
 }
 
 func TestSettingAPasswordSaysThatTheTokensAreOnHoldUntilItIsChanged(t *testing.T) {
@@ -668,12 +695,12 @@ func TestSettingAPasswordWithRevokeTokensRevokesThemOfASuspendedOrganization(t *
 	assert.Equal(t, 1, revoked)
 }
 
-func TestSettingAPasswordSaysThatTheTokensOfADeactivatedPersonWorkAgainWhenTheyAreActive(t *testing.T) {
+func TestSettingAPasswordSaysWhatTheTokensOfADeactivatedPersonWaitForAndTheyWorkThen(t *testing.T) {
 	env := configured(t)
 	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
 	started := startServer(t, env)
 	defer func() { require.NoError(t, started.shutDown(t)) }()
-	personWithAToken(t, env)
+	token := personWithAToken(t, env)
 	_, err := env.database.ExecContext(context.Background(), `UPDATE iam_users SET is_active = false`)
 	require.NoError(t, err)
 
@@ -682,8 +709,35 @@ func TestSettingAPasswordSaysThatTheTokensOfADeactivatedPersonWorkAgainWhenTheyA
 	require.NoError(t, err)
 	assert.Contains(t, output, "ci-bot")
 	assert.Contains(t, output, "1 token is refused while the person or the organization is not active")
-	assert.Contains(t, output, "will work again when the person is active")
+	assert.Contains(t, output, "they will work again when the person is active and the password has been changed")
+	assert.NotContains(t, output, "the organization is active")
 	assert.Contains(t, output, "--revoke-tokens")
+	assert.Equal(t, http.StatusUnauthorized, statusWithToken(t, env, token))
+	_, err = env.database.ExecContext(context.Background(), `UPDATE iam_users SET is_active = true`)
+	require.NoError(t, err)
+	changeThePasswordFromTheTemporaryOne(t, env, "temporary-pass-9")
+	assert.Equal(t, http.StatusOK, statusWithToken(t, env, token))
+}
+
+func TestSettingAPasswordSaysWhatTheTokensOfASuspendedOrganizationWaitForAndTheyWorkThen(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	token := personWithAToken(t, env)
+	_, err := execute("tenant", "suspend", "--slug", "acme")
+	require.NoError(t, err)
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-9")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "they will work again when the organization is active and the password has been changed")
+	assert.NotContains(t, output, "the person is active")
+	assert.Equal(t, http.StatusUnauthorized, statusWithToken(t, env, token))
+	_, err = execute("tenant", "activate", "--slug", "acme")
+	require.NoError(t, err)
+	changeThePasswordFromTheTemporaryOne(t, env, "temporary-pass-9")
+	assert.Equal(t, http.StatusOK, statusWithToken(t, env, token))
 }
 
 func TestSettingAPasswordForSomeoneWithoutTokensSaysSo(t *testing.T) {

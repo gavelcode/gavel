@@ -70,7 +70,7 @@ func (m *Members) Add(ctx context.Context, member members.NewMember) (members.Ad
 	if err != nil {
 		return members.Addition{}, translate(fmt.Errorf("add member: %w", err))
 	}
-	added, err := memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.Pending, result.ActiveSince)
+	added, err := memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.PersonActive, result.OrganizationActive, result.Pending, result.ActiveSince)
 	if err != nil {
 		return members.Addition{}, err
 	}
@@ -86,7 +86,7 @@ func (m *Members) ByTenantAndEmail(ctx context.Context, tenantID tenantvo.Tenant
 	if err != nil {
 		return members.Member{}, translate(fmt.Errorf("find member by email: %w", err))
 	}
-	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.Pending, result.ActiveSince)
+	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.PersonActive, result.OrganizationActive, result.Pending, result.ActiveSince)
 }
 
 func (m *Members) ByID(ctx context.Context, userID uservo.UserID) (members.Member, error) {
@@ -98,7 +98,7 @@ func (m *Members) ByID(ctx context.Context, userID uservo.UserID) (members.Membe
 	if err != nil {
 		return members.Member{}, translate(fmt.Errorf("find member by id: %w", err))
 	}
-	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.Pending, result.ActiveSince)
+	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.PersonActive, result.OrganizationActive, result.Pending, result.ActiveSince)
 }
 
 func (m *Members) BySlugAndEmail(ctx context.Context, slug tenantvo.Slug, email uservo.Email) (members.Member, error) {
@@ -110,7 +110,7 @@ func (m *Members) BySlugAndEmail(ctx context.Context, slug tenantvo.Slug, email 
 	if err != nil {
 		return members.Member{}, translate(fmt.Errorf("find member by slug: %w", err))
 	}
-	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.Pending, result.ActiveSince)
+	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.PersonActive, result.OrganizationActive, result.Pending, result.ActiveSince)
 }
 
 func (m *Members) Provision(ctx context.Context, organization members.NewOrganization) (members.Organization, error) {
@@ -129,7 +129,7 @@ func (m *Members) Provision(ctx context.Context, organization members.NewOrganiz
 		return members.Organization{}, fmt.Errorf("provisioned tenant id: %w", err)
 	}
 	admin, err := memberOf(result.AdminUserID, result.TenantID, organization.AdminEmail.String(),
-		organization.AdminDisplayName.String(), result.AdminRole, result.AdminAdmitted, result.AdminPending, result.AdminActiveSince)
+		organization.AdminDisplayName.String(), result.AdminRole, result.AdminAdmitted, result.AdminPersonActive, result.AdminOrganizationActive, result.AdminPending, result.AdminActiveSince)
 	if err != nil {
 		return members.Organization{}, err
 	}
@@ -164,7 +164,7 @@ func (m *Members) Population(ctx context.Context, slug tenantvo.Slug) (members.P
 	return members.Population{TenantID: tenantID, Members: result.Members}, nil
 }
 
-func memberOf(userID, tenantID, email, displayName, role string, admitted, pending bool, activeSince time.Time) (members.Member, error) {
+func memberOf(userID, tenantID, email, displayName, role string, admitted, personActive, organizationActive, pending bool, activeSince time.Time) (members.Member, error) {
 	parsedUser, err := uservo.ParseUserID(userID)
 	if err != nil {
 		return members.Member{}, database.Unreadable("user "+userID, fmt.Errorf("id: %w", err))
@@ -181,7 +181,7 @@ func memberOf(userID, tenantID, email, displayName, role string, admitted, pendi
 	if err != nil {
 		return members.Member{}, database.Unreadable("user "+userID, fmt.Errorf("role: %w", err))
 	}
-	return members.Member{UserID: parsedUser, TenantID: parsedTenant, Email: parsedEmail, DisplayName: displayName, Role: parsedRole, Admitted: admitted, Pending: pending, ActiveSince: activeSince}, nil
+	return members.Member{UserID: parsedUser, TenantID: parsedTenant, Email: parsedEmail, DisplayName: displayName, Role: parsedRole, Admitted: admitted, PersonActive: personActive, OrganizationActive: organizationActive, Pending: pending, ActiveSince: activeSince}, nil
 }
 
 func translate(err error) error {

@@ -69,3 +69,35 @@ func TestReportingTheTokensThatCouldNotBeCountedWhenRevokingSaysTheyMayStillBeAl
 	assert.Contains(t, out.String(), "could not be counted")
 	assert.Contains(t, out.String(), "may still be alive")
 }
+
+func TestReportingTheRefusedTokensSaysExactlyWhatTheyWaitFor(t *testing.T) {
+	refused := []listmytokens.TokenSummary{{Name: "ci", Prefix: "gav_A"}}
+	cases := map[string]struct {
+		missing  tokenstanding.Missing
+		contains string
+	}{
+		"person": {
+			tokenstanding.Missing{PersonNotActive: true, PasswordToChange: true},
+			"they will work again when the person is active and the password has been changed",
+		},
+		"organization": {
+			tokenstanding.Missing{OrganizationNotActive: true, PasswordToChange: true},
+			"they will work again when the organization is active and the password has been changed",
+		},
+		"both": {
+			tokenstanding.Missing{PersonNotActive: true, OrganizationNotActive: true, PasswordToChange: true},
+			"they will work again when the person is active, the organization is active and the password has been changed",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			result := setpassword.Result{StandingKnown: true, Standing: tokenstanding.Result{Refused: refused, Missing: tc.missing}}
+
+			err := reportTokens(&out, result, false)
+
+			require.NoError(t, err)
+			assert.Contains(t, out.String(), tc.contains)
+		})
+	}
+}

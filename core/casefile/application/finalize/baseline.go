@@ -35,11 +35,12 @@ func deltaOf(compared comparison.Comparison, reference standing.Standing) Delta 
 	}
 
 	delta := Delta{
-		NewCount:        fingerprints.NewCount(),
-		FixedCount:      fingerprints.ResolvedCount(),
-		ExistingCount:   fingerprints.ExistingCount(),
-		NewFingerprints: fingerprints.NewIdentifiers(),
-		HasPrevious:     compared.HasPrevious(),
+		NewCount:            fingerprints.NewCount(),
+		FixedCount:          fingerprints.ResolvedCount(),
+		ExistingCount:       fingerprints.ExistingCount(),
+		NewFingerprints:     fingerprints.NewIdentifiers(),
+		HasPrevious:         compared.HasPrevious(),
+		HasPreviousFindings: compared.HasPreviousFindings(),
 
 		PreviousCoveragePercent: previousPercent,
 		PreviousFileCoverage:    toEvidenceFileCoverage(previous.Files()),

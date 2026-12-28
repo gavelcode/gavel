@@ -3,11 +3,12 @@ package finalize
 import "github.com/usegavel/gavel/core/casefile/application/evidencedto"
 
 type Delta struct {
-	NewCount        int
-	FixedCount      int
-	ExistingCount   int
-	NewFingerprints map[string]bool
-	HasPrevious     bool
+	NewCount            int
+	FixedCount          int
+	ExistingCount       int
+	NewFingerprints     map[string]bool
+	HasPrevious         bool
+	HasPreviousFindings bool
 
 	PreviousCoveragePercent *float64
 	PreviousFileCoverage    []evidencedto.FileCoverage

@@ -53,7 +53,7 @@ func newnessOf(collected collectevidence.Result, delta finalize.Delta, absolute 
 		NewFindings:   collected.FindingsCount,
 		NewViolations: distinctViolations(collected.Violations),
 	}
-	if delta.HasPrevious {
+	if delta.HasPreviousFindings {
 		newness.Findings = Compared
 		newness.NewFindings = delta.NewCount
 		newness.AcceptedFindings = delta.ExistingCount

@@ -75,6 +75,10 @@ func resolvedBySubtype(answered, current standing.Standing) map[evidence.Subtype
 
 func (comparison Comparison) HasPrevious() bool { return !comparison.reference.IsEmpty() }
 
+func (comparison Comparison) HasPreviousFindings() bool {
+	return comparison.reference.Findings().IsKnown()
+}
+
 func (comparison Comparison) HasPreviousViolations() bool {
 	return comparison.reference.Violations().IsKnown()
 }

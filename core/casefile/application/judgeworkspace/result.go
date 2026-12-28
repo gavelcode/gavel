@@ -51,7 +51,7 @@ type ProjectResult struct {
 const catalogProvenance = "catalog"
 
 func (r ProjectResult) FindingStatus(fingerprint string) string {
-	if !r.Delta.HasPrevious {
+	if !r.Delta.HasPreviousFindings {
 		return ""
 	}
 	if r.Delta.NewFingerprints[fingerprint] {
@@ -114,7 +114,7 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 	}
 	if r.Delta.HasPrevious || r.Delta.HasArchPrevious {
 		stored.Delta = &storedverdicts.Delta{
-			HasPrevious:   r.Delta.HasPrevious,
+			HasPrevious:   r.Delta.HasPreviousFindings,
 			NewCount:      r.Delta.NewCount,
 			FixedCount:    r.Delta.FixedCount,
 			ExistingCount: r.Delta.ExistingCount,

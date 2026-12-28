@@ -17,7 +17,7 @@ func layerViolation(file string) evidencedto.Violation {
 }
 
 func TestMapSubmitResult_NewnessOfFindingsComesFromTheComparisonWithTheBaseline(t *testing.T) {
-	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 2, ExistingCount: 9}}
+	submitted := submit.Result{Delta: finalize.Delta{HasPreviousFindings: true, NewCount: 2, ExistingCount: 9}}
 
 	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{FindingsCount: 11}, "web", judgeworkspace.Options{})
 
@@ -36,8 +36,19 @@ func TestMapSubmitResult_WithoutABaselineEveryFindingIsNew(t *testing.T) {
 	assert.Zero(t, got.Newness.AcceptedFindings)
 }
 
+func TestMapSubmitResult_ABaselineThatKnowsNoFindingIsNoBaselineForTheFindings(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, HasArchPrevious: true, NewViolationsCount: 1}}
+
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{FindingsCount: 5}, "web", judgeworkspace.Options{})
+
+	assert.Equal(t, judgeworkspace.NoBaseline, got.Newness.Findings)
+	assert.Equal(t, 5, got.Newness.NewFindings)
+	assert.Equal(t, judgeworkspace.Compared, got.Newness.Violations)
+	assert.Equal(t, "", got.FindingStatus("fp"), "no finding was compared, so none has a status")
+}
+
 func TestMapSubmitResult_InAnAbsoluteRunNothingIsNewNorAccepted(t *testing.T) {
-	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 1, ExistingCount: 6, HasArchPrevious: true, NewViolationsCount: 1, ExistingViolationsCount: 1}}
+	submitted := submit.Result{Delta: finalize.Delta{HasPreviousFindings: true, NewCount: 1, ExistingCount: 6, HasArchPrevious: true, NewViolationsCount: 1, ExistingViolationsCount: 1}}
 	collected := collectevidence.Result{FindingsCount: 7, Violations: []evidencedto.Violation{layerViolation("api/a.go")}}
 
 	got := judgeworkspace.MapSubmitResult(submitted, collected, "web", judgeworkspace.Options{Absolute: true})

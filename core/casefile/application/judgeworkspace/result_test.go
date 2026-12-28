@@ -13,7 +13,7 @@ import (
 )
 
 func TestAFindingIsNewOrExistingOnlyWhenThereWasABaselineToCompareWith(t *testing.T) {
-	compared := judgeworkspace.ProjectResult{Delta: judgeworkspace.Delta{HasPrevious: true, NewFingerprints: map[string]bool{"fresh": true}}}
+	compared := judgeworkspace.ProjectResult{Delta: judgeworkspace.Delta{HasPrevious: true, HasPreviousFindings: true, NewFingerprints: map[string]bool{"fresh": true}}}
 	alone := judgeworkspace.ProjectResult{Delta: judgeworkspace.Delta{NewFingerprints: map[string]bool{"fresh": true}}}
 
 	assert.Equal(t, "new", compared.FindingStatus("fresh"))
@@ -43,7 +43,7 @@ func TestTheStoredVerdictKeepsWhatAReportNeeds(t *testing.T) {
 		},
 		Violations: []evidencedto.Violation{violation},
 		Delta: judgeworkspace.Delta{
-			HasPrevious: true, NewCount: 1, FixedCount: 2, ExistingCount: 1, NewFingerprints: map[string]bool{"fresh": true},
+			HasPrevious: true, HasPreviousFindings: true, NewCount: 1, FixedCount: 2, ExistingCount: 1, NewFingerprints: map[string]bool{"fresh": true},
 			HasArchPrevious: true, NewViolationIDs: map[string]bool{violation.ID(): true},
 		},
 	}

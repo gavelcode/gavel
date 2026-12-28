@@ -343,3 +343,16 @@ func TestAnEmptyReferenceKnewNoKind(t *testing.T) {
 	assert.False(t, compared.ReferenceKnew(evidence.SubtypeCodeQuality))
 	assert.False(t, compared.ReferenceKnew(evidence.SubtypeArchitecture))
 }
+
+func TestHasPreviousFindingsIsTrueOnlyWhenTheReferenceKnewFindings(t *testing.T) {
+	current := currentWithAddedFindingAndNoViolation()
+
+	knowsFindings := comparison.Between(standingOf([]string{"kept"}, standing.UnknownViolations(), standing.Unmeasured()), current)
+	knowsViolationsOnly := comparison.Between(standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"old"}), standing.Unmeasured()), current)
+	empty := comparison.Between(standing.Standing{}, current)
+
+	assert.True(t, knowsFindings.HasPreviousFindings())
+	assert.True(t, knowsViolationsOnly.HasPrevious())
+	assert.False(t, knowsViolationsOnly.HasPreviousFindings())
+	assert.False(t, empty.HasPreviousFindings())
+}

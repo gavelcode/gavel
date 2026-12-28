@@ -136,6 +136,20 @@ func TestExecuteArchDeltaIncludedInResult(t *testing.T) {
 	assert.True(t, result.Delta.HasArchPrevious)
 }
 
+func TestExecuteABaselineThatKnowsOnlyViolationsIsAPreviousButNotOfTheFindings(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	kept := mustViolation(t, "layer", "api", "domain", "forbidden import")
+	env.baseline(t, project, "main", nil, []string{kept.ID()}, nil, nil)
+	env.seed(t, project)
+
+	result := executeFinalizeOutcome(t, env, project, caseFileWithArchitectureEvidence(t, project, kept))
+
+	assert.True(t, result.Delta.HasPrevious, "there is a baseline")
+	assert.False(t, result.Delta.HasPreviousFindings, "but it knows no finding")
+	assert.True(t, result.Delta.HasArchPrevious)
+}
+
 func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()

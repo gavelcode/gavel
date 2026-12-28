@@ -28,22 +28,22 @@ func TestRunInit_Failure(t *testing.T) {
 }
 
 func TestRunValidate_Valid(t *testing.T) {
-	cli := fakeCLI(t, "all checks passed")
+	cli := fakeCLI(t, "VALID  Gavel structure is valid")
 
 	result, err := runValidate(context.Background(), cli, ValidateInput{})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "valid")
+	assert.Equal(t, "VALID  Gavel structure is valid", result)
 }
 
 func TestRunValidate_Invalid(t *testing.T) {
-	cli := fakeCLIWithExitCode(t, "missing .bazelrc include", 1)
+	cli := fakeCLIWithExitCode(t, "INVALID  Gavel structure has issues\n  · missing .bazelrc include\n\nCorrect it by hand: gavel init does not rewrite it.", 1)
 
 	result, err := runValidate(context.Background(), cli, ValidateInput{})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "issues")
-	assert.Contains(t, result, "missing .bazelrc include")
+	assert.Equal(t, "INVALID  Gavel structure has issues\n  · missing .bazelrc include\n\nCorrect it by hand: gavel init does not rewrite it.", result)
+	assert.NotContains(t, result, "Run `gavel init` to fix")
 }
 
 func TestRunInit_CLIError(t *testing.T) {
@@ -71,5 +71,5 @@ func TestRunValidate_WithGavelspace(t *testing.T) {
 	cli := fakeCLI(t, "all checks passed")
 	result, err := runValidate(context.Background(), cli, ValidateInput{Gavelspace: t.TempDir()})
 	require.NoError(t, err)
-	assert.Contains(t, result, "valid")
+	assert.Equal(t, "all checks passed", result)
 }

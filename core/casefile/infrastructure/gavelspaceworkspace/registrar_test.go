@@ -36,7 +36,7 @@ projects:
     pattern: //backend/...
     exclude: [//backend/gen/...]
     tooling:
-      Go: [golangci-lint]
+      go: [golangci-lint]
     quality_gate:
       findings:
         max_error: 1
@@ -88,7 +88,7 @@ func TestRegisterDescribesTheWorkspaceWithTheProjectsRegistered(t *testing.T) {
 	assert.Equal(t, []string{"//backend/gen/..."}, backend.ExcludePatterns)
 	assert.Equal(t, "main", backend.DefaultBranch)
 	assert.Equal(t, []string{"go"}, backend.Languages)
-	assert.Equal(t, map[string][]string{"Go": {"golangci-lint"}}, backend.ToolSelection)
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint"}}, backend.ToolSelection)
 	assert.Equal(t, []string{"ci"}, backend.BazelConfigs)
 	require.NotEmpty(t, backend.GateRules)
 	assert.Equal(t, "code_quality", backend.GateRules[0].Subtype)
@@ -148,6 +148,8 @@ func writeArchitecture(t *testing.T, content string) string {
 	workspace := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "architecture.yml"), []byte(content), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "d"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "d", "file.go"), []byte("package d\n"), 0o600))
 	return workspace
 }
 
@@ -180,4 +182,14 @@ func TestRegisterSaysWhetherTheArchitectureLooksForCircles(t *testing.T) {
 
 	assert.True(t, looking.Projects[0].DetectsCycles)
 	assert.False(t, notLooking.Projects[0].DetectsCycles)
+}
+
+func TestRegisterRefusesAWorkspaceWhoseLayerMatchesNoFolder(t *testing.T) {
+	workspace := writeArchitecture(t, "layers:\n  domain: [\"d/...\"]\n  application: [\"internal/aplication/...\"]\n")
+
+	_, err := registrarReadingArchitecture().Register(context.Background(), workspace, writeConfig(t, twoProjects), "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), ".gavel/architecture.yml cannot be used")
+	assert.Contains(t, err.Error(), "application (internal/aplication/...)")
 }

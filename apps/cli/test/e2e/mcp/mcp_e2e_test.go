@@ -162,7 +162,7 @@ func TestCallTool_Validate(t *testing.T) {
 	require.NotEmpty(t, result.Content)
 
 	text := result.Content[0].(*mcpsdk.TextContent).Text
-	assert.Contains(t, text, "valid")
+	assert.Equal(t, "All checks passed.", text)
 }
 
 func TestReadResource_Config(t *testing.T) {

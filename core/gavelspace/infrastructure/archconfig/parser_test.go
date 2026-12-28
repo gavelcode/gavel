@@ -281,3 +281,18 @@ func TestParseLeavesTheDDDSectionToItsOwnChecker(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, policy.Layers(), 1)
 }
+
+func TestParseGivesTheLayersInTheOrderOfTheirNames(t *testing.T) {
+	data := []byte("layers:\n  zeta: [\"z/...\"]\n  alpha: [\"a/...\"]\n  mid: [\"m/...\"]\n  beta: [\"b/...\"]\n")
+
+	for run := 0; run < 50; run++ {
+		policy, err := archconfig.Parse(data)
+		require.NoError(t, err)
+
+		names := make([]string, 0, 4)
+		for _, layer := range policy.Layers() {
+			names = append(names, layer.Name())
+		}
+		require.Equal(t, []string{"alpha", "beta", "mid", "zeta"}, names)
+	}
+}

@@ -39,11 +39,7 @@ type configProject struct {
 }
 
 type configGate struct {
-	Rules []configRule `json:"rules"`
-}
-
-type configRule struct {
-	Subtype string `json:"subtype"`
+	Rules []gateRule `json:"rules"`
 }
 
 func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult, error) {
@@ -80,7 +76,7 @@ func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult
 		if len(proj.Gate.Rules) > 0 {
 			fmt.Fprintf(&builder, "  Quality Gate: %d rules\n", len(proj.Gate.Rules))
 			for _, r := range proj.Gate.Rules {
-				fmt.Fprintf(&builder, "    - %s\n", r.Subtype)
+				fmt.Fprintf(&builder, "    - %s\n", describeRule(r))
 			}
 		}
 		fmt.Fprintln(&builder)

@@ -4,6 +4,7 @@ go_library(
     name = "mcp",
     srcs = [
         "config.go",
+        "gate_rules.go",
         "init.go",
         "projects.go",
         "validate.go",

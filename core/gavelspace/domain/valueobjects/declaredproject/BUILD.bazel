@@ -7,6 +7,7 @@ go_library(
         "gate_rule.go",
         "project.go",
         "projects.go",
+        "starter_gate.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject",
     visibility = ["//visibility:public"],
@@ -22,6 +23,7 @@ go_test(
     srcs = [
         "declaredproject_test.go",
         "helpers_test.go",
+        "starter_gate_test.go",
     ],
     deps = [
         ":declaredproject",

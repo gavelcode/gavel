@@ -38,7 +38,11 @@ type gateDTO struct {
 }
 
 type ruleDTO struct {
-	Subtype string `json:"subtype"`
+	Subtype     string             `json:"subtype"`
+	Thresholds  map[string]float64 `json:"thresholds,omitempty"`
+	Forbidden   []string           `json:"forbidden,omitempty"`
+	MinResolved *int               `json:"min_resolved,omitempty"`
+	MinDelta    *float64           `json:"min_delta,omitempty"`
 }
 
 type baselineDTO struct {
@@ -55,6 +59,7 @@ type architectureDTO struct {
 type layerDTO struct {
 	Name     string   `json:"name"`
 	Patterns []string `json:"patterns"`
+	Library  bool     `json:"library,omitempty"`
 }
 
 type denyDTO struct {
@@ -64,16 +69,16 @@ type denyDTO struct {
 }
 
 func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler, register *registerdeclared.Handler, summary BaselineSummary) *cobra.Command {
-	var configPath string
+	var opts Options
 	cmd := &cobra.Command{
 		Use:   "projects",
 		Short: "List configured projects with quality gates and baselines",
 		Long:  `Read gavel.yaml and baseline data, output project details as JSON.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, configPath, resolveWorkspace, handler, register, summary)
+			return run(cmd, opts.Config, resolveWorkspace, handler, register, summary)
 		},
 	}
-	cmd.Flags().StringVar(&configPath, "config", "", "Path to gavel.yaml")
+	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
@@ -104,8 +109,14 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 	var projects []projectDTO
 	for _, proj := range view.Projects {
 		var rules []ruleDTO
-		for _, r := range proj.GateRules {
-			rules = append(rules, ruleDTO{Subtype: r.Subtype})
+		for _, gate := range proj.GateRules {
+			rules = append(rules, ruleDTO{
+				Subtype:     gate.Subtype,
+				Thresholds:  gate.Thresholds,
+				Forbidden:   gate.Forbidden,
+				MinResolved: gate.MinResolved,
+				MinDelta:    gate.MinDelta,
+			})
 		}
 		findings, violations, err := summary.CountsOf(cmd.Context(), view.TenantID, proj.ID)
 		if err != nil {
@@ -129,7 +140,7 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 		activeProj := view.ArchPolicy
 		var layers []layerDTO
 		for _, l := range activeProj.Layers {
-			layers = append(layers, layerDTO{Name: l.Name, Patterns: l.Patterns})
+			layers = append(layers, layerDTO{Name: l.Name, Patterns: l.Patterns, Library: l.Library})
 		}
 		var denyRules []denyDTO
 		for _, r := range activeProj.Rules {

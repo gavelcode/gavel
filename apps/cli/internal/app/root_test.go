@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"iter"
 	"log/slog"
 	"testing"
 
@@ -17,7 +18,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
+	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -95,10 +100,8 @@ func minimalDeps() app.Deps {
 		Logger:             slog.Default(),
 		LogLevel:           logLevel,
 		Verifier:           stubVerifier{},
-		Architecture:       stubArchitecture{},
-		ConfigInstaller:    stubInstaller{},
-		ToolCatalog:        stubCatalog{},
-		ConfigReader:       stubConfigReader{},
+		ValidateWorkspace:  validateworkspace.NewHandler(stubVerifier{}, stubLoader{}),
+		InitWorkspace:      initworkspace.NewHandler(stubInitDependencies()),
 		ServerConnector:    func(string, string, string) (judge.RemoteServer, error) { return nil, errors.New("no server") },
 		SourceReader:       stubSources{},
 		ProjectGates:       stubGates{},
@@ -124,13 +127,43 @@ type stubSources struct{}
 
 func (stubSources) ReadSource(string, string) ([]byte, error) { return nil, nil }
 
-type stubArchitecture struct{}
-
-func (stubArchitecture) VerifyArchitecture(string) string { return "" }
-
 type stubVerifier struct{}
 
 func (stubVerifier) VerifyStructure(string) ([]string, error) { return nil, nil }
+
+type stubLoader struct{}
+
+func (stubLoader) Execute(context.Context, loadgavelspace.Query) (loadgavelspace.Result, error) {
+	return loadgavelspace.Result{}, errors.New("no config")
+}
+
+type stubFiles struct{}
+
+func (stubFiles) Locate(string, string) (string, bool)           { return "", false }
+func (stubFiles) Write(string, loadgavelspace.Declaration) error { return nil }
+func (stubFiles) Copy(string, string) error                      { return nil }
+
+type stubRules struct{}
+
+func (stubRules) Preview(tenant.TenantID, declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+	return loadgavelspace.ProjectDraft{}, nil
+}
+
+type stubArchitectureFile struct{}
+
+func (stubArchitectureFile) LoadPolicy(string) (archpolicy.Policy, error) {
+	return archpolicy.Policy{}, loadgavelspace.ErrNoArchPolicy
+}
+func (stubArchitectureFile) Write(string, archpolicy.Policy) error { return nil }
+
+type stubWalk struct{}
+
+func (stubWalk) Folders() iter.Seq[string] { return func(func(string) bool) {} }
+func (stubWalk) Err() error                { return nil }
+
+type stubFolders struct{}
+
+func (stubFolders) Walk(string) initworkspace.FolderWalk { return stubWalk{} }
 
 type stubInstaller struct{}
 
@@ -143,8 +176,9 @@ type stubCatalog struct{}
 func (stubCatalog) Catalog([]string) ([]string, []string) { return nil, nil }
 func (stubCatalog) ToolsForLanguage(string) []string      { return nil }
 
-type stubConfigReader struct{}
-
-func (stubConfigReader) Load(string, string) (loadgavelspace.Declaration, error) {
-	return loadgavelspace.Declaration{}, errors.New("no config")
+func stubInitDependencies() initworkspace.Dependencies {
+	return initworkspace.Dependencies{
+		Files: stubFiles{}, Loader: stubLoader{}, Rules: stubRules{}, Architecture: stubArchitectureFile{},
+		Folders: stubFolders{}, Installer: stubInstaller{}, Catalog: stubCatalog{},
+	}
 }

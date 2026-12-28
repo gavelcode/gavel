@@ -2,40 +2,72 @@ package validate_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
-	"os"
-	"path/filepath"
+	"fmt"
+	"io/fs"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/validate"
 )
 
-func stubWorkspaceResolver() (string, error) { return "/tmp/workspace", nil }
+func stubWorkspaceResolver() (string, error) { return "/repo", nil }
 
 func failingWorkspaceResolver() (string, error) { return "", errors.New("no workspace") }
-
-func setupWorkspace(t *testing.T) {
-	t.Helper()
-	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "MODULE.bazel"), []byte(""), 0o644))
-	t.Setenv("BUILD_WORKSPACE_DIRECTORY", dir)
-}
 
 type stubVerifier struct {
 	issues []string
 	err    error
 }
 
-func (s stubVerifier) VerifyStructure(_ string) ([]string, error) {
-	return s.issues, s.err
+func (s stubVerifier) VerifyStructure(string) ([]string, error) { return s.issues, s.err }
+
+type stubLoader struct {
+	result loadgavelspace.Result
+	err    error
+	query  *loadgavelspace.Query
 }
 
-type stubArchitecture struct{ problem string }
+func (s *stubLoader) Execute(_ context.Context, query loadgavelspace.Query) (loadgavelspace.Result, error) {
+	if s.query != nil {
+		*s.query = query
+	}
+	return s.result, s.err
+}
 
-func (s stubArchitecture) VerifyArchitecture(string) string { return s.problem }
+func goodLoader() *stubLoader {
+	return &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml"}}
+}
+
+func missingLoader() *stubLoader {
+	path := "/repo/.gavel/gavel.yaml"
+	read := &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+	return &stubLoader{err: fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError(path, read))}
+}
+
+func brokenLoader() *stubLoader {
+	cause := fmt.Errorf("%w: projects[0] %q: boom", loadgavelspace.ErrInvalidDeclaration, "api")
+	return &stubLoader{err: fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError("/repo/.gavel/gavel.yaml", cause))}
+}
+
+func architectureLoader() *stubLoader {
+	return &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: `unknown layer "domein"`}}}
+}
+
+func execute(t *testing.T, verifier stubVerifier, loader *stubLoader, args ...string) (string, error) {
+	t.Helper()
+	cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(verifier, loader))
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	return buf.String(), err
+}
 
 type failWriter struct{}
 
@@ -55,54 +87,109 @@ func (w *failOnNthWriter) Write(p []byte) (int, error) {
 }
 
 func TestValidateShowsValidWhenNoIssues(t *testing.T) {
-	setupWorkspace(t)
-	cmd := validate.NewCommand(stubWorkspaceResolver, stubVerifier{}, stubArchitecture{})
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetArgs([]string{})
-
-	err := cmd.Execute()
+	out, err := execute(t, stubVerifier{}, goodLoader())
 
 	require.NoError(t, err)
-	assert.Contains(t, buf.String(), "VALID")
-	assert.Contains(t, buf.String(), "structure is valid")
+	assert.Contains(t, out, "VALID")
+	assert.NotContains(t, out, "INVALID")
+	assert.NotContains(t, out, "Run gavel init")
 }
 
-func TestValidateShowsInvalidWithIssues(t *testing.T) {
-	setupWorkspace(t)
-	verifier := stubVerifier{issues: []string{"gavel.bazelrc not found", ".bazelrc missing include"}}
-	cmd := validate.NewCommand(stubWorkspaceResolver, verifier, stubArchitecture{})
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetArgs([]string{})
+func TestValidatePassesTheConfigFlagToTheLoader(t *testing.T) {
+	loader := goodLoader()
+	loader.query = &loadgavelspace.Query{}
 
-	err := cmd.Execute()
+	_, err := execute(t, stubVerifier{}, loader, "--config", "ci/gavel.yaml")
+
+	require.NoError(t, err)
+	assert.Equal(t, "ci/gavel.yaml", loader.query.ConfigPath())
+	assert.Equal(t, "/repo", loader.query.Workspace())
+}
+
+func TestValidateSaysThatALayerThatMatchesNoFolderIsALibraryWhenAllIsValid(t *testing.T) {
+	loader := goodLoader()
+	loader.result.View.ArchPolicy = &loadgavelspace.ArchPolicyView{Layers: []loadgavelspace.ArchLayerView{
+		{Name: "domain", Patterns: []string{"internal/domain/..."}},
+		{Name: "spring", Patterns: []string{"org/springframework/..."}, Library: true},
+	}}
+
+	out, err := execute(t, stubVerifier{}, loader)
+
+	require.NoError(t, err)
+	assert.Contains(t, out, `layer "spring" matches no folder: it can only be a library that rules deny`)
+	assert.NotContains(t, out, `layer "domain"`)
+}
+
+func TestValidateDoesNotMentionLibrariesWhenThereAreIssues(t *testing.T) {
+	loader := architectureLoader()
+	loader.result.View.ArchPolicy = &loadgavelspace.ArchPolicyView{Layers: []loadgavelspace.ArchLayerView{{Name: "spring", Library: true}}}
+
+	out, err := execute(t, stubVerifier{}, loader)
 
 	require.Error(t, err)
-	assert.Contains(t, buf.String(), "INVALID")
-	assert.Contains(t, buf.String(), "gavel.bazelrc not found")
-	assert.Contains(t, buf.String(), ".bazelrc missing include")
+	assert.NotContains(t, out, "matches no folder")
+}
+
+func TestValidateOfAMissingDeclarationAdvisesInit(t *testing.T) {
+	out, err := execute(t, stubVerifier{}, missingLoader())
+
+	require.Error(t, err)
+	assert.Contains(t, out, "INVALID")
+	assert.Contains(t, out, ".gavel/gavel.yaml not found")
+	assert.Contains(t, out, "Run gavel init to create it.")
+	assert.NotContains(t, out, "--from")
+	assert.NotContains(t, out, "Correct it by hand")
+}
+
+func TestValidateOfAStructureProblemWithAGoodDeclarationAdvisesReapplyingIt(t *testing.T) {
+	out, err := execute(t, stubVerifier{issues: []string{"gavel.bazelrc not found", ".bazelrc missing include"}}, goodLoader())
+
+	require.Error(t, err)
+	assert.Contains(t, out, "gavel.bazelrc not found")
+	assert.Contains(t, out, ".bazelrc missing include")
+	assert.Equal(t, 1, bytes.Count([]byte(out), []byte("Run gavel init --from=.gavel/gavel.yaml to install the Bazel files again.")))
+	assert.NotContains(t, out, "to create it")
+}
+
+func TestValidateOfAStructureProblemWithABrokenDeclarationAdvisesOnlyTheFile(t *testing.T) {
+	out, err := execute(t, stubVerifier{issues: []string{"MODULE.bazel not found"}}, brokenLoader())
+
+	require.Error(t, err)
+	assert.Contains(t, out, "MODULE.bazel not found")
+	assert.Contains(t, out, `.gavel/gavel.yaml cannot be used: projects[0] "api": boom`)
+	assert.Contains(t, out, "Correct it by hand: gavel init does not rewrite it.")
+	assert.NotContains(t, out, "--from")
+}
+
+func TestValidateListsAnArchitectureFileThatCannotBeUsedAndAdvisesCorrectingIt(t *testing.T) {
+	out, err := execute(t, stubVerifier{issues: []string{"MODULE.bazel not found"}}, architectureLoader())
+
+	require.Error(t, err)
+	assert.Contains(t, out, `.gavel/architecture.yml cannot be used: unknown layer "domein"`)
+	assert.Contains(t, out, "Correct it by hand: gavel init does not rewrite it.")
+	assert.Contains(t, out, "Run gavel init --from=.gavel/gavel.yaml")
+}
+
+func TestValidateGivesEachAdviceOnce(t *testing.T) {
+	loader := architectureLoader()
+
+	out, err := execute(t, stubVerifier{issues: []string{"a", "b"}}, loader)
+
+	require.Error(t, err)
+	assert.Equal(t, 1, bytes.Count([]byte(out), []byte("Correct it by hand")))
+	assert.Equal(t, 1, bytes.Count([]byte(out), []byte("Run gavel init --from")))
 }
 
 func TestValidateReturnsVerifierError(t *testing.T) {
-	setupWorkspace(t)
-	verifier := stubVerifier{err: errors.New("disk read failed")}
-	cmd := validate.NewCommand(stubWorkspaceResolver, verifier, stubArchitecture{})
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetArgs([]string{})
-
-	err := cmd.Execute()
+	_, err := execute(t, stubVerifier{err: errors.New("disk read failed")}, goodLoader())
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "verify structure")
-	assert.NotContains(t, err.Error(), "riter")
+	assert.Contains(t, err.Error(), "disk read failed")
 }
 
 func TestValidateReturnsWorkspaceResolverError(t *testing.T) {
-	cmd := validate.NewCommand(failingWorkspaceResolver, stubVerifier{}, stubArchitecture{})
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
+	cmd := validate.NewCommand(failingWorkspaceResolver, validateworkspace.NewHandler(stubVerifier{}, goodLoader()))
+	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetArgs([]string{})
 
 	err := cmd.Execute()
@@ -111,62 +198,31 @@ func TestValidateReturnsWorkspaceResolverError(t *testing.T) {
 	assert.Contains(t, err.Error(), "no workspace")
 }
 
-func TestValidateReturnsWriteErrorOnValid(t *testing.T) {
-	cmd := validate.NewCommand(stubWorkspaceResolver, stubVerifier{}, stubArchitecture{})
-	cmd.SetOut(failWriter{})
-	cmd.SetArgs([]string{})
+func TestValidateReturnsWriteErrors(t *testing.T) {
+	cases := map[string]struct {
+		verifier stubVerifier
+		loader   *stubLoader
+		writer   interface{ Write([]byte) (int, error) }
+	}{
+		"on valid":      {stubVerifier{}, goodLoader(), failWriter{}},
+		"on invalid":    {stubVerifier{issues: []string{"x"}}, goodLoader(), failWriter{}},
+		"on an issue":   {stubVerifier{issues: []string{"x"}}, goodLoader(), &failOnNthWriter{n: 2}},
+		"on the advice": {stubVerifier{issues: []string{"x"}}, goodLoader(), &failOnNthWriter{n: 3}},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(scenario.verifier, scenario.loader))
+			cmd.SetOut(scenario.writer)
+			cmd.SetArgs([]string{})
 
-	err := cmd.Execute()
+			err := cmd.Execute()
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "write failed")
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "write failed")
+		})
+	}
 }
 
-func TestValidateReturnsWriteErrorOnInvalid(t *testing.T) {
-	verifier := stubVerifier{issues: []string{"missing file"}}
-	cmd := validate.NewCommand(stubWorkspaceResolver, verifier, stubArchitecture{})
-	cmd.SetOut(failWriter{})
-	cmd.SetArgs([]string{})
-
-	err := cmd.Execute()
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "write failed")
-}
-
-func TestValidateReturnsWriteErrorOnIssueItem(t *testing.T) {
-	verifier := stubVerifier{issues: []string{"missing file"}}
-	cmd := validate.NewCommand(stubWorkspaceResolver, verifier, stubArchitecture{})
-	cmd.SetOut(&failOnNthWriter{n: 2})
-	cmd.SetArgs([]string{})
-
-	err := cmd.Execute()
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "write failed")
-}
-
-func TestValidateListsAnArchitecturePolicyThatCannotBeUsedAsAnIssue(t *testing.T) {
-	cmd := validate.NewCommand(stubWorkspaceResolver, stubVerifier{}, stubArchitecture{problem: `unknown layer "domein"`})
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetArgs([]string{})
-
-	err := cmd.Execute()
-
-	require.Error(t, err)
-	assert.Contains(t, buf.String(), "INVALID")
-	assert.Contains(t, buf.String(), `.gavel/architecture.yml cannot be used: unknown layer "domein"`)
-}
-
-func TestValidateAddsTheArchitectureIssueToTheStructuralOnes(t *testing.T) {
-	cmd := validate.NewCommand(stubWorkspaceResolver, stubVerifier{issues: []string{"MODULE.bazel not found"}}, stubArchitecture{problem: "not yaml"})
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetArgs([]string{})
-
-	require.Error(t, cmd.Execute())
-
-	assert.Contains(t, buf.String(), "MODULE.bazel not found")
-	assert.Contains(t, buf.String(), "not yaml")
+func TestNewCommandPanicsWithoutItsHandler(t *testing.T) {
+	assert.Panics(t, func() { validate.NewCommand(stubWorkspaceResolver, nil) })
 }

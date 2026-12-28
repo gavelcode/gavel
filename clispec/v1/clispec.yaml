@@ -604,18 +604,24 @@ commands:
 
   validate:
     package: core/gavelspace/userinterface/cli/validate
-    summary: Validate Gavel structural setup (files, includes)
+    summary: Check gavel.yaml, the Bazel files and architecture.yml
     description: >
-      Checks that required files exist, .bazelrc includes are in place,
-      and MODULE.bazel has expected entries. Read-only, no side effects.
+      Reads gavel.yaml as a run does, checks that the Bazel files gavel
+      installs are in place and that .gavel/architecture.yml, when present,
+      can be used. What it calls valid can be run. Read-only, no side effects.
     examples:
       - command: gavel validate
         description: Validate current workspace
+      - command: gavel validate --config ci/gavel.yaml
+        description: Validate with a gavel.yaml in another place
 
-    flags: {}
+    flags:
+      config:
+        type: string
+        description: Path to gavel.yaml.
 
     exit_codes:
-      0: Structure is valid
+      0: gavel.yaml, the Bazel files and architecture.yml can be used
       1: Validation failed (issues found)
 
     output:

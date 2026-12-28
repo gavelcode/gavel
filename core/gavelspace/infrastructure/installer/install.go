@@ -202,10 +202,10 @@ func ensureRegistryLines(root string) (bool, error) {
 	content := string(existing)
 
 	missing := make([]string, 0, registryLineCount)
-	if !strings.Contains(content, bcrRegistryLine) {
+	if !hasLine(content, bcrRegistryLine) {
 		missing = append(missing, bcrRegistryLine)
 	}
-	if !strings.Contains(content, gavelRegistryLine) {
+	if !hasLine(content, gavelRegistryLine) {
 		missing = append(missing, gavelRegistryLine)
 	}
 	if len(missing) == 0 {
@@ -264,7 +264,7 @@ func ensureIncludeLine(root, filename, line string) (bool, error) {
 	}
 
 	content := string(existing)
-	if strings.Contains(content, line) {
+	if hasLine(content, line) {
 		return false, nil
 	}
 

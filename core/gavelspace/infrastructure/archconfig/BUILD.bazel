@@ -9,12 +9,14 @@ go_library(
         "loader.go",
         "parser.go",
         "rule_dto.go",
+        "writer.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig",
     visibility = ["//visibility:public"],
     deps = [
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/domain/valueobjects/archpolicy",
+        "//core/gavelspace/infrastructure/workspacefolders",
         "//core/shared/domain/failure",
         "@in_gopkg_yaml_v3//:yaml_v3",
     ],
@@ -25,10 +27,12 @@ go_test(
     srcs = [
         "loader_test.go",
         "parser_test.go",
+        "writer_test.go",
     ],
     deps = [
         ":archconfig",
         "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/domain/valueobjects/archpolicy",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

@@ -14,9 +14,13 @@ go_library(
 
 go_test(
     name = "valueobjects_test",
-    srcs = ["gavelspace_id_test.go"],
+    srcs = [
+        "gavelspace_id_test.go",
+        "server_config_test.go",
+    ],
     deps = [
         ":valueobjects",
+        "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

@@ -1,6 +1,8 @@
 package gavelconfig_test
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
@@ -73,4 +76,31 @@ func TestWorkspaceFinderReturnsErrorForMissingExplicitFile(t *testing.T) {
 	_, err := gavelconfig.NewWorkspaceFinder().Load(t.TempDir(), "/nonexistent/gavel.yaml")
 
 	require.ErrorIs(t, err, gavelconfig.ErrReadConfig)
+}
+
+func TestWorkspaceFinderNamesTheFileInEveryError(t *testing.T) {
+	cases := map[string]struct {
+		content string
+		missing bool
+	}{
+		"a file that is not there":  {missing: true},
+		"a file that is not yaml":   {content: "name: [unclosed"},
+		"a file the domain refuses": {content: "name: x\nprojects:\n  - name: a\n    pattern: backend\n"},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			workspace := t.TempDir()
+			path := filepath.Join(workspace, ".gavel", "gavel.yaml")
+			if !scenario.missing {
+				writeAt(t, path, scenario.content)
+			}
+
+			_, err := gavelconfig.NewWorkspaceFinder().Load(workspace, "")
+
+			var fault *loadgavelspace.DeclarationError
+			require.ErrorAs(t, err, &fault)
+			assert.Equal(t, path, fault.Path())
+			assert.Equal(t, scenario.missing, errors.Is(err, fs.ErrNotExist))
+		})
+	}
 }

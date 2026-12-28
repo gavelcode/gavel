@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 )
@@ -49,14 +52,16 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	declared := declaration.Workspace
 
 	var archPolicyError string
+	missingArchPolicy := false
 	if h.archLoader != nil {
 		policy, err := h.archLoader.LoadPolicy(query.Workspace())
 		switch {
 		case errors.Is(err, ErrNoArchPolicy):
+			missingArchPolicy = true
 			h.log.DebugContext(ctx, "no architecture policy", "reason", err)
 		case err != nil:
 			archPolicyError = err.Error()
-			h.log.WarnContext(ctx, "the architecture policy cannot be read", "reason", err)
+			h.log.DebugContext(ctx, "the architecture policy cannot be read", "reason", err)
 		default:
 			declared = declared.GovernedBy(policy)
 			h.log.DebugContext(ctx, "architecture policy loaded", "layers", len(policy.Layers()), "rules", len(policy.DenyRules()))
@@ -71,9 +76,9 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		if err != nil {
 			var fault *FileError
 			if errors.As(err, &fault) {
-				return Result{}, fmt.Errorf("load workspace: %w: %w", ErrInvalidDeclaration, fault)
+				return Result{}, fmt.Errorf("load workspace: %w", NewDeclarationError(declaration.ConfigPath, fmt.Errorf("%w: %w", ErrInvalidDeclaration, fault)))
 			}
-			return Result{}, fmt.Errorf("load workspace: %w: projects[%d] %q: %w", ErrInvalidDeclaration, index, project.Name(), err)
+			return Result{}, fmt.Errorf("load workspace: %w", NewDeclarationError(declaration.ConfigPath, fmt.Errorf("%w: projects[%d] %q: %w", ErrInvalidDeclaration, index, project.Name(), err)))
 		}
 		drafts = append(drafts, draft)
 	}
@@ -88,6 +93,9 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 
 	view := buildView(declaration.TenantID, declaration.Name, declared, projects, drafts)
 	view.ArchPolicyError = archPolicyError
+	if missingArchPolicy {
+		view.ArchPolicyError = missingPolicyReason(projects)
+	}
 	return Result{ConfigPath: declaration.ConfigPath, View: view, Declared: projects}, nil
 }
 
@@ -98,4 +106,30 @@ func indexByName(projects []declaredproject.Project, name string) int {
 		}
 	}
 	return -1
+}
+
+func missingPolicyReason(projects []declaredproject.Project) string {
+	var names, tools []string
+	for _, project := range projects {
+		needing := project.Plan().ToolsNeedingArchitectureFile()
+		if len(needing) == 0 {
+			continue
+		}
+		names = append(names, strconv.Quote(project.Name()))
+		for _, tool := range needing {
+			if !slices.Contains(tools, tool) {
+				tools = append(tools, tool)
+			}
+		}
+	}
+	slices.Sort(tools)
+	selected := strings.Join(tools, " and ")
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return "it does not exist, and project " + names[0] + " selects " + selected + ": write it, or take " + selected + " out of its tooling"
+	default:
+		return "it does not exist, and projects " + strings.Join(names, ", ") + " select " + selected + ": write it, or take " + selected + " out of their tooling"
+	}
 }

@@ -1,6 +1,7 @@
 package loadgavelspace_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -124,7 +125,7 @@ func handlerOf(finder loadgavelspace.Finder, rules loadgavelspace.ProjectRules, 
 }
 
 func TestExecute_ViewCarriesTheGavelspaceAndTheProjects(t *testing.T) {
-	d := withWorkspace(t, declaration(t, "myrepo", declared(t, "core", "//core/...")), gavelspacevo.NewServerConfig("https://gavel.dev", "tok"), []string{"remote"})
+	d := withWorkspace(t, declaration(t, "myrepo", declared(t, "core", "//core/...")), gavelspacetest.Server(t, "https://gavel.dev", "tok"), []string{"remote"})
 	h := handlerOf(&fakeFinder{declaration: d}, &fakeRules{})
 
 	result, err := h.Execute(context.Background(), query(t))
@@ -301,6 +302,99 @@ func TestExecute_NoArchitectureFileIsNoPolicyAndNoError(t *testing.T) {
 	assert.Empty(t, result.View.ArchPolicyError)
 }
 
+func noArchitectureFile() *fakeArchLoader {
+	return &fakeArchLoader{err: fmt.Errorf("read /w/.gavel/architecture.yml: %w", loadgavelspace.ErrNoArchPolicy)}
+}
+
+func TestExecute_NoArchitectureFileWhileAProjectSelectsArchtestIsTold(t *testing.T) {
+	projects := []declaredproject.Project{
+		declared(t, "api", "//api/...", withSelection(map[string][]string{"go": {"golangci-lint", "archtest"}})),
+		declared(t, "web", "//web/...", withSelection(map[string][]string{"typescript": {"eslint"}})),
+	}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Nil(t, result.View.ArchPolicy)
+	assert.Equal(t, `it does not exist, and project "api" selects archtest: write it, or take archtest out of its tooling`, result.View.ArchPolicyError)
+}
+
+func TestExecute_NoArchitectureFileNamesEveryProjectThatSelectsArchtest(t *testing.T) {
+	archtest := map[string][]string{"go": {"archtest"}}
+	projects := []declaredproject.Project{
+		declared(t, "a", "//a/...", withSelection(archtest)),
+		declared(t, "plain", "//plain/..."),
+		declared(t, "b", "//b/...", withSelection(archtest)),
+	}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Equal(t, `it does not exist, and projects "a", "b" select archtest: write it, or take archtest out of their tooling`, result.View.ArchPolicyError)
+}
+
+func TestExecute_NoArchitectureFileNamesTheToolsThatNeedIt(t *testing.T) {
+	one := map[string][]string{"go": {"golangci-lint", "dddcheck"}}
+	both := map[string][]string{"go": {"archtest", "dddcheck"}}
+	single := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "api", "//api/...", withSelection(one)))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	several := handlerOf(&fakeFinder{declaration: declaration(t, "test",
+		declared(t, "a", "//a/...", withSelection(map[string][]string{"go": {"archtest"}})),
+		declared(t, "b", "//b/...", withSelection(one)))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	twoTools := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "api", "//api/...", withSelection(both)))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+
+	one1, err := single.Execute(context.Background(), query(t))
+	require.NoError(t, err)
+	two, err := twoTools.Execute(context.Background(), query(t))
+	require.NoError(t, err)
+	many, err := several.Execute(context.Background(), query(t))
+	require.NoError(t, err)
+
+	assert.Equal(t, `it does not exist, and project "api" selects dddcheck: write it, or take dddcheck out of its tooling`, one1.View.ArchPolicyError)
+	assert.Equal(t, `it does not exist, and project "api" selects archtest and dddcheck: write it, or take archtest and dddcheck out of its tooling`, two.View.ArchPolicyError)
+	assert.Equal(t, `it does not exist, and projects "a", "b" select archtest and dddcheck: write it, or take archtest and dddcheck out of their tooling`, many.View.ArchPolicyError)
+}
+
+func TestExecute_NoArchitectureFileOnlyMattersForTheProjectsTheQueryKeeps(t *testing.T) {
+	archtest := map[string][]string{"go": {"archtest"}}
+	projects := []declaredproject.Project{
+		declared(t, "api", "//api/...", withSelection(archtest)),
+		declared(t, "web", "//web/..."),
+	}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+
+	kept, err := h.Execute(context.Background(), query(t, loadgavelspace.WithProjectFilter("web")))
+	dropped, errDropped := h.Execute(context.Background(), query(t, loadgavelspace.WithProjectFilter("api")))
+
+	require.NoError(t, err)
+	require.NoError(t, errDropped)
+	assert.Empty(t, kept.View.ArchPolicyError)
+	assert.Equal(t, `it does not exist, and project "api" selects archtest: write it, or take archtest out of its tooling`, dropped.View.ArchPolicyError)
+}
+
+func TestExecute_ALibraryLayerIsMarkedInTheView(t *testing.T) {
+	domain, err := archpolicy.NewLayer("domain", []string{"internal/domain/..."})
+	require.NoError(t, err)
+	sql, err := archpolicy.NewLayer("sql", []string{"database/sql/..."})
+	require.NoError(t, err)
+	rule, err := archpolicy.NewDenyRule("no-sql", "domain", []string{"sql"})
+	require.NoError(t, err)
+	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{domain, sql}, []archpolicy.DenyRule{rule}, false)
+	require.NoError(t, err)
+	applied, err := policy.AppliedTo(func(yield func(string) bool) { yield("internal/domain") })
+	require.NoError(t, err)
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(&fakeArchLoader{policy: applied}))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	layers := result.View.ArchPolicy.Layers
+	require.Len(t, layers, 2)
+	assert.False(t, layers[0].Library)
+	assert.True(t, layers[1].Library)
+}
+
 func TestExecute_AnArchitectureFileThatCannotBeReadIsTold(t *testing.T) {
 	loader := &fakeArchLoader{err: fmt.Errorf("parse architecture config: rule domain-purity: unknown layer %q", "domein")}
 	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader))
@@ -406,6 +500,30 @@ func TestExecute_AFaultOfTheWholeFileIsSaidOnceWithoutBlamingAProject(t *testing
 	assert.EqualError(t, err, "load workspace: parse gavel config: default_branch: branch must not be empty")
 }
 
+func TestExecute_AProjectTheProjectRulesRefuseNamesTheFileItCameFrom(t *testing.T) {
+	rules := &fakeRules{refused: map[string]error{"web": errors.New("gate: boom")}}
+	d := declaration(t, "test", declared(t, "web", "//web/..."))
+	d.ConfigPath = "/repo/.gavel/gavel.yaml"
+	h := handlerOf(&fakeFinder{declaration: d}, rules)
+
+	_, err := h.Execute(context.Background(), query(t))
+
+	var fault *loadgavelspace.DeclarationError
+	require.ErrorAs(t, err, &fault)
+	assert.Equal(t, "/repo/.gavel/gavel.yaml", fault.Path())
+	assert.EqualError(t, err, `load workspace: parse gavel config: projects[0] "web": gate: boom`)
+}
+
+func TestDeclarationErrorSaysTheSameAsItsCauseAndKeepsIt(t *testing.T) {
+	cause := errors.New("boom")
+
+	fault := loadgavelspace.NewDeclarationError("/repo/gavel.yaml", cause)
+
+	require.ErrorIs(t, fault, cause)
+	assert.Equal(t, "boom", fault.Error())
+	assert.Equal(t, "/repo/gavel.yaml", fault.Path())
+}
+
 func TestFileErrorKeepsItsCause(t *testing.T) {
 	cause := errors.New("boom")
 
@@ -427,4 +545,17 @@ func TestExecute_WithLoggerOption(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Len(t, result.View.Projects, 1)
+}
+
+func TestExecute_AnArchitectureFileThatCannotBeUsedIsReportedInTheResultNotAtWarningLevel(t *testing.T) {
+	var logged bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	loader := &fakeArchLoader{err: errors.New("layers that match no folder of the repository: domain (x/...)")}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader), loadgavelspace.WithLogger(logger))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Contains(t, result.View.ArchPolicyError, "match no folder")
+	assert.Empty(t, logged.String())
 }

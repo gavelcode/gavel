@@ -21,8 +21,16 @@ func policyOf(t *testing.T, layerName string) archpolicy.Policy {
 	return policy
 }
 
+func serverOf(t *testing.T, address, token string) valueobjects.ServerConfig {
+	t.Helper()
+	server, err := valueobjects.NewServerConfig(address, token)
+	require.NoError(t, err)
+	return server
+}
+
 func TestNewKeepsWhatTheFileDeclares(t *testing.T) {
-	server := valueobjects.NewServerConfig("https://gavel.example.com", "token")
+	server, err := valueobjects.NewServerConfig("https://gavel.example.com", "token")
+	require.NoError(t, err)
 
 	declared, err := workspace.New(server, []string{"remote", "ci"})
 
@@ -78,7 +86,7 @@ func TestWorkspaceCopiesWhatGoesInAndWhatComesOut(t *testing.T) {
 }
 
 func TestGovernedByReturnsACopyAndLeavesTheOriginal(t *testing.T) {
-	declared, err := workspace.New(valueobjects.NewServerConfig("https://gavel.example.com", "t"), []string{"remote"})
+	declared, err := workspace.New(serverOf(t, "https://gavel.example.com", "t"), []string{"remote"})
 	require.NoError(t, err)
 
 	governed := declared.GovernedBy(policyOf(t, "domain"))

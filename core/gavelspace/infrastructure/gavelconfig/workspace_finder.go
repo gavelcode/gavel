@@ -15,10 +15,10 @@ func NewWorkspaceFinder() *WorkspaceFinder {
 }
 
 func (f *WorkspaceFinder) Load(workspace, explicitConfig string) (loadgavelspace.Declaration, error) {
-	configPath := locate(workspace, explicitConfig)
+	configPath, _ := Locate(workspace, explicitConfig)
 	cfg, err := ParseFile(configPath)
 	if err != nil {
-		return loadgavelspace.Declaration{}, err
+		return loadgavelspace.Declaration{}, loadgavelspace.NewDeclarationError(configPath, err)
 	}
 	return loadgavelspace.Declaration{
 		ConfigPath: configPath,
@@ -29,17 +29,22 @@ func (f *WorkspaceFinder) Load(workspace, explicitConfig string) (loadgavelspace
 	}, nil
 }
 
-func locate(workspace, explicit string) string {
+func Locate(workspace, explicit string) (string, bool) {
 	if explicit != "" {
-		return explicit
+		return explicit, fileExists(explicit)
 	}
 	inside := filepath.Join(workspace, ".gavel", "gavel.yaml")
-	if _, err := os.Stat(inside); err == nil {
-		return inside
+	if fileExists(inside) {
+		return inside, true
 	}
 	atRoot := filepath.Join(workspace, "gavel.yaml")
-	if _, err := os.Stat(atRoot); err == nil {
-		return atRoot
+	if fileExists(atRoot) {
+		return atRoot, true
 	}
-	return inside
+	return inside, false
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }

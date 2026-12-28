@@ -1,307 +1,344 @@
-package initgavel
+package initgavel_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
+	"iter"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/initgavel"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
-const fixedWorkspace = "/tmp"
+const fixedWorkspace = "/repo"
 
-func validGavelYAML(t *testing.T) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "gavel.yaml")
-	content := `name: test-project
-projects:
-  - name: api
-    pattern: //api/...
-    tooling: {go: [golangci-lint]}
-`
-	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
-	return path
+type world struct {
+	exists       bool
+	loadErr      error
+	installErr   error
+	policy       *archpolicy.Policy
+	folders      []string
+	asked        []string
+	declared     bool
+	installCalls int
+	selection    map[string][]string
 }
 
-func testCmd(buf *bytes.Buffer) *cobra.Command {
-	cmd := &cobra.Command{}
-	cmd.SetOut(buf)
-	return cmd
+func newWorld() *world {
+	return &world{selection: map[string][]string{"go": {"golangci-lint", "archtest"}}}
 }
 
-func workspaceResolver(path string) WorkspaceResolver {
+func (w *world) Locate(_, explicit string) (string, bool) {
+	if explicit != "" {
+		return explicit, w.exists
+	}
+	return "/repo/.gavel/gavel.yaml", w.exists
+}
+func (w *world) Write(string, loadgavelspace.Declaration) error { w.declared = true; return nil }
+func (w *world) Copy(string, string) error                      { w.declared = true; return nil }
+func (w *world) Execute(context.Context, loadgavelspace.Query) (loadgavelspace.Result, error) {
+	return loadgavelspace.Result{View: loadgavelspace.WorkspaceView{
+		GavelspaceName: "test-project",
+		Projects:       []loadgavelspace.ProjectView{{Name: "api", TargetPattern: "//api/...", ToolSelection: w.selection}},
+	}}, w.loadErr
+}
+func (w *world) Preview(tenant.TenantID, declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+	return loadgavelspace.ProjectDraft{}, nil
+}
+
+type architecture struct{ *world }
+
+func (a architecture) LoadPolicy(string) (archpolicy.Policy, error) {
+	if a.policy == nil {
+		return archpolicy.Policy{}, loadgavelspace.ErrNoArchPolicy
+	}
+	return *a.policy, nil
+}
+func (a architecture) Write(string, archpolicy.Policy) error { return nil }
+
+type walk struct{ *world }
+
+func (w walk) Folders() iter.Seq[string] { return slices.Values(w.folders) }
+func (w walk) Err() error                { return nil }
+
+type folders struct{ *world }
+
+func (f folders) Walk(string) initworkspace.FolderWalk { return walk(f) }
+
+type installer struct{ *world }
+
+func (i installer) Install(string, []string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
+	i.installCalls++
+	return map[string]bool{".bazelrc": true}, i.installErr
+}
+
+type catalog struct{}
+
+func (catalog) Catalog([]string) ([]string, []string) {
+	return []string{"golangci_lint_aspect"}, []string{"golangci_lint_binary"}
+}
+func (catalog) ToolsForLanguage(language string) []string {
+	if language == "go" {
+		return []string{"golangci-lint", "archtest", "dddcheck"}
+	}
+	return nil
+}
+
+type questions struct {
+	world *world
+	name  string
+	projs []initworkspace.ProjectAnswer
+}
+
+func (q questions) ProjectName(string) (string, error) {
+	q.world.asked = append(q.world.asked, "name")
+	return q.name, nil
+}
+
+func (q questions) Projects() ([]initworkspace.ProjectAnswer, error) {
+	q.world.asked = append(q.world.asked, "projects")
+	return q.projs, nil
+}
+
+func (w *world) handler() *initworkspace.Handler {
+	return initworkspace.NewHandler(initworkspace.Dependencies{
+		Files: w, Loader: w, Rules: w, Architecture: architecture{w},
+		Folders: folders{w}, Installer: installer{w}, Catalog: catalog{},
+	})
+}
+
+func (w *world) command(resolver initgavel.WorkspaceResolver) *cobra.Command {
+	return initgavel.NewCommand(resolver, w.handler(), questions{
+		world: w, name: "asked-name",
+		projs: []initworkspace.ProjectAnswer{{Name: "backend", Pattern: "//backend/...", Languages: []string{"go"}}},
+	})
+}
+
+func resolver(path string) initgavel.WorkspaceResolver {
 	return func() (string, error) { return path, nil }
 }
 
-func TestRun_FromConfig(t *testing.T) {
+func execute(t *testing.T, cmd *cobra.Command, args ...string) (string, error) {
+	t.Helper()
 	var buf bytes.Buffer
-	workspace := t.TempDir()
-	sourceFile := validGavelYAML(t)
-
-	opts := Options{From: sourceFile}
-	err := run(testCmd(&buf), opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{}, realReader)
-
-	require.NoError(t, err)
-	output := buf.String()
-	assert.Contains(t, output, "INIT")
-	assert.Contains(t, output, "CONFIG")
-	assert.Contains(t, output, "CREATED")
-	assert.Contains(t, output, "BAZEL")
-	assert.Contains(t, output, "MODULE")
-	assert.Contains(t, output, "test-project")
-	assert.Contains(t, output, "SO ORDERED")
+	cmd.SetOut(&buf)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	return buf.String(), err
 }
 
-func TestRun_FromConfigReadError(t *testing.T) {
-	var buf bytes.Buffer
-	workspace := t.TempDir()
+func goodPolicy(t *testing.T) *archpolicy.Policy {
+	t.Helper()
+	layer, err := archpolicy.NewLayer("domain", []string{"internal/domain/..."})
+	require.NoError(t, err)
+	built, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, true)
+	require.NoError(t, err)
+	return &built
+}
 
-	opts := Options{From: "/nonexistent/gavel.yaml"}
-	err := run(testCmd(&buf), opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{}, realReader)
+var goFolders = []string{"internal/domain", "internal/application"}
+
+func TestRun_FromConfig(t *testing.T) {
+	env := newWorld()
+	env.folders = goFolders
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
+
+	require.NoError(t, err)
+	for _, wanted := range []string{"INIT", "CONFIG", "CREATED", "BAZEL", "MODULE", "test-project", "api", "//api/...", "SO ORDERED", "golangci_lint_aspect", "golangci_lint_binary", ".bazelrc", "UPDATED"} {
+		assert.Contains(t, output, wanted)
+	}
+	assert.Empty(t, env.asked)
+}
+
+func TestRun_FromAFileThatCannotBeUsedPrintsFailedAndReturnsTheReason(t *testing.T) {
+	env := newWorld()
+	env.loadErr = errors.New("load workspace: parse gavel config: coverage: min must be at most 100")
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "read")
+	assert.Contains(t, err.Error(), "min must be at most 100")
+	assert.Contains(t, output, "FAILED")
+	assert.NotContains(t, output, "CREATED")
+	assert.False(t, env.declared)
+	assert.Zero(t, env.installCalls)
+}
+
+func TestRun_AnInstallFailurePrintsFailed(t *testing.T) {
+	env := newWorld()
+	env.policy = goodPolicy(t)
+	env.installErr = errors.New("install failed")
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
+
+	require.Error(t, err)
+	assert.Contains(t, output, "FAILED")
 }
 
 func TestRun_WorkspaceError(t *testing.T) {
-	var buf bytes.Buffer
-	resolver := func() (string, error) { return "", errors.New("no workspace") }
+	failing := func() (string, error) { return "", errors.New("no workspace") }
 
-	err := run(testCmd(&buf), Options{From: "x.yaml"}, resolver, &fakeInstaller{}, &fakeCatalog{}, realReader)
+	_, err := execute(t, newWorld().command(failing), "--from", "x.yaml")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no workspace")
 }
 
-func TestRun_ModifiedFiles(t *testing.T) {
-	var buf bytes.Buffer
-	workspace := t.TempDir()
-	sourceFile := validGavelYAML(t)
+func TestRun_AnExistingDeclarationIsReportedBeforeAnyQuestion(t *testing.T) {
+	env := newWorld()
+	env.exists = true
 
-	inst := &fakeInstaller{}
-	opts := Options{From: sourceFile}
-	err := run(testCmd(&buf), opts, workspaceResolver(workspace), inst, &fakeCatalog{}, realReader)
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
 
 	require.NoError(t, err)
-	output := buf.String()
-	assert.Contains(t, output, ".bazelrc")
-	assert.Contains(t, output, "MODULE.bazel")
-	assert.Contains(t, output, "UPDATED")
-	assert.Contains(t, output, "golangci_lint_binary")
+	assert.Empty(t, env.asked)
+	assert.False(t, env.declared)
+	assert.Contains(t, output, "CONFIG")
+	assert.Contains(t, output, ".gavel/gavel.yaml")
+	assert.NotContains(t, output, "CREATED")
 }
 
-func TestRun_ExecuteError(t *testing.T) {
-	var buf bytes.Buffer
-	workspace := t.TempDir()
-	sourceFile := validGavelYAML(t)
+func TestRun_AskingWritesWhatTheAnswersSay(t *testing.T) {
+	env := newWorld()
+	env.folders = goFolders
 
-	inst := &fakeInstaller{installErr: errors.New("install failed")}
-	opts := Options{From: sourceFile}
-	err := run(testCmd(&buf), opts, workspaceResolver(workspace), inst, &fakeCatalog{}, realReader)
-
-	require.Error(t, err)
-	assert.Contains(t, buf.String(), "FAILED")
-}
-
-func TestRun_ConfigDefault(t *testing.T) {
-	var buf bytes.Buffer
-	workspace := t.TempDir()
-	sourceFile := validGavelYAML(t)
-
-	opts := Options{From: sourceFile}
-	err := run(testCmd(&buf), opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{}, realReader)
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
 
 	require.NoError(t, err)
-	_, statErr := os.Stat(filepath.Join(workspace, ".gavel/gavel.yaml"))
-	assert.NoError(t, statErr)
+	assert.Equal(t, []string{"name", "projects"}, env.asked)
+	assert.True(t, env.declared)
+	assert.Contains(t, output, "asked-name")
+	assert.Contains(t, output, "backend")
+	assert.Contains(t, output, "//backend/...")
+	assert.Contains(t, output, ".gavel/architecture.yml")
+	assert.Contains(t, output, "CREATED")
 }
 
-func TestRun_HeaderWriteError(t *testing.T) {
-	w := &errWriter{}
-	cmd := &cobra.Command{}
-	cmd.SetOut(w)
+func TestRun_ForceAsksAndReplacesADeclaredWorkspace(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.folders = goFolders
 
-	err := run(cmd, Options{From: "x.yaml"}, workspaceResolver(fixedWorkspace), &fakeInstaller{}, &fakeCatalog{}, realReader)
+	_, err := execute(t, env.command(resolver(fixedWorkspace)), "--force")
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "write error")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"name", "projects"}, env.asked)
+	assert.True(t, env.declared)
+}
+
+func TestRun_AKeptArchitectureFileIsPrintedAsKept(t *testing.T) {
+	env := newWorld()
+	env.policy = goodPolicy(t)
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.NoError(t, err)
+	assert.Regexp(t, `architecture\.yml.*KEPT|KEPT.*architecture\.yml`, output)
+}
+
+func TestRun_ALanguageWithoutArchitectureIsToldWhatToDo(t *testing.T) {
+	env := newWorld()
+	env.folders = []string{"cmd/app"}
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "Architecture is not checked for go: none of the folders gavel knows is there (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...).")
+	assert.Equal(t, 1, strings.Count(output, "Describe your layers in .gavel/architecture.yml and add archtest and dddcheck to the tooling of gavel.yaml."))
+	assert.NotContains(t, output, "architecture.yml  CREATED")
+}
+
+func TestRun_ReapplyingNeverTellsToAddToolsThatAreAlreadySelected(t *testing.T) {
+	env := newWorld()
+	env.selection = map[string][]string{"go": {"golangci-lint", "archtest"}, "python": {"ruff", "archtest"}}
+	env.folders = []string{"internal/domain", "internal/application"}
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "Architecture is not checked for python")
+	assert.Equal(t, 1, strings.Count(output, "Describe its layers in .gavel/architecture.yml."))
+	assert.NotContains(t, output, "to the tooling of gavel.yaml")
 }
 
 type errWriter struct{}
 
-func (e *errWriter) Write(_ []byte) (int, error) {
-	return 0, errors.New("write error")
-}
+func (errWriter) Write([]byte) (int, error) { return 0, errors.New("write error") }
 
-func TestFileStatus_Modified(t *testing.T) {
-	modified := map[string]bool{".bazelrc": true}
-	assert.Equal(t, "UPDATED", fileStatus(modified, ".bazelrc", "UPDATED"))
-}
+type countFailWriter struct{ n, max int }
 
-func TestFileStatus_Unchanged(t *testing.T) {
-	modified := map[string]bool{}
-	assert.Equal(t, "UNCHANGED", fileStatus(modified, ".bazelrc", "UPDATED"))
-}
-
-func TestPrintProjectSummary_FormatsOutput(t *testing.T) {
-	var buf bytes.Buffer
-	projects := []Project{
-		{Name: "api", Pattern: "//api/...", Tooling: []string{"go", "java"}},
-		{Name: "web", Pattern: "//web/...", Tooling: []string{"typescript"}},
-	}
-
-	err := printProjectSummary(&buf, projects)
-
-	require.NoError(t, err)
-	assert.Contains(t, buf.String(), "api")
-	assert.Contains(t, buf.String(), "//api/...")
-	assert.Contains(t, buf.String(), "go, java")
-	assert.Contains(t, buf.String(), "web")
-}
-
-func TestPrintProjectSummary_WriteError(t *testing.T) {
-	projects := []Project{{Name: "api", Pattern: "//api/...", Tooling: []string{"go"}}}
-
-	err := printProjectSummary(&errWriter{}, projects)
-
-	require.Error(t, err)
-}
-
-func TestPrintProjectSummary_Empty(t *testing.T) {
-	var buf bytes.Buffer
-
-	err := printProjectSummary(&buf, nil)
-
-	require.NoError(t, err)
-	assert.Empty(t, buf.String())
-}
-
-type countFailWriter struct {
-	n   int
-	max int
-}
-
-func (w *countFailWriter) Write(p []byte) (int, error) {
-	w.n++
-	if w.n > w.max {
+func (env *countFailWriter) Write(p []byte) (int, error) {
+	env.n++
+	if env.n > env.max {
 		return 0, errors.New("write error")
 	}
 	return len(p), nil
 }
 
-func TestRun_WriteErrorsAtEachPoint(t *testing.T) {
-	for maxWrites := 1; maxWrites <= 15; maxWrites++ {
-		t.Run(fmt.Sprintf("failAfter%d", maxWrites), func(t *testing.T) {
-			workspace := t.TempDir()
-			sourceFile := validGavelYAML(t)
-			w := &countFailWriter{max: maxWrites}
-			cmd := &cobra.Command{}
-			cmd.SetOut(w)
-			opts := Options{From: sourceFile}
+func TestRun_HeaderWriteError(t *testing.T) {
+	cmd := newWorld().command(resolver(fixedWorkspace))
+	cmd.SetOut(errWriter{})
+	cmd.SetArgs([]string{"--from", "x.yaml"})
 
-			err := run(cmd, opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{}, realReader)
-
-			require.Error(t, err)
-		})
-	}
-}
-
-func TestRun_ExecuteErrorWriteFails(t *testing.T) {
-	workspace := t.TempDir()
-	sourceFile := validGavelYAML(t)
-	w := &countFailWriter{max: 3}
-	cmd := &cobra.Command{}
-	cmd.SetOut(w)
-	inst := &fakeInstaller{installErr: errors.New("install failed")}
-	opts := Options{From: sourceFile}
-
-	err := run(cmd, opts, workspaceResolver(workspace), inst, &fakeCatalog{}, realReader)
+	err := cmd.Execute()
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write error")
 }
 
-func TestNewCommand_ReturnsCommand(t *testing.T) {
-	cmd := NewCommand(
-		func() (string, error) { return fixedWorkspace, nil },
-		&fakeInstaller{},
-		&fakeCatalog{},
-		realReader,
-	)
-	assert.Equal(t, "init", cmd.Use)
-	assert.NotNil(t, cmd.RunE)
-}
+func TestRun_WriteErrorsAtEachPoint(t *testing.T) {
+	for maxWrites := 1; maxWrites <= 18; maxWrites++ {
+		t.Run(fmt.Sprintf("failAfter%d", maxWrites), func(t *testing.T) {
+			env := newWorld()
+			env.folders = []string{"cmd/app"}
+			cmd := env.command(resolver(fixedWorkspace))
+			cmd.SetOut(&countFailWriter{max: maxWrites})
+			cmd.SetArgs([]string{"--from", "x.yaml"})
 
-func TestNewCommand_HelpOnlyMentionsRealFlags(t *testing.T) {
-	cmd := NewCommand(
-		func() (string, error) { return fixedWorkspace, nil },
-		&fakeInstaller{},
-		&fakeCatalog{},
-		realReader,
-	)
-
-	help := cmd.Long + "\n" + cmd.Example
-	flagRef := regexp.MustCompile(`--[a-z][a-z-]*`)
-	for _, token := range flagRef.FindAllString(help, -1) {
-		name := strings.TrimPrefix(token, "--")
-		assert.NotNilf(t, cmd.Flags().Lookup(name),
-			"help text references %s but no such flag is registered", token)
-	}
-}
-
-func TestRun_FromAFileGavelCannotReadWritesNothingAndSaysSo(t *testing.T) {
-	cases := map[string]string{
-		"a key that nobody reads":   "name: x\nprojectz:\n  - name: api\n",
-		"a pattern that is invalid": "name: x\nprojects:\n  - name: api\n    pattern: not-a-pattern\n    tooling: {go: [golangci-lint]}\n",
-		"a language without tools":  "name: x\nprojects:\n  - name: api\n    pattern: //api/...\n    tooling: {go: []}\n",
-		"no project":                "name: x\n",
-		"no name":                   "projects:\n  - name: api\n    pattern: //api/...\n    tooling: {go: [golangci-lint]}\n",
-	}
-	for name, content := range cases {
-		t.Run(name, func(t *testing.T) {
-			workspace := t.TempDir()
-			good := "name: kept\nprojects:\n  - name: api\n    pattern: //api/...\n    tooling: {go: [golangci-lint]}\n"
-			require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel"), 0o755))
-			require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "gavel.yaml"), []byte(good), 0o600))
-			source := filepath.Join(t.TempDir(), "source.yaml")
-			require.NoError(t, os.WriteFile(source, []byte(content), 0o600))
-			installer := &fakeInstaller{}
-			var buf bytes.Buffer
-
-			err := run(testCmd(&buf), Options{From: source}, workspaceResolver(workspace), installer, &fakeCatalog{}, realReader)
-
-			require.Error(t, err)
-			kept, readErr := os.ReadFile(filepath.Join(workspace, ".gavel", "gavel.yaml"))
-			require.NoError(t, readErr)
-			assert.Equal(t, good, string(kept))
-			assert.Empty(t, installer.workspace)
-			assert.NotContains(t, buf.String(), "CREATED")
-			assert.NoFileExists(t, filepath.Join(workspace, ".gavel", "architecture.yml"))
+			require.Error(t, cmd.Execute())
 		})
 	}
 }
 
-func TestRun_FromAFileGavelCanReadWritesTheFileAndInstalls(t *testing.T) {
-	workspace := t.TempDir()
-	source := validGavelYAML(t)
-	installer := &fakeInstaller{}
+func TestRun_AFailureAndAWriteErrorReturnTheWriteError(t *testing.T) {
+	env := newWorld()
+	env.loadErr = errors.New("boom")
+	cmd := env.command(resolver(fixedWorkspace))
+	cmd.SetOut(&countFailWriter{max: 3})
+	cmd.SetArgs([]string{"--from", "x.yaml"})
 
-	err := run(testCmd(&bytes.Buffer{}), Options{From: source}, workspaceResolver(workspace), installer, &fakeCatalog{}, realReader)
+	err := cmd.Execute()
 
-	require.NoError(t, err)
-	assert.FileExists(t, filepath.Join(workspace, ".gavel", "gavel.yaml"))
-	assert.Equal(t, []string{"go"}, installer.tooling)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "write error")
 }
 
-func TestNewCommandPanicsWithoutAConfigReader(t *testing.T) {
-	assert.Panics(t, func() {
-		NewCommand(func() (string, error) { return fixedWorkspace, nil }, &fakeInstaller{}, &fakeCatalog{}, nil)
-	})
+func TestNewCommand_HelpOnlyMentionsRealFlags(t *testing.T) {
+	cmd := newWorld().command(resolver(fixedWorkspace))
+
+	help := cmd.Long + "\n" + cmd.Example
+	for _, token := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(help, -1) {
+		name := strings.TrimPrefix(token, "--")
+		assert.NotNilf(t, cmd.Flags().Lookup(name), "help text references %s but no such flag is registered", token)
+	}
+}
+
+func TestNewCommandPanicsWithoutItsCollaborators(t *testing.T) {
+	env := newWorld()
+	assert.Panics(t, func() { initgavel.NewCommand(resolver(fixedWorkspace), nil, questions{world: env}) })
+	assert.Panics(t, func() { initgavel.NewCommand(resolver(fixedWorkspace), env.handler(), nil) })
 }

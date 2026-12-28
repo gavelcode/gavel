@@ -16,7 +16,6 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
@@ -314,7 +313,7 @@ func projectsOutputOf(t *testing.T, declared workspace.Workspace) map[string]any
 }
 
 func TestProjectsSaysWhichServerJudgesWhenGavelYamlNamesOne(t *testing.T) {
-	declared, err := workspace.New(valueobjects.NewServerConfig("https://gavel.example", "token"), nil)
+	declared, err := workspace.New(gavelspacetest.Server(t, "https://gavel.example", "token"), nil)
 	require.NoError(t, err)
 
 	out := projectsOutputOf(t, declared)
@@ -416,4 +415,63 @@ func TestProjectsSaysWhetherTheArchitecturePolicyChecksCycles(t *testing.T) {
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 	assert.Equal(t, true, out["architecture"].(map[string]any)["detect_cycles"])
+}
+
+type demandingRules struct{}
+
+func (demandingRules) Preview(_ tenant.TenantID, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+	resolved := 2
+	delta := 0.0
+	rules := []loadgavelspace.GateRuleView{
+		{Subtype: "code_quality", Strategy: "count_by_severity", Thresholds: map[string]float64{"maxError": 0}, MinResolved: &resolved},
+		{Subtype: "coverage", Strategy: "min_percentage", Thresholds: map[string]float64{"min": 90}, MinDelta: &delta},
+		{Subtype: "license", Strategy: "forbidden_list", Forbidden: []string{"GPL-3.0"}},
+	}
+	return loadgavelspace.ProjectDraft{Key: declared.Key(), DefaultBranch: "main", GateRules: rules}, nil
+}
+
+func TestProjectsTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
+	gs := newGavelspace(t, "myrepo")
+	proj := newProject(t, "core", "//core/...")
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID(), Projects: gavelspacetest.Projects(t, proj)}}
+	handler := loadgavelspace.NewHandler(finder, demandingRules{})
+	cmd := projects.NewCommand(workspaceOK, handler, registerdeclared.NewHandler(fakeRegistry{}), fakeSummary{})
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{})
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	rules := out["projects"].([]any)[0].(map[string]any)["quality_gate"].(map[string]any)["rules"].([]any)
+	require.Len(t, rules, 3)
+	quality := rules[0].(map[string]any)
+	assert.Equal(t, map[string]any{"maxError": float64(0)}, quality["thresholds"])
+	assert.Equal(t, float64(2), quality["min_resolved"])
+	coverage := rules[1].(map[string]any)
+	assert.Equal(t, map[string]any{"min": float64(90)}, coverage["thresholds"])
+	assert.Contains(t, coverage, "min_delta")
+	assert.Equal(t, float64(0), coverage["min_delta"])
+	assert.Equal(t, []any{"GPL-3.0"}, rules[2].(map[string]any)["forbidden"])
+}
+
+func TestProjectsMarksTheLayersThatAreLibraries(t *testing.T) {
+	domain, err := archpolicy.NewLayer("domain", []string{"internal/domain/..."})
+	require.NoError(t, err)
+	sql, err := archpolicy.NewLayer("sql", []string{"database/sql/..."})
+	require.NoError(t, err)
+	rule, err := archpolicy.NewDenyRule("no-sql", "domain", []string{"sql"})
+	require.NoError(t, err)
+	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{domain, sql}, []archpolicy.DenyRule{rule}, false)
+	require.NoError(t, err)
+	applied, err := policy.AppliedTo(func(yield func(string) bool) { yield("internal/domain") })
+	require.NoError(t, err)
+
+	out := projectsOutputOf(t, workspace.Workspace{}.GovernedBy(applied))
+
+	layers := out["architecture"].(map[string]any)["layers"].([]any)
+	require.Len(t, layers, 2)
+	assert.NotContains(t, layers[0].(map[string]any), "library")
+	assert.Equal(t, true, layers[1].(map[string]any)["library"])
 }

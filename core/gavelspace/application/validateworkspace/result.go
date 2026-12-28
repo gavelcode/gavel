@@ -1,0 +1,21 @@
+package validateworkspace
+
+type IssueKind string
+
+const (
+	MissingDeclaration IssueKind = "missing declaration"
+	Declaration        IssueKind = "declaration"
+	Structure          IssueKind = "structure"
+	Architecture       IssueKind = "architecture"
+)
+
+type Issue struct {
+	Kind IssueKind
+	Text string
+}
+
+type Result struct {
+	ConfigPath string
+	Issues     []Issue
+	Libraries  []string
+}

@@ -2,6 +2,11 @@
 
 ### Breaking
 
+- **What gavel.yaml and architecture.yml say must be true when they are read.**
+  A layer that matches no folder of the repository, a tool that the catalog
+  does not publish, a server address that is not `http(s)` and `archtest` or
+  `dddcheck` selected without `.gavel/architecture.yml` stop the run and `gavel config`
+  instead of passing or failing later.
 - **A token gives at most what it has; an email is what the API accepts.**
   `POST /me/tokens` with a token refuses scopes it lacks and a later end; an
   email `POST /sessions` would refuse is not an email; names are printable text
@@ -169,6 +174,20 @@
 
 - **Fixed: `--server` must start with `http://` or `https://`.** An address
   such as `localhost:8080` stops the run before anything is analysed.
+- **Fixed: `gavel validate` reads `gavel.yaml`, and what it calls valid can be
+  run.** It reports a missing or unusable `gavel.yaml`, the Bazel files and
+  `architecture.yml` together, says what to do for each, and takes `--config`.
+- **Fixed: `gavel init` leaves a workspace that can be run, or changes
+  nothing.** The architecture file proposed has only the layers whose folders
+  exist, and `archtest` and `dddcheck` are left out of the tooling of a language
+  with none (the output says so); `init --from` with a file that cannot be read,
+  or that selects either with nothing to propose, leaves the previous files as they were.
+  `.gavel/gavel.yaml` is replaced whole, keeping its permissions.
+  It writes only `.gavel/gavel.yaml` or the `--config` it is given, never a
+  `gavel.yaml` at the root (which only counts as already declared), stops with
+  an `architecture.yml` that no run could use, and declares the workspace last,
+  so an install that fails leaves it undeclared. A layer that is a link inside
+  the repository is found.
 - **Fixed: `detect_cycles` without an architecture tool no longer approves
   `architecture_violations`.** With no architecture report the circles are not
   looked for, so the rule fails with `no architecture evidence was submitted`

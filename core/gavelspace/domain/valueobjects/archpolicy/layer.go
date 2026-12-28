@@ -36,3 +36,21 @@ func (l Layer) Patterns() []string {
 	copy(copied, l.patterns)
 	return copied
 }
+
+func (l Layer) Claims(folder string) bool {
+	for _, value := range l.patterns {
+		if pattern(value).claims(folder) {
+			return true
+		}
+	}
+	return false
+}
+
+func (l Layer) startsIn(folder string) bool {
+	for _, value := range l.patterns {
+		if pattern(value).startsIn(folder) {
+			return true
+		}
+	}
+	return false
+}

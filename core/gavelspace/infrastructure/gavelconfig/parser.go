@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	projectlanguage "github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
 func ParseFile(path string) (WorkspaceConfig, error) {
@@ -70,7 +72,11 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 		return WorkspaceConfig{}, errFindingsSourceRemoved
 	}
 
-	workspaceDeclared, err := workspace.New(gavelspacevo.NewServerConfig(dto.Server.URL, dto.Server.Token), dto.BazelConfig)
+	server, err := gavelspacevo.NewServerConfig(dto.Server.URL, dto.Server.Token)
+	if err != nil {
+		return WorkspaceConfig{}, fmt.Errorf("server: %w", err)
+	}
+	workspaceDeclared, err := workspace.New(server, dto.BazelConfig)
 	if err != nil {
 		return WorkspaceConfig{}, fmt.Errorf("bazel_config: %w", err)
 	}
@@ -181,12 +187,40 @@ func buildTooling(tooling map[string][]string) ([]string, map[string][]string, e
 		if len(tools) == 0 {
 			return nil, nil, fmt.Errorf("language %q must list at least one tool", name)
 		}
+		if err := requireKnownTools(name, tools); err != nil {
+			return nil, nil, err
+		}
 		if name != catalog.CommonTooling {
 			languages = append(languages, name)
 		}
 		selection[name] = tools
 	}
 	return languages, selection, nil
+}
+
+func refusedByProjectContext(language string) bool {
+	_, err := projectlanguage.NewLanguage(language)
+	return err != nil
+}
+
+func requireKnownTools(language string, tools []string) error {
+	if refusedByProjectContext(language) {
+		return nil
+	}
+	known := catalog.ToolNamesForLanguage(language)
+	for _, tool := range tools {
+		if slices.Contains(known, tool) {
+			continue
+		}
+		if len(known) == 0 {
+			if lowercase := strings.ToLower(strings.TrimSpace(language)); len(catalog.ToolNamesForLanguage(lowercase)) > 0 {
+				return fmt.Errorf("language %q: unknown tool %q (languages are written in lowercase: %q)", language, tool, lowercase)
+			}
+			return fmt.Errorf("language %q: unknown tool %q (no tools are known for this language)", language, tool)
+		}
+		return fmt.Errorf("language %q: unknown tool %q (known: %s)", language, tool, strings.Join(known, ", "))
+	}
+	return nil
 }
 
 func buildGate(dto qualityGateDTO) []declaredproject.GateRule {

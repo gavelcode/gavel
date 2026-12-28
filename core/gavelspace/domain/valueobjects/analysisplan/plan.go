@@ -7,6 +7,16 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
+const ArchitectureTool = "archtest"
+
+var toolsReadingTheArchitectureFile = []string{ArchitectureTool, "dddcheck"}
+
+type Tool string
+
+func (tool Tool) ReadsArchitectureFile() bool {
+	return slices.Contains(toolsReadingTheArchitectureFile, string(tool))
+}
+
 type Plan struct {
 	scope     valueobjects.Scope
 	selection map[string][]string
@@ -42,6 +52,19 @@ func NewPlan(scope valueobjects.Scope, selection map[string][]string, bridges []
 func (plan Plan) Scope() valueobjects.Scope { return plan.scope }
 
 func (plan Plan) Selection() map[string][]string { return copySelection(plan.selection) }
+
+func (plan Plan) ToolsNeedingArchitectureFile() []string {
+	var needing []string
+	for _, tools := range plan.selection {
+		for _, tool := range tools {
+			if Tool(tool).ReadsArchitectureFile() && !slices.Contains(needing, tool) {
+				needing = append(needing, tool)
+			}
+		}
+	}
+	slices.Sort(needing)
+	return needing
+}
 
 func (plan Plan) Bridges() []Bridge { return append([]Bridge(nil), plan.bridges...) }
 

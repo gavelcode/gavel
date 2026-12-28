@@ -18,7 +18,7 @@ func RegisterValidate(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Name:        "gavel_validate",
-		Description: "Validate Gavel structural setup — checks that required files exist, .bazelrc includes are in place, and MODULE.bazel has the expected entries.",
+		Description: "Check that the workspace can be run: reads gavel.yaml as a run does, checks the Bazel files gavel installs and .gavel/architecture.yml. Returns the report of gavel validate, with what to do for each problem found.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input ValidateInput) (*mcp.CallToolResult, any, error) {
 		result, err := runValidate(ctx, cli, input)
 		if err != nil {
@@ -29,14 +29,10 @@ func RegisterValidate(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runValidate(ctx context.Context, cli *executor.CLI, input ValidateInput) (string, error) {
-	output, exitCode, err := cli.RunIn(ctx, input.Gavelspace, "validate")
+	output, _, err := cli.RunIn(ctx, input.Gavelspace, "validate")
 	if err != nil {
 		return "", fmt.Errorf("execute gavel validate: %w", err)
 	}
 
-	text := strings.TrimSpace(string(output))
-	if exitCode == 0 {
-		return "Gavel structure is valid. All required files and includes are in place.", nil
-	}
-	return fmt.Sprintf("Gavel structure has issues:\n\n%s\n\nRun `gavel init` to fix.", text), nil
+	return strings.TrimSpace(string(output)), nil
 }

@@ -1,0 +1,194 @@
+package validateworkspace_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
+)
+
+type fakeVerifier struct {
+	issues    []string
+	err       error
+	workspace string
+}
+
+func (f *fakeVerifier) VerifyStructure(workspace string) ([]string, error) {
+	f.workspace = workspace
+	return f.issues, f.err
+}
+
+type fakeLoader struct {
+	result loadgavelspace.Result
+	err    error
+	query  loadgavelspace.Query
+}
+
+func (f *fakeLoader) Execute(_ context.Context, query loadgavelspace.Query) (loadgavelspace.Result, error) {
+	f.query = query
+	return f.result, f.err
+}
+
+const workspace = "/repo"
+
+func run(t *testing.T, verifier *fakeVerifier, loader *fakeLoader, opts ...validateworkspace.QueryOption) validateworkspace.Result {
+	t.Helper()
+	query, err := validateworkspace.NewQuery(workspace, opts...)
+	require.NoError(t, err)
+	result, err := validateworkspace.NewHandler(verifier, loader).Execute(context.Background(), query)
+	require.NoError(t, err)
+	return result
+}
+
+func declared(path string) loadgavelspace.Result {
+	return loadgavelspace.Result{ConfigPath: path}
+}
+
+func missingFile(path string) error {
+	read := &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+	return fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError(path, fmt.Errorf("read gavel config: %s: %w", path, read)))
+}
+
+func texts(result validateworkspace.Result) []string {
+	texts := make([]string, 0, len(result.Issues))
+	for _, issue := range result.Issues {
+		texts = append(texts, issue.Text)
+	}
+	return texts
+}
+
+func TestExecute_AGoodWorkspaceHasNoIssues(t *testing.T) {
+	result := run(t, &fakeVerifier{}, &fakeLoader{result: declared("/repo/.gavel/gavel.yaml")})
+
+	assert.Empty(t, result.Issues)
+	assert.Equal(t, ".gavel/gavel.yaml", result.ConfigPath)
+	assert.Empty(t, result.Libraries)
+}
+
+func TestExecute_ALoaderThatPassesTheExplicitPathAndTheWorkspace(t *testing.T) {
+	loader := &fakeLoader{result: declared("/elsewhere/mine.yaml")}
+	verifier := &fakeVerifier{}
+
+	result := run(t, verifier, loader, validateworkspace.WithConfigPath("/elsewhere/mine.yaml"))
+
+	assert.Equal(t, workspace, loader.query.Workspace())
+	assert.Equal(t, "/elsewhere/mine.yaml", loader.query.ConfigPath())
+	assert.Equal(t, workspace, verifier.workspace)
+	assert.Equal(t, "/elsewhere/mine.yaml", result.ConfigPath)
+}
+
+func TestExecute_AFileThatIsNotThereIsAMissingDeclarationNamedFromTheWorkspace(t *testing.T) {
+	result := run(t, &fakeVerifier{}, &fakeLoader{err: missingFile(filepath.Join(workspace, ".gavel", "gavel.yaml"))})
+
+	require.Len(t, result.Issues, 1)
+	assert.Equal(t, validateworkspace.MissingDeclaration, result.Issues[0].Kind)
+	assert.Equal(t, ".gavel/gavel.yaml not found", result.Issues[0].Text)
+	assert.Empty(t, result.ConfigPath)
+}
+
+func TestExecute_AMissingFileOutsideTheWorkspaceKeepsItsWholePath(t *testing.T) {
+	result := run(t, &fakeVerifier{}, &fakeLoader{err: missingFile("/elsewhere/mine.yaml")})
+
+	assert.Equal(t, []string{"/elsewhere/mine.yaml not found"}, texts(result))
+}
+
+func TestExecute_AFileThatCannotBeUsedSaysWhyWithoutTheLoadingPrefixes(t *testing.T) {
+	cause := fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError("/repo/.gavel/gavel.yaml",
+		fmt.Errorf("%w: projects[1] %q: tooling: language %q: unknown tool %q (known: golangci-lint)", loadgavelspace.ErrInvalidDeclaration, "api", "go", "golangci-lnt")))
+
+	result := run(t, &fakeVerifier{}, &fakeLoader{err: cause})
+
+	require.Len(t, result.Issues, 1)
+	assert.Equal(t, validateworkspace.Declaration, result.Issues[0].Kind)
+	assert.Equal(t, `.gavel/gavel.yaml cannot be used: projects[1] "api": tooling: language "go": unknown tool "golangci-lnt" (known: golangci-lint)`, result.Issues[0].Text)
+}
+
+func TestExecute_AFileThatCannotBeReadAtAllIsNotCalledMissing(t *testing.T) {
+	denied := &fs.PathError{Op: "open", Path: "/repo/.gavel/gavel.yaml", Err: fs.ErrPermission}
+	cause := fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError("/repo/.gavel/gavel.yaml", denied))
+
+	result := run(t, &fakeVerifier{}, &fakeLoader{err: cause})
+
+	require.Len(t, result.Issues, 1)
+	assert.Equal(t, validateworkspace.Declaration, result.Issues[0].Kind)
+	assert.Contains(t, result.Issues[0].Text, "permission denied")
+}
+
+func TestExecute_AnErrorWithoutAPathNamesTheDefaultPlace(t *testing.T) {
+	result := run(t, &fakeVerifier{}, &fakeLoader{err: errors.New("boom")})
+
+	assert.Equal(t, []string{".gavel/gavel.yaml cannot be used: boom"}, texts(result))
+}
+
+func TestExecute_ABrokenDeclarationDoesNotHideTheStructure(t *testing.T) {
+	verifier := &fakeVerifier{issues: []string{"gavel.bazelrc not found", ".bazelrc missing: try-import"}}
+	loader := &fakeLoader{err: missingFile("/repo/.gavel/gavel.yaml")}
+
+	result := run(t, verifier, loader)
+
+	assert.Equal(t, []string{".gavel/gavel.yaml not found", "gavel.bazelrc not found", ".bazelrc missing: try-import"}, texts(result))
+	assert.Equal(t, validateworkspace.Structure, result.Issues[1].Kind)
+	assert.Equal(t, validateworkspace.Structure, result.Issues[2].Kind)
+}
+
+func TestExecute_TheArchitectureFileThatCannotBeUsedIsAnIssueAfterTheStructure(t *testing.T) {
+	loader := &fakeLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: `unknown layer "domein"`}}}
+
+	result := run(t, &fakeVerifier{issues: []string{"MODULE.bazel not found"}}, loader)
+
+	assert.Equal(t, []string{"MODULE.bazel not found", `.gavel/architecture.yml cannot be used: unknown layer "domein"`}, texts(result))
+	assert.Equal(t, validateworkspace.Architecture, result.Issues[1].Kind)
+}
+
+func TestExecute_LibraryLayersAreReportedInTheOrderOfTheFile(t *testing.T) {
+	view := loadgavelspace.WorkspaceView{ArchPolicy: &loadgavelspace.ArchPolicyView{Layers: []loadgavelspace.ArchLayerView{
+		{Name: "domain", Patterns: []string{"internal/domain/..."}},
+		{Name: "spring", Patterns: []string{"org/springframework/..."}, Library: true},
+		{Name: "sql", Patterns: []string{"database/sql/..."}, Library: true},
+	}}}
+
+	result := run(t, &fakeVerifier{}, &fakeLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: view}})
+
+	assert.Equal(t, []string{"spring", "sql"}, result.Libraries)
+	assert.Empty(t, result.Issues)
+}
+
+func TestExecute_AFailureOfTheStructureCheckItselfIsAnError(t *testing.T) {
+	query, err := validateworkspace.NewQuery(workspace)
+	require.NoError(t, err)
+	handler := validateworkspace.NewHandler(&fakeVerifier{err: errors.New("disk")}, &fakeLoader{})
+
+	_, err = handler.Execute(context.Background(), query)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "verify the structure")
+	assert.Contains(t, err.Error(), "disk")
+}
+
+func TestNewQuery_RefusesAnEmptyWorkspace(t *testing.T) {
+	_, err := validateworkspace.NewQuery("  ")
+
+	require.ErrorIs(t, err, validateworkspace.ErrInvalidQuery)
+}
+
+func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
+	assert.Panics(t, func() { validateworkspace.NewHandler(nil, &fakeLoader{}) })
+	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, nil) })
+}
+
+func TestExecute_TheReasonStartsFromTheCauseOfTheDeclarationErrorAndKeepsItsOwnWords(t *testing.T) {
+	cause := fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError("/repo/.gavel/gavel.yaml",
+		fmt.Errorf("%w: %w: load workspace: the bridge is wrong", loadgavelspace.ErrInvalidDeclaration, loadgavelspace.ErrInvalidDeclaration)))
+
+	result := run(t, &fakeVerifier{}, &fakeLoader{err: cause})
+
+	assert.Equal(t, []string{".gavel/gavel.yaml cannot be used: load workspace: the bridge is wrong"}, texts(result))
+}

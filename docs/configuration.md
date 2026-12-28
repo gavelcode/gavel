@@ -101,6 +101,13 @@ at your remote cache or RBE with `bazel_config: [remote]`, without gavel
 accepting arbitrary bazel flags: only named configs pass, and gavel's own flags
 always take precedence. Absent means no `--config` is added.
 
+**`server`** (map, optional)
+`url` must be an `http://` or `https://` address with a host, with no blanks
+around it, no query, no fragment and no user or password (the token goes in
+`token`); a `token` without a `url` is an error. A `server` that does not meet
+this stops `gavel config` and every run. The error quotes the address only when
+it cannot carry credentials; the token is never printed.
+
 **`projects`** (list, required)
 One or more projects to analyze. Each project maps to a set of Bazel targets
 and a set of languages.
@@ -133,7 +140,9 @@ gavel-tools catalog, the single source of truth (summarized in
 [Language support](languages/index.md)); a project runs exactly what it lists. Selection is
 **explicit**: a language with no tools is a config error, not a silent "run
 everything" default, and listing a tool the catalog does not publish for that
-language is likewise an error. Besides languages, the reserved key `common`
+language is likewise an error: `tooling: language "go": unknown tool
+"golangci-lnt" (known: golangci-lint, archtest, dddcheck)`. Languages are
+written in lowercase. Besides languages, the reserved key `common`
 selects language-independent tools from the catalog's `common` list (e.g.
 `common: [nocomments]`); each runs once per project, not once per language.
 
@@ -214,8 +223,8 @@ Gavel's side of the arrangement:
   `aspect` without `%`, and a `sarif_suffix` that does not end in `.sarif`.
 - `gavel init` writes a `build:gavel-bridge-<name>` config (aspect, output group,
   flags) for each declared bridge into `.gavel/gavel.bazelrc`, so the same aspect
-  can be run by hand. It adds no `bazel_dep`. Bridges are read from the config
-  that `init` installs (`--from`).
+  can be run by hand. It adds no `bazel_dep`. `gavel init --from <file>` reads the bridges of the
+  file it installs; a file that cannot be used changes nothing.
 
 Limits: bridge provenance is not part of the server wire API yet, so a server
 shows bridge findings as ordinary findings; the local verdict and all local
@@ -444,7 +453,10 @@ projects:
 
 Defines architectural layers and dependency rules enforced by archtest aspects.
 When present, `gavel judge` loads this file and runs architecture checks for
-each project that has archtest aspects available.
+each project that has archtest aspects available. A project that selects
+`archtest` or `dddcheck` in `tooling` needs the file (both read it; `dddcheck`
+works with any good file, even without a `ddd:` section): without it
+`gavel config` and the run say so before building anything.
 
 Located at `.gavel/architecture.yml`.
 
@@ -481,6 +493,14 @@ recursive matching (e.g., `internal/domain/...` matches all packages under
 specific pattern. Two layers that claim it equally make the run fail, because
 the rules of one of them would not be checked.
 
+Every layer must match a folder of the repository, or the run, `gavel validate`
+and `gavel config` say which one does not (a typo or a renamed folder would
+otherwise leave its rules looking at no file). The exception is a library: a
+layer that no rule uses as `source`, that some rule denies, and whose patterns
+point outside the repository from their first folder
+(`database/sql/...`, `org/springframework/...`); `gavel config` marks it with
+`"library": true`.
+
 **`rules`** (list, optional)
 Deny rules that specify which layers a source layer may not import from. Each
 rule validates that:
@@ -491,12 +511,14 @@ rule validates that:
 **`detect_cycles`** (bool, optional)
 When true, checks for circular dependencies between layers: each group of
 layers that depend on one another is one violation `detect_cycles`, named by
-its layers, whose message gives one import per step of the circle. It needs
-`gavel_tools` 0.9.0 or newer (the report must say which layers import which);
-with older reports the check fails as degraded and says so, and a run that
-could not look (a `--target-file` run, a failed build or a missing report)
-neither approves nor resolves a circle. `generic.no_circular_deps` is an alias
-for this field.
+its layers, whose message gives one import per step of the circle. The check
+is made per project, so a circle whose layers are in different projects is not
+seen: put those layers in one project. It needs `gavel_tools` 0.9.0 or newer
+(the report must say which layers import which); with older reports the circles
+are not measured: the run reports the analysis as `incomplete`, with the reason,
+and an incomplete ruling does not fail the verdict. A run that could not look
+(a `--target-file` run, a failed build or a missing report) neither approves nor
+resolves a circle. `generic.no_circular_deps` is an alias for this field.
 
 The file is read strictly: a key that nothing reads, such as a misspelled
 `layerz`, is an error that `gavel validate`, `gavel config` and every run report
@@ -522,14 +544,20 @@ imports between the same layers are two violations when their packages differ.
 These violations are evaluated by the quality gate as delta — only **new**
 violations compared to the baseline affect the verdict.
 
-`gavel init` generates default layer patterns based on the project's
-language:
+`gavel init` proposes layers only for the languages whose conventional
+folders exist in the repository, and only the layers that exist; a language
+needs at least two of them. Where a language has none, `archtest` and
+`dddcheck` (the tools that read the file) are left out of its tooling and
+`init` says so: describe your layers in `.gavel/architecture.yml` and add them
+to the tooling. An
+`architecture.yml` that already exists is kept (or refused, when it cannot be
+used).
 
-| Language | Layer pattern style |
-|----------|-------------------|
-| Go | `internal/domain/...`, `internal/application/...` |
-| Java | `src/main/java/**/domain/...` |
-| Python, TypeScript, Rust | `src/domain/...` |
+| Language | Conventional folders looked for |
+|----------|--------------------------------|
+| Go | `internal/domain/...`, `internal/application/...`, `internal/infrastructure/...`, `internal/userinterface/...` |
+| Java | `src/main/java/**/domain/...` and the same for the other layers |
+| Python, TypeScript, Rust | `src/domain/...` and the same for the other layers |
 
 ### Writing custom rules
 

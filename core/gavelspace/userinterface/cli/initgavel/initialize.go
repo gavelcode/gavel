@@ -8,21 +8,27 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
 type WorkspaceResolver func() (string, error)
 
 const (
-	gavelBazelrc = ".gavel/gavel.bazelrc"
-	gavelModule  = ".gavel/gavel.MODULE.bazel"
-	totalPhases  = 3
+	gavelBazelrc        = ".gavel/gavel.bazelrc"
+	gavelModule         = ".gavel/gavel.MODULE.bazel"
+	architectureFile    = ".gavel/architecture.yml"
+	defaultConfigPath   = ".gavel/gavel.yaml"
+	totalPhases         = 3
+	defaultProjectLabel = "gavel-project"
 )
 
-func NewCommand(resolveWorkspace WorkspaceResolver, inst ConfigInstaller, catalog ToolCatalogProvider, reader loadgavelspace.Finder) *cobra.Command {
-	if reader == nil {
-		panic("initgavel: config reader must not be nil")
+func NewCommand(resolveWorkspace WorkspaceResolver, handler *initworkspace.Handler, questions Questions) *cobra.Command {
+	if handler == nil {
+		panic("initgavel: handler must not be nil")
+	}
+	if questions == nil {
+		panic("initgavel: questions must not be nil")
 	}
 	opts := Options{}
 	cmd := &cobra.Command{
@@ -38,16 +44,16 @@ Use --from to re-apply an existing gavel.yaml non-interactively (CI, scripting).
   gavel init --from=gavel.yaml
   gavel init --force`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, opts, resolveWorkspace, inst, catalog, reader)
+			return run(cmd, opts, resolveWorkspace, handler, questions)
 		},
 	}
 	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
-func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, inst ConfigInstaller, catalog ToolCatalogProvider, reader loadgavelspace.Finder) error {
+func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, handler *initworkspace.Handler, questions Questions) error {
 	writer := cmd.OutOrStdout()
-	if _, err := fmt.Fprint(writer, ui.Header("INIT")); err != nil {
+	if err := write(writer, ui.Header("INIT")); err != nil {
 		return err
 	}
 
@@ -57,104 +63,163 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, i
 	}
 	configPath := opts.Config
 	if configPath == "" {
-		configPath = ".gavel/gavel.yaml"
+		configPath = defaultConfigPath
 	}
 
-	var name string
-	var projects []Project
-	var server Server
-	force := opts.Force
-
+	var command initworkspace.Command
 	if opts.From != "" {
-		name, projects, server, err = readFromConfig(reader, workspace, opts.From)
-		if err != nil {
-			return err
-		}
-		force = true
+		command, err = reapplying(workspace, opts)
 	} else {
-		defaultName := filepath.Base(workspace)
-		if defaultName == "." || defaultName == string(filepath.Separator) {
-			defaultName = "gavel-project"
+		if declaredAt, declared := handler.IsDeclared(workspace, opts.Config); declared && !opts.Force {
+			if err := printConfigPhase(writer); err != nil {
+				return err
+			}
+			return write(writer, ui.ExistingConfig(declaredAt))
 		}
-		name, err = promptProjectName(defaultName)
-		if err != nil {
-			return err
-		}
-		projects, err = promptProjects()
-		if err != nil {
-			return err
-		}
+		command, err = asking(workspace, opts, questions)
 	}
-
-	if _, err := fmt.Fprint(writer, ui.PhaseHeader(1, totalPhases, "CONFIG", "Writing project configuration")); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintf(writer, "  %s\n", ui.Dim.Render("Defines project name, Bazel targets, and language settings.")); err != nil {
-		return err
-	}
-
-	result, err := execute(configPath, workspace, name, force, projects, server, opts.From, inst, catalog)
 	if err != nil {
-		if _, wErr := fmt.Fprint(writer, ui.PhaseItem(configPath, "FAILED", false)); wErr != nil {
+		return err
+	}
+
+	if err := printConfigPhase(writer); err != nil {
+		return err
+	}
+	result, err := handler.Execute(cmd.Context(), command)
+	if err != nil {
+		if wErr := write(writer, ui.PhaseItem(configPath, "FAILED", false)); wErr != nil {
 			return wErr
 		}
 		return err
 	}
-
-	if !result.created {
-		if _, err := fmt.Fprint(writer, ui.ExistingConfig(configPath)); err != nil {
-			return err
-		}
-		return nil
+	if result.AlreadyDeclared {
+		return write(writer, ui.ExistingConfig(result.ConfigPath))
 	}
+	return printResult(writer, result)
+}
 
-	if _, err := fmt.Fprint(writer, ui.PhaseItem(result.configPath, "CREATED", true)); err != nil {
+func reapplying(workspace string, opts Options) (initworkspace.Command, error) {
+	var options []initworkspace.Option
+	if opts.Config != "" {
+		options = append(options, initworkspace.WithConfigPath(opts.Config))
+	}
+	command, err := initworkspace.NewReapplyCommand(workspace, opts.From, options...)
+	if err != nil {
+		return initworkspace.Command{}, fmt.Errorf("reapply %s: %w", opts.From, err)
+	}
+	return command, nil
+}
+
+func asking(workspace string, opts Options, questions Questions) (initworkspace.Command, error) {
+	defaultName := filepath.Base(workspace)
+	if defaultName == "." || defaultName == string(filepath.Separator) {
+		defaultName = defaultProjectLabel
+	}
+	name, err := questions.ProjectName(defaultName)
+	if err != nil {
+		return initworkspace.Command{}, fmt.Errorf("ask the project name: %w", err)
+	}
+	projects, err := questions.Projects()
+	if err != nil {
+		return initworkspace.Command{}, fmt.Errorf("ask the projects: %w", err)
+	}
+	var options []initworkspace.Option
+	if opts.Config != "" {
+		options = append(options, initworkspace.WithConfigPath(opts.Config))
+	}
+	if opts.Force {
+		options = append(options, initworkspace.Overwriting())
+	}
+	command, err := initworkspace.NewStartCommand(workspace, name, projects, options...)
+	if err != nil {
+		return initworkspace.Command{}, fmt.Errorf("initialize %q: %w", name, err)
+	}
+	return command, nil
+}
+
+func printConfigPhase(writer io.Writer) error {
+	if err := write(writer, ui.PhaseHeader(1, totalPhases, "CONFIG", "Writing project configuration")); err != nil {
+		return err
+	}
+	return writef(writer, "  %s\n", ui.Dim.Render("Defines project name, Bazel targets, and language settings."))
+}
+
+func printResult(writer io.Writer, result initworkspace.Result) error {
+	if err := write(writer, ui.PhaseItem(result.ConfigPath, "CREATED", true)); err != nil {
+		return err
+	}
+	if err := printArchitecture(writer, result); err != nil {
 		return err
 	}
 
 	const phaseBazel = 2
-	if _, err := fmt.Fprint(writer, ui.PhaseHeader(phaseBazel, totalPhases, "BAZEL", "Registering analysis aspects")); err != nil {
+	if err := write(writer, ui.PhaseHeader(phaseBazel, totalPhases, "BAZEL", "Registering analysis aspects")); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprint(writer, ui.PhaseItem(gavelBazelrc, "CREATED", true)); err != nil {
+	if err := write(writer, ui.PhaseItem(gavelBazelrc, "CREATED", true)); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprint(writer, ui.PhaseItem(".bazelrc", fileStatus(result.modified, ".bazelrc", "UPDATED"), true)); err != nil {
+	if err := write(writer, ui.PhaseItem(".bazelrc", fileStatus(result.Modified, ".bazelrc", "UPDATED"), true)); err != nil {
 		return err
 	}
-	for _, aspect := range result.aspects {
-		if _, err := fmt.Fprint(writer, ui.PhaseItem(aspect, "ADDED", true)); err != nil {
+	for _, aspect := range result.Aspects {
+		if err := write(writer, ui.PhaseItem(aspect, "ADDED", true)); err != nil {
 			return err
 		}
 	}
 
-	if _, err := fmt.Fprint(writer, ui.PhaseHeader(totalPhases, totalPhases, "MODULE", "Installing tool dependencies")); err != nil {
+	if err := write(writer, ui.PhaseHeader(totalPhases, totalPhases, "MODULE", "Installing tool dependencies")); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprint(writer, ui.PhaseItem(gavelModule, "CREATED", true)); err != nil {
+	if err := write(writer, ui.PhaseItem(gavelModule, "CREATED", true)); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprint(writer, ui.PhaseItem("MODULE.bazel", fileStatus(result.modified, "MODULE.bazel", "UPDATED"), true)); err != nil {
+	if err := write(writer, ui.PhaseItem("MODULE.bazel", fileStatus(result.Modified, "MODULE.bazel", "UPDATED"), true)); err != nil {
 		return err
 	}
-	for _, binary := range result.binaries {
-		if _, err := fmt.Fprint(writer, ui.PhaseItem(binary, "ADDED", true)); err != nil {
+	for _, binary := range result.Binaries {
+		if err := write(writer, ui.PhaseItem(binary, "ADDED", true)); err != nil {
 			return err
 		}
 	}
 
-	if _, err := fmt.Fprintf(writer, "\n"); err != nil {
+	if err := writef(writer, "\n"); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(writer, "  %s  %s\n", ui.Dim.Render("Project"), ui.Label.Render(name)); err != nil {
+	if err := writef(writer, "  %s  %s\n", ui.Dim.Render("Project"), ui.Label.Render(result.Name)); err != nil {
 		return err
 	}
-	if err := printProjectSummary(writer, projects); err != nil {
+	if err := printProjectSummary(writer, result.Projects); err != nil {
 		return err
 	}
+	return write(writer, ui.Verdict(result.ConfigPath))
+}
 
-	if _, err := fmt.Fprint(writer, ui.Verdict(result.configPath)); err != nil {
-		return err
+func printArchitecture(writer io.Writer, result initworkspace.Result) error {
+	switch result.Architecture {
+	case initworkspace.ArchitectureCreated:
+		if err := write(writer, ui.PhaseItem(architectureFile, "CREATED", true)); err != nil {
+			return err
+		}
+	case initworkspace.ArchitectureKept:
+		if err := write(writer, ui.PhaseItem(architectureFile, "KEPT", true)); err != nil {
+			return err
+		}
+	}
+	for _, unchecked := range result.WithoutArchitecture {
+		line := fmt.Sprintf("Architecture is not checked for %s: none of the folders gavel knows is there (%s).", unchecked.Language, strings.Join(unchecked.Folders, ", "))
+		if err := writef(writer, "  %s\n", ui.Dim.Render(line)); err != nil {
+			return err
+		}
+	}
+	if len(result.WithoutArchitecture) > 0 {
+		advice := "Describe its layers in " + architectureFile + "."
+		if len(result.ToolsLeftOut) > 0 {
+			advice = "Describe your layers in " + architectureFile + " and add " + strings.Join(result.ToolsLeftOut, " and ") + " to the tooling of gavel.yaml."
+		}
+		if err := writef(writer, "  %s\n", ui.Dim.Render(advice)); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -166,13 +231,13 @@ func fileStatus(modified map[string]bool, name, defaultStatus string) string {
 	return "UNCHANGED"
 }
 
-func printProjectSummary(writer io.Writer, projects []Project) error {
+func printProjectSummary(writer io.Writer, projects []initworkspace.ProjectSummary) error {
 	for _, p := range projects {
-		if _, err := fmt.Fprintf(writer, "  %s  %s  %s  %s\n",
+		if err := writef(writer, "  %s  %s  %s  %s\n",
 			ui.Dim.Render("Project"),
 			ui.Label.Render(p.Name),
 			ui.Dim.Render(p.Pattern),
-			strings.Join(p.Tooling, ", "),
+			strings.Join(p.Languages, ", "),
 		); err != nil {
 			return err
 		}

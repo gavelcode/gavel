@@ -23,7 +23,7 @@ func (f *CaseFileSearchFinder) Find(ctx context.Context, tenantID tenant.TenantI
 		SELECT c.id, c.commit_sha, c.branch, COALESCE(c.verdict_outcome, ''), CAST(c.project_id AS TEXT)
 		FROM casefiles c
 		WHERE c.tenant_id = ? AND (c.commit_sha ILIKE ? ESCAPE '\' OR c.branch ILIKE ? ESCAPE '\')
-		ORDER BY c.started_at DESC, c.created_at DESC, c.id
+		ORDER BY `+newestRunFirst("c")+`
 		LIMIT ?
 	`, tenantID.UUID(), pattern, pattern, limit)
 	if err != nil {

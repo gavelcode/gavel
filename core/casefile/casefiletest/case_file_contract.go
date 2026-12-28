@@ -470,6 +470,11 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 			}
 		}
 		assert.Equal(t, 1, survivors)
+		greatest := first
+		if second.ID().String() > first.ID().String() {
+			greatest = second
+		}
+		assert.True(t, Stored(t, subject, greatest), "of two runs that tie the one with the greatest id stays")
 	})
 
 	t.Run("a run that was replaced is not found", func(t *testing.T) {

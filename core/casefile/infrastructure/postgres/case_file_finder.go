@@ -84,9 +84,9 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 
 func listOrder(filters casefilelist.Filters) string {
 	if filters.Branch.IsZero() {
-		return "c.started_at DESC, c.created_at DESC, c.id"
+		return newestRunFirst("c")
 	}
-	return "c.commit_seen_at DESC, c.started_at DESC, c.created_at DESC, c.id"
+	return newestSeenCommitFirst("c")
 }
 
 func buildCaseFileFilter(tenantID tenant.TenantID, filters casefilelist.Filters) (where string, args []any) {

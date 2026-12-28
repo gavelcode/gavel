@@ -85,15 +85,15 @@ func TestLatestVerdictFinderBreaksATieOfStartByCreationAndThenById(t *testing.T)
 	_, err := testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = ? WHERE id IN (?, ?)", analysisEpoch, first, second)
 	require.NoError(t, err)
 	outcomes := map[string]string{first: "fail", second: "pass"}
-	lowest := first
-	if second < first {
-		lowest = second
+	greatest := first
+	if second > first {
+		greatest = second
 	}
 
 	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(t, project, "sha-1")}, false)
 
 	require.NoError(t, err)
-	assert.Equal(t, outcomes[lowest], verdicts[commitOf(t, project, "sha-1")].Outcome)
+	assert.Equal(t, outcomes[greatest], verdicts[commitOf(t, project, "sha-1")].Outcome)
 }
 
 func TestLatestVerdictFinderDoesNotLetARunThatIsOnlyOpenHideTheJudgedOne(t *testing.T) {

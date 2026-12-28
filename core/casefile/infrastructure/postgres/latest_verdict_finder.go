@@ -21,7 +21,7 @@ const (
 		    SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at, c.commit_seen_at, c.verdict_outcome,
 		           ROW_NUMBER() OVER (
 		               PARTITION BY c.project_id, c.commit_sha, c.branch
-		               ORDER BY c.started_at DESC, c.created_at DESC, c.id
+		               ORDER BY %s
 		           ) AS recency
 		    FROM casefiles c
 		    WHERE c.tenant_id = ? AND %s AND (%s)
@@ -62,7 +62,7 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		pairs = append(pairs, "(c.project_id = ? AND c.commit_sha = ? AND c.branch = ?)")
 		args = append(args, commit.ProjectID.UUID(), commit.CommitSHA, commit.Branch.String())
 	}
-	statement := fmt.Sprintf(latestCaseFilesOfCommits, runThatIsTheStateOfTheProject, strings.Join(pairs, " OR "))
+	statement := fmt.Sprintf(latestCaseFilesOfCommits, newestRunFirst("c"), runThatIsTheStateOfTheProject, strings.Join(pairs, " OR "))
 	if withRulings {
 		statement += verdictsWithRulings
 	} else {

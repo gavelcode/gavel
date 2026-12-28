@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -166,6 +167,11 @@ func printResult(writer io.Writer, result initworkspace.Result) error {
 	if err := write(writer, ui.PhaseItem(".bazelrc", fileStatus(result.Modified, ".bazelrc", "UPDATED"), true)); err != nil {
 		return err
 	}
+	for _, name := range otherFilesChanged(result.Modified) {
+		if err := write(writer, ui.PhaseItem(name, "UPDATED", true)); err != nil {
+			return err
+		}
+	}
 	for _, aspect := range result.Aspects {
 		if err := write(writer, ui.PhaseItem(aspect, "ADDED", true)); err != nil {
 			return err
@@ -226,6 +232,17 @@ func printArchitecture(writer io.Writer, result initworkspace.Result) error {
 		}
 	}
 	return nil
+}
+
+func otherFilesChanged(modified map[string]bool) []string {
+	var names []string
+	for name, changed := range modified {
+		if changed && name != ".bazelrc" && name != "MODULE.bazel" && name != gavelBazelrc && name != gavelModule {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 func fileStatus(modified map[string]bool, name, defaultStatus string) string {

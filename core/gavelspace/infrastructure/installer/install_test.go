@@ -850,3 +850,26 @@ func TestInstall_EveryGroupOfTheBazelrcMatchesGolden(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, string(want), readRaw(t, filepath.Join(root, installer.GavelBazelrc)))
 }
+
+func TestInstall_TheRootBuildFileItChangedIsReportedWithItsName(t *testing.T) {
+	root := setupWorkspace(t, consumerModule)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "BUILD"), []byte("# root\n"), 0o644))
+
+	modified, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	assert.True(t, modified["BUILD"])
+	assert.False(t, modified["BUILD.bazel"])
+}
+
+func TestInstall_ARootBuildFileThatAlreadyDeclaresTheFilegroupIsNotReported(t *testing.T) {
+	root := setupWorkspace(t, consumerModule)
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+	require.NoError(t, err)
+
+	modified, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	assert.False(t, modified["BUILD.bazel"])
+	assert.False(t, modified["BUILD"])
+}

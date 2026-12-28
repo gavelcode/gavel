@@ -56,7 +56,7 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		return nil, fmt.Errorf("install lint config filegroup: %w", err)
 	}
 	if buildChanged {
-		modified["BUILD.bazel"] = true
+		modified[filepath.Base(rootBuildFile(workspace))] = true
 	}
 
 	return modified, nil

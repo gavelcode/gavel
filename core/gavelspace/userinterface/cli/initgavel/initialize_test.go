@@ -39,6 +39,7 @@ type world struct {
 	asked        []string
 	declared     bool
 	installCalls int
+	changed      map[string]bool
 	selection    map[string][]string
 }
 
@@ -122,7 +123,11 @@ type installer struct{ *world }
 
 func (i installer) Install(string, []string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	i.installCalls++
-	return map[string]bool{".bazelrc": true}, i.installErr
+	modified := map[string]bool{".bazelrc": true}
+	for name := range i.changed {
+		modified[name] = true
+	}
+	return modified, i.installErr
 }
 
 type catalog struct{}
@@ -391,4 +396,25 @@ func TestRun_AnEmptyFromIsRefusedInsteadOfStartingTheQuestions(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "--from needs the path of the gavel.yaml to re-apply")
 	assert.Empty(t, env.asked)
+}
+
+func TestRun_EveryFileInstallChangedIsPrintedWithItsName(t *testing.T) {
+	for _, name := range []string{"BUILD", "BUILD.bazel"} {
+		env := newWorld()
+		env.changed = map[string]bool{name: true}
+
+		output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+		require.NoError(t, err)
+		assert.Regexp(t, name+`\s+▌\s+UPDATED`, output)
+	}
+}
+
+func TestRun_AFileInstallLeftAloneIsNotPrinted(t *testing.T) {
+	env := newWorld()
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.NoError(t, err)
+	assert.NotContains(t, output, "BUILD")
 }

@@ -57,7 +57,7 @@ func namedBridge(name string) collectevidence.BridgeSpec {
 }
 
 func bridgeDocs(docs ...string) []collectevidence.BridgeFile {
-	var files []collectevidence.BridgeFile
+	files := make([]collectevidence.BridgeFile, 0, len(docs))
 	for index, doc := range docs {
 		files = append(files, collectevidence.BridgeFile{Name: fmt.Sprintf("pkg%d/x.sarif", index), Data: []byte(doc)})
 	}

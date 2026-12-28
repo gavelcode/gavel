@@ -24,10 +24,17 @@ var testOrGeneratedPaths = []*regexp.Regexp{
 	regexp.MustCompile(`_test\.rs$`),
 }
 
-func IsTestOrGenerated(path string) bool {
-	slashed := strings.ReplaceAll(path, `\`, "/")
+type SourcePath struct {
+	slashed string
+}
+
+func NewSourcePath(path string) SourcePath {
+	return SourcePath{slashed: strings.ReplaceAll(path, `\`, "/")}
+}
+
+func (p SourcePath) IsTestOrGenerated() bool {
 	for _, pattern := range testOrGeneratedPaths {
-		if pattern.MatchString(slashed) {
+		if pattern.MatchString(p.slashed) {
 			return true
 		}
 	}

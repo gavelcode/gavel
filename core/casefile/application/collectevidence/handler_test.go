@@ -1113,7 +1113,11 @@ func executeQuick(t *testing.T, handler *collectevidence.Handler) (collecteviden
 	t.Helper()
 	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 	require.NoError(t, err)
-	return handler.Execute(context.Background(), cmd)
+	result, err := handler.Execute(context.Background(), cmd)
+	if err != nil {
+		return result, fmt.Errorf("execute the quick run: %w", err)
+	}
+	return result, nil
 }
 
 func TestExecute_EachReportOfTheCollectorBecomesEvidenceAndARawFileNamedAfterItsTool(t *testing.T) {

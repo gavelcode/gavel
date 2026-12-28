@@ -11,6 +11,12 @@ type BridgeRunner interface {
 	RunBridge(ctx context.Context, config runner.BridgeConfig) (*runner.BridgeResult, error)
 }
 
+type bridgeBuildError struct{ cause error }
+
+func (e bridgeBuildError) Error() string { return e.cause.Error() }
+
+func (e bridgeBuildError) Unwrap() error { return e.cause }
+
 type BazelBridgeCollector struct {
 	runner BridgeRunner
 }
@@ -29,7 +35,7 @@ func (c *BazelBridgeCollector) CollectBridge(ctx context.Context, workspace stri
 		BazelConfigs: bazelConfigs,
 	})
 	if err != nil {
-		return nil, err
+		return nil, bridgeBuildError{cause: err}
 	}
 	files := make([]collectevidence.BridgeFile, 0, len(built.Files))
 	for _, file := range built.Files {

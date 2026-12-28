@@ -53,7 +53,7 @@ func bridgeFiles(docs ...string) *runner.BridgeResult {
 }
 
 func summaryOf(result collectevidence.Result) []string {
-	var lines []string
+	lines := make([]string, 0, len(result.Evidences)+len(result.RawSARIF)+1)
 	for _, ev := range result.Evidences {
 		line := fmt.Sprintf("evidence %s source=%s findings=%d", ev.Subtype, ev.Source, len(ev.Findings))
 		if ev.ToolExecution != nil {

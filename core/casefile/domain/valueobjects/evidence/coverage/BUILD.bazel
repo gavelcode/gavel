@@ -11,7 +11,7 @@ go_library(
         "language_of_file.go",
         "language_stats.go",
         "patch_content.go",
-        "test_or_generated.go",
+        "source_path.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage",
     visibility = ["//visibility:public"],
@@ -33,7 +33,7 @@ go_test(
         "language_stats_test.go",
         "language_test.go",
         "patch_content_test.go",
-        "test_or_generated_test.go",
+        "source_path_test.go",
     ],
     deps = [
         ":coverage",

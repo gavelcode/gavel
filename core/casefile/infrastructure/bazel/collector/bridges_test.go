@@ -75,5 +75,6 @@ func TestBridgeCollectorReturnsTheBuildErrorAsItIs(t *testing.T) {
 
 	_, err := c.CollectBridge(context.Background(), "/ws", []string{"//app/..."}, spec("todo"), nil)
 
-	assert.Equal(t, boom, err)
+	require.ErrorIs(t, err, boom)
+	assert.Equal(t, boom.Error(), err.Error(), "the reason of the failed bridge is what the runner said")
 }

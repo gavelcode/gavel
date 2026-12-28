@@ -45,5 +45,5 @@ func CountedFiles(code CoverageSources, reported []coverage.File, declaredLangua
 }
 
 func countsAsSource(code CoverageSources, path string) bool {
-	return !coverage.IsTestOrGenerated(path) && !code.DeclaresItselfGenerated(path)
+	return !coverage.NewSourcePath(path).IsTestOrGenerated() && !code.DeclaresItselfGenerated(path)
 }

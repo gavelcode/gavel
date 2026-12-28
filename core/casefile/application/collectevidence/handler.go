@@ -104,7 +104,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	found, err := h.collectFindings(ctx, cmd, targets)
 	if err != nil {
-		return Result{}, fmt.Errorf("findings: %w", err)
+		return Result{}, err
 	}
 	buildWarning, unanalyzedTools := found.buildWarning, found.unreported
 

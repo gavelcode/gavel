@@ -21,17 +21,17 @@ func (h *Handler) collectFindings(ctx context.Context, cmd Command, targets []st
 	}
 	run, err := h.findings.CollectFindings(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
 	if err != nil {
-		return collectedFindings{}, err
+		return collectedFindings{}, fmt.Errorf("findings: %w", err)
 	}
 	collected := collectedFindings{buildWarning: run.BuildWarning, unreported: run.Unreported}
 	for _, report := range run.Reports {
 		query, err := parsefind.NewQuery(report.Data, "sarif", report.Source, "code_quality")
 		if err != nil {
-			return collectedFindings{}, fmt.Errorf("parse report of %s: %w", report.Source, err)
+			return collectedFindings{}, fmt.Errorf("findings: parse report of %s: %w", report.Source, err)
 		}
 		parsed, err := h.parseFindings.Execute(ctx, query)
 		if err != nil {
-			return collectedFindings{}, fmt.Errorf("parse report of %s: %w", report.Source, err)
+			return collectedFindings{}, fmt.Errorf("findings: parse report of %s: %w", report.Source, err)
 		}
 		collected.evidences = append(collected.evidences, parsed.Evidence)
 		collected.rawFiles = append(collected.rawFiles, RawFile{Format: "sarif", Source: report.Source + ".sarif", Data: report.Data})

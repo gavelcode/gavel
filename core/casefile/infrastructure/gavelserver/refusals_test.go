@@ -2,6 +2,7 @@ package gavelserver_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -34,22 +35,22 @@ func callsOfTheServer() map[string]func(client *gavelserver.Client) error {
 	return map[string]func(client *gavelserver.Client) error{
 		"FindProject": func(client *gavelserver.Client) error {
 			_, err := client.FindProject(ctx, "core")
-			return err
+			return fmt.Errorf("FindProject: %w", err)
 		},
 		"OpenCaseFile": func(client *gavelserver.Client) error {
 			_, err := client.OpenCaseFile(ctx, sourceCaseFile, "abc", "main", startedAt, false, nil)
-			return err
+			return fmt.Errorf("OpenCaseFile: %w", err)
 		},
 		"IngestEvidence": func(client *gavelserver.Client) error {
 			return client.IngestEvidence(ctx, sourceCaseFile, evidenceOf(reported("a")))
 		},
 		"Finalize": func(client *gavelserver.Client) error {
 			_, err := client.Finalize(ctx, sourceCaseFile, sendtoserver.Report{Tests: "passed"})
-			return err
+			return fmt.Errorf("Finalize: %w", err)
 		},
 		"FetchBaseline": func(client *gavelserver.Client) error {
 			_, err := client.FetchBaseline(ctx, "core")
-			return err
+			return fmt.Errorf("FetchBaseline: %w", err)
 		},
 		"FilePleading": func(client *gavelserver.Client) error {
 			return client.FilePleading(ctx, sendtoserver.PleadingFiling{Project: "core", Number: 1, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "c", CommitSHA: "abc", RunBranch: "b"})
@@ -57,7 +58,7 @@ func callsOfTheServer() map[string]func(client *gavelserver.Client) error {
 		"UploadSource": func(client *gavelserver.Client) error {
 			upload, err := client.UploadSource(ctx, sourceCaseFile, []sendtoserver.SourceFile{{Path: "x.go", Content: "x"}})
 			if err != nil {
-				return err
+				return fmt.Errorf("UploadSource: %w", err)
 			}
 			return upload.Failed[0].Err
 		},
@@ -82,7 +83,7 @@ func TestEveryCallSaysWhyTheServerFailed(t *testing.T) {
 			err := call(answering(t, http.StatusUnprocessableEntity))
 
 			require.Error(t, err)
-			assert.NotErrorIs(t, err, sendtoserver.ErrForbidden)
+			require.NotErrorIs(t, err, sendtoserver.ErrForbidden)
 			assert.Contains(t, err.Error(), "status 422")
 			assert.Contains(t, err.Error(), "Forbidden: missing scope: write")
 		})
@@ -94,11 +95,11 @@ func TestTheCallsOfTheRunsKeepTheirOwnForbiddenFailureAndSayWhy(t *testing.T) {
 	calls := map[string]func(client *gavelserver.Client) error{
 		"DefaultBranch": func(client *gavelserver.Client) error {
 			_, err := client.DefaultBranch(ctx, "core")
-			return err
+			return fmt.Errorf("DefaultBranch: %w", err)
 		},
 		"ListRuns": func(client *gavelserver.Client) error {
 			_, err := client.ListRuns(ctx, "core", "", 10)
-			return err
+			return fmt.Errorf("ListRuns: %w", err)
 		},
 	}
 	for name, call := range calls {
@@ -107,7 +108,7 @@ func TestTheCallsOfTheRunsKeepTheirOwnForbiddenFailureAndSayWhy(t *testing.T) {
 			failed := call(answering(t, http.StatusInternalServerError))
 
 			require.ErrorIs(t, refused, listserverruns.ErrForbidden)
-			assert.NotErrorIs(t, refused, sendtoserver.ErrForbidden)
+			require.NotErrorIs(t, refused, sendtoserver.ErrForbidden)
 			assert.Contains(t, refused.Error(), "Forbidden: missing scope: write")
 			assert.Contains(t, failed.Error(), "status 500")
 			assert.Contains(t, failed.Error(), "Forbidden: missing scope: write")

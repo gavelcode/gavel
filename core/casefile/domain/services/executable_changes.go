@@ -28,7 +28,7 @@ func ExecutableChanges(code ChangedSources, belongsToProject func(file string) b
 		if !belongsToProject(file) {
 			continue
 		}
-		if language := coverage.LanguageOfFile(file); !languageCounts(language, known) || coverage.IsTestOrGenerated(file) {
+		if language := coverage.LanguageOfFile(file); !languageCounts(language, known) || coverage.NewSourcePath(file).IsTestOrGenerated() {
 			continue
 		}
 		if kept := code.ExecutableLines(file, lines); len(kept) > 0 {

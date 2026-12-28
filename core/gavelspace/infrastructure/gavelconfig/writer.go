@@ -183,3 +183,17 @@ func gateToDTO(rules []declaredproject.GateRule) qualityGateDTO {
 	}
 	return gate
 }
+
+type DeclarationFile struct{}
+
+func NewDeclarationFile() *DeclarationFile { return &DeclarationFile{} }
+
+func (*DeclarationFile) Locate(workspace, explicit string) (string, bool) {
+	return Locate(workspace, explicit)
+}
+
+func (*DeclarationFile) Write(path string, declaration loadgavelspace.Declaration) error {
+	return Write(path, declaration)
+}
+
+func (*DeclarationFile) Copy(source, path string) error { return Copy(source, path) }

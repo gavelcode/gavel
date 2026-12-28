@@ -36,3 +36,7 @@ func (l *PolicyLoader) LoadPolicy(workspace string) (archpolicy.Policy, error) {
 	}
 	return applied, nil
 }
+
+func (l *PolicyLoader) Write(workspace string, policy archpolicy.Policy) error {
+	return Write(workspace, policy)
+}

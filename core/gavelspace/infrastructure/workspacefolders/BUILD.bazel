@@ -5,6 +5,7 @@ go_library(
     srcs = ["workspacefolders.go"],
     importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/workspacefolders",
     visibility = ["//visibility:public"],
+    deps = ["//core/gavelspace/application/initworkspace"],
 )
 
 go_test(

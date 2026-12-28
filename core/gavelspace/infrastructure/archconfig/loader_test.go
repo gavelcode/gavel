@@ -142,3 +142,19 @@ func TestLoadPolicyOfAFolderThatCannotBeReadSaysSo(t *testing.T) {
 	require.NotErrorIs(t, err, archpolicy.ErrLayerWithoutFolder)
 	assert.Contains(t, err.Error(), `read folder "b"`)
 }
+
+func TestPolicyLoaderWritesThePolicyOfTheWorkspaceItLoads(t *testing.T) {
+	workspace := t.TempDir()
+	writeSource(t, workspace, "internal/domain/a.go")
+	domain, err := archpolicy.NewLayer("domain", []string{"internal/domain/..."})
+	require.NoError(t, err)
+	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{domain}, nil, true)
+	require.NoError(t, err)
+	loader := archconfig.NewPolicyLoader()
+
+	require.NoError(t, loader.Write(workspace, policy))
+	loaded, err := loader.LoadPolicy(workspace)
+
+	require.NoError(t, err)
+	assert.Len(t, loaded.Layers(), 1)
+}

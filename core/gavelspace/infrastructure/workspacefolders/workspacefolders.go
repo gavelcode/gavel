@@ -9,6 +9,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 )
 
 const workspaceRoot = "."
@@ -123,3 +125,9 @@ func holdsFile(entries []fs.DirEntry) bool {
 	}
 	return false
 }
+
+type Source struct{}
+
+func NewSource() *Source { return &Source{} }
+
+func (*Source) Walk(workspace string) initworkspace.FolderWalk { return In(workspace) }

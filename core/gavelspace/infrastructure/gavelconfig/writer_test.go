@@ -488,3 +488,19 @@ func TestWriteWithoutATokenOverAPublicFileKeepsItPublic(t *testing.T) {
 
 	assert.Equal(t, os.FileMode(0o644), modeOf(t, path))
 }
+
+func TestDeclarationFileLocatesWritesAndCopiesWithTheFunctionsOfThePackage(t *testing.T) {
+	folder := t.TempDir()
+	file := gavelconfig.NewDeclarationFile()
+
+	path, exists := file.Locate(folder, "")
+	require.False(t, exists)
+	require.NoError(t, file.Write(path, declarationOf(t, minimalConfig)))
+	_, exists = file.Locate(folder, "")
+	assert.True(t, exists)
+	other := filepath.Join(folder, "other.yaml")
+	require.NoError(t, file.Copy(path, other))
+
+	_, err := gavelconfig.ParseFile(other)
+	require.NoError(t, err)
+}

@@ -243,3 +243,17 @@ func TestFolders_ABrokenLinkIsNotAnError(t *testing.T) {
 	assert.Equal(t, []string{"src"}, collect(walk))
 	require.NoError(t, walk.Err())
 }
+
+func TestSourceWalksTheWorkspaceItIsGiven(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "a/file.go")
+
+	walk := workspacefolders.NewSource().Walk(root)
+	var folders []string
+	for folder := range walk.Folders() {
+		folders = append(folders, folder)
+	}
+
+	assert.Equal(t, []string{"a"}, folders)
+	require.NoError(t, walk.Err())
+}

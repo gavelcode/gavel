@@ -18,7 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 )
 
-const structureInvalid = "gavel structure invalid — run `gavel init` first"
+var ErrStructureInvalid = errors.New("the structure of the workspace is invalid")
 
 type Dependencies struct {
 	Submit         *submit.Handler
@@ -131,7 +131,7 @@ func (h *Handler) begin(ctx context.Context, current *run, progress Progress) er
 				return asItIs(err)
 			}
 		}
-		return errors.New(structureInvalid)
+		return ErrStructureInvalid
 	}
 
 	view, err := h.deps.Registrar.Register(ctx, declaredworkspace.Request{
@@ -170,7 +170,7 @@ func (h *Handler) prepare(ctx context.Context, current *run, progress Progress) 
 		current.sendToServer = sendtoserver.NewHandler(server, h.deps.Sources, sendtoserver.WithLogger(h.deps.Log))
 		h.deps.Log.DebugContext(ctx, "server mode enabled", "url", view.ServerURL)
 	} else if cmd.pullRequest.Number > 0 {
-		h.deps.Log.WarnContext(ctx, "--pr-number only files the pull request on a server: pass --server (or declare one) to keep it; this run files nothing")
+		progress.PullRequestWithoutServer(ctx)
 	}
 
 	commit, branch, err := h.gitInfo(ctx, cmd)
@@ -181,7 +181,7 @@ func (h *Handler) prepare(ctx context.Context, current *run, progress Progress) 
 	current.branch = branch
 	sent := cmd.options().ServerJudges(server != nil)
 	if PullRequestHasNoBranch(sent, cmd.branch, branch) {
-		if err := progress.Warn("the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"); err != nil {
+		if err := progress.CheckoutWithoutBranch(); err != nil {
 			return asItIs(err)
 		}
 	}

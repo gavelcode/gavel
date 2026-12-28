@@ -38,7 +38,7 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 		h.deps.Log.WarnContext(ctx, "bazel build had partial failures", "detail", collected.BuildWarning)
 	}
 
-	deps := Deps{Log: h.deps.Log, Submit: h.deps.Submit, Server: current.sendToServer}
+	deps := Deps{Log: h.deps.Log, Notices: progress, Submit: h.deps.Submit, Server: current.sendToServer}
 	opts := Options{
 		ProjectKey:       project.Key,
 		Quick:            cmd.findingsOnly,

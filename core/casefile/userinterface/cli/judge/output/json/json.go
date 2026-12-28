@@ -10,6 +10,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
 )
 
@@ -151,7 +152,7 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		Violations:             toViolationDTOs(result),
 		Delta:                  toDeltaDTO(result),
 		BuildWarning:           result.BuildWarning,
-		CoverageWarning:        result.CoverageWarning,
+		CoverageWarning:        render.CoverageNotes(result.CoverageNotes),
 		UnanalyzedTools:        result.UnanalyzedTools,
 		ToolFailures:           toToolFailureDTOs(result.ToolFailures),
 	}

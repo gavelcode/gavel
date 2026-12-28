@@ -335,49 +335,49 @@ func TestRunLocal_NoFirstRunHintWhenAbsoluteAndBaselineUpdateIsDisabled(t *testi
 	assert.False(t, runLocalWithOptions(t, judgeworkspace.Options{Absolute: true, NoBaselineUpdate: true}).FirstRun)
 }
 
-func TestMapSubmitResult_CoverageWarningsAreTheirOwnMessages(t *testing.T) {
+func TestMapSubmitResult_CoverageWarningsAreTheirOwnNotes(t *testing.T) {
 	cases := []struct {
 		kind     collectevidence.CoverageWarning
 		noData   bool
-		want     string
+		want     []judgeworkspace.CoverageNote
 		scenario string
 	}{
-		{collectevidence.CoverageWarningTestsFailed, true, "", "tests failed, no coverage: the tests ruling and the coverage ruling already say it"},
-		{collectevidence.CoverageWarningTestsFailed, false, "coverage is incomplete — some tests failed", "tests failed, coverage partly collected"},
-		{collectevidence.CoverageWarningNoTests, true, "no tests found for coverage", "no tests"},
-		{collectevidence.CoverageWarningPartial, false, "the coverage run had partial failures — coverage may be incomplete", "partial"},
-		{collectevidence.CoverageWarningNone, true, "", "none"},
+		{collectevidence.CoverageWarningTestsFailed, true, nil, "tests failed, no coverage: the tests ruling and the coverage ruling already say it"},
+		{collectevidence.CoverageWarningTestsFailed, false, []judgeworkspace.CoverageNote{judgeworkspace.CoverageIncompleteTestsFailed}, "tests failed, coverage partly collected"},
+		{collectevidence.CoverageWarningNoTests, true, []judgeworkspace.CoverageNote{judgeworkspace.CoverageNoTests}, "no tests"},
+		{collectevidence.CoverageWarningPartial, false, []judgeworkspace.CoverageNote{judgeworkspace.CoverageRunPartial}, "partial"},
+		{collectevidence.CoverageWarningNone, true, nil, "none"},
 	}
 	for _, scenario := range cases {
 		got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: scenario.kind, NoCoverageData: scenario.noData}, "web", judgeworkspace.Options{})
 
-		assert.Equal(t, scenario.want, got.CoverageWarning, scenario.scenario)
+		assert.Equal(t, scenario.want, got.CoverageNotes, scenario.scenario)
 		assert.Empty(t, got.BuildWarning)
 	}
 }
 
-func TestMapSubmitResult_AdvisesWhatToDoWhenTheChangedLinesCouldNotBeDetermined(t *testing.T) {
+func TestMapSubmitResult_NotesWhenTheChangedLinesCouldNotBeDetermined(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{NewCodeUnmeasured: true}, "web", judgeworkspace.Options{})
 
-	assert.Equal(t, "the lines changed since the default branch could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml", got.CoverageWarning)
+	assert.Equal(t, []judgeworkspace.CoverageNote{judgeworkspace.ChangedLinesUndetermined}, got.CoverageNotes)
 }
 
-func TestMapSubmitResult_AdvisesWhichRunDidNotCompleteWhenTheTestsDidNot(t *testing.T) {
+func TestMapSubmitResult_NotesThatTheTestRunDidNotComplete(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{Tests: collectevidence.TestsIncomplete}, "web", judgeworkspace.Options{})
 
-	assert.Equal(t, "the test run did not complete; the reason is above", got.CoverageWarning)
+	assert.Equal(t, []judgeworkspace.CoverageNote{judgeworkspace.TestRunIncomplete}, got.CoverageNotes)
 }
 
-func TestMapSubmitResult_JoinsTheAdviceWithTheCoverageWarning(t *testing.T) {
+func TestMapSubmitResult_KeepsTheNotesInTheOrderTheyHappen(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningPartial, Tests: collectevidence.TestsIncomplete}, "web", judgeworkspace.Options{})
 
-	assert.Equal(t, "the coverage run had partial failures — coverage may be incomplete; the test run did not complete; the reason is above", got.CoverageWarning)
+	assert.Equal(t, []judgeworkspace.CoverageNote{judgeworkspace.CoverageRunPartial, judgeworkspace.TestRunIncomplete}, got.CoverageNotes)
 }
 
 func TestMapSubmitResult_SaysNothingExtraWhenNothingWentWrong(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{Tests: collectevidence.TestsPassed}, "web", judgeworkspace.Options{})
 
-	assert.Empty(t, got.CoverageWarning)
+	assert.Empty(t, got.CoverageNotes)
 }
 
 func TestMapSubmitResult_CarriesNoCoverageData(t *testing.T) {

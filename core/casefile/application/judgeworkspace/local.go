@@ -119,7 +119,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		RawSARIFDocs:    collected.SARIFDocs,
 		RawLCOV:         collected.RawLCOV,
 		BuildWarning:    collected.BuildWarning,
-		CoverageWarning: warningsOf(collected),
+		CoverageNotes:   notesOf(collected),
 		NoCoverageData:  collected.NoCoverageData,
 		UnanalyzedTools: collected.UnanalyzedTools,
 		ToolFailures:    evidencedto.ExtractToolFailures(collected.Evidences),

@@ -95,10 +95,10 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	if err != nil {
 		return err
 	}
-	progress := terminal{writer: writer, stderr: cmd.ErrOrStderr(), opts: opts.Options, interactive: !opts.JSONOutput && ui.IsTerminal(writer)}
+	progress := terminal{log: runner.log, writer: writer, stderr: cmd.ErrOrStderr(), opts: opts.Options, interactive: !opts.JSONOutput && ui.IsTerminal(writer)}
 	result, err := runner.handler.Execute(ctx, command, progress)
 	if err != nil {
-		return err
+		return explained(err)
 	}
 
 	if err := emitSARIF(writer, result.Projects, opts.Options); err != nil {
@@ -223,8 +223,8 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 				return err
 			}
 		}
-		if projResult.CoverageWarning != "" {
-			if _, err := fmt.Fprint(writer, render.CoverageWarning(projResult.CoverageWarning)); err != nil {
+		if warning := render.CoverageNotes(projResult.CoverageNotes); warning != "" {
+			if _, err := fmt.Fprint(writer, render.CoverageWarning(warning)); err != nil {
 				return err
 			}
 		}
@@ -332,4 +332,18 @@ func rulingLine(ruling finalize.RulingView, last bool) string {
 		return render.RulingNotEvaluatedLine(ruling.Subtype, last)
 	}
 	return render.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)
+}
+
+func explained(err error) error {
+	var baseline judgeworkspace.BaselineOnServerUnreadableError
+	var gate judgeworkspace.GateOnServerUnreadableError
+	switch {
+	case errors.Is(err, judgeworkspace.ErrStructureInvalid):
+		return errors.New("gavel structure invalid — run `gavel init` first")
+	case errors.As(err, &baseline):
+		return fmt.Errorf("%w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run compares against .gavel/baseline", err)
+	case errors.As(err, &gate):
+		return fmt.Errorf("%w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml", err)
+	}
+	return err
 }

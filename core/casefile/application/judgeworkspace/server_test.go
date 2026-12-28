@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -144,11 +143,28 @@ func (noSources) ReadSource(_, _ string) ([]byte, error) {
 	return nil, errors.New("no sources")
 }
 
-func serverDeps(t *testing.T, server *recordingServer) (judgeworkspace.Deps, *projectmemory.ProjectRepository, *casefiletest.Baselines, *bytes.Buffer) {
+type observed struct {
+	bytes.Buffer
+	withoutBranch []string
+	differences   []judgeworkspace.DefaultBranchDifference
+}
+
+func (o *observed) PullRequestWithoutServer(context.Context) {}
+
+func (o *observed) PullRequestWithoutBranch(_ context.Context, project string, number int) {
+	o.withoutBranch = append(o.withoutBranch, fmt.Sprintf("%s#%d", project, number))
+}
+
+func (o *observed) DefaultBranchDiffers(_ context.Context, _ string, difference judgeworkspace.DefaultBranchDifference) {
+	o.differences = append(o.differences, difference)
+}
+
+func serverDeps(t *testing.T, server *recordingServer) (judgeworkspace.Deps, *projectmemory.ProjectRepository, *casefiletest.Baselines, *observed) {
 	t.Helper()
 	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
-	logs := &bytes.Buffer{}
-	deps.Log = slog.New(slog.NewTextHandler(logs, nil))
+	logs := &observed{}
+	deps.Log = slog.New(slog.NewTextHandler(&logs.Buffer, nil))
+	deps.Notices = logs
 	deps.Server = sendtoserver.NewHandler(server, noSources{})
 	return deps, projectRepo, baselines, logs
 }
@@ -161,13 +177,13 @@ func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) aggrega
 	return project
 }
 
-func runServer(t *testing.T, server *recordingServer, collected collectevidence.Result, opts judgeworkspace.Options) (judgeworkspace.ProjectResult, *bytes.Buffer, error) {
+func runServer(t *testing.T, server *recordingServer, collected collectevidence.Result, opts judgeworkspace.Options) (judgeworkspace.ProjectResult, *observed, error) {
 	t.Helper()
 	result, _, logs, err := runServerOver(t, server, collected, opts)
 	return result, logs, err
 }
 
-func runServerOver(t *testing.T, server *recordingServer, collected collectevidence.Result, opts judgeworkspace.Options) (judgeworkspace.ProjectResult, *casefiletest.Baselines, *bytes.Buffer, error) {
+func runServerOver(t *testing.T, server *recordingServer, collected collectevidence.Result, opts judgeworkspace.Options) (judgeworkspace.ProjectResult, *casefiletest.Baselines, *observed, error) {
 	t.Helper()
 	deps, projectRepo, baselines, logs := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
@@ -572,7 +588,7 @@ func TestRunServer_NamesTheDefaultBranchHintAfterTheKey(t *testing.T) {
 		localTenantID, project.ID().String(), "My Service", "abc123", "main", time.Now(), judgeworkspace.Options{ProjectKey: "my-service", DefaultBranch: "main"})
 
 	require.NoError(t, err)
-	assert.Contains(t, logs.String(), "/api/v1/projects/my-service/default-branch")
+	assert.Equal(t, []judgeworkspace.DefaultBranchDifference{{ProjectKey: "my-service", Server: "master", Declared: "main"}}, logs.differences)
 }
 
 func TestRunServer_WarnsOnceWhenTheDefaultBranchOfTheServerDiffers(t *testing.T) {
@@ -582,9 +598,9 @@ func TestRunServer_WarnsOnceWhenTheDefaultBranchOfTheServerDiffers(t *testing.T)
 	_, logs, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{DefaultBranch: "main"})
 
 	require.NoError(t, err)
-	assert.Equal(t, 1, strings.Count(logs.String(), "default branch"))
-	assert.Contains(t, logs.String(), "master")
-	assert.Contains(t, logs.String(), "default-branch")
+	require.Len(t, logs.differences, 1)
+	assert.Equal(t, "master", logs.differences[0].Server)
+	assert.Equal(t, "main", logs.differences[0].Declared)
 }
 
 func TestRunServer_SaysNothingWhenTheDefaultBranchesAgree(t *testing.T) {
@@ -593,7 +609,7 @@ func TestRunServer_SaysNothingWhenTheDefaultBranchesAgree(t *testing.T) {
 	_, logs, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{DefaultBranch: "main"})
 
 	require.NoError(t, err)
-	assert.NotContains(t, logs.String(), "default branch")
+	assert.Empty(t, logs.differences)
 }
 
 func runProjectWithServer(t *testing.T, opts judgeworkspace.Options) (judgeworkspace.ProjectResult, *recordingServer, error) {
@@ -662,7 +678,7 @@ func failingGate(t *testing.T) gatepolicy.Policy {
 	return gate
 }
 
-func runServerOnBranch(t *testing.T, server *recordingServer, branch string, opts judgeworkspace.Options) (judgeworkspace.ProjectResult, *bytes.Buffer, error) {
+func runServerOnBranch(t *testing.T, server *recordingServer, branch string, opts judgeworkspace.Options) (judgeworkspace.ProjectResult, *observed, error) {
 	t.Helper()
 	deps, projectRepo, _, logs := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
@@ -685,8 +701,7 @@ func TestRunServer_ACheckoutWithoutABranchFilesNothingAndSaysToPassPRBranch(t *t
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
 	assert.Empty(t, server.filings, "a request that is known to fail is not sent")
-	assert.Contains(t, logs.String(), "level=WARN")
-	assert.Contains(t, logs.String(), "--pr-branch")
+	assert.Equal(t, []string{"backend#42"}, logs.withoutBranch)
 }
 
 func TestRunServer_ACheckoutWithoutABranchFilesThePullRequestWhenTheSourceIsGiven(t *testing.T) {

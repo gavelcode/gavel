@@ -8,7 +8,8 @@ import (
 )
 
 type Deps struct {
-	Log    *slog.Logger
-	Submit *submit.Handler
-	Server *sendtoserver.Handler
+	Log     *slog.Logger
+	Notices Notices
+	Submit  *submit.Handler
+	Server  *sendtoserver.Handler
 }

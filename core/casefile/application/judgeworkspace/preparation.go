@@ -43,7 +43,7 @@ func (p Preparation) PrepareBaselines(ctx context.Context, tenantID string, proj
 
 	result, err := preparebaseline.NewHandler(p.Baselines, opts...).Execute(ctx, cmd)
 	if err != nil && p.Server != nil {
-		return preparebaseline.Result{}, fmt.Errorf("the baseline on the server %s could not be read: %w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run compares against .gavel/baseline", serverURL, err)
+		return preparebaseline.Result{}, BaselineOnServerUnreadableError{Server: serverURL, Cause: err}
 	}
 	if err != nil {
 		return preparebaseline.Result{}, fmt.Errorf("prepare the baselines: %w", err)
@@ -65,7 +65,7 @@ func (p Preparation) PrepareGates(ctx context.Context, view declaredworkspace.Wo
 	}
 	result, err := preparegate.NewHandler(p.Server, p.Gates).Execute(ctx, cmd)
 	if err != nil {
-		return nil, fmt.Errorf("the quality gate on the server could not be read: %w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml", err)
+		return nil, GateOnServerUnreadableError{Cause: err}
 	}
 	from := make(GateSources, len(result.Gates))
 	for _, gate := range result.Gates {
@@ -119,3 +119,24 @@ func MarkWhereTheGateCameFrom(results []ProjectResult, drafts GateSources, serve
 		}
 	}
 }
+
+type BaselineOnServerUnreadableError struct {
+	Server string
+	Cause  error
+}
+
+func (e BaselineOnServerUnreadableError) Error() string {
+	return fmt.Sprintf("the baseline on the server %s could not be read: %v", e.Server, e.Cause)
+}
+
+func (e BaselineOnServerUnreadableError) Unwrap() error { return e.Cause }
+
+type GateOnServerUnreadableError struct {
+	Cause error
+}
+
+func (e GateOnServerUnreadableError) Error() string {
+	return fmt.Sprintf("the quality gate on the server could not be read: %v", e.Cause)
+}
+
+func (e GateOnServerUnreadableError) Unwrap() error { return e.Cause }

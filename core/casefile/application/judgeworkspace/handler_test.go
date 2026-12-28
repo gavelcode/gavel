@@ -101,7 +101,6 @@ func (nobodySources) ReadSource(string, string) ([]byte, error) { return nil, ni
 type recordingProgress struct {
 	calls     []string
 	issues    []string
-	warnings  []string
 	failAt    string
 	judgedFor []string
 }
@@ -134,9 +133,17 @@ func (r *recordingProgress) Working(judgeworkspace.Step) func() {
 	return func() {}
 }
 
-func (r *recordingProgress) Warn(message string) error {
-	r.warnings = append(r.warnings, message)
-	return r.record("warn")
+func (r *recordingProgress) CheckoutWithoutBranch() error {
+	return r.record("checkout without branch")
+}
+
+func (r *recordingProgress) PullRequestWithoutServer(context.Context) {
+	r.calls = append(r.calls, "pull request without server")
+}
+
+func (r *recordingProgress) PullRequestWithoutBranch(context.Context, string, int) {}
+
+func (r *recordingProgress) DefaultBranchDiffers(context.Context, string, judgeworkspace.DefaultBranchDifference) {
 }
 
 func (r *recordingProgress) Judged(result judgeworkspace.Result) error {
@@ -242,7 +249,7 @@ func TestExecute_AWorkspaceWithStructureIssuesTellsEachOneAndStops(t *testing.T)
 
 	_, err := setup.execute(t, "/ws")
 
-	require.EqualError(t, err, "execute: gavel structure invalid — run `gavel init` first")
+	require.ErrorIs(t, err, judgeworkspace.ErrStructureInvalid)
 	assert.Equal(t, []string{"missing .bazelrc", "bad MODULE.bazel"}, setup.progress.issues)
 	assert.Empty(t, setup.registrar.got.Workspace, "the config is not read when the structure is invalid")
 }
@@ -380,4 +387,22 @@ func TestExecute_ProgressThatFailsStopsTheRunWhereItFails(t *testing.T) {
 			assert.Empty(t, setup.verdicts.saved, "a verdict that could not be shown is not stored")
 		})
 	}
+}
+
+func TestExecute_APullRequestWithoutAServerIsToldAndFilesNothing(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.execute(t, "/ws", judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{Number: 7}))
+
+	require.NoError(t, err)
+	assert.Contains(t, setup.progress.calls, "pull request without server")
+}
+
+func TestExecute_ARunWithoutAPullRequestSaysNothingAboutIt(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.execute(t, "/ws")
+
+	require.NoError(t, err)
+	assert.NotContains(t, setup.progress.calls, "pull request without server")
 }

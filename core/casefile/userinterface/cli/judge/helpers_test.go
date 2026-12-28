@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -140,17 +141,61 @@ func TestTerminal_TheBaselineStatusIsNotWrittenForAnAbsoluteRun(t *testing.T) {
 	assert.Empty(t, out.String())
 }
 
-func TestTerminal_AWarningGoesToStderrWithItsPrefix(t *testing.T) {
+func TestTerminal_ACheckoutWithoutABranchIsWarnedOnStderrWithWhatToDo(t *testing.T) {
 	var stderr bytes.Buffer
 
-	err := terminal{writer: io.Discard, stderr: &stderr}.Warn("the checkout has no branch")
+	err := terminal{writer: io.Discard, stderr: &stderr}.CheckoutWithoutBranch()
 
 	require.NoError(t, err)
-	assert.Equal(t, "warning: the checkout has no branch\n", stderr.String())
+	assert.Equal(t, "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch\n", stderr.String())
+}
+
+func TestTerminal_TheNoticesAreLoggedAsWarningsWithTheirAttributes(t *testing.T) {
+	var logs bytes.Buffer
+	progress := terminal{log: slog.New(slog.NewTextHandler(&logs, nil))}
+
+	progress.PullRequestWithoutServer(context.Background())
+	progress.PullRequestWithoutBranch(context.Background(), "backend", 42)
+	progress.DefaultBranchDiffers(context.Background(), "backend", judgeworkspace.DefaultBranchDifference{ProjectKey: "my-service", Server: "master", Declared: "main"})
+
+	assert.Contains(t, logs.String(), `level=WARN msg="--pr-number only files the pull request on a server: pass --server (or declare one) to keep it; this run files nothing"`)
+	assert.Contains(t, logs.String(), `project=backend "pull request"=42`)
+	assert.Contains(t, logs.String(), "pass --pr-branch")
+	assert.Contains(t, logs.String(), `project=backend server=master gavel.yaml=main "change it with"="PUT /api/v1/projects/my-service/default-branch"`)
+}
+
+func TestExplained_TheAdviceOfTheCommandIsAddedAtTheEnd(t *testing.T) {
+	cause := errors.New("status 503")
+	cases := map[string]struct {
+		err  error
+		want string
+	}{
+		"structure": {err: judgeworkspace.ErrStructureInvalid, want: "gavel structure invalid — run `gavel init` first"},
+		"baseline": {err: judgeworkspace.BaselineOnServerUnreadableError{Server: "https://gavel.example.com", Cause: cause},
+			want: "the baseline on the server https://gavel.example.com could not be read: status 503; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run compares against .gavel/baseline"},
+		"gate": {err: judgeworkspace.GateOnServerUnreadableError{Cause: cause},
+			want: "the quality gate on the server could not be read: status 503; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml"},
+		"anything else": {err: cause, want: "status 503"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := explained(each.err)
+
+			assert.EqualError(t, got, each.want)
+		})
+	}
+}
+
+func TestExplained_KeepsTheCauseToBeFound(t *testing.T) {
+	cause := errors.New("status 503")
+
+	got := explained(judgeworkspace.BaselineOnServerUnreadableError{Server: "s", Cause: cause})
+
+	assert.ErrorIs(t, got, cause)
 }
 
 func TestTerminal_AWarningThatCannotBeWrittenSaysSo(t *testing.T) {
-	err := terminal{stderr: failWriter{}}.Warn("x")
+	err := terminal{stderr: failWriter{}}.CheckoutWithoutBranch()
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write warning: ")

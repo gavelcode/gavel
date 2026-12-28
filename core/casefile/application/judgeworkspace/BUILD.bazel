@@ -35,6 +35,7 @@ go_library(
         "//core/casefile/application/storedverdicts",
         "//core/casefile/application/submit",
         "//core/casefile/application/targetscope",
+        "//core/platform/domain/failure",
     ],
 )
 

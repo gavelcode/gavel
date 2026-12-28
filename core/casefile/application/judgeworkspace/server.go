@@ -30,7 +30,7 @@ func RunServer(
 	}
 
 	if opts.PRNumber > 0 && opts.PRBranch == "" && branch == detachedBranch {
-		log.WarnContext(ctx, "this checkout has no branch, so the source branch of the pull request is unknown and it is not filed: pass --pr-branch with the branch of the pull request", "pull request", opts.PRNumber)
+		deps.Notices.PullRequestWithoutBranch(ctx, projectName, opts.PRNumber)
 		opts.PRNumber = 0
 	}
 
@@ -46,8 +46,7 @@ func RunServer(
 		log.WarnContext(ctx, "failed to file pleading", "error", sent.PleadingFailure)
 	}
 	if sent.ServerDefaultBranch != "" {
-		log.WarnContext(ctx, "the default branch on the server differs from gavel.yaml; the server's one is used to judge",
-			"server", sent.ServerDefaultBranch, "gavel.yaml", opts.DefaultBranch, "change it with", "PUT /api/v1/projects/"+opts.ProjectKey+"/default-branch")
+		deps.Notices.DefaultBranchDiffers(ctx, projectName, DefaultBranchDifference{ProjectKey: opts.ProjectKey, Server: sent.ServerDefaultBranch, Declared: opts.DefaultBranch})
 	}
 
 	log.DebugContext(ctx, "run judged by the server", "outcome", sent.Judgement.Verdict.Outcome)

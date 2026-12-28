@@ -39,7 +39,7 @@ type ProjectResult struct {
 	TargetFile             string
 	GateAdopted            bool
 	BuildWarning           string
-	CoverageWarning        string
+	CoverageNotes          []CoverageNote
 	NoCoverageData         bool
 	UnanalyzedTools        []string
 	ToolFailures           []evidencedto.ToolFailure

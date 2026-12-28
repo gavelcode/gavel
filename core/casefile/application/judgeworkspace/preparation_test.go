@@ -148,10 +148,10 @@ func TestPrepareBaselines_ALocalRunWithAServerFailsNamingServerAndProjectWhenThe
 	_, err := preparation.PrepareBaselines(context.Background(), localTenantID, coreProjects(), "https://gavel.example.com", false)
 
 	require.ErrorIs(t, err, cause)
-	assert.Contains(t, err.Error(), "https://gavel.example.com")
+	var unreadable judgeworkspace.BaselineOnServerUnreadableError
+	require.ErrorAs(t, err, &unreadable)
+	assert.Equal(t, "https://gavel.example.com", unreadable.Server)
 	assert.Contains(t, err.Error(), "core")
-	assert.Contains(t, err.Error(), ".gavel/baseline")
-	assert.Contains(t, err.Error(), "GAVEL_SERVER_URL")
 }
 
 func TestPrepareBaselines_ARunThatWillBeSentFailsWhenTheBaselineOfTheServerCannotBeRead(t *testing.T) {

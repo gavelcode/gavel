@@ -1,42 +1,43 @@
 package judgeworkspace
 
-import (
-	"strings"
+import "github.com/usegavel/gavel/core/casefile/application/collectevidence"
 
-	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
-)
+type CoverageNote string
 
 const (
-	changedLinesAdvice = "the lines changed since the default branch could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml"
-	testRunAdvice      = "the test run did not complete; the reason is above"
+	CoverageIncompleteTestsFailed CoverageNote = "coverage_incomplete_tests_failed"
+	CoverageNoTests               CoverageNote = "coverage_no_tests"
+	CoverageRunPartial            CoverageNote = "coverage_run_partial"
+	ChangedLinesUndetermined      CoverageNote = "changed_lines_undetermined"
+	TestRunIncomplete             CoverageNote = "test_run_incomplete"
 )
 
-func warningsOf(collected collectevidence.Result) string {
-	var messages []string
-	if message := coverageWarningMessage(collected.CoverageWarning, collected.NoCoverageData); message != "" {
-		messages = append(messages, message)
+func notesOf(collected collectevidence.Result) []CoverageNote {
+	var notes []CoverageNote
+	if note, noted := coverageNote(collected.CoverageWarning, collected.NoCoverageData); noted {
+		notes = append(notes, note)
 	}
 	if collected.NewCodeUnmeasured {
-		messages = append(messages, changedLinesAdvice)
+		notes = append(notes, ChangedLinesUndetermined)
 	}
 	if collected.Tests == collectevidence.TestsIncomplete {
-		messages = append(messages, testRunAdvice)
+		notes = append(notes, TestRunIncomplete)
 	}
-	return strings.Join(messages, "; ")
+	return notes
 }
 
-func coverageWarningMessage(kind collectevidence.CoverageWarning, coverageMissing bool) string {
+func coverageNote(kind collectevidence.CoverageWarning, coverageMissing bool) (CoverageNote, bool) {
 	switch kind {
 	case collectevidence.CoverageWarningTestsFailed:
 		if coverageMissing {
-			return ""
+			return "", false
 		}
-		return "coverage is incomplete — some tests failed"
+		return CoverageIncompleteTestsFailed, true
 	case collectevidence.CoverageWarningNoTests:
-		return "no tests found for coverage"
+		return CoverageNoTests, true
 	case collectevidence.CoverageWarningPartial:
-		return "the coverage run had partial failures — coverage may be incomplete"
+		return CoverageRunPartial, true
 	case collectevidence.CoverageWarningNone:
 	}
-	return ""
+	return "", false
 }

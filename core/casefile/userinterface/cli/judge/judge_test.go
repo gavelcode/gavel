@@ -1517,7 +1517,7 @@ func TestEmitResults_SummaryOmitsFindingList(t *testing.T) {
 
 func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T) {
 	results := []judgeworkspace.ProjectResult{
-		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageWarning: "tests failed during the coverage run — coverage is incomplete or missing"},
+		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageNotes: []judgeworkspace.CoverageNote{judgeworkspace.CoverageIncompleteTestsFailed}},
 	}
 	var buf bytes.Buffer
 
@@ -1525,7 +1525,7 @@ func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T)
 
 	require.NoError(t, err)
 	out := buf.String()
-	assert.Contains(t, out, "tests failed during the coverage run — coverage is incomplete or missing")
+	assert.Contains(t, out, "coverage is incomplete — some tests failed")
 	assert.Contains(t, out, "no coverage")
 	assert.NotContains(t, out, "verdict is unreliable")
 	assert.NotContains(t, out, "0.0%")

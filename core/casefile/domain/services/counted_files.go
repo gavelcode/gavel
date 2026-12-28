@@ -31,7 +31,7 @@ func CountedFiles(code CoverageSources, reported []coverage.File, declaredLangua
 		return counted
 	}
 	for _, file := range lineless {
-		name := coverage.LanguageOfFile(file.Path())
+		name := coverage.NewFilePath(file.Path()).Language()
 		if !languageCounts(name, known) {
 			continue
 		}
@@ -45,5 +45,5 @@ func CountedFiles(code CoverageSources, reported []coverage.File, declaredLangua
 }
 
 func countsAsSource(code CoverageSources, path string) bool {
-	return !coverage.NewSourcePath(path).IsTestOrGenerated() && !code.DeclaresItselfGenerated(path)
+	return !coverage.NewFilePath(path).IsTestOrGenerated() && !code.DeclaresItselfGenerated(path)
 }

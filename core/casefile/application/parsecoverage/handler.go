@@ -44,7 +44,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 
 	reported := make([]coverage.File, 0, len(parsed.Files))
 	for _, file := range parsed.Files {
-		reported = append(reported, file.toDomain(coverage.LanguageOfFile(file.Path)))
+		reported = append(reported, file.toDomain(coverage.NewFilePath(file.Path).Language()))
 	}
 	counted := services.CountedFiles(
 		sourcesIn{workspace: query.Workspace(), code: h.code},

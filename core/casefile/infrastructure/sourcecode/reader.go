@@ -38,7 +38,7 @@ func (reader Reader) ExecutableLinesOf(workspace, file string) []int {
 }
 
 func (Reader) DeclaresItselfGenerated(workspace, file string) bool {
-	if coverage.LanguageOfFile(file).String() != "go" {
+	if coverage.NewFilePath(file).Language().String() != "go" {
 		return false
 	}
 	content, err := os.ReadFile(filepath.Join(workspace, file))
@@ -53,7 +53,7 @@ func (Reader) executable(workspace, file string) map[int]bool {
 	if err != nil {
 		return nil
 	}
-	switch coverage.LanguageOfFile(file).String() {
+	switch coverage.NewFilePath(file).Language().String() {
 	case "go":
 		if executable := goExecutableLines(file, content); executable != nil {
 			return executable

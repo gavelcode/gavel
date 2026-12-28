@@ -10,7 +10,7 @@ func ExecutableChanges(code ChangedSources, belongsToProject func(file string) b
 	known := append([]coverage.Language{}, declaredLanguages...)
 	measured := make(map[coverage.Language]struct{})
 	for file := range perLine {
-		language := coverage.LanguageOfFile(file)
+		language := coverage.NewFilePath(file).Language()
 		if language.IsZero() {
 			continue
 		}
@@ -28,7 +28,7 @@ func ExecutableChanges(code ChangedSources, belongsToProject func(file string) b
 		if !belongsToProject(file) {
 			continue
 		}
-		if language := coverage.LanguageOfFile(file); !languageCounts(language, known) || coverage.NewSourcePath(file).IsTestOrGenerated() {
+		if language := coverage.NewFilePath(file).Language(); !languageCounts(language, known) || coverage.NewFilePath(file).IsTestOrGenerated() {
 			continue
 		}
 		if kept := code.ExecutableLines(file, lines); len(kept) > 0 {

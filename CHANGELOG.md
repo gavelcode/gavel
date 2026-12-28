@@ -2,6 +2,11 @@
 
 ### Breaking
 
+- **What gavel.yaml and architecture.yml say must be true when they are read.**
+  A layer that matches no folder of the repository, a tool that the catalog
+  does not publish, a server address that is not `http(s)` and `archtest`
+  selected without `.gavel/architecture.yml` stop the run and `gavel config`
+  instead of passing or failing later.
 - **A token gives at most what it has; an email is what the API accepts.**
   `POST /me/tokens` with a token refuses scopes it lacks and a later end; an
   email `POST /sessions` would refuse is not an email; names are printable text

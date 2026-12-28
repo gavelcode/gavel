@@ -101,6 +101,12 @@ at your remote cache or RBE with `bazel_config: [remote]`, without gavel
 accepting arbitrary bazel flags: only named configs pass, and gavel's own flags
 always take precedence. Absent means no `--config` is added.
 
+**`server`** (map, optional)
+`url` must be an `http://` or `https://` address with a host, with no blanks
+around it, no query and no fragment; a `token` without a `url` is an error. A
+`server` that does not meet this stops `gavel config` and every run, with the
+value quoted; the token is never printed.
+
 **`projects`** (list, required)
 One or more projects to analyze. Each project maps to a set of Bazel targets
 and a set of languages.
@@ -133,7 +139,9 @@ gavel-tools catalog, the single source of truth (summarized in
 [Language support](languages/index.md)); a project runs exactly what it lists. Selection is
 **explicit**: a language with no tools is a config error, not a silent "run
 everything" default, and listing a tool the catalog does not publish for that
-language is likewise an error. Besides languages, the reserved key `common`
+language is likewise an error: `tooling: language "go": unknown tool
+"golangci-lnt" (known: golangci-lint, archtest, dddcheck)`. Languages are
+written in lowercase. Besides languages, the reserved key `common`
 selects language-independent tools from the catalog's `common` list (e.g.
 `common: [nocomments]`); each runs once per project, not once per language.
 
@@ -444,7 +452,9 @@ projects:
 
 Defines architectural layers and dependency rules enforced by archtest aspects.
 When present, `gavel judge` loads this file and runs architecture checks for
-each project that has archtest aspects available.
+each project that has archtest aspects available. A project that selects
+`archtest` in `tooling` needs the file: without it `gavel config` and the run
+say so before building anything.
 
 Located at `.gavel/architecture.yml`.
 
@@ -481,6 +491,14 @@ recursive matching (e.g., `internal/domain/...` matches all packages under
 specific pattern. Two layers that claim it equally make the run fail, because
 the rules of one of them would not be checked.
 
+Every layer must match a folder of the repository, or the run, `gavel validate`
+and `gavel config` say which one does not (a typo or a renamed folder would
+otherwise leave its rules looking at no file). The exception is a library: a
+layer that no rule uses as `source`, that some rule denies, and whose patterns
+point outside the repository from their first folder
+(`database/sql/...`, `org/springframework/...`); `gavel config` marks it with
+`"library": true`.
+
 **`rules`** (list, optional)
 Deny rules that specify which layers a source layer may not import from. Each
 rule validates that:
@@ -491,12 +509,14 @@ rule validates that:
 **`detect_cycles`** (bool, optional)
 When true, checks for circular dependencies between layers: each group of
 layers that depend on one another is one violation `detect_cycles`, named by
-its layers, whose message gives one import per step of the circle. It needs
-`gavel_tools` 0.9.0 or newer (the report must say which layers import which);
-with older reports the check fails as degraded and says so, and a run that
-could not look (a `--target-file` run, a failed build or a missing report)
-neither approves nor resolves a circle. `generic.no_circular_deps` is an alias
-for this field.
+its layers, whose message gives one import per step of the circle. The check
+is made per project, so a circle whose layers are in different projects is not
+seen: put those layers in one project. It needs `gavel_tools` 0.9.0 or newer
+(the report must say which layers import which); with older reports the circles
+are not measured: the run reports the analysis as `incomplete`, with the reason,
+and an incomplete ruling does not fail the verdict. A run that could not look
+(a `--target-file` run, a failed build or a missing report) neither approves nor
+resolves a circle. `generic.no_circular_deps` is an alias for this field.
 
 The file is read strictly: a key that nothing reads, such as a misspelled
 `layerz`, is an error that `gavel validate`, `gavel config` and every run report

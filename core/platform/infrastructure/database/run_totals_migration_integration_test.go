@@ -69,6 +69,10 @@ func TestRunsFromBeforeKeepTheCoverageThatTheirEvidenceSumsTo(t *testing.T) {
 	seedCoverage(t, migrated.DB, nothing, 0, 0)
 	without := seedRun(t, migrated.DB, tenantID, projectID, "without-coverage")
 	seedEvidence(t, migrated.DB, without, "findings")
+	moreThanTotal := seedRun(t, migrated.DB, tenantID, projectID, "more-covered-than-total")
+	seedCoverage(t, migrated.DB, moreThanTotal, 12, 10)
+	negative := seedRun(t, migrated.DB, tenantID, projectID, "negative-lines")
+	seedCoverage(t, migrated.DB, negative, -3, 10)
 
 	_, err = provider.UpTo(ctx, 36)
 	require.NoError(t, err)
@@ -82,7 +86,7 @@ func TestRunsFromBeforeKeepTheCoverageThatTheirEvidenceSumsTo(t *testing.T) {
 	coveredLines, totalLines := covered(measured)
 	assert.Equal(t, sql.NullInt64{Int64: 9, Valid: true}, coveredLines)
 	assert.Equal(t, sql.NullInt64{Int64: 15, Valid: true}, totalLines)
-	for _, run := range []seededRun{nothing, without} {
+	for _, run := range []seededRun{nothing, without, moreThanTotal, negative} {
 		coveredLines, totalLines = covered(run)
 		assert.False(t, coveredLines.Valid, run.commit)
 		assert.False(t, totalLines.Valid, run.commit)

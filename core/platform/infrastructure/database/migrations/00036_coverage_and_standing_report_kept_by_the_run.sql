@@ -11,7 +11,7 @@ FROM (
     WHERE e.subtype = 'coverage'
     GROUP BY e.casefile_id
 ) AS summed
-WHERE summed.casefile_id = c.id AND summed.total > 0;
+WHERE summed.casefile_id = c.id AND summed.total > 0 AND summed.covered BETWEEN 0 AND summed.total;
 
 ALTER TABLE casefiles ADD CONSTRAINT casefiles_coverage_measured_together
     CHECK ((covered_lines IS NULL) = (total_lines IS NULL) AND (covered_lines IS NULL OR (total_lines > 0 AND covered_lines BETWEEN 0 AND total_lines)));

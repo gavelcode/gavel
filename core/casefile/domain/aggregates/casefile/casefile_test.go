@@ -1164,6 +1164,32 @@ func coverageEvidenceOf(t *testing.T, total, covered int) casefileagg.Evidence {
 	return evid
 }
 
+func TestCaseFileCoverageIsTheSumOfEveryCoverageEvidence(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 10, 8), testTime))
+	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 5, 1), testTime))
+
+	content, measured, err := caseF.Coverage()
+
+	require.NoError(t, err)
+	assert.True(t, measured)
+	assert.Equal(t, 15, content.TotalLines())
+	assert.Equal(t, 9, content.CoveredLines())
+}
+
+func TestCaseFileCoverageIsNotMeasuredWithoutCoverageOrWithNothingToCount(t *testing.T) {
+	without := mustNewCaseFile(t)
+	nothing := mustNewCaseFile(t)
+	require.NoError(t, nothing.AddEvidence(coverageEvidenceOf(t, 0, 0), testTime))
+
+	for name, caseF := range map[string]*casefileagg.CaseFile{"no coverage evidence": without, "no line to count": nothing} {
+		_, measured, err := caseF.Coverage()
+
+		require.NoError(t, err, name)
+		assert.False(t, measured, name)
+	}
+}
+
 func TestCaseFileObservedCoverageMergesEveryCoverageEvidence(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 100, 100), testTime))

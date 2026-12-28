@@ -18,6 +18,7 @@ go_library(
         "//core/casefile/domain/valueobjects/comparison",
         "//core/casefile/domain/valueobjects/dossier",
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/offer",
         "//core/casefile/domain/valueobjects/qualitygate",

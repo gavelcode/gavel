@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/dossier"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
@@ -273,6 +274,19 @@ func (cf *CaseFile) Observed() (standing.Standing, error) {
 		return standing.Standing{}, fmt.Errorf("observe the evidence: %w", err)
 	}
 	return observed, nil
+}
+
+func (cf *CaseFile) Coverage() (coverage.Content, bool, error) {
+	held, err := cf.dossier()
+	if err != nil {
+		return coverage.Content{}, false, fmt.Errorf("group evidence: %w", err)
+	}
+	content, found := held.Content(evidence.SubtypeCoverage)
+	counted, isCoverage := content.(coverage.Content)
+	if !found || !isCoverage || !counted.Measured() {
+		return coverage.Content{}, false, nil
+	}
+	return counted, true, nil
 }
 
 func (cf *CaseFile) Findings() ([]finding.Finding, error) {

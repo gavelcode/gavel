@@ -99,9 +99,11 @@ func TestTheListOfCaseFilesCountsWhatItPages(t *testing.T) {
 	repo := casefilepostgres.NewRepository(testDB)
 	finder := casefilepostgres.NewCaseFileFinder(testDB)
 	ctx := context.Background()
-	require.NoError(t, repo.Save(ctx, newTestCaseFile(t, project.ID(), "first", "main")))
+	first := newTestCaseFile(t, project.ID(), "first", "main")
+	require.NoError(t, repo.Save(ctx, first))
+	require.NoError(t, repo.Save(ctx, newTestCaseFile(t, project.ID(), "second", "main")))
 
-	holder := lockingTable(t, testDB, "coverage_data")
+	writer := lockingTable(t, testDB, "casefiles")
 	type outcome struct {
 		total int
 		items int
@@ -112,14 +114,16 @@ func TestTheListOfCaseFilesCountsWhatItPages(t *testing.T) {
 		items, total, err := finder.List(ctx, testTenantID, casefilelist.Filters{}, 100, 0)
 		done <- outcome{total: total, items: len(items), err: err}
 	}()
-	require.Eventually(t, func() bool { return readerWaitsOn(ctx, testDB, "coverage_data") }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return readerWaitsOn(ctx, testDB, "FROM casefiles c") }, 5*time.Second, 10*time.Millisecond)
 
-	require.NoError(t, repo.Save(ctx, newTestCaseFile(t, project.ID(), "second", "main")))
-	require.NoError(t, holder.Rollback())
+	_, err := writer.ExecContext(ctx, "DELETE FROM casefiles WHERE id = ?", first.ID().UUID())
+	require.NoError(t, err)
+	require.NoError(t, writer.Commit())
 
 	read := awaitRead(t, done)
 	require.NoError(t, read.err)
 	assert.Equal(t, read.total, read.items, "the total counts what the page shows")
+	assert.Contains(t, []int{1, 2}, read.items)
 }
 
 func TestTheListOfFindingsCountsWhatItPages(t *testing.T) {

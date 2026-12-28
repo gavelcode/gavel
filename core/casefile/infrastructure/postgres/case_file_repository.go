@@ -102,19 +102,25 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	if err != nil {
 		return fmt.Errorf("count the findings of the case file: %w", err)
 	}
+	run, err := coverageOfTheRun(caseFile)
+	if err != nil {
+		return err
+	}
 	var result sql.Result
 	if caseFile.Version() == 0 {
-		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, len(distinct), counts)
+		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, len(distinct), counts, run)
 	} else {
 		result, err = transaction.ExecContext(ctx, `
 			UPDATE casefiles
 			SET verdict_outcome = ?, verdict_evaluated_at = ?, total_findings = ?,
 			    new_findings = ?, existing_findings = ?, resolved_findings = ?, compared = ?,
-			    is_fresh_evaluation = ?, baseline_takes_what_was_seen = ?, baseline_takes_coverage = ?, version = version + 1
+			    is_fresh_evaluation = ?, baseline_takes_what_was_seen = ?, baseline_takes_coverage = ?,
+			    covered_lines = ?, total_lines = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
 		`, verdictOutcome, verdictEvaluatedAt, len(distinct),
 			counts.new, counts.existing, counts.resolved, counts.compared, caseFile.IsAbsolute(),
 			caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline(),
+			run.covered, run.total,
 			caseFile.ID().UUID(), caseFile.TenantID().UUID(), caseFile.Version())
 	}
 	if err != nil {
@@ -133,7 +139,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	return nil
 }
 
-func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any, total int, counts changeCounts) (sql.Result, error) {
+func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any, total int, counts changeCounts, run coverageCounts) (sql.Result, error) {
 	pattern, excludes, err := scopeColumns(caseFile)
 	if err != nil {
 		return nil, err
@@ -143,18 +149,36 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 		                       verdict_outcome, verdict_evaluated_at,
 		                       total_findings, new_findings, existing_findings, resolved_findings, compared,
 		                       is_fresh_evaluation, scope_pattern, scope_excludes,
-		                       baseline_takes_what_was_seen, baseline_takes_coverage, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+		                       baseline_takes_what_was_seen, baseline_takes_coverage, covered_lines, total_lines, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
 		caseFile.StartedAt().UTC().Format(time.RFC3339), caseFile.CommitSeenAt().UTC().Format(time.RFC3339),
 		verdictOutcome, verdictEvaluatedAt,
 		total, counts.new, counts.existing, counts.resolved, counts.compared,
 		caseFile.IsAbsolute(), pattern, excludes,
-		caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline())
+		caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline(), run.covered, run.total)
 	if err != nil {
 		return nil, fmt.Errorf("insert casefile: %w", err)
 	}
 	return result, nil
+}
+
+type coverageCounts struct {
+	covered, total sql.NullInt64
+}
+
+func coverageOfTheRun(caseFile casefileagg.CaseFile) (coverageCounts, error) {
+	content, measured, err := caseFile.Coverage()
+	if err != nil {
+		return coverageCounts{}, fmt.Errorf("count the coverage of the case file: %w", err)
+	}
+	if !measured {
+		return coverageCounts{}, nil
+	}
+	return coverageCounts{
+		covered: sql.NullInt64{Int64: int64(content.CoveredLines()), Valid: true},
+		total:   sql.NullInt64{Int64: int64(content.TotalLines()), Valid: true},
+	}, nil
 }
 
 type changeCounts struct {

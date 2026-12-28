@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"testing"
 	"time"
@@ -368,6 +369,62 @@ func TestCaseFileFinderSumsEveryCoverageEvidenceIntoOneRow(t *testing.T) {
 	assert.InDelta(t, 50.0, *items[0].CoveragePercent, 0.001)
 	require.NotNil(t, detail.CoveragePercent)
 	assert.InDelta(t, 50.0, *detail.CoveragePercent, 0.001)
+}
+
+func storedLinesOfTheRun(t *testing.T, db *dbpkg.DB, caseFile casefileagg.CaseFile) (sql.NullInt64, sql.NullInt64) {
+	t.Helper()
+	var covered, total sql.NullInt64
+	require.NoError(t, db.QueryRowContext(context.Background(),
+		`SELECT covered_lines, total_lines FROM casefiles WHERE id = ?`, caseFile.ID().String()).Scan(&covered, &total))
+	return covered, total
+}
+
+func TestTheRepositoryStoresTheLinesThatTheDomainCountsWhenItSavesTheRun(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "stored-lines-of-the-run", "main")
+	require.NoError(t, repo.Save(ctx, caseFile))
+
+	covered, total := storedLinesOfTheRun(t, db, caseFile)
+	assert.False(t, covered.Valid, "a run without coverage stores that nothing was measured")
+	assert.False(t, total.Valid)
+
+	for _, lines := range [][2]int{{10, 8}, {5, 1}} {
+		reloaded, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
+		require.NoError(t, err)
+		require.NoError(t, reloaded.AddEvidence(coverageEvidenceOf(t, lines[0], lines[1]), time.Now().UTC()))
+		require.NoError(t, repo.Save(ctx, reloaded))
+	}
+
+	covered, total = storedLinesOfTheRun(t, db, caseFile)
+	assert.Equal(t, sql.NullInt64{Int64: 9, Valid: true}, covered)
+	assert.Equal(t, sql.NullInt64{Int64: 15, Valid: true}, total)
+}
+
+func TestTheFindersReadTheLinesThatWereStoredNotTheSumOfTheEvidence(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "finder-reads-stored", "main")
+	require.NoError(t, caseFile.AddEvidence(coverageEvidenceOf(t, 100, 100), time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, caseFile))
+	_, err := db.ExecContext(ctx, `UPDATE coverage_data SET covered_lines = 0`)
+	require.NoError(t, err)
+
+	items, _, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
+	require.NoError(t, err)
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID())
+	require.NoError(t, err)
+
+	require.Len(t, items, 1)
+	require.NotNil(t, items[0].CoveragePercent)
+	assert.InDelta(t, 100.0, *items[0].CoveragePercent, 0.001)
+	require.NotNil(t, detail.CoveragePercent)
+	assert.InDelta(t, 100.0, *detail.CoveragePercent, 0.001)
 }
 
 func TestCaseFileFinderReportsNoCoverageWithoutCoverageEvidence(t *testing.T) {

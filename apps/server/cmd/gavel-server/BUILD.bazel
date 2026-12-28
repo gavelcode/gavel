@@ -34,6 +34,7 @@ go_library(
         "//core/authentication/application/logout",
         "//core/authentication/application/members",
         "//core/authentication/application/provisiontenant",
+        "//core/authentication/application/removeexpiredsessions",
         "//core/authentication/application/resetpassword",
         "//core/authentication/application/resolveprincipal",
         "//core/authentication/application/revokealltokens",

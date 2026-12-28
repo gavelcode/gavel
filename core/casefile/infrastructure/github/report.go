@@ -110,6 +110,18 @@ func findingTitle(finding reportchecks.Finding) string {
 	}
 }
 
+const (
+	maxLineBytes = 2000
+	maxNameBytes = 200
+)
+
+type section struct {
+	header string
+	lines  []string
+	more   func(count int) string
+	footer string
+}
+
 func summaryOf(report reportchecks.Report, limit int) string {
 	var head strings.Builder
 	head.WriteString("## Gavel verdict\n\n")
@@ -126,39 +138,91 @@ func summaryOf(report reportchecks.Report, limit int) string {
 			fresh = fmt.Sprintf("%d", project.New)
 		}
 		fmt.Fprintf(&head, "| %s | %s | %s | %s | %s |\n",
-			project.Name, verdictMark(project.Passed), fresh, fixed, coverageCell(project.Coverage))
+			truncated(project.Name, maxNameBytes), verdictMark(project.Passed), fresh, fixed, coverageCell(project.Coverage))
 	}
-	var tail strings.Builder
-	writeNotes(&tail, report.Projects)
-	writeUnreadable(&tail, report.Unreadable)
-	room := limit - head.Len() - tail.Len()
-	return head.String() + violationsWithin(report.Violations, room) + tail.String()
+	sections := []section{notesSection(report.Projects), unreadableSection(report.Unreadable), violationsSection(report.Violations)}
+	return head.String() + fitted(sections, limit-head.Len())
 }
 
-func violationsWithin(violations []reportchecks.Violation, room int) string {
-	if len(violations) == 0 {
-		return ""
+func notesSection(projects []reportchecks.Project) section {
+	var lines []string
+	for _, project := range projects {
+		for _, note := range project.Notes {
+			lines = append(lines, truncated(fmt.Sprintf("- `%s`: %s", truncated(project.Name, maxNameBytes), note.Text), maxLineBytes-1)+"\n")
+		}
 	}
-	const header = "\n### Architecture violations\n\n"
+	return section{header: "\n### Notes\n\n", lines: lines, more: func(count int) string { return fmt.Sprintf("- … and %d more notes\n", count) }}
+}
+
+func unreadableSection(unreadable []string) section {
+	lines := make([]string, 0, len(unreadable))
+	for _, name := range unreadable {
+		lines = append(lines, fmt.Sprintf("- `%s`\n", truncated(name, maxNameBytes)))
+	}
+	return section{
+		header: "\n### Verdicts that could not be read\n\n",
+		lines:  lines,
+		more: func(count int) string {
+			return fmt.Sprintf("- … and %d more verdicts that could not be read\n", count)
+		},
+		footer: "\nRun `gavel judge` again.\n",
+	}
+}
+
+func violationsSection(violations []reportchecks.Violation) section {
 	lines := make([]string, 0, len(violations))
-	total := len(header)
 	for _, violation := range violations {
-		line := violationLine(violation)
-		lines = append(lines, line)
+		lines = append(lines, truncated(strings.TrimSuffix(violationLine(violation), "\n"), maxLineBytes-1)+"\n")
+	}
+	return section{header: "\n### Architecture violations\n\n", lines: lines, more: moreViolationsLine}
+}
+
+func (each section) empty() bool { return len(each.lines) == 0 }
+
+func (each section) fixedCost() int {
+	return len(each.header) + len(each.more(len(each.lines))) + len(each.footer)
+}
+
+func (each section) size() int {
+	total := len(each.header) + len(each.footer)
+	for _, line := range each.lines {
 		total += len(line)
 	}
+	return total
+}
+
+func fitted(sections []section, room int) string {
 	var builder strings.Builder
-	builder.WriteString(header)
-	if total <= room {
-		for _, line := range lines {
+	for index, each := range sections {
+		if each.empty() {
+			continue
+		}
+		reserved := 0
+		for _, later := range sections[index+1:] {
+			if !later.empty() {
+				reserved += later.fixedCost()
+			}
+		}
+		listed := each.within(room - reserved)
+		builder.WriteString(listed)
+		room -= len(listed)
+	}
+	return builder.String()
+}
+
+func (each section) within(room int) string {
+	var builder strings.Builder
+	builder.WriteString(each.header)
+	if each.size() <= room {
+		for _, line := range each.lines {
 			builder.WriteString(line)
 		}
+		builder.WriteString(each.footer)
 		return builder.String()
 	}
-	reserved := len(moreViolationsLine(len(lines)))
-	used := len(header) + reserved
+	used := len(each.header) + len(each.more(len(each.lines))) + len(each.footer)
 	listed := 0
-	for _, line := range lines {
+	for _, line := range each.lines {
 		if used+len(line) > room {
 			break
 		}
@@ -166,7 +230,8 @@ func violationsWithin(violations []reportchecks.Violation, room int) string {
 		used += len(line)
 		listed++
 	}
-	builder.WriteString(moreViolationsLine(len(lines) - listed))
+	builder.WriteString(each.more(len(each.lines) - listed))
+	builder.WriteString(each.footer)
 	return builder.String()
 }
 
@@ -192,33 +257,6 @@ func truncated(text string, limit int) string {
 		cut--
 	}
 	return text[:cut] + mark
-}
-
-func writeNotes(builder *strings.Builder, projects []reportchecks.Project) {
-	if !anyNotes(projects) {
-		return
-	}
-	builder.WriteString("\n### Notes\n\n")
-	for _, project := range projects {
-		for _, note := range project.Notes {
-			fmt.Fprintf(builder, "- `%s`: %s\n", project.Name, note.Text)
-		}
-	}
-}
-
-func anyNotes(projects []reportchecks.Project) bool {
-	return slices.ContainsFunc(projects, func(project reportchecks.Project) bool { return len(project.Notes) > 0 })
-}
-
-func writeUnreadable(builder *strings.Builder, unreadable []string) {
-	if len(unreadable) == 0 {
-		return
-	}
-	builder.WriteString("\n### Verdicts that could not be read\n\n")
-	for _, name := range unreadable {
-		fmt.Fprintf(builder, "- `%s`\n", name)
-	}
-	builder.WriteString("\nRun `gavel judge` again.\n")
 }
 
 func verdictMark(passed bool) string {

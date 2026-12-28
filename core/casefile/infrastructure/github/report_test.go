@@ -330,6 +330,69 @@ func TestACommentTooLongForGitHubIsCutTheSameWay(t *testing.T) {
 	assert.Contains(t, body, "- `web`")
 }
 
+func manyNotes(count int) []reportchecks.Note {
+	notes := make([]reportchecks.Note, 0, count)
+	for index := range count {
+		notes = append(notes, reportchecks.Note{Code: "tool_failed", Text: fmt.Sprintf("Analysis incomplete — tool%d did not report: %s", index, strings.Repeat("é", 1500))})
+	}
+	return notes
+}
+
+func manyNames(count int) []string {
+	names := make([]string, 0, count)
+	for index := range count {
+		names = append(names, fmt.Sprintf("project-%d-%s", index, strings.Repeat("ñ", 400)))
+	}
+	return names
+}
+
+func reportWithEverythingLong() reportchecks.Report {
+	return reportchecks.Report{
+		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,
+		Projects:   []reportchecks.Project{{Name: "core", Passed: false, New: 1, Compared: true, Notes: manyNotes(100)}},
+		Violations: manyViolations(200),
+		Unreadable: manyNames(200),
+	}
+}
+
+func TestWhateverIsLongTheSummaryAndTheCommentRespectTheLimitAndKeepTheTable(t *testing.T) {
+	report := reportWithEverythingLong()
+
+	summary := sentFor(t, report).Output.Summary
+	body := commentFor(t, report)
+
+	assert.LessOrEqual(t, len(summary), summaryLimit)
+	assert.LessOrEqual(t, len(body), commentLimit)
+	assert.True(t, utf8.ValidString(summary))
+	assert.True(t, utf8.ValidString(body))
+	assert.Contains(t, summary, "| core | ❌ fail | 1 | 0 | — |")
+	assert.Contains(t, summary, "### Notes")
+	assert.Contains(t, summary, "### Architecture violations")
+	assert.Contains(t, summary, "### Verdicts that could not be read")
+	assert.Regexp(t, `- … and \d+ more notes\n`, summary)
+	assert.Regexp(t, `- … and \d+ more verdicts that could not be read\n`, summary)
+	assert.Regexp(t, `- … and \d+ more architecture violations\n`, summary)
+	assert.Contains(t, summary, "Run `gavel judge` again.")
+}
+
+func TestTheFirstNotesAreTheOnesThatStay(t *testing.T) {
+	summary := sentFor(t, reportWithEverythingLong()).Output.Summary
+
+	assert.Contains(t, summary, "tool0 did not report")
+	assert.NotContains(t, summary, "tool99 did not report")
+}
+
+func TestOneNoteLongerThanTheSummaryIsCutAndTheSummaryStillFits(t *testing.T) {
+	report := reportchecks.Report{Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,
+		Projects: []reportchecks.Project{{Name: strings.Repeat("p", 70000), Passed: false, Notes: []reportchecks.Note{{Code: "tool_failed", Text: strings.Repeat("x", 90000)}}}}}
+
+	summary := sentFor(t, report).Output.Summary
+
+	assert.LessOrEqual(t, len(summary), summaryLimit)
+	assert.Contains(t, summary, "### Notes")
+	assert.Contains(t, summary, "| Project | Verdict |")
+}
+
 func TestASummaryThatFitsIsNotCut(t *testing.T) {
 	report := reportWithTooManyViolations()
 	report.Violations = manyViolations(3)

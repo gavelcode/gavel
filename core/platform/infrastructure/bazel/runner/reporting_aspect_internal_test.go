@@ -129,12 +129,12 @@ func TestRunAnalysis_TwoBridgesWithTheSameSuffixKeepEachItsOwnReports(t *testing
 func TestRunAnalysis_ABridgeWithTheSuffixOfACatalogToolDoesNotTakeItsReports(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "core/core.archtest.sarif", `{"catalog":true}`)
-	writeFile(t, dir, "core/core.todo.sarif", `{"bridge":true}`)
+	writeFile(t, dir, "core/todo.archtest.sarif", `{"bridge":true}`)
 	bridge := bridgeAspect("//tools:todo.bzl%todo")
 	bridge.SARIFSuffix = ".archtest.sarif"
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepOfAspects(t, dir, map[string][]string{
 		"go_archtest_submission_aspect": {"core/core.archtest.sarif"},
-		"todo":                          {"core/core.todo.sarif"},
+		"todo":                          {"core/todo.archtest.sarif"},
 	})}
 	config := AnalysisConfig{Workspace: "/ws", Targets: []string{"//..."}, Aspects: append(archtestsOfTwoLanguages()[:1], bridge)}
 

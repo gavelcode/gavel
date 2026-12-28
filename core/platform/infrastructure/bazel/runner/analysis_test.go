@@ -715,6 +715,41 @@ func TestRunAnalysis_TiedSuffixesBothReceiveTheFile(t *testing.T) {
 	assert.Len(t, result.SARIFFiles["two"], 1)
 }
 
+func twoBridgesNamedTodo() AnalysisConfig {
+	return AnalysisConfig{Workspace: "/ws", Targets: []string{"//core/..."}, Aspects: []catalog.Aspect{
+		{Name: "bridge:a", Path: "//tools/a.bzl%todo", SARIFSuffix: ".a.sarif"},
+		{Name: "bridge:b", Path: "//tools/b.bzl%todo", SARIFSuffix: ".b.sarif"},
+	}}
+}
+
+func TestRunAnalysis_TwoBridgesWithAspectsOfTheSameNameAreToldApartBySuffix(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "core/x.a.sarif", `{}`)
+	writeFile(t, dir, "core/x.b.sarif", `{}`)
+	hook := bepStream{dir: dir, reported: []string{"core/x.a.sarif", "core/x.b.sarif"}, aspect: "//tools/a.bzl%todo"}.hook(t)
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: hook}
+
+	result, err := runAnalysis(t.Context(), fake, twoBridgesNamedTodo())
+
+	require.NoError(t, err)
+	require.Len(t, result.SARIFFiles["bridge:a"], 1)
+	assert.Equal(t, "core/x.a.sarif", result.SARIFFiles["bridge:a"][0].Name)
+	require.Len(t, result.SARIFFiles["bridge:b"], 1)
+	assert.Equal(t, "core/x.b.sarif", result.SARIFFiles["bridge:b"][0].Name)
+}
+
+func TestRunAnalysis_AFileThatTheAspectReportedWithoutItsSuffixIsNeverRead(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "core/x.json", `{}`)
+	hook := bepStream{dir: dir, reported: []string{"core/x.json"}, aspect: "//tools/a.bzl%todo"}.hook(t)
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: hook}
+
+	result, err := runAnalysis(t.Context(), fake, twoBridgesNamedTodo())
+
+	require.NoError(t, err)
+	assert.Empty(t, result.SARIFFiles)
+}
+
 func TestRunAnalysis_CarriesTheReportedFileName(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "core/core.golangci.sarif", `{}`)

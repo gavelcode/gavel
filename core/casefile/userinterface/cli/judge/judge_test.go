@@ -872,6 +872,33 @@ func (w *countFailWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+func TestEmitResults_ATargetFileThatNoAnalyzerLooksAtIsNotSaidAsClean(t *testing.T) {
+	var out bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", TargetFile: "docs/notes.md"}}
+
+	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+
+	assert.Contains(t, out.String(), "no analyzer of core looks at docs/notes.md")
+}
+
+func TestEmitResults_ATargetFileThatSomeAnalyzerLookedAtSaysNothingAboutIt(t *testing.T) {
+	var out bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", TargetFile: "main.go", ReportedTools: []string{"golangci-lint"}}}
+
+	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+
+	assert.NotContains(t, out.String(), "no analyzer")
+}
+
+func TestEmitResults_AWholeProjectRunSaysNothingAboutTargets(t *testing.T) {
+	var out bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass"}}
+
+	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+
+	assert.NotContains(t, out.String(), "no analyzer")
+}
+
 func TestEmitResults_TextWriteError(t *testing.T) {
 	results := []judgeworkspace.ProjectResult{
 		{Name: "core", Verdict: "pass"},

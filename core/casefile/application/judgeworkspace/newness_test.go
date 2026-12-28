@@ -92,3 +92,9 @@ func TestMapSubmitResult_NewCodeWithNothingToCoverIsNotMeasured(t *testing.T) {
 	assert.False(t, unmeasured.NewCodeMeasured)
 	assert.True(t, measured.NewCodeMeasured)
 }
+
+func TestMapSubmitResult_SaysWhichToolsReportedOnTheTargets(t *testing.T) {
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{ReportedTools: []string{"golangci-lint"}}, "web", judgeworkspace.Options{})
+
+	assert.Equal(t, []string{"golangci-lint"}, got.ReportedTools)
+}

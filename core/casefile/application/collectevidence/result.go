@@ -25,6 +25,7 @@ type Result struct {
 	NewCodeMeasured   bool
 	Tests             TestOutcome
 	UnanalyzedTools   []string
+	ReportedTools     []string
 	NewCodeUnmeasured bool
 }
 

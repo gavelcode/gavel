@@ -233,6 +233,11 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 				return err
 			}
 		}
+		if projResult.TargetFile != "" && len(projResult.ReportedTools) == 0 {
+			if _, err := fmt.Fprint(writer, render.NoAnalyzerLooked(projResult.Name, projResult.TargetFile)); err != nil {
+				return err
+			}
+		}
 		if unsaid := toolsNotYetSaid(projResult.UnanalyzedTools, projResult.ToolFailures); len(unsaid) > 0 {
 			if _, err := fmt.Fprint(writer, render.MissingTargetsWarning(projResult.Name, unsaid)); err != nil {
 				return err

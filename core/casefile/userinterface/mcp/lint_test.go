@@ -262,3 +262,31 @@ func TestRunLintFile_ABlankLineSeparatesTheViolationsFromWhatPrecedes(t *testing
 	require.NoError(t, err)
 	assert.Contains(t, result, "No new findings in internal/application/order/order.go\n\nNew architecture violations")
 }
+
+func TestRunLintFile_NoFindingsIsNotSaidWhenNoAnalyzerLookedAtTheFile(t *testing.T) {
+	document := `{"projects":[{"name":"core","target_file":"docs/notes.md","reported_tools":[],"findings":[]}]}`
+
+	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "docs/notes.md"})
+
+	require.NoError(t, err)
+	assert.NotContains(t, result, "No findings")
+	assert.Contains(t, result, "No analyzer of the project looks at docs/notes.md")
+}
+
+func TestRunLintFile_NoFindingsIsSaidWhenAnAnalyzerLooked(t *testing.T) {
+	document := `{"projects":[{"name":"core","target_file":"main.go","reported_tools":["golangci-lint"],"findings":[]}]}`
+
+	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "main.go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "No findings in main.go", result)
+}
+
+func TestRunLintFile_NoFindingsIsSaidWhenAProjectLookedEvenIfAnotherDidNot(t *testing.T) {
+	document := `{"projects":[{"name":"core","target_file":"main.go","reported_tools":[],"findings":[]},{"name":"cli","target_file":"main.go","reported_tools":["golangci-lint"],"findings":[]}]}`
+
+	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "main.go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "No findings in main.go", result)
+}

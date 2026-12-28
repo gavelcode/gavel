@@ -130,6 +130,30 @@ func newHandler(findings *fakeFindingsCollector, coverage *fakeCoverageCollector
 	)
 }
 
+func TestExecute_SaysWhichToolsReportedOnTheTargets(t *testing.T) {
+	findings := &fakeFindingsCollector{reports: []collectevidence.FindingsReport{
+		{Source: "golangci-lint", Data: []byte(golangciReport)},
+		{Source: "golangci-lint", Data: []byte(golangciReport)},
+	}}
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
+	require.NoError(t, err)
+
+	result, err := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{}).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"golangci-lint"}, result.ReportedTools)
+}
+
+func TestExecute_WithoutReportsNoToolReportedOnTheTargets(t *testing.T) {
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
+	require.NoError(t, err)
+
+	result, err := newHandler(&fakeFindingsCollector{unanalyzedTools: []string{"golangci-lint"}}, &fakeCoverageCollector{}, &fakeArchCollector{}).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.ReportedTools)
+}
+
 func TestExecute_FindingsOnly_QuickMode(t *testing.T) {
 	findings := &fakeFindingsCollector{reports: []collectevidence.FindingsReport{{Source: "golangci-lint", Data: []byte(golangciReport)}}}
 

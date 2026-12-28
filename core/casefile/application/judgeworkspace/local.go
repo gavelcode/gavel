@@ -125,6 +125,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		CoverageNotes:   notesOf(collected),
 		NoCoverageData:  collected.NoCoverageData || collected.CoverageEmpty,
 		UnanalyzedTools: collected.UnanalyzedTools,
+		ReportedTools:   collected.ReportedTools,
 		ToolFailures:    evidencedto.ExtractToolFailures(collected.Evidences),
 	}
 }

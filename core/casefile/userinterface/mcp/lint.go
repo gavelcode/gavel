@@ -55,13 +55,18 @@ type lintResponse struct {
 }
 
 type lintProject struct {
-	Name         string             `json:"name"`
-	TargetFile   string             `json:"target_file,omitempty"`
-	Delta        *judgeDelta        `json:"delta,omitempty"`
-	Newness      judgeNewness       `json:"newness"`
-	Findings     []lintFinding      `json:"findings"`
-	Violations   []judgeViolation   `json:"violations,omitempty"`
-	ToolFailures []judgeToolFailure `json:"tool_failures,omitempty"`
+	Name          string             `json:"name"`
+	TargetFile    string             `json:"target_file,omitempty"`
+	Delta         *judgeDelta        `json:"delta,omitempty"`
+	Newness       judgeNewness       `json:"newness"`
+	ReportedTools *[]string          `json:"reported_tools,omitempty"`
+	Findings      []lintFinding      `json:"findings"`
+	Violations    []judgeViolation   `json:"violations,omitempty"`
+	ToolFailures  []judgeToolFailure `json:"tool_failures,omitempty"`
+}
+
+func (project lintProject) nobodyLooked() bool {
+	return project.ReportedTools != nil && len(*project.ReportedTools) == 0
 }
 
 func (project lintProject) compared() bool { return project.Newness.FindingsCompared }
@@ -92,6 +97,7 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 	}
 
 	file := input.File
+	unlooked := len(resp.Projects) > 0
 	var found sortedFindings
 	var violations packageViolations
 	for _, project := range resp.Projects {
@@ -100,6 +106,7 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			target = path.Clean(filepath.ToSlash(input.File))
 		}
 		file = target
+		unlooked = unlooked && project.nobodyLooked()
 		violations.add(project, path.Dir(target), target)
 		for _, finding := range project.Findings {
 			if finding.FilePath != target {
@@ -120,7 +127,7 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			found.uncompared = append(found.uncompared, name)
 		}
 	}
-	return renderFileFindings(file, found, violations, input.IncludeAccepted, incompleteAnalysisNotice(lintToolFailures(resp))), nil
+	return renderFileFindings(file, found, violations, input.IncludeAccepted, incompleteAnalysisNotice(lintToolFailures(resp)), unlooked), nil
 }
 
 type packageViolations struct {
@@ -158,7 +165,7 @@ func (found *packageViolations) keep(group violationGroup) {
 	}
 }
 
-func renderFileFindings(file string, found sortedFindings, violations packageViolations, includeAccepted bool, notice string) string {
+func renderFileFindings(file string, found sortedFindings, violations packageViolations, includeAccepted bool, notice string, unlooked bool) string {
 	sortFindingsByPlace(found.fresh)
 	sortFindingsByPlace(found.accepted)
 	var builder strings.Builder
@@ -170,6 +177,8 @@ func renderFileFindings(file string, found sortedFindings, violations packageVio
 	switch {
 	case nothingFound && len(violations.fresh) == 0 && notice != "":
 		fmt.Fprintf(&builder, "Nothing was reported for %s by the part of the analysis that ran.\n", file)
+	case nothingFound && len(violations.fresh) == 0 && unlooked:
+		fmt.Fprintf(&builder, "No analyzer of the project looks at %s: nothing was checked in it, so this is not a clean file.", file)
 	case nothingFound && len(violations.fresh) == 0:
 		fmt.Fprintf(&builder, "No findings in %s", file)
 	case len(found.fresh) == 0:

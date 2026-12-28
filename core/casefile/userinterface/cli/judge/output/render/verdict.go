@@ -97,6 +97,11 @@ func CoverageWarning(message string) string {
 	return ui.GoldBar.Render("  ⚠ "+message) + "\n"
 }
 
+func NoAnalyzerLooked(project, file string) string {
+	msg := fmt.Sprintf("  ⚠ no analyzer of %s looks at %s: no finding is not a clean file", project, file)
+	return ui.GoldBar.Render(msg) + "\n"
+}
+
 func MissingTargetsWarning(project string, tools []string) string {
 	msg := fmt.Sprintf("  ⚠ project %s enables %s, but no analyzable targets were found — those tools produced zero findings and are not covered by this verdict",
 		project, strings.Join(tools, ", "))

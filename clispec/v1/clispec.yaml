@@ -297,6 +297,11 @@ commands:
                         existing_violations_count:
                           type: int
                           nullable: true
+                    reported_tools:
+                      type: array
+                      items:
+                        type: string
+                      description: The analyzers that reported on what was analysed. Empty when none did (for a run with --target-file, no analyzer of the project looks at that file, and no finding is not a clean file).
                     newness:
                       type: object
                       description: How many findings and architecture violations are new and how many are accepted by the baseline, as the quality gate counts them (a violation is one identity, however many files it names). Without a baseline to compare with, everything is new.

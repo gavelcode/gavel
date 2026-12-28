@@ -110,6 +110,7 @@ type projectDTO struct {
 	BuildWarning           string             `json:"build_warning,omitempty"`
 	CoverageWarning        string             `json:"coverage_warning,omitempty"`
 	UnanalyzedTools        []string           `json:"unanalyzed_tools,omitempty"`
+	ReportedTools          []string           `json:"reported_tools"`
 	ToolFailures           []toolFailureDTO   `json:"tool_failures,omitempty"`
 }
 
@@ -166,6 +167,7 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		BuildWarning:           result.BuildWarning,
 		CoverageWarning:        render.CoverageNotes(result.CoverageNotes),
 		UnanalyzedTools:        result.UnanalyzedTools,
+		ReportedTools:          reportedToolsOf(result),
 		ToolFailures:           toToolFailureDTOs(result.ToolFailures),
 	}
 }
@@ -307,6 +309,13 @@ func toDeltaDTO(result judgeworkspace.ProjectResult) *deltaDTO {
 		FixedViolationsCount:    result.Delta.FixedViolationsCount,
 		ExistingViolationsCount: result.Delta.ExistingViolationsCount,
 	}
+}
+
+func reportedToolsOf(result judgeworkspace.ProjectResult) []string {
+	if result.ReportedTools == nil {
+		return []string{}
+	}
+	return result.ReportedTools
 }
 
 func newCodePercent(result judgeworkspace.ProjectResult) *float64 {

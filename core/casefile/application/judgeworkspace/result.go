@@ -44,6 +44,7 @@ type ProjectResult struct {
 	CoverageNotes          []CoverageNote
 	NoCoverageData         bool
 	UnanalyzedTools        []string
+	ReportedTools          []string
 	ToolFailures           []evidencedto.ToolFailure
 }
 

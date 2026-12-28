@@ -3,6 +3,7 @@ package collectevidence
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
@@ -184,6 +185,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		NewCodeMeasured:   newCode.measured,
 		Tests:             coverage.tests,
 		UnanalyzedTools:   unanalyzedTools,
+		ReportedTools:     reportedTools(found, bridged),
 	}, nil
 }
 
@@ -315,6 +317,16 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope target
 	outcome.byFile = covRes.Evidence.Coverage.ByFile
 	outcome.raw = data
 	return outcome, nil
+}
+
+func reportedTools(found collectedFindings, bridged BridgeResult) []string {
+	reported := slices.Clone(found.reported)
+	for _, raw := range bridged.RawFiles {
+		if !slices.Contains(reported, raw.Source) {
+			reported = append(reported, raw.Source)
+		}
+	}
+	return reported
 }
 
 func appendUnanalyzedTools(evidences []evidencedto.Evidence, tools []string) []evidencedto.Evidence {

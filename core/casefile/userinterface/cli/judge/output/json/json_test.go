@@ -773,3 +773,19 @@ func TestWrite_ThePercentageOfAFileIsTheOneTheApplicationComputesAndTheTreeRepea
 	assert.Equal(t, byFile, root["percent"])
 	assert.Equal(t, byFile, root["children"].([]any)[0].(map[string]any)["files"].([]any)[0].(map[string]any)["percent"])
 }
+
+func TestWrite_SaysWhichToolsReportedAndAlwaysWritesTheList(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "looked", ReportedTools: []string{"golangci-lint"}},
+		{Name: "nobody"},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	projects := got["projects"].([]any)
+	assert.Equal(t, []any{"golangci-lint"}, projects[0].(map[string]any)["reported_tools"])
+	assert.Equal(t, []any{}, projects[1].(map[string]any)["reported_tools"])
+}

@@ -535,3 +535,10 @@ func TestProjectsSaysWhetherTheBaselineIsKnown(t *testing.T) {
 	assert.Equal(t, true, baselineOf(t, fakeSummary{known: true})["known"])
 	assert.Equal(t, false, baselineOf(t, fakeSummary{})["known"])
 }
+
+func TestNewCommandPanicsWithoutItsCollaborators(t *testing.T) {
+	assert.Panics(t, func() { projects.NewCommand(workspaceOK, nil, fakeSummary{}) })
+	assert.Panics(t, func() {
+		projects.NewCommand(workspaceOK, openworkspace.NewHandler(loadgavelspace.NewHandler(fakeFinder{}, fakeRules{}, gavelspacetest.Tools{}), registerdeclared.NewHandler(fakeRegistry{})), nil)
+	})
+}

@@ -315,3 +315,7 @@ func TestConfigSaysTheServerOfTheEnvironmentWhenGavelYamlNamesNone(t *testing.T)
 	assert.Equal(t, "https://env.example", out["server"])
 	assert.NotContains(t, printed, "env-token")
 }
+
+func TestNewCommandPanicsWithoutTheHandler(t *testing.T) {
+	assert.Panics(t, func() { config.NewCommand(workspaceOK, nil) })
+}

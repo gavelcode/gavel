@@ -4,6 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
+	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"iter"
 	"log/slog"
 	"testing"
@@ -131,6 +136,9 @@ func minimalDeps() app.Deps {
 		RunsConnector:       func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
 		RunsServers:         stubServers{},
 		Languages:           stubLanguages{},
+		LoadWsHandler:       loadgavelspace.NewHandler(stubFinder{}, stubProjectRules{}, stubLanguages{}),
+		OpenWorkspace:       openworkspace.NewHandler(stubLoader{}, stubRegisterDeclared{}),
+		GetBaselineHandler:  getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}),
 	}
 }
 
@@ -245,3 +253,33 @@ func (stubSource) Branch(context.Context) (string, error)    { return "main", ni
 type stubOwners struct{}
 
 func (stubOwners) FindOwnerTarget(context.Context, string, string) (string, error) { return "", nil }
+
+type stubFinder struct{}
+
+func (stubFinder) Load(string, string) (loadgavelspace.Found, error) {
+	return loadgavelspace.Found{}, errors.New("no config")
+}
+
+type stubProjectRules struct{}
+
+func (stubProjectRules) Preview(tenant.TenantID, declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+	return loadgavelspace.ProjectDraft{}, nil
+}
+
+type stubRegisterDeclared struct{}
+
+func (stubRegisterDeclared) Execute(context.Context, registerdeclared.Command) (registerdeclared.Result, error) {
+	return registerdeclared.Result{}, nil
+}
+
+type stubPolicies struct{}
+
+func (stubPolicies) ForProject(context.Context, tenant.TenantID, projectvo.ProjectID) (judgingpolicy.Policy, error) {
+	return judgingpolicy.Policy{}, errors.New("no policy")
+}
+
+type stubBaselineFinder struct{}
+
+func (stubBaselineFinder) Find(context.Context, tenant.TenantID, projectvo.ProjectID, ...casefilevo.Branch) (getbaseline.Result, bool, error) {
+	return getbaseline.Result{}, false, nil
+}

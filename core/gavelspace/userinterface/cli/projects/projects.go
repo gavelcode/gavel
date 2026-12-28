@@ -69,6 +69,12 @@ type denyDTO struct {
 }
 
 func NewCommand(resolveWorkspace WorkspaceResolver, open *openworkspace.Handler, summary BaselineSummary) *cobra.Command {
+	if open == nil {
+		panic("projects: openworkspace handler must not be nil")
+	}
+	if summary == nil {
+		panic("projects: baseline summary must not be nil")
+	}
 	var opts Options
 	cmd := &cobra.Command{
 		Use:   "projects",

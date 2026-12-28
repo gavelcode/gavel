@@ -41,6 +41,9 @@ type ruleDTO struct {
 }
 
 func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler) *cobra.Command {
+	if handler == nil {
+		panic("config: handler must not be nil")
+	}
 	var opts Options
 	cmd := &cobra.Command{
 		Use:   "config",

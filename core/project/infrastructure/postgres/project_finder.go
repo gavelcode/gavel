@@ -64,7 +64,7 @@ func listIn(ctx context.Context, transaction *database.Tx, tenantID tenant.Tenan
 		}
 		summary.CreatedAt, err = database.ParseTime(createdAtStr)
 		if err != nil {
-			return nil, 0, fmt.Errorf("project %s created_at: %w", summary.ID, err)
+			return nil, 0, database.Unreadable("project "+summary.ID, fmt.Errorf("created_at: %w", err))
 		}
 		items = append(items, summary)
 	}
@@ -115,7 +115,7 @@ func projectDetailIn(ctx context.Context, transaction *database.Tx, query string
 	}
 	detail.createdAt, err = database.ParseTime(createdAtStr)
 	if err != nil {
-		return nil, fmt.Errorf("project %s created_at: %w", detail.id, err)
+		return nil, database.Unreadable("project "+detail.id, fmt.Errorf("created_at: %w", err))
 	}
 
 	languages, err := loadLanguageStrings(ctx, transaction, detail.id)
@@ -126,11 +126,11 @@ func projectDetailIn(ctx context.Context, transaction *database.Tx, query string
 
 	projectUUID, err := uuid.Parse(detail.id)
 	if err != nil {
-		return nil, fmt.Errorf("project id %q: %w", detail.id, err)
+		return nil, database.Unreadable("project "+detail.id, fmt.Errorf("id: %w", err))
 	}
 	policy, err := reading{transaction: transaction}.loadGatePolicy(ctx, projectUUID)
 	if err != nil {
-		return nil, fmt.Errorf("quality gate of project %s: %w", detail.id, err)
+		return nil, fmt.Errorf("load quality gate of project %s: %w", detail.id, err)
 	}
 	detail.qgRules = policy.Rules()
 

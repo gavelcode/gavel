@@ -170,37 +170,37 @@ func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectI
 
 	languages, err := r.loadLanguages(ctx, idVal)
 	if err != nil {
-		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("load languages: %w", err))
+		return aggregates.Project{}, fmt.Errorf("load languages of project %s: %w", projectID.String(), err)
 	}
 
 	gatePolicy, err := r.loadGatePolicy(ctx, idVal)
 	if err != nil {
-		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("load quality gate: %w", err))
+		return aggregates.Project{}, fmt.Errorf("load quality gate of project %s: %w", projectID.String(), err)
 	}
 
 	pattern, err := valueobjects.NewTargetPattern(targetPattern)
 	if err != nil {
-		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("target pattern: %w", err))
+		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("target pattern: %w", err))
 	}
 	keyValue, err := valueobjects.NewKey(key)
 	if err != nil {
-		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("key: %w", err))
+		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("key: %w", err))
 	}
 	nameValue, err := valueobjects.NewName(name)
 	if err != nil {
-		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("name: %w", err))
+		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("name: %w", err))
 	}
 	branchValue, err := valueobjects.NewBranch(branch)
 	if err != nil {
-		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("default branch: %w", err))
+		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("default branch: %w", err))
 	}
 	former, err := formerBranchesFrom(formerColumn)
 	if err != nil {
-		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("former default branches: %w", err))
+		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("former default branches: %w", err))
 	}
 	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(idVal), tenantID, keyValue, nameValue, branchValue, pattern, languages, gatePolicy, gateDecided, former, version)
 	if err != nil {
-		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("reconstitute: %w", err))
+		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("reconstitute: %w", err))
 	}
 	return project, nil
 }
@@ -222,7 +222,7 @@ func (r reading) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]lang
 		}
 		lang, err := language.NewLanguage(langStr)
 		if err != nil {
-			return nil, err
+			return nil, database.Unreadable("project "+projectID.String(), fmt.Errorf("language %q: %w", langStr, err))
 		}
 		languages = append(languages, lang)
 	}
@@ -257,7 +257,7 @@ func (r reading) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (gatep
 		}
 		rule, err := deserializeRule(subtype, strategyType, strategyParams, conditions...)
 		if err != nil {
-			return gatepolicy.Policy{}, fmt.Errorf("deserialize strategy %q: %w", strategyType, err)
+			return gatepolicy.Policy{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("deserialize strategy %q: %w", strategyType, err))
 		}
 		rules = append(rules, rule)
 	}
@@ -267,7 +267,7 @@ func (r reading) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (gatep
 
 	policy, err := gatepolicy.NewPolicy(rules)
 	if err != nil {
-		return gatepolicy.Policy{}, fmt.Errorf("build gate policy: %w", err)
+		return gatepolicy.Policy{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("build gate policy: %w", err))
 	}
 	return policy, nil
 }

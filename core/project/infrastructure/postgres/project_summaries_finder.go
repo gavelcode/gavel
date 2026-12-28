@@ -42,7 +42,7 @@ func (q *ProjectFinder) SummariesOf(ctx context.Context, tenantID tenant.TenantI
 		}
 		summary.CreatedAt, err = database.ParseTime(createdAtStr)
 		if err != nil {
-			return nil, fmt.Errorf("project %s created_at: %w", summary.ID, err)
+			return nil, database.Unreadable("project "+summary.ID, fmt.Errorf("created_at: %w", err))
 		}
 		summaries = append(summaries, summary)
 	}

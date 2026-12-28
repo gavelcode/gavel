@@ -49,7 +49,8 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 	loaded, loadErr := h.loader.Execute(ctx, loadQuery)
 	if loadErr != nil {
-		result.Issues = append(result.Issues, declarationIssue(query, loadErr))
+		result.ConfigPath = declarationPath(query, loadErr)
+		result.Issues = append(result.Issues, declarationIssue(result.ConfigPath, loadErr))
 	} else {
 		result.ConfigPath = relativeTo(query.Workspace(), loaded.ConfigPath)
 	}
@@ -84,16 +85,19 @@ func (h *Handler) verifyStructure(workspace string, loaded loadgavelspace.Result
 	return issues, nil
 }
 
-func declarationIssue(query Query, err error) Issue {
+func declarationPath(query Query, err error) string {
 	path := query.ConfigPath()
 	var declaration *loadgavelspace.DeclarationError
 	if errors.As(err, &declaration) {
 		path = declaration.Path()
 	}
-	shown := defaultDeclaration
-	if path != "" {
-		shown = relativeTo(query.Workspace(), path)
+	if path == "" {
+		return defaultDeclaration
 	}
+	return relativeTo(query.Workspace(), path)
+}
+
+func declarationIssue(shown string, err error) Issue {
 	if errors.Is(err, fs.ErrNotExist) {
 		return Issue{Kind: MissingDeclaration, Text: shown + " not found"}
 	}

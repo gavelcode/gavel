@@ -96,7 +96,7 @@ func adviceFor(result validateworkspace.Result) []string {
 	}
 	var advice []string
 	if present[validateworkspace.MissingDeclaration] {
-		advice = append(advice, "Run gavel init to create it.")
+		advice = append(advice, fmt.Sprintf("Run %s to create it.", create(result.ConfigPath)))
 	}
 	declarationIsGood := !present[validateworkspace.MissingDeclaration] && !present[validateworkspace.Declaration]
 	if present[validateworkspace.Structure] && declarationIsGood {
@@ -112,6 +112,13 @@ func adviceFor(result validateworkspace.Result) []string {
 }
 
 const defaultDeclaration = ".gavel/gavel.yaml"
+
+func create(declaration string) string {
+	if declaration == defaultDeclaration {
+		return "gavel init"
+	}
+	return "gavel init --config=" + declaration
+}
 
 func reapply(declaration string) string {
 	if declaration == defaultDeclaration {

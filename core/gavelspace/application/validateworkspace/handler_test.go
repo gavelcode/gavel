@@ -109,7 +109,13 @@ func TestExecute_AFileThatIsNotThereIsAMissingDeclarationNamedFromTheWorkspace(t
 	require.Len(t, result.Issues, 1)
 	assert.Equal(t, validateworkspace.MissingDeclaration, result.Issues[0].Kind)
 	assert.Equal(t, ".gavel/gavel.yaml not found", result.Issues[0].Text)
-	assert.Empty(t, result.ConfigPath)
+	assert.Equal(t, ".gavel/gavel.yaml", result.ConfigPath)
+}
+
+func TestExecute_AMissingFileThatWasAskedForIsTheConfigPathOfTheResult(t *testing.T) {
+	result := run(t, &fakeVerifier{}, &fakeLoader{err: missingFile("/repo/ci/gavel.yaml")}, validateworkspace.WithConfigPath("ci/gavel.yaml"))
+
+	assert.Equal(t, "ci/gavel.yaml", result.ConfigPath)
 }
 
 func TestExecute_AMissingFileOutsideTheWorkspaceKeepsItsWholePath(t *testing.T) {

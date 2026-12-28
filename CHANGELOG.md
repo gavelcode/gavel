@@ -180,6 +180,14 @@
 
 ### CLI
 
+- **The output says why nothing is new, and who looked.** An absolute run
+  writes "not compared: absolute run" instead of "0 new" (`newness` has
+  `findings_comparison` and `violations_comparison`); a baseline that knows no
+  findings no longer gives findings a status; `nobody_looked`,
+  `coverage_incomplete` and, for `gavel lint --target-file` on a file no target
+  builds, `no_target_builds` are fields of the JSON; the change in findings is
+  "against the baseline"; a loss of coverage that reads as a loss shows ▼ in
+  `gavel trends`, which also says whether each run was approved.
 - **`gavel judge --dry-run`** judges and writes neither the baseline nor
   `.gavel/results/<project>/verdict.json` and sends nothing to a server.
   `--no-baseline-update` keeps writing the verdict that `gavel report`
@@ -385,6 +393,11 @@
 
 ### Server
 
+- **Fixed: a baseline that was not recorded answers 500**, whatever the cause,
+  and the GitHub check says what was not compared nor analysed, and tells a
+  failed gate from a verdict that could not be read.
+- **Fixed: the coverage of a file is stored under one path and merged across
+  evidences,** without losing a line when two requests arrive together.
 - **Fixed: data that is stored and cannot be read is a fault of the server.**
   A person stored without a name, a pleading with an empty title, evidence
   without a source or a gate rule that is no longer valid made login, changing

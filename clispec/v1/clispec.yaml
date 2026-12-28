@@ -166,6 +166,14 @@ commands:
           schema:
             type: object
             properties:
+              no_target_builds:
+                type: object
+                description: Present, with no projects, when gavel lint --target-file names a file that no Bazel target builds. The command exits with the failure it exits with without --json.
+                properties:
+                  file:
+                    type: string
+                  message:
+                    type: string
               projects:
                 type: array
                 items:
@@ -188,6 +196,9 @@ commands:
                     coverage_warning:
                       type: string
                       description: Present when the coverage run had failed tests, found no tests, or had partial failures.
+                    coverage_incomplete:
+                      type: bool
+                      description: True when the coverage figures do not cover the whole project (tests failed or did not run, the coverage run was partial, or the build had failures). A tool that failed to report does not make it true.
                     new_code_coverage_percent:
                       type: float
                       nullable: true
@@ -302,10 +313,19 @@ commands:
                       items:
                         type: string
                       description: The analyzers that reported on what was analysed. Empty when none did (for a run with --target-file, no analyzer of the project looks at that file, and no finding is not a clean file).
+                    nobody_looked:
+                      type: bool
+                      description: True when reported_tools is empty, with or without --target-file. No finding is then not a clean project. Read this field and not the length of reported_tools.
                     newness:
                       type: object
-                      description: How many findings and architecture violations are new and how many are accepted by the baseline, as the quality gate counts them (a violation is one identity, however many files it names). Without a baseline to compare with, everything is new.
+                      description: How many findings and architecture violations are new and how many are accepted by the baseline, as the quality gate counts them (a violation is one identity, however many files it names). Without a baseline to compare with, everything is new; in an absolute run (--absolute) nothing is compared, so nothing is new and nothing is accepted.
                       properties:
+                        findings_comparison:
+                          type: string
+                          description: One of compared, no_baseline (the baseline knows no finding) or absolute (the run was not compared on purpose).
+                        violations_comparison:
+                          type: string
+                          description: One of compared, no_baseline (the baseline knows no architecture violation) or absolute.
                         findings_compared:
                           type: bool
                         new_findings:

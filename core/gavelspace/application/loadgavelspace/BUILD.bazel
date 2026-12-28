@@ -4,6 +4,7 @@ go_library(
     name = "loadgavelspace",
     srcs = [
         "arch_policy_loader.go",
+        "declaration_error.go",
         "errors.go",
         "file_error.go",
         "finder.go",

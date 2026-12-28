@@ -478,6 +478,30 @@ func TestExecute_AFaultOfTheWholeFileIsSaidOnceWithoutBlamingAProject(t *testing
 	assert.EqualError(t, err, "load workspace: parse gavel config: default_branch: branch must not be empty")
 }
 
+func TestExecute_AProjectTheProjectRulesRefuseNamesTheFileItCameFrom(t *testing.T) {
+	rules := &fakeRules{refused: map[string]error{"web": errors.New("gate: boom")}}
+	d := declaration(t, "test", declared(t, "web", "//web/..."))
+	d.ConfigPath = "/repo/.gavel/gavel.yaml"
+	h := handlerOf(&fakeFinder{declaration: d}, rules)
+
+	_, err := h.Execute(context.Background(), query(t))
+
+	var fault *loadgavelspace.DeclarationError
+	require.ErrorAs(t, err, &fault)
+	assert.Equal(t, "/repo/.gavel/gavel.yaml", fault.Path())
+	assert.EqualError(t, err, `load workspace: parse gavel config: projects[0] "web": gate: boom`)
+}
+
+func TestDeclarationErrorSaysTheSameAsItsCauseAndKeepsIt(t *testing.T) {
+	cause := errors.New("boom")
+
+	fault := loadgavelspace.NewDeclarationError("/repo/gavel.yaml", cause)
+
+	require.ErrorIs(t, fault, cause)
+	assert.Equal(t, "boom", fault.Error())
+	assert.Equal(t, "/repo/gavel.yaml", fault.Path())
+}
+
 func TestFileErrorKeepsItsCause(t *testing.T) {
 	cause := errors.New("boom")
 

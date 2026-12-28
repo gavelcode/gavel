@@ -75,9 +75,9 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		if err != nil {
 			var fault *FileError
 			if errors.As(err, &fault) {
-				return Result{}, fmt.Errorf("load workspace: %w: %w", ErrInvalidDeclaration, fault)
+				return Result{}, fmt.Errorf("load workspace: %w", NewDeclarationError(declaration.ConfigPath, fmt.Errorf("%w: %w", ErrInvalidDeclaration, fault)))
 			}
-			return Result{}, fmt.Errorf("load workspace: %w: projects[%d] %q: %w", ErrInvalidDeclaration, index, project.Name(), err)
+			return Result{}, fmt.Errorf("load workspace: %w", NewDeclarationError(declaration.ConfigPath, fmt.Errorf("%w: projects[%d] %q: %w", ErrInvalidDeclaration, index, project.Name(), err)))
 		}
 		drafts = append(drafts, draft)
 	}

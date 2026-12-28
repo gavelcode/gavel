@@ -18,7 +18,7 @@ func (f *WorkspaceFinder) Load(workspace, explicitConfig string) (loadgavelspace
 	configPath, _ := Locate(workspace, explicitConfig)
 	cfg, err := ParseFile(configPath)
 	if err != nil {
-		return loadgavelspace.Declaration{}, err
+		return loadgavelspace.Declaration{}, loadgavelspace.NewDeclarationError(configPath, err)
 	}
 	return loadgavelspace.Declaration{
 		ConfigPath: configPath,

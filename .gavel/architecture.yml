@@ -48,7 +48,7 @@ ddd:
   domain: ["core/**/domain/..."]
   application: ["core/**/application/..."]
   infrastructure: ["core/**/infrastructure/..."]
-  kernel: ["core/shared/domain/..."]
+  kernel: ["core/platform/domain/..."]
   roles:
     aggregates: [aggregates]
     valueobjects: [valueobjects]
@@ -91,7 +91,7 @@ ddd:
       path: core/search/...
 
   published: ["core/organization/domain/valueobjects/...", "core/project/domain/valueobjects/..."]
-  context_free: ["core/shared/...", "core/platform/..."]
+  context_free: ["core/platform/..."]
 
   allow:
     - rule: D8-raw-factory-parameter

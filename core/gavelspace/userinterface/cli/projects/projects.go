@@ -7,8 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 )
 
 type WorkspaceResolver func() (string, error)
@@ -68,44 +67,36 @@ type denyDTO struct {
 	Deny   []string `json:"deny"`
 }
 
-func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler, register *registerdeclared.Handler, summary BaselineSummary) *cobra.Command {
+func NewCommand(resolveWorkspace WorkspaceResolver, open *openworkspace.Handler, summary BaselineSummary) *cobra.Command {
 	var opts Options
 	cmd := &cobra.Command{
 		Use:   "projects",
 		Short: "List configured projects with quality gates and baselines",
 		Long:  `Read gavel.yaml and baseline data, output project details as JSON.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, opts.Config, resolveWorkspace, handler, register, summary)
+			return run(cmd, opts.Config, resolveWorkspace, open, summary)
 		},
 	}
 	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
-func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler, register *registerdeclared.Handler, summary BaselineSummary) error {
+func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceResolver, open *openworkspace.Handler, summary BaselineSummary) error {
 	workspace, err := resolveWorkspace()
 	if err != nil {
 		return err
 	}
 
-	q, err := loadgavelspace.NewQuery(workspace, loadgavelspace.WithConfigPath(explicitPath))
+	query, err := openworkspace.NewQuery(workspace, openworkspace.WithConfigPath(explicitPath))
 	if err != nil {
 		return err
 	}
-	loaded, err := handler.Execute(cmd.Context(), q)
-	if err != nil {
-		return fmt.Errorf("load config: %w", err)
-	}
-	registration, err := registerdeclared.NewCommand(loaded)
-	if err != nil {
-		return fmt.Errorf("load config: %w", err)
-	}
-	registered, err := register.Execute(cmd.Context(), registration)
+	opened, err := open.Execute(cmd.Context(), query)
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	view := registered.View
+	view := opened.View
 	var projects []projectDTO
 	for _, proj := range view.Projects {
 		var rules []ruleDTO

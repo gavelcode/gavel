@@ -44,6 +44,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/application/resolveserver"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
@@ -148,6 +149,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		loadgavelspace.WithLogger(logger),
 	)
 	registerDeclaredHandler := registerdeclared.NewHandler(projectRegistry)
+	openWorkspaceHandler := openworkspace.NewHandler(loadWsHandler, registerDeclaredHandler)
 	archPolicies := archconfig.NewPolicyLoader()
 	initWorkspaceHandler := initworkspace.NewHandler(initworkspace.Dependencies{
 		Files:        gavelconfig.NewDeclarationFile(),
@@ -173,8 +175,8 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		LoadWsHandler:       loadWsHandler,
 		ValidateWorkspace:   validateworkspace.NewHandler(inst, loadWsHandler),
 		InitWorkspace:       initWorkspaceHandler,
-		RegisterDeclared:    registerDeclaredHandler,
-		WorkspaceRegistrar:  gavelspaceworkspace.New(loadWsHandler, registerDeclaredHandler),
+		OpenWorkspace:       openWorkspaceHandler,
+		WorkspaceRegistrar:  gavelspaceworkspace.New(openWorkspaceHandler),
 		Baselines:           baselineRepo,
 		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),
 		SourceContext:       sourceContext,

@@ -14,7 +14,7 @@ go_library(
         "//core/casefile/application/declaredworkspace",
         "//core/casefile/application/listserverruns",
         "//core/gavelspace/application/loadgavelspace",
-        "//core/gavelspace/application/registerdeclared",
+        "//core/gavelspace/application/openworkspace",
         "//core/gavelspace/application/resolveserver",
     ],
 )
@@ -31,6 +31,7 @@ go_test(
         "//core/casefile/application/declaredworkspace",
         "//core/casefile/application/listserverruns",
         "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/openworkspace",
         "//core/gavelspace/application/registerdeclared",
         "//core/gavelspace/application/resolveserver",
         "//core/gavelspace/domain/valueobjects/declaredproject",

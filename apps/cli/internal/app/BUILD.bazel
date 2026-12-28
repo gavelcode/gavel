@@ -28,7 +28,7 @@ go_library(
         "//core/casefile/userinterface/cli/trends",
         "//core/gavelspace/application/initworkspace",
         "//core/gavelspace/application/loadgavelspace",
-        "//core/gavelspace/application/registerdeclared",
+        "//core/gavelspace/application/openworkspace",
         "//core/gavelspace/application/validateworkspace",
         "//core/gavelspace/userinterface/cli/config",
         "//core/gavelspace/userinterface/cli/initgavel",

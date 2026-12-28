@@ -64,6 +64,7 @@ go_test(
         "//core/casefile/infrastructure/verdictfile",
         "//core/casefile/infrastructure/workspacefiles",
         "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/openworkspace",
         "//core/gavelspace/application/registerdeclared",
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects",

@@ -154,3 +154,18 @@ func readFixture(t *testing.T, name string) []byte {
 	require.NoError(t, err)
 	return data
 }
+
+func TestParseNamesAFileByItsPathInTheWorkspaceWhereverTheBuildRan(t *testing.T) {
+	files := parseData(t, []byte("SF:/home/ci/.cache/bazel/abc/sandbox/linux-sandbox/6/execroot/_main/core/a.go\nDA:1,1\nend_of_record\n"))
+
+	require.Len(t, files, 1)
+	assert.Equal(t, map[int]int{1: 1}, files["core/a.go"].Lines)
+}
+
+func TestParseKeepsThePathOfWhatTheBuildGeneratedSoTheDomainCanRefuseIt(t *testing.T) {
+	const generated = "/home/ci/.cache/bazel/abc/execroot/_main/bazel-out/k8-fastbuild/bin/core/gen.go"
+	files := parseData(t, []byte("SF:"+generated+"\nDA:1,1\nend_of_record\n"))
+
+	require.Len(t, files, 1)
+	assert.Contains(t, files, generated)
+}

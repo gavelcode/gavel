@@ -156,3 +156,10 @@ func TestParsePerLineDuplicateFileMergesWithMax(t *testing.T) {
 	assert.Equal(t, 8, shared[2])
 	assert.Equal(t, 0, shared[3])
 }
+
+func TestParsePerLine_NamesAFileByItsPathInTheWorkspaceWhereverTheBuildRan(t *testing.T) {
+	result, err := lcov.ParsePerLine([]byte("SF:/home/ci/.cache/bazel/abc/execroot/_main/core/a.go\nDA:1,1\nend_of_record\n"))
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]map[int]int{"core/a.go": {1: 1}}, result)
+}

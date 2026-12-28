@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 )
 
 type Parser struct{}
@@ -17,6 +18,14 @@ var _ parsecoverage.Parser = (*Parser)(nil)
 
 func NewParser() *Parser {
 	return &Parser{}
+}
+
+func recordedPath(sourceFile string) string {
+	workspacePath, generated := coverage.WorkspaceRelative(sourceFile)
+	if generated {
+		return sourceFile
+	}
+	return workspacePath
 }
 
 func (p *Parser) ParsePerLine(data []byte) (map[string]map[int]int, error) {
@@ -48,7 +57,7 @@ func (p *Parser) Parse(_ context.Context, data []byte) (parsecoverage.Parsed, er
 		switch {
 		case strings.HasPrefix(line, "SF:"):
 			record++
-			currentPath = strings.TrimPrefix(line, "SF:")
+			currentPath = recordedPath(strings.TrimPrefix(line, "SF:"))
 			current = files[currentPath]
 			if current == nil {
 				current = &fileRecords{}

@@ -21,7 +21,7 @@ func ParsePerLine(data []byte) (map[string]map[int]int, error) {
 		line := scanner.Text()
 		switch {
 		case strings.HasPrefix(line, "SF:"):
-			currentFile = strings.TrimPrefix(line, "SF:")
+			currentFile = recordedPath(strings.TrimPrefix(line, "SF:"))
 		case strings.HasPrefix(line, "DA:"):
 			if currentFile == "" {
 				continue

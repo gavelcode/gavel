@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/parsefindings"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 )
 
@@ -141,20 +142,13 @@ func extractLocation(r result) (string, int) {
 	return filePath, loc.PhysicalLocation.Region.StartLine
 }
 
-const (
-	fileURIPrefix  = "file://"
-	execrootMarker = "execroot/_main/"
-	bazelOutPrefix = "bazel-out/"
-	bazelBinDir    = "/bin/"
-)
+const fileURIPrefix = "file://"
 
 func normalizePath(path string) string {
 	path = unescapeURI(path)
 	path = strings.TrimPrefix(path, fileURIPrefix)
-	if idx := strings.Index(path, execrootMarker); idx != -1 {
-		path = path[idx+len(execrootMarker):]
-	}
-	return trimBazelBinPrefix(path)
+	workspacePath, _ := coverage.WorkspaceRelative(path)
+	return workspacePath
 }
 
 func unescapeURI(uri string) string {
@@ -185,18 +179,6 @@ func hexValue(character byte) int {
 		return int(character-'A') + hexLetterOffset
 	}
 	return -1
-}
-
-func trimBazelBinPrefix(path string) string {
-	rest, ok := strings.CutPrefix(path, bazelOutPrefix)
-	if !ok {
-		return path
-	}
-	config, tail, ok := strings.Cut(rest, bazelBinDir)
-	if !ok || config == "" || strings.Contains(config, "/") || tail == "" {
-		return path
-	}
-	return tail
 }
 
 func toolFingerprintOf(run result) string {

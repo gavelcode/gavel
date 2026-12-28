@@ -30,6 +30,7 @@ go_library(
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/parsefindings",
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/namedlist",
         "//core/platform/domain/failure",

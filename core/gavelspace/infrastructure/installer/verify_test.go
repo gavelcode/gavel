@@ -145,3 +145,14 @@ func TestVerifyStructure_WithoutKnowingTheToolingNoModuleIsAsked(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, issues)
 }
+
+func TestWithoutTooling_JudgeKeepsAskingOnlyForTheFilesAndTheIncludes(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	write(t, root, "MODULE.bazel", consumerModule+`include("//:.gavel/gavel.MODULE.bazel")`+"\n")
+	write(t, root, ".bazelrc", "try-import %workspace%/.gavel/gavel.bazelrc\n")
+
+	issues, err := installer.NewInstaller().WithoutTooling().VerifyStructure(root)
+
+	require.NoError(t, err)
+	assert.Empty(t, issues)
+}

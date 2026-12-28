@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
 )
@@ -16,19 +17,37 @@ func (i *Installer) VerifyStructureWithoutTooling(workspacePath string) ([]strin
 	return verifyStructure(workspacePath, nil, false), nil
 }
 
-type StructureOnly struct {
-	installer *Installer
-}
+type StructureOnly struct{}
 
 func (i *Installer) WithoutTooling() StructureOnly {
-	return StructureOnly{installer: i}
+	return StructureOnly{}
 }
 
 func (s StructureOnly) VerifyStructure(workspacePath string) ([]string, error) {
-	return s.installer.VerifyStructureWithoutTooling(workspacePath)
+	return verifyFiles(workspacePath), nil
 }
 
 func verifyStructure(workspacePath string, tooling []string, toolingKnown bool) []string {
+	issues := verifyFiles(workspacePath)
+	if !hasIssue(issues, ".bazelrc") {
+		issues = append(issues, missingRegistries(workspacePath)...)
+	}
+	if _, err := os.Stat(filepath.Join(workspacePath, "MODULE.bazel")); err == nil {
+		issues = append(issues, missingModules(workspacePath, tooling, toolingKnown)...)
+	}
+	return issues
+}
+
+func hasIssue(issues []string, prefix string) bool {
+	for _, issue := range issues {
+		if strings.HasPrefix(issue, prefix+" not found") || strings.HasPrefix(issue, prefix+" missing") || strings.HasPrefix(issue, "read "+prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func verifyFiles(workspacePath string) []string {
 	var issues []string
 
 	for _, file := range []string{GavelBazelrc, GavelModule} {
@@ -40,15 +59,10 @@ func verifyStructure(workspacePath string, tooling []string, toolingKnown bool) 
 
 	if err := verifyIncludeLine(workspacePath, ".bazelrc", bazelrcInclude); err != nil {
 		issues = append(issues, err.Error())
-	} else {
-		issues = append(issues, missingRegistries(workspacePath)...)
 	}
 
 	if err := verifyIncludeLine(workspacePath, "MODULE.bazel", moduleInclude); err != nil {
 		issues = append(issues, err.Error())
-	}
-	if _, err := os.Stat(filepath.Join(workspacePath, "MODULE.bazel")); err == nil {
-		issues = append(issues, missingModules(workspacePath, tooling, toolingKnown)...)
 	}
 
 	return issues

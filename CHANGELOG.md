@@ -200,7 +200,9 @@
   it.
 - **Fixed: the line of a finding is read whatever its length** and only from
   the workspace; an escaped `%C3%A9` in a SARIF `uri` is decoded; a source file
-  that cannot be read stops the parse instead of changing the identity.
+  that cannot be read stops the parse instead of changing the identity. The
+  accepted findings of a file whose path has spaces or accents, and those of a
+  line longer than 64 KB, show as new once.
 - **Fixed: a project with only `large` tests says which sizes found no test**
   and how to change them (`coverage_options.test_size_filters`).
 - **Fixed: coverage that had no line to count is not 0 %.** The CLI, the JSON

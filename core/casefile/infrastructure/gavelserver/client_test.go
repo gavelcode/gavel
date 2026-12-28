@@ -29,64 +29,6 @@ var (
 	_ listserverruns.Finder           = (*gavelserver.Client)(nil)
 )
 
-func TestNew_AnAddressWithoutHttpOrHttpsIsRefused(t *testing.T) {
-	for _, address := range []string{"localhost:8080", "gavel.example.com", "ftp://gavel.example.com", "http://", "http://:8080", " http://localhost:8080", "http://localhost:8080 ", "", "/api"} {
-		t.Run(address, func(t *testing.T) {
-			client, err := gavelserver.New(address, "secret-token")
-
-			require.Error(t, err)
-			assert.Nil(t, client)
-			assert.Contains(t, err.Error(), "must start with http:// or https://")
-			assert.NotContains(t, err.Error(), "secret-token")
-		})
-	}
-}
-
-func TestNew_AnErrorNeverPrintsWhatTheAddressCarries(t *testing.T) {
-	for _, address := range []string{"https://user:secret@host", "user:secret@host:8080", "https://host?token=secret", "https://host#secret", "https://host?", "http://user:sec%zzret@host"} {
-		t.Run(address, func(t *testing.T) {
-			client, err := gavelserver.New(address, "tok")
-
-			require.Error(t, err)
-			assert.Nil(t, client)
-			assert.NotContains(t, err.Error(), "secret")
-			assert.NotContains(t, err.Error(), "sec%zzret")
-		})
-	}
-}
-
-func TestNew_AnAddressWithAUserOrAPasswordSaysTheTokenGoesInTheTokenFlag(t *testing.T) {
-	_, err := gavelserver.New("https://user:secret@host", "")
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "must not carry a user or a password: the token goes in --token")
-}
-
-func TestNew_AnAddressWithAQueryOrAFragmentIsRefused(t *testing.T) {
-	for _, address := range []string{"https://host?a=b", "https://host#frag"} {
-		_, err := gavelserver.New(address, "")
-
-		require.Error(t, err, address)
-		assert.Contains(t, err.Error(), "must not carry a query or a fragment")
-	}
-}
-
-func TestNew_AnAddressWithoutSecretsIsQuotedInTheError(t *testing.T) {
-	_, err := gavelserver.New("localhost:8080", "")
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `the server address "localhost:8080" must start with http:// or https://`)
-}
-
-func TestNew_AnHttpOrHttpsAddressIsAccepted(t *testing.T) {
-	for _, address := range []string{"http://localhost:8080", "https://gavel.example.com/", "https://gavel.example.com/base"} {
-		client, err := gavelserver.New(address, "tok")
-
-		require.NoError(t, err, address)
-		assert.NotNil(t, client)
-	}
-}
-
 func TestNew_SetsAuthorizationHeader(t *testing.T) {
 	var gotAuth string
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {

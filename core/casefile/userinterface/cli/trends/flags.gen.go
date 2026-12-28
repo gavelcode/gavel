@@ -23,8 +23,8 @@ func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().BoolVar(&opts.JSONOutput, "json", false, "Output results as JSON.")
 	cmd.Flags().IntVar(&opts.Limit, "limit", 10, "Number of recent analysis runs to show. Defaults to 10.")
 	cmd.Flags().StringVar(&opts.Project, "project", "", "Project name as gavel.yaml declares it, or its key (required).")
-	cmd.Flags().StringVar(&opts.ServerURL, "server", envOrDefault("GAVEL_SERVER_URL", ""), "Gavel server URL.")
-	cmd.Flags().StringVar(&opts.ServerToken, "token", envOrDefault("GAVEL_TOKEN", ""), "API token for server authentication.")
+	cmd.Flags().StringVar(&opts.ServerURL, "server", envOrDefault("GAVEL_SERVER_URL", ""), "Gavel server URL. Wins over server.url of gavel.yaml, which is used when this is empty.")
+	cmd.Flags().StringVar(&opts.ServerToken, "token", envOrDefault("GAVEL_TOKEN", ""), "API token for server authentication. Wins over server.token of gavel.yaml, which is sent only to the server declared in that file. Set the token in GAVEL_TOKEN instead of writing it in a file that is committed.")
 }
 
 func envOrDefault(key, fallback string) string {

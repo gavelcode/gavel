@@ -33,11 +33,11 @@ func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().BoolVar(&opts.NoBaselineUpdate, "no-baseline-update", false, "Evaluate the delta but do not persist any baseline changes. The run is judged locally and is not sent to the server. Used by read-only tooling; the normal gate still updates the baseline.")
 	cmd.Flags().StringVar(&opts.OutputSARIF, "output-sarif", "", "Write merged SARIF 2.1.0 report to the specified file path.")
 	cmd.Flags().StringVar(&opts.Project, "project", "", "Analyze only the named project. Error if not found in config.")
-	cmd.Flags().StringVar(&opts.ServerURL, "server", envOrDefault("GAVEL_SERVER_URL", ""), "Gavel server URL to read the shared baseline from. gavel lint never submits results.")
+	cmd.Flags().StringVar(&opts.ServerURL, "server", envOrDefault("GAVEL_SERVER_URL", ""), "Gavel server URL to read the shared baseline from. Wins over server.url of gavel.yaml, which is used when this is empty. gavel lint never submits results.")
 	cmd.Flags().BoolVar(&opts.Summary, "summary", false, "Print only the verdict, delta, and rulings; omit the per-finding list.")
 	cmd.Flags().StringVar(&opts.TargetFile, "target-file", "", "File path relative to workspace root. Resolves the owning Bazel package and analyzes only that target.")
 	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 30 * time.Minute, "Maximum time for the entire lint run.")
-	cmd.Flags().StringVar(&opts.ServerToken, "token", envOrDefault("GAVEL_TOKEN", ""), "API token for server authentication.")
+	cmd.Flags().StringVar(&opts.ServerToken, "token", envOrDefault("GAVEL_TOKEN", ""), "API token for server authentication. Wins over server.token of gavel.yaml, which is sent only to the server declared in that file. Set the token in GAVEL_TOKEN instead of writing it in a file that is committed.")
 }
 
 func envOrDefault(key, fallback string) string {

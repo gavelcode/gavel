@@ -64,13 +64,13 @@ x-analysis-flags: &analysis_flags
     type: string
     field: ServerURL
     env: GAVEL_SERVER_URL
-    description: Gavel server URL. With a server the run is judged by the quality gate stored on the server, not by gavel.yaml, and the command fails if the server cannot answer.
+    description: Gavel server URL. Wins over server.url of gavel.yaml, which is used when this is empty. With a server the run is judged by the quality gate stored on the server, not by gavel.yaml, and the command fails if the server cannot answer.
   token:
     type: string
     field: ServerToken
     env: GAVEL_TOKEN
     sensitive: true
-    description: API token for server authentication.
+    description: API token for server authentication. Wins over server.token of gavel.yaml, which is sent only to the server declared in that file. Set the token in GAVEL_TOKEN instead of writing it in a file that is committed.
   output-sarif:
     type: string
     field: OutputSARIF
@@ -325,7 +325,7 @@ commands:
         type: string
         field: ServerURL
         env: GAVEL_SERVER_URL
-        description: Gavel server URL to read the shared baseline from. gavel lint never submits results.
+        description: Gavel server URL to read the shared baseline from. Wins over server.url of gavel.yaml, which is used when this is empty. gavel lint never submits results.
       timeout:
         type: duration
         default: 30m
@@ -547,8 +547,11 @@ commands:
     summary: Show quality trends for a project (requires server)
     description: >
       Fetch historical analysis data from the Gavel server and display
-      coverage, findings, and verdict trends over recent runs. Requires
-      GAVEL_SERVER_URL and GAVEL_TOKEN to be configured.
+      coverage, findings, and verdict trends over recent runs. The server is
+      the one of --server or GAVEL_SERVER_URL, or else the server.url of
+      gavel.yaml. The token is the one of --token or GAVEL_TOKEN, or else the
+      server.token of gavel.yaml, which is only sent to the server declared in
+      that file.
     examples:
       - command: gavel trends --project=core
         description: Show last 10 analysis runs for the core project
@@ -582,13 +585,13 @@ commands:
         type: string
         field: ServerURL
         env: GAVEL_SERVER_URL
-        description: Gavel server URL.
+        description: Gavel server URL. Wins over server.url of gavel.yaml, which is used when this is empty.
       token:
         type: string
         field: ServerToken
         env: GAVEL_TOKEN
         sensitive: true
-        description: API token for server authentication.
+        description: API token for server authentication. Wins over server.token of gavel.yaml, which is sent only to the server declared in that file. Set the token in GAVEL_TOKEN instead of writing it in a file that is committed.
 
     exit_codes:
       0: Success

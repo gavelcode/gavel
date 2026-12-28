@@ -26,12 +26,15 @@ func New(load *loadgavelspace.Handler, register *registerdeclared.Handler) *Regi
 	return &Registrar{load: load, register: register}
 }
 
-func (s *Registrar) Register(ctx context.Context, workspace, explicitConfig, onlyProject string) (declaredworkspace.Workspace, error) {
-	options := []loadgavelspace.QueryOption{loadgavelspace.WithConfigPath(explicitConfig)}
-	if onlyProject != "" {
-		options = append(options, loadgavelspace.WithProjectFilter(onlyProject))
+func (s *Registrar) Register(ctx context.Context, request declaredworkspace.Request) (declaredworkspace.Workspace, error) {
+	options := []loadgavelspace.QueryOption{
+		loadgavelspace.WithConfigPath(request.ConfigPath),
+		loadgavelspace.WithServer(request.ServerAddress, request.ServerToken),
 	}
-	query, err := loadgavelspace.NewQuery(workspace, options...)
+	if request.Project != "" {
+		options = append(options, loadgavelspace.WithProjectFilter(request.Project))
+	}
+	query, err := loadgavelspace.NewQuery(request.Workspace, options...)
 	if err != nil {
 		return declaredworkspace.Workspace{}, gavelspaceError{cause: err}
 	}

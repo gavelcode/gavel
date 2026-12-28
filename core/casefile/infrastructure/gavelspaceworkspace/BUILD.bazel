@@ -6,13 +6,16 @@ go_library(
         "errors.go",
         "projectkeys.go",
         "registrar.go",
+        "runsservers.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace",
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/declaredworkspace",
+        "//core/casefile/application/listserverruns",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/registerdeclared",
+        "//core/gavelspace/application/resolveserver",
     ],
 )
 
@@ -21,6 +24,7 @@ go_test(
     srcs = [
         "projectkeys_test.go",
         "registrar_test.go",
+        "runsservers_test.go",
     ],
     deps = [
         ":gavelspaceworkspace",
@@ -28,6 +32,7 @@ go_test(
         "//core/casefile/application/listserverruns",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/registerdeclared",
+        "//core/gavelspace/application/resolveserver",
         "//core/gavelspace/domain/valueobjects/declaredproject",
         "//core/gavelspace/infrastructure/archconfig",
         "//core/gavelspace/infrastructure/gavelconfig",

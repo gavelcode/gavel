@@ -9,6 +9,8 @@ type Query struct {
 	workspace     string
 	configPath    string
 	projectFilter string
+	serverAddress string
+	serverToken   string
 }
 
 func NewQuery(workspace string, opts ...QueryOption) (Query, error) {
@@ -32,6 +34,12 @@ func WithProjectFilter(name string) QueryOption {
 	return func(q *Query) { q.projectFilter = name }
 }
 
+func WithServer(address, token string) QueryOption {
+	return func(q *Query) { q.serverAddress, q.serverToken = address, token }
+}
+
 func (q Query) Workspace() string     { return q.workspace }
 func (q Query) ConfigPath() string    { return q.configPath }
 func (q Query) ProjectFilter() string { return q.projectFilter }
+func (q Query) ServerAddress() string { return q.serverAddress }
+func (q Query) ServerToken() string   { return q.serverToken }

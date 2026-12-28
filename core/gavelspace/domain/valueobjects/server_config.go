@@ -24,6 +24,35 @@ func NewServerConfig(address, token string) (ServerConfig, error) {
 	return ServerConfig{url: address, token: token}, nil
 }
 
+func (s ServerConfig) GivenByHand(address, token string) (ServerConfig, error) {
+	if address == "" {
+		address = s.url
+	}
+	if address == "" {
+		return ServerConfig{}, nil
+	}
+	if token == "" && sameServer(address, s.url) {
+		token = s.token
+	}
+	return NewServerConfig(address, token)
+}
+
+func sameServer(address, other string) bool {
+	if address == "" || other == "" {
+		return false
+	}
+	return identityOf(address) == identityOf(other)
+}
+
+func identityOf(address string) string {
+	scheme, rest, found := strings.Cut(address, "://")
+	if !found {
+		return address
+	}
+	authority, path, _ := strings.Cut(rest, "/")
+	return strings.ToLower(scheme) + "://" + strings.ToLower(authority) + "/" + strings.TrimRight(path, "/")
+}
+
 func checkAddress(address string) error {
 	if strings.TrimSpace(address) != address {
 		return fmt.Errorf("%w: %s must not have blanks around it", ErrInvalidServer, describe(address))

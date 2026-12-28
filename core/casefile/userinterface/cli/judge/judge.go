@@ -159,12 +159,9 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		}
 	}
 
-	if opts.ServerURL == "" && view.ServerURL != "" {
-		opts.ServerURL = view.ServerURL
-		opts.ServerToken = view.ServerToken
-	}
+	opts.ServerURL = view.ServerURL
 	if opts.ServerURL != "" {
-		server, scErr := deps.connect(opts.ServerURL, opts.ServerToken, view.Gavelspace)
+		server, scErr := deps.connect(opts.ServerURL, view.ServerToken, view.Gavelspace)
 		if scErr != nil {
 			return scErr
 		}
@@ -282,7 +279,13 @@ func setupWorkspace(ctx context.Context, writer io.Writer, opts Options, deps de
 		return "", declaredworkspace.Workspace{}, err
 	}
 
-	view, err := deps.registrar.Register(ctx, workspace, opts.Config, opts.Project)
+	view, err := deps.registrar.Register(ctx, declaredworkspace.Request{
+		Workspace:     workspace,
+		ConfigPath:    opts.Config,
+		Project:       opts.Project,
+		ServerAddress: opts.ServerURL,
+		ServerToken:   opts.ServerToken,
+	})
 	if err != nil {
 		return "", declaredworkspace.Workspace{}, fmt.Errorf("load config: %w", err)
 	}

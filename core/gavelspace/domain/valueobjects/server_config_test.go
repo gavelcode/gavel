@@ -66,6 +66,9 @@ func TestNewServerConfig_RefusesWhatIsNotAnHttpAddress(t *testing.T) {
 		{"query", "https://gavel.example.com?x=1", "invalid server: the address must not have a query or a fragment"},
 		{"fragment", "https://gavel.example.com/#top", "invalid server: the address must not have a query or a fragment"},
 		{"emptyQuery", "https://gavel.example.com/?", "invalid server: the address must not have a query or a fragment"},
+		{"portWithoutHost", "http://:8080", `invalid server: the address "http://:8080" must name a host`},
+		{"trailingBlankAfterPort", "http://localhost:8080 ", `invalid server: the address "http://localhost:8080 " must not have blanks around it`},
+		{"queryWithoutPath", "https://host?", "invalid server: the address must not have a query or a fragment"},
 		{"notAUrl", "http://gavel.example.com:port", `invalid server: the address "http://gavel.example.com:port" is not a valid URL`},
 	}
 	for _, tt := range tests {
@@ -118,4 +121,101 @@ func TestNewServerConfig_CredentialsInTheAddressNeverAppearInAnError(t *testing.
 			assert.NotContains(t, err.Error(), "sec%zzret")
 		})
 	}
+}
+
+func declaredServer(t *testing.T, address, token string) valueobjects.ServerConfig {
+	t.Helper()
+	server, err := valueobjects.NewServerConfig(address, token)
+	require.NoError(t, err)
+	return server
+}
+
+func TestGivenByHand_TheTokenWrittenForAServerGoesOnlyToThatServer(t *testing.T) {
+	tests := []struct {
+		name          string
+		declaredURL   string
+		declaredToken string
+		givenURL      string
+		givenToken    string
+		wantURL       string
+		wantToken     string
+	}{
+		{"nothingGivenKeepsWhatIsDeclared", "https://gavel.example.com", "file-token", "", "", "https://gavel.example.com", "file-token"},
+		{"declaredWithoutTokenAndNothingGiven", "https://gavel.example.com", "", "", "", "https://gavel.example.com", ""},
+		{"aTokenGivenWinsOverTheDeclaredOne", "https://gavel.example.com", "file-token", "", "hand-token", "https://gavel.example.com", "hand-token"},
+		{"aTokenGivenCompletesTheDeclaredAddress", "https://gavel.example.com", "", "", "hand-token", "https://gavel.example.com", "hand-token"},
+		{"theSameAddressGivenKeepsTheDeclaredToken", "https://gavel.example.com", "file-token", "https://gavel.example.com", "", "https://gavel.example.com", "file-token"},
+		{"theSameAddressWithASlashKeepsTheDeclaredToken", "https://gavel.example.com", "file-token", "https://gavel.example.com/", "", "https://gavel.example.com/", "file-token"},
+		{"theDeclaredAddressWithASlashMatchesToo", "https://gavel.example.com/", "file-token", "https://gavel.example.com", "", "https://gavel.example.com", "file-token"},
+		{"schemeAndHostWithoutCaseMatch", "https://gavel.example.com", "file-token", "HTTPS://Gavel.Example.COM", "", "HTTPS://Gavel.Example.COM", "file-token"},
+		{"theSameAddressAndATokenGivenTheTokenGivenWins", "https://gavel.example.com", "file-token", "https://gavel.example.com", "hand-token", "https://gavel.example.com", "hand-token"},
+		{"anotherAddressNeverGetsTheDeclaredToken", "https://gavel.example.com", "file-token", "https://other.example.com", "", "https://other.example.com", ""},
+		{"anotherAddressGetsTheTokenGiven", "https://gavel.example.com", "file-token", "https://other.example.com", "hand-token", "https://other.example.com", "hand-token"},
+		{"anotherPortIsAnotherServer", "https://gavel.example.com", "file-token", "https://gavel.example.com:8443", "", "https://gavel.example.com:8443", ""},
+		{"anotherSchemeIsAnotherServer", "https://gavel.example.com", "file-token", "http://gavel.example.com", "", "http://gavel.example.com", ""},
+		{"anotherPathIsAnotherServer", "https://gavel.example.com/a", "file-token", "https://gavel.example.com/b", "", "https://gavel.example.com/b", ""},
+		{"thePathKeepsItsCase", "https://gavel.example.com/Gavel", "file-token", "https://gavel.example.com/gavel", "", "https://gavel.example.com/gavel", ""},
+		{"nothingDeclaredTakesWhatIsGiven", "", "", "https://other.example.com", "hand-token", "https://other.example.com", "hand-token"},
+		{"nothingDeclaredAndNoTokenGiven", "", "", "https://other.example.com", "", "https://other.example.com", ""},
+	}
+	for _, scenario := range tests {
+		t.Run(scenario.name, func(t *testing.T) {
+			declared := declaredServer(t, scenario.declaredURL, scenario.declaredToken)
+
+			server, err := declared.GivenByHand(scenario.givenURL, scenario.givenToken)
+
+			require.NoError(t, err)
+			assert.True(t, server.IsConfigured())
+			assert.Equal(t, scenario.wantURL, server.URL())
+			assert.Equal(t, scenario.wantToken, server.Token())
+		})
+	}
+}
+
+func TestGivenByHand_WithoutAnAddressDeclaredNorGivenThereIsNoServer(t *testing.T) {
+	for _, token := range []string{"", "hand-token"} {
+		server, err := declaredServer(t, "", "").GivenByHand("", token)
+
+		require.NoError(t, err)
+		assert.False(t, server.IsConfigured())
+		assert.Empty(t, server.URL())
+		assert.Empty(t, server.Token())
+	}
+}
+
+func TestGivenByHand_AnAddressGivenObeysTheRulesOfAnAddressWritten(t *testing.T) {
+	for _, address := range []string{"localhost:8080", "https://", " https://x", "https://x?y", "https://user:secret@host", "ftp://gavel.example.com"} {
+		t.Run(address, func(t *testing.T) {
+			declared := declaredServer(t, "https://gavel.example.com", "file-token")
+			_, wanted := valueobjects.NewServerConfig(address, "hand-token")
+
+			_, err := declared.GivenByHand(address, "hand-token")
+
+			require.ErrorIs(t, err, valueobjects.ErrInvalidServer)
+			assert.Equal(t, failure.Validation, failure.Of(err))
+			assert.EqualError(t, err, wanted.Error())
+		})
+	}
+}
+
+func TestGivenByHand_NoErrorPrintsATokenNorWhatTheAddressCarries(t *testing.T) {
+	declared := declaredServer(t, "https://gavel.example.com", "file-token")
+	for _, address := range []string{"https://user:secret@host", "https://host?token=secret", "localhost:8080"} {
+		_, err := declared.GivenByHand(address, "hand-token")
+
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "secret")
+		assert.NotContains(t, err.Error(), "hand-token")
+		assert.NotContains(t, err.Error(), "file-token")
+	}
+}
+
+func TestGivenByHand_DoesNotChangeWhatWasDeclared(t *testing.T) {
+	declared := declaredServer(t, "https://gavel.example.com", "file-token")
+
+	_, err := declared.GivenByHand("https://other.example.com", "hand-token")
+
+	require.NoError(t, err)
+	assert.Equal(t, "https://gavel.example.com", declared.URL())
+	assert.Equal(t, "file-token", declared.Token())
 }

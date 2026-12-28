@@ -8,6 +8,7 @@ go_library(
         "handler.go",
         "query.go",
         "result.go",
+        "servers.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/application/listserverruns",
     visibility = ["//visibility:public"],

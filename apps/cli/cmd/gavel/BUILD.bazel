@@ -36,6 +36,7 @@ go_library(
         "//core/gavelspace/application/initworkspace",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/registerdeclared",
+        "//core/gavelspace/application/resolveserver",
         "//core/gavelspace/application/validateworkspace",
         "//core/gavelspace/infrastructure/archconfig",
         "//core/gavelspace/infrastructure/gavelconfig",

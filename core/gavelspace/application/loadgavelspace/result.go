@@ -82,14 +82,14 @@ type ArchDenyRuleView struct {
 	Deny   []string
 }
 
-func buildView(tenantID tenant.TenantID, name valueobjects.GavelspaceID, declared workspace.Workspace, projects []declaredproject.Project, drafts []ProjectDraft) WorkspaceView {
+func buildView(tenantID tenant.TenantID, name valueobjects.GavelspaceID, declared workspace.Workspace, server valueobjects.ServerConfig, projects []declaredproject.Project, drafts []ProjectDraft) WorkspaceView {
 	view := WorkspaceView{
 		TenantID:       tenantID.String(),
 		GavelspaceName: name.String(),
 		BazelConfigs:   declared.BazelConfigs(),
 		ArchPolicy:     archPolicyView(declared),
 	}
-	if server := declared.Server(); server.IsConfigured() {
+	if server.IsConfigured() {
 		view.ServerURL = server.URL()
 		view.ServerToken = server.Token()
 	}

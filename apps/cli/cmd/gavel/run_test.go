@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -352,4 +355,159 @@ func TestConnectingToAServerBuildsAClientWithoutCallingIt(t *testing.T) {
 	assert.NotNil(t, server)
 	require.NoError(t, runsErr)
 	assert.NotNil(t, runs)
+}
+
+type recordingServer struct {
+	url         string
+	mu          sync.Mutex
+	authorizing []string
+}
+
+func startRecordingServer(t *testing.T) *recordingServer {
+	t.Helper()
+	recorder := &recordingServer{}
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		recorder.mu.Lock()
+		recorder.authorizing = append(recorder.authorizing, request.Header.Get("Authorization"))
+		recorder.mu.Unlock()
+		writer.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(server.Close)
+	recorder.url = server.URL
+	return recorder
+}
+
+func (r *recordingServer) headers() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.authorizing...)
+}
+
+func declaringServerIn(t *testing.T, url, token string) {
+	t.Helper()
+	yaml := "name: small\nserver:\n  url: " + url + "\n"
+	if token != "" {
+		yaml += "  token: " + token + "\n"
+	}
+	yaml += "projects:\n  - name: app\n    pattern: //app/...\n"
+	workspaceWith(t, yaml)
+	t.Setenv("GAVEL_SERVER_URL", "")
+	t.Setenv("GAVEL_TOKEN", "")
+}
+
+func TestTrendsAsksTheServerOfTheFileWithTheTokenOfTheEnvironment(t *testing.T) {
+	server := startRecordingServer(t)
+	declaringServerIn(t, server.url, "")
+	t.Setenv("GAVEL_TOKEN", "env-token")
+
+	got := gavel(t, "trends", "--project", "app")
+
+	assert.Equal(t, 1, got.code, got.stderr)
+	require.NotEmpty(t, server.headers())
+	assert.Equal(t, "Bearer env-token", server.headers()[0])
+	assert.NotContains(t, got.stderr, "env-token")
+}
+
+func TestTrendsTheTokenOfTheFlagWinsOverTheOneOfTheFile(t *testing.T) {
+	server := startRecordingServer(t)
+	declaringServerIn(t, server.url, "file-token")
+
+	gavel(t, "trends", "--project", "app", "--token", "flag-token")
+
+	require.NotEmpty(t, server.headers())
+	assert.Equal(t, "Bearer flag-token", server.headers()[0])
+}
+
+func TestTrendsTheTokenOfTheFileGoesToTheServerOfTheFile(t *testing.T) {
+	server := startRecordingServer(t)
+	declaringServerIn(t, server.url, "file-token")
+
+	gavel(t, "trends", "--project", "app")
+	gavel(t, "trends", "--project", "app", "--server", server.url+"/")
+
+	require.NotEmpty(t, server.headers())
+	for _, header := range server.headers() {
+		assert.Equal(t, "Bearer file-token", header)
+	}
+}
+
+func TestTrendsTheTokenOfTheFileNeverGoesToAnotherServer(t *testing.T) {
+	declared := startRecordingServer(t)
+	other := startRecordingServer(t)
+	declaringServerIn(t, declared.url, "file-token")
+
+	gavel(t, "trends", "--project", "app", "--server", other.url)
+
+	assert.Empty(t, declared.headers())
+	require.NotEmpty(t, other.headers())
+	for _, header := range other.headers() {
+		assert.Empty(t, header)
+	}
+}
+
+func TestTrendsWithoutAServerSaysWhereToWriteOne(t *testing.T) {
+	workspaceWith(t, smallGavelYAML)
+	t.Setenv("GAVEL_SERVER_URL", "")
+	t.Setenv("GAVEL_TOKEN", "some-token")
+
+	got := gavel(t, "trends", "--project", "app")
+
+	assert.Equal(t, 1, got.code)
+	assert.Contains(t, got.stderr, "trends require a Gavel server: set server.url in gavel.yaml, GAVEL_SERVER_URL or --server")
+}
+
+func TestTrendsOutsideAWorkspaceUseTheServerGiven(t *testing.T) {
+	server := startRecordingServer(t)
+	outside := t.TempDir()
+	t.Setenv("BUILD_WORKSPACE_DIRECTORY", "")
+	t.Chdir(outside)
+	t.Setenv("GAVEL_SERVER_URL", "")
+	t.Setenv("GAVEL_TOKEN", "")
+
+	gavel(t, "trends", "--project", "app", "--server", server.url, "--token", "tok")
+	without := gavel(t, "trends", "--project", "app")
+
+	require.NotEmpty(t, server.headers())
+	assert.Equal(t, "Bearer tok", server.headers()[0])
+	assert.Contains(t, without.stderr, "trends require a Gavel server")
+}
+
+func TestTrendsWithAFileThatCannotBeReadSaysSoUnlessAServerIsGiven(t *testing.T) {
+	server := startRecordingServer(t)
+	workspaceWith(t, "projects: [not a mapping")
+	t.Setenv("GAVEL_SERVER_URL", "")
+	t.Setenv("GAVEL_TOKEN", "")
+
+	without := gavel(t, "trends", "--project", "app")
+	given := gavel(t, "trends", "--project", "app", "--server", server.url, "--token", "tok")
+
+	assert.Equal(t, 1, without.code)
+	assert.Contains(t, without.stderr, "gavel.yaml cannot be read")
+	assert.NotContains(t, without.stderr, "trends require a Gavel server")
+	assert.Equal(t, 1, given.code)
+	require.NotEmpty(t, server.headers())
+	assert.Equal(t, "Bearer tok", server.headers()[0])
+}
+
+func TestTrendsRefuseAServerThatIsNotAnAddressWithoutPrintingTheToken(t *testing.T) {
+	workspaceWith(t, smallGavelYAML)
+
+	got := gavel(t, "trends", "--project", "app", "--server", "https://user:secret@host", "--token", "tok-secret")
+
+	assert.Equal(t, 1, got.code)
+	assert.Contains(t, got.stderr, "--server: invalid server")
+	assert.NotContains(t, got.stderr, "secret")
+}
+
+func TestTrendsAGivenTokenNeverReachesTheServerOfTheFileWhenAnotherServerIsGiven(t *testing.T) {
+	declared := startRecordingServer(t)
+	other := startRecordingServer(t)
+	declaringServerIn(t, declared.url, "file-token")
+	t.Setenv("GAVEL_TOKEN", "env-token")
+
+	gavel(t, "trends", "--project", "app", "--server", other.url)
+	gavel(t, "trends", "--project", "app", "--server", other.url, "--token", "flag-token")
+
+	assert.Empty(t, declared.headers())
+	assert.Equal(t, []string{"Bearer env-token", "Bearer flag-token"}, other.headers())
 }

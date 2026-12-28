@@ -6,13 +6,13 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
 type CoveredFile struct {
-	Path      casefilevo.SourcePath
-	Covered   []int
-	Uncovered []int
+	Path  casefilevo.SourcePath
+	Lines coverage.FileLines
 }
 
 type Command struct {
@@ -63,7 +63,7 @@ func coveredFilesOf(received evidencedto.Evidence) ([]CoveredFile, error) {
 		if err != nil {
 			return nil, fmt.Errorf("coverage of file %q: %w", entry.FilePath, err)
 		}
-		files = append(files, CoveredFile{Path: path, Covered: entry.Covered, Uncovered: entry.Uncovered})
+		files = append(files, CoveredFile{Path: path, Lines: coverage.NewFileLines(entry.Covered, entry.Uncovered)})
 	}
 	return files, nil
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -287,7 +288,7 @@ func TestExecuteSavesTheFileCoverageOfTheEvidence(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, store.saved, 1)
 	assert.Equal(t, cfID, store.saved[0].caseFileID.String())
-	assert.Equal(t, []ingestevidence.CoveredFile{{Path: sourcePath(t, "main.go"), Covered: []int{1, 2}, Uncovered: []int{3}}}, store.saved[0].entries)
+	assert.Equal(t, []ingestevidence.CoveredFile{{Path: sourcePath(t, "main.go"), Lines: coverage.NewFileLines([]int{1, 2}, []int{3})}}, store.saved[0].entries)
 }
 
 func sourcePath(t *testing.T, raw string) casefilevo.SourcePath {

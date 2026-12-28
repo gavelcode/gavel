@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
@@ -66,8 +68,8 @@ func TestFileCoverageStore_SaveAndFetch(t *testing.T) {
 	ctx := context.Background()
 
 	entries := []ingestevidence.CoveredFile{
-		{Path: sourcePath(t, "src/main.go"), Covered: []int{1, 3, 5}, Uncovered: []int{2, 4}},
-		{Path: sourcePath(t, "src/util.go"), Covered: []int{10, 12, 15}, Uncovered: []int{11, 13}},
+		{Path: sourcePath(t, "src/main.go"), Lines: coverage.NewFileLines([]int{1, 3, 5}, []int{2, 4})},
+		{Path: sourcePath(t, "src/util.go"), Lines: coverage.NewFileLines([]int{10, 12, 15}, []int{11, 13})},
 	}
 
 	err := store.Save(ctx, caseFile.ID(), entries)
@@ -97,12 +99,12 @@ func TestFileCoverageStore_SaveIdempotent(t *testing.T) {
 	ctx := context.Background()
 
 	initial := []ingestevidence.CoveredFile{
-		{Path: sourcePath(t, "src/main.go"), Covered: []int{1, 3}, Uncovered: []int{2}},
+		{Path: sourcePath(t, "src/main.go"), Lines: coverage.NewFileLines([]int{1, 3}, []int{2})},
 	}
 	require.NoError(t, store.Save(ctx, caseFile.ID(), initial))
 
 	updated := []ingestevidence.CoveredFile{
-		{Path: sourcePath(t, "src/main.go"), Covered: []int{1, 2, 3}, Uncovered: nil},
+		{Path: sourcePath(t, "src/main.go"), Lines: coverage.NewFileLines([]int{1, 2, 3}, nil)},
 	}
 	require.NoError(t, store.Save(ctx, caseFile.ID(), updated))
 
@@ -128,11 +130,11 @@ func TestFileCoverageStore_SaveMissingKeepsTheFilesThatAreStoredAndAddsTheOthers
 	require.NoError(t, postgres.NewRepository(database).Save(context.Background(), caseFile))
 	store := postgres.NewFileCoverageStore(database)
 	ctx := context.Background()
-	require.NoError(t, store.Save(ctx, caseFile.ID(), []ingestevidence.CoveredFile{{Path: sourcePath(t, "a.go"), Covered: []int{1}, Uncovered: []int{2}}}))
+	require.NoError(t, store.Save(ctx, caseFile.ID(), []ingestevidence.CoveredFile{{Path: sourcePath(t, "a.go"), Lines: coverage.NewFileLines([]int{1}, []int{2})}}))
 
 	require.NoError(t, store.SaveMissing(ctx, caseFile.ID(), []ingestevidence.CoveredFile{
-		{Path: sourcePath(t, "a.go"), Covered: []int{2}},
-		{Path: sourcePath(t, "b.go"), Covered: []int{5}},
+		{Path: sourcePath(t, "a.go"), Lines: coverage.NewFileLines([]int{2}, nil)},
+		{Path: sourcePath(t, "b.go"), Lines: coverage.NewFileLines([]int{5}, nil)},
 	}))
 
 	kept, err := storedCoverageOf(t, database, caseFile.ID(), "a.go")
@@ -148,4 +150,92 @@ func TestFileCoverageStore_SaveMissingWithoutEntriesDoesNothing(t *testing.T) {
 	store := postgres.NewFileCoverageStore(setupDB(t))
 
 	require.NoError(t, store.SaveMissing(context.Background(), casefilevo.NewCaseFileID(uuid.New()), nil))
+}
+
+func coveredFile(t *testing.T, path string, covered, uncovered []int) ingestevidence.CoveredFile {
+	t.Helper()
+	return ingestevidence.CoveredFile{Path: sourcePath(t, path), Lines: coverage.NewFileLines(covered, uncovered)}
+}
+
+func TestFileCoverageStore_TwoCoveragesOfAFileCoverTheLinesAnyOfThemCovers(t *testing.T) {
+	database := setupDB(t)
+	run := savedRun(t, database, "abc123")
+	store := postgres.NewFileCoverageStore(database)
+	ctx := context.Background()
+	require.NoError(t, store.Save(ctx, run.ID(), []ingestevidence.CoveredFile{coveredFile(t, "a.go", []int{1}, []int{2, 3})}))
+
+	require.NoError(t, store.Save(ctx, run.ID(), []ingestevidence.CoveredFile{coveredFile(t, "a.go", []int{2}, []int{1, 3, 4})}))
+
+	got, err := storedCoverageOf(t, database, run.ID(), "a.go")
+	require.NoError(t, err)
+	assert.Equal(t, []int{1, 2}, got.Covered)
+	assert.Equal(t, []int{3, 4}, got.Uncovered)
+}
+
+func TestFileCoverageStore_SavingTheSameCoverageAgainChangesNothing(t *testing.T) {
+	database := setupDB(t)
+	run := savedRun(t, database, "abc123")
+	store := postgres.NewFileCoverageStore(database)
+	ctx := context.Background()
+	entries := []ingestevidence.CoveredFile{coveredFile(t, "a.go", []int{1, 4}, []int{2, 3})}
+	require.NoError(t, store.Save(ctx, run.ID(), entries))
+	before, err := storedCoverageOf(t, database, run.ID(), "a.go")
+	require.NoError(t, err)
+
+	require.NoError(t, store.Save(ctx, run.ID(), entries))
+
+	after, err := storedCoverageOf(t, database, run.ID(), "a.go")
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+}
+
+func TestFileCoverageStore_TwoEntriesOfTheSameFileInOneSaveAreMerged(t *testing.T) {
+	database := setupDB(t)
+	run := savedRun(t, database, "abc123")
+	store := postgres.NewFileCoverageStore(database)
+
+	require.NoError(t, store.Save(context.Background(), run.ID(), []ingestevidence.CoveredFile{
+		coveredFile(t, "a.go", []int{1}, []int{2}),
+		coveredFile(t, "./a.go", []int{2}, []int{3}),
+	}))
+
+	got, err := storedCoverageOf(t, database, run.ID(), "a.go")
+	require.NoError(t, err)
+	assert.Equal(t, []int{1, 2}, got.Covered)
+	assert.Equal(t, []int{3}, got.Uncovered)
+}
+
+func TestFileCoverageStore_TwoRequestsAtTheSameTimeDoNotLoseALine(t *testing.T) {
+	database := setupDB(t)
+	run := savedRun(t, database, "abc123")
+	store := postgres.NewFileCoverageStore(database)
+	ctx := context.Background()
+	const requests = 12
+	var group sync.WaitGroup
+	errs := make(chan error, requests)
+	for line := 1; line <= requests; line++ {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			errs <- store.Save(ctx, run.ID(), []ingestevidence.CoveredFile{
+				coveredFile(t, "a.go", []int{line}, []int{100}),
+				coveredFile(t, "b.go", []int{line}, nil),
+			})
+		}()
+	}
+	group.Wait()
+	close(errs)
+	for err := range errs {
+		require.NoError(t, err)
+	}
+
+	all := make([]int, 0, requests)
+	for line := 1; line <= requests; line++ {
+		all = append(all, line)
+	}
+	for _, file := range []string{"a.go", "b.go"} {
+		got, err := storedCoverageOf(t, database, run.ID(), file)
+		require.NoError(t, err)
+		assert.Equal(t, all, got.Covered, file)
+	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
@@ -38,7 +39,7 @@ func TestSendingTheSameIdAgainAfterTheFileCoverageFailedKeepsOneEvidenceAndItsFi
 	assert.Equal(t, []string{sent.ID}, again.EvidenceIDs)
 	require.Len(t, store.saved, 1)
 	require.Len(t, store.missing, 1)
-	assert.Equal(t, []ingestevidence.CoveredFile{{Path: sourcePath(t, "main.go"), Covered: []int{1, 2}, Uncovered: []int{3}}}, store.missing[0].entries)
+	assert.Equal(t, []ingestevidence.CoveredFile{{Path: sourcePath(t, "main.go"), Lines: coverage.NewFileLines([]int{1, 2}, []int{3})}}, store.missing[0].entries)
 }
 
 func TestSendingAnIdAgainWithOtherContentIsAConflictAndSavesNeitherTheEvidenceNorItsFiles(t *testing.T) {
@@ -123,12 +124,12 @@ func TestSendingAHeldIdAgainWithTheSameTotalsAndOtherLinesDoesNotReplaceTheStore
 
 	require.NoError(t, err)
 	require.Len(t, store.saved, 1)
-	assert.Equal(t, []int{1}, store.saved[0].entries[0].Covered)
+	assert.Equal(t, []int{1}, store.saved[0].entries[0].Lines.Covered())
 	require.Len(t, store.missing, 1)
-	assert.Equal(t, []int{2}, store.missing[0].entries[0].Covered)
+	assert.Equal(t, []int{2}, store.missing[0].entries[0].Lines.Covered())
 }
 
-func TestANewEvidenceIdReplacesTheStoredLinesOfTheFile(t *testing.T) {
+func TestANewEvidenceIdIsSavedAsWellAndTheStoreMergesItsLines(t *testing.T) {
 	caseFiles := casefilememory.NewCaseFileRepository()
 	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
 	store := &fakeFileCoverage{}

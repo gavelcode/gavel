@@ -119,7 +119,7 @@ This runs the full pipeline:
         42  error    null check missing              PMD:NullCheck  NEW
         18  warning  exposed field                   SpotBugs:EI_EXPOSE
 
-  42 findings (↓5 since last run)
+  42 findings (↓5 against the baseline)
   coverage: 73.5% (↑5.0%)
   3 new · 8 fixed · 31 existing
 ```

@@ -174,7 +174,7 @@ func TestDeltaSummary_Improvement(t *testing.T) {
 	got := render.DeltaSummary(42, -5, 80.0, deltaOf(5.0), 3, 8, 31, true, 0, 0, 0, false)
 
 	assert.Contains(t, got, "42 findings")
-	assert.Contains(t, got, "↓5 since last run")
+	assert.Contains(t, got, "↓5 against the baseline")
 	assert.Contains(t, got, "3 new")
 	assert.Contains(t, got, "8 fixed")
 	assert.Contains(t, got, "31 existing")
@@ -184,7 +184,7 @@ func TestDeltaSummary_Improvement(t *testing.T) {
 func TestDeltaSummary_Regression(t *testing.T) {
 	got := render.DeltaSummary(50, 8, 70.0, deltaOf(-10.0), 8, 0, 42, true, 0, 0, 0, false)
 
-	assert.Contains(t, got, "↑8 since last run")
+	assert.Contains(t, got, "↑8 against the baseline")
 	assert.Contains(t, got, "↓10.0%")
 }
 

@@ -186,7 +186,7 @@ func deltaLine(label string, count, delta int) string {
 	}
 	return fmt.Sprintf("%d %s %s",
 		count, label,
-		style.Render(fmt.Sprintf("(%s%d since last run)", dir, abs(delta))),
+		style.Render(fmt.Sprintf("(%s%d against the baseline)", dir, abs(delta))),
 	)
 }
 

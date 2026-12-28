@@ -10,13 +10,9 @@ import (
 )
 
 type fakeChangedSources struct {
-	languages  map[string]string
 	executable map[string][]int
 }
 
-func (f fakeChangedSources) LanguageOf(file string) coverage.Language {
-	return coverage.NewLanguage(f.languages[file])
-}
 func (f fakeChangedSources) ExecutableLines(file string, lines []int) []int {
 	return f.executable[file]
 }
@@ -43,7 +39,6 @@ func TestExecutableChangesJudgesAKnownFileByItsLinesWhateverTheScope(t *testing.
 
 func TestExecutableChangesCountsAnUnknownFileOfTheProjectAndAMeasuredLanguage(t *testing.T) {
 	code := fakeChangedSources{
-		languages:  map[string]string{"a.go": "go", "b.go": "go"},
 		executable: map[string][]int{"b.go": {3}},
 	}
 	changed := map[string][]int{"b.go": {3, 4}}
@@ -56,7 +51,6 @@ func TestExecutableChangesCountsAnUnknownFileOfTheProjectAndAMeasuredLanguage(t 
 
 func TestExecutableChangesSkipsAnUnknownFileOutsideTheProject(t *testing.T) {
 	code := fakeChangedSources{
-		languages:  map[string]string{"a.go": "go", "b.go": "go"},
 		executable: map[string][]int{"b.go": {3}},
 	}
 	perLine := map[string]map[int]int{"a.go": {1: 1}}
@@ -68,7 +62,6 @@ func TestExecutableChangesSkipsAnUnknownFileOutsideTheProject(t *testing.T) {
 
 func TestExecutableChangesNeedsALanguageMeasuredInTheReport(t *testing.T) {
 	code := fakeChangedSources{
-		languages:  map[string]string{"a.go": "go", "m.py": "python", "x.xyz": ""},
 		executable: map[string][]int{"m.py": {1}, "x.xyz": {1}},
 	}
 	changed := map[string][]int{"m.py": {1}, "x.xyz": {1}}
@@ -81,7 +74,6 @@ func TestExecutableChangesNeedsALanguageMeasuredInTheReport(t *testing.T) {
 
 func TestExecutableChangesDoesNotLeaveTypeScriptOut(t *testing.T) {
 	code := fakeChangedSources{
-		languages:  map[string]string{"a.ts": "typescript", "b.ts": "typescript"},
 		executable: map[string][]int{"b.ts": {2}},
 	}
 	perLine := map[string]map[int]int{"a.ts": {1: 1}}
@@ -91,10 +83,18 @@ func TestExecutableChangesDoesNotLeaveTypeScriptOut(t *testing.T) {
 	assert.Equal(t, map[string][]int{"b.ts": {2}}, got)
 }
 
+func TestExecutableChangesNeverAsksForTheLinesOfATestOrGeneratedPath(t *testing.T) {
+	code := fakeChangedSources{executable: map[string][]int{"a_test.go": {1}, "api.gen.go": {1}, "b.go": {1}}}
+	perLine := map[string]map[int]int{"c.go": {1: 1}}
+	changed := map[string][]int{"a_test.go": {1}, "api.gen.go": {1}, "b.go": {1}}
+
+	got := services.ExecutableChanges(code, belongs("a_test.go", "api.gen.go", "b.go"), changed, perLine, nil)
+
+	assert.Equal(t, map[string][]int{"b.go": {1}}, got)
+}
+
 func TestExecutableChangesDropsAnUnknownFileWithNoExecutableLine(t *testing.T) {
-	code := fakeChangedSources{
-		languages: map[string]string{"a.go": "go", "b.go": "go"},
-	}
+	code := fakeChangedSources{}
 	perLine := map[string]map[int]int{"a.go": {1: 1}}
 
 	got := services.ExecutableChanges(code, belongs("b.go"), map[string][]int{"b.go": {3}}, perLine, nil)
@@ -106,7 +106,6 @@ func TestExecutableChangesCountsADeclaredLanguageThatNothingMeasured(t *testing.
 	for language, file := range map[string]string{"typescript": "web/b.ts", "python": "app/m.py"} {
 		t.Run(language, func(t *testing.T) {
 			code := fakeChangedSources{
-				languages:  map[string]string{"a.rs": "rust", file: language},
 				executable: map[string][]int{file: {2}},
 			}
 			perLine := map[string]map[int]int{"a.rs": {1: 1}}
@@ -120,7 +119,6 @@ func TestExecutableChangesCountsADeclaredLanguageThatNothingMeasured(t *testing.
 
 func TestExecutableChangesCountsJavaScriptWhenTypeScriptIsDeclared(t *testing.T) {
 	code := fakeChangedSources{
-		languages:  map[string]string{"a.rs": "rust", "web/pay.js": "javascript"},
 		executable: map[string][]int{"web/pay.js": {2}},
 	}
 	perLine := map[string]map[int]int{"a.rs": {1: 1}}
@@ -132,7 +130,6 @@ func TestExecutableChangesCountsJavaScriptWhenTypeScriptIsDeclared(t *testing.T)
 
 func TestExecutableChangesDoesNotCountTypeScriptWhenJavaScriptIsDeclared(t *testing.T) {
 	code := fakeChangedSources{
-		languages:  map[string]string{"a.rs": "rust", "web/b.ts": "typescript"},
 		executable: map[string][]int{"web/b.ts": {2}},
 	}
 	perLine := map[string]map[int]int{"a.rs": {1: 1}}
@@ -144,7 +141,6 @@ func TestExecutableChangesDoesNotCountTypeScriptWhenJavaScriptIsDeclared(t *test
 
 func TestExecutableChangesStillSkipsALanguageNeitherMeasuredNorDeclared(t *testing.T) {
 	code := fakeChangedSources{
-		languages:  map[string]string{"a.rs": "rust", "m.py": "python"},
 		executable: map[string][]int{"m.py": {1}},
 	}
 	perLine := map[string]map[int]int{"a.rs": {1: 1}}
@@ -156,7 +152,6 @@ func TestExecutableChangesStillSkipsALanguageNeitherMeasuredNorDeclared(t *testi
 
 func TestExecutableChangesNeverCountsAFileWithoutALanguage(t *testing.T) {
 	code := fakeChangedSources{
-		languages:  map[string]string{"a.rs": "rust"},
 		executable: map[string][]int{"x.xyz": {1}},
 	}
 	perLine := map[string]map[int]int{"a.rs": {1: 1}}
@@ -167,9 +162,7 @@ func TestExecutableChangesNeverCountsAFileWithoutALanguage(t *testing.T) {
 }
 
 func TestExecutableChangesAddsNothingForAConfigurationFileWithoutExecutableLines(t *testing.T) {
-	code := fakeChangedSources{
-		languages: map[string]string{"a.rs": "rust", "web/eslint.config.js": "javascript"},
-	}
+	code := fakeChangedSources{}
 	perLine := map[string]map[int]int{"a.rs": {1: 1}}
 
 	got := services.ExecutableChanges(code, belongs("web/eslint.config.js"), map[string][]int{"web/eslint.config.js": {1, 2}}, perLine, coverage.LanguagesOf([]string{"typescript"}))

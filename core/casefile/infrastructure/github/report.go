@@ -3,6 +3,7 @@ package github
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 )
@@ -17,6 +18,11 @@ const (
 	provenanceBridge = "bridge"
 	bridgeLabel      = "bridge — not guaranteed by gavel"
 	minGitHubLine    = 1
+
+	maxSummaryBytes           = 65535
+	maxCommentBytes           = 65536
+	maxAnnotationMessageBytes = 65536
+	maxAnnotationTitleBytes   = 255
 )
 
 type checkRun struct {
@@ -37,8 +43,8 @@ func checkRunOf(report reportchecks.Report) checkRun {
 			StartLine:       line,
 			EndLine:         line,
 			AnnotationLevel: levelOf(finding.Severity),
-			Title:           findingTitle(finding),
-			Message:         findingMessage(finding),
+			Title:           truncated(findingTitle(finding), maxAnnotationTitleBytes),
+			Message:         truncated(findingMessage(finding), maxAnnotationMessageBytes),
 		})
 	}
 	return checkRun{
@@ -46,7 +52,7 @@ func checkRunOf(report reportchecks.Report) checkRun {
 		headSHA:     report.HeadSHA,
 		conclusion:  report.Conclusion,
 		title:       titleOf(report.Conclusion),
-		summary:     summaryOf(report),
+		summary:     summaryOf(report, maxSummaryBytes),
 		annotations: annotations,
 	}
 }
@@ -87,18 +93,78 @@ func findingTitle(finding reportchecks.Finding) string {
 	}
 }
 
-func summaryOf(report reportchecks.Report) string {
-	var builder strings.Builder
-	builder.WriteString("## Gavel verdict\n\n")
-	builder.WriteString("| Project | Verdict | New | Fixed | Coverage |\n")
-	builder.WriteString("|---------|---------|-----|-------|----------|\n")
+func summaryOf(report reportchecks.Report, limit int) string {
+	var head strings.Builder
+	head.WriteString("## Gavel verdict\n\n")
+	head.WriteString("| Project | Verdict | New | Fixed | Coverage |\n")
+	head.WriteString("|---------|---------|-----|-------|----------|\n")
 	for _, project := range report.Projects {
-		fmt.Fprintf(&builder, "| %s | %s | %d | %d | %s |\n",
+		fmt.Fprintf(&head, "| %s | %s | %d | %d | %s |\n",
 			project.Name, verdictMark(project.Passed), project.New, project.Fixed, coverageCell(project.Coverage))
 	}
-	writeViolations(&builder, report.Violations)
-	writeUnreadable(&builder, report.Unreadable)
+	var tail strings.Builder
+	writeUnreadable(&tail, report.Unreadable)
+	room := limit - head.Len() - tail.Len()
+	return head.String() + violationsWithin(report.Violations, room) + tail.String()
+}
+
+func violationsWithin(violations []reportchecks.Violation, room int) string {
+	if len(violations) == 0 {
+		return ""
+	}
+	const header = "\n### Architecture violations\n\n"
+	lines := make([]string, 0, len(violations))
+	total := len(header)
+	for _, violation := range violations {
+		line := violationLine(violation)
+		lines = append(lines, line)
+		total += len(line)
+	}
+	var builder strings.Builder
+	builder.WriteString(header)
+	if total <= room {
+		for _, line := range lines {
+			builder.WriteString(line)
+		}
+		return builder.String()
+	}
+	reserved := len(moreViolationsLine(len(lines)))
+	used := len(header) + reserved
+	listed := 0
+	for _, line := range lines {
+		if used+len(line) > room {
+			break
+		}
+		builder.WriteString(line)
+		used += len(line)
+		listed++
+	}
+	builder.WriteString(moreViolationsLine(len(lines) - listed))
 	return builder.String()
+}
+
+func moreViolationsLine(count int) string {
+	return fmt.Sprintf("- … and %d more architecture violations\n", count)
+}
+
+func violationLine(violation reportchecks.Violation) string {
+	place := "`" + violation.SourcePkg + "`"
+	if violation.TargetPkg != "" {
+		place += " → `" + violation.TargetPkg + "`"
+	}
+	return fmt.Sprintf("- %s (%s): %s\n", place, violation.Rule, violation.Message)
+}
+
+func truncated(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	const mark = "…"
+	cut := limit - len(mark)
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut] + mark
 }
 
 func writeUnreadable(builder *strings.Builder, unreadable []string) {
@@ -124,18 +190,4 @@ func coverageCell(percent *float64) string {
 		return "—"
 	}
 	return fmt.Sprintf("%.1f%%", *percent)
-}
-
-func writeViolations(builder *strings.Builder, violations []reportchecks.Violation) {
-	if len(violations) == 0 {
-		return
-	}
-	builder.WriteString("\n### Architecture violations\n\n")
-	for _, violation := range violations {
-		place := "`" + violation.SourcePkg + "`"
-		if violation.TargetPkg != "" {
-			place += " → `" + violation.TargetPkg + "`"
-		}
-		fmt.Fprintf(builder, "- %s (%s): %s\n", place, violation.Rule, violation.Message)
-	}
 }

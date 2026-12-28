@@ -126,10 +126,10 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	nccHandler := measurenewcode.NewHandler(lcovParser, sourceReader)
 
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner(logger))
-	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner, findingsHandler)
+	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner)
 	bazelCoverage := collector.NewBazelCoverageCollector(bazelRunner)
 	archCollector := collector.NewBazelArchitectureCollector(bazelRunner)
-	bridgeCollector := collector.NewBazelBridgeCollector(bazelRunner, findingsHandler)
+	bridgeCollector := collector.NewBazelBridgeCollector(bazelRunner)
 	sourceContext := git.NewSourceContext()
 
 	collectEvHandler := collectevidence.NewHandler(
@@ -138,7 +138,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		nccHandler,
 		collectevidence.WithChangedLinesSource(sourceContext),
 		collectevidence.WithToolExecutionParser(sarifParser),
-		collectevidence.WithBridgeCollector(bridgeCollector),
+		collectevidence.WithBridgeCollector(bridgeCollector, sarif.NewBridgeSubmissions()),
 		collectevidence.WithBatcher(bazelRunner),
 	)
 	inst := installer.NewInstaller()

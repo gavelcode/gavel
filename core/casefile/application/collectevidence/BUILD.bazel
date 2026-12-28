@@ -3,10 +3,13 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "collectevidence",
     srcs = [
+        "bridgefiles.go",
+        "bridges.go",
         "collectors.go",
         "command.go",
         "cycles.go",
         "errors.go",
+        "findings.go",
         "handler.go",
         "result.go",
     ],
@@ -43,6 +46,7 @@ go_test(
         "//core/casefile/application/measurenewcode",
         "//core/casefile/application/parsecoverage",
         "//core/casefile/application/parsefindings",
+        "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/infrastructure/lcov",
         "//core/casefile/infrastructure/sarif",
         "@com_github_stretchr_testify//assert",

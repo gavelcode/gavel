@@ -1,0 +1,54 @@
+package percent
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+)
+
+const (
+	scale     = 100
+	tenth     = 10
+	tolerance = 1e-9
+	precision = 1e9
+)
+
+type Percent struct {
+	value float64
+}
+
+func Of(part, whole int) Percent {
+	if whole == 0 {
+		return Percent{}
+	}
+	return Percent{value: float64(part*scale) / float64(whole)}
+}
+
+func Figure(value float64) Percent {
+	return Percent{value: value}
+}
+
+func (p Percent) Minus(other Percent) Percent {
+	return Percent{value: math.Round((p.value-other.value)*precision) / precision}
+}
+
+func (p Percent) Float() float64 {
+	return p.value
+}
+
+func (p Percent) Text() string {
+	floored := math.Floor(p.value*tenth+tolerance) / tenth
+	if floored == 0 {
+		floored = 0
+	}
+	return fmt.Sprintf("%.1f%%", floored)
+}
+
+func (p Percent) Exact() string {
+	written := strconv.FormatFloat(p.value, 'f', -1, 64)
+	if !strings.Contains(written, ".") {
+		written += ".0"
+	}
+	return written + "%"
+}

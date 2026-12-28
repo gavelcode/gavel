@@ -107,7 +107,7 @@ func evaluateComparison(rule Rule, compared *comparison.Comparison) (bool, strin
 			conditions = append(conditions, condition)
 			if !condition.Passed() {
 				passed = false
-				detail = combineDetails(detail, fmt.Sprintf("coverage delta %.1f%% (min %.1f%%)", actual, *minDelta))
+				detail = combineDetails(detail, "coverage delta "+condition.MeasuredText()+" (min "+condition.LimitText()+")")
 			}
 		} else {
 			notCompared = "coverage change not compared: the baseline has no coverage"

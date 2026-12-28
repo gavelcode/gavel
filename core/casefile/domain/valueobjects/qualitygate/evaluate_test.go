@@ -376,3 +376,20 @@ func TestEvaluateLeavesMinResolvedOfArchitectureIncompleteWhenTheBaselineNeverKn
 	assert.Equal(t, verdict.StateIncomplete, ruling.State())
 	assert.Equal(t, "resolved count not compared: the baseline has no architecture", ruling.Detail())
 }
+
+func TestEvaluateNeverReadsAFailedCoverageDeltaAsReached(t *testing.T) {
+	minPercent, err := qualitygate.NewMinPercentage(10)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCoverage, minPercent, qualitygate.WithMinDelta(0)))
+	observed := dossierOf(t, coverageOf(t, 10000, 7996))
+	current, err := observed.Standing()
+	require.NoError(t, err)
+	reference, err := standing.NewCoverage(80, nil)
+	require.NoError(t, err)
+	previous := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), reference)
+	compared := comparison.Between(previous, current)
+
+	rulings := gate.Evaluate(observed, &compared, circumstances.New().ComparedWith(previous))
+
+	assert.Contains(t, rulingFor(t, rulings, evidence.SubtypeCoverage).Detail(), "coverage delta -0.1% (min 0.0%)")
+}

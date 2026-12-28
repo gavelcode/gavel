@@ -596,7 +596,7 @@ func TestWrite_IncludesToolFailuresWithProvenance(t *testing.T) {
 func TestWrite_CarriesTheCoverageWarningAndNoCoveragePercentWhenNotMeasured(t *testing.T) {
 	var buf bytes.Buffer
 	err := json.Write(&buf, []judgeworkspace.ProjectResult{
-		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageNotes: []judgeworkspace.CoverageNote{judgeworkspace.CoverageIncompleteTestsFailed}},
+		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed}}},
 	})
 	require.NoError(t, err)
 

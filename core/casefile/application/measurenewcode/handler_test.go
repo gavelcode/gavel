@@ -3,7 +3,6 @@ package measurenewcode_test
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,18 +31,6 @@ type fakeSourceCode struct {
 func (f fakeSourceCode) PackageOf(_, file string) (string, bool) {
 	dir, known := f.owners[file]
 	return dir, known
-}
-
-func (f fakeSourceCode) LanguageOf(file string) string {
-	switch filepath.Ext(file) {
-	case ".go":
-		return "go"
-	case ".sh":
-		return ""
-	case ".py":
-		return "python"
-	}
-	return ""
 }
 
 func (f fakeSourceCode) ExecutableLines(_, file string, lines []int) []int {

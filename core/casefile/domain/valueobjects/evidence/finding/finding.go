@@ -57,6 +57,22 @@ func (f Finding) WithProvenance(provenance evidence.Provenance) Finding {
 	return f
 }
 
+func (f Finding) precedes(other Finding) bool {
+	if f.filePath != other.filePath {
+		return f.filePath < other.filePath
+	}
+	if f.line != other.line {
+		return f.line < other.line
+	}
+	if f.tool != other.tool {
+		return f.tool < other.tool
+	}
+	if f.ruleID != other.ruleID {
+		return f.ruleID < other.ruleID
+	}
+	return f.message < other.message
+}
+
 func (f Finding) Equal(other Finding) bool {
 	return f.id.Equal(other.id)
 }

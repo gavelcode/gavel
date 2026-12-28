@@ -3,10 +3,12 @@ package parsefindings
 import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 
 type Parsed struct {
-	RuleID        string
-	Severity      finding.Severity
-	FilePath      string
-	Line          int
-	Message       string
-	FingerprintID finding.FingerprintID
+	Driver          string
+	RuleID          string
+	Severity        finding.Severity
+	FilePath        string
+	Line            int
+	Message         string
+	LineText        string
+	ToolFingerprint string
 }

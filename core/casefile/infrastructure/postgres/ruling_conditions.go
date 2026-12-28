@@ -65,12 +65,14 @@ func conditionViewsFrom(column *string) ([]latestverdicts.Condition, error) {
 	views := make([]latestverdicts.Condition, 0, len(conditions))
 	for _, condition := range conditions {
 		views = append(views, latestverdicts.Condition{
-			Name:     condition.Name(),
-			Operator: condition.Operator().String(),
-			Measured: condition.Measured(),
-			Limit:    condition.Limit(),
-			Unit:     condition.Unit().String(),
-			Passed:   condition.Passed(),
+			Name:         condition.Name(),
+			Operator:     condition.Operator().String(),
+			Measured:     condition.Measured(),
+			MeasuredText: condition.MeasuredText(),
+			Limit:        condition.Limit(),
+			LimitText:    condition.LimitText(),
+			Unit:         condition.Unit().String(),
+			Passed:       condition.Passed(),
 		})
 	}
 	return views, nil

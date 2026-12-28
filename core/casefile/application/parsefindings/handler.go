@@ -56,9 +56,15 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 }
 
 func toDomainFindings(tool string, provenance evidence.Provenance, parsed []Parsed) ([]finding.Finding, error) {
+	identities := make([]finding.FingerprintID, 0, len(parsed))
+	for _, p := range parsed {
+		identities = append(identities, finding.IdentityOf(p.Driver, p.RuleID, p.FilePath, finding.PlaceOf(p.Line, p.LineText, p.ToolFingerprint)))
+	}
+	identities = finding.Numbered(identities)
+
 	findings := make([]finding.Finding, 0, len(parsed))
 	for index, p := range parsed {
-		fingerprint, err := scopeFingerprint(tool, provenance, p.FingerprintID)
+		fingerprint, err := scopeFingerprint(tool, provenance, identities[index])
 		if err != nil {
 			return nil, fmt.Errorf("finding %d: %w", index, err)
 		}

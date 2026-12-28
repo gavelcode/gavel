@@ -81,7 +81,7 @@ func (c *Client) FindProject(ctx context.Context, projectKey string) (sendtoserv
 		return sendtoserver.ProjectInfo{}, fmt.Errorf("project %s: status 404: %w", projectKey, sendtoserver.ErrProjectNotFound)
 	}
 	if resp.JSON200 == nil {
-		return sendtoserver.ProjectInfo{}, fmt.Errorf("status %d", resp.StatusCode())
+		return sendtoserver.ProjectInfo{}, refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 	}
 	return sendtoserver.ProjectInfo{
 		ID:            resp.JSON200.Id.String(),
@@ -109,10 +109,8 @@ func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern, de
 	case http.StatusCreated:
 	case http.StatusConflict:
 		return sendtoserver.ProjectInfo{}, fmt.Errorf("status 409: %w", sendtoserver.ErrProjectAlreadyExists)
-	case http.StatusForbidden:
-		return sendtoserver.ProjectInfo{}, fmt.Errorf("status 403%s: %w", problemText(resp.Body), sendtoserver.ErrForbidden)
 	default:
-		return sendtoserver.ProjectInfo{}, fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+		return sendtoserver.ProjectInfo{}, refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 	}
 	return c.FindProject(ctx, key)
 }
@@ -134,10 +132,8 @@ func (c *Client) declareBatch(ctx context.Context, gavelspace string, projectKey
 	switch resp.StatusCode() {
 	case http.StatusOK:
 		return nil
-	case http.StatusForbidden:
-		return fmt.Errorf("status 403%s: %w", problemText(resp.Body), sendtoserver.ErrForbidden)
 	default:
-		return fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+		return refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 	}
 }
 
@@ -155,10 +151,8 @@ func (c *Client) AdoptGate(ctx context.Context, projectKey string, gate sendtose
 		return nil
 	case http.StatusConflict:
 		return fmt.Errorf("status 409: %w", sendtoserver.ErrGateAlreadySet)
-	case http.StatusForbidden:
-		return fmt.Errorf("status 403%s: %w", problemText(resp.Body), sendtoserver.ErrForbidden)
 	default:
-		return fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+		return refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 	}
 }
 
@@ -188,6 +182,13 @@ func ruleToWire(rule sendtoserver.GateRule) gavelapi.QualityGateRule {
 	}
 	out.Strategy = strategy
 	return out
+}
+
+func refusal(status int, body []byte, forbidden error) error {
+	if status == http.StatusForbidden {
+		return fmt.Errorf("status 403%s: %w", problemText(body), forbidden)
+	}
+	return fmt.Errorf("status %d%s", status, problemText(body))
 }
 
 func problemText(body []byte) string {
@@ -239,7 +240,7 @@ func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch 
 		return "", fmt.Errorf("request: %w", err)
 	}
 	if resp.JSON201 == nil {
-		return "", fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+		return "", refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 	}
 	return resp.JSON201.CaseFileId.String(), nil
 }
@@ -256,7 +257,7 @@ func (c *Client) IngestEvidence(ctx context.Context, caseFileID string, evidence
 			return fmt.Errorf("request: %w", err)
 		}
 		if resp.JSON201 == nil {
-			return fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+			return refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 		}
 	}
 	return nil
@@ -293,7 +294,7 @@ func (c *Client) Finalize(ctx context.Context, caseFileID string, report sendtos
 		if resp.JSON200 != nil {
 			return judgementOf(*resp.JSON200)
 		}
-		failure = fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+		failure = refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 		crossed := attempt > 0 && resp.StatusCode() == http.StatusConflict
 		if resp.StatusCode() < http.StatusInternalServerError && !crossed {
 			return sendtoserver.Judgement{}, failure
@@ -342,13 +343,13 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey string) (*prepare
 		return nil, fmt.Errorf("fetch baseline: %w", err)
 	}
 	if resp.StatusCode() == http.StatusConflict {
-		return nil, fmt.Errorf("fetch baseline: status 409%s", problemText(resp.Body))
+		return nil, fmt.Errorf("fetch baseline: %w", refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
 	}
 	if resp.StatusCode() == http.StatusNotFound {
 		return nil, fmt.Errorf("fetch baseline: status 404: %w", preparebaseline.ErrRemoteBaselineNotFound)
 	}
 	if resp.JSON200 == nil {
-		return nil, fmt.Errorf("fetch baseline: status %d", resp.StatusCode())
+		return nil, fmt.Errorf("fetch baseline: %w", refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
 	}
 	remote, err := BaselineFromWire(resp.JSON200)
 	if err != nil {
@@ -433,7 +434,7 @@ func (c *Client) FilePleading(ctx context.Context, filing sendtoserver.PleadingF
 		return fmt.Errorf("file pleading: %w", err)
 	}
 	if resp.JSON201 == nil && resp.JSON200 == nil {
-		return fmt.Errorf("file pleading: status %d%s", resp.StatusCode(), problemText(resp.Body))
+		return fmt.Errorf("file pleading: %w", refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
 	}
 	return nil
 }
@@ -569,14 +570,11 @@ func (c *Client) DefaultBranch(ctx context.Context, projectKey string) (string, 
 	if err != nil {
 		return "", fmt.Errorf("get project %s: %w", projectKey, err)
 	}
-	if resp.StatusCode() == http.StatusForbidden {
-		return "", fmt.Errorf("get project %s: status 403%s: %w", projectKey, problemText(resp.Body), listserverruns.ErrForbidden)
-	}
 	if resp.StatusCode() == http.StatusNotFound {
 		return "", fmt.Errorf("get project %s: status 404: %w", projectKey, preparebaseline.ErrRemoteProjectNotFound)
 	}
 	if resp.JSON200 == nil {
-		return "", fmt.Errorf("get project %s: status %d", projectKey, resp.StatusCode())
+		return "", fmt.Errorf("get project %s: %w", projectKey, refusal(resp.StatusCode(), resp.Body, listserverruns.ErrForbidden))
 	}
 	return resp.JSON200.DefaultBranch, nil
 }
@@ -592,11 +590,8 @@ func (c *Client) listRunsPage(ctx context.Context, projectKey, branch string, li
 	if err != nil {
 		return nil, nil, fmt.Errorf("list project casefiles: %w", err)
 	}
-	if resp.StatusCode() == http.StatusForbidden {
-		return nil, nil, fmt.Errorf("list project casefiles: status 403%s: %w", problemText(resp.Body), listserverruns.ErrForbidden)
-	}
 	if resp.JSON200 == nil {
-		return nil, nil, fmt.Errorf("list project casefiles: status %d", resp.StatusCode())
+		return nil, nil, fmt.Errorf("list project casefiles: %w", refusal(resp.StatusCode(), resp.Body, listserverruns.ErrForbidden))
 	}
 	runs := make([]listserverruns.RunView, 0, len(resp.JSON200.Items))
 	for _, caseF := range resp.JSON200.Items {
@@ -642,7 +637,7 @@ func (c *Client) uploadBatch(ctx context.Context, caseFileID gavelapi.CaseFileID
 		return fmt.Errorf("upload source: %w", err)
 	}
 	if resp.StatusCode() != http.StatusNoContent {
-		return fmt.Errorf("upload source: status %d%s", resp.StatusCode(), problemText(resp.Body))
+		return fmt.Errorf("upload source: %w", refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
 	}
 	return nil
 }

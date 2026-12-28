@@ -10,6 +10,7 @@ go_library(
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/standing",
         "//core/casefile/domain/valueobjects/tracking",
+        "//core/platform/domain/percent",
     ],
 )
 

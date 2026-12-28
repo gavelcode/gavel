@@ -31,7 +31,7 @@ func (m MinPercentage) Evaluate(content evidence.Content) Outcome {
 	if condition.Passed() {
 		return NewOutcome(true, "", condition)
 	}
-	detail := fmt.Sprintf("%.1f%% coverage (min %.1f%%)", pct, m.min)
+	detail := condition.MeasuredText() + " coverage (min " + condition.LimitText() + ")"
 	if untested := measured.UntestedFiles(); len(untested) > 0 {
 		detail += "; not run by any test: " + namedFiles(untested)
 	}

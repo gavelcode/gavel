@@ -13,6 +13,7 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/percent"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -58,9 +59,7 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 		SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at,
 		       c.verdict_outcome, c.total_findings, c.new_findings, c.existing_findings,
 		       c.resolved_findings,
-		       CASE WHEN cov.total_lines > 0
-		            THEN (cov.covered_lines * 100.0) / cov.total_lines
-		            ELSE NULL END,
+		       cov.covered_lines, cov.total_lines,
 		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes
 		FROM casefiles c
 		`+coverageJoin+where+`
@@ -85,9 +84,9 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 
 func listOrder(filters casefilelist.Filters) string {
 	if filters.Branch.IsZero() {
-		return "c.started_at DESC, c.created_at DESC, c.id"
+		return newestRunFirst("c")
 	}
-	return "c.commit_seen_at DESC, c.started_at DESC, c.created_at DESC, c.id"
+	return newestSeenCommitFirst("c")
 }
 
 func buildCaseFileFilter(tenantID tenant.TenantID, filters casefilelist.Filters) (where string, args []any) {
@@ -129,7 +128,7 @@ func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (*casefileget.CaseFileDetail, error) {
 	var detail casefileget.CaseFileDetail
 	var verdictOutcome sql.NullString
-	var coveragePct sql.NullFloat64
+	var coveredLines, totalLines sql.NullInt64
 	var startedAtStr, createdAtStr string
 	var scopePattern, scopeExcludes sql.NullString
 
@@ -137,16 +136,14 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 		SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at,
 		       c.verdict_outcome, c.total_findings, c.new_findings, c.existing_findings,
 		       c.resolved_findings,
-		       CASE WHEN cov.total_lines > 0
-		            THEN (cov.covered_lines * 100.0) / cov.total_lines
-		            ELSE NULL END,
+		       cov.covered_lines, cov.total_lines,
 		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes
 		FROM casefiles c
 		`+coverageJoin+`
 		WHERE c.id = ? AND c.tenant_id = ?
 	`, caseFileID.String(), tenantID.UUID()).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
 		&verdictOutcome, &detail.TotalFindings, &detail.NewFindings, &detail.ExistingFindings,
-		&detail.ResolvedFindings, &coveragePct, &createdAtStr, &detail.Absolute, &scopePattern, &scopeExcludes)
+		&detail.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &detail.Absolute, &scopePattern, &scopeExcludes)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
@@ -159,9 +156,7 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 	if err != nil {
 		return nil, fmt.Errorf("case file %s scope: %w", detail.ID, err)
 	}
-	if coveragePct.Valid {
-		detail.CoveragePercent = &coveragePct.Float64
-	}
+	detail.CoveragePercent = coveragePercentOf(coveredLines, totalLines)
 	detail.StartedAt, err = database.ParseTime(startedAtStr)
 	if err != nil {
 		return nil, fmt.Errorf("case file %s started_at: %w", detail.ID, err)
@@ -239,13 +234,13 @@ func loadRulingViews(ctx context.Context, transaction *database.Tx, caseFileID s
 func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
 	var summary casefilelist.CaseFileSummary
 	var verdictOutcome sql.NullString
-	var coveragePct sql.NullFloat64
+	var coveredLines, totalLines sql.NullInt64
 	var startedAtStr, createdAtStr string
 	var scopePattern, scopeExcludes sql.NullString
 
 	err := rows.Scan(&summary.ID, &summary.ProjectID, &summary.CommitSHA, &summary.Branch, &startedAtStr,
 		&verdictOutcome, &summary.TotalFindings, &summary.NewFindings, &summary.ExistingFindings,
-		&summary.ResolvedFindings, &coveragePct, &createdAtStr, &summary.Absolute, &scopePattern, &scopeExcludes)
+		&summary.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &summary.Absolute, &scopePattern, &scopeExcludes)
 	if err != nil {
 		return casefilelist.CaseFileSummary{}, err
 	}
@@ -255,9 +250,7 @@ func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
 	if err != nil {
 		return casefilelist.CaseFileSummary{}, fmt.Errorf("case file %s scope: %w", summary.ID, err)
 	}
-	if coveragePct.Valid {
-		summary.CoveragePercent = &coveragePct.Float64
-	}
+	summary.CoveragePercent = coveragePercentOf(coveredLines, totalLines)
 	summary.StartedAt, err = database.ParseTime(startedAtStr)
 	if err != nil {
 		return casefilelist.CaseFileSummary{}, fmt.Errorf("case file %s started_at: %w", summary.ID, err)
@@ -268,6 +261,14 @@ func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
 	}
 
 	return summary, nil
+}
+
+func coveragePercentOf(coveredLines, totalLines sql.NullInt64) *float64 {
+	if !totalLines.Valid || totalLines.Int64 <= 0 {
+		return nil
+	}
+	measured := percent.Of(int(coveredLines.Int64), int(totalLines.Int64)).Float()
+	return &measured
 }
 
 func scopeViewOf(pattern, excludes sql.NullString) (*runscope.Scope, error) {

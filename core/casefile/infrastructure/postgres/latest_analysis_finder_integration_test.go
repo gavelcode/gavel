@@ -161,7 +161,7 @@ func TestLatestAnalysisFinderBreaksATieOnStartedAtByCreationThenId(t *testing.T)
 	_, err := testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = '2026-03-01T10:00:00Z' WHERE project_id = ?", project.ID().UUID())
 	require.NoError(t, err)
 	winner := first
-	if second < first {
+	if second > first {
 		winner = second
 	}
 	wantedFindings := map[string]int{first: 1, second: 2}[winner]
@@ -169,7 +169,7 @@ func TestLatestAnalysisFinderBreaksATieOnStartedAtByCreationThenId(t *testing.T)
 	for range 3 {
 		analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 		require.NoError(t, err)
-		assert.Equal(t, wantedFindings, analyses[project.ID().String()].TotalFindings, "the lowest id wins a full tie, every time")
+		assert.Equal(t, wantedFindings, analyses[project.ID().String()].TotalFindings, "the greatest id wins a full tie, every time")
 	}
 
 	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = '2026-03-01T11:00:00Z' WHERE id = ?", second)

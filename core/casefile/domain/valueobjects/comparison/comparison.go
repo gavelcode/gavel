@@ -5,6 +5,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
+	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
 
 type Comparison struct {
@@ -123,5 +124,5 @@ func (comparison Comparison) CoverageChange() (float64, bool) {
 	if !previousMeasured || !currentMeasured {
 		return 0, false
 	}
-	return current - previous, true
+	return percent.Figure(current).Minus(percent.Figure(previous)).Float(), true
 }

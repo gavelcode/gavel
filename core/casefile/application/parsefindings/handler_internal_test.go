@@ -22,11 +22,10 @@ func (s *stubParser) Parse(_ context.Context, _ []byte) ([]Parsed, error) {
 }
 
 func TestExecuteToDomainFindingsError(t *testing.T) {
-	fpID := mustFingerprint(t, "fp-1")
 	handler := &Handler{
 		parsers: map[string]Parser{
 			"sarif": &stubParser{result: []Parsed{{
-				RuleID: "", Severity: finding.SeverityWarning, FilePath: "f.go", Line: 1, Message: "m", FingerprintID: fpID,
+				RuleID: "", Severity: finding.SeverityWarning, FilePath: "f.go", Line: 1, Message: "m", Driver: "d",
 			}}},
 		},
 		now: func() time.Time { return time.Now().UTC() },
@@ -41,11 +40,10 @@ func TestExecuteToDomainFindingsError(t *testing.T) {
 
 func TestExecuteNewContentError(t *testing.T) {
 	sev := mustSeverity(t, "warning")
-	fpID := mustFingerprint(t, "fp-1")
 	handler := &Handler{
 		parsers: map[string]Parser{
 			"sarif": &stubParser{result: []Parsed{{
-				RuleID: "r", Severity: sev, FilePath: "f.go", Line: 1, Message: "m", FingerprintID: fpID,
+				RuleID: "r", Severity: sev, FilePath: "f.go", Line: 1, Message: "m", Driver: "d",
 			}}},
 		},
 		now: func() time.Time { return time.Now().UTC() },
@@ -60,11 +58,10 @@ func TestExecuteNewContentError(t *testing.T) {
 
 func TestExecuteNewEvidenceError(t *testing.T) {
 	sev := mustSeverity(t, "warning")
-	fpID := mustFingerprint(t, "fp-1")
 	handler := &Handler{
 		parsers: map[string]Parser{
 			"sarif": &stubParser{result: []Parsed{{
-				RuleID: "r", Severity: sev, FilePath: "f.go", Line: 1, Message: "m", FingerprintID: fpID,
+				RuleID: "r", Severity: sev, FilePath: "f.go", Line: 1, Message: "m", Driver: "d",
 			}}},
 		},
 		now: func() time.Time { return time.Time{} },
@@ -75,13 +72,6 @@ func TestExecuteNewEvidenceError(t *testing.T) {
 	_, err := handler.Execute(context.Background(), query)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "build evidence")
-}
-
-func mustFingerprint(t *testing.T, value string) finding.FingerprintID {
-	t.Helper()
-	fingerprint, err := finding.NewFingerprintID(value)
-	require.NoError(t, err)
-	return fingerprint
 }
 
 func mustSeverity(t *testing.T, value string) finding.Severity {

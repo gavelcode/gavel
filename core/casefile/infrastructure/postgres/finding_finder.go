@@ -6,16 +6,29 @@ import (
 	"strings"
 
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
-const worstReportOfEachFingerprint = `f.id = (
+var worstReportOfEachFingerprint = `f.id = (
 	SELECT first.id FROM findings first
 	WHERE first.casefile_id = f.casefile_id AND first.fingerprint = f.fingerprint
-	ORDER BY CASE first.severity WHEN 'error' THEN 3 WHEN 'warning' THEN 2 WHEN 'note' THEN 1 ELSE 0 END DESC, first.id
+	ORDER BY ` + severityRank("first.severity") + `, first.file_path COLLATE "C", first.line, first.tool COLLATE "C",
+	         first.rule_id COLLATE "C", first.message COLLATE "C", first.id
 	LIMIT 1
 )`
+
+func severityRank(column string) string {
+	worstFirst := finding.SeveritiesWorstFirst()
+	var rank strings.Builder
+	rank.WriteString("CASE " + column)
+	for position, severity := range worstFirst {
+		fmt.Fprintf(&rank, " WHEN '%s' THEN %d", severity.String(), position)
+	}
+	fmt.Fprintf(&rank, " ELSE %d END", len(worstFirst))
+	return rank.String()
+}
 
 type FindingFinder struct {
 	db *database.DB
@@ -94,7 +107,7 @@ func latestRunsOf(tenantID tenant.TenantID, followed []findinglist.ProjectBranch
 	query := `SELECT latest.id FROM (
 		SELECT c.id, ROW_NUMBER() OVER (
 		           PARTITION BY c.project_id
-		           ORDER BY c.commit_seen_at DESC, c.started_at DESC, c.created_at DESC, c.id
+		           ORDER BY ` + newestSeenCommitFirst("c") + `
 		       ) AS recency
 		FROM casefiles c
 		WHERE c.tenant_id = ? AND ` + runThatIsTheStateOfTheProject + ` AND (` + strings.Join(pairs, " OR ") + `)

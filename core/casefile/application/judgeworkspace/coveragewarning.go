@@ -2,31 +2,36 @@ package judgeworkspace
 
 import "github.com/usegavel/gavel/core/casefile/application/collectevidence"
 
-type CoverageNote string
+type CoverageNoteKind string
+
+type CoverageNote struct {
+	Kind   CoverageNoteKind
+	Reason string
+}
 
 const (
-	CoverageIncompleteTestsFailed CoverageNote = "coverage_incomplete_tests_failed"
-	CoverageNoTests               CoverageNote = "coverage_no_tests"
-	CoverageRunPartial            CoverageNote = "coverage_run_partial"
-	ChangedLinesUndetermined      CoverageNote = "changed_lines_undetermined"
-	TestRunIncomplete             CoverageNote = "test_run_incomplete"
+	CoverageIncompleteTestsFailed CoverageNoteKind = "coverage_incomplete_tests_failed"
+	CoverageNoTests               CoverageNoteKind = "coverage_no_tests"
+	CoverageRunPartial            CoverageNoteKind = "coverage_run_partial"
+	ChangedLinesUndetermined      CoverageNoteKind = "changed_lines_undetermined"
+	TestRunIncomplete             CoverageNoteKind = "test_run_incomplete"
 )
 
 func notesOf(collected collectevidence.Result) []CoverageNote {
 	var notes []CoverageNote
-	if note, noted := coverageNote(collected.CoverageWarning, collected.NoCoverageData); noted {
-		notes = append(notes, note)
+	if kind, noted := coverageNote(collected.CoverageWarning, collected.NoCoverageData); noted {
+		notes = append(notes, CoverageNote{Kind: kind, Reason: collected.CoverageReason})
 	}
 	if collected.NewCodeUnmeasured {
-		notes = append(notes, ChangedLinesUndetermined)
+		notes = append(notes, CoverageNote{Kind: ChangedLinesUndetermined})
 	}
 	if collected.Tests == collectevidence.TestsIncomplete {
-		notes = append(notes, TestRunIncomplete)
+		notes = append(notes, CoverageNote{Kind: TestRunIncomplete})
 	}
 	return notes
 }
 
-func coverageNote(kind collectevidence.CoverageWarning, coverageMissing bool) (CoverageNote, bool) {
+func coverageNote(kind collectevidence.CoverageWarning, coverageMissing bool) (CoverageNoteKind, bool) {
 	switch kind {
 	case collectevidence.CoverageWarningTestsFailed:
 		if coverageMissing {

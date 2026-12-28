@@ -16,80 +16,49 @@ import (
 
 var _ collectevidence.FindingsCollector = (*collector.BazelFindingsCollector)(nil)
 
-func TestBazelFindingsCollector_NoReports_ReturnsEmpty(t *testing.T) {
+func TestBazelFindingsCollector_NoReports_NamesTheToolsThatReportedNothing(t *testing.T) {
 	runner := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{}}
-	parser := &fakeFindingsParser{}
-	c := collector.NewBazelFindingsCollector(runner, parser)
+	c := collector.NewBazelFindingsCollector(runner)
 
-	evidences, rawFiles, buildWarning, unanalyzed, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"golangci-lint"}}, nil)
+	run, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"golangci-lint"}}, nil)
 
 	require.NoError(t, err)
-	assert.Empty(t, evidences)
-	assert.Empty(t, rawFiles)
-	assert.Empty(t, buildWarning)
-	assert.Equal(t, []string{"golangci-lint"}, unanalyzed,
+	assert.Empty(t, run.Reports)
+	assert.Empty(t, run.BuildWarning)
+	assert.Equal(t, []string{"golangci-lint"}, run.Unreported,
 		"a configured tool that produced no SARIF must be reported as having analyzed nothing, named as gavel.yaml names it")
 }
 
-func TestBazelFindingsCollector_ParsesReports(t *testing.T) {
+func TestBazelFindingsCollector_ReturnsEachReportWithItsToolAndBytes(t *testing.T) {
 	sarif := []byte(`{"runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[]}]}`)
 	runner := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{"go_golangci_lint_submission_aspect": {sarif}}}
-	parser := &fakeFindingsParser{returnEmpty: true}
-	c := collector.NewBazelFindingsCollector(runner, parser)
+	c := collector.NewBazelFindingsCollector(runner)
 
-	evidences, rawFiles, buildWarning, _, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"golangci-lint"}}, nil)
+	run, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"golangci-lint"}}, nil)
 
 	require.NoError(t, err)
-	assert.Len(t, evidences, 1)
-	assert.Len(t, rawFiles, 1)
-	assert.Equal(t, "sarif", rawFiles[0].Format)
-	assert.Empty(t, buildWarning)
+	assert.Equal(t, []collectevidence.FindingsReport{{Source: "golangci-lint", Data: sarif}}, run.Reports)
+	assert.Empty(t, run.BuildWarning)
 }
 
 func TestBazelFindingsCollector_NoAspectsForEmptySelection(t *testing.T) {
 	r := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{}}
-	parser := &fakeFindingsParser{}
-	c := collector.NewBazelFindingsCollector(r, parser)
+	c := collector.NewBazelFindingsCollector(r)
 
-	evidences, rawFiles, buildWarning, _, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{}, nil)
+	run, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{}, nil)
 
 	require.NoError(t, err)
-	assert.Nil(t, evidences)
-	assert.Nil(t, rawFiles)
-	assert.Empty(t, buildWarning)
+	assert.Equal(t, collectevidence.FindingsRun{}, run)
 }
 
 func TestBazelFindingsCollector_RunnerError(t *testing.T) {
 	r := &fakeAnalysisRunner{err: fmt.Errorf("bazel build failed")}
-	parser := &fakeFindingsParser{}
-	c := collector.NewBazelFindingsCollector(r, parser)
+	c := collector.NewBazelFindingsCollector(r)
 
-	_, _, _, _, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"golangci-lint"}}, nil)
+	_, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"golangci-lint"}}, nil)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "run analysis")
-}
-
-func TestBazelFindingsCollector_ParserError(t *testing.T) {
-	sarif := []byte(`{"runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[]}]}`)
-	r := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{"go_golangci_lint_submission_aspect": {sarif}}}
-	parser := &fakeFindingsParser{err: fmt.Errorf("parse failed")}
-	c := collector.NewBazelFindingsCollector(r, parser)
-
-	_, _, _, _, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"golangci-lint"}}, nil)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse failed")
-}
-
-func TestBazelFindingsCollector_EmptySARIFData(t *testing.T) {
-	r := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{"go_golangci_lint_submission_aspect": {[]byte{}}}}
-	parser := &fakeFindingsParser{}
-	c := collector.NewBazelFindingsCollector(r, parser)
-
-	_, _, _, _, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"golangci-lint"}}, nil)
-
-	require.Error(t, err)
 }
 
 func TestBazelFindingsCollector_PropagatesBuildWarning(t *testing.T) {
@@ -98,15 +67,13 @@ func TestBazelFindingsCollector_PropagatesBuildWarning(t *testing.T) {
 		sarifFiles:   map[string][][]byte{"go_golangci_lint_submission_aspect": {sarif}},
 		buildWarning: fmt.Errorf("bazel build had failures"),
 	}
-	parser := &fakeFindingsParser{returnEmpty: true}
-	c := collector.NewBazelFindingsCollector(runner, parser)
+	c := collector.NewBazelFindingsCollector(runner)
 
-	evidences, rawFiles, buildWarning, _, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"golangci-lint"}}, nil)
+	run, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"golangci-lint"}}, nil)
 
 	require.NoError(t, err)
-	assert.Len(t, evidences, 1)
-	assert.Len(t, rawFiles, 1)
-	assert.Equal(t, "bazel build had failures", buildWarning)
+	assert.Len(t, run.Reports, 1)
+	assert.Equal(t, "bazel build had failures", run.BuildWarning)
 }
 
 func writeModule(t *testing.T, content string) string {
@@ -118,10 +85,10 @@ func writeModule(t *testing.T, content string) string {
 
 func TestBazelFindingsCollector_RulesRsConsumer_RunsTheVariantAspect(t *testing.T) {
 	runner := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{}}
-	c := collector.NewBazelFindingsCollector(runner, &fakeFindingsParser{})
+	c := collector.NewBazelFindingsCollector(runner)
 	workspace := writeModule(t, `bazel_dep(name = "rules_rs", version = "0.2.4")`+"\n")
 
-	_, _, _, _, err := c.CollectFindings(context.Background(), workspace, []string{"//pkg:lib"}, map[string][]string{"rust": {"clippy"}}, nil)
+	_, err := c.CollectFindings(context.Background(), workspace, []string{"//pkg:lib"}, map[string][]string{"rust": {"clippy"}}, nil)
 
 	require.NoError(t, err)
 	require.Len(t, runner.config.Aspects, 1)
@@ -131,10 +98,10 @@ func TestBazelFindingsCollector_RulesRsConsumer_RunsTheVariantAspect(t *testing.
 
 func TestBazelFindingsCollector_ConsumerWithoutRulesRs_RunsTheBaseAspect(t *testing.T) {
 	runner := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{}}
-	c := collector.NewBazelFindingsCollector(runner, &fakeFindingsParser{})
+	c := collector.NewBazelFindingsCollector(runner)
 	workspace := writeModule(t, `bazel_dep(name = "rules_rust", version = "0.60.0")`+"\n")
 
-	_, _, _, _, err := c.CollectFindings(context.Background(), workspace, []string{"//pkg:lib"}, map[string][]string{"rust": {"clippy"}}, nil)
+	_, err := c.CollectFindings(context.Background(), workspace, []string{"//pkg:lib"}, map[string][]string{"rust": {"clippy"}}, nil)
 
 	require.NoError(t, err)
 	require.Len(t, runner.config.Aspects, 1)

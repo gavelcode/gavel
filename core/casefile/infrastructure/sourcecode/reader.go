@@ -3,21 +3,15 @@ package sourcecode
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
-	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 )
 
 type Reader struct{}
 
 func NewReader() *Reader { return &Reader{} }
-
-func (Reader) LanguageOf(file string) string {
-	language, _ := lcov.LanguageOf(file)
-	return language
-}
 
 func (reader Reader) ExecutableLines(workspace, file string, lines []int) []int {
 	if len(lines) == 0 {
@@ -43,29 +37,23 @@ func (reader Reader) ExecutableLinesOf(workspace, file string) []int {
 	return all
 }
 
-func (reader Reader) CountsAsSource(workspace, file string) bool {
-	if isTestOrGenerated(file) {
+func (Reader) DeclaresItselfGenerated(workspace, file string) bool {
+	if coverage.NewFilePath(file).Language().String() != "go" {
 		return false
 	}
-	if reader.LanguageOf(file) != "go" {
-		return true
-	}
 	content, err := os.ReadFile(filepath.Join(workspace, file))
 	if err != nil {
-		return true
+		return false
 	}
-	return !goGenerated(file, content)
+	return goGenerated(file, content)
 }
 
-func (reader Reader) executable(workspace, file string) map[int]bool {
-	if isTestOrGenerated(file) {
-		return nil
-	}
+func (Reader) executable(workspace, file string) map[int]bool {
 	content, err := os.ReadFile(filepath.Join(workspace, file))
 	if err != nil {
 		return nil
 	}
-	switch reader.LanguageOf(file) {
+	switch coverage.NewFilePath(file).Language().String() {
 	case "go":
 		if executable := goExecutableLines(file, content); executable != nil {
 			return executable
@@ -81,35 +69,6 @@ func (reader Reader) executable(workspace, file string) map[int]bool {
 		return approximateExecutableLines(rustProfile, content)
 	}
 	return nonBlankLines(content)
-}
-
-var testOrGeneratedPaths = []*regexp.Regexp{
-	regexp.MustCompile(`_test\.go$`),
-	regexp.MustCompile(`(^|/)testdata/`),
-	regexp.MustCompile(`\.gen\.(go|ts|tsx)$`),
-	regexp.MustCompile(`\.pb\.go$`),
-	regexp.MustCompile(`_gen\.go$`),
-	regexp.MustCompile(`(^|/)test_[^/]*\.py$`),
-	regexp.MustCompile(`_test\.py$`),
-	regexp.MustCompile(`(^|/)conftest\.py$`),
-	regexp.MustCompile(`_pb2(_grpc)?\.py$`),
-	regexp.MustCompile(`\.(test|spec)\.[cm]?[jt]sx?$`),
-	regexp.MustCompile(`(^|/)__tests__/`),
-	regexp.MustCompile(`\.d\.ts$`),
-	regexp.MustCompile(`(^|/)src/test/`),
-	regexp.MustCompile(`(Test|Tests|IT)\.(java|kt)$`),
-	regexp.MustCompile(`(^|/)tests/[^/]*\.rs$`),
-	regexp.MustCompile(`_test\.rs$`),
-}
-
-func isTestOrGenerated(file string) bool {
-	slashed := strings.ReplaceAll(file, `\`, "/")
-	for _, pattern := range testOrGeneratedPaths {
-		if pattern.MatchString(slashed) {
-			return true
-		}
-	}
-	return false
 }
 
 func (Reader) PackageOf(workspace, file string) (string, bool) {

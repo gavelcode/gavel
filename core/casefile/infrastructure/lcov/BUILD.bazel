@@ -4,7 +4,6 @@ go_library(
     name = "lcov",
     srcs = [
         "errors.go",
-        "language.go",
         "parser.go",
         "perline.go",
         "tally.go",
@@ -20,7 +19,6 @@ go_library(
 go_test(
     name = "lcov_test",
     srcs = [
-        "language_test.go",
         "parser_test.go",
         "perline_test.go",
     ],

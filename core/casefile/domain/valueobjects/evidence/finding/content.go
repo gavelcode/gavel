@@ -29,7 +29,8 @@ func Distinct(findings []Finding) []Finding {
 	for _, candidate := range findings {
 		fingerprint := candidate.ID().Value()
 		if at, repeated := position[fingerprint]; repeated {
-			if candidate.Severity().IsWorseThan(kept[at].Severity()) {
+			if candidate.Severity().IsWorseThan(kept[at].Severity()) ||
+				(!kept[at].Severity().IsWorseThan(candidate.Severity()) && candidate.precedes(kept[at])) {
 				kept[at] = candidate
 			}
 			continue

@@ -6,7 +6,9 @@ go_library(
         "deny_rule.go",
         "errors.go",
         "layer.go",
+        "pattern.go",
         "policy.go",
+        "starter.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy",
     visibility = ["//visibility:public"],
@@ -17,8 +19,11 @@ go_test(
     name = "archpolicy_test",
     srcs = [
         "deny_rule_test.go",
+        "layer_claims_test.go",
         "layer_test.go",
+        "policy_applied_test.go",
         "policy_test.go",
+        "starter_test.go",
     ],
     deps = [
         ":archpolicy",

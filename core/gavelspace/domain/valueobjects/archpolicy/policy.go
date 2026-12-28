@@ -1,11 +1,17 @@
 package archpolicy
 
-import "fmt"
+import (
+	"fmt"
+	"iter"
+	"slices"
+	"strings"
+)
 
 type Policy struct {
 	layers       []Layer
 	denyRules    []DenyRule
 	detectCycles bool
+	libraries    []string
 }
 
 func NewPolicy(layers []Layer, denyRules []DenyRule, detectCycles bool) (Policy, error) {
@@ -82,4 +88,69 @@ func validateRulesReferenceExistingLayers(rules []DenyRule, layerNames map[strin
 		}
 	}
 	return nil
+}
+
+func (p Policy) LibraryLayers() []string {
+	return slices.Clone(p.libraries)
+}
+
+func (p Policy) AppliedTo(folders iter.Seq[string]) (Policy, error) {
+	unclaimed := make(map[int]bool, len(p.layers))
+	pointsInside := make(map[int]bool, len(p.layers))
+	for index := range p.layers {
+		unclaimed[index] = true
+	}
+	for folder := range folders {
+		for index := range unclaimed {
+			layer := p.layers[index]
+			if layer.Claims(folder) {
+				delete(unclaimed, index)
+				continue
+			}
+			if !pointsInside[index] && layer.startsIn(folder) {
+				pointsInside[index] = true
+			}
+		}
+		if len(unclaimed) == 0 {
+			break
+		}
+	}
+
+	var libraries []string
+	var missing []Layer
+	for index, layer := range p.layers {
+		if !unclaimed[index] {
+			continue
+		}
+		if p.isLibraryCandidate(layer.name) && !pointsInside[index] {
+			libraries = append(libraries, layer.name)
+			continue
+		}
+		missing = append(missing, layer)
+	}
+	if len(missing) > 0 {
+		slices.SortFunc(missing, func(a, b Layer) int { return strings.Compare(a.name, b.name) })
+		described := make([]string, 0, len(missing))
+		for _, layer := range missing {
+			described = append(described, layer.name+" ("+strings.Join(layer.patterns, ", ")+")")
+		}
+		return Policy{}, fmt.Errorf("%w: %s", ErrLayerWithoutFolder, strings.Join(described, ", "))
+	}
+	slices.Sort(libraries)
+	applied := p
+	applied.libraries = libraries
+	return applied, nil
+}
+
+func (p Policy) isLibraryCandidate(name string) bool {
+	denied := false
+	for _, rule := range p.denyRules {
+		if rule.source == name {
+			return false
+		}
+		if slices.Contains(rule.deny, name) {
+			denied = true
+		}
+	}
+	return denied
 }

@@ -127,7 +127,7 @@ func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *d
 
 func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (aggregates.Project, error) {
 	var found aggregates.Project
-	err := readInOneView(ctx, r.db, "project "+projectID.String(), func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, r.db, "project "+projectID.String(), func(transaction *database.Tx) error {
 		var err error
 		found, err = reading{transaction: transaction}.project(ctx, tenantID, projectID)
 		return err
@@ -140,7 +140,7 @@ func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, pro
 
 func (r *Repository) FindByKey(ctx context.Context, tenantID tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {
 	var found aggregates.Project
-	err := readInOneView(ctx, r.db, "project "+key.String(), func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, r.db, "project "+key.String(), func(transaction *database.Tx) error {
 		var projectID uuid.UUID
 		err := transaction.QueryRowContext(ctx,
 			"SELECT id FROM projects WHERE key = ? AND tenant_id = ?", key.String(), tenantID.UUID()).Scan(&projectID)
@@ -157,17 +157,6 @@ func (r *Repository) FindByKey(ctx context.Context, tenantID tenant.TenantID, ke
 		return aggregates.Project{}, err
 	}
 	return found, nil
-}
-
-func readInOneView(ctx context.Context, db *database.DB, what string, read func(transaction *database.Tx) error) error {
-	oneView := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
-	transaction, err := db.BeginTx(ctx, oneView)
-	if err != nil {
-		return fmt.Errorf("begin read of %s: %w", what, err)
-	}
-	defer func() { _ = transaction.Rollback() }()
-
-	return read(transaction)
 }
 
 type reading struct {

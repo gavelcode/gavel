@@ -20,13 +20,27 @@ func NewMemberFinder(db *database.DB) *MemberFinder {
 	return &MemberFinder{db: db}
 }
 
-func (f *MemberFinder) Find(ctx context.Context, tenantID tenantvo.TenantID, text string, limit, offset int) (members []listmembers.Member, total int, err error) {
+func (f *MemberFinder) Find(ctx context.Context, tenantID tenantvo.TenantID, text string, limit, offset int) ([]listmembers.Member, int, error) {
+	var members []listmembers.Member
+	var total int
+	err := database.ReadInOneView(ctx, f.db, "the member list", func(transaction *database.Tx) error {
+		var err error
+		members, total, err = findMembersIn(ctx, transaction, tenantID, text, limit, offset)
+		return err
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return members, total, nil
+}
+
+func findMembersIn(ctx context.Context, transaction *database.Tx, tenantID tenantvo.TenantID, text string, limit, offset int) (members []listmembers.Member, total int, err error) {
 	pattern := "%" + database.EscapeLike(strings.ToLower(text)) + "%"
 	const matching = `tenant_id = ? AND (LOWER(email) LIKE ? ESCAPE '\' OR LOWER(display_name) LIKE ? ESCAPE '\')`
-	if err := f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM iam_users WHERE `+matching, tenantID.UUID(), pattern, pattern).Scan(&total); err != nil {
+	if err := transaction.QueryRowContext(ctx, `SELECT COUNT(*) FROM iam_users WHERE `+matching, tenantID.UUID(), pattern, pattern).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count the members: %w", err)
 	}
-	rows, err := f.db.QueryContext(ctx, `
+	rows, err := transaction.QueryContext(ctx, `
 		SELECT id, email, display_name, role, is_active, pending, created_at
 		FROM iam_users
 		WHERE `+matching+`

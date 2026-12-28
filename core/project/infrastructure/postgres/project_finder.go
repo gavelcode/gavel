@@ -26,7 +26,7 @@ func NewProjectFinder(db *database.DB) *ProjectFinder {
 func (q *ProjectFinder) List(ctx context.Context, tenantID tenant.TenantID, limit, offset int) ([]projectlist.ProjectSummary, int, error) {
 	var items []projectlist.ProjectSummary
 	var total int
-	err := readInOneView(ctx, q.db, "the project list", func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, q.db, "the project list", func(transaction *database.Tx) error {
 		var err error
 		items, total, err = listIn(ctx, transaction, tenantID, limit, offset)
 		return err
@@ -91,7 +91,7 @@ func (q *ProjectFinder) GetByKey(ctx context.Context, tenantID tenant.TenantID, 
 
 func (q *ProjectFinder) getProject(ctx context.Context, query string, tenantID tenant.TenantID, param string) (*projectDetailRow, error) {
 	var detail *projectDetailRow
-	err := readInOneView(ctx, q.db, "project "+param, func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, q.db, "project "+param, func(transaction *database.Tx) error {
 		var err error
 		detail, err = projectDetailIn(ctx, transaction, query, tenantID, param)
 		return err

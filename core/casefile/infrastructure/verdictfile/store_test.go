@@ -1,0 +1,330 @@
+package verdictfile_test
+
+import (
+	"context"
+	encjson "encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
+)
+
+var _ storedverdicts.Verdicts = verdictfile.Store{}
+
+func TestSave_CreatesVerdictFile(t *testing.T) {
+	workspace := t.TempDir()
+	coverage := 85.0
+	verdicts := []storedverdicts.Verdict{{
+		Name: "core", Outcome: "pass", CommitSHA: "abc123", Branch: "main",
+		StartedAt:       time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
+		CoveragePercent: &coverage,
+	}}
+
+	err := verdictfile.Store{}.Save(context.Background(), workspace, verdicts)
+	require.NoError(t, err)
+
+	data, err := os.ReadFile(filepath.Join(workspace, ".gavel", "results", "core", "verdict.json"))
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(data, &got))
+	assert.Equal(t, "core", got["name"])
+	assert.Equal(t, "pass", got["verdict"])
+	assert.Equal(t, "abc123", got["commit_sha"])
+	assert.Equal(t, "main", got["branch"])
+	assert.Equal(t, "2025-06-20T10:00:00Z", got["started_at"])
+	assert.Equal(t, 85.0, got["coverage_percent"])
+}
+
+func TestSave_WritesOnlyWhatAReportNeeds(t *testing.T) {
+	workspace := t.TempDir()
+	verdicts := []storedverdicts.Verdict{{
+		Name: "core", Outcome: "fail", CommitSHA: "abc123",
+		Findings:   []storedverdicts.Finding{{Tool: "revive", RuleID: "r", Severity: "error", FilePath: "a.go", Line: 3, Message: "m", Fingerprint: "fp", Status: "new", Provenance: "catalog"}},
+		Violations: []storedverdicts.Violation{{Rule: "deny", SourcePkg: "a", TargetPkg: "b", Message: "forbidden", Status: "existing"}},
+		Delta:      &storedverdicts.Delta{HasPrevious: true, NewCount: 1, FixedCount: 2, ExistingCount: 3},
+	}}
+
+	require.NoError(t, verdictfile.Store{}.Save(context.Background(), workspace, verdicts))
+
+	data, err := os.ReadFile(filepath.Join(workspace, ".gavel", "results", "core", "verdict.json"))
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(data, &got))
+	for _, absent := range []string{"coverage_tree", "findings_tree", "coverage_by_file", "rulings"} {
+		assert.NotContains(t, got, absent)
+	}
+	assert.Equal(t, map[string]any{
+		"tool": "revive", "rule_id": "r", "severity": "error", "file_path": "a.go", "line": float64(3),
+		"message": "m", "fingerprint": "fp", "status": "new", "provenance": "catalog",
+	}, got["findings"].([]any)[0])
+	assert.Equal(t, map[string]any{
+		"rule": "deny", "source_pkg": "a", "target_pkg": "b", "message": "forbidden", "status": "existing",
+	}, got["violations"].([]any)[0])
+	assert.Equal(t, map[string]any{
+		"has_previous": true, "new_count": float64(1), "fixed_count": float64(2), "existing_count": float64(3),
+	}, got["delta"])
+}
+
+func TestSave_WritesMultipleProjects(t *testing.T) {
+	workspace := t.TempDir()
+	verdicts := []storedverdicts.Verdict{
+		{Name: "core", Outcome: "pass", CommitSHA: "abc123", Branch: "main"},
+		{Name: "server", Outcome: "fail", CommitSHA: "abc123", Branch: "main"},
+	}
+
+	require.NoError(t, verdictfile.Store{}.Save(context.Background(), workspace, verdicts))
+
+	for _, name := range []string{"core", "server"} {
+		_, err := os.Stat(filepath.Join(workspace, ".gavel", "results", name, "verdict.json"))
+		assert.NoError(t, err, "expected verdict.json for project %s", name)
+	}
+}
+
+func TestSave_OverwritesExisting(t *testing.T) {
+	workspace := t.TempDir()
+	dir := filepath.Join(workspace, ".gavel", "results", "core")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "verdict.json"), []byte(`{"old":true}`), 0o644))
+
+	err := verdictfile.Store{}.Save(context.Background(), workspace, []storedverdicts.Verdict{{Name: "core", Outcome: "fail", CommitSHA: "def456", Branch: "feat"}})
+	require.NoError(t, err)
+
+	data, err := os.ReadFile(filepath.Join(dir, "verdict.json"))
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(data, &got))
+	assert.Equal(t, "fail", got["verdict"])
+	assert.Equal(t, "def456", got["commit_sha"])
+}
+
+func TestSave_MkdirAllError(t *testing.T) {
+	err := verdictfile.Store{}.Save(context.Background(), "/dev/null/nope", []storedverdicts.Verdict{{Name: "core", Outcome: "pass"}})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cache core")
+}
+
+func TestSave_EmptyResults(t *testing.T) {
+	require.NoError(t, verdictfile.Store{}.Save(context.Background(), t.TempDir(), nil))
+}
+
+func TestSave_PropagatesFirstError(t *testing.T) {
+	err := verdictfile.Store{}.Save(context.Background(), "/dev/null/nope", []storedverdicts.Verdict{{Name: "a", Outcome: "pass"}, {Name: "b", Outcome: "pass"}})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cache a")
+}
+
+func TestLoadReadsVerdictsWrittenBySave(t *testing.T) {
+	workspace := t.TempDir()
+	coverage := 94.7
+	saved := storedverdicts.Verdict{
+		Name: "core", Outcome: "pass", CommitSHA: "abc123", Branch: "main",
+		StartedAt:       time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
+		CoveragePercent: &coverage,
+		Findings: []storedverdicts.Finding{{
+			Tool: "golangci-lint", RuleID: "errcheck", Severity: "error", FilePath: "core/x.go", Line: 10,
+			Message: "unchecked error", Fingerprint: "fp1", Status: "new", Provenance: "catalog",
+		}},
+		Delta: &storedverdicts.Delta{HasPrevious: true, NewCount: 1},
+	}
+	require.NoError(t, verdictfile.Store{}.Save(context.Background(), workspace, []storedverdicts.Verdict{saved}))
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+	require.NoError(t, err)
+
+	assert.Equal(t, []storedverdicts.Verdict{saved}, loaded.Verdicts)
+	assert.Empty(t, loaded.Unreadable)
+}
+
+func TestLoadParsesExistingStatusAndAbsentCoverage(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "web", `{
+      "name": "web",
+      "verdict": "fail",
+      "commit_sha": "deadbeef",
+      "branch": "feature",
+      "findings": [
+        {"tool":"eslint","rule_id":"no-unused","severity":"warning",
+         "file_path":"apps/web/x.ts","line":5,"message":"unused",
+         "fingerprint":"fp9","status":"existing"}
+      ],
+      "delta": {"has_previous": true, "new_count": 0, "fixed_count": 2, "existing_count": 1}
+    }`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+
+	got := loaded.Verdicts[0]
+	assert.Equal(t, "web", got.Name)
+	assert.Equal(t, "fail", got.Outcome)
+	assert.Nil(t, got.CoveragePercent, "absent coverage_percent must read as nil")
+	require.Len(t, got.Findings, 1)
+	assert.Equal(t, "existing", got.Findings[0].Status)
+	require.NotNil(t, got.Delta)
+	assert.Equal(t, 2, got.Delta.FixedCount)
+}
+
+func TestLoadReturnsErrNoResultsWhenDirAbsent(t *testing.T) {
+	_, err := verdictfile.Store{}.Load(context.Background(), t.TempDir())
+	assert.ErrorIs(t, err, storedverdicts.ErrNoResults)
+}
+
+func TestLoadSkipsUnparseableFilesAndReportsThem(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"pass"}`)
+	writeVerdictFixture(t, workspace, "web", `{ not json`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.Equal(t, "core", loaded.Verdicts[0].Name)
+	require.Len(t, loaded.Unreadable, 1)
+	assert.Contains(t, loaded.Unreadable[0].Location, "web")
+}
+
+func TestLoadReadsTheVerdictOfAProjectWhoseNameHasASlash(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"pass"}`)
+	writeVerdictFixture(t, workspace, "payments/api", `{"name":"payments/api","verdict":"fail"}`)
+	writeVerdictFixture(t, workspace, "payments/deep/worker", `{"name":"payments/deep/worker","verdict":"pass"}`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	assert.Empty(t, loaded.Unreadable)
+	names := make([]string, 0, len(loaded.Verdicts))
+	for _, verdict := range loaded.Verdicts {
+		names = append(names, verdict.Name)
+	}
+	assert.ElementsMatch(t, []string{"core", "payments/api", "payments/deep/worker"}, names)
+}
+
+func TestTheNameOfAnUnreadableVerdictIsItsPathBelowTheResults(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "payments/api", `{ not json`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.ErrorIs(t, err, storedverdicts.ErrNoResults)
+	require.Len(t, loaded.Unreadable, 1)
+	assert.Equal(t, "payments/api", loaded.Unreadable[0].Project)
+}
+
+func TestLoadReturnsErrNoResultsWhenEveryFileCorrupt(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "web", `{ not json`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+	require.ErrorIs(t, err, storedverdicts.ErrNoResults)
+	assert.Len(t, loaded.Unreadable, 1)
+}
+
+func TestLoadReturnsErrNoResultsWhenThereIsNoVerdictFile(t *testing.T) {
+	workspace := t.TempDir()
+	results := filepath.Join(workspace, ".gavel", "results")
+	require.NoError(t, os.MkdirAll(filepath.Join(results, "empty"), 0o755))
+
+	_, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	assert.ErrorIs(t, err, storedverdicts.ErrNoResults)
+}
+
+func TestLoadSkipsNonDirectoryEntriesAndEmptyProjects(t *testing.T) {
+	workspace := t.TempDir()
+	results := filepath.Join(workspace, ".gavel", "results")
+	require.NoError(t, os.MkdirAll(filepath.Join(results, "empty"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(results, "stray.txt"), []byte("x"), 0o644))
+	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"pass"}`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.Equal(t, "core", loaded.Verdicts[0].Name)
+	assert.Empty(t, loaded.Unreadable)
+}
+
+func TestLoadMapsViolations(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"fail","commit_sha":"c1",
+		"violations":[{"rule":"deny","source_pkg":"a","target_pkg":"b","message":"forbidden","status":"new"}]}`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	require.Len(t, loaded.Verdicts[0].Violations, 1)
+	assert.Equal(t, "deny", loaded.Verdicts[0].Violations[0].Rule)
+	assert.Equal(t, "forbidden", loaded.Verdicts[0].Violations[0].Message)
+}
+
+func TestLoadErrorsWhenResultsPathIsNotADirectory(t *testing.T) {
+	workspace := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "results"), []byte("x"), 0o644))
+
+	_, err := verdictfile.Store{}.Load(context.Background(), workspace)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, storedverdicts.ErrNoResults)
+}
+
+func TestLoadErrorsWhenVerdictFileCannotBeRead(t *testing.T) {
+	workspace := t.TempDir()
+	dir := filepath.Join(workspace, ".gavel", "results", "core")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "verdict.json"), 0o755))
+
+	_, err := verdictfile.Store{}.Load(context.Background(), workspace)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, storedverdicts.ErrNoResults)
+}
+
+func TestLoad_ReadsAVerdictFileWrittenBeforeGateFromExisted(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"pass","judged_by":"local","findings_count":0}`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	assert.Empty(t, loaded.Unreadable)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.Equal(t, "pass", loaded.Verdicts[0].Outcome)
+}
+
+func TestLoad_ReadsAVerdictFileWrittenByThePreviousVersion(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "core", `{
+      "name": "core", "verdict": "fail", "judged_by": "server", "gate_from": "server", "server_url": "http://s",
+      "commit_sha": "abc", "branch": "main", "started_at": "2025-06-20T10:00:00Z",
+      "findings_count": 1, "violations_count": 0, "coverage_percent": 80.5, "new_code_coverage_percent": 0,
+      "coverage_by_file": [{"file_path":"a.go","covered_lines":1,"total_lines":2,"percent":50,"covered":[1],"uncovered":[2]}],
+      "rulings": [{"subtype":"code_quality","passed":false,"detail":"d","evaluated":true,"state":""}],
+      "findings": [{"tool":"revive","rule_id":"r","severity":"warning","file_path":"a.go","line":2,"message":"m","fingerprint":"fp","status":"new","provenance":"bridge"}],
+      "coverage_tree": {"name":"."},
+      "findings_tree": {"name":"."},
+      "delta": {"has_previous": true, "new_count": 1, "fixed_count": 0, "existing_count": 0, "findings_delta": 1, "violations_delta": 0}
+    }`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	got := loaded.Verdicts[0]
+	assert.Equal(t, time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC), got.StartedAt)
+	assert.Equal(t, "bridge", got.Findings[0].Provenance)
+	assert.Equal(t, &storedverdicts.Delta{HasPrevious: true, NewCount: 1}, got.Delta)
+	require.NotNil(t, got.CoveragePercent)
+	assert.InDelta(t, 80.5, *got.CoveragePercent, 0.001)
+}
+
+func writeVerdictFixture(t *testing.T, workspace, project, body string) {
+	t.Helper()
+	dir := filepath.Join(workspace, ".gavel", "results", project)
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "verdict.json"), []byte(body), 0o644))
+}

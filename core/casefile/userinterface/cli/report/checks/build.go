@@ -6,7 +6,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
-	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 )
 
@@ -27,7 +27,7 @@ type Options struct {
 	Unreadable []string
 }
 
-func Build(verdicts []outputjson.Verdict, opts Options) reportchecks.CheckRun {
+func Build(verdicts []storedverdicts.Verdict, opts Options) reportchecks.CheckRun {
 	return reportchecks.CheckRun{
 		Name:        checkName(opts.CheckName),
 		HeadSHA:     headSHA(opts.HeadSHA, verdicts),
@@ -45,7 +45,7 @@ func checkName(name string) string {
 	return name
 }
 
-func headSHA(override string, verdicts []outputjson.Verdict) string {
+func headSHA(override string, verdicts []storedverdicts.Verdict) string {
 	if override != "" {
 		return override
 	}
@@ -55,12 +55,12 @@ func headSHA(override string, verdicts []outputjson.Verdict) string {
 	return ""
 }
 
-func conclusion(verdicts []outputjson.Verdict, unreadable []string) string {
+func conclusion(verdicts []storedverdicts.Verdict, unreadable []string) string {
 	if len(unreadable) > 0 {
 		return reportchecks.ConclusionFailure
 	}
 	for _, verdict := range verdicts {
-		if !finalize.Approves(verdict.Verdict) {
+		if !finalize.Approves(verdict.Outcome) {
 			return reportchecks.ConclusionFailure
 		}
 	}
@@ -74,7 +74,7 @@ func title(conclusion string) string {
 	return "Gavel: quality gate passed"
 }
 
-func annotations(verdicts []outputjson.Verdict, newOnly bool) []reportchecks.Annotation {
+func annotations(verdicts []storedverdicts.Verdict, newOnly bool) []reportchecks.Annotation {
 	var out []reportchecks.Annotation
 	for _, verdict := range verdicts {
 		for _, finding := range verdict.Findings {
@@ -94,7 +94,7 @@ func annotations(verdicts []outputjson.Verdict, newOnly bool) []reportchecks.Ann
 	return out
 }
 
-func findingMessage(finding outputjson.VerdictFinding) string {
+func findingMessage(finding storedverdicts.Finding) string {
 	if finding.Provenance == provenanceBridge {
 		return finding.Message + " (" + render.BridgeLabel + ")"
 	}
@@ -116,7 +116,7 @@ func level(severity string) reportchecks.Level {
 	}
 }
 
-func findingTitle(finding outputjson.VerdictFinding) string {
+func findingTitle(finding storedverdicts.Finding) string {
 	switch {
 	case finding.Tool != "" && finding.RuleID != "":
 		return finding.Tool + " (" + finding.RuleID + ")"
@@ -127,7 +127,7 @@ func findingTitle(finding outputjson.VerdictFinding) string {
 	}
 }
 
-func summary(verdicts []outputjson.Verdict, unreadable []string) string {
+func summary(verdicts []storedverdicts.Verdict, unreadable []string) string {
 	var builder strings.Builder
 	builder.WriteString("## Gavel verdict\n\n")
 	builder.WriteString("| Project | Verdict | New | Fixed | Coverage |\n")
@@ -139,7 +139,7 @@ func summary(verdicts []outputjson.Verdict, unreadable []string) string {
 			fixedCount = verdict.Delta.FixedCount
 		}
 		fmt.Fprintf(&builder, "| %s | %s | %d | %d | %s |\n",
-			verdict.Name, verdictMark(verdict.Verdict), newCount, fixedCount, coverageCell(verdict.CoveragePercent))
+			verdict.Name, verdictMark(verdict.Outcome), newCount, fixedCount, coverageCell(verdict.CoveragePercent))
 	}
 	writeViolations(&builder, verdicts)
 	writeUnreadable(&builder, unreadable)
@@ -171,8 +171,8 @@ func coverageCell(percent *float64) string {
 	return fmt.Sprintf("%.1f%%", *percent)
 }
 
-func writeViolations(builder *strings.Builder, verdicts []outputjson.Verdict) {
-	var violations []outputjson.VerdictViolation
+func writeViolations(builder *strings.Builder, verdicts []storedverdicts.Verdict) {
+	var violations []storedverdicts.Violation
 	for _, verdict := range verdicts {
 		violations = append(violations, verdict.Violations...)
 	}

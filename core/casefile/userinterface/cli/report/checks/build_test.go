@@ -7,30 +7,30 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
-	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report/checks"
 )
 
 func floatPtr(f float64) *float64 { return &f }
 
 func TestConclusionIsFailureWhenAnyProjectFails(t *testing.T) {
-	run := checks.Build([]outputjson.Verdict{
-		{Name: "core", Verdict: "pass"},
-		{Name: "web", Verdict: "fail"},
+	run := checks.Build([]storedverdicts.Verdict{
+		{Name: "core", Outcome: "pass"},
+		{Name: "web", Outcome: "fail"},
 	}, checks.Options{})
 	assert.Equal(t, reportchecks.ConclusionFailure, run.Conclusion)
 }
 
 func TestConclusionIsSuccessWhenEveryProjectPasses(t *testing.T) {
-	run := checks.Build([]outputjson.Verdict{
-		{Name: "core", Verdict: "pass"},
-		{Name: "cli", Verdict: "pass"},
+	run := checks.Build([]storedverdicts.Verdict{
+		{Name: "core", Outcome: "pass"},
+		{Name: "cli", Outcome: "pass"},
 	}, checks.Options{})
 	assert.Equal(t, reportchecks.ConclusionSuccess, run.Conclusion)
 }
 
 func TestAVerdictThatCouldNotBeReadFailsTheCheckAndIsNamed(t *testing.T) {
-	run := checks.Build([]outputjson.Verdict{{Name: "core", Verdict: "pass"}}, checks.Options{Unreadable: []string{"web"}})
+	run := checks.Build([]storedverdicts.Verdict{{Name: "core", Outcome: "pass"}}, checks.Options{Unreadable: []string{"web"}})
 
 	assert.Equal(t, reportchecks.ConclusionFailure, run.Conclusion)
 	assert.Contains(t, run.Summary, "`web`")
@@ -38,21 +38,21 @@ func TestAVerdictThatCouldNotBeReadFailsTheCheckAndIsNamed(t *testing.T) {
 }
 
 func TestConclusionIsFailureForUnknownVerdict(t *testing.T) {
-	run := checks.Build([]outputjson.Verdict{
-		{Name: "core", Verdict: "pass"},
-		{Name: "weird", Verdict: "error"},
+	run := checks.Build([]storedverdicts.Verdict{
+		{Name: "core", Outcome: "pass"},
+		{Name: "weird", Outcome: "error"},
 	}, checks.Options{})
 	assert.Equal(t, reportchecks.ConclusionFailure, run.Conclusion,
 		"a non-pass verdict must fail the check, not silently go green")
 }
 
 func TestSeverityMapsToAnnotationLevel(t *testing.T) {
-	v := outputjson.Verdict{Name: "core", Verdict: "fail", Findings: []outputjson.VerdictFinding{
+	v := storedverdicts.Verdict{Name: "core", Outcome: "fail", Findings: []storedverdicts.Finding{
 		{Severity: "error", FilePath: "a.go", Line: 1, Status: "new"},
 		{Severity: "WARNING", FilePath: "b.go", Line: 2, Status: "new"},
 		{Severity: "note", FilePath: "c.go", Line: 3, Status: "new"},
 	}}
-	run := checks.Build([]outputjson.Verdict{v}, checks.Options{})
+	run := checks.Build([]storedverdicts.Verdict{v}, checks.Options{})
 	require.Len(t, run.Annotations, 3)
 	assert.Equal(t, reportchecks.LevelFailure, run.Annotations[0].Level)
 	assert.Equal(t, reportchecks.LevelWarning, run.Annotations[1].Level)
@@ -60,37 +60,37 @@ func TestSeverityMapsToAnnotationLevel(t *testing.T) {
 }
 
 func TestNewOnlySkipsExistingFindings(t *testing.T) {
-	v := outputjson.Verdict{Name: "core", Verdict: "fail", Findings: []outputjson.VerdictFinding{
+	v := storedverdicts.Verdict{Name: "core", Outcome: "fail", Findings: []storedverdicts.Finding{
 		{Severity: "error", FilePath: "a.go", Line: 1, Status: "new"},
 		{Severity: "error", FilePath: "b.go", Line: 2, Status: "existing"},
 	}}
-	run := checks.Build([]outputjson.Verdict{v}, checks.Options{NewOnly: true})
+	run := checks.Build([]storedverdicts.Verdict{v}, checks.Options{NewOnly: true})
 	require.Len(t, run.Annotations, 1)
 	assert.Equal(t, "a.go", run.Annotations[0].Path)
 }
 
 func TestNewOnlyKeepsUnknownStatusFindings(t *testing.T) {
-	v := outputjson.Verdict{Name: "core", Verdict: "fail", Findings: []outputjson.VerdictFinding{
+	v := storedverdicts.Verdict{Name: "core", Outcome: "fail", Findings: []storedverdicts.Finding{
 		{Severity: "error", FilePath: "a.go", Line: 1, Status: ""},
 	}}
-	run := checks.Build([]outputjson.Verdict{v}, checks.Options{NewOnly: true})
+	run := checks.Build([]storedverdicts.Verdict{v}, checks.Options{NewOnly: true})
 	assert.Len(t, run.Annotations, 1, "no-baseline findings must survive new-only")
 }
 
 func TestWithoutNewOnlyKeepsExistingFindings(t *testing.T) {
-	v := outputjson.Verdict{Name: "core", Verdict: "fail", Findings: []outputjson.VerdictFinding{
+	v := storedverdicts.Verdict{Name: "core", Outcome: "fail", Findings: []storedverdicts.Finding{
 		{Severity: "error", FilePath: "a.go", Line: 1, Status: "new"},
 		{Severity: "error", FilePath: "b.go", Line: 2, Status: "existing"},
 	}}
-	run := checks.Build([]outputjson.Verdict{v}, checks.Options{NewOnly: false})
+	run := checks.Build([]storedverdicts.Verdict{v}, checks.Options{NewOnly: false})
 	assert.Len(t, run.Annotations, 2)
 }
 
 func TestAnnotationCarriesFileLineMessageAndTitle(t *testing.T) {
-	v := outputjson.Verdict{Name: "core", Verdict: "fail", Findings: []outputjson.VerdictFinding{
+	v := storedverdicts.Verdict{Name: "core", Outcome: "fail", Findings: []storedverdicts.Finding{
 		{Tool: "golangci-lint", RuleID: "errcheck", Severity: "error", FilePath: "core/x.go", Line: 10, Message: "unchecked error", Status: "new"},
 	}}
-	run := checks.Build([]outputjson.Verdict{v}, checks.Options{})
+	run := checks.Build([]storedverdicts.Verdict{v}, checks.Options{})
 	require.Len(t, run.Annotations, 1)
 	annotation := run.Annotations[0]
 	assert.Equal(t, "core/x.go", annotation.Path)
@@ -102,17 +102,17 @@ func TestAnnotationCarriesFileLineMessageAndTitle(t *testing.T) {
 }
 
 func TestZeroLineIsClampedToGitHubMinimum(t *testing.T) {
-	v := outputjson.Verdict{Name: "core", Verdict: "fail", Findings: []outputjson.VerdictFinding{
+	v := storedverdicts.Verdict{Name: "core", Outcome: "fail", Findings: []storedverdicts.Finding{
 		{Severity: "error", FilePath: "core/x.go", Line: 0, Status: "new"},
 	}}
-	run := checks.Build([]outputjson.Verdict{v}, checks.Options{})
+	run := checks.Build([]storedverdicts.Verdict{v}, checks.Options{})
 	require.Len(t, run.Annotations, 1)
 	assert.Equal(t, 1, run.Annotations[0].StartLine)
 	assert.Equal(t, 1, run.Annotations[0].EndLine)
 }
 
 func TestHeadSHADefaultsToFirstVerdictButOptionWins(t *testing.T) {
-	verdicts := []outputjson.Verdict{{Name: "core", Verdict: "pass", CommitSHA: "abc123"}}
+	verdicts := []storedverdicts.Verdict{{Name: "core", Outcome: "pass", CommitSHA: "abc123"}}
 	assert.Equal(t, "abc123", checks.Build(verdicts, checks.Options{}).HeadSHA)
 	assert.Equal(t, "override", checks.Build(verdicts, checks.Options{HeadSHA: "override"}).HeadSHA)
 }
@@ -123,10 +123,10 @@ func TestCheckNameDefaultsToGavel(t *testing.T) {
 }
 
 func TestSummaryListsProjectsCoverageAndViolations(t *testing.T) {
-	verdicts := []outputjson.Verdict{
-		{Name: "core", Verdict: "pass", CoveragePercent: floatPtr(94.6), Delta: &outputjson.VerdictDelta{NewCount: 0, FixedCount: 2}},
-		{Name: "web", Verdict: "fail", Delta: &outputjson.VerdictDelta{NewCount: 3},
-			Violations: []outputjson.VerdictViolation{{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "forbidden import"}}},
+	verdicts := []storedverdicts.Verdict{
+		{Name: "core", Outcome: "pass", CoveragePercent: floatPtr(94.6), Delta: &storedverdicts.Delta{NewCount: 0, FixedCount: 2}},
+		{Name: "web", Outcome: "fail", Delta: &storedverdicts.Delta{NewCount: 3},
+			Violations: []storedverdicts.Violation{{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "forbidden import"}}},
 	}
 	run := checks.Build(verdicts, checks.Options{})
 	assert.Contains(t, run.Summary, "core")
@@ -137,9 +137,9 @@ func TestSummaryListsProjectsCoverageAndViolations(t *testing.T) {
 }
 
 func TestBridgeFindingAnnotationIsMarkedAndCatalogIsNot(t *testing.T) {
-	run := checks.Build([]outputjson.Verdict{{
-		Name: "core", Verdict: "fail",
-		Findings: []outputjson.VerdictFinding{
+	run := checks.Build([]storedverdicts.Verdict{{
+		Name: "core", Outcome: "fail",
+		Findings: []storedverdicts.Finding{
 			{Tool: "shellcheck", RuleID: "SC2086", Severity: "warning", FilePath: "a.sh", Line: 2, Message: "quote it", Provenance: "bridge"},
 			{Tool: "golangci-lint", RuleID: "errcheck", Severity: "error", FilePath: "a.go", Line: 3, Message: "unchecked", Provenance: "catalog"},
 			{Tool: "legacy", RuleID: "R", Severity: "error", FilePath: "b.go", Line: 4, Message: "no provenance"},
@@ -153,8 +153,8 @@ func TestBridgeFindingAnnotationIsMarkedAndCatalogIsNot(t *testing.T) {
 }
 
 func TestSummaryOfACircleBetweenLayersHasNoArrowToNowhere(t *testing.T) {
-	verdicts := []outputjson.Verdict{{Name: "web", Verdict: "fail",
-		Violations: []outputjson.VerdictViolation{{Rule: "detect_cycles", SourcePkg: "application,platform", Message: "circle"}}}}
+	verdicts := []storedverdicts.Verdict{{Name: "web", Outcome: "fail",
+		Violations: []storedverdicts.Violation{{Rule: "detect_cycles", SourcePkg: "application,platform", Message: "circle"}}}}
 
 	run := checks.Build(verdicts, checks.Options{})
 

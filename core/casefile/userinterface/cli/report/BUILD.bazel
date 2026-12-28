@@ -10,7 +10,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/reportchecks",
-        "//core/casefile/userinterface/cli/judge/output/json",
+        "//core/casefile/application/storedverdicts",
         "//core/casefile/userinterface/cli/report/checks",
         "@com_github_spf13_cobra//:cobra",
     ],
@@ -22,6 +22,7 @@ go_test(
     deps = [
         ":report",
         "//core/casefile/application/reportchecks",
+        "//core/casefile/infrastructure/verdictfile",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

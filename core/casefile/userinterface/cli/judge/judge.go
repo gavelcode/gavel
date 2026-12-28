@@ -20,6 +20,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/application/targetscope"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
@@ -60,6 +61,7 @@ func NewRunner(
 	connect ServerConnector,
 	sources sendtoserver.SourceReader,
 	projectGates preparegate.ProjectGates,
+	verdicts storedverdicts.Verdicts,
 ) Runner {
 	if registrar == nil {
 		panic("judge: Registrar must not be nil")
@@ -79,6 +81,9 @@ func NewRunner(
 	if projectGates == nil {
 		panic("judge: ProjectGates must not be nil")
 	}
+	if verdicts == nil {
+		panic("judge: Verdicts must not be nil")
+	}
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
@@ -96,6 +101,7 @@ func NewRunner(
 		connect:          connect,
 		sources:          sources,
 		projectGates:     projectGates,
+		verdicts:         verdicts,
 	}}
 }
 
@@ -232,7 +238,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		}
 	}
 	if storesVerdict(opts) {
-		if err := outputjson.WriteCache(workspace, results); err != nil {
+		if err := deps.verdicts.Save(ctx, workspace, storedOf(results)); err != nil {
 			return fmt.Errorf("write results cache: %w", err)
 		}
 	}
@@ -266,6 +272,14 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		return ErrVerdictFail
 	}
 	return nil
+}
+
+func storedOf(results []pipeline.Result) []storedverdicts.Verdict {
+	stored := make([]storedverdicts.Verdict, 0, len(results))
+	for _, result := range results {
+		stored = append(stored, result.Stored())
+	}
+	return stored
 }
 
 func setupWorkspace(ctx context.Context, writer io.Writer, opts Options, deps deps) (string, declaredworkspace.Workspace, error) {

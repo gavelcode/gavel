@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report"
 )
 
@@ -43,6 +44,7 @@ func (failingWriter) Write([]byte) (int, error) {
 
 func runReport(workspace string, publisher reportchecks.Publisher, arguments ...string) (string, error) {
 	command := report.NewCommand(
+		verdictfile.Store{},
 		func() (string, error) { return workspace, nil },
 		func(string, string) (reportchecks.Publisher, error) { return publisher, nil },
 	)
@@ -62,12 +64,12 @@ func writeVerdict(t *testing.T, workspace, project, content string) {
 }
 
 func TestNewCommandUsesReportVerb(t *testing.T) {
-	command := report.NewCommand(nil, nil)
+	command := report.NewCommand(nil, nil, nil)
 	assert.Equal(t, "report", command.Use)
 }
 
 func TestNewCommandRegistersEverySpecFlag(t *testing.T) {
-	command := report.NewCommand(nil, nil)
+	command := report.NewCommand(nil, nil, nil)
 	for _, name := range []string{
 		"to", "github-token", "repo", "commit", "check-name", "new-only", "project",
 	} {
@@ -237,6 +239,7 @@ func TestReportPropagatesWarningWriteError(t *testing.T) {
 	writeVerdict(t, workspace, "web", `{ not json`)
 
 	command := report.NewCommand(
+		verdictfile.Store{},
 		func() (string, error) { return workspace, nil },
 		func(string, string) (reportchecks.Publisher, error) {
 			return &fakePublisher{result: reportchecks.Published{URL: "u"}}, nil
@@ -254,6 +257,7 @@ func TestReportPropagatesFinalWriteError(t *testing.T) {
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
 
 	command := report.NewCommand(
+		verdictfile.Store{},
 		func() (string, error) { return workspace, nil },
 		func(string, string) (reportchecks.Publisher, error) {
 			return &fakePublisher{result: reportchecks.Published{URL: "u"}}, nil
@@ -268,6 +272,7 @@ func TestReportPropagatesFinalWriteError(t *testing.T) {
 
 func TestReportValidatesPublisherBeforeTouchingWorkspace(t *testing.T) {
 	command := report.NewCommand(
+		verdictfile.Store{},
 		func() (string, error) {
 			t.Fatal("workspace resolved before the publisher was validated")
 			return "", nil
@@ -296,6 +301,7 @@ func TestReportErrorsWhenProjectHasNoVerdict(t *testing.T) {
 
 func TestReportPropagatesWorkspaceError(t *testing.T) {
 	command := report.NewCommand(
+		verdictfile.Store{},
 		func() (string, error) { return "", errors.New("no workspace") },
 		func(string, string) (reportchecks.Publisher, error) { return &fakePublisher{}, nil },
 	)

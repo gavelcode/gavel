@@ -39,6 +39,7 @@ import (
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectgate"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
@@ -163,13 +164,13 @@ var _ StructureVerifier = stubStructureVerifier{}
 func TestNewCommand_PanicsOnNilVerifier(t *testing.T) {
 	dependencies := newTestDeps()
 	assert.Panics(t, func() {
-		NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, nil, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+		NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, nil, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 	})
 }
 
 func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 
 	assert.Equal(t, "judge", cmd.Use)
 	assert.NotNil(t, cmd.RunE)
@@ -177,7 +178,7 @@ func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
 
 func TestNewCommand_HasNoGavelspaceFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 
 	assert.Nil(t, cmd.Flags().Lookup("gavelspace"))
 }
@@ -186,7 +187,7 @@ func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 	for _, flagName := range []string{"quick", "affected", "target-file", "base-ref"} {
 		t.Run(flagName, func(t *testing.T) {
 			dependencies := newTestDeps()
-			cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+			cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 
 			assert.Nil(t, cmd.Flags().Lookup(flagName))
 			assert.Nil(t, cmd.Flags().ShorthandLookup("q"))
@@ -196,7 +197,7 @@ func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 
 func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"--quick"})
@@ -209,7 +210,7 @@ func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
 
 func TestNewCommand_HasProjectFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 
 	flag := cmd.Flags().Lookup("project")
 	require.NotNil(t, flag)
@@ -218,7 +219,7 @@ func TestNewCommand_HasProjectFlag(t *testing.T) {
 
 func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 
 	flag := cmd.Flags().Lookup("absolute")
 	require.NotNil(t, flag)
@@ -227,7 +228,7 @@ func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 
 func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 
 	flag := cmd.Flags().Lookup("require-submit")
 	require.NotNil(t, flag)
@@ -236,7 +237,7 @@ func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 
 func TestNewCommand_HasOutputSARIFFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 
 	flag := cmd.Flags().Lookup("output-sarif")
 	require.NotNil(t, flag)
@@ -260,14 +261,14 @@ func (stubRegistrar) Register(context.Context, declaredworkspace.Request) (decla
 func TestNewRunner_PanicsOnNilRegistrar(t *testing.T) {
 	dependencies := newTestDeps()
 	assert.PanicsWithValue(t, "judge: Registrar must not be nil", func() {
-		NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates)
+		NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{})
 	})
 }
 
 func TestNewCommand_PanicsOnNilWorkspaceResolver(t *testing.T) {
 	dependencies := newTestDeps()
 	assert.Panics(t, func() {
-		NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, nil, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+		NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, nil, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 	})
 }
 
@@ -474,6 +475,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 		connect:          stubServerConnector,
 		sources:          stubSourceReader,
 		projectGates:     projectgate.New(updatequalitygate.NewHandler(projectRepo)),
+		verdicts:         verdictfile.Store{},
 	}
 }
 
@@ -1368,10 +1370,13 @@ func TestRun_ConnectsToTheServerNamingTheGavelspaceOfGavelYaml(t *testing.T) {
 func TestNewRunner_PanicsWithoutConnectorOrSources(t *testing.T) {
 	dependencies := newTestDeps()
 	assert.Panics(t, func() {
-		NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubSourceReader, stubProjectGates)
+		NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubSourceReader, stubProjectGates, verdictfile.Store{})
 	})
 	assert.Panics(t, func() {
-		NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, nil, stubProjectGates)
+		NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, nil, stubProjectGates, verdictfile.Store{})
+	})
+	assert.Panics(t, func() {
+		NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, nil)
 	})
 }
 
@@ -1546,7 +1551,7 @@ func TestRun_WriteCacheError(t *testing.T) {
 	dependencies.resolveWorkspace = func() (string, error) { return "/dev/null/bad", nil }
 
 	writeCmd := NewCommand(NewRunner(dependencies.submitH, dependencies.collectEvH, dependencies.registrar,
-		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 
 	var buf bytes.Buffer
 	writeCmd.SetOut(&buf)
@@ -1822,7 +1827,7 @@ func commandFor(dependencies deps, args []string) (*cobra.Command, []string) {
 		return newQuickCommand(dependencies), args[1:]
 	}
 	return NewCommand(NewRunner(dependencies.submitH, dependencies.collectEvH, dependencies.registrar,
-		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, stubServerConnector, stubSourceReader, stubProjectGates)), args
+		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{})), args
 }
 
 func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
@@ -1898,7 +1903,7 @@ func TestEmitLCOV_WriteError(t *testing.T) {
 
 func TestNewCommand_HasOutputLCOVFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates, verdictfile.Store{}))
 
 	flag := cmd.Flags().Lookup("output-lcov")
 	require.NotNil(t, flag)
@@ -2523,7 +2528,7 @@ func runOneErrorFinding(t *testing.T, server *judgingServer, yamlProject project
 	)
 	var cmd = NewCommand(NewRunner(dependencies.submitH, dependencies.collectEvH, dependencies.registrar, dependencies.baselines,
 		dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, dependencies.connect, stubSourceReader,
-		dependencies.projectGates))
+		dependencies.projectGates, dependencies.verdicts))
 	if quick {
 		cmd = newQuickCommand(dependencies)
 	}

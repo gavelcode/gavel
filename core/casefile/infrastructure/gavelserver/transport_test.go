@@ -49,8 +49,9 @@ func (p *posted) all() []map[string]any {
 }
 
 func (p *posted) fingerprints(index int) []string {
-	var out []string
-	for _, each := range p.all()[index]["findings"].([]any) {
+	found := p.all()[index]["findings"].([]any)
+	out := make([]string, 0, len(found))
+	for _, each := range found {
 		out = append(out, each.(map[string]any)["fingerprint"].(string))
 	}
 	return out
@@ -220,8 +221,9 @@ func sourceServer(t *testing.T, failOn map[int]int) (*httptest.Server, *posted) 
 }
 
 func sizes(held *posted) []int {
-	var out []int
-	for _, body := range held.all() {
+	bodies := held.all()
+	out := make([]int, 0, len(bodies))
+	for _, body := range bodies {
 		out = append(out, len(body["files"].([]any)))
 	}
 	return out

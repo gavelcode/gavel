@@ -38,6 +38,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
@@ -183,6 +184,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		RunsServers:         gavelspaceworkspace.NewRunsServers(resolveserver.NewHandler(gavelconfig.NewWorkspaceFinder()), bazel.WorkspaceDir),
 		RunsConnector:       connectRuns(gavelspaceworkspace.NewProjectKeys(loadWsHandler, bazel.WorkspaceDir), logger),
 		ChecksPublisher:     github.NewChecksPublisher,
+		Verdicts:            verdictfile.Store{},
 	}
 
 	return app.NewRootCommand(deps)

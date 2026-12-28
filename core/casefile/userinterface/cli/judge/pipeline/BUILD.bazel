@@ -20,6 +20,7 @@ go_library(
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/sendtoserver",
+        "//core/casefile/application/storedverdicts",
         "//core/casefile/application/submit",
     ],
 )
@@ -29,6 +30,7 @@ go_test(
     srcs = [
         "local_test.go",
         "options_test.go",
+        "result_test.go",
         "server_test.go",
     ],
     embed = [":pipeline"],
@@ -40,6 +42,7 @@ go_test(
         "//core/casefile/application/ingestevidence",
         "//core/casefile/application/recordbaseline",
         "//core/casefile/application/sendtoserver",
+        "//core/casefile/application/storedverdicts",
         "//core/casefile/application/submit",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects",

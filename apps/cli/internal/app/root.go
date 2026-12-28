@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/lint"
@@ -59,6 +60,7 @@ type Deps struct {
 	RunsConnector       trends.RunsConnector
 	RunsServers         listserverruns.Servers
 	ChecksPublisher     report.PublisherFactory
+	Verdicts            storedverdicts.Verdicts
 }
 
 func NewRootCommand(deps Deps) *cobra.Command {
@@ -91,7 +93,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 		deps.WorkspaceRegistrar, deps.Baselines,
 		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,
 		deps.Logger, deps.JudgeTargetResolver,
-		deps.ServerConnector, deps.SourceReader, deps.ProjectGates,
+		deps.ServerConnector, deps.SourceReader, deps.ProjectGates, deps.Verdicts,
 	)
 	root.AddCommand(judge.NewCommand(runner))
 	root.AddCommand(lint.NewCommand(runner))
@@ -99,7 +101,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.ValidateWorkspace))
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
 	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, deps.RegisterDeclared, NewBaselineSummary(deps.GetBaselineHandler)))
-	root.AddCommand(report.NewCommand(deps.WorkspaceResolver, deps.ChecksPublisher))
+	root.AddCommand(report.NewCommand(deps.Verdicts, deps.WorkspaceResolver, deps.ChecksPublisher))
 	root.AddCommand(trends.NewCommand(deps.RunsServers, deps.RunsConnector))
 	root.AddCommand(gavelmcp.NewCommand(deps.Version))
 

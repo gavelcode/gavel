@@ -239,14 +239,6 @@ func toRulingDTOs(rulings []finalize.RulingView) []rulingDTO {
 func toFindingDTOs(result pipeline.Result) []findingDTO {
 	out := make([]findingDTO, 0, len(result.Findings))
 	for _, finding := range result.Findings {
-		status := ""
-		if result.Delta.HasPrevious {
-			if result.Delta.NewFingerprints[finding.FingerprintID] {
-				status = "new"
-			} else {
-				status = "existing"
-			}
-		}
 		out = append(out, findingDTO{
 			Tool:          finding.Tool,
 			RuleID:        finding.RuleID,
@@ -255,7 +247,7 @@ func toFindingDTOs(result pipeline.Result) []findingDTO {
 			Line:          finding.Line,
 			Message:       finding.Message,
 			FingerprintID: finding.FingerprintID,
-			Status:        status,
+			Status:        result.FindingStatus(finding.FingerprintID),
 			Provenance:    provenanceOrCatalog(finding.Provenance),
 		})
 	}
@@ -265,20 +257,12 @@ func toFindingDTOs(result pipeline.Result) []findingDTO {
 func toViolationDTOs(result pipeline.Result) []violationDTO {
 	out := make([]violationDTO, 0, len(result.Violations))
 	for _, violation := range result.Violations {
-		status := ""
-		if result.Delta.HasArchPrevious {
-			if result.Delta.NewViolationIDs[violation.ID()] {
-				status = "new"
-			} else {
-				status = "existing"
-			}
-		}
 		out = append(out, violationDTO{
 			Rule:      violation.Rule,
 			SourcePkg: violation.SourcePkg,
 			TargetPkg: violation.TargetPkg,
 			Message:   violation.Message,
-			Status:    status,
+			Status:    result.ViolationStatus(violation),
 		})
 	}
 	return out

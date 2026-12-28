@@ -32,6 +32,7 @@ go_library(
         "//core/casefile/infrastructure/sarif",
         "//core/casefile/infrastructure/sourcecode",
         "//core/casefile/infrastructure/sourcefiles",
+        "//core/casefile/infrastructure/verdictfile",
         "//core/casefile/userinterface/cli/judge",
         "//core/gavelspace/application/initworkspace",
         "//core/gavelspace/application/loadgavelspace",

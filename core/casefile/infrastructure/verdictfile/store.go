@@ -1,0 +1,186 @@
+package verdictfile
+
+import (
+	"context"
+	encjson "encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
+)
+
+const (
+	dirPermission  = 0o755
+	filePermission = 0o644
+
+	gavelDir    = ".gavel"
+	resultsDir  = "results"
+	verdictFile = "verdict.json"
+)
+
+type Store struct{}
+
+type findingFile struct {
+	Tool        string `json:"tool"`
+	RuleID      string `json:"rule_id"`
+	Severity    string `json:"severity"`
+	FilePath    string `json:"file_path"`
+	Line        int    `json:"line"`
+	Message     string `json:"message"`
+	Fingerprint string `json:"fingerprint"`
+	Status      string `json:"status,omitempty"`
+	Provenance  string `json:"provenance"`
+}
+
+type violationFile struct {
+	Rule      string `json:"rule"`
+	SourcePkg string `json:"source_pkg"`
+	TargetPkg string `json:"target_pkg"`
+	Message   string `json:"message"`
+	Status    string `json:"status,omitempty"`
+}
+
+type deltaFile struct {
+	HasPrevious   bool `json:"has_previous"`
+	NewCount      int  `json:"new_count"`
+	FixedCount    int  `json:"fixed_count"`
+	ExistingCount int  `json:"existing_count"`
+}
+
+type verdictContent struct {
+	Name            string          `json:"name"`
+	Verdict         string          `json:"verdict"`
+	CommitSHA       string          `json:"commit_sha,omitempty"`
+	Branch          string          `json:"branch,omitempty"`
+	StartedAt       string          `json:"started_at,omitempty"`
+	CoveragePercent *float64        `json:"coverage_percent,omitempty"`
+	Findings        []findingFile   `json:"findings"`
+	Violations      []violationFile `json:"violations,omitempty"`
+	Delta           *deltaFile      `json:"delta,omitempty"`
+}
+
+func (Store) Save(_ context.Context, workspace string, verdicts []storedverdicts.Verdict) error {
+	for _, verdict := range verdicts {
+		if err := save(workspace, verdict); err != nil {
+			return fmt.Errorf("cache %s: %w", verdict.Name, err)
+		}
+	}
+	return nil
+}
+
+func save(workspace string, verdict storedverdicts.Verdict) error {
+	dir := filepath.Join(workspace, gavelDir, resultsDir, verdict.Name)
+	if err := os.MkdirAll(dir, dirPermission); err != nil {
+		return fmt.Errorf("create results dir: %w", err)
+	}
+	data, err := encjson.MarshalIndent(contentOf(verdict), "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal verdict: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, verdictFile), data, filePermission); err != nil {
+		return fmt.Errorf("write verdict: %w", err)
+	}
+	return nil
+}
+
+func contentOf(verdict storedverdicts.Verdict) verdictContent {
+	content := verdictContent{
+		Name:            verdict.Name,
+		Verdict:         verdict.Outcome,
+		CommitSHA:       verdict.CommitSHA,
+		Branch:          verdict.Branch,
+		CoveragePercent: verdict.CoveragePercent,
+		Findings:        make([]findingFile, 0, len(verdict.Findings)),
+	}
+	if !verdict.StartedAt.IsZero() {
+		content.StartedAt = verdict.StartedAt.UTC().Format(time.RFC3339)
+	}
+	for _, finding := range verdict.Findings {
+		content.Findings = append(content.Findings, findingFile(finding))
+	}
+	for _, violation := range verdict.Violations {
+		content.Violations = append(content.Violations, violationFile(violation))
+	}
+	if verdict.Delta != nil {
+		delta := deltaFile(*verdict.Delta)
+		content.Delta = &delta
+	}
+	return content
+}
+
+func (Store) Load(_ context.Context, workspace string) (storedverdicts.Loaded, error) {
+	dir := filepath.Join(workspace, gavelDir, resultsDir)
+	if _, err := os.ReadDir(dir); err != nil {
+		if os.IsNotExist(err) {
+			return storedverdicts.Loaded{}, storedverdicts.ErrNoResults
+		}
+		return storedverdicts.Loaded{}, fmt.Errorf("read results dir: %w", err)
+	}
+
+	var verdictPaths []string
+	walkErr := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return fmt.Errorf("read %s: %w", path, walkErr)
+		}
+		if entry.Name() == verdictFile {
+			verdictPaths = append(verdictPaths, path)
+		}
+		return nil
+	})
+	if walkErr != nil {
+		return storedverdicts.Loaded{}, fmt.Errorf("walk the results of %s: %w", dir, walkErr)
+	}
+
+	var loaded storedverdicts.Loaded
+	for _, path := range verdictPaths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return storedverdicts.Loaded{}, fmt.Errorf("read %s: %w", path, err)
+		}
+		var content verdictContent
+		if err := encjson.Unmarshal(data, &content); err != nil {
+			loaded.Unreadable = append(loaded.Unreadable, storedverdicts.Unreadable{Project: projectOf(dir, path), Location: path})
+			continue
+		}
+		loaded.Verdicts = append(loaded.Verdicts, verdictOf(content))
+	}
+	if len(loaded.Verdicts) == 0 {
+		return loaded, storedverdicts.ErrNoResults
+	}
+	return loaded, nil
+}
+
+func projectOf(results, verdictPath string) string {
+	name, err := filepath.Rel(results, filepath.Dir(verdictPath))
+	if err != nil {
+		return filepath.ToSlash(filepath.Dir(verdictPath))
+	}
+	return filepath.ToSlash(name)
+}
+
+func verdictOf(content verdictContent) storedverdicts.Verdict {
+	verdict := storedverdicts.Verdict{
+		Name:            content.Name,
+		Outcome:         content.Verdict,
+		CommitSHA:       content.CommitSHA,
+		Branch:          content.Branch,
+		CoveragePercent: content.CoveragePercent,
+	}
+	if startedAt, err := time.Parse(time.RFC3339, content.StartedAt); err == nil {
+		verdict.StartedAt = startedAt
+	}
+	for _, finding := range content.Findings {
+		verdict.Findings = append(verdict.Findings, storedverdicts.Finding(finding))
+	}
+	for _, violation := range content.Violations {
+		verdict.Violations = append(verdict.Violations, storedverdicts.Violation(violation))
+	}
+	if content.Delta != nil {
+		delta := storedverdicts.Delta(*content.Delta)
+		verdict.Delta = &delta
+	}
+	return verdict
+}

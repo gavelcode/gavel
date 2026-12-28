@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "verdictfile",
+    srcs = ["store.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile",
+    visibility = ["//visibility:public"],
+    deps = ["//core/casefile/application/storedverdicts"],
+)
+
+go_test(
+    name = "verdictfile_test",
+    srcs = ["store_test.go"],
+    deps = [
+        ":verdictfile",
+        "//core/casefile/application/storedverdicts",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

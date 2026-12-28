@@ -1,0 +1,68 @@
+package storedverdicts
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+const (
+	StatusNew      = "new"
+	StatusExisting = "existing"
+)
+
+var ErrNoResults = errors.New("no judge results found under .gavel/results; run `gavel judge` first")
+
+type Finding struct {
+	Tool        string
+	RuleID      string
+	Severity    string
+	FilePath    string
+	Line        int
+	Message     string
+	Fingerprint string
+	Status      string
+	Provenance  string
+}
+
+type Violation struct {
+	Rule      string
+	SourcePkg string
+	TargetPkg string
+	Message   string
+	Status    string
+}
+
+type Delta struct {
+	HasPrevious   bool
+	NewCount      int
+	FixedCount    int
+	ExistingCount int
+}
+
+type Verdict struct {
+	Name            string
+	Outcome         string
+	CommitSHA       string
+	Branch          string
+	StartedAt       time.Time
+	CoveragePercent *float64
+	Findings        []Finding
+	Violations      []Violation
+	Delta           *Delta
+}
+
+type Unreadable struct {
+	Project  string
+	Location string
+}
+
+type Loaded struct {
+	Verdicts   []Verdict
+	Unreadable []Unreadable
+}
+
+type Verdicts interface {
+	Save(ctx context.Context, workspace string, verdicts []Verdict) error
+	Load(ctx context.Context, workspace string) (Loaded, error)
+}

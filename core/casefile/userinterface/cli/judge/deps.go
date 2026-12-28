@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 )
 
@@ -52,6 +53,7 @@ type deps struct {
 	connect          ServerConnector
 	sources          sendtoserver.SourceReader
 	projectGates     preparegate.ProjectGates
+	verdicts         storedverdicts.Verdicts
 	server           RemoteServer
 	sendToServer     *sendtoserver.Handler
 	targetResolver   TargetResolver

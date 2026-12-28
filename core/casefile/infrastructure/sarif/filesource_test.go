@@ -89,7 +89,7 @@ func TestFileSourceReaderDoesNotCallAFileItCannotReadMissing(t *testing.T) {
 	path := filepath.Join(dir, "secret.go")
 	require.NoError(t, os.WriteFile(path, []byte("a\n"), 0o644))
 	require.NoError(t, os.Chmod(path, 0))
-	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(path, 0o644)) })
 
 	_, err := sarif.NewFileSourceReader(dir).ReadLine("secret.go", 1)
 

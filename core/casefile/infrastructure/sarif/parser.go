@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/parsefindings"
@@ -63,15 +62,15 @@ func (p *Parser) Parse(_ context.Context, data []byte) ([]parsefindings.Parsed, 
 	for _, run := range doc.Runs {
 		toolName := run.Tool.Driver.Name
 		ruleLevels := indexRuleLevels(run.Tool.Driver.Rules)
-		for i, result := range run.Results {
+		for position, result := range run.Results {
 			parsed, err := toParsed(toolName, ruleLevels, result)
 			if err != nil {
-				return nil, fmt.Errorf("%w: result %d: %w", ErrInvalidResult, i, err)
+				return nil, fmt.Errorf("%w: result %d: %w", ErrInvalidResult, position, err)
 			}
 			if parsed.ToolFingerprint == "" {
 				parsed.LineText, err = lineTextOf(p.source, parsed.FilePath, parsed.Line)
 				if err != nil {
-					return nil, fmt.Errorf("read the source line of result %d (%s:%d): %w", i, parsed.FilePath, parsed.Line, err)
+					return nil, fmt.Errorf("read the source line of result %d (%s:%d): %w", position, parsed.FilePath, parsed.Line, err)
 				}
 			}
 			out = append(out, parsed)
@@ -164,9 +163,8 @@ func unescapeURI(uri string) string {
 	}
 	var decoded strings.Builder
 	for index := 0; index < len(uri); index++ {
-		if uri[index] == '%' && index+2 < len(uri) && isHex(uri[index+1]) && isHex(uri[index+2]) {
-			value, _ := strconv.ParseUint(uri[index+1:index+3], 16, 8)
-			decoded.WriteByte(byte(value))
+		if uri[index] == '%' && index+2 < len(uri) && hexValue(uri[index+1]) >= 0 && hexValue(uri[index+2]) >= 0 {
+			decoded.WriteByte(byte(hexValue(uri[index+1])<<4 | hexValue(uri[index+2])))
 			index += 2
 			continue
 		}
@@ -175,8 +173,18 @@ func unescapeURI(uri string) string {
 	return decoded.String()
 }
 
-func isHex(character byte) bool {
-	return character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F'
+const hexLetterOffset = 10
+
+func hexValue(character byte) int {
+	switch {
+	case character >= '0' && character <= '9':
+		return int(character - '0')
+	case character >= 'a' && character <= 'f':
+		return int(character-'a') + hexLetterOffset
+	case character >= 'A' && character <= 'F':
+		return int(character-'A') + hexLetterOffset
+	}
+	return -1
 }
 
 func trimBazelBinPrefix(path string) string {
@@ -207,7 +215,7 @@ func lineTextOf(src SourceReader, filePath string, line int) (string, error) {
 		return "", nil
 	}
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("read the line %d of %s: %w", line, filePath, err)
 	}
 	return content, nil
 }

@@ -313,7 +313,7 @@ func TestBatchRunner_ABridgeThatBreaksTheSharedBuildIsNotChargedToTheCatalog(t *
 	require.Len(t, inner.analysisCalls, 2)
 	assert.Len(t, inner.analysisCalls[0].Aspects, 4)
 	assert.Len(t, inner.analysisCalls[1].Aspects, 2, "the catalog is built again without the bridges")
-	assert.NoError(t, lint.BuildWarning)
+	require.NoError(t, lint.BuildWarning)
 	assert.Len(t, lint.SARIFFiles[lintAspect], 1)
 	require.NoError(t, healthyErr)
 	assert.Len(t, healthy.Files, 1)

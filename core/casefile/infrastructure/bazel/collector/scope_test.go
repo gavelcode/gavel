@@ -111,19 +111,19 @@ func TestFindingsInTheScopeOfTheProject(t *testing.T) {
 			want:     []string{"payments/p.lint.sarif"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			workspace := packagesWithBuildFiles(t, tc.packages...)
+	for _, scenario := range cases {
+		t.Run(scenario.name, func(t *testing.T) {
+			workspace := packagesWithBuildFiles(t, scenario.packages...)
 			var files []runner.SARIFFile
-			for _, name := range tc.reported {
+			for _, name := range scenario.reported {
 				files = append(files, reportOf(name))
 			}
 			c := collector.NewBazelFindingsCollector(&fakeAnalysisRunner{files: map[string][]runner.SARIFFile{lintAspect: files}})
 
-			run, err := c.CollectFindings(context.Background(), workspace, tc.targets, map[string][]string{"go": {"golangci-lint"}}, nil)
+			run, err := c.CollectFindings(context.Background(), workspace, scenario.targets, map[string][]string{"go": {"golangci-lint"}}, nil)
 
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, namesOf(run.Reports))
+			assert.Equal(t, scenario.want, namesOf(run.Reports))
 		})
 	}
 }

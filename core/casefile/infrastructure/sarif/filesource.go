@@ -18,19 +18,25 @@ func NewFileSourceReader(workspace string) *FileSourceReader {
 	return &FileSourceReader{workspace: workspace}
 }
 
-func (r *FileSourceReader) ReadLine(filePath string, line int) (string, error) {
+func (r *FileSourceReader) ReadLine(filePath string, line int) (text string, err error) {
 	if line <= 0 {
 		return "", fmt.Errorf("%w: line must be positive, got %d", ErrNoSuchLine, line)
 	}
-	file, err := r.open(filePath)
+	root, err := os.OpenRoot(r.workspace)
+	if err != nil {
+		return "", fmt.Errorf("open the workspace %s: %w", r.workspace, err)
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+
+	file, err := openRegular(root, filePath)
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { err = errors.Join(err, file.Close()) }()
 
 	reader := bufio.NewReader(file)
 	for current := 1; ; current++ {
-		text, found, err := nextLine(reader, current == line)
+		kept, found, err := nextLine(reader, current == line)
 		if err != nil {
 			return "", fmt.Errorf("read %s: %w", filePath, err)
 		}
@@ -38,18 +44,12 @@ func (r *FileSourceReader) ReadLine(filePath string, line int) (string, error) {
 			return "", fmt.Errorf("%w: line %d of %s, which has %d", ErrNoSuchLine, line, filePath, current-1)
 		}
 		if current == line {
-			return string(bytes.TrimSpace(text)), nil
+			return string(bytes.TrimSpace(kept)), nil
 		}
 	}
 }
 
-func (r *FileSourceReader) open(filePath string) (*os.File, error) {
-	root, err := os.OpenRoot(r.workspace)
-	if err != nil {
-		return nil, fmt.Errorf("open the workspace %s: %w", r.workspace, err)
-	}
-	defer func() { _ = root.Close() }()
-
+func openRegular(root *os.Root, filePath string) (*os.File, error) {
 	info, err := root.Stat(filePath)
 	if err != nil {
 		return nil, notInTheWorkspace(filePath, err)
@@ -95,7 +95,7 @@ func nextLine(reader *bufio.Reader, keep bool) ([]byte, bool, error) {
 		case errors.Is(err, io.EOF):
 			return kept, consumed, nil
 		default:
-			return nil, false, err
+			return nil, false, fmt.Errorf("read a line: %w", err)
 		}
 	}
 }

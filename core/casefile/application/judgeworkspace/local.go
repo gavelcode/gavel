@@ -116,6 +116,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 			NewViolationIDs:         res.Delta.NewViolationIDs,
 			HasArchPrevious:         res.Delta.HasArchPrevious,
 		},
+		Newness:         newnessOf(collected, res.Delta, opts.Absolute),
 		FirstRun:        res.BaselineCreated,
 		RawSARIFDocs:    collected.SARIFDocs,
 		RawLCOV:         collected.RawLCOV,

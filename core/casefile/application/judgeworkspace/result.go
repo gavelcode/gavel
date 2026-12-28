@@ -30,6 +30,7 @@ type ProjectResult struct {
 	Findings               []evidencedto.Finding
 	Violations             []evidencedto.Violation
 	Delta                  Delta
+	Newness                Newness
 	FirstRun               bool
 	RawSARIFDocs           [][]byte
 	RawLCOV                []byte

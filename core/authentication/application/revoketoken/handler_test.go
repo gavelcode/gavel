@@ -17,6 +17,7 @@ import (
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 var (
@@ -66,6 +67,7 @@ func TestExecuteRejectsForeignToken(t *testing.T) {
 	_, err = revoketoken.NewHandler(tokens).Execute(context.Background(), cmd)
 	require.Error(t, err)
 	require.ErrorIs(t, err, revoketoken.ErrUnauthorized)
+	assert.Equal(t, failure.Forbidden, failure.Of(err))
 }
 
 func TestExecuteRejectsMissingToken(t *testing.T) {

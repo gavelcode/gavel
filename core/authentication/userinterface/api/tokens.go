@@ -99,10 +99,9 @@ func (h *Handler) DeleteMyToken(ctx context.Context, req gen.DeleteMyTokenReques
 		return gen.DeleteMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
 	if _, err := h.deps.RevokeToken.Execute(ctx, cmd); err != nil {
-		if errors.Is(err, revoketoken.ErrUnauthorized) {
-			return gen.DeleteMyToken403JSONResponse(httpx.NewProblem(http.StatusForbidden, "not your token")), nil
-		}
 		switch apperr.Of(err) {
+		case apperr.Forbidden:
+			return gen.DeleteMyToken403JSONResponse(httpx.NewProblem(http.StatusForbidden, "not your token")), nil
 		case apperr.NotFound:
 			return gen.DeleteMyToken404JSONResponse{NotFoundJSONResponse: httpx.NotFound("token not found")}, nil
 		case apperr.Validation:

@@ -187,14 +187,14 @@ func TestRunFindings_AFilterThatMatchesNothingSaysSoInsteadOfNoFindings(t *testi
 	result, err := runFindings(context.Background(), fakeCLI(t, twoFindings), FindingsInput{Rule: "errchek"})
 
 	require.NoError(t, err)
-	assert.Equal(t, "No finding matches rule \"errchek\" (2 findings without the filter).", strings.TrimSpace(result))
+	assert.Equal(t, "No new finding matches rule \"errchek\" (0 already accepted; 2 new without the filter).", strings.TrimSpace(result))
 }
 
 func TestRunFindings_BothFiltersAreNamed(t *testing.T) {
 	result, err := runFindings(context.Background(), fakeCLI(t, twoFindings), FindingsInput{Rule: "varnamelen", Severity: "error"})
 
 	require.NoError(t, err)
-	assert.Equal(t, "No finding matches rule \"varnamelen\" and severity \"error\" (2 findings without the filters).", strings.TrimSpace(result))
+	assert.Equal(t, "No new finding matches rule \"varnamelen\" and severity \"error\" (0 already accepted; 2 new without the filters).", strings.TrimSpace(result))
 }
 
 func TestRunFindings_OneFindingWithoutTheFilterIsCountedInTheSingular(t *testing.T) {
@@ -203,7 +203,7 @@ func TestRunFindings_OneFindingWithoutTheFilterIsCountedInTheSingular(t *testing
 	result, err := runFindings(context.Background(), fakeCLI(t, one), FindingsInput{Severity: "note"})
 
 	require.NoError(t, err)
-	assert.Equal(t, "No finding matches severity \"note\" (1 finding without the filter).", strings.TrimSpace(result))
+	assert.Equal(t, "No new finding matches severity \"note\" (0 already accepted; 1 new without the filter).", strings.TrimSpace(result))
 }
 
 func TestRunFindings_WithoutFindingsAFilterStillSaysNoFindings(t *testing.T) {
@@ -219,7 +219,7 @@ func TestRunFindings_TheIncompleteNoticeStaysInFrontOfTheNoMatchAnswer(t *testin
 	result, err := runFindings(context.Background(), fakeCLI(t, degraded), FindingsInput{Rule: "errchek"})
 
 	require.NoError(t, err)
-	assert.Less(t, indexOf(result, "Analysis incomplete"), indexOf(result, "No finding matches"))
+	assert.Less(t, indexOf(result, "Analysis incomplete"), indexOf(result, "No new finding matches"))
 }
 
 func TestFindingsInputTellsTheAcceptedSeverities(t *testing.T) {

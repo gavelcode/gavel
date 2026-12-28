@@ -573,7 +573,15 @@ func TestRunFindings_FiltersApplyToTheAcceptedOnesToo(t *testing.T) {
 	result, err := runFindings(context.Background(), fakeCLI(t, lintJSON(comparedProject)), FindingsInput{Rule: "unused"})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "No new findings (3 already accepted)")
+	assert.Contains(t, result, `No new finding matches rule "unused" (3 already accepted; 2 new without the filter).`)
+	assert.NotContains(t, result, "No new findings (")
+}
+
+func TestRunFindings_WithoutAFilterNothingNewIsStillNoNewFindings(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, lintJSON(allAcceptedProject)), FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No new findings (2 already accepted).")
 }
 
 func TestRunLintFile_ReportsOnlyWhatIsNewInTheFileAndCountsTheAcceptedOnes(t *testing.T) {

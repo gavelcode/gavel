@@ -64,9 +64,10 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 	incomplete := incompleteIn(notesOfLint(resp))
 	unlooked := projectsNobodyLooked(resp)
 	found := filterFindings(resp, input.Rule, input.Severity)
+	filtered := input.Rule != "" || input.Severity != ""
 	if len(found.all()) == 0 {
-		if reported := countFindings(resp); reported > 0 && (input.Rule != "" || input.Severity != "") {
-			return notes + noMatchAnswer(input, reported) + "\n", nil
+		if countFindings(resp) > 0 && filtered {
+			return notes + noNewMatchAnswer(input, 0, len(filterFindings(resp, "", "").fresh)) + "\n", nil
 		}
 		if incomplete {
 			return notes + "No finding was reported by the part of the analysis that ran.\n", nil
@@ -77,6 +78,9 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		return notes + "No findings.", nil
 	}
 	if len(found.fresh) == 0 && !input.IncludeAccepted {
+		if filtered {
+			return notes + noNewMatchAnswer(input, len(found.accepted), len(filterFindings(resp, "", "").fresh)) + "\n", nil
+		}
 		return notes + fmt.Sprintf("No new findings (%d already accepted).\n", len(found.accepted)), nil
 	}
 
@@ -108,7 +112,7 @@ func countFindings(resp lintResponse) int {
 	return total
 }
 
-func noMatchAnswer(input FindingsInput, reported int) string {
+func noNewMatchAnswer(input FindingsInput, accepted, freshWithoutFilter int) string {
 	var filters []string
 	if input.Rule != "" {
 		filters = append(filters, fmt.Sprintf("rule %q", input.Rule))
@@ -116,14 +120,11 @@ func noMatchAnswer(input FindingsInput, reported int) string {
 	if input.Severity != "" {
 		filters = append(filters, fmt.Sprintf("severity %q", input.Severity))
 	}
-	noun, filter := "findings", "filters"
-	if reported == 1 {
-		noun = "finding"
-	}
+	filter := "filters"
 	if len(filters) == 1 {
 		filter = "filter"
 	}
-	return fmt.Sprintf("No finding matches %s (%d %s without the %s).", strings.Join(filters, " and "), reported, noun, filter)
+	return fmt.Sprintf("No new finding matches %s (%d already accepted; %d new without the %s).", strings.Join(filters, " and "), accepted, freshWithoutFilter, filter)
 }
 
 type sortedFindings struct {

@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
@@ -56,8 +56,8 @@ func TestFileCoverageSaveErrorOnCancelledContext(t *testing.T) {
 	require.NoError(t, cfRepo.Save(context.Background(), caseFile))
 
 	store := casefilepostgres.NewFileCoverageStore(testDB)
-	entries := []evidencedto.FileCoverage{
-		{FilePath: "src/main.go", Covered: []int{1, 3, 5}, Uncovered: []int{2, 4}},
+	entries := []ingestevidence.CoveredFile{
+		{Path: sourcePath(t, "src/main.go"), Covered: []int{1, 3, 5}, Uncovered: []int{2, 4}},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -659,8 +659,8 @@ func TestFileCoverageSaveReturnsErrorOnInsertFailure(t *testing.T) {
 			"ALTER TABLE casefile_file_coverage DROP COLUMN extra")
 	})
 
-	entries := []evidencedto.FileCoverage{
-		{FilePath: "src/main.go", Covered: []int{1, 2, 3}, Uncovered: []int{4, 5}},
+	entries := []ingestevidence.CoveredFile{
+		{Path: sourcePath(t, "src/main.go"), Covered: []int{1, 2, 3}, Uncovered: []int{4, 5}},
 	}
 	err = store.Save(ctx, caseFile.ID(), entries)
 	assert.Error(t, err)

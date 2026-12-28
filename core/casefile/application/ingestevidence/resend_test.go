@@ -38,7 +38,7 @@ func TestSendingTheSameIdAgainAfterTheFileCoverageFailedKeepsOneEvidenceAndItsFi
 	assert.Equal(t, []string{sent.ID}, again.EvidenceIDs)
 	require.Len(t, store.saved, 1)
 	require.Len(t, store.missing, 1)
-	assert.Equal(t, []evidencedto.FileCoverage{entry}, store.missing[0].entries)
+	assert.Equal(t, []ingestevidence.CoveredFile{{Path: sourcePath(t, "main.go"), Covered: []int{1, 2}, Uncovered: []int{3}}}, store.missing[0].entries)
 }
 
 func TestSendingAnIdAgainWithOtherContentIsAConflictAndSavesNeitherTheEvidenceNorItsFiles(t *testing.T) {
@@ -63,7 +63,7 @@ func TestSendingAnIdAgainWithOtherContentIsAConflictAndSavesNeitherTheEvidenceNo
 	require.ErrorIs(t, err, casefileagg.ErrEvidenceDiffers)
 	assert.Contains(t, err.Error(), first.ID)
 	require.Len(t, store.saved, 1)
-	assert.Equal(t, "a.go", store.saved[0].entries[0].FilePath)
+	assert.Equal(t, "a.go", store.saved[0].entries[0].Path.String())
 	stored := loadCaseFile(t, caseFiles, cfID)
 	require.Len(t, stored.Evidences(), 1)
 }

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
@@ -19,19 +19,19 @@ func NewFileCoverageStore(db *database.DB) *FileCoverageStore {
 	return &FileCoverageStore{db: db}
 }
 
-func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
+func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
 	return s.store(ctx, caseFileID, entries, `
 			ON CONFLICT (casefile_id, file_path) DO UPDATE SET
 				covered_lines = EXCLUDED.covered_lines,
 				uncovered_lines = EXCLUDED.uncovered_lines`)
 }
 
-func (s *FileCoverageStore) SaveMissing(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
+func (s *FileCoverageStore) SaveMissing(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
 	return s.store(ctx, caseFileID, entries, `
 			ON CONFLICT (casefile_id, file_path) DO NOTHING`)
 }
 
-func (s *FileCoverageStore) store(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage, onConflict string) error {
+func (s *FileCoverageStore) store(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile, onConflict string) error {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -45,9 +45,9 @@ func (s *FileCoverageStore) store(ctx context.Context, caseFileID casefilevo.Cas
 		_, err := transaction.ExecContext(ctx, `
 			INSERT INTO casefile_file_coverage (casefile_id, file_path, covered_lines, uncovered_lines)
 			VALUES (?, ?, ?::integer[], ?::integer[])`+onConflict,
-			caseFileID.String(), entry.FilePath, formatPgArray(entry.Covered), formatPgArray(entry.Uncovered))
+			caseFileID.String(), entry.Path.String(), formatPgArray(entry.Covered), formatPgArray(entry.Uncovered))
 		if err != nil {
-			return fmt.Errorf("upsert file coverage %s: %w", entry.FilePath, err)
+			return fmt.Errorf("upsert file coverage %s: %w", entry.Path, err)
 		}
 	}
 	return transaction.Commit()

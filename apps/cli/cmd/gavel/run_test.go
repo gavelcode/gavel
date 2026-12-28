@@ -498,3 +498,16 @@ func TestTrendsRefuseAServerThatIsNotAnAddressWithoutPrintingTheToken(t *testing
 	assert.Contains(t, got.stderr, "--server: invalid server")
 	assert.NotContains(t, got.stderr, "secret")
 }
+
+func TestTrendsAGivenTokenNeverReachesTheServerOfTheFileWhenAnotherServerIsGiven(t *testing.T) {
+	declared := startRecordingServer(t)
+	other := startRecordingServer(t)
+	declaringServerIn(t, declared.url, "file-token")
+	t.Setenv("GAVEL_TOKEN", "env-token")
+
+	gavel(t, "trends", "--project", "app", "--server", other.url)
+	gavel(t, "trends", "--project", "app", "--server", other.url, "--token", "flag-token")
+
+	assert.Empty(t, declared.headers())
+	assert.Equal(t, []string{"Bearer env-token", "Bearer flag-token"}, other.headers())
+}

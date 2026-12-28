@@ -69,7 +69,9 @@ cannot judge the run; `--require-submit` is accepted but changes nothing.
 
 If `server.url` is in `.gavel/gavel.yaml`, `--server` is not needed: set only
 `GAVEL_TOKEN` in the job, so the token is not written in a committed file. The
-`server.token` of the file is sent only to the server of the file.
+`server.token` of the file is sent only to the server of the file. A token given
+in `GAVEL_TOKEN` goes to the server `gavel.yaml` names: use it in repositories
+you trust, or pass `--server`.
 
 In a checkout without a branch (a pull request in GitHub Actions, GitLab CI) git
 says `HEAD`: the run counts for the pull request but not for the state nor the

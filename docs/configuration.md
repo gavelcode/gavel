@@ -112,6 +112,9 @@ it cannot carry credentials; the token is never printed.
 `GAVEL_TOKEN`) wins over `token`. The `token` written here is sent only to the
 server written here: with another `--server` it is not used. Write `url` in the
 file and give the token in `GAVEL_TOKEN`, so no secret is committed.
+A token given with `--token` or `GAVEL_TOKEN` is sent to the server that
+`gavel.yaml` names, so use it only in repositories you trust, as with any Bazel
+build. Pass `--server` too to decide yourself where it goes.
 `gavel judge`, `gavel lint` and `gavel trends` resolve it the same way.
 
 **`projects`** (list, required)

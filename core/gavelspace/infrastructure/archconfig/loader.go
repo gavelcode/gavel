@@ -34,6 +34,9 @@ func (l *PolicyLoader) LoadPolicy(workspace string) (archpolicy.Policy, error) {
 		}
 		return archpolicy.Policy{}, fmt.Errorf("%w: correct the pattern or take the layer out", err)
 	}
+	if len(applied.LibraryLayers()) > 0 && walk.Err() != nil {
+		return archpolicy.Policy{}, fmt.Errorf("check the layers against the folders of the repository: %w", walk.Err())
+	}
 	return applied, nil
 }
 

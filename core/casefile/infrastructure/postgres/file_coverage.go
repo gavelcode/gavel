@@ -23,6 +23,17 @@ func NewFileCoverageStore(db *database.DB) *FileCoverageStore {
 }
 
 func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
+	return s.inTransaction(ctx, caseFileID, entries, mergeFileCoverage)
+}
+
+func (s *FileCoverageStore) SaveMissing(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
+	return s.inTransaction(ctx, caseFileID, entries, func(ctx context.Context, transaction *database.Tx, caseFileID casefilevo.CaseFileID, entry ingestevidence.CoveredFile) error {
+		_, err := insertFileCoverage(ctx, transaction, caseFileID, entry)
+		return err
+	})
+}
+
+func (s *FileCoverageStore) inTransaction(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile, write func(context.Context, *database.Tx, casefilevo.CaseFileID, ingestevidence.CoveredFile) error) error {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -35,7 +46,7 @@ func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.Case
 	defer func() { _ = transaction.Rollback() }()
 
 	for _, entry := range ordered {
-		if err := mergeFileCoverage(ctx, transaction, caseFileID, entry); err != nil {
+		if err := write(ctx, transaction, caseFileID, entry); err != nil {
 			return err
 		}
 	}
@@ -45,14 +56,26 @@ func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.Case
 	return nil
 }
 
-func mergeFileCoverage(ctx context.Context, transaction *database.Tx, caseFileID casefilevo.CaseFileID, entry ingestevidence.CoveredFile) error {
-	_, err := transaction.ExecContext(ctx, `
-		INSERT INTO casefile_file_coverage (casefile_id, file_path)
-		VALUES (?, ?)
+func insertFileCoverage(ctx context.Context, transaction *database.Tx, caseFileID casefilevo.CaseFileID, entry ingestevidence.CoveredFile) (bool, error) {
+	result, err := transaction.ExecContext(ctx, `
+		INSERT INTO casefile_file_coverage (casefile_id, file_path, covered_lines, uncovered_lines)
+		VALUES (?, ?, ?::integer[], ?::integer[])
 		ON CONFLICT (casefile_id, file_path) DO NOTHING`,
-		caseFileID.String(), entry.Path.String())
+		caseFileID.String(), entry.Path.String(), formatPgArray(entry.Lines.Covered()), formatPgArray(entry.Lines.Uncovered()))
 	if err != nil {
-		return fmt.Errorf("upsert file coverage %s of case file %s: %w", entry.Path, caseFileID, err)
+		return false, fmt.Errorf("upsert file coverage %s of case file %s: %w", entry.Path, caseFileID, err)
+	}
+	inserted, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("count the file coverage %s inserted for case file %s: %w", entry.Path, caseFileID, err)
+	}
+	return inserted > 0, nil
+}
+
+func mergeFileCoverage(ctx context.Context, transaction *database.Tx, caseFileID casefilevo.CaseFileID, entry ingestevidence.CoveredFile) error {
+	inserted, err := insertFileCoverage(ctx, transaction, caseFileID, entry)
+	if err != nil || inserted {
+		return err
 	}
 	var covered, uncovered string
 	err = transaction.QueryRowContext(ctx, `
@@ -69,6 +92,9 @@ func mergeFileCoverage(ctx context.Context, transaction *database.Tx, caseFileID
 		return fmt.Errorf("read the stored file coverage %s of case file %s: %w", entry.Path, caseFileID, err)
 	}
 	merged := stored.Merge(entry.Lines)
+	if merged.Equal(stored) {
+		return nil
+	}
 	_, err = transaction.ExecContext(ctx, `
 		UPDATE casefile_file_coverage
 		SET covered_lines = ?::integer[], uncovered_lines = ?::integer[]
@@ -89,33 +115,11 @@ func fileLinesOf(covered, uncovered string) (coverage.FileLines, error) {
 	if err != nil {
 		return coverage.FileLines{}, fmt.Errorf("uncovered lines: %w", err)
 	}
-	return coverage.NewFileLines(coveredLines, uncoveredLines), nil
-}
-
-func (s *FileCoverageStore) SaveMissing(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
-	if len(entries) == 0 {
-		return nil
-	}
-	transaction, err := s.db.BeginTx(ctx, nil)
+	lines, err := coverage.NewFileLines(coveredLines, uncoveredLines)
 	if err != nil {
-		return fmt.Errorf("begin the save of the missing file coverage of case file %s: %w", caseFileID, err)
+		return coverage.FileLines{}, fmt.Errorf("lines: %w", err)
 	}
-	defer func() { _ = transaction.Rollback() }()
-
-	for _, entry := range entries {
-		_, err := transaction.ExecContext(ctx, `
-			INSERT INTO casefile_file_coverage (casefile_id, file_path, covered_lines, uncovered_lines)
-			VALUES (?, ?, ?::integer[], ?::integer[])
-			ON CONFLICT (casefile_id, file_path) DO NOTHING`,
-			caseFileID.String(), entry.Path.String(), formatPgArray(entry.Lines.Covered()), formatPgArray(entry.Lines.Uncovered()))
-		if err != nil {
-			return fmt.Errorf("save the missing file coverage %s of case file %s: %w", entry.Path, caseFileID, err)
-		}
-	}
-	if err := transaction.Commit(); err != nil {
-		return fmt.Errorf("commit the missing file coverage of case file %s: %w", caseFileID, err)
-	}
-	return nil
+	return lines, nil
 }
 
 func formatPgArray(ints []int) string {

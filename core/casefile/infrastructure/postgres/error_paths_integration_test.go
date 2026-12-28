@@ -14,7 +14,6 @@ import (
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -58,7 +57,7 @@ func TestFileCoverageSaveErrorOnCancelledContext(t *testing.T) {
 
 	store := casefilepostgres.NewFileCoverageStore(testDB)
 	entries := []ingestevidence.CoveredFile{
-		{Path: sourcePath(t, "src/main.go"), Lines: coverage.NewFileLines([]int{1, 3, 5}, []int{2, 4})},
+		{Path: sourcePath(t, "src/main.go"), Lines: fileLines(t, []int{1, 3, 5}, []int{2, 4})},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -661,7 +660,7 @@ func TestFileCoverageSaveReturnsErrorOnInsertFailure(t *testing.T) {
 	})
 
 	entries := []ingestevidence.CoveredFile{
-		{Path: sourcePath(t, "src/main.go"), Lines: coverage.NewFileLines([]int{1, 2, 3}, []int{4, 5})},
+		{Path: sourcePath(t, "src/main.go"), Lines: fileLines(t, []int{1, 2, 3}, []int{4, 5})},
 	}
 	err = store.Save(ctx, caseFile.ID(), entries)
 	assert.Error(t, err)

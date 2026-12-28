@@ -4,27 +4,45 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 )
 
+func mustLines(t *testing.T, covered, uncovered []int) coverage.FileLines {
+	t.Helper()
+	lines, err := coverage.NewFileLines(covered, uncovered)
+	require.NoError(t, err)
+	return lines
+}
+
+func TestALineBelowOneIsRefused(t *testing.T) {
+	for _, line := range []int{0, -3} {
+		_, coveredErr := coverage.NewFileLines([]int{line}, nil)
+		_, uncoveredErr := coverage.NewFileLines(nil, []int{2, line})
+
+		require.ErrorIs(t, coveredErr, coverage.ErrInvalidFileLines)
+		require.ErrorIs(t, uncoveredErr, coverage.ErrInvalidFileLines)
+	}
+}
+
 func TestFileLinesAreSortedAndDistinct(t *testing.T) {
-	lines := coverage.NewFileLines([]int{3, 1, 3}, []int{5, 4, 5})
+	lines := mustLines(t, []int{3, 1, 3}, []int{5, 4, 5})
 
 	assert.Equal(t, []int{1, 3}, lines.Covered())
 	assert.Equal(t, []int{4, 5}, lines.Uncovered())
 }
 
 func TestALineThatIsCoveredIsNotUncovered(t *testing.T) {
-	lines := coverage.NewFileLines([]int{1, 2}, []int{2, 3})
+	lines := mustLines(t, []int{1, 2}, []int{2, 3})
 
 	assert.Equal(t, []int{1, 2}, lines.Covered())
 	assert.Equal(t, []int{3}, lines.Uncovered())
 }
 
 func TestTwoCoveragesOfAFileCoverTheLinesAnyOfThemCovers(t *testing.T) {
-	first := coverage.NewFileLines([]int{1}, []int{2, 3})
-	second := coverage.NewFileLines([]int{2}, []int{1, 3, 4})
+	first := mustLines(t, []int{1}, []int{2, 3})
+	second := mustLines(t, []int{2}, []int{1, 3, 4})
 
 	merged := first.Merge(second)
 
@@ -33,8 +51,8 @@ func TestTwoCoveragesOfAFileCoverTheLinesAnyOfThemCovers(t *testing.T) {
 }
 
 func TestMergingDoesNotDependOnTheOrderNorOnRepeating(t *testing.T) {
-	first := coverage.NewFileLines([]int{1}, []int{2})
-	second := coverage.NewFileLines([]int{2, 5}, []int{6})
+	first := mustLines(t, []int{1}, []int{2})
+	second := mustLines(t, []int{2, 5}, []int{6})
 
 	assert.True(t, first.Merge(second).Equal(second.Merge(first)))
 	assert.True(t, first.Merge(first).Equal(first))
@@ -43,7 +61,7 @@ func TestMergingDoesNotDependOnTheOrderNorOnRepeating(t *testing.T) {
 
 func TestFileLinesDoNotChangeWhenTheSlicesTheyWereMadeFromChange(t *testing.T) {
 	covered := []int{1, 2}
-	lines := coverage.NewFileLines(covered, nil)
+	lines := mustLines(t, covered, nil)
 
 	covered[0] = 9
 	lines.Covered()[1] = 8

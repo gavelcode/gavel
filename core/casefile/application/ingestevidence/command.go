@@ -2,6 +2,8 @@ package ingestevidence
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
@@ -57,14 +59,24 @@ func coveredFilesOf(received evidencedto.Evidence) ([]CoveredFile, error) {
 	if received.Coverage == nil {
 		return nil, nil
 	}
-	files := make([]CoveredFile, 0, len(received.Coverage.ByFile))
+	byPath := make(map[string]CoveredFile, len(received.Coverage.ByFile))
 	for _, entry := range received.Coverage.ByFile {
 		path, err := casefilevo.NewSourcePath(entry.FilePath)
 		if err != nil {
 			return nil, fmt.Errorf("coverage of file %q: %w", entry.FilePath, err)
 		}
-		files = append(files, CoveredFile{Path: path, Lines: coverage.NewFileLines(entry.Covered, entry.Uncovered)})
+		lines, err := coverage.NewFileLines(entry.Covered, entry.Uncovered)
+		if err != nil {
+			return nil, fmt.Errorf("coverage of file %q: %w", entry.FilePath, err)
+		}
+		if held, repeated := byPath[path.String()]; repeated {
+			lines = held.Lines.Merge(lines)
+		}
+		byPath[path.String()] = CoveredFile{Path: path, Lines: lines}
 	}
+	files := slices.SortedFunc(maps.Values(byPath), func(first, second CoveredFile) int {
+		return strings.Compare(first.Path.String(), second.Path.String())
+	})
 	return files, nil
 }
 

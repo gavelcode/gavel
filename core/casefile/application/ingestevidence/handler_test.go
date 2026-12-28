@@ -288,7 +288,48 @@ func TestExecuteSavesTheFileCoverageOfTheEvidence(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, store.saved, 1)
 	assert.Equal(t, cfID, store.saved[0].caseFileID.String())
-	assert.Equal(t, []ingestevidence.CoveredFile{{Path: sourcePath(t, "main.go"), Lines: coverage.NewFileLines([]int{1, 2}, []int{3})}}, store.saved[0].entries)
+	assert.Equal(t, []ingestevidence.CoveredFile{{Path: sourcePath(t, "main.go"), Lines: linesOf(t, []int{1, 2}, []int{3})}}, store.saved[0].entries)
+}
+
+func linesOf(t *testing.T, covered, uncovered []int) coverage.FileLines {
+	t.Helper()
+	lines, err := coverage.NewFileLines(covered, uncovered)
+	require.NoError(t, err)
+	return lines
+}
+
+func TestNewCommandRefusesALineBelowOne(t *testing.T) {
+	_, err := ingestevidence.NewCommand(testTenantExternal.String(), uuid.NewString(), []evidencedto.Evidence{
+		newCoverage(evidencedto.FileCoverage{FilePath: "a.go", Covered: []int{0}}),
+	})
+
+	require.ErrorIs(t, err, ingestevidence.ErrInvalidCommand)
+	assert.ErrorIs(t, err, coverage.ErrInvalidFileLines)
+}
+
+func TestExecuteGivesTheStoreEachPathOnceWithTheLinesOfAllItsEntries(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
+	store := &fakeFileCoverage{}
+	handler := ingestevidence.NewHandler(caseFiles, store)
+	var entries []evidencedto.FileCoverage
+	for line := 1; line <= 50; line++ {
+		entries = append(entries, evidencedto.FileCoverage{FilePath: "./a.go", Covered: []int{line}, Uncovered: []int{100}})
+	}
+	entries = append(entries, evidencedto.FileCoverage{FilePath: "b.go", Covered: []int{1}}, evidencedto.FileCoverage{FilePath: "a.go", Uncovered: []int{51}})
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newCoverage(entries...)})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	require.Len(t, store.saved, 1)
+	require.Len(t, store.saved[0].entries, 2)
+	first := store.saved[0].entries[0]
+	assert.Equal(t, "a.go", first.Path.String())
+	assert.Len(t, first.Lines.Covered(), 50)
+	assert.Equal(t, []int{51, 100}, first.Lines.Uncovered())
+	assert.Equal(t, "b.go", store.saved[0].entries[1].Path.String())
 }
 
 func sourcePath(t *testing.T, raw string) casefilevo.SourcePath {

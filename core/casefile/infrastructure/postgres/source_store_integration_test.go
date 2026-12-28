@@ -17,7 +17,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/savesource"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -156,8 +155,8 @@ func TestSourceStoreAnswersTheCoverageOfTheSameRunAndFile(t *testing.T) {
 	fileCoverage := postgres.NewFileCoverageStore(connection)
 	ctx := context.Background()
 	require.NoError(t, store.Save(ctx, testTenantID, run.ID(), sourceFiles(t, map[string]string{"a.go": "x", "b.go": "y"})))
-	require.NoError(t, fileCoverage.Save(ctx, run.ID(), []ingestevidence.CoveredFile{{Path: sourcePath(t, "a.go"), Lines: coverage.NewFileLines([]int{1, 3}, []int{2})}}))
-	require.NoError(t, fileCoverage.Save(ctx, other.ID(), []ingestevidence.CoveredFile{{Path: sourcePath(t, "b.go"), Lines: coverage.NewFileLines([]int{9}, nil)}}))
+	require.NoError(t, fileCoverage.Save(ctx, run.ID(), []ingestevidence.CoveredFile{{Path: sourcePath(t, "a.go"), Lines: fileLines(t, []int{1, 3}, []int{2})}}))
+	require.NoError(t, fileCoverage.Save(ctx, other.ID(), []ingestevidence.CoveredFile{{Path: sourcePath(t, "b.go"), Lines: fileLines(t, []int{9}, nil)}}))
 
 	withCoverage, err := store.Find(ctx, testTenantID, run.ID(), sourcePath(t, "a.go"))
 	require.NoError(t, err)

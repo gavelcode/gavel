@@ -12,7 +12,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
@@ -39,7 +38,7 @@ func TestSendingTheSameIdAgainAfterTheFileCoverageFailedKeepsOneEvidenceAndItsFi
 	assert.Equal(t, []string{sent.ID}, again.EvidenceIDs)
 	require.Len(t, store.saved, 1)
 	require.Len(t, store.missing, 1)
-	assert.Equal(t, []ingestevidence.CoveredFile{{Path: sourcePath(t, "main.go"), Lines: coverage.NewFileLines([]int{1, 2}, []int{3})}}, store.missing[0].entries)
+	assert.Equal(t, []ingestevidence.CoveredFile{{Path: sourcePath(t, "main.go"), Lines: linesOf(t, []int{1, 2}, []int{3})}}, store.missing[0].entries)
 }
 
 func TestSendingAnIdAgainWithOtherContentIsAConflictAndSavesNeitherTheEvidenceNorItsFiles(t *testing.T) {

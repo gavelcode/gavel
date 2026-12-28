@@ -4,12 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 )
-
-type StructureVerifier interface {
-	VerifyStructure(workspacePath string) ([]string, error)
-}
 
 func (i *Installer) VerifyStructure(workspacePath string) ([]string, error) {
 	var issues []string
@@ -42,7 +37,7 @@ func verifyIncludeLine(root, filename, line string) error {
 		return fmt.Errorf("read %s: %w", filename, err)
 	}
 
-	if !strings.Contains(string(existing), line) {
+	if !hasLine(string(existing), line) {
 		return fmt.Errorf("%s missing: %s", filename, line)
 	}
 	return nil

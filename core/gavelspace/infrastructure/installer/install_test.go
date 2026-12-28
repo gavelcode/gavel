@@ -757,3 +757,94 @@ func TestInstall_OlderGavelToolsPin_IsReportedAsChanged(t *testing.T) {
 
 	assert.True(t, modified["MODULE.bazel"])
 }
+
+func activeLines(content, text string) int {
+	count := 0
+	for _, line := range strings.Split(content, "\n") {
+		if strings.TrimSpace(line) == text {
+			count++
+		}
+	}
+	return count
+}
+
+func TestInstall_ACommentedOutModuleIncludeIsNotThere(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n# "+moduleIncludeLine+"\n")
+
+	modified, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	module := readFile(t, filepath.Join(root, "MODULE.bazel"))
+	assert.Equal(t, 1, activeLines(module, moduleIncludeLine))
+	assert.True(t, modified["MODULE.bazel"])
+}
+
+func TestInstall_ACommentedOutBazelrcIncludeIsNotThere(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".bazelrc"), []byte("#try-import %workspace%/.gavel/gavel.bazelrc\n"), 0o644))
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, activeLines(readFile(t, filepath.Join(root, ".bazelrc")), "try-import %workspace%/.gavel/gavel.bazelrc"))
+}
+
+func TestInstall_CommentedOutRegistriesAreNotThere(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".bazelrc"), []byte("# "+bcrRegistryLine+"\n  # "+gavelRegistryLine+"\n"), 0o644))
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	bazelrc := readFile(t, filepath.Join(root, ".bazelrc"))
+	assert.Equal(t, 1, activeLines(bazelrc, bcrRegistryLine))
+	assert.Equal(t, 1, activeLines(bazelrc, gavelRegistryLine))
+}
+
+func TestInstall_ACommentedOutGavelToolsDependencyIsNotThere(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n# "+gavelDepLine+"\n")
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, activeLines(readFile(t, filepath.Join(root, "MODULE.bazel")), gavelDepLine))
+}
+
+func TestInstall_ALineWithIndentationAndATrailingCommentIsThere(t *testing.T) {
+	module := `module(name = "consumer-app", version = "1.0.0")` + "\n  " + moduleIncludeLine + "  # generated\n"
+	root := setupWorkspace(t, module)
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".bazelrc"), []byte(bcrRegistryLine+" # first\n"+gavelRegistryLine+"\ntry-import %workspace%/.gavel/gavel.bazelrc#x\n"), 0o644))
+
+	modified, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(readFile(t, filepath.Join(root, "MODULE.bazel")), moduleIncludeLine))
+	bazelrc := readFile(t, filepath.Join(root, ".bazelrc"))
+	assert.Equal(t, 1, strings.Count(bazelrc, bcrRegistryLine))
+	assert.Equal(t, 1, strings.Count(bazelrc, "try-import %workspace%/.gavel/gavel.bazelrc"))
+	assert.False(t, modified[".bazelrc"])
+}
+
+func TestInstall_ALineThatOnlyStartsLikeTheOneSearchedIsNotThere(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".bazelrc"), []byte("try-import %workspace%/.gavel/gavel.bazelrc.old\n"), 0o644))
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, activeLines(readFile(t, filepath.Join(root, ".bazelrc")), "try-import %workspace%/.gavel/gavel.bazelrc"))
+}
+
+func TestVerifyStructure_ACommentedOutIncludeIsMissing(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "app", version = "1.0.0")`+"\n")
+	inst := installer.NewInstaller()
+	_, err := inst.Install(root, []string{"go"})
+	require.NoError(t, err)
+	module := readFile(t, filepath.Join(root, "MODULE.bazel"))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "MODULE.bazel"), []byte(strings.ReplaceAll(module, moduleIncludeLine, "# "+moduleIncludeLine)), 0o644))
+
+	issues, err := inst.VerifyStructure(root)
+
+	require.NoError(t, err)
+	assert.Contains(t, strings.Join(issues, "\n"), "MODULE.bazel missing")
+}

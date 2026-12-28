@@ -5,7 +5,10 @@ go_library(
     srcs = ["store.go"],
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile",
     visibility = ["//visibility:public"],
-    deps = ["//core/casefile/application/storedverdicts"],
+    deps = [
+        "//core/casefile/application/storedverdicts",
+        "//core/casefile/domain/valueobjects/verdict",
+    ],
 )
 
 go_test(

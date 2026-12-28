@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "client.go",
         "evidence_parts.go",
+        "notfound.go",
         "published_gate.go",
         "source_batches.go",
     ],

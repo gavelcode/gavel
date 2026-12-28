@@ -796,6 +796,22 @@ func TestWrite_ThePercentageOfAFileIsTheOneTheApplicationComputesAndTheTreeRepea
 	assert.Equal(t, byFile, root["children"].([]any)[0].(map[string]any)["files"].([]any)[0].(map[string]any)["percent"])
 }
 
+func TestWrite_SaysWhetherTheCoverageIsIncomplete(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "complete"},
+		{Name: "partial", CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial}}},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	projects := got["projects"].([]any)
+	assert.Equal(t, false, projects[0].(map[string]any)["coverage_incomplete"])
+	assert.Equal(t, true, projects[1].(map[string]any)["coverage_incomplete"])
+}
+
 func TestWrite_SaysWhichToolsReportedAndAlwaysWritesTheList(t *testing.T) {
 	var buf bytes.Buffer
 	results := []judgeworkspace.ProjectResult{

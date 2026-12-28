@@ -124,6 +124,7 @@ type projectDTO struct {
 	Newness                newnessDTO         `json:"newness"`
 	BuildWarning           string             `json:"build_warning,omitempty"`
 	CoverageWarning        string             `json:"coverage_warning,omitempty"`
+	CoverageIncomplete     bool               `json:"coverage_incomplete"`
 	UnanalyzedTools        []string           `json:"unanalyzed_tools,omitempty"`
 	ReportedTools          []string           `json:"reported_tools"`
 	NobodyLooked           bool               `json:"nobody_looked"`
@@ -182,6 +183,7 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		Newness:                toNewnessDTO(result.Newness),
 		BuildWarning:           result.BuildWarning,
 		CoverageWarning:        render.CoverageNotes(result.CoverageNotes),
+		CoverageIncomplete:     result.CoverageIncomplete(),
 		UnanalyzedTools:        result.UnanalyzedTools,
 		ReportedTools:          reportedToolsOf(result),
 		NobodyLooked:           result.NobodyLooked(),

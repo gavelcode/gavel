@@ -104,3 +104,25 @@ func TestAProjectNobodyAnalysedSaysSo(t *testing.T) {
 	assert.True(t, judgeworkspace.ProjectResult{Name: "core", TargetFile: "docs/a.md", ReportedTools: []string{}}.NobodyLooked())
 	assert.False(t, judgeworkspace.ProjectResult{Name: "core", ReportedTools: []string{"golangci-lint"}}.NobodyLooked())
 }
+
+func TestWhatMakesTheCoverageOfAProjectIncomplete(t *testing.T) {
+	cases := map[string]struct {
+		result judgeworkspace.ProjectResult
+		want   bool
+	}{
+		"nothing noted":           {judgeworkspace.ProjectResult{}, false},
+		"tests failed":            {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed}}}, true},
+		"no tests":                {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNoTests}}}, true},
+		"coverage run partial":    {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial}}}, true},
+		"test run incomplete":     {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.TestRunIncomplete}}}, true},
+		"build with failures":     {judgeworkspace.ProjectResult{BuildWarning: "//core:lib failed to build"}, true},
+		"nothing to count":        {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNothingToCount}}}, false},
+		"changed lines unknown":   {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}}}, false},
+		"a tool failed to report": {judgeworkspace.ProjectResult{ToolFailures: []evidencedto.ToolFailure{{Tool: "semgrep", Reason: "crashed"}}}, false},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, each.want, each.result.CoverageIncomplete())
+		})
+	}
+}

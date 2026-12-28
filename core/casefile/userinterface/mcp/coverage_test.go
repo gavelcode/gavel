@@ -214,7 +214,7 @@ func runCoverageOn(t *testing.T, document string, input CoverageInput) (string, 
 }
 
 func TestRunCoverage_IncompleteCoverageIsSaidBeforeTheFigures(t *testing.T) {
-	document := `{"projects":[{"name":"core","verdict":"fail","coverage_percent":50.0,"coverage_warning":"coverage is incomplete — some tests failed",
+	document := `{"projects":[{"name":"core","verdict":"fail","coverage_percent":50.0,"coverage_incomplete":true,"coverage_warning":"coverage is incomplete — some tests failed",
 		"build_warning":"//core:lib failed to build",
 		"rulings":[{"subtype":"tests","passed":false,"state":"failed","detail":"2 tests failed"}],
 		"tool_failures":[{"tool":"bazel","reason":"some targets failed to build","degraded":false,"provenance":"catalog"}]}]}`
@@ -229,6 +229,17 @@ func TestRunCoverage_IncompleteCoverageIsSaidBeforeTheFigures(t *testing.T) {
 		require.GreaterOrEqual(t, position, 0, said)
 		assert.Less(t, position, figures, said)
 	}
+}
+
+func TestRunCoverage_AToolThatFailedDoesNotMakeTheCoverageIncomplete(t *testing.T) {
+	document := `{"projects":[{"name":"core","verdict":"fail","coverage_percent":90.0,"coverage_incomplete":false,
+		"tool_failures":[{"tool":"semgrep","reason":"crashed","degraded":false,"provenance":"catalog"}]}]}`
+
+	result, err := runCoverageOn(t, document, CoverageInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Coverage: 90.0%")
+	assert.NotContains(t, result, "Coverage may be incomplete")
 }
 
 func TestRunCoverage_CompleteCoverageSaysNothingOfBeingIncomplete(t *testing.T) {

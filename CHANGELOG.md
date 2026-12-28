@@ -167,6 +167,8 @@
 
 ### CLI
 
+- **Fixed: `--server` must start with `http://` or `https://`.** An address
+  such as `localhost:8080` stops the run before anything is analysed.
 - **Fixed: `detect_cycles` without an architecture tool no longer approves
   `architecture_violations`.** With no architecture report the circles are not
   looked for, so the rule fails with `no architecture evidence was submitted`
@@ -737,6 +739,10 @@
 
 ### MCP
 
+- **Fixed: `gavel_lint_file` says the architecture violations of the package
+  of the file**, as `gavel lint --target-file` fails for them; before it
+  answered `No findings`. `gavel://architecture` also says whether circles
+  between layers are checked and which layers are libraries.
 - **Fixed: `gavel_findings` refuses a `severity` that does not exist** and,
   when a filter matches nothing, says how many findings there are without it
   instead of `No findings.`.

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -145,3 +146,105 @@ func TestRunArch_TheIncompleteNoticeComesBeforeTheViolationsThatWereFound(t *tes
 }
 
 func indexOf(text, part string) int { return strings.Index(text, part) }
+
+const violationOfThePackage = `{"rule":"application-imports-domain-only","source_pkg":"internal/application/order","target_pkg":"internal/infrastructure/db","message":"internal/application/order/order.go imports internal/infrastructure/db (layer infrastructure denied by rule application-imports-domain-only)","status":"new"}`
+
+const violationOfAnotherPackage = `{"rule":"domain-isolation","source_pkg":"internal/domain/order","target_pkg":"internal/application/order","message":"other","status":"new"}`
+
+func lintViolationsProject(name string, compared bool, existing int, violations ...string) string {
+	return fmt.Sprintf(`{"name":%q,"delta":{"has_previous":%t,"existing_violations_count":%d},"findings":[],"violations":[%s]}`,
+		name, compared, existing, strings.Join(violations, ","))
+}
+
+func TestRunLintFile_AnArchitectureViolationOfThePackageOfTheFileIsListed(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, violationOfThePackage, violationOfAnotherPackage)+`]}`)
+
+	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+
+	require.NoError(t, err)
+	assert.NotContains(t, result, "No findings in")
+	assert.Contains(t, result, "No new findings in internal/application/order/order.go")
+	assert.Contains(t, result, "New architecture violations of its package (1):")
+	assert.Contains(t, result, "  application-imports-domain-only: internal/application/order → internal/infrastructure/db\n")
+	assert.Contains(t, result, "    internal/application/order/order.go imports internal/infrastructure/db")
+	assert.NotContains(t, result, "domain-isolation")
+}
+
+func TestRunLintFile_TheViolationsFollowTheFindings(t *testing.T) {
+	project := `{"name":"core","delta":{"has_previous":true},"findings":[{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"internal/application/order/order.go","line":10,"message":"unused var","fingerprint":"fp1","status":"new"}],"violations":[` + violationOfThePackage + `]}`
+	cli := fakeCLI(t, `{"projects":[`+project+`]}`)
+
+	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+
+	require.NoError(t, err)
+	assert.Less(t, indexOf(result, "unused var"), indexOf(result, "New architecture violations of its package"))
+}
+
+func TestRunLintFile_WithoutABaselineTheViolationsAreNotCalledNewAndTheNoteIsGiven(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", false, 0, violationOfThePackage)+`]}`)
+
+	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No baseline to compare with for core")
+	assert.Contains(t, result, "Architecture violations of its package (1):")
+	assert.NotContains(t, result, "New architecture violations")
+}
+
+func TestRunLintFile_TheViolationsOfTheRootPackageAreThoseOfTheRootFile(t *testing.T) {
+	root := `{"rule":"r","source_pkg":".","target_pkg":"internal/x","message":"m","status":"new"}`
+	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, root)+`]}`)
+
+	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "New architecture violations of its package (1):")
+}
+
+func TestRunLintFile_TheSameViolationOfTwoProjectsIsListedOnce(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, violationOfThePackage)+`,`+lintViolationsProject("cli", true, 0, violationOfThePackage)+`]}`)
+
+	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "New architecture violations of its package (1):")
+	assert.Equal(t, 1, strings.Count(result, "application-imports-domain-only:"))
+}
+
+func TestRunLintFile_ViolationsAlreadyAcceptedAreCounted(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 2)+`]}`)
+
+	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No findings in internal/application/order/order.go")
+	assert.Contains(t, result, "2 architecture violations of its target already accepted.")
+}
+
+func TestRunLintFile_OneViolationAlreadyAcceptedIsSingular(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 1, violationOfThePackage)+`]}`)
+
+	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "1 architecture violation of its target already accepted.")
+	assert.Contains(t, result, "New architecture violations of its package (1):")
+}
+
+func TestRunLintFile_NoViolationsAndNoFindingsStillSaysNoFindings(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, violationOfAnotherPackage)+`]}`)
+
+	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "No findings in internal/application/order/order.go", result)
+}
+
+func TestRunLintFile_ABlankLineSeparatesTheViolationsFromWhatPrecedes(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, violationOfThePackage)+`]}`)
+
+	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No new findings in internal/application/order/order.go\n\nNew architecture violations")
+}

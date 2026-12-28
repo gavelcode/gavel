@@ -57,7 +57,7 @@ gate is what stops a change.
 
 | When | Tool |
 |------|------|
-| After changing a file | `gavel_lint_file`: what is new in that file |
+| After changing a file | `gavel_lint_file`: what is new in that file and in the architecture of its package |
 | Before saying the work is finished | `gavel_judge`: the verdict, with what is new |
 | More new findings than `gavel_judge` lists | `gavel_findings` |
 | The coverage of what was changed | `gavel_coverage` |
@@ -74,7 +74,7 @@ What is already accepted by the baseline is counted and not listed unless
 |------|-------------|
 | `gavel_judge` | Run static analyzers and evaluate the quality gate |
 | `gavel_findings` | Discover all findings across a project, with by-rule summary and rule/severity filters |
-| `gavel_lint_file` | Lint findings for a specific file |
+| `gavel_lint_file` | Findings of a specific file and architecture violations of its package; circles between layers are only looked for by `gavel_judge` and `gavel_arch` |
 | `gavel_coverage` | Extract coverage percentages, with per-file or per-package (`pkg/...`) uncovered-line breakdown, plus `diff` mode (change since last green baseline) |
 | `gavel_validate` | Check workspace structural setup |
 | `gavel_trends` | Show analysis history (coverage and findings over time); the server token needs the `read` scope |
@@ -89,7 +89,7 @@ What is already accepted by the baseline is counted and not listed unless
 | `gavel://projects` | List of projects with patterns and gates |
 | `gavel://projects/{name}/quality-gate` | Quality gate rules for a project |
 | `gavel://projects/{name}/baseline` | Baseline state (findings/violations) |
-| `gavel://architecture` | Architecture policy layers and deny rules |
+| `gavel://architecture` | Architecture policy: layers (libraries marked), deny rules and whether circles between layers are checked |
 
 ## Dogfooding (gavel's own repo)
 

@@ -26,7 +26,7 @@ func RegisterLintFile(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Name:        "gavel_lint_file",
-		Description: "Call it after changing a file. Returns the findings of that file that are new for the quality gate that CI uses, plus how many are already accepted by the baseline (include_accepted: true lists those too); fix what is new. Without a baseline to compare with, everything counts as new and the answer says so. Runs gavel lint on the target that owns the file (findings only, no coverage). A path outside the workspace, or of a file that does not exist, is an error. gavel_judge is the verdict for the whole project.",
+		Description: "Call it after changing a file. Returns the findings of that file and the architecture violations of its package that are new for the quality gate that CI uses, plus how many findings are already accepted by the baseline (include_accepted: true lists those too); fix what is new. Circles between layers are only looked for by gavel_judge and gavel_arch, not here. Without a baseline to compare with, everything counts as new and the answer says so. Runs gavel lint on the target that owns the file (no tests, no coverage). A path outside the workspace, or of a file that does not exist, is an error. gavel_judge is the verdict for the whole project.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input LintFileInput) (*mcp.CallToolResult, any, error) {
 		result, err := runLintFile(ctx, cli, input)
 		if err != nil {
@@ -63,6 +63,7 @@ type lintProject struct {
 	TargetFile   string             `json:"target_file,omitempty"`
 	Delta        *judgeDelta        `json:"delta,omitempty"`
 	Findings     []lintFinding      `json:"findings"`
+	Violations   []judgeViolation   `json:"violations,omitempty"`
 	ToolFailures []judgeToolFailure `json:"tool_failures,omitempty"`
 }
 
@@ -94,12 +95,14 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 
 	file := input.File
 	var found sortedFindings
+	var violations packageViolations
 	for _, project := range resp.Projects {
 		target := project.TargetFile
 		if target == "" {
 			target = path.Clean(filepath.ToSlash(input.File))
 		}
 		file = target
+		violations.add(project, path.Dir(target))
 		for _, finding := range project.Findings {
 			if finding.FilePath != target {
 				continue
@@ -114,10 +117,40 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			found.fresh = append(found.fresh, finding)
 		}
 	}
-	return renderFileFindings(file, found, input.IncludeAccepted, incompleteAnalysisNotice(lintToolFailures(resp))), nil
+	for _, name := range violations.uncompared {
+		if !slices.Contains(found.uncompared, name) {
+			found.uncompared = append(found.uncompared, name)
+		}
+	}
+	return renderFileFindings(file, found, violations, input.IncludeAccepted, incompleteAnalysisNotice(lintToolFailures(resp))), nil
 }
 
-func renderFileFindings(file string, found sortedFindings, includeAccepted bool, notice string) string {
+type packageViolations struct {
+	fresh      []judgeViolation
+	accepted   int
+	uncompared []string
+}
+
+func (found *packageViolations) add(project lintProject, folder string) {
+	if project.Delta != nil {
+		found.accepted += project.Delta.ExistingViolations
+	}
+	for _, violation := range project.Violations {
+		if violation.SourcePkg != folder || violation.accepted() {
+			continue
+		}
+		if !project.compared() && !slices.Contains(found.uncompared, project.Name) {
+			found.uncompared = append(found.uncompared, project.Name)
+		}
+		if !slices.ContainsFunc(found.fresh, func(seen judgeViolation) bool {
+			return seen.Rule == violation.Rule && seen.SourcePkg == violation.SourcePkg && seen.TargetPkg == violation.TargetPkg
+		}) {
+			found.fresh = append(found.fresh, violation)
+		}
+	}
+}
+
+func renderFileFindings(file string, found sortedFindings, violations packageViolations, includeAccepted bool, notice string) string {
 	sortFindingsByPlace(found.fresh)
 	sortFindingsByPlace(found.accepted)
 	var builder strings.Builder
@@ -125,32 +158,66 @@ func renderFileFindings(file string, found sortedFindings, includeAccepted bool,
 	if len(found.uncompared) > 0 {
 		builder.WriteString(noBaselineNote(found.uncompared))
 	}
+	nothingFound := len(found.fresh) == 0 && len(found.accepted) == 0
 	switch {
-	case len(found.fresh) == 0 && len(found.accepted) == 0 && notice != "":
+	case nothingFound && len(violations.fresh) == 0 && notice != "":
 		fmt.Fprintf(&builder, "Nothing was reported for %s by the part of the analysis that ran.\n", file)
-		return builder.String()
-	case len(found.fresh) == 0 && len(found.accepted) == 0:
-		return fmt.Sprintf("No findings in %s", file)
+	case nothingFound && len(violations.fresh) == 0:
+		fmt.Fprintf(&builder, "No findings in %s", file)
 	case len(found.fresh) == 0:
-		fmt.Fprintf(&builder, "No new findings in %s (%d already accepted)", file, len(found.accepted))
-		if !includeAccepted {
-			return builder.String()
-		}
-		builder.WriteString(":\n")
+		builder.WriteString(noNewFindings(file, found, includeAccepted))
 	default:
-		title := "New findings in"
-		if len(found.uncompared) > 0 && len(found.accepted) == 0 {
-			title = "Findings in"
+		builder.WriteString(newFindings(file, found))
+	}
+	builder.WriteString(acceptedFindings(found, includeAccepted))
+	if len(violations.fresh) > 0 {
+		title := "New architecture violations of its package"
+		if len(found.uncompared) > 0 && violations.accepted == 0 {
+			title = "Architecture violations of its package"
 		}
-		fmt.Fprintf(&builder, "# %s %s (%d)\n\n", title, file, len(found.fresh))
-		for _, finding := range found.fresh {
-			fmt.Fprintf(&builder, "Line %d: [%s] %s (%s:%s)", finding.Line, finding.Severity, finding.Message, finding.Tool, finding.RuleID)
-			if isBridge(finding.Provenance) {
-				builder.WriteString(" " + bridgeLabel)
-			}
-			builder.WriteString("\n")
+		startBlock(&builder)
+		fmt.Fprintf(&builder, "%s (%d):\n", title, len(violations.fresh))
+		for _, violation := range violations.fresh {
+			writeViolation(&builder, violation)
 		}
 	}
+	if violations.accepted > 0 {
+		startBlock(&builder)
+		fmt.Fprintf(&builder, "%s of its target already accepted.\n", plural(violations.accepted, "architecture violation"))
+	}
+	return builder.String()
+}
+
+func noNewFindings(file string, found sortedFindings, includeAccepted bool) string {
+	if len(found.accepted) == 0 {
+		return fmt.Sprintf("No new findings in %s", file)
+	}
+	text := fmt.Sprintf("No new findings in %s (%d already accepted)", file, len(found.accepted))
+	if includeAccepted {
+		text += ":\n"
+	}
+	return text
+}
+
+func newFindings(file string, found sortedFindings) string {
+	var builder strings.Builder
+	title := "New findings in"
+	if len(found.uncompared) > 0 && len(found.accepted) == 0 {
+		title = "Findings in"
+	}
+	fmt.Fprintf(&builder, "# %s %s (%d)\n\n", title, file, len(found.fresh))
+	for _, finding := range found.fresh {
+		fmt.Fprintf(&builder, "Line %d: [%s] %s (%s:%s)", finding.Line, finding.Severity, finding.Message, finding.Tool, finding.RuleID)
+		if isBridge(finding.Provenance) {
+			builder.WriteString(" " + bridgeLabel)
+		}
+		builder.WriteString("\n")
+	}
+	return builder.String()
+}
+
+func acceptedFindings(found sortedFindings, includeAccepted bool) string {
+	var builder strings.Builder
 	switch {
 	case len(found.accepted) > 0 && includeAccepted:
 		if len(found.fresh) > 0 {
@@ -159,8 +226,15 @@ func renderFileFindings(file string, found sortedFindings, includeAccepted bool,
 		for _, finding := range found.accepted {
 			fmt.Fprintf(&builder, "Line %d: [%s] %s (%s:%s) [already accepted]\n", finding.Line, finding.Severity, finding.Message, finding.Tool, finding.RuleID)
 		}
-	case len(found.accepted) > 0:
+	case len(found.accepted) > 0 && len(found.fresh) > 0:
 		fmt.Fprintf(&builder, "\n%d already accepted; include_accepted: true lists them.\n", len(found.accepted))
 	}
 	return builder.String()
+}
+
+func startBlock(builder *strings.Builder) {
+	if !strings.HasSuffix(builder.String(), "\n") {
+		builder.WriteString("\n")
+	}
+	builder.WriteString("\n")
 }

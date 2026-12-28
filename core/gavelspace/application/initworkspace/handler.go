@@ -45,9 +45,18 @@ func NewHandler(deps Dependencies) *Handler {
 	return &Handler{deps: deps}
 }
 
-func (h *Handler) IsDeclared(workspace, configPath string) bool {
-	_, exists := h.deps.Files.Locate(workspace, inWorkspace(workspace, configPath))
-	return exists
+const defaultDeclaration = ".gavel/gavel.yaml"
+
+func (h *Handler) IsDeclared(workspace, configPath string) (string, bool) {
+	path, exists := h.deps.Files.Locate(workspace, inWorkspace(workspace, configPath))
+	return shown(workspace, path), exists
+}
+
+func target(workspace, configPath string) string {
+	if configPath != "" {
+		return inWorkspace(workspace, configPath)
+	}
+	return filepath.Join(workspace, filepath.FromSlash(defaultDeclaration))
 }
 
 func (h *Handler) Execute(ctx context.Context, command Command) (Result, error) {
@@ -58,11 +67,12 @@ func (h *Handler) Execute(ctx context.Context, command Command) (Result, error) 
 }
 
 func (h *Handler) start(command Command) (Result, error) {
-	path, exists := h.deps.Files.Locate(command.workspace, inWorkspace(command.workspace, command.configPath))
-	display := shown(command.workspace, path)
+	declaredAt, exists := h.IsDeclared(command.workspace, command.configPath)
 	if exists && !command.overwriting {
-		return Result{AlreadyDeclared: true, ConfigPath: display, Name: command.name.String()}, nil
+		return Result{AlreadyDeclared: true, ConfigPath: declaredAt, Name: command.name.String()}, nil
 	}
+	path := target(command.workspace, command.configPath)
+	display := shown(command.workspace, path)
 
 	languages := answeredLanguages(command.projects)
 	plan, err := h.architectureFor(command.workspace, h.withArchtest(languages))
@@ -112,7 +122,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrUnreadableSource, command.source, err)
 	}
 
-	path, _ := h.deps.Files.Locate(command.workspace, inWorkspace(command.workspace, command.configPath))
+	path := target(command.workspace, command.configPath)
 	display := shown(command.workspace, path)
 	view := loaded.View
 

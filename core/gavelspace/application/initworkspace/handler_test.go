@@ -230,12 +230,53 @@ func TestIsDeclaredAsksTheFileWithTheExplicitPathMadeAbsolute(t *testing.T) {
 	env := newWorld()
 	env.exists = true
 
-	assert.True(t, env.handler().IsDeclared(workspace, ""))
-	assert.True(t, env.handler().IsDeclared(workspace, "ci/gavel.yaml"))
+	_, declared := env.handler().IsDeclared(workspace, "")
+	assert.True(t, declared)
+	path, declared := env.handler().IsDeclared(workspace, "ci/gavel.yaml")
+	assert.True(t, declared)
+	assert.Equal(t, "ci/gavel.yaml", path)
 	assert.Equal(t, "/repo/ci/gavel.yaml", env.explicitSeen)
 
 	env.exists = false
-	assert.False(t, env.handler().IsDeclared(workspace, ""))
+	_, declared = env.handler().IsDeclared(workspace, "")
+	assert.False(t, declared)
+}
+
+func TestIsDeclaredNamesTheFileAtTheRootWhenThatIsTheOneThatDeclares(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.locatedPath = "/repo/gavel.yaml"
+
+	path, declared := env.handler().IsDeclared(workspace, "")
+
+	assert.True(t, declared)
+	assert.Equal(t, "gavel.yaml", path)
+}
+
+func TestStart_AFileAtTheRootDeclaresTheWorkspaceAndIsNamedAsSuch(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.locatedPath = "/repo/gavel.yaml"
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.NoError(t, err)
+	assert.True(t, result.AlreadyDeclared)
+	assert.Equal(t, "gavel.yaml", result.ConfigPath)
+	assert.False(t, env.wrote())
+}
+
+func TestStart_OverwritingWritesTheDefaultFileNeverTheOneAtTheRoot(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.locatedPath = "/repo/gavel.yaml"
+	env.folders = goFolders
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("go"), initworkspace.Overwriting()))
+
+	require.NoError(t, err)
+	assert.Equal(t, "/repo/.gavel/gavel.yaml", env.writtenTo)
+	assert.Equal(t, ".gavel/gavel.yaml", result.ConfigPath)
 }
 
 func TestStart_WritesWhatInitProposesWithTheLayersThatExist(t *testing.T) {
@@ -489,6 +530,20 @@ func TestReapply_AFileThatCannotBeLoadedChangesNothing(t *testing.T) {
 	require.ErrorIs(t, err, initworkspace.ErrUnreadableSource)
 	assert.Contains(t, err.Error(), "coverage: min must be at most 100")
 	assert.False(t, env.wrote())
+}
+
+func TestReapply_WritesTheDefaultFileNeverTheOneAtTheRoot(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.locatedPath = "/repo/gavel.yaml"
+	env.loadResult = reappliedView()
+	env.folders = goFolders
+
+	result, err := env.handler().Execute(context.Background(), reapply(t))
+
+	require.NoError(t, err)
+	assert.Equal(t, "/repo/.gavel/gavel.yaml", env.copiedTo)
+	assert.Equal(t, ".gavel/gavel.yaml", result.ConfigPath)
 }
 
 func TestReapply_ArchtestWithoutAFileAndWithoutFoldersIsAnErrorThatSaysWhatToDo(t *testing.T) {

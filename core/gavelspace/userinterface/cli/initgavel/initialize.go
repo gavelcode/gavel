@@ -70,11 +70,11 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	if opts.From != "" {
 		command, err = reapplying(workspace, opts)
 	} else {
-		if !opts.Force && handler.IsDeclared(workspace, opts.Config) {
+		if declaredAt, declared := handler.IsDeclared(workspace, opts.Config); declared && !opts.Force {
 			if err := printConfigPhase(writer); err != nil {
 				return err
 			}
-			return write(writer, ui.ExistingConfig(configPath))
+			return write(writer, ui.ExistingConfig(declaredAt))
 		}
 		command, err = asking(workspace, opts, questions)
 	}

@@ -294,6 +294,17 @@ func TestFormatJudgeOutput_AcceptedViolationsAreCountedFromTheDeltaBecauseTheRun
 	assert.Contains(t, result, "Architecture violations: 3 (0 new)")
 }
 
+func TestFormatJudgeOutput_AKindTheBaselineDoesNotKnowIsNotCountedAsZeroAccepted(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[],
+		"newness":{"findings_compared":true,"findings_comparison":"compared","violations_comparison":"no_baseline","accepted_findings":12}}`)
+
+	result, err := formatJudgeOutput(judged(input, 0))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "already accepted: 12 findings, violations unknown")
+	assert.NotContains(t, result, "0 violations")
+}
+
 const twoFilesOneViolation = `"violations":[
 	{"id":"layer:api:domain","rule":"layers","source_pkg":"api","target_pkg":"domain","message":"api/a.go imports domain","status":"new"},
 	{"id":"layer:api:domain","rule":"layers","source_pkg":"api","target_pkg":"domain","message":"api/b.go imports domain","status":"new"}]`

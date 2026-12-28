@@ -10,11 +10,13 @@ const (
 )
 
 type PreparedBaseline struct {
-	Project        string
-	Source         string
-	HasPrevious    bool
-	Fingerprints   int
-	ArchViolations int
+	Project             string
+	Source              string
+	HasPrevious         bool
+	Fingerprints        int
+	FingerprintsKnown   bool
+	ArchViolations      int
+	ArchViolationsKnown bool
 }
 
 type DefaultBranchDifference struct {

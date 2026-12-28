@@ -11,8 +11,9 @@ import (
 func printBaselineStatus(writer io.Writer, baselines []judgeworkspace.PreparedBaseline) error {
 	for _, baseline := range baselines {
 		if baseline.HasPrevious {
-			if _, err := fmt.Fprintf(writer, "  %s %s: baseline (%s): %d fingerprints, %d arch violations\n",
-				ui.Dim.Render("·"), baseline.Project, baseline.Source, baseline.Fingerprints, baseline.ArchViolations); err != nil {
+			if _, err := fmt.Fprintf(writer, "  %s %s: baseline (%s): %s, %s\n",
+				ui.Dim.Render("·"), baseline.Project, baseline.Source, knownCount(baseline.FingerprintsKnown, baseline.Fingerprints, "%d fingerprints", "findings unknown"),
+				knownCount(baseline.ArchViolationsKnown, baseline.ArchViolations, "%d arch violations", "architecture unknown")); err != nil {
 				return err
 			}
 		} else {
@@ -22,4 +23,11 @@ func printBaselineStatus(writer io.Writer, baselines []judgeworkspace.PreparedBa
 		}
 	}
 	return nil
+}
+
+func knownCount(known bool, count int, format, unknown string) string {
+	if !known {
+		return unknown
+	}
+	return fmt.Sprintf(format, count)
 }

@@ -131,7 +131,8 @@ func (n newness) summary() string {
 	}
 	return fmt.Sprintf("%s, %s; already accepted: %s, %s.",
 		plural(n.counts.NewFindings, "new finding"), plural(n.counts.NewViolations, "new architecture violation"),
-		plural(n.counts.AcceptedFindings, "finding"), plural(n.counts.AcceptedViolations, "violation"))
+		acceptedOrUnknown(n.counts.FindingsCompared, n.counts.AcceptedFindings, "finding", "findings"),
+		acceptedOrUnknown(n.counts.ViolationsCompared, n.counts.AcceptedViolations, "violation", "violations"))
 }
 
 func (n newness) writeList(builder *strings.Builder) {
@@ -188,4 +189,11 @@ func violationPlace(sourcePkg, targetPkg string) string {
 		return sourcePkg
 	}
 	return sourcePkg + " → " + targetPkg
+}
+
+func acceptedOrUnknown(known bool, count int, singular, pluralName string) string {
+	if !known {
+		return pluralName + " unknown"
+	}
+	return plural(count, singular)
 }

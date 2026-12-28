@@ -53,6 +53,25 @@ func TestExecuteFetchesBaselineFromServer(t *testing.T) {
 	assert.Equal(t, []string{"arch-1"}, stored.Standing().ViolationIDs())
 }
 
+func TestExecuteSaysWhichKindsTheBaselineOfTheServerKnows(t *testing.T) {
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core": {Fingerprints: filedAsQuality("fp-1"), HasPrevious: true},
+			"web":  {Fingerprints: filedAsQuality("fp-1"), ArchViolationIDs: []string{"arch-1"}, HasPrevious: true},
+		},
+	}
+	handler := preparebaseline.NewHandler(casefiletest.NewBaselines(), preparebaseline.WithFetcher(fetcher))
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+	assert.True(t, result.Baselines[0].FindingsKnown)
+	assert.False(t, result.Baselines[0].ViolationsKnown, "a baseline that never saw the architecture does not hold 0 violations")
+
+	result, err = handler.Execute(context.Background(), command(t, "web"))
+	require.NoError(t, err)
+	assert.True(t, result.Baselines[0].ViolationsKnown)
+}
+
 func TestExecuteKeepsWhereTheServerSawEachFindingAndViolation(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	fetcher := &fakeFetcher{

@@ -27,6 +27,22 @@ func TestPrintBaselineStatus_WithPreviousBaseline(t *testing.T) {
 	assert.Contains(t, buf.String(), "baseline")
 }
 
+func TestPrintBaselineStatus_WhatTheBaselineDoesNotKnowIsNotZero(t *testing.T) {
+	var buf bytes.Buffer
+	baselines := []judgeworkspace.PreparedBaseline{
+		{Project: "core", Fingerprints: 12, FingerprintsKnown: true, HasPrevious: true, Source: "server"},
+		{Project: "web", ArchViolations: 3, ArchViolationsKnown: true, HasPrevious: true, Source: "server"},
+	}
+
+	err := printBaselineStatus(&buf, baselines)
+
+	require.NoError(t, err)
+	assert.Contains(t, buf.String(), "core: baseline (server): 12 fingerprints, architecture unknown")
+	assert.Contains(t, buf.String(), "web: baseline (server): findings unknown, 3 arch violations")
+	assert.NotContains(t, buf.String(), "0 arch violations")
+	assert.NotContains(t, buf.String(), "0 fingerprints")
+}
+
 func TestPrintBaselineStatus_NoPreviousBaseline(t *testing.T) {
 	var buf bytes.Buffer
 	baselines := []judgeworkspace.PreparedBaseline{{Project: "core", HasPrevious: false}}

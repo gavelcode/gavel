@@ -267,11 +267,13 @@ func preparedBaselinesOf(prepared preparebaseline.Result) []PreparedBaseline {
 	baselines := make([]PreparedBaseline, 0, len(prepared.Baselines))
 	for _, baseline := range prepared.Baselines {
 		baselines = append(baselines, PreparedBaseline{
-			Project:        baseline.ProjectName,
-			Source:         baseline.Source,
-			HasPrevious:    baseline.HasPrevious,
-			Fingerprints:   baseline.FingerprintCount,
-			ArchViolations: len(baseline.ArchIDs),
+			Project:             baseline.ProjectName,
+			Source:              baseline.Source,
+			HasPrevious:         baseline.HasPrevious,
+			Fingerprints:        baseline.FingerprintCount,
+			FingerprintsKnown:   baseline.FindingsKnown,
+			ArchViolations:      len(baseline.ArchIDs),
+			ArchViolationsKnown: baseline.ViolationsKnown,
 		})
 	}
 	return baselines

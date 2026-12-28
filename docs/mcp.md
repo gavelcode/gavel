@@ -76,7 +76,7 @@ What is already accepted by the baseline is counted and not listed unless
 | `gavel_findings` | Discover all findings across a project, with by-rule summary and rule/severity filters |
 | `gavel_lint_file` | Findings of a specific file and architecture violations of its package; circles between layers are only looked for by `gavel_judge` and `gavel_arch` |
 | `gavel_coverage` | Extract coverage percentages, with per-file or per-package (`pkg/...`) uncovered-line breakdown, plus `diff` mode (change since last green baseline) |
-| `gavel_validate` | Check workspace structural setup |
+| `gavel_validate` | Check that `gavel.yaml`, the Bazel files and `architecture.yml` can be used, with what to do for each problem |
 | `gavel_trends` | Show analysis history (coverage and findings over time); the server token needs the `read` scope |
 | `gavel_arch` | Report architecture (layer) violations for a project |
 | `gavel_init` | Initialize Gavel in a workspace |

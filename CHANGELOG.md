@@ -174,6 +174,15 @@
 
 - **Fixed: `--server` must start with `http://` or `https://`.** An address
   such as `localhost:8080` stops the run before anything is analysed.
+- **Fixed: `gavel validate` reads `gavel.yaml`, and what it calls valid can be
+  run.** It reports a missing or unusable `gavel.yaml`, the Bazel files and
+  `architecture.yml` together, says what to do for each, and takes `--config`.
+- **Fixed: `gavel init` leaves a workspace that can be run, or changes
+  nothing.** The architecture file proposed has only the layers whose folders
+  exist, and `archtest` is left out of the tooling of a language with none (the
+  output says so); `init --from` with a file that cannot be read, or that selects
+  `archtest` with nothing to propose, leaves the previous files as they were.
+  `.gavel/gavel.yaml` is replaced whole, keeping its permissions.
 - **Fixed: `detect_cycles` without an architecture tool no longer approves
   `architecture_violations`.** With no architecture report the circles are not
   looked for, so the rule fails with `no architecture evidence was submitted`

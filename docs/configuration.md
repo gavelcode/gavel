@@ -223,8 +223,8 @@ Gavel's side of the arrangement:
   `aspect` without `%`, and a `sarif_suffix` that does not end in `.sarif`.
 - `gavel init` writes a `build:gavel-bridge-<name>` config (aspect, output group,
   flags) for each declared bridge into `.gavel/gavel.bazelrc`, so the same aspect
-  can be run by hand. It adds no `bazel_dep`. Bridges are read from the config
-  that `init` installs (`--from`).
+  can be run by hand. It adds no `bazel_dep`. `gavel init --from <file>` reads the bridges of the
+  file it installs; a file that cannot be used changes nothing.
 
 Limits: bridge provenance is not part of the server wire API yet, so a server
 shows bridge findings as ordinary findings; the local verdict and all local
@@ -543,14 +543,19 @@ imports between the same layers are two violations when their packages differ.
 These violations are evaluated by the quality gate as delta — only **new**
 violations compared to the baseline affect the verdict.
 
-`gavel init` generates default layer patterns based on the project's
-language:
+`gavel init` proposes layers only for the languages whose conventional
+folders exist in the repository, and only the layers that exist; a language
+needs at least two of them. Where a language has none, `archtest` is left out
+of its tooling and `init` says so: describe your layers in
+`.gavel/architecture.yml` and add `archtest` to the tooling. An
+`architecture.yml` that already exists is kept (or refused, when it cannot be
+used).
 
-| Language | Layer pattern style |
-|----------|-------------------|
-| Go | `internal/domain/...`, `internal/application/...` |
-| Java | `src/main/java/**/domain/...` |
-| Python, TypeScript, Rust | `src/domain/...` |
+| Language | Conventional folders looked for |
+|----------|--------------------------------|
+| Go | `internal/domain/...`, `internal/application/...`, `internal/infrastructure/...`, `internal/userinterface/...` |
+| Java | `src/main/java/**/domain/...` and the same for the other layers |
+| Python, TypeScript, Rust | `src/domain/...` and the same for the other layers |
 
 ### Writing custom rules
 

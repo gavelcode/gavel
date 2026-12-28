@@ -61,7 +61,9 @@ gavel init --from .gavel/gavel.yaml
 
 This generates:
 - `.gavel/gavel.yaml` — project definitions and quality gate rules
-- `.gavel/architecture.yml` — DDD layer rules (auto-generated per language)
+- `.gavel/architecture.yml` — DDD layer rules, only for the layers whose folders
+  exist (e.g. `internal/domain/...`); one that exists is kept, and where none
+  exist `archtest` is left out of the tooling and `init` tells you
 - `.gavel/gavel.bazelrc` — Bazel aspect registrations
 - `.gavel/gavel.MODULE.bazel` — tool dependency declarations
 
@@ -72,8 +74,9 @@ to your `.bazelrc` so Bazel can resolve `gavel_tools`.
 **Upgrading later.** Each gavel release is tested against exactly one
 `gavel_tools` version, so let `gavel init` choose it: install the new gavel and
 run `gavel init --from .gavel/gavel.yaml` again. It updates the versions in
-`MODULE.bazel` and `.gavel/gavel.MODULE.bazel`, and keeps your `gavel.yaml`,
-`architecture.yml` and baselines.
+`MODULE.bazel` and `.gavel/gavel.MODULE.bazel`, and keeps your `gavel.yaml`
+(byte for byte, comments included), `architecture.yml` and baselines; a file
+that cannot be used changes nothing.
 
 ## 3. Verify
 
@@ -81,7 +84,11 @@ run `gavel init --from .gavel/gavel.yaml` again. It updates the versions in
 gavel validate
 ```
 
-Checks that Bazel integration is healthy. Fix any issues before proceeding.
+Reads `.gavel/gavel.yaml` as a run does and checks the Bazel files and
+`.gavel/architecture.yml`: what it calls valid can be run. For each problem it
+says what to do (`gavel init` to create a missing file, `gavel init --from` to
+install the Bazel files again, or correct the file). Fix any issues before
+proceeding.
 
 ## 4. First judge run
 

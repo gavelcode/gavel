@@ -559,3 +559,71 @@ func TestExecute_AnArchitectureFileThatCannotBeUsedIsReportedInTheResultNotAtWar
 	assert.Contains(t, result.View.ArchPolicyError, "match no folder")
 	assert.Empty(t, logged.String())
 }
+
+func serverView(t *testing.T, declaredURL, declaredToken string, opts ...loadgavelspace.QueryOption) (loadgavelspace.WorkspaceView, error) {
+	t.Helper()
+	d := withWorkspace(t, declaration(t, "myrepo", declared(t, "core", "//core/...")), gavelspacetest.Server(t, declaredURL, declaredToken), nil)
+	result, err := handlerOf(&fakeFinder{declaration: d}, &fakeRules{}).Execute(context.Background(), query(t, opts...))
+	if err != nil {
+		return loadgavelspace.WorkspaceView{}, fmt.Errorf("execute: %w", err)
+	}
+	return result.View, nil
+}
+
+func TestExecute_WithoutAServerGivenTheViewKeepsTheDeclaredOne(t *testing.T) {
+	view, err := serverView(t, "https://gavel.dev", "file-token", loadgavelspace.WithServer("", ""))
+
+	require.NoError(t, err)
+	assert.Equal(t, "https://gavel.dev", view.ServerURL)
+	assert.Equal(t, "file-token", view.ServerToken)
+}
+
+func TestExecute_ATokenGivenGoesWithTheDeclaredServer(t *testing.T) {
+	view, err := serverView(t, "https://gavel.dev", "", loadgavelspace.WithServer("", "hand-token"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "https://gavel.dev", view.ServerURL)
+	assert.Equal(t, "hand-token", view.ServerToken)
+}
+
+func TestExecute_ATokenGivenWinsOverTheDeclaredOne(t *testing.T) {
+	view, err := serverView(t, "https://gavel.dev", "file-token", loadgavelspace.WithServer("", "hand-token"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "hand-token", view.ServerToken)
+}
+
+func TestExecute_TheSameServerGivenKeepsTheDeclaredToken(t *testing.T) {
+	view, err := serverView(t, "https://gavel.dev", "file-token", loadgavelspace.WithServer("https://gavel.dev/", ""))
+
+	require.NoError(t, err)
+	assert.Equal(t, "file-token", view.ServerToken)
+}
+
+func TestExecute_AnotherServerGivenNeverGetsTheDeclaredToken(t *testing.T) {
+	view, err := serverView(t, "https://gavel.dev", "file-token", loadgavelspace.WithServer("https://other.dev", ""))
+
+	require.NoError(t, err)
+	assert.Equal(t, "https://other.dev", view.ServerURL)
+	assert.Empty(t, view.ServerToken)
+}
+
+func TestExecute_ATokenGivenWithoutAnyServerLeavesTheViewWithoutOne(t *testing.T) {
+	view, err := serverView(t, "", "", loadgavelspace.WithServer("", "hand-token"))
+
+	require.NoError(t, err)
+	assert.Empty(t, view.ServerURL)
+	assert.Empty(t, view.ServerToken)
+}
+
+func TestExecute_AServerGivenThatIsNotAnAddressIsNotAFaultOfTheFile(t *testing.T) {
+	_, err := serverView(t, "https://gavel.dev", "file-token", loadgavelspace.WithServer("localhost:8080", "hand-token"))
+
+	require.ErrorIs(t, err, gavelspacevo.ErrInvalidServer)
+	require.NotErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	var fault *loadgavelspace.DeclarationError
+	require.NotErrorAs(t, err, &fault)
+	require.EqualError(t, err, `execute: load workspace: --server: invalid server: the address "localhost:8080" must start with http:// or https://`)
+	assert.NotContains(t, err.Error(), "hand-token")
+	assert.NotContains(t, err.Error(), "file-token")
+}

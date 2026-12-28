@@ -67,6 +67,10 @@ cannot judge the run; `--require-submit` is accepted but changes nothing.
       --token ${{ secrets.GAVEL_TOKEN }}
 ```
 
+If `server.url` is in `.gavel/gavel.yaml`, `--server` is not needed: set only
+`GAVEL_TOKEN` in the job, so the token is not written in a committed file. The
+`server.token` of the file is sent only to the server of the file.
+
 In a checkout without a branch (a pull request in GitHub Actions, GitLab CI) git
 says `HEAD`: the run counts for the pull request but not for the state nor the
 baseline of a branch, so pass `--branch` as the [examples](ci/) do.

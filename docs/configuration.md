@@ -108,6 +108,12 @@ around it, no query, no fragment and no user or password (the token goes in
 this stops `gavel config` and every run. The error quotes the address only when
 it cannot carry credentials; the token is never printed.
 
+`--server` (or `GAVEL_SERVER_URL`) wins over `url`, and `--token` (or
+`GAVEL_TOKEN`) wins over `token`. The `token` written here is sent only to the
+server written here: with another `--server` it is not used. Write `url` in the
+file and give the token in `GAVEL_TOKEN`, so no secret is committed.
+`gavel judge`, `gavel lint` and `gavel trends` resolve it the same way.
+
 **`projects`** (list, required)
 One or more projects to analyze. Each project maps to a set of Bazel targets
 and a set of languages.

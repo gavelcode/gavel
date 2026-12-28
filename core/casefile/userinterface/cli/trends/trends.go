@@ -34,7 +34,10 @@ type entry struct {
 	CreatedAt        time.Time `json:"created_at"`
 }
 
-func NewCommand(connect RunsConnector) *cobra.Command {
+func NewCommand(servers listserverruns.Servers, connect RunsConnector) *cobra.Command {
+	if servers == nil {
+		panic("trends: Servers must not be nil")
+	}
 	if connect == nil {
 		panic("trends: RunsConnector must not be nil")
 	}
@@ -48,30 +51,37 @@ coverage, findings, and verdict trends over recent runs.
 Shows the default branch of the project on the server unless --branch or
 --all-branches says otherwise.
 
-Requires GAVEL_SERVER_URL and GAVEL_TOKEN to be configured.`,
+The server is the one of --server or GAVEL_SERVER_URL, or else the server.url
+of gavel.yaml. The token is the one of --token or GAVEL_TOKEN, or else the
+server.token of gavel.yaml, which is only sent to the server declared in that
+file. Put the token in GAVEL_TOKEN: do not write it in a file that is committed.`,
 		Example: `  gavel trends --project=core
   gavel trends --project=core --limit=20 --branch=release
   gavel trends --project=core --all-branches`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return run(cmd, opts, connect)
+			return run(cmd, opts, servers, connect)
 		},
 	}
 	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
-func run(cmd *cobra.Command, opts Options, connect RunsConnector) error {
+func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, connect RunsConnector) error {
 	if opts.Project == "" {
 		return fmt.Errorf("--project is required")
 	}
 	if opts.Branch != "" && opts.AllBranches {
 		return fmt.Errorf("--branch and --all-branches cannot be used together")
 	}
-	if opts.ServerURL == "" {
-		return fmt.Errorf("trends require a Gavel server; set GAVEL_SERVER_URL or use --server")
+	server, err := servers.Resolve(cmd.Context(), opts.ServerURL, opts.ServerToken)
+	if err != nil {
+		return fmt.Errorf("find the Gavel server: %w", err)
+	}
+	if !server.Configured() {
+		return fmt.Errorf("trends require a Gavel server: set server.url in gavel.yaml, GAVEL_SERVER_URL or --server")
 	}
 
-	handler, err := connect(opts.ServerURL, opts.ServerToken)
+	handler, err := connect(server.Address, server.Token)
 	if err != nil {
 		return err
 	}
@@ -91,7 +101,7 @@ func run(cmd *cobra.Command, opts Options, connect RunsConnector) error {
 	if err != nil {
 		var urlErr *url.Error
 		if errors.As(err, &urlErr) {
-			return fmt.Errorf("could not reach Gavel server at %s (is it running?): %w", opts.ServerURL, err)
+			return fmt.Errorf("could not reach Gavel server at %s (is it running?): %w", server.Address, err)
 		}
 		if errors.Is(err, listserverruns.ErrForbidden) {
 			return fmt.Errorf("the token needs the read scope to fetch trends: create a token with the read scope (an administrator token also reads) and set it in GAVEL_TOKEN: %w", err)

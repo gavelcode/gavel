@@ -42,6 +42,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/gavelspace/application/resolveserver"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
@@ -179,6 +180,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		ServerConnector:     connectServer,
 		ProjectGates:        projectgate.New(updatequalitygate.NewHandler(projectRepo)),
 		SourceReader:        sourcefiles.NewReader(),
+		RunsServers:         gavelspaceworkspace.NewRunsServers(resolveserver.NewHandler(gavelconfig.NewWorkspaceFinder()), bazel.WorkspaceDir),
 		RunsConnector:       connectRuns(gavelspaceworkspace.NewProjectKeys(loadWsHandler, bazel.WorkspaceDir), logger),
 		ChecksPublisher:     github.NewChecksPublisher,
 	}

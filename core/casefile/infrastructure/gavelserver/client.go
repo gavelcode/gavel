@@ -3,10 +3,8 @@ package gavelserver
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -51,31 +49,7 @@ func (c *Client) gavelspaceOrNil() *string {
 	return &c.gavelspace
 }
 
-func checkServerAddress(address string) error {
-	parsed, err := url.Parse(address)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
-		return errors.New("the server address" + quotedUnlessSecret(address) + " must start with http:// or https://")
-	}
-	if parsed.User != nil {
-		return errors.New("the server address must not carry a user or a password: the token goes in --token")
-	}
-	if parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || parsed.RawFragment != "" || strings.Contains(address, "#") {
-		return errors.New("the server address must not carry a query or a fragment")
-	}
-	return nil
-}
-
-func quotedUnlessSecret(address string) string {
-	if strings.ContainsAny(address, "@?#") {
-		return ""
-	}
-	return fmt.Sprintf(" %q", address)
-}
-
 func New(baseURL, token string, opts ...Option) (*Client, error) {
-	if err := checkServerAddress(baseURL); err != nil {
-		return nil, err
-	}
 	serverURL := strings.TrimRight(baseURL, "/") + "/api/v1"
 	api, err := gavelapi.NewClientWithResponses(serverURL, gavelapi.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
 		if token != "" {

@@ -3,7 +3,15 @@ package declaredworkspace
 import "context"
 
 type Registrar interface {
-	Register(ctx context.Context, workspace, explicitConfig, onlyProject string) (Workspace, error)
+	Register(ctx context.Context, request Request) (Workspace, error)
+}
+
+type Request struct {
+	Workspace     string
+	ConfigPath    string
+	Project       string
+	ServerAddress string
+	ServerToken   string
 }
 
 type Workspace struct {

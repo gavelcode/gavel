@@ -50,6 +50,10 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		return Result{}, fmt.Errorf("load workspace: %w", err)
 	}
 	declared := declaration.Workspace
+	server, err := declared.Server().GivenByHand(query.ServerAddress(), query.ServerToken())
+	if err != nil {
+		return Result{}, fmt.Errorf("load workspace: --server: %w", err)
+	}
 
 	var archPolicyError string
 	missingArchPolicy := false
@@ -91,7 +95,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		projects, drafts = projects[index:index+1], drafts[index:index+1]
 	}
 
-	view := buildView(declaration.TenantID, declaration.Name, declared, projects, drafts)
+	view := buildView(declaration.TenantID, declaration.Name, declared, server, projects, drafts)
 	view.ArchPolicyError = archPolicyError
 	if missingArchPolicy {
 		view.ArchPolicyError = missingPolicyReason(projects)

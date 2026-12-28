@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
@@ -56,6 +57,7 @@ type Deps struct {
 	ProjectGates        preparegate.ProjectGates
 	SourceReader        sendtoserver.SourceReader
 	RunsConnector       trends.RunsConnector
+	RunsServers         listserverruns.Servers
 	ChecksPublisher     report.PublisherFactory
 }
 
@@ -98,7 +100,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
 	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, deps.RegisterDeclared, NewBaselineSummary(deps.GetBaselineHandler)))
 	root.AddCommand(report.NewCommand(deps.WorkspaceResolver, deps.ChecksPublisher))
-	root.AddCommand(trends.NewCommand(deps.RunsConnector))
+	root.AddCommand(trends.NewCommand(deps.RunsServers, deps.RunsConnector))
 	root.AddCommand(gavelmcp.NewCommand(deps.Version))
 
 	return root

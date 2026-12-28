@@ -108,13 +108,20 @@ func minimalDeps() app.Deps {
 		WorkspaceRegistrar: stubRegistrar{},
 		ChecksPublisher:    func(string, string) (reportchecks.Publisher, error) { return nil, errors.New("no github") },
 		RunsConnector:      func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
+		RunsServers:        stubServers{},
 	}
 }
 
 type stubRegistrar struct{}
 
-func (stubRegistrar) Register(context.Context, string, string, string) (declaredworkspace.Workspace, error) {
+func (stubRegistrar) Register(context.Context, declaredworkspace.Request) (declaredworkspace.Workspace, error) {
 	return declaredworkspace.Workspace{}, nil
+}
+
+type stubServers struct{}
+
+func (stubServers) Resolve(context.Context, string, string) (listserverruns.Server, error) {
+	return listserverruns.Server{}, nil
 }
 
 type stubGates struct{}

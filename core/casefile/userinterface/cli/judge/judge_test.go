@@ -252,7 +252,7 @@ func TestEnvOrDefault_UsesEnvVar(t *testing.T) {
 
 type stubRegistrar struct{}
 
-func (stubRegistrar) Register(context.Context, string, string, string) (declaredworkspace.Workspace, error) {
+func (stubRegistrar) Register(context.Context, declaredworkspace.Request) (declaredworkspace.Workspace, error) {
 	return declaredworkspace.Workspace{}, nil
 }
 
@@ -499,7 +499,7 @@ func TestRun_ARefusedRegistrationStopsTheRunBeforeAnyAnalysis(t *testing.T) {
 
 type failingRegistrar struct{ err error }
 
-func (f failingRegistrar) Register(context.Context, string, string, string) (declaredworkspace.Workspace, error) {
+func (f failingRegistrar) Register(context.Context, declaredworkspace.Request) (declaredworkspace.Workspace, error) {
 	return declaredworkspace.Workspace{}, f.err
 }
 
@@ -1232,8 +1232,11 @@ func TestRun_AServerThatCannotBeUsedStopsTheRunBeforeAnythingIsAnalysed(t *testi
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": stubFindingsParser{}})
 	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}}, stubSourceCode{})
 	dependencies.collectEvH = collectevidence.NewHandler(countingFindingsCollector{calls: &analysed}, nil, nil, findingsHandler, coverageHandler, nil)
-	errConnect := errors.New("the server address \"localhost:8080\" must start with http:// or https://")
-	dependencies.connect = func(string, string, string) (RemoteServer, error) { return nil, errConnect }
+	connected := false
+	dependencies.connect = func(string, string, string) (RemoteServer, error) {
+		connected = true
+		return nil, errors.New("must not connect")
+	}
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
@@ -1244,8 +1247,94 @@ func TestRun_AServerThatCannotBeUsedStopsTheRunBeforeAnythingIsAnalysed(t *testi
 
 	err := cmd.Execute()
 
-	require.ErrorIs(t, err, errConnect)
+	require.EqualError(t, err, `load config: load workspace: --server: invalid server: the address "localhost:8080" must start with http:// or https://`)
+	assert.False(t, connected)
 	assert.Zero(t, analysed)
+}
+
+type serverSeen struct {
+	url   string
+	token string
+	made  bool
+}
+
+func connectedWith(t *testing.T, declaredURL, declaredToken string, args ...string) (serverSeen, error) {
+	t.Helper()
+	proj := newProject(t, "core", "//core/...")
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
+	if declaredURL != "" {
+		finder.server = gavelspacetest.Server(t, declaredURL, declaredToken)
+	}
+	dependencies := newRunDeps(t, finder)
+	var seen serverSeen
+	dependencies.connect = func(url, token, _ string) (RemoteServer, error) {
+		seen = serverSeen{url: url, token: token, made: true}
+		return nil, errors.New("stop here")
+	}
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs(args)
+	if err := cmd.Execute(); err != nil {
+		return seen, fmt.Errorf("execute judge: %w", err)
+	}
+	return seen, nil
+}
+
+func TestRun_TheServerOfTheFileGetsTheTokenOfTheEnvironment(t *testing.T) {
+	t.Setenv("GAVEL_TOKEN", "env-token")
+
+	seen, err := connectedWith(t, "http://gavel.example.com", "")
+	require.Error(t, err)
+
+	assert.Equal(t, serverSeen{url: "http://gavel.example.com", token: "env-token", made: true}, seen)
+}
+
+func TestRun_TheTokenOfTheFlagWinsOverTheOneOfTheFile(t *testing.T) {
+	seen, err := connectedWith(t, "http://gavel.example.com", "file-token", "--token", "flag-token")
+	require.Error(t, err)
+
+	assert.Equal(t, serverSeen{url: "http://gavel.example.com", token: "flag-token", made: true}, seen)
+}
+
+func TestRun_TheTokenOfTheFileGoesToTheServerOfTheFile(t *testing.T) {
+	seen, err := connectedWith(t, "http://gavel.example.com", "file-token")
+	require.Error(t, err)
+
+	assert.Equal(t, serverSeen{url: "http://gavel.example.com", token: "file-token", made: true}, seen)
+}
+
+func TestRun_TheSameServerGivenWithAFlagStillGetsTheTokenOfTheFile(t *testing.T) {
+	seen, err := connectedWith(t, "http://gavel.example.com", "file-token", "--server", "http://gavel.example.com/")
+	require.Error(t, err)
+
+	assert.Equal(t, serverSeen{url: "http://gavel.example.com/", token: "file-token", made: true}, seen)
+}
+
+func TestRun_TheTokenOfTheFileNeverGoesToAnotherServer(t *testing.T) {
+	seen, err := connectedWith(t, "http://gavel.example.com", "file-token", "--server", "http://other.example.com")
+	require.Error(t, err)
+
+	assert.Equal(t, serverSeen{url: "http://other.example.com", token: "", made: true}, seen)
+}
+
+func TestRun_AnotherServerGetsTheTokenGiven(t *testing.T) {
+	seen, err := connectedWith(t, "http://gavel.example.com", "file-token", "--server", "http://other.example.com", "--token", "flag-token")
+	require.Error(t, err)
+
+	assert.Equal(t, serverSeen{url: "http://other.example.com", token: "flag-token", made: true}, seen)
+}
+
+func TestRun_ATokenWithoutAnyServerConnectsToNothing(t *testing.T) {
+	seen, err := connectedWith(t, "", "", "--token", "flag-token")
+
+	assert.False(t, seen.made)
+	if err != nil {
+		assert.NotContains(t, err.Error(), "flag-token")
+	}
 }
 
 func TestRun_ConnectsToTheServerNamingTheGavelspaceOfGavelYaml(t *testing.T) {

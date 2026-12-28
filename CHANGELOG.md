@@ -172,6 +172,13 @@
 
 ### CLI
 
+- **Fixed: one answer to which server and which token.** The address is the
+  one of `--server` or `GAVEL_SERVER_URL`, else `server.url`; the token is the
+  one of `--token` or `GAVEL_TOKEN`, else `server.token`, and the token of the
+  file is sent only to the server of the file. A token from the environment or
+  the flag now reaches the server of `gavel.yaml`, `gavel trends` and
+  `gavel_trends` read `server.url`, and `--server` is checked as `server.url`
+  is.
 - **Fixed: `--server` must start with `http://` or `https://`.** An address
   such as `localhost:8080` stops the run before anything is analysed.
 - **Fixed: `gavel validate` reads `gavel.yaml`, and what it calls valid can be

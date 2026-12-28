@@ -6,6 +6,7 @@ go_library(
     name = "validate",
     srcs = [
         "flags.gen.go",
+        "output.go",
         "validate.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/userinterface/cli/validate",

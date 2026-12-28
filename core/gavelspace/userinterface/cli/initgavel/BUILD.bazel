@@ -7,6 +7,7 @@ go_library(
     srcs = [
         "flags.gen.go",
         "initialize.go",
+        "output.go",
         "prompt.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/userinterface/cli/initgavel",

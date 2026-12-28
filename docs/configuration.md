@@ -454,8 +454,9 @@ projects:
 Defines architectural layers and dependency rules enforced by archtest aspects.
 When present, `gavel judge` loads this file and runs architecture checks for
 each project that has archtest aspects available. A project that selects
-`archtest` in `tooling` needs the file: without it `gavel config` and the run
-say so before building anything.
+`archtest` or `dddcheck` in `tooling` needs the file (both read it; `dddcheck`
+works with any good file, even without a `ddd:` section): without it
+`gavel config` and the run say so before building anything.
 
 Located at `.gavel/architecture.yml`.
 
@@ -545,9 +546,10 @@ violations compared to the baseline affect the verdict.
 
 `gavel init` proposes layers only for the languages whose conventional
 folders exist in the repository, and only the layers that exist; a language
-needs at least two of them. Where a language has none, `archtest` is left out
-of its tooling and `init` says so: describe your layers in
-`.gavel/architecture.yml` and add `archtest` to the tooling. An
+needs at least two of them. Where a language has none, `archtest` and
+`dddcheck` (the tools that read the file) are left out of its tooling and
+`init` says so: describe your layers in `.gavel/architecture.yml` and add them
+to the tooling. An
 `architecture.yml` that already exists is kept (or refused, when it cannot be
 used).
 

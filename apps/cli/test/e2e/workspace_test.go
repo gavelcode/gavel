@@ -95,6 +95,13 @@ func TestValidate_SaysInvalidWhenWhatGavelNeedsCannotBeUsed(t *testing.T) {
 			},
 			wanted: ".gavel/architecture.yml cannot be used",
 		},
+		"dddcheck selected without an architecture file": {
+			spoil: func(t *testing.T, workspace string) {
+				replaceInFile(t, filepath.Join(workspace, ".gavel", "gavel.yaml"), "[golangci-lint, archtest]", "[dddcheck]")
+				require.NoError(t, os.Remove(filepath.Join(workspace, ".gavel", "architecture.yml")))
+			},
+			wanted: `project "api-gateway" selects dddcheck`,
+		},
 		"an include that is commented out": {
 			spoil: func(t *testing.T, workspace string) {
 				replaceInFile(t, filepath.Join(workspace, "MODULE.bazel"), `include("//:.gavel/gavel.MODULE.bazel")`, `# include("//:.gavel/gavel.MODULE.bazel")`)
@@ -229,5 +236,31 @@ projects:
 	assert.Equal(t, 1, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
 	assert.Contains(t, result.Stdout+result.Stderr, "different aspects")
 	_, err := os.Stat(filepath.Join(workspace, ".gavel", "gavel.yaml"))
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+func TestInit_FromAFileThatSelectsDDDCheckWithoutFoldersToProposeLayersChangesNothing(t *testing.T) {
+	workspace := copiedWorkspace(t)
+	require.NoError(t, os.RemoveAll(filepath.Join(workspace, "internal")))
+	require.NoError(t, os.Remove(filepath.Join(workspace, ".gavel", "architecture.yml")))
+	declared := filepath.Join(workspace, ".gavel", "gavel.yaml")
+	before, err := os.ReadFile(declared)
+	require.NoError(t, err)
+	bazelrcBefore, err := os.ReadFile(filepath.Join(workspace, ".bazelrc"))
+	require.NoError(t, err)
+	wanted := filepath.Join(t.TempDir(), "ddd.yaml")
+	require.NoError(t, os.WriteFile(wanted, []byte(strings.Replace(string(before), "[golangci-lint, archtest]", "[dddcheck]", 1)), 0o644))
+
+	result := runGavelInDir(t, workspace, "init", "--from="+wanted)
+
+	assert.Equal(t, 1, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+	assert.Contains(t, result.Stdout+result.Stderr, "take dddcheck out of its tooling")
+	after, err := os.ReadFile(declared)
+	require.NoError(t, err)
+	assert.Equal(t, string(before), string(after))
+	bazelrcAfter, err := os.ReadFile(filepath.Join(workspace, ".bazelrc"))
+	require.NoError(t, err)
+	assert.Equal(t, string(bazelrcBefore), string(bazelrcAfter))
+	_, err = os.Stat(filepath.Join(workspace, ".gavel", "architecture.yml"))
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }

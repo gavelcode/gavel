@@ -63,7 +63,7 @@ This generates:
 - `.gavel/gavel.yaml` — project definitions and quality gate rules
 - `.gavel/architecture.yml` — DDD layer rules, only for the layers whose folders
   exist (e.g. `internal/domain/...`); one that exists is kept, and where none
-  exist `archtest` is left out of the tooling and `init` tells you
+  exist `archtest` and `dddcheck` are left out of the tooling and `init` tells you
 - `.gavel/gavel.bazelrc` — Bazel aspect registrations
 - `.gavel/gavel.MODULE.bazel` — tool dependency declarations
 

@@ -13,15 +13,17 @@ func TestNewCommand_RejectsWhatCannotBeJudged(t *testing.T) {
 	cases := map[string]struct {
 		workspace string
 		opts      []judgeworkspace.CommandOption
+		reason    string
 	}{
-		"no workspace":            {workspace: ""},
-		"a negative pull request": {workspace: "/ws", opts: []judgeworkspace.CommandOption{judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{Number: -1})}},
+		"no workspace":            {workspace: "", reason: "workspace must not be empty"},
+		"a negative pull request": {workspace: "/ws", opts: []judgeworkspace.CommandOption{judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{Number: -1})}, reason: "pull request number must not be negative"},
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {
 			_, err := judgeworkspace.NewCommand(each.workspace, each.opts...)
 
 			require.ErrorIs(t, err, judgeworkspace.ErrInvalidCommand)
+			assert.Contains(t, err.Error(), each.reason)
 		})
 	}
 }

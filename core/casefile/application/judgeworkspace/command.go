@@ -1,10 +1,12 @@
 package judgeworkspace
 
 import (
-	"errors"
+	"fmt"
+
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
-var ErrInvalidCommand = errors.New("invalid judge command")
+var ErrInvalidCommand = failure.New("invalid judge command", failure.Validation)
 
 type PullRequest struct {
 	Number int
@@ -76,14 +78,14 @@ func WithPullRequest(pullRequest PullRequest) CommandOption {
 
 func NewCommand(workspace string, opts ...CommandOption) (Command, error) {
 	if workspace == "" {
-		return Command{}, ErrInvalidCommand
+		return Command{}, fmt.Errorf("%w: workspace must not be empty", ErrInvalidCommand)
 	}
 	command := Command{workspace: workspace}
 	for _, opt := range opts {
 		opt(&command)
 	}
 	if command.pullRequest.Number < 0 {
-		return Command{}, ErrInvalidCommand
+		return Command{}, fmt.Errorf("%w: pull request number must not be negative", ErrInvalidCommand)
 	}
 	return command, nil
 }

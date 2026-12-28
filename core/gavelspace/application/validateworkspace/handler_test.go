@@ -13,16 +13,34 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	workspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 type fakeVerifier struct {
-	issues    []string
-	err       error
-	workspace string
+	issues         []string
+	err            error
+	workspace      string
+	tooling        []string
+	toolingKnown   bool
+	toolingUnknown bool
 }
 
-func (f *fakeVerifier) VerifyStructure(workspace string) ([]string, error) {
+func (f *fakeVerifier) VerifyStructure(workspace string, tooling []string) ([]string, error) {
 	f.workspace = workspace
+	f.tooling = tooling
+	f.toolingKnown = true
+	return f.issues, f.err
+}
+
+func (f *fakeVerifier) VerifyStructureWithoutTooling(workspace string) ([]string, error) {
+	f.workspace = workspace
+	f.toolingUnknown = true
 	return f.issues, f.err
 }
 
@@ -191,4 +209,45 @@ func TestExecute_TheReasonStartsFromTheCauseOfTheDeclarationErrorAndKeepsItsOwnW
 	result := run(t, &fakeVerifier{}, &fakeLoader{err: cause})
 
 	assert.Equal(t, []string{".gavel/gavel.yaml cannot be used: load workspace: the bridge is wrong"}, texts(result))
+}
+
+func projectWithTooling(t *testing.T, selection map[string][]string) declaration.Declaration {
+	t.Helper()
+	pattern := projecttest.TargetPattern(t, "//backend/...")
+	scope, err := projectvo.NewScope(pattern, nil)
+	require.NoError(t, err)
+	plan, err := analysisplan.NewPlan(scope, selection, nil, analysisplan.CoverageOptions{})
+	require.NoError(t, err)
+	project, err := declaredproject.New("backend", pattern, nil, nil, plan)
+	require.NoError(t, err)
+	return gavelspacetest.Declaration(t, "my-monorepo", workspacevo.Workspace{}, project)
+}
+
+func TestExecute_TheStructureIsCheckedForTheToolingTheDeclarationNames(t *testing.T) {
+	verifier := &fakeVerifier{}
+	loaded := loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", Declaration: projectWithTooling(t, map[string][]string{"go": {"golangci-lint"}, "python": {"ruff"}})}
+
+	run(t, verifier, &fakeLoader{result: loaded})
+
+	assert.True(t, verifier.toolingKnown)
+	assert.False(t, verifier.toolingUnknown)
+	assert.Equal(t, []string{"go", "python"}, verifier.tooling)
+}
+
+func TestExecute_WhenTheDeclarationCannotBeReadOnlyWhatDoesNotDependOnTheToolingIsChecked(t *testing.T) {
+	verifier := &fakeVerifier{}
+
+	run(t, verifier, &fakeLoader{err: errors.New("boom")})
+
+	assert.True(t, verifier.toolingUnknown)
+	assert.False(t, verifier.toolingKnown)
+}
+
+func TestExecute_AMissingArchitectureFileIsNotOneThatCannotBeCorrected(t *testing.T) {
+	loader := &fakeLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: "it does not exist, and project \"api\" selects archtest", ArchPolicyMissing: true}}}
+
+	result := run(t, &fakeVerifier{}, loader)
+
+	require.Len(t, result.Issues, 1)
+	assert.Equal(t, validateworkspace.MissingArchitecture, result.Issues[0].Kind)
 }

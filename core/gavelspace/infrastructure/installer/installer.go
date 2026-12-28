@@ -40,32 +40,74 @@ func (i *Installer) Catalog(tooling []string) ([]string, []string) {
 	return catalog.AspectNames(tooling), catalog.BinaryNames(tooling)
 }
 
+func (i *Installer) Languages() []string {
+	return catalog.Languages()
+}
+
 func (i *Installer) ToolsForLanguage(language string) []string {
 	return catalog.ToolNamesForLanguage(language)
 }
 
+type bazelrcEntry struct {
+	Config string
+	Aspect string
+	Flags  []string
+}
+
 type bazelrcData struct {
-	Go         bool
-	Java       bool
-	Python     bool
-	TypeScript bool
-	Rust       bool
-	Common     bool
-	Bridges    []loadgavelspace.BridgeView
-	deps       catalog.Deps
+	Groups [][]bazelrcEntry
 }
 
-func (d bazelrcData) Label(language, tool string) (string, error) {
-	aspect, ok := catalog.AspectFor(language, tool, d.deps)
-	if !ok {
-		return "", fmt.Errorf("catalog has no %s tool %q", language, tool)
+var legacyLanguageOrder = []string{"go", "java", "python", "typescript", "rust"}
+
+var legacyConfigNames = map[string]string{
+	"go/golangci-lint":  "gavel",
+	"typescript/eslint": "gavel-typescript",
+}
+
+var legacyToolOrder = map[string][]string{
+	"python": {"pycompile", "ruff", "bandit", "archtest"},
+}
+
+func orderedTools(language string) []string {
+	tools := slices.Clone(catalog.ToolNamesForLanguage(language))
+	legacy := legacyToolOrder[language]
+	position := func(tool string) int {
+		if index := slices.Index(legacy, tool); index >= 0 {
+			return index
+		}
+		return len(legacy)
 	}
-	return aspect.Path, nil
+	slices.SortStableFunc(tools, func(a, b string) int { return position(a) - position(b) })
+	return tools
 }
 
-func (d bazelrcData) Flags(language, tool string) []string {
-	aspect, _ := catalog.AspectFor(language, tool, d.deps)
-	return aspect.BuildFlags
+func configNameOf(language, tool string) string {
+	if name, legacy := legacyConfigNames[language+"/"+tool]; legacy {
+		return name
+	}
+	if language == catalog.CommonTooling {
+		return "gavel-" + tool
+	}
+	return "gavel-" + language + "-" + tool
+}
+
+func orderedLanguages(selected map[string]bool) []string {
+	var ordered []string
+	for _, language := range legacyLanguageOrder {
+		if selected[language] {
+			ordered = append(ordered, language)
+		}
+	}
+	for _, language := range catalog.Languages() {
+		if selected[language] && !slices.Contains(legacyLanguageOrder, language) {
+			ordered = append(ordered, language)
+		}
+	}
+	if selected[catalog.CommonTooling] {
+		ordered = append(ordered, catalog.CommonTooling)
+	}
+	return ordered
 }
 
 type moduleData struct {
@@ -74,17 +116,28 @@ type moduleData struct {
 }
 
 func toBazelrcData(tooling []string, bridges []loadgavelspace.BridgeView, deps catalog.Deps) bazelrcData {
-	set := toToolingSet(tooling)
-	return bazelrcData{
-		Go:         set["go"],
-		Java:       set["java"],
-		Python:     set["python"],
-		TypeScript: set["typescript"],
-		Rust:       set["rust"],
-		Common:     set[catalog.CommonTooling],
-		Bridges:    bridges,
-		deps:       deps,
+	var data bazelrcData
+	for _, language := range orderedLanguages(toToolingSet(tooling)) {
+		var group []bazelrcEntry
+		for _, tool := range orderedTools(language) {
+			aspect, found := catalog.AspectFor(language, tool, deps)
+			if !found {
+				continue
+			}
+			group = append(group, bazelrcEntry{Config: configNameOf(language, tool), Aspect: aspect.Path, Flags: aspect.BuildFlags})
+		}
+		if len(group) > 0 {
+			data.Groups = append(data.Groups, group)
+		}
 	}
+	bridged := make([]bazelrcEntry, 0, len(bridges))
+	for _, bridge := range bridges {
+		bridged = append(bridged, bazelrcEntry{Config: "gavel-bridge-" + bridge.Name, Aspect: bridge.Aspect, Flags: bridge.BuildFlags})
+	}
+	if len(bridged) > 0 {
+		data.Groups = append(data.Groups, bridged)
+	}
+	return data
 }
 
 func toModuleData(tooling []string, deps catalog.Deps) moduleData {

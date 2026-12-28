@@ -489,3 +489,11 @@ func TestToolNameOfAspect_AnAspectTheCatalogDoesNotKnowIsNotNamed(t *testing.T) 
 	assert.False(t, known)
 	assert.Empty(t, name)
 }
+
+func TestLanguagesAreTheOnesOfTheCatalogWithoutCommonSorted(t *testing.T) {
+	languages := catalog.Languages()
+
+	assert.Equal(t, []string{"go", "java"}, languages[:2])
+	assert.NotContains(t, languages, catalog.CommonTooling)
+	assert.IsIncreasing(t, languages)
+}

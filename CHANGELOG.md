@@ -183,6 +183,21 @@
 - **`gavel trends --limit` must be at least 1.** `--limit=0` and negative values
   asked for nothing and were accepted; they are now refused, also through the
   `gavel_trends` MCP tool.
+- **Fixed: `gavel validate` checks what `gavel init` installs.** It now reports a
+  workspace without the `gavel_tools` dependency, without the Gavel registry in
+  `.bazelrc`, or whose tooling needs a module nobody declares.
+- **Fixed: a quality gate shared with a YAML alias keeps its empty rules.**
+  `findings:` written alone in a gate reused with `*alias` or `<<:` was zero
+  tolerance in the first project and was lost in the others.
+- **`gavel projects` and `gavel config` read `--server`, `--token`,
+  `GAVEL_SERVER_URL` and `GAVEL_TOKEN` like `gavel judge`**, so the server they
+  name is the one that would judge; the token is never printed. `baseline.known`
+  tells a clean baseline from a missing one.
+- **A relative `--config` is taken from the directory where the command runs**,
+  also by `gavel init`; `gavel init --from ""` is refused.
+- **Fixed: the help no longer prints a token.** With `GAVEL_TOKEN` or
+  `GITHUB_TOKEN` set, `--help` showed the value as the default of `--token`
+  and `--github-token`. The flags still take the value of the environment.
 - **Fixed: a bridge that builds is not lost because another one broke the
   build, and a coverage run that fails says why.** A warning on the shared
   build builds each bridge on its own, as `docs/configuration.md` says; the

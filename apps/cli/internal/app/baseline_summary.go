@@ -15,14 +15,14 @@ func NewBaselineSummary(baselines *getbaseline.Handler) BaselineSummary {
 	return BaselineSummary{baselines: baselines}
 }
 
-func (summary BaselineSummary) CountsOf(ctx context.Context, tenantID, projectID string) (findings, violations int, err error) {
+func (summary BaselineSummary) CountsOf(ctx context.Context, tenantID, projectID string) (findings, violations int, known bool, err error) {
 	query, err := getbaseline.NewQuery(tenantID, projectID, "")
 	if err != nil {
-		return 0, 0, fmt.Errorf("baseline query: %w", err)
+		return 0, 0, false, fmt.Errorf("baseline query: %w", err)
 	}
-	known, err := summary.baselines.Execute(ctx, query)
+	reference, err := summary.baselines.Execute(ctx, query)
 	if err != nil {
-		return 0, 0, fmt.Errorf("get baseline: %w", err)
+		return 0, 0, false, fmt.Errorf("get baseline: %w", err)
 	}
-	return len(known.Fingerprints), len(known.ArchIDs), nil
+	return len(reference.Fingerprints), len(reference.ArchIDs), reference.HasPrevious, nil
 }

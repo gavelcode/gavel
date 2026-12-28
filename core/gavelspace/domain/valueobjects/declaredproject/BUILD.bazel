@@ -30,6 +30,7 @@ go_test(
     deps = [
         ":declaredproject",
         "//core/gavelspace/domain/valueobjects/analysisplan",
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
         "//core/project/projecttest",
         "@com_github_stretchr_testify//assert",

@@ -2,13 +2,27 @@
 package projects
 
 import (
+	"os"
+
 	"github.com/spf13/cobra"
 )
 
 type Options struct {
 	Config string
+	ServerURL string
+	ServerToken string
 }
 
 func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().StringVar(&opts.Config, "config", "", "Path to gavel.yaml.")
+	cmd.Flags().StringVar(&opts.ServerURL, "server", envOrDefault("GAVEL_SERVER_URL", ""), "Gavel server URL, as 'gavel judge' reads it. Wins over server.url of gavel.yaml. The output names the server that would judge the run; it is never contacted.")
+	cmd.Flags().StringVar(&opts.ServerToken, "token", "", "API token for server authentication, as 'gavel judge' reads it. Never printed.")
+	opts.ServerToken = envOrDefault("GAVEL_TOKEN", opts.ServerToken)
+}
+
+func envOrDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
 }

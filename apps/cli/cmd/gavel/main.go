@@ -46,6 +46,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/application/resolveserver"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
@@ -155,11 +156,12 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	inst := installer.NewInstaller()
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, submit.WithLogger(logger))
 	projectRegistry := projectregistry.New(projectcreate.NewHandler(projectRepo))
-	loadWsHandler := loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), projectRegistry,
+	loadWsHandler := loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), projectRegistry, inst,
 		loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader()),
 		loadgavelspace.WithLogger(logger),
 	)
 	registerDeclaredHandler := registerdeclared.NewHandler(projectRegistry)
+	openWorkspaceHandler := openworkspace.NewHandler(loadWsHandler, registerDeclaredHandler)
 	archPolicies := archconfig.NewPolicyLoader()
 	initWorkspaceHandler := initworkspace.NewHandler(initworkspace.Dependencies{
 		Files:        gavelconfig.NewDeclarationFile(),
@@ -185,12 +187,13 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		LoadWsHandler:       loadWsHandler,
 		ValidateWorkspace:   validateworkspace.NewHandler(inst, loadWsHandler),
 		InitWorkspace:       initWorkspaceHandler,
-		RegisterDeclared:    registerDeclaredHandler,
-		WorkspaceRegistrar:  gavelspaceworkspace.New(loadWsHandler, registerDeclaredHandler),
+		OpenWorkspace:       openWorkspaceHandler,
+		Languages:           inst,
+		WorkspaceRegistrar:  gavelspaceworkspace.New(openWorkspaceHandler),
 		Baselines:           baselineRepo,
 		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}),
 		SourceContext:       sourceContext,
-		Verifier:            inst,
+		Verifier:            inst.WithoutTooling(),
 		JudgeTargetResolver: targetResolver,
 		ServerConnector:     connectServer,
 		ProjectGates:        projectgate.New(updatequalitygate.NewHandler(projectRepo)),

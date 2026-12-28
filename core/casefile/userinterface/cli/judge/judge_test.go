@@ -45,6 +45,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
@@ -412,7 +413,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	)
 
 	fixtures := newFixtureProjects(projectRepo, finder.projects)
-	loadWsH := loadgavelspace.NewHandler(finder, fixtures)
+	loadWsH := loadgavelspace.NewHandler(finder, fixtures, gavelspacetest.Tools{})
 	registerH := registerdeclared.NewHandler(fixtures)
 
 	for _, p := range finder.projects {
@@ -422,7 +423,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	return deps{
 		submitH:          submitHandler,
 		collectEvH:       collectEvH,
-		registrar:        gavelspaceworkspace.New(loadWsH, registerH),
+		registrar:        gavelspaceworkspace.New(openworkspace.NewHandler(loadWsH, registerH)),
 		baselines:        baselines,
 		resolveWorkspace: stubWorkspaceResolver,
 		source:           stubSourceContext{},
@@ -446,7 +447,7 @@ func TestRun_ARefusedRegistrationStopsTheRunBeforeAnyAnalysis(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
 	dependencies := newRunDeps(t, finder)
-	dependencies.registrar = gavelspaceworkspace.New(loadgavelspace.NewHandler(finder, newFixtureProjects(projectmemory.NewProjectRepository(), finder.projects)), registerdeclared.NewHandler(refusingRegistry{err: errors.New("duplicate project key: core")}))
+	dependencies.registrar = gavelspaceworkspace.New(openworkspace.NewHandler(loadgavelspace.NewHandler(finder, newFixtureProjects(projectmemory.NewProjectRepository(), finder.projects), gavelspacetest.Tools{}), registerdeclared.NewHandler(refusingRegistry{err: errors.New("duplicate project key: core")})))
 	dependencies.collectEvH = nil
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)

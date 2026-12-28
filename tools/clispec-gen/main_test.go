@@ -492,3 +492,37 @@ func TestGenerateCommand_EmitsOnlyTheGeneratedHeaderComment(t *testing.T) {
 	assert.True(t, strings.HasPrefix(comments[0], "// Code generated"))
 	assert.True(t, strings.HasSuffix(comments[0], "DO NOT EDIT."))
 }
+
+func TestExecute_ASensitiveFlagTakesTheEnvironmentButShowsNoDefault(t *testing.T) {
+	resetFlags(t)
+	dir := t.TempDir()
+	specPath := filepath.Join(dir, "clispec", "v1", "clispec.yaml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(specPath), 0o755))
+	pkgDir := filepath.Join(dir, "core", "judge")
+	require.NoError(t, os.MkdirAll(pkgDir, 0o755))
+	specContent := `commands:
+  judge:
+    package: core/judge
+    flags:
+      token:
+        type: string
+        env: GAVEL_TOKEN
+        sensitive: true
+        description: Token
+      server:
+        type: string
+        env: GAVEL_SERVER_URL
+        description: Server
+`
+	require.NoError(t, os.WriteFile(specPath, []byte(specContent), 0o644))
+	setArgs(t, []string{"clispec-gen", specPath})
+
+	require.Equal(t, 0, execute())
+
+	data, err := os.ReadFile(filepath.Join(pkgDir, "flags.gen.go"))
+	require.NoError(t, err)
+	generated := string(data)
+	assert.Contains(t, generated, `cmd.Flags().StringVar(&opts.Token, "token", "", "Token")`)
+	assert.Contains(t, generated, `opts.Token = envOrDefault("GAVEL_TOKEN", opts.Token)`)
+	assert.Contains(t, generated, `"server", envOrDefault("GAVEL_SERVER_URL", "")`)
+}

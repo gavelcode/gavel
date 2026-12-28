@@ -40,6 +40,7 @@ go_library(
         "//core/casefile/userinterface/cli/judge",
         "//core/gavelspace/application/initworkspace",
         "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/openworkspace",
         "//core/gavelspace/application/registerdeclared",
         "//core/gavelspace/application/resolveserver",
         "//core/gavelspace/application/validateworkspace",

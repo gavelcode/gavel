@@ -63,6 +63,9 @@ func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult
 	if cfg.ArchitectureError != "" {
 		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(cfg.ArchitectureError))
 	}
+	if cfg.Server != "" {
+		fmt.Fprintf(&builder, "%s\n\n", serverGateNote(cfg.Server, "quality gates"))
+	}
 	fmt.Fprintf(&builder, "Projects: %d\n\n", len(cfg.Projects))
 	for _, proj := range cfg.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
@@ -91,5 +94,5 @@ func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult
 }
 
 func architectureProblem(reason string) string {
-	return ".gavel/architecture.yml cannot be used, so no architecture rule is checked: " + reason
+	return ".gavel/architecture.yml cannot be used, so gavel judge does not run until it is fixed: " + reason
 }

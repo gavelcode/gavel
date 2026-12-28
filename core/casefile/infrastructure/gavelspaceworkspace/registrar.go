@@ -2,58 +2,43 @@ package gavelspaceworkspace
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 )
 
 var _ declaredworkspace.Registrar = (*Registrar)(nil)
 
 type Registrar struct {
-	load     *loadgavelspace.Handler
-	register *registerdeclared.Handler
+	open *openworkspace.Handler
 }
 
-func New(load *loadgavelspace.Handler, register *registerdeclared.Handler) *Registrar {
-	if load == nil {
-		panic("gavelspaceworkspace: loadgavelspace handler must not be nil")
+func New(open *openworkspace.Handler) *Registrar {
+	if open == nil {
+		panic("gavelspaceworkspace: openworkspace handler must not be nil")
 	}
-	if register == nil {
-		panic("gavelspaceworkspace: registerdeclared handler must not be nil")
-	}
-	return &Registrar{load: load, register: register}
+	return &Registrar{open: open}
 }
 
 func (s *Registrar) Register(ctx context.Context, request declaredworkspace.Request) (declaredworkspace.Workspace, error) {
-	options := []loadgavelspace.QueryOption{
-		loadgavelspace.WithConfigPath(request.ConfigPath),
-		loadgavelspace.WithServer(request.ServerAddress, request.ServerToken),
+	options := []openworkspace.QueryOption{
+		openworkspace.ToJudge(),
+		openworkspace.WithConfigPath(request.ConfigPath),
+		openworkspace.WithServer(request.ServerAddress, request.ServerToken),
 	}
 	if request.Project != "" {
-		options = append(options, loadgavelspace.WithProjectFilter(request.Project))
+		options = append(options, openworkspace.WithProject(request.Project))
 	}
-	query, err := loadgavelspace.NewQuery(request.Workspace, options...)
+	query, err := openworkspace.NewQuery(request.Workspace, options...)
 	if err != nil {
 		return declaredworkspace.Workspace{}, gavelspaceError{cause: err}
 	}
-	loaded, err := s.load.Execute(ctx, query)
+	opened, err := s.open.Execute(ctx, query)
 	if err != nil {
 		return declaredworkspace.Workspace{}, gavelspaceError{cause: err}
 	}
-	if loaded.View.ArchPolicyError != "" {
-		return declaredworkspace.Workspace{}, gavelspaceError{cause: fmt.Errorf(".gavel/architecture.yml cannot be used: %s", loaded.View.ArchPolicyError)}
-	}
-	command, err := registerdeclared.NewCommand(loaded)
-	if err != nil {
-		return declaredworkspace.Workspace{}, gavelspaceError{cause: err}
-	}
-	registered, err := s.register.Execute(ctx, command)
-	if err != nil {
-		return declaredworkspace.Workspace{}, gavelspaceError{cause: err}
-	}
-	return workspaceOf(registered.View), nil
+	return workspaceOf(opened.View), nil
 }
 
 func workspaceOf(view loadgavelspace.WorkspaceView) declaredworkspace.Workspace {

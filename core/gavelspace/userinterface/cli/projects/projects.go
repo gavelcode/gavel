@@ -7,14 +7,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 )
 
 type WorkspaceResolver func() (string, error)
 
 type BaselineSummary interface {
-	CountsOf(ctx context.Context, tenantID, projectID string) (findings, violations int, err error)
+	CountsOf(ctx context.Context, tenantID, projectID string) (findings, violations int, known bool, err error)
 }
 
 type outputDTO struct {
@@ -46,8 +45,9 @@ type ruleDTO struct {
 }
 
 type baselineDTO struct {
-	FindingsCount   int `json:"findings_count"`
-	ViolationsCount int `json:"violations_count"`
+	Known           bool `json:"known"`
+	FindingsCount   int  `json:"findings_count"`
+	ViolationsCount int  `json:"violations_count"`
 }
 
 type architectureDTO struct {
@@ -68,44 +68,42 @@ type denyDTO struct {
 	Deny   []string `json:"deny"`
 }
 
-func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler, register *registerdeclared.Handler, summary BaselineSummary) *cobra.Command {
+func NewCommand(resolveWorkspace WorkspaceResolver, open *openworkspace.Handler, summary BaselineSummary) *cobra.Command {
+	if open == nil {
+		panic("projects: openworkspace handler must not be nil")
+	}
+	if summary == nil {
+		panic("projects: baseline summary must not be nil")
+	}
 	var opts Options
 	cmd := &cobra.Command{
 		Use:   "projects",
 		Short: "List configured projects with quality gates and baselines",
 		Long:  `Read gavel.yaml and baseline data, output project details as JSON.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, opts.Config, resolveWorkspace, handler, register, summary)
+			return run(cmd, opts, resolveWorkspace, open, summary)
 		},
 	}
 	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
-func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler, register *registerdeclared.Handler, summary BaselineSummary) error {
+func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, open *openworkspace.Handler, summary BaselineSummary) error {
 	workspace, err := resolveWorkspace()
 	if err != nil {
 		return err
 	}
 
-	q, err := loadgavelspace.NewQuery(workspace, loadgavelspace.WithConfigPath(explicitPath))
+	query, err := openworkspace.NewQuery(workspace, openworkspace.WithConfigPath(opts.Config), openworkspace.WithServer(opts.ServerURL, opts.ServerToken))
 	if err != nil {
 		return err
 	}
-	loaded, err := handler.Execute(cmd.Context(), q)
-	if err != nil {
-		return fmt.Errorf("load config: %w", err)
-	}
-	registration, err := registerdeclared.NewCommand(loaded)
-	if err != nil {
-		return fmt.Errorf("load config: %w", err)
-	}
-	registered, err := register.Execute(cmd.Context(), registration)
+	opened, err := open.Execute(cmd.Context(), query)
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	view := registered.View
+	view := opened.View
 	var projects []projectDTO
 	for _, proj := range view.Projects {
 		var rules []ruleDTO
@@ -118,7 +116,7 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 				MinDelta:    gate.MinDelta,
 			})
 		}
-		findings, violations, err := summary.CountsOf(cmd.Context(), view.TenantID, proj.ID)
+		findings, violations, known, err := summary.CountsOf(cmd.Context(), view.TenantID, proj.ID)
 		if err != nil {
 			return fmt.Errorf("baseline of %s: %w", proj.Name, err)
 		}
@@ -129,6 +127,7 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 			Languages: proj.Languages,
 			Gate:      gateDTO{Rules: rules},
 			Baseline: baselineDTO{
+				Known:           known,
 				FindingsCount:   findings,
 				ViolationsCount: violations,
 			},

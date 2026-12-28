@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/project/application/create"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -21,7 +22,7 @@ import (
 func loadHandler(t *testing.T) (*loadgavelspace.Handler, *registerdeclared.Handler) {
 	t.Helper()
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
-	return loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry), registerdeclared.NewHandler(registry)
+	return loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller()), registerdeclared.NewHandler(registry)
 }
 
 func writeConfig(t *testing.T, data string) string {
@@ -227,4 +228,24 @@ func TestLoadingKeepsAMinimumOfZeroThatWasWritten(t *testing.T) {
 	assert.Equal(t, map[string]float64{"min": 0}, rules[0].Thresholds)
 	assert.Equal(t, map[string]float64{"min": 0}, rules[1].Thresholds)
 	assert.Equal(t, map[string]float64{"max": 0}, rules[2].Thresholds)
+}
+
+func TestLoadingShouldRejectAToolThatTheCatalogDoesNotKnow(t *testing.T) {
+	cases := map[string]struct {
+		tooling string
+		message string
+	}{
+		"a misspelled tool":                 {"{go: [golangci-lnt]}", `tooling: language "go": unknown tool "golangci-lnt" (known: golangci-lint, archtest, dddcheck)`},
+		"a tool of another language":        {"{go: [golangci-lint, pmd]}", `tooling: language "go": unknown tool "pmd" (known: golangci-lint, archtest, dddcheck)`},
+		"a common tool that does not exist": {"{common: [nocommnts]}", `tooling: language "common": unknown tool "nocommnts" (known: nocomments)`},
+		"a language without tools":          {"{kotlin: [detekt]}", `tooling: language "kotlin": unknown tool "detekt" (no tools are known for this language)`},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := load(t, "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n    tooling: "+scenario.tooling+"\n")
+
+			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+			assert.Contains(t, err.Error(), `projects[0] "backend": `+scenario.message)
+		})
+	}
 }

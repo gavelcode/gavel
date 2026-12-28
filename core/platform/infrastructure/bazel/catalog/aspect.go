@@ -55,3 +55,7 @@ func ToolNameOfAspect(aspect string) (string, bool) {
 func ToolNamesForLanguage(language string) []string {
 	return active().toolNames(language)
 }
+
+func Languages() []string {
+	return active().languageNames()
+}

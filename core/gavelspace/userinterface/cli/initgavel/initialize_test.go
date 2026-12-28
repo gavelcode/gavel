@@ -382,3 +382,13 @@ func TestNewCommandPanicsWithoutItsCollaborators(t *testing.T) {
 	assert.Panics(t, func() { initgavel.NewCommand(resolver(fixedWorkspace), nil, questions{world: env}) })
 	assert.Panics(t, func() { initgavel.NewCommand(resolver(fixedWorkspace), env.handler(), nil) })
 }
+
+func TestRun_AnEmptyFromIsRefusedInsteadOfStartingTheQuestions(t *testing.T) {
+	env := newWorld()
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--from needs the path of the gavel.yaml to re-apply")
+	assert.Empty(t, env.asked)
+}

@@ -13,10 +13,12 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/create"
@@ -52,10 +54,10 @@ func writeConfig(t *testing.T, data string) string {
 }
 
 func registrar(registry registerdeclared.ProjectRegistry, rules loadgavelspace.ProjectRules) *gavelspaceworkspace.Registrar {
-	return gavelspaceworkspace.New(
-		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), rules),
+	return gavelspaceworkspace.New(openworkspace.NewHandler(
+		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), rules, installer.NewInstaller()),
 		registerdeclared.NewHandler(registry),
-	)
+	))
 }
 
 func realRegistrar() *gavelspaceworkspace.Registrar {
@@ -64,11 +66,7 @@ func realRegistrar() *gavelspaceworkspace.Registrar {
 }
 
 func TestNewPanicsOnNil(t *testing.T) {
-	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
-	assert.Panics(t, func() { gavelspaceworkspace.New(nil, registerdeclared.NewHandler(registry)) })
-	assert.Panics(t, func() {
-		gavelspaceworkspace.New(loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry), nil)
-	})
+	assert.Panics(t, func() { gavelspaceworkspace.New(nil) })
 }
 
 func TestRegisterDescribesTheWorkspaceWithTheProjectsRegistered(t *testing.T) {
@@ -155,10 +153,10 @@ func writeArchitecture(t *testing.T, content string) string {
 
 func registrarReadingArchitecture() *gavelspaceworkspace.Registrar {
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
-	return gavelspaceworkspace.New(
-		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader())),
+	return gavelspaceworkspace.New(openworkspace.NewHandler(
+		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller(), loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader())),
 		registerdeclared.NewHandler(registry),
-	)
+	))
 }
 
 func TestRegisterRefusesAWorkspaceWhoseArchitectureCannotBeUsed(t *testing.T) {

@@ -40,6 +40,7 @@ type flagSpec struct {
 	Short       string   `yaml:"short"`
 	Default     any      `yaml:"default"`
 	Env         string   `yaml:"env"`
+	Sensitive   bool     `yaml:"sensitive"`
 	Description string   `yaml:"description"`
 	Enum        []string `yaml:"enum"`
 }
@@ -95,6 +96,7 @@ type flagData struct {
 	Default     string
 	Short       string
 	Env         string
+	Sensitive   bool
 	Description string
 }
 
@@ -147,6 +149,7 @@ func buildFlagData(flags map[string]flagSpec) []flagData {
 			Default:     goDefault(flag.Type, flag.Default),
 			Short:       flag.Short,
 			Env:         flag.Env,
+			Sensitive:   flag.Sensitive,
 			Description: singleLine(flag.Description),
 		}
 		result = append(result, flagEntry)
@@ -326,7 +329,10 @@ type Options struct {
 
 func RegisterFlags(cmd *cobra.Command, opts *Options) {
 {{- range .Flags }}
-{{- if .Env }}
+{{- if and .Env .Sensitive }}
+	cmd.Flags().{{ .CobraMethod }}(&opts.{{ .FieldName }}, "{{ .FlagName }}"{{ if .Short }}, "{{ .Short }}"{{ end }}, {{ .Default }}, "{{ .Description }}")
+	opts.{{ .FieldName }} = envOrDefault("{{ .Env }}", opts.{{ .FieldName }})
+{{- else if .Env }}
 	cmd.Flags().{{ .CobraMethod }}(&opts.{{ .FieldName }}, "{{ .FlagName }}"{{ if .Short }}, "{{ .Short }}"{{ end }}, envOrDefault("{{ .Env }}", {{ .Default }}), "{{ .Description }}")
 {{- else if .Short }}
 	cmd.Flags().{{ .CobraMethod }}(&opts.{{ .FieldName }}, "{{ .FlagName }}", "{{ .Short }}", {{ .Default }}, "{{ .Description }}")

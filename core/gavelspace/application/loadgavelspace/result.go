@@ -18,14 +18,15 @@ type Result struct {
 }
 
 type WorkspaceView struct {
-	TenantID        string
-	GavelspaceName  string
-	ServerURL       string
-	ServerToken     string
-	BazelConfigs    []string
-	ArchPolicy      *ArchPolicyView
-	ArchPolicyError string
-	Projects        []ProjectView
+	TenantID          string
+	GavelspaceName    string
+	ServerURL         string
+	ServerToken       string
+	BazelConfigs      []string
+	ArchPolicy        *ArchPolicyView
+	ArchPolicyError   string
+	ArchPolicyMissing bool
+	Projects          []ProjectView
 }
 
 type ProjectView struct {

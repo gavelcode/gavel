@@ -25,6 +25,16 @@ type Plan struct {
 }
 
 func NewPlan(scope valueobjects.Scope, selection map[string][]string, bridges []Bridge, coverage CoverageOptions) (Plan, error) {
+	languages := make([]string, 0, len(selection))
+	for language := range selection {
+		languages = append(languages, language)
+	}
+	slices.Sort(languages)
+	for _, language := range languages {
+		if len(selection[language]) == 0 {
+			return Plan{}, LanguageWithoutToolsError{language: language}
+		}
+	}
 	selectedTools := make(map[string]bool)
 	for _, tools := range selection {
 		for _, tool := range tools {

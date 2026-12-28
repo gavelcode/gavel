@@ -189,13 +189,26 @@ commands:
                       type: int
                     violations_count:
                       type: int
+                      description: In a run compared with a baseline, the violations that are new; those the baseline already accepted are not counted (newness.accepted_violations counts them). In a run without a baseline or an absolute run, every violation found.
                     coverage_percent:
                       type: float
                       nullable: true
                       description: Omitted when coverage was skipped (gavel lint), the run produced no coverage data, or the report had no line to count (what was not measured is not 0 %).
                     coverage_warning:
                       type: string
-                      description: Present when the coverage run had failed tests, found no tests, or had partial failures.
+                      description: Present when the coverage run had failed tests, found no tests, or had partial failures, or when coverage was not measured; the sentence of the notes about coverage.
+                    notes:
+                      type: array
+                      description: What a reader must know before trusting this project's answer, in the order that stops trust first, the same list every interface prints. Empty when there is nothing to say; a result that has notes is not a clean answer whatever the findings count says.
+                      items:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run. Stable; read it and not the text.
+                          text:
+                            type: string
+                            description: The sentence to show, word for word.
                     coverage_incomplete:
                       type: bool
                       description: True when the coverage figures do not cover the whole project (tests failed or did not run, the coverage run was partial, or the build had failures). A tool that failed to report does not make it true.
@@ -251,7 +264,7 @@ commands:
                     violations:
                       type: array
                       nullable: true
-                      description: Architecture violations. Omitted when no architecture violations were collected.
+                      description: Architecture violations. Omitted when no architecture violations were collected. In a run compared with a baseline only the new ones are listed, so status is never existing here.
                       items:
                         type: object
                         properties:

@@ -4,9 +4,50 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
 )
 
-func (i *Installer) VerifyStructure(workspacePath string) ([]string, error) {
+func (i *Installer) VerifyStructure(workspacePath string, tooling []string) ([]string, error) {
+	return verifyStructure(workspacePath, tooling, true), nil
+}
+
+func (i *Installer) VerifyStructureWithoutTooling(workspacePath string) ([]string, error) {
+	return verifyStructure(workspacePath, nil, false), nil
+}
+
+type StructureOnly struct{}
+
+func (i *Installer) WithoutTooling() StructureOnly {
+	return StructureOnly{}
+}
+
+func (s StructureOnly) VerifyStructure(workspacePath string) ([]string, error) {
+	return verifyFiles(workspacePath), nil
+}
+
+func verifyStructure(workspacePath string, tooling []string, toolingKnown bool) []string {
+	issues := verifyFiles(workspacePath)
+	if !hasIssue(issues, ".bazelrc") {
+		issues = append(issues, missingRegistries(workspacePath)...)
+	}
+	if _, err := os.Stat(filepath.Join(workspacePath, "MODULE.bazel")); err == nil {
+		issues = append(issues, missingModules(workspacePath, tooling, toolingKnown)...)
+	}
+	return issues
+}
+
+func hasIssue(issues []string, prefix string) bool {
+	for _, issue := range issues {
+		if strings.HasPrefix(issue, prefix+" not found") || strings.HasPrefix(issue, prefix+" missing") || strings.HasPrefix(issue, "read "+prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func verifyFiles(workspacePath string) []string {
 	var issues []string
 
 	for _, file := range []string{GavelBazelrc, GavelModule} {
@@ -24,7 +65,38 @@ func (i *Installer) VerifyStructure(workspacePath string) ([]string, error) {
 		issues = append(issues, err.Error())
 	}
 
-	return issues, nil
+	return issues
+}
+
+func missingRegistries(workspacePath string) []string {
+	if !registryDeclared(workspacePath, gavelRegistryURL) {
+		return []string{registryIssue(gavelRegistryURL)}
+	}
+	if !registryDeclared(workspacePath, bcrRegistryURL) {
+		return []string{registryIssue(bcrRegistryURL)}
+	}
+	return nil
+}
+
+func registryIssue(registry string) string {
+	return fmt.Sprintf(".bazelrc does not set the registry %s (--registry, for common, build or fetch)", registry)
+}
+
+func missingModules(workspacePath string, tooling []string, toolingKnown bool) []string {
+	deps := moduledeps.Detect(workspacePath)
+	var issues []string
+	if !isSelfModule(workspacePath) && !deps["gavel_tools"] {
+		issues = append(issues, fmt.Sprintf("MODULE.bazel does not declare bazel_dep(name = %q)", "gavel_tools"))
+	}
+	if !toolingKnown {
+		return issues
+	}
+	for _, module := range toModuleData(tooling, deps).Modules {
+		if !deps[module] {
+			issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is declared neither in MODULE.bazel nor in %s, and the tooling needs it", module, GavelModule))
+		}
+	}
+	return issues
 }
 
 func verifyIncludeLine(root, filename, line string) error {

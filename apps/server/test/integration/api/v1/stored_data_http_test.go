@@ -60,7 +60,7 @@ func TestStoredDataThatCannotBeReadIsAnInternalErrorOverHTTP(t *testing.T) {
 	require.Equal(t, http.StatusCreated, filed.Code, filed.Body.String())
 	open := server.judgedRun(t, projectID, "def456")
 
-	command, err := authcreateuser.NewCommand(server.tenantID(t), storedPersonEmail, "Person", "viewer", "person-password-1", false, time.Now().UTC())
+	command, err := authcreateuser.NewCommand(server.tenantID(t), storedPersonEmail, "Person", "viewer", "person-password-1", time.Now().UTC())
 	require.NoError(t, err)
 	person, err := server.createUser.Execute(context.Background(), command)
 	require.NoError(t, err)

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"sort"
 	"strings"
 
@@ -18,7 +17,6 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	projectlanguage "github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
 func ParseFile(path string) (declaration.Declaration, error) {
@@ -96,10 +94,7 @@ func buildProject(dto projectDTO, defaultBranch *string) (declaredproject.Projec
 		return declaredproject.Project{}, fmt.Errorf("pattern: %w", err)
 	}
 
-	languages, selection, err := buildTooling(dto.Tooling)
-	if err != nil {
-		return declaredproject.Project{}, fmt.Errorf("tooling: %w", err)
-	}
+	languages, selection := buildTooling(dto.Tooling)
 	bridges, err := buildBridges(dto.Bridges)
 	if err != nil {
 		return declaredproject.Project{}, err
@@ -122,22 +117,33 @@ func buildProject(dto projectDTO, defaultBranch *string) (declaredproject.Projec
 	}
 	plan, err := analysisplan.NewPlan(scope, selection, bridges, coverage)
 	if err != nil {
-		return declaredproject.Project{}, fmt.Errorf("bridges[]: %w", err)
+		return declaredproject.Project{}, planError(err)
 	}
 
 	var opts []declaredproject.Option
 	if defaultBranch != nil {
 		opts = append(opts, declaredproject.FollowingBranch(*defaultBranch))
 	}
-	gate := buildGate(dto.Gate)
-	if dto.GateWritten && len(gate) == 0 {
-		return declaredproject.Project{}, errEmptyGate
+	if dto.GateWritten {
+		opts = append(opts, declaredproject.GateWritten())
 	}
-	project, err := declaredproject.New(dto.Name, pattern, languages, gate, plan, opts...)
-	if err != nil {
+	project, err := declaredproject.New(dto.Name, pattern, languages, buildGate(dto.Gate), plan, opts...)
+	var emptyGate declaredproject.EmptyGateError
+	switch {
+	case errors.As(err, &emptyGate):
+		return declaredproject.Project{}, emptyGate
+	case err != nil:
 		return declaredproject.Project{}, fmt.Errorf("declare project: %w", err)
 	}
 	return project, nil
+}
+
+func planError(err error) error {
+	var withoutTools analysisplan.LanguageWithoutToolsError
+	if errors.As(err, &withoutTools) {
+		return fmt.Errorf("tooling: %w", err)
+	}
+	return fmt.Errorf("bridges[]: %w", err)
 }
 
 func buildCoverageOptions(dto *coverageOptionsDTO) (analysisplan.CoverageOptions, error) {
@@ -175,7 +181,7 @@ func buildBridges(dtos []bridgeDTO) ([]analysisplan.Bridge, error) {
 	return bridges, nil
 }
 
-func buildTooling(tooling map[string][]string) ([]string, map[string][]string, error) {
+func buildTooling(tooling map[string][]string) ([]string, map[string][]string) {
 	names := make([]string, 0, len(tooling))
 	for name := range tooling {
 		names = append(names, name)
@@ -185,44 +191,12 @@ func buildTooling(tooling map[string][]string) ([]string, map[string][]string, e
 	languages := make([]string, 0, len(names))
 	selection := make(map[string][]string, len(names))
 	for _, name := range names {
-		tools := tooling[name]
-		if len(tools) == 0 {
-			return nil, nil, fmt.Errorf("language %q must list at least one tool", name)
-		}
-		if err := requireKnownTools(name, tools); err != nil {
-			return nil, nil, err
-		}
 		if name != catalog.CommonTooling {
 			languages = append(languages, name)
 		}
-		selection[name] = tools
+		selection[name] = tooling[name]
 	}
-	return languages, selection, nil
-}
-
-func refusedByProjectContext(language string) bool {
-	_, err := projectlanguage.NewLanguage(language)
-	return err != nil
-}
-
-func requireKnownTools(language string, tools []string) error {
-	if refusedByProjectContext(language) {
-		return nil
-	}
-	known := catalog.ToolNamesForLanguage(language)
-	for _, tool := range tools {
-		if slices.Contains(known, tool) {
-			continue
-		}
-		if len(known) == 0 {
-			if lowercase := strings.ToLower(strings.TrimSpace(language)); len(catalog.ToolNamesForLanguage(lowercase)) > 0 {
-				return fmt.Errorf("language %q: unknown tool %q (languages are written in lowercase: %q)", language, tool, lowercase)
-			}
-			return fmt.Errorf("language %q: unknown tool %q (no tools are known for this language)", language, tool)
-		}
-		return fmt.Errorf("language %q: unknown tool %q (known: %s)", language, tool, strings.Join(known, ", "))
-	}
-	return nil
+	return languages, selection
 }
 
 func buildGate(dto qualityGateDTO) []declaredproject.GateRule {
@@ -244,7 +218,5 @@ func buildGate(dto qualityGateDTO) []declaredproject.GateRule {
 	}
 	return rules
 }
-
-var errEmptyGate = errors.New("quality_gate: has no rules: list the rules of the gate or remove quality_gate")
 
 var errFindingsSourceRemoved = errors.New("findings_source was removed: gavel always runs its own aspects (see docs/configuration.md#bridges)")

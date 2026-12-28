@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -139,4 +140,21 @@ func TestToolsReadingArchitectureFileKeepsOnlyThoseThatReadItSortedWithoutRepeat
 	assert.Nil(t, analysisplan.Tools(nil).ReadingArchitectureFile())
 	assert.Nil(t, analysisplan.Tools([]string{"golangci-lint", "pmd"}).ReadingArchitectureFile())
 	assert.Equal(t, []string{"archtest", "dddcheck"}, analysisplan.Tools([]string{"dddcheck", "golangci-lint", "archtest", "dddcheck"}).ReadingArchitectureFile())
+}
+
+func TestNewPlanRejectsALanguageThatListsNoTool(t *testing.T) {
+	for name, selection := range map[string]map[string][]string{
+		"an empty list": {"go": {"golangci-lint"}, "kotlin": {}},
+		"no list":       {"kotlin": nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := analysisplan.NewPlan(coreScope(t), selection, nil, analysisplan.CoverageOptions{})
+
+			require.Error(t, err)
+			var withoutTools analysisplan.LanguageWithoutToolsError
+			require.ErrorAs(t, err, &withoutTools)
+			assert.Equal(t, `language "kotlin" must list at least one tool`, err.Error())
+			assert.Equal(t, failure.Validation, failure.Of(err))
+		})
+	}
 }

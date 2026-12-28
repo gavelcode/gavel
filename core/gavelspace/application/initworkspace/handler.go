@@ -3,6 +3,7 @@ package initworkspace
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 )
@@ -32,7 +33,7 @@ func NewHandler(deps Dependencies) *Handler {
 }
 
 func (h *Handler) IsDeclared(workspace, configPath string) (string, bool) {
-	path, exists := h.deps.Files.Locate(workspace, inWorkspace(workspace, configPath))
+	path, exists := h.deps.Files.Locate(workspace, configPath)
 	return shown(workspace, path), exists
 }
 
@@ -48,7 +49,7 @@ func (h *Handler) start(command Command) (Result, error) {
 	if exists && !command.overwriting {
 		return Result{AlreadyDeclared: true, ConfigPath: declaredAt, Name: command.name.String()}, nil
 	}
-	path := target(command.workspace, command.configPath)
+	path := h.target(command.workspace, command.configPath)
 
 	languages := answeredLanguages(command.projects)
 	plan, err := h.architectureFor(command.workspace, h.languagesWithArchitectureTools(languages))
@@ -79,7 +80,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 		return Result{}, err
 	}
 	declared := loaded.Declaration
-	path := target(command.workspace, command.configPath)
+	path := h.target(command.workspace, command.configPath)
 
 	need := declared.NeedingArchitecture()
 	plan, err := h.architectureFor(command.workspace, need.Languages())
@@ -138,4 +139,12 @@ func (h *Handler) report(workspace, path, name string, projects []ProjectSummary
 		WithoutArchitecture: without,
 		ToolsLeftOut:        leftOut,
 	}
+}
+
+func (h *Handler) target(workspace, configPath string) string {
+	if configPath == "" {
+		return filepath.Join(workspace, filepath.FromSlash(defaultDeclaration))
+	}
+	path, _ := h.deps.Files.Locate(workspace, configPath)
+	return path
 }

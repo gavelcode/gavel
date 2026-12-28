@@ -18,27 +18,40 @@ type Project struct {
 	plan          analysisplan.Plan
 }
 
-type Option func(*Project)
+type settings struct {
+	defaultBranch *string
+	gateWritten   bool
+}
+
+type Option func(*settings)
 
 func FollowingBranch(branch string) Option {
-	return func(p *Project) { p.defaultBranch = &branch }
+	return func(s *settings) { s.defaultBranch = &branch }
+}
+
+func GateWritten() Option {
+	return func(s *settings) { s.gateWritten = true }
 }
 
 func New(name string, pattern projectvo.TargetPattern, languages []string, gate []GateRule, plan analysisplan.Plan, opts ...Option) (Project, error) {
 	if pattern.IsZero() {
 		return Project{}, fmt.Errorf("%w: pattern must not be empty", ErrInvalidDeclaration)
 	}
-	project := Project{
-		name:      name,
-		pattern:   pattern,
-		languages: slices.Clone(languages),
-		gate:      slices.Clone(gate),
-		plan:      plan,
-	}
+	var chosen settings
 	for _, opt := range opts {
-		opt(&project)
+		opt(&chosen)
 	}
-	return project, nil
+	if chosen.gateWritten && len(gate) == 0 {
+		return Project{}, EmptyGateError{}
+	}
+	return Project{
+		name:          name,
+		pattern:       pattern,
+		defaultBranch: chosen.defaultBranch,
+		languages:     slices.Clone(languages),
+		gate:          slices.Clone(gate),
+		plan:          plan,
+	}, nil
 }
 
 func (p Project) Name() string                     { return p.name }

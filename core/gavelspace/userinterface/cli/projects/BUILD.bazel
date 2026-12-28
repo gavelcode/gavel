@@ -10,8 +10,7 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/userinterface/cli/projects",
     deps = [
-        "//core/gavelspace/application/loadgavelspace",
-        "//core/gavelspace/application/registerdeclared",
+        "//core/gavelspace/application/openworkspace",
         "@com_github_spf13_cobra//:cobra",
     ],
 )
@@ -22,6 +21,7 @@ go_test(
     deps = [
         ":projects",
         "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/openworkspace",
         "//core/gavelspace/application/registerdeclared",
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects/analysisplan",

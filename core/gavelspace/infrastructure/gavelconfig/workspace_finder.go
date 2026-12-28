@@ -25,6 +25,9 @@ func (f *WorkspaceFinder) Load(workspace, explicitConfig string) (loadgavelspace
 
 func Locate(workspace, explicit string) (string, bool) {
 	if explicit != "" {
+		if absolute, err := filepath.Abs(explicit); err == nil {
+			explicit = absolute
+		}
 		return explicit, fileExists(explicit)
 	}
 	inside := filepath.Join(workspace, ".gavel", "gavel.yaml")

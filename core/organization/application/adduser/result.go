@@ -1,6 +1,10 @@
 package adduser
 
-import "github.com/usegavel/gavel/core/platform/application/event"
+import (
+	"time"
+
+	"github.com/usegavel/gavel/core/platform/application/event"
+)
 
 type Result struct {
 	UserID      string
@@ -8,5 +12,8 @@ type Result struct {
 	Email       string
 	DisplayName string
 	Role        string
+	Admitted    bool
+	Pending     bool
+	ActiveSince time.Time
 	Events      []event.Event
 }

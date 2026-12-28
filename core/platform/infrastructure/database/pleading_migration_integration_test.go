@@ -3,6 +3,7 @@ package database_test
 import (
 	"cmp"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +53,12 @@ func (keys keysOfProjects) KeysOf(_ context.Context, _ tenant.TenantID, projectI
 		found[id.String()] = keys.key
 	}
 	return found, nil
+}
+
+type unusedProjects struct{}
+
+func (unusedProjects) IDOf(context.Context, tenant.TenantID, projectvo.Key) (projectvo.ProjectID, error) {
+	return projectvo.ProjectID{}, errors.New("this list is not by key")
 }
 
 type noGavelspaces struct{}
@@ -157,7 +164,7 @@ func TestPleadingsFromBeforeKeepTheRunThatJudgedThemAndEveryRowCanBeReadAgain(t 
 	finder := pleadingpostgres.NewPleadingFinder(migrated)
 	verdicts := casefileverdicts.New(latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(migrated)))
 	keys := keysOfProjects{key: "q"}
-	list, err := pleadinglist.NewHandler(finder, noGavelspaces{}, verdicts, keys).Execute(ctx, mustListQuery(t, tenantID))
+	list, err := pleadinglist.NewHandler(finder, noGavelspaces{}, verdicts, keys, unusedProjects{}).Execute(ctx, mustListQuery(t, tenantID))
 	require.NoError(t, err, "no stored pleading makes the list fail")
 	assert.Len(t, list.Items, len(cases))
 	byNumber := map[int]pleadinglist.PleadingSummary{}

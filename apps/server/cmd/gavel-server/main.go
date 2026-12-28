@@ -25,6 +25,7 @@ import (
 	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
+	"github.com/usegavel/gavel/core/authentication/application/removeexpiredsessions"
 	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
@@ -158,9 +159,9 @@ func serveCmd() *cobra.Command {
 				return err
 			}
 
-			server, authMw, sessions := buildAPIServer(dbConn, cfg, logger)
+			server, authMw, expiredSessions := buildAPIServer(dbConn, cfg, logger)
 			router := apiv1.NewRouter(server, authMw, logger, frontendHandler(logger))
-			return serveHTTP(cmd.Context(), cfg, router, sessions, logger)
+			return serveHTTP(cmd.Context(), cfg, router, expiredSessions, logger)
 		},
 	}
 }
@@ -245,7 +246,7 @@ func logGeneratedPassword(logger *slog.Logger, generated bool, password string) 
 	}
 }
 
-func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger) (*apiv1.Server, *auth.Middleware, *pgauth.SessionRepo) {
+func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger) (*apiv1.Server, *auth.Middleware, *removeexpiredsessions.Handler) {
 	members := newMembers(dbConn)
 	sessionRepo := pgauth.NewSessionRepo(dbConn)
 	credentialRepo := pgauth.NewPasswordCredentialRepo(dbConn)
@@ -301,7 +302,8 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	gsDeleteH := gsdelete.NewHandler(gavelspaceRepo)
 	gsRemoveH := gsremoveproject.NewHandler(gavelspaceRepo)
 	latestVerdictH := latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(dbConn))
-	pleadingFileH := pleadingfile.NewHandler(pleadingRepo, pleadingjudgedruns.New(latestVerdictH))
+	pleadingProjects := pleadingprojectids.New(projectgetid.NewHandler(sqlProjectQuery))
+	pleadingFileH := pleadingfile.NewHandler(pleadingRepo, pleadingjudgedruns.New(latestVerdictH), pleadingProjects)
 
 	gavelspaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery))
 	projectKeys := projectkeys.New(projectgetkeys.NewHandler(sqlProjectQuery))
@@ -320,7 +322,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	projectIDH := projectgetid.NewHandler(sqlProjectQuery)
 	pleadingVerdicts := pleadingverdicts.New(latestVerdictH)
 	pleadingKeys := pleadingprojectkeys.New(projectgetkeys.NewHandler(sqlProjectQuery))
-	plListH := pleadinglist.NewHandler(sqlPleadingQuery, pleadinggavelspaces.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery)), pleadingVerdicts, pleadingKeys)
+	plListH := pleadinglist.NewHandler(sqlPleadingQuery, pleadinggavelspaces.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery)), pleadingVerdicts, pleadingKeys, pleadingProjects)
 	plGetH := pleadingget.NewHandler(sqlPleadingQuery, pleadingVerdicts, pleadingKeys)
 	gsListH := gslist.NewHandler(sqlGavelspaceQuery)
 	gsGetH := gsget.NewHandler(sqlGavelspaceQuery, projectrefs.New(projectgetsummaries.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)))
@@ -370,13 +372,11 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			ListPleadings: plListH,
 			GetPleading:   plGetH,
 			FilePleading:  pleadingFileH,
-			ProjectIDs:    pleadingprojectids.New(projectIDH),
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{
 			ListProjects:               projectListH,
 			CreateProject:              createProjectH,
 			GetProject:                 projectGetH,
-			GetProjectID:               projectIDH,
 			UpdateProjectLanguages:     updateLangsH,
 			UpdateProjectQualityGate:   updateQGH,
 			AdoptProjectQualityGate:    adoptGateH,
@@ -388,7 +388,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			SaveSource: savesource.NewHandler(sourceStore),
 		}),
 	}
-	return server, authMw, sessionRepo
+	return server, authMw, removeexpiredsessions.NewHandler(sessionRepo)
 }
 
 func frontendHandler(logger *slog.Logger) http.Handler {
@@ -400,7 +400,7 @@ func frontendHandler(logger *slog.Logger) http.Handler {
 	return spa.Handler(frontendFS)
 }
 
-func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, sessions *pgauth.SessionRepo, logger *slog.Logger) error {
+func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, expiredSessions *removeexpiredsessions.Handler, logger *slog.Logger) error {
 	httpSrv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           router,
@@ -411,7 +411,7 @@ func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, ses
 
 	cleanupCtx, cleanupCancel := context.WithCancel(ctx)
 	defer cleanupCancel()
-	go runSessionCleanup(cleanupCtx, sessions, logger)
+	go runSessionCleanup(cleanupCtx, expiredSessions, logger)
 
 	serverErr := make(chan error, 1)
 	go func() {
@@ -435,17 +435,22 @@ func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, ses
 	return httpSrv.Shutdown(shutdownCtx)
 }
 
-func runSessionCleanup(ctx context.Context, sessions *pgauth.SessionRepo, logger *slog.Logger) {
+func runSessionCleanup(ctx context.Context, expiredSessions *removeexpiredsessions.Handler, logger *slog.Logger) {
 	ticker := time.NewTicker(cleanupInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
-			n, err := sessions.DeleteExpired(ctx, time.Now())
+			cmd, err := removeexpiredsessions.NewCommand(time.Now())
 			if err != nil {
-				logger.Error("session cleanup failed", "err", err)
-			} else if n > 0 {
-				logger.Info("expired sessions cleaned", "count", n)
+				logger.ErrorContext(ctx, "session cleanup failed", "err", err)
+				continue
+			}
+			result, err := expiredSessions.Execute(ctx, cmd)
+			if err != nil {
+				logger.ErrorContext(ctx, "session cleanup failed", "err", err)
+			} else if result.Removed > 0 {
+				logger.InfoContext(ctx, "expired sessions cleaned", "count", result.Removed)
 			}
 		case <-ctx.Done():
 			return

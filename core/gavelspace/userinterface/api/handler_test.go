@@ -409,7 +409,7 @@ func TestDeclareGavelspace_ThatKeepsChangingIs409(t *testing.T) {
 }
 
 func TestGavelspaceHandlersRejectUnauthenticated(t *testing.T) {
-	handler := gavelspace.New(gavelspace.Deps{})
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{})
 	ctx := context.Background()
 
 	listResp, err := handler.ListGavelspaces(ctx, gen.ListGavelspacesRequestObject{})
@@ -468,4 +468,34 @@ func TestRegisterGavelspaceProject_AProjectOfAnotherGavelspaceIs409AdvisingToTak
 	status, title := problemTitle(t, resp)
 	assert.Equal(t, int32(http.StatusConflict), status)
 	assert.Equal(t, "the project "+core.String()+" belongs to the gavelspace shop: take it out of there first, or rename this one in gavel.yaml", title)
+}
+
+func TestNewPanicsWhenAHandlerIsMissing(t *testing.T) {
+	complete := func() gavelspace.Deps {
+		repo := gavelspacetest.NewRepository()
+		projects := gavelspacetest.NewKnownProjects()
+		return gavelspace.Deps{
+			ListGavelspaces:           gslist.NewHandler(&fakeListFinder{}),
+			CreateGavelspace:          gscreate.NewHandler(repo),
+			GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}, &fakeGetFinder{}),
+			DeleteGavelspace:          gsdelete.NewHandler(repo),
+			DeclareGavelspace:         gsdeclare.NewHandler(repo, projects),
+			RegisterGavelspaceProject: gsregisterproject.NewHandler(repo, projects),
+			RemoveGavelspaceProject:   gsremoveproject.NewHandler(repo),
+		}
+	}
+	assert.NotPanics(t, func() { gavelspace.New(complete()) })
+	for name, without := range map[string]func(*gavelspace.Deps){
+		"ListGavelspaces":           func(d *gavelspace.Deps) { d.ListGavelspaces = nil },
+		"CreateGavelspace":          func(d *gavelspace.Deps) { d.CreateGavelspace = nil },
+		"GetGavelspace":             func(d *gavelspace.Deps) { d.GetGavelspace = nil },
+		"DeleteGavelspace":          func(d *gavelspace.Deps) { d.DeleteGavelspace = nil },
+		"DeclareGavelspace":         func(d *gavelspace.Deps) { d.DeclareGavelspace = nil },
+		"RegisterGavelspaceProject": func(d *gavelspace.Deps) { d.RegisterGavelspaceProject = nil },
+		"RemoveGavelspaceProject":   func(d *gavelspace.Deps) { d.RemoveGavelspaceProject = nil },
+	} {
+		deps := complete()
+		without(&deps)
+		assert.Panics(t, func() { gavelspace.New(deps) }, name)
+	}
 }

@@ -83,13 +83,15 @@ func TestMigrateAppliesSchemaToFreshDB(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = mainDB.Close() })
 
-	_, err = mainDB.DB.ExecContext(ctx, "CREATE DATABASE test_fresh_migrate")
+	name := testkit.OwnDatabaseName("test_fresh_migrate")
+	_, err = mainDB.DB.ExecContext(ctx, "CREATE DATABASE "+name)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = mainDB.DB.ExecContext(context.Background(), "DROP DATABASE test_fresh_migrate")
+		_, dropErr := mainDB.DB.ExecContext(context.Background(), "DROP DATABASE "+name)
+		require.NoError(t, dropErr)
 	})
 
-	freshDSN := strings.Replace(dsn, "/gaveltest?", "/test_fresh_migrate?", 1)
+	freshDSN := strings.Replace(dsn, "/gaveltest?", "/"+name+"?", 1)
 	freshDB, err := database.Open(ctx, freshDSN)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = freshDB.Close() })
@@ -146,13 +148,15 @@ func TestMigrateReturnsErrorOnSchemaConflict(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = mainDB.Close() })
 
-	_, err = mainDB.DB.ExecContext(ctx, "CREATE DATABASE test_schema_conflict")
+	name := testkit.OwnDatabaseName("test_schema_conflict")
+	_, err = mainDB.DB.ExecContext(ctx, "CREATE DATABASE "+name)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = mainDB.DB.ExecContext(context.Background(), "DROP DATABASE test_schema_conflict")
+		_, dropErr := mainDB.DB.ExecContext(context.Background(), "DROP DATABASE "+name)
+		require.NoError(t, dropErr)
 	})
 
-	freshDSN := strings.Replace(dsn, "/gaveltest?", "/test_schema_conflict?", 1)
+	freshDSN := strings.Replace(dsn, "/gaveltest?", "/"+name+"?", 1)
 	freshDB, err := database.Open(ctx, freshDSN)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = freshDB.Close() })

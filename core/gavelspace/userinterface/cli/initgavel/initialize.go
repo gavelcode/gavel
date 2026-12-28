@@ -1,6 +1,7 @@
 package initgavel
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -52,6 +53,9 @@ Use --from to re-apply an existing gavel.yaml non-interactively (CI, scripting).
 }
 
 func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, handler *initworkspace.Handler, questions Questions) error {
+	if cmd.Flags().Changed("from") && strings.TrimSpace(opts.From) == "" {
+		return errors.New("--from needs the path of the gavel.yaml to re-apply; run gavel init without it to answer the questions")
+	}
 	writer := cmd.OutOrStdout()
 	if err := write(writer, ui.Header("INIT")); err != nil {
 		return err

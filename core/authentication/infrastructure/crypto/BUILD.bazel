@@ -7,7 +7,6 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/authentication/domain/services",
-        "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/session",
     ],
 )
@@ -17,6 +16,7 @@ go_test(
     srcs = ["secrets_test.go"],
     deps = [
         ":crypto",
+        "//core/authentication/domain/valueobjects/apitoken",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

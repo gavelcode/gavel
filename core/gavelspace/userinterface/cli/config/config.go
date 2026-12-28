@@ -41,26 +41,29 @@ type ruleDTO struct {
 }
 
 func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler) *cobra.Command {
+	if handler == nil {
+		panic("config: handler must not be nil")
+	}
 	var opts Options
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Show workspace configuration",
 		Long:  `Read gavel.yaml and output the parsed workspace configuration as JSON.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, opts.Config, resolveWorkspace, handler)
+			return run(cmd, opts, resolveWorkspace, handler)
 		},
 	}
 	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
-func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler) error {
+func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler) error {
 	workspace, err := resolveWorkspace()
 	if err != nil {
 		return err
 	}
 
-	q, err := loadgavelspace.NewQuery(workspace, loadgavelspace.WithConfigPath(explicitPath))
+	q, err := loadgavelspace.NewQuery(workspace, loadgavelspace.WithConfigPath(opts.Config), loadgavelspace.WithServer(opts.ServerURL, opts.ServerToken))
 	if err != nil {
 		return err
 	}

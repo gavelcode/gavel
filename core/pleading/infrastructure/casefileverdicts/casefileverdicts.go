@@ -3,8 +3,6 @@ package casefileverdicts
 import (
 	"context"
 	"fmt"
-	"strconv"
-	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -16,12 +14,6 @@ import (
 var (
 	_ list.Verdicts = (*Resolver)(nil)
 	_ get.Verdicts  = (*Resolver)(nil)
-)
-
-const (
-	outcomePass = "pass"
-	statePassed = "passed"
-	stateFailed = "failed"
 )
 
 type Resolver struct {
@@ -46,10 +38,10 @@ func (r *Resolver) VerdictsOf(ctx context.Context, tenantID tenant.TenantID, com
 	}
 	gates := make(map[list.ProjectCommit]list.GateResult, len(result.Verdicts))
 	for commit, verdict := range result.Verdicts {
-		if verdict.Outcome == "" {
+		if !verdict.Judged() {
 			continue
 		}
-		gates[list.ProjectCommit{ProjectID: commit.ProjectID.String(), CommitSHA: commit.CommitSHA, Branch: commit.Branch.String()}] = list.GateResult{Passed: verdict.Outcome == outcomePass, CaseFileID: verdict.CaseFileID}
+		gates[list.ProjectCommit{ProjectID: commit.ProjectID.String(), CommitSHA: commit.CommitSHA, Branch: commit.Branch.String()}] = list.GateResult{Passed: verdict.Approves(), CaseFileID: verdict.CaseFileID}
 	}
 	return gates, nil
 }
@@ -64,10 +56,10 @@ func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, proj
 		return nil, fmt.Errorf("project of the verdict: %w", err)
 	}
 	verdict, found := result.Of(parsed, commitSHA, branchName)
-	if !found || verdict.Outcome == "" {
+	if !found || !verdict.Judged() {
 		return nil, nil
 	}
-	gate := &get.GateResult{Passed: verdict.Outcome == outcomePass, CaseFileID: verdict.CaseFileID}
+	gate := &get.GateResult{Passed: verdict.Approves(), CaseFileID: verdict.CaseFileID}
 	for _, ruling := range verdict.Rulings {
 		gate.Conditions = append(gate.Conditions, conditionsOf(ruling)...)
 	}
@@ -88,58 +80,18 @@ func (r *Resolver) latest(ctx context.Context, tenantID tenant.TenantID, commits
 
 func conditionsOf(ruling latestverdicts.Ruling) []get.GateCondition {
 	if len(ruling.Conditions) == 0 {
-		return []get.GateCondition{{Label: labelOf(ruling.Subtype), Value: ruling.Detail, State: ruling.State}}
+		return []get.GateCondition{{Subject: ruling.Subtype, Detail: ruling.Detail, State: ruling.State}}
 	}
 	conditions := make([]get.GateCondition, 0, len(ruling.Conditions))
 	for _, condition := range ruling.Conditions {
 		conditions = append(conditions, get.GateCondition{
-			Label:     labelOfCondition(ruling.Subtype, condition.Name),
-			Operator:  operatorSymbols[condition.Operator],
-			Value:     formatted(condition.Measured, condition.Unit),
-			Threshold: formatted(condition.Limit, condition.Unit),
-			State:     conditionState(ruling.State, condition.Passed),
+			Subject:      ruling.Subtype,
+			Name:         condition.Name,
+			Operator:     condition.Operator,
+			MeasuredText: condition.MeasuredText,
+			LimitText:    condition.LimitText,
+			State:        ruling.StateOf(condition),
 		})
 	}
 	return conditions
-}
-
-func conditionState(rulingState string, conditionPassed bool) string {
-	if rulingState != stateFailed {
-		return rulingState
-	}
-	if conditionPassed {
-		return statePassed
-	}
-	return stateFailed
-}
-
-var operatorSymbols = map[string]string{
-	"at_most":  "<=",
-	"at_least": ">=",
-}
-
-func formatted(value float64, unit string) string {
-	if unit == "percent" {
-		return fmt.Sprintf("%.1f%%", value)
-	}
-	return strconv.FormatFloat(value, 'f', -1, 64)
-}
-
-func labelOfCondition(subtype, name string) string {
-	subjects := strings.ReplaceAll(subtype, "_", " ")
-	if strings.HasPrefix(name, subjects) {
-		return capitalised(name)
-	}
-	return capitalised(subjects + " " + name)
-}
-
-func labelOf(subtype string) string {
-	return capitalised(strings.ReplaceAll(subtype, "_", " "))
-}
-
-func capitalised(text string) string {
-	if text == "" {
-		return text
-	}
-	return strings.ToUpper(text[:1]) + text[1:]
 }

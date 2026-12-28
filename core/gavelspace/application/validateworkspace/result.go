@@ -3,10 +3,11 @@ package validateworkspace
 type IssueKind string
 
 const (
-	MissingDeclaration IssueKind = "missing declaration"
-	Declaration        IssueKind = "declaration"
-	Structure          IssueKind = "structure"
-	Architecture       IssueKind = "architecture"
+	MissingDeclaration  IssueKind = "missing declaration"
+	Declaration         IssueKind = "declaration"
+	Structure           IssueKind = "structure"
+	Architecture        IssueKind = "architecture"
+	MissingArchitecture IssueKind = "missing architecture"
 )
 
 type Issue struct {

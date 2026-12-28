@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	tcpg "github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -93,7 +94,7 @@ func TestDB(t *testing.T) *database.DB {
 	require.NoError(t, err)
 	adminID, err := useragg.ParseUserID(provisioned.AdminUserID)
 	require.NoError(t, err)
-	credential, err := passwordcredential.NewPasswordCredential(adminID, seedAdminHash, true, seedTime)
+	credential, err := passwordcredential.NewTemporaryPasswordCredential(adminID, seedAdminHash, seedTime)
 	require.NoError(t, err)
 	require.NoError(t, pgauth.NewPasswordCredentialRepo(sharedDB).Save(ctx, credential))
 	admit, err := admituser.NewCommand(provisioned.TenantID, provisioned.AdminUserID, seedTime)
@@ -110,6 +111,10 @@ func TestDSN(t *testing.T) string {
 		skipOrFail(t)
 	}
 	return sharedDSN
+}
+
+func OwnDatabaseName(purpose string) string {
+	return fmt.Sprintf("%s_%x", purpose, uuid.New().ID())
 }
 
 func initialize() {

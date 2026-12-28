@@ -40,7 +40,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("find the member whose password is set: %w", err)
 	}
-	events, err := h.giver.Give(ctx, member, cmd.Temporary(), true, cmd.OccurredAt())
+	events, err := h.giver.Give(ctx, member, cmd.Temporary(), cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("give the temporary password: %w", err)
 	}

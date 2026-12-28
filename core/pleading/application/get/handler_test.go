@@ -58,7 +58,7 @@ func TestExecuteReturnsTheDetailWithTheVerdictOfItsProjectAndCommit(t *testing.T
 		FiledAt:      now,
 		AmendedAt:    now,
 	}
-	gate := &get.GateResult{Passed: true, CaseFileID: "run-1", Conditions: []get.GateCondition{{Label: "coverage", Operator: ">=", Value: "80", Threshold: "70", State: "passed"}}}
+	gate := &get.GateResult{Passed: true, CaseFileID: "run-1", Conditions: []get.GateCondition{{Subject: "coverage", Name: "coverage", Operator: "at_least", MeasuredText: "80.0%", LimitText: "70.0%", State: "passed"}}}
 	verdicts := &fakeVerdicts{result: gate}
 	h := get.NewHandler(&fakePleadingGetter{result: detail}, verdicts, &fakeKeys{byProject: map[string]string{projectOne: "alpha"}})
 

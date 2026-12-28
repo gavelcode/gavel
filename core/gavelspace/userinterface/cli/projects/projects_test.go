@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
@@ -39,15 +40,16 @@ func (f fakeFinder) Load(_, _ string) (loadgavelspace.Found, error) {
 type fakeSummary struct {
 	findings   int
 	violations int
+	known      bool
 	err        error
 	asked      *[]string
 }
 
-func (f fakeSummary) CountsOf(_ context.Context, _, projectID string) (int, int, error) {
+func (f fakeSummary) CountsOf(_ context.Context, _, projectID string) (int, int, bool, error) {
 	if f.asked != nil {
 		*f.asked = append(*f.asked, projectID)
 	}
-	return f.findings, f.violations, f.err
+	return f.findings, f.violations, f.known, f.err
 }
 
 type fakeRules struct{}
@@ -89,8 +91,8 @@ func newProject(t *testing.T, name, pattern string) declaredproject.Project {
 	return project
 }
 
-func handlersOf(finder fakeFinder, registry fakeRegistry) (*loadgavelspace.Handler, *registerdeclared.Handler) {
-	return loadgavelspace.NewHandler(finder, fakeRules{}), registerdeclared.NewHandler(registry)
+func handlersOf(finder fakeFinder, registry fakeRegistry) *openworkspace.Handler {
+	return openworkspace.NewHandler(loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{}), registerdeclared.NewHandler(registry))
 }
 
 func governedWorkspace(t *testing.T) workspace.Workspace {
@@ -110,9 +112,9 @@ func TestProjectsOutputsJSON(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
-	handler, register := handlersOf(finder, fakeRegistry{})
+	open := handlersOf(finder, fakeRegistry{})
 
-	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{})
+	cmd := projects.NewCommand(workspaceOK, open, fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
@@ -136,9 +138,9 @@ func TestProjectsOutputsJSON(t *testing.T) {
 func TestProjectsReportsTheBaselineCounts(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
-	handler, register := handlersOf(fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}, fakeRegistry{})
+	open := handlersOf(fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}, fakeRegistry{})
 
-	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{findings: 12, violations: 3})
+	cmd := projects.NewCommand(workspaceOK, open, fakeSummary{findings: 12, violations: 3})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
@@ -161,9 +163,9 @@ func TestProjectsReportsTheBaselineCounts(t *testing.T) {
 
 func TestProjectsAsksForTheBaselineOfTheProjectsItRegistered(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
-	handler, register := handlersOf(fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."), newProject(t, "web", "//web/..."))}}, fakeRegistry{})
+	open := handlersOf(fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."), newProject(t, "web", "//web/..."))}}, fakeRegistry{})
 	var asked []string
-	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{asked: &asked})
+	cmd := projects.NewCommand(workspaceOK, open, fakeSummary{asked: &asked})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
@@ -175,8 +177,8 @@ func TestProjectsAsksForTheBaselineOfTheProjectsItRegistered(t *testing.T) {
 
 func TestProjectsReportsAProjectThatCouldNotBeRegistered(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
-	handler, register := handlersOf(fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}, fakeRegistry{err: errors.New("duplicate project key: core")})
-	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{})
+	open := handlersOf(fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}, fakeRegistry{err: errors.New("duplicate project key: core")})
+	cmd := projects.NewCommand(workspaceOK, open, fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
@@ -189,8 +191,8 @@ func TestProjectsReportsAProjectThatCouldNotBeRegistered(t *testing.T) {
 }
 
 func TestProjectsWorkspaceResolverError(t *testing.T) {
-	handler, register := handlersOf(fakeFinder{}, fakeRegistry{})
-	cmd := projects.NewCommand(workspaceFail, handler, register, fakeSummary{})
+	open := handlersOf(fakeFinder{}, fakeRegistry{})
+	cmd := projects.NewCommand(workspaceFail, open, fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -203,9 +205,9 @@ func TestProjectsWorkspaceResolverError(t *testing.T) {
 
 func TestProjectsHandlerError(t *testing.T) {
 	finder := fakeFinder{err: errors.New("bad config")}
-	handler, register := handlersOf(finder, fakeRegistry{})
+	open := handlersOf(finder, fakeRegistry{})
 
-	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{})
+	cmd := projects.NewCommand(workspaceOK, open, fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
@@ -224,10 +226,10 @@ func TestProjectsResolvesConfigPathFromGavelDir(t *testing.T) {
 
 	gs := newGavelspace(t, "test")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
-	handler, register := handlersOf(finder, fakeRegistry{})
+	open := handlersOf(finder, fakeRegistry{})
 
 	resolver := func() (string, error) { return dir, nil }
-	cmd := projects.NewCommand(resolver, handler, register, fakeSummary{})
+	cmd := projects.NewCommand(resolver, open, fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -241,10 +243,10 @@ func TestProjectsResolvesConfigPathFromRoot(t *testing.T) {
 
 	gs := newGavelspace(t, "test")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
-	handler, register := handlersOf(finder, fakeRegistry{})
+	open := handlersOf(finder, fakeRegistry{})
 
 	resolver := func() (string, error) { return dir, nil }
-	cmd := projects.NewCommand(resolver, handler, register, fakeSummary{})
+	cmd := projects.NewCommand(resolver, open, fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -255,10 +257,10 @@ func TestProjectsResolvesConfigPathFromRoot(t *testing.T) {
 func TestProjectsFallsBackToGavelDirPath(t *testing.T) {
 	dir := t.TempDir()
 	finder := fakeFinder{err: errors.New("not found")}
-	handler, register := handlersOf(finder, fakeRegistry{})
+	open := handlersOf(finder, fakeRegistry{})
 
 	resolver := func() (string, error) { return dir, nil }
-	cmd := projects.NewCommand(resolver, handler, register, fakeSummary{})
+	cmd := projects.NewCommand(resolver, open, fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -273,9 +275,9 @@ func TestProjectsIncludesArchitecturePolicy(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), governedWorkspace(t), proj)}}
-	handler, register := handlersOf(finder, fakeRegistry{})
+	open := handlersOf(finder, fakeRegistry{})
 
-	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{})
+	cmd := projects.NewCommand(workspaceOK, open, fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
@@ -299,8 +301,8 @@ func projectsOutputOf(t *testing.T, declared workspace.Workspace) map[string]any
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), declared, proj)}}
-	handler, register := handlersOf(finder, fakeRegistry{})
-	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{})
+	open := handlersOf(finder, fakeRegistry{})
+	cmd := projects.NewCommand(workspaceOK, open, fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
@@ -340,8 +342,8 @@ func TestRegisterFlagsBindsConfigFlag(t *testing.T) {
 func TestProjectsFailsWhenTheBaselineCannotBeRead(t *testing.T) {
 	gs := newGavelspace(t, "test")
 	proj := newProject(t, "core", "//core/...")
-	handler, register := handlersOf(fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}, fakeRegistry{})
-	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{err: errors.New("db down")})
+	open := handlersOf(fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}, fakeRegistry{})
+	cmd := projects.NewCommand(workspaceOK, open, fakeSummary{err: errors.New("db down")})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&bytes.Buffer{})
@@ -364,8 +366,8 @@ func TestProjectsTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
-	load := loadgavelspace.NewHandler(finder, fakeRules{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: errors.New(`rule domain-isolation: unknown layer "domein"`)}))
-	cmd := projects.NewCommand(workspaceOK, load, registerdeclared.NewHandler(fakeRegistry{}), fakeSummary{})
+	load := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: errors.New(`rule domain-isolation: unknown layer "domein"`)}))
+	cmd := projects.NewCommand(workspaceOK, openworkspace.NewHandler(load, registerdeclared.NewHandler(fakeRegistry{})), fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -382,8 +384,8 @@ func TestProjectsWithoutAnArchitectureFileSaysNothingAboutIt(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
-	load := loadgavelspace.NewHandler(finder, fakeRules{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: loadgavelspace.ErrNoArchPolicy}))
-	cmd := projects.NewCommand(workspaceOK, load, registerdeclared.NewHandler(fakeRegistry{}), fakeSummary{})
+	load := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: loadgavelspace.ErrNoArchPolicy}))
+	cmd := projects.NewCommand(workspaceOK, openworkspace.NewHandler(load, registerdeclared.NewHandler(fakeRegistry{})), fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -404,8 +406,8 @@ func TestProjectsSaysWhetherTheArchitecturePolicyChecksCycles(t *testing.T) {
 	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, true)
 	require.NoError(t, err)
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: space.TenantID(), Declaration: gavelspacetest.Declaration(t, space.ID().String(), workspace.Workspace{}.GovernedBy(policy), proj)}}
-	handler, register := handlersOf(finder, fakeRegistry{})
-	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{})
+	open := handlersOf(finder, fakeRegistry{})
+	cmd := projects.NewCommand(workspaceOK, open, fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -434,8 +436,8 @@ func TestProjectsTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
-	handler := loadgavelspace.NewHandler(finder, demandingRules{})
-	cmd := projects.NewCommand(workspaceOK, handler, registerdeclared.NewHandler(fakeRegistry{}), fakeSummary{})
+	handler := loadgavelspace.NewHandler(finder, demandingRules{}, gavelspacetest.Tools{})
+	cmd := projects.NewCommand(workspaceOK, openworkspace.NewHandler(handler, registerdeclared.NewHandler(fakeRegistry{})), fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -474,4 +476,69 @@ func TestProjectsMarksTheLayersThatAreLibraries(t *testing.T) {
 	require.Len(t, layers, 2)
 	assert.NotContains(t, layers[0].(map[string]any), "library")
 	assert.Equal(t, true, layers[1].(map[string]any)["library"])
+}
+
+func projectsOutputWith(t *testing.T, declared workspace.Workspace, args ...string) (map[string]any, string) {
+	t.Helper()
+	gs := newGavelspace(t, "myrepo")
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), declared, newProject(t, "core", "//core/..."))}}
+	cmd := projects.NewCommand(workspaceOK, handlersOf(finder, fakeRegistry{}), fakeSummary{})
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs(append([]string{"--config", "/tmp/gavel.yaml"}, args...))
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	return out, buf.String()
+}
+
+func TestProjectsSaysTheServerOfTheFlagWhichWinsOverTheOneOfGavelYaml(t *testing.T) {
+	declared, err := workspace.New(gavelspacetest.Server(t, "https://file.example", "file-token"), nil)
+	require.NoError(t, err)
+
+	out, printed := projectsOutputWith(t, declared, "--server", "https://flag.example", "--token", "flag-token")
+
+	assert.Equal(t, "https://flag.example", out["server"])
+	assert.NotContains(t, printed, "flag-token")
+	assert.NotContains(t, printed, "file-token")
+}
+
+func TestProjectsSaysTheServerOfTheEnvironmentWhenGavelYamlNamesNone(t *testing.T) {
+	t.Setenv("GAVEL_SERVER_URL", "https://env.example")
+	t.Setenv("GAVEL_TOKEN", "env-token")
+
+	out, printed := projectsOutputWith(t, workspace.Workspace{})
+
+	assert.Equal(t, "https://env.example", out["server"])
+	assert.NotContains(t, printed, "env-token")
+}
+
+func baselineOf(t *testing.T, summary fakeSummary) map[string]any {
+	t.Helper()
+	gs := newGavelspace(t, "myrepo")
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
+	cmd := projects.NewCommand(workspaceOK, handlersOf(finder, fakeRegistry{}), summary)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	return out["projects"].([]any)[0].(map[string]any)["baseline"].(map[string]any)
+}
+
+func TestProjectsSaysWhetherTheBaselineIsKnown(t *testing.T) {
+	assert.Equal(t, true, baselineOf(t, fakeSummary{known: true})["known"])
+	assert.Equal(t, false, baselineOf(t, fakeSummary{})["known"])
+}
+
+func TestNewCommandPanicsWithoutItsCollaborators(t *testing.T) {
+	assert.Panics(t, func() { projects.NewCommand(workspaceOK, nil, fakeSummary{}) })
+	assert.Panics(t, func() {
+		projects.NewCommand(workspaceOK, openworkspace.NewHandler(loadgavelspace.NewHandler(fakeFinder{}, fakeRules{}, gavelspacetest.Tools{}), registerdeclared.NewHandler(fakeRegistry{})), nil)
+	})
 }

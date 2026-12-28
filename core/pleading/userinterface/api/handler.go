@@ -12,14 +12,12 @@ import (
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
-	"github.com/usegavel/gavel/core/pleading/application/projectids"
 )
 
 type Deps struct {
 	ListPleadings *pleadinglist.Handler
 	GetPleading   *pleadingget.Handler
 	FilePleading  *pleadingfile.Handler
-	ProjectIDs    projectids.ProjectIDs
 }
 
 type Handler struct {
@@ -83,20 +81,19 @@ func (h *Handler) ListProjectPleadings(ctx context.Context, req gen.ListProjectP
 	if !ok {
 		return gen.ListProjectPleadings401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
+	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	query, err := pleadinglist.NewQueryByKey(principal.TenantID, string(req.Key), limit, offset)
+	if apperr.Of(err) == apperr.NotFound {
+		return gen.ListProjectPleadings404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.deps.ListPleadings.Execute(ctx, query)
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.ListProjectPleadings404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		}
-		return nil, err
-	}
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
-	q, err := pleadinglist.NewQuery(principal.TenantID, projectID, "", limit, offset)
-	if err != nil {
-		return nil, err
-	}
-	res, err := h.deps.ListPleadings.Execute(ctx, q)
-	if err != nil {
 		return nil, err
 	}
 	items := make([]gen.Pleading, 0, len(res.Items))
@@ -114,16 +111,9 @@ func (h *Handler) FileProjectPleading(ctx context.Context, req gen.FileProjectPl
 	if req.Body == nil {
 		return gen.FileProjectPleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
 	}
-	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
-	if err != nil {
-		if apperr.Of(err) == apperr.NotFound {
-			return gen.FileProjectPleading404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
-		}
-		return nil, err
-	}
-	cmd, err := pleadingfile.NewCommand(
+	cmd, err := pleadingfile.NewCommandByKey(
 		principal.TenantID,
-		projectID,
+		string(req.Key),
 		int(req.Body.Number),
 		req.Body.Title,
 		req.Body.Petitioner,
@@ -132,12 +122,17 @@ func (h *Handler) FileProjectPleading(ctx context.Context, req gen.FileProjectPl
 		req.Body.CommitSha,
 		req.Body.RunBranch,
 	)
+	if apperr.Of(err) == apperr.NotFound {
+		return gen.FileProjectPleading404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+	}
 	if err != nil {
 		return gen.FileProjectPleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
 	res, err := h.deps.FilePleading.Execute(ctx, cmd)
 	if err != nil {
 		switch apperr.Of(err) {
+		case apperr.NotFound:
+			return gen.FileProjectPleading404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		case apperr.Conflict:
 			return gen.FileProjectPleading409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
 		case apperr.Validation:

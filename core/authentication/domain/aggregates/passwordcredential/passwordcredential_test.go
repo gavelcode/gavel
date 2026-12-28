@@ -29,16 +29,27 @@ func hash(t *testing.T, encoded string) password.PasswordHash {
 
 func newCredential(t *testing.T, mustChange bool) passwordcredential.PasswordCredential {
 	t.Helper()
-	credential, err := passwordcredential.NewPasswordCredential(uservo.NewUserID(uuid.New()), hash(t, firstHash), mustChange, testTime)
+	build := passwordcredential.NewChosenPasswordCredential
+	if mustChange {
+		build = passwordcredential.NewTemporaryPasswordCredential
+	}
+	credential, err := build(uservo.NewUserID(uuid.New()), hash(t, firstHash), testTime)
 	require.NoError(t, err)
 	credential.ClearEvents()
 	return credential
 }
 
-func TestNewPasswordCredentialStartsWithoutAttemptsOrVersion(t *testing.T) {
+func TestNewChosenPasswordCredentialIsSettled(t *testing.T) {
+	credential, err := passwordcredential.NewChosenPasswordCredential(uservo.NewUserID(uuid.New()), hash(t, firstHash), testTime)
+
+	require.NoError(t, err)
+	assert.False(t, credential.MustChange())
+}
+
+func TestNewTemporaryPasswordCredentialMustBeChanged(t *testing.T) {
 	userID := uservo.NewUserID(uuid.New())
 
-	credential, err := passwordcredential.NewPasswordCredential(userID, hash(t, firstHash), true, testTime)
+	credential, err := passwordcredential.NewTemporaryPasswordCredential(userID, hash(t, firstHash), testTime)
 
 	require.NoError(t, err)
 	assert.True(t, userID.Equal(credential.UserID()))
@@ -64,7 +75,9 @@ func TestNewPasswordCredentialRefusesWhatIsMissing(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := passwordcredential.NewPasswordCredential(tc.userID, tc.hash, false, tc.at)
+			_, err := passwordcredential.NewTemporaryPasswordCredential(tc.userID, tc.hash, tc.at)
+			require.ErrorIs(t, err, password.ErrInvalid)
+			_, err = passwordcredential.NewChosenPasswordCredential(tc.userID, tc.hash, tc.at)
 			require.ErrorIs(t, err, password.ErrInvalid)
 		})
 	}
@@ -227,7 +240,7 @@ func TestAnAttemptAfterTheLockEndedStartsTheCountOver(t *testing.T) {
 func TestNewPasswordCredentialRecordsThatAPasswordWasSet(t *testing.T) {
 	userID := uservo.NewUserID(uuid.New())
 
-	credential, err := passwordcredential.NewPasswordCredential(userID, hash(t, firstHash), true, testTime)
+	credential, err := passwordcredential.NewTemporaryPasswordCredential(userID, hash(t, firstHash), testTime)
 
 	require.NoError(t, err)
 	events := credential.Events()

@@ -1,0 +1,26 @@
+build:gavel --aspects=@gavel_tools_go//lint/aspects:defs.bzl%go_golangci_lint_submission_aspect
+build:gavel --output_groups=gavel_submissions
+build:gavel-go-archtest --aspects=@gavel_tools_go//lint/aspects:defs.bzl%go_archtest_submission_aspect
+build:gavel-go-archtest --output_groups=gavel_submissions
+build:gavel-go-dddcheck --aspects=@gavel_tools_go//lint/aspects:defs.bzl%go_dddcheck_submission_aspect
+build:gavel-go-dddcheck --output_groups=gavel_submissions
+
+build:gavel-typescript --aspects=@gavel_tools_typescript//lint/aspects:defs.bzl%typescript_eslint_submission_aspect
+build:gavel-typescript --output_groups=gavel_submissions
+build:gavel-typescript-archtest --aspects=@gavel_tools_typescript//lint/aspects:defs.bzl%typescript_archtest_submission_aspect
+build:gavel-typescript-archtest --output_groups=gavel_submissions
+
+build:gavel-rust-clippy --aspects=@gavel_tools_rust_rs//lint/aspects:defs.bzl%rust_clippy_submission_aspect
+build:gavel-rust-clippy --output_groups=gavel_submissions
+build:gavel-rust-clippy --@@rules_rs++rules_rust+rules_rust//rust/settings:capture_clippy_output=True
+build:gavel-rust-clippy --@@rules_rs++rules_rust+rules_rust//rust/settings:clippy_output_diagnostics=True
+build:gavel-rust-archtest --aspects=@gavel_tools//lint/aspects:defs.bzl%rust_archtest_submission_aspect
+build:gavel-rust-archtest --output_groups=gavel_submissions
+
+build:gavel-nocomments --aspects=@gavel_tools//lint/aspects:defs.bzl%nocomments_submission_aspect
+build:gavel-nocomments --output_groups=gavel_submissions
+
+build:gavel-bridge-shellcheck --aspects=//tools/lint:shellcheck.bzl%shellcheck_gavel
+build:gavel-bridge-shellcheck --output_groups=gavel_submissions
+build:gavel-bridge-shellcheck --some=flag
+build:gavel-bridge-shellcheck --other

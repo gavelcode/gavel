@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
@@ -25,12 +26,16 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles"
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
@@ -114,7 +119,7 @@ func minimalDeps() app.Deps {
 		Logger:              slog.Default(),
 		LogLevel:            logLevel,
 		Verifier:            stubVerifier{},
-		ValidateWorkspace:   validateworkspace.NewHandler(stubVerifier{}, stubLoader{}),
+		ValidateWorkspace:   validateworkspace.NewHandler(stubWorkspaceVerifier{}, stubLoader{}),
 		InitWorkspace:       initworkspace.NewHandler(stubInitDependencies()),
 		ServerConnector:     func(string, string, string) (judgeworkspace.RemoteServer, error) { return nil, errors.New("no server") },
 		SourceReader:        stubSources{},
@@ -130,8 +135,17 @@ func minimalDeps() app.Deps {
 		WorkspaceFiles:      workspacefiles.Disk{},
 		RunsConnector:       func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
 		RunsServers:         stubServers{},
+		Languages:           stubLanguages{},
+		LoadWsHandler:       loadgavelspace.NewHandler(stubFinder{}, stubProjectRules{}, stubLanguages{}),
+		OpenWorkspace:       openworkspace.NewHandler(stubLoader{}, stubRegisterDeclared{}),
+		GetBaselineHandler:  getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}),
 	}
 }
+
+type stubLanguages struct{}
+
+func (stubLanguages) Languages() []string              { return []string{"go"} }
+func (stubLanguages) ToolsForLanguage(string) []string { return []string{"golangci-lint"} }
 
 type stubRegistrar struct{}
 
@@ -158,6 +172,14 @@ func (stubSources) ReadSource(string, string) ([]byte, error) { return nil, nil 
 type stubVerifier struct{}
 
 func (stubVerifier) VerifyStructure(string) ([]string, error) { return nil, nil }
+
+type stubWorkspaceVerifier struct{}
+
+func (stubWorkspaceVerifier) VerifyStructure(string, []string) ([]string, error) { return nil, nil }
+
+func (stubWorkspaceVerifier) VerifyStructureWithoutTooling(string) ([]string, error) {
+	return nil, nil
+}
 
 type stubLoader struct{}
 
@@ -231,3 +253,33 @@ func (stubSource) Branch(context.Context) (string, error)    { return "main", ni
 type stubOwners struct{}
 
 func (stubOwners) FindOwnerTarget(context.Context, string, string) (string, error) { return "", nil }
+
+type stubFinder struct{}
+
+func (stubFinder) Load(string, string) (loadgavelspace.Found, error) {
+	return loadgavelspace.Found{}, errors.New("no config")
+}
+
+type stubProjectRules struct{}
+
+func (stubProjectRules) Preview(tenant.TenantID, declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+	return loadgavelspace.ProjectDraft{}, nil
+}
+
+type stubRegisterDeclared struct{}
+
+func (stubRegisterDeclared) Execute(context.Context, registerdeclared.Command) (registerdeclared.Result, error) {
+	return registerdeclared.Result{}, nil
+}
+
+type stubPolicies struct{}
+
+func (stubPolicies) ForProject(context.Context, tenant.TenantID, projectvo.ProjectID) (judgingpolicy.Policy, error) {
+	return judgingpolicy.Policy{}, errors.New("no policy")
+}
+
+type stubBaselineFinder struct{}
+
+func (stubBaselineFinder) Find(context.Context, tenant.TenantID, projectvo.ProjectID, ...casefilevo.Branch) (getbaseline.Result, bool, error) {
+	return getbaseline.Result{}, false, nil
+}

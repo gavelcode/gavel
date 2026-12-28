@@ -22,6 +22,13 @@ go_test(
     deps = [
         ":validateworkspace",
         "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/domain/valueobjects/analysisplan",
+        "//core/gavelspace/domain/valueobjects/declaration",
+        "//core/gavelspace/domain/valueobjects/declaredproject",
+        "//core/gavelspace/domain/valueobjects/workspace",
+        "//core/gavelspace/gavelspacetest",
+        "//core/project/domain/valueobjects",
+        "//core/project/projecttest",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

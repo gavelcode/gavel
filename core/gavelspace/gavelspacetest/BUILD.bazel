@@ -6,6 +6,7 @@ go_library(
         "gavelspacetest.go",
         "projects.go",
         "repository.go",
+        "tools.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/gavelspacetest",
     visibility = ["//visibility:public"],

@@ -44,7 +44,7 @@ const (
 	whatARunLookedAtDatabase        = "test_what_a_run_looked_at_migration"
 )
 
-func migratingDatabase(t *testing.T, name string) (*database.DB, *goose.Provider) {
+func migratingDatabase(t *testing.T, purpose string) (*database.DB, *goose.Provider) {
 	t.Helper()
 	ctx := context.Background()
 	dsn := testkit.TestDSN(t)
@@ -52,8 +52,7 @@ func migratingDatabase(t *testing.T, name string) (*database.DB, *goose.Provider
 	admin, err := database.Open(ctx, dsn)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, admin.Close()) })
-	_, err = admin.DB.ExecContext(ctx, "DROP DATABASE IF EXISTS "+name)
-	require.NoError(t, err)
+	name := testkit.OwnDatabaseName(purpose)
 	_, err = admin.DB.ExecContext(ctx, "CREATE DATABASE "+name)
 	require.NoError(t, err)
 	t.Cleanup(func() {

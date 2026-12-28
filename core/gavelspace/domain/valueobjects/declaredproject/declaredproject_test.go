@@ -8,6 +8,7 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -197,4 +198,44 @@ func TestProjectsListIsACopy(t *testing.T) {
 	declared.List()[0] = declare(t, "other", "//other/...")
 
 	assert.Equal(t, "core", declared.List()[0].Name())
+}
+
+func TestAGateThatWasWrittenCannotBeEmpty(t *testing.T) {
+	_, err := declaredproject.New("web", projecttest.TargetPattern(t, "//web/..."), nil, nil, planOf(t, "//web/..."), declaredproject.GateWritten())
+
+	require.Error(t, err)
+	var empty declaredproject.EmptyGateError
+	require.ErrorAs(t, err, &empty)
+	assert.Equal(t, "quality_gate: has no rules: list the rules of the gate or remove quality_gate", err.Error())
+	assert.Equal(t, failure.Validation, failure.Of(err))
+}
+
+func TestAGateThatWasWrittenWithRulesIsKept(t *testing.T) {
+	zero := 0
+
+	project, err := declaredproject.New("web", projecttest.TargetPattern(t, "//web/..."), nil, []declaredproject.GateRule{declaredproject.FindingsRule(&zero, nil, nil, nil)}, planOf(t, "//web/..."), declaredproject.GateWritten())
+
+	require.NoError(t, err)
+	assert.Len(t, project.Gate(), 1)
+}
+
+func TestAProjectThatWritesNoGateHasNone(t *testing.T) {
+	assert.Empty(t, declare(t, "web", "//web/...").Gate())
+}
+
+func TestAFindingsRuleThatWritesSomeSeveritiesAllowsNoneOfTheOthers(t *testing.T) {
+	two := 2
+
+	limits, counted := declaredproject.FindingsRule(nil, &two, nil, nil).SeverityLimits()
+
+	assert.True(t, counted)
+	assert.Equal(t, 0, limits.MaxError())
+	assert.Equal(t, 2, limits.MaxWarning())
+	assert.Equal(t, 0, limits.MaxNote())
+}
+
+func TestAFindingsRuleThatWritesNoSeverityIsZeroTolerance(t *testing.T) {
+	_, counted := declaredproject.FindingsRule(nil, nil, nil, nil).SeverityLimits()
+
+	assert.False(t, counted)
 }

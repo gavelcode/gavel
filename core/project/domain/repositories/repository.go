@@ -11,4 +11,5 @@ import (
 type ProjectRepository interface {
 	Save(ctx context.Context, project aggregates.Project) error
 	FindByID(ctx context.Context, tenantID tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error)
+	FindByKey(ctx context.Context, tenantID tenant.TenantID, key valueobjects.Key) (aggregates.Project, error)
 }

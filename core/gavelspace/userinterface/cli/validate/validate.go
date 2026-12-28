@@ -102,6 +102,9 @@ func adviceFor(result validateworkspace.Result) []string {
 	if present[validateworkspace.Structure] && declarationIsGood {
 		advice = append(advice, fmt.Sprintf("Run gavel init --from=%s to install the Bazel files again.", result.ConfigPath))
 	}
+	if present[validateworkspace.MissingArchitecture] {
+		advice = append(advice, fmt.Sprintf("Write .gavel/architecture.yml, or run gavel init --from=%s to propose one from the folders it knows.", result.ConfigPath))
+	}
 	if present[validateworkspace.Declaration] || present[validateworkspace.Architecture] {
 		advice = append(advice, "Correct it by hand: gavel init does not rewrite it.")
 	}

@@ -12,6 +12,7 @@ go_library(
         "project_rules.go",
         "query.go",
         "result.go",
+        "tooling.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace",
     visibility = ["//visibility:public"],
@@ -24,6 +25,7 @@ go_library(
         "//core/gavelspace/domain/valueobjects/workspace",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
+        "//core/project/domain/valueobjects/language",
     ],
 )
 

@@ -54,10 +54,10 @@ func writeFile(t *testing.T, path, content string) {
 func workspaceWith(t *testing.T, gavelYAML string) string {
 	t.Helper()
 	workspace := t.TempDir()
-	writeFile(t, filepath.Join(workspace, "MODULE.bazel"), "module(name = \"small\")\ninclude(\"//:.gavel/gavel.MODULE.bazel\")\n")
-	writeFile(t, filepath.Join(workspace, ".bazelrc"), "try-import %workspace%/.gavel/gavel.bazelrc\n")
+	writeFile(t, filepath.Join(workspace, "MODULE.bazel"), "module(name = \"small\")\nbazel_dep(name = \"gavel_tools\", version = \"0.9.0\")\ninclude(\"//:.gavel/gavel.MODULE.bazel\")\n")
+	writeFile(t, filepath.Join(workspace, ".bazelrc"), "common --registry=https://bcr.bazel.build\ncommon --registry=https://raw.githubusercontent.com/gavelcode/registry/main/\ntry-import %workspace%/.gavel/gavel.bazelrc\n")
 	writeFile(t, filepath.Join(workspace, ".gavel", "gavel.bazelrc"), "")
-	writeFile(t, filepath.Join(workspace, ".gavel", "gavel.MODULE.bazel"), "")
+	writeFile(t, filepath.Join(workspace, ".gavel", "gavel.MODULE.bazel"), "bazel_dep(name = \"gavel_tools_go\", version = \"0.9.0\")\n")
 	writeFile(t, filepath.Join(workspace, ".gavel", "gavel.yaml"), gavelYAML)
 	t.Setenv("BUILD_WORKSPACE_DIRECTORY", workspace)
 	t.Chdir(workspace)

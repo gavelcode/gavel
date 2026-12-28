@@ -226,3 +226,44 @@ func TestParseToolExecutionsDegradedNotificationWithoutTextGivesAGenericReason(t
 		assert.Equal(t, "analyzer reported a problem without describing it", failures[0].Reason)
 	}
 }
+
+func TestParseToolExecutionsAnErrorOfConfigurationInASuccessfulRunMakesItIncomplete(t *testing.T) {
+	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[],"invocations":[{"executionSuccessful":true,"toolConfigurationNotifications":[{"level":"error","message":{"text":"ruleset failed to load"}}]}]}]}`)
+
+	failures, err := NewParser().ParseToolExecutions(data)
+
+	require.NoError(t, err)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "pmd", failures[0].Tool)
+	assert.True(t, failures[0].Degraded)
+	assert.Equal(t, "ruleset failed to load", failures[0].Reason)
+}
+
+func TestParseToolExecutionsAWarningOfConfigurationInASuccessfulRunStaysQuiet(t *testing.T) {
+	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[],"invocations":[{"executionSuccessful":true,"toolConfigurationNotifications":[{"level":"warning","message":{"text":"rule needs configuration"}},{"message":{"text":"no level"}}]}]}]}`)
+
+	failures, err := NewParser().ParseToolExecutions(data)
+
+	require.NoError(t, err)
+	assert.Empty(t, failures)
+}
+
+func TestParseToolExecutionsAnErrorOfConfigurationWithoutTextGivesAGenericReason(t *testing.T) {
+	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[],"invocations":[{"executionSuccessful":true,"toolConfigurationNotifications":[{"level":"error"}]}]}]}`)
+
+	failures, err := NewParser().ParseToolExecutions(data)
+
+	require.NoError(t, err)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "analyzer reported a problem without describing it", failures[0].Reason)
+}
+
+func TestParseToolExecutionsTheReasonOfAnIncompleteRunNamesTheExecutionAndTheConfigurationErrors(t *testing.T) {
+	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[],"invocations":[{"executionSuccessful":true,"toolExecutionNotifications":[{"level":"warning","message":{"text":"skipped 2 files"}}],"toolConfigurationNotifications":[{"level":"error","message":{"text":"invalid ruleset path"}}]}]}]}`)
+
+	failures, err := NewParser().ParseToolExecutions(data)
+
+	require.NoError(t, err)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "skipped 2 files; invalid ruleset path", failures[0].Reason)
+}

@@ -7,7 +7,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-const architectureTool = "archtest"
+const ArchitectureTool = "archtest"
 
 type Plan struct {
 	scope     valueobjects.Scope
@@ -47,7 +47,7 @@ func (plan Plan) Selection() map[string][]string { return copySelection(plan.sel
 
 func (plan Plan) ChecksArchitecture() bool {
 	for _, tools := range plan.selection {
-		if slices.Contains(tools, architectureTool) {
+		if slices.Contains(tools, ArchitectureTool) {
 			return true
 		}
 	}

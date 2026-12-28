@@ -1,15 +1,14 @@
 package declaredproject
 
-const (
-	starterCoverageMin = 60.0
-	architectureTool   = "archtest"
-)
+import "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+
+const starterCoverageMin = 60.0
 
 func StarterGate(selection map[string][]string) []GateRule {
 	var analyzers, architecture bool
 	for _, tools := range selection {
 		for _, tool := range tools {
-			if tool == architectureTool {
+			if tool == analysisplan.ArchitectureTool {
 				architecture = true
 			} else {
 				analyzers = true

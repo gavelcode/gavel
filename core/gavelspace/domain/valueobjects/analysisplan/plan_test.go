@@ -124,3 +124,7 @@ func TestChecksArchitecture(t *testing.T) {
 		})
 	}
 }
+
+func TestArchitectureToolIsTheNameOfTheCatalogTool(t *testing.T) {
+	assert.Equal(t, "archtest", analysisplan.ArchitectureTool)
+}

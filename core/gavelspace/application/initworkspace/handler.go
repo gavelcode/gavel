@@ -19,8 +19,6 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-const architectureTool = "archtest"
-
 type Handler struct {
 	deps Dependencies
 }
@@ -134,7 +132,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 			if !slices.Contains(tooling, language) {
 				tooling = append(tooling, language)
 			}
-			if slices.Contains(project.ToolSelection[language], architectureTool) {
+			if slices.Contains(project.ToolSelection[language], analysisplan.ArchitectureTool) {
 				selecting[language] = append(selecting[language], project.Name)
 			}
 		}
@@ -252,7 +250,7 @@ func (h *Handler) unchecked(plan architecturePlan) []UncheckedLanguage {
 func (h *Handler) withArchtest(languages []string) []string {
 	var needing []string
 	for _, language := range languages {
-		if slices.Contains(h.deps.Catalog.ToolsForLanguage(language), architectureTool) {
+		if slices.Contains(h.deps.Catalog.ToolsForLanguage(language), analysisplan.ArchitectureTool) {
 			needing = append(needing, language)
 		}
 	}
@@ -314,7 +312,7 @@ func (h *Handler) declare(answer ProjectAnswer, plan architecturePlan) (declared
 func (h *Handler) toolsFor(language string, plan architecturePlan) []string {
 	var tools []string
 	for _, tool := range h.deps.Catalog.ToolsForLanguage(language) {
-		if tool == architectureTool && !plan.archtestFor(language) {
+		if tool == analysisplan.ArchitectureTool && !plan.archtestFor(language) {
 			continue
 		}
 		tools = append(tools, tool)

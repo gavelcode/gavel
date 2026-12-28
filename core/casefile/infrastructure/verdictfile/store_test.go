@@ -348,6 +348,33 @@ func TestAStoredVerdictWithoutAStartDateIsStillRead(t *testing.T) {
 	assert.Empty(t, loaded.Unreadable)
 }
 
+func TestAnAbsoluteRunAndTheToolsThatDidNotRunInFullSurviveTheFile(t *testing.T) {
+	workspace := t.TempDir()
+	saved := storedverdicts.Verdict{
+		Name: "core", Outcome: "pass", Absolute: true,
+		ToolFailures: []storedverdicts.ToolFailure{{Tool: "revive", Reason: "timed out", Degraded: true}},
+	}
+	require.NoError(t, verdictfile.Store{}.Save(context.Background(), workspace, []storedverdicts.Verdict{saved}))
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.True(t, loaded.Verdicts[0].Absolute)
+	assert.Equal(t, saved.ToolFailures, loaded.Verdicts[0].ToolFailures)
+}
+
+func TestAVerdictFileWithoutTheseFieldsReadsAsAnOrdinaryCompleteRun(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"pass"}`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	assert.False(t, loaded.Verdicts[0].Absolute)
+	assert.Empty(t, loaded.Verdicts[0].ToolFailures)
+}
+
 func writeVerdictFixture(t *testing.T, workspace, project, body string) {
 	t.Helper()
 	dir := filepath.Join(workspace, ".gavel", "results", project)

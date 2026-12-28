@@ -77,6 +77,10 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 		CommitSHA: r.CommitSHA,
 		Branch:    r.Branch,
 		StartedAt: r.StartedAt,
+		Absolute:  r.Newness.Findings == AbsoluteRun,
+	}
+	for _, failed := range r.ToolFailures {
+		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure{Tool: failed.Tool, Reason: failed.Reason, Degraded: failed.Degraded})
 	}
 	if !r.CoverageSkipped && !r.NoCoverageData {
 		coverage := r.CoveragePercent

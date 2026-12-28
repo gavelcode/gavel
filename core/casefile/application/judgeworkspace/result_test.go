@@ -81,3 +81,20 @@ func TestTheStoredVerdictHasNoDeltaWhenNothingWasCompared(t *testing.T) {
 func TestTheStoredVerdictHasNoStartWhenTheRunHasNone(t *testing.T) {
 	assert.True(t, judgeworkspace.ProjectResult{Name: "core"}.Stored().StartedAt.IsZero())
 }
+
+func TestAStoredVerdictSaysItWasAnAbsoluteRunAndWhichToolsDidNotRunInFull(t *testing.T) {
+	result := judgeworkspace.ProjectResult{
+		Name:    "core",
+		Verdict: "pass",
+		Newness: judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun},
+		ToolFailures: []evidencedto.ToolFailure{
+			{Tool: "revive", Reason: "timed out", Degraded: true, Provenance: "catalog"},
+		},
+	}
+
+	stored := result.Stored()
+
+	assert.True(t, stored.Absolute)
+	assert.Equal(t, []storedverdicts.ToolFailure{{Tool: "revive", Reason: "timed out", Degraded: true}}, stored.ToolFailures)
+	assert.False(t, judgeworkspace.ProjectResult{Name: "web"}.Stored().Absolute)
+}

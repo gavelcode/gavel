@@ -40,6 +40,12 @@ type Delta struct {
 	ExistingCount int
 }
 
+type ToolFailure struct {
+	Tool     string
+	Reason   string
+	Degraded bool
+}
+
 type Verdict struct {
 	Name            string
 	Outcome         string
@@ -50,6 +56,8 @@ type Verdict struct {
 	Findings        []Finding
 	Violations      []Violation
 	Delta           *Delta
+	Absolute        bool
+	ToolFailures    []ToolFailure
 }
 
 type Unreadable struct {

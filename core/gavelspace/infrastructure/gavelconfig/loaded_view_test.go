@@ -166,7 +166,7 @@ func TestLoadingRefusesWithTheWordsOfTheFile(t *testing.T) {
 	}{
 		{name: "blank branch", data: head + "default_branch: \"  \"\nprojects:\n  - name: backend\n    pattern: //backend/...\n  - name: web\n    pattern: //web/...\n", want: "default_branch: must not be empty"},
 		{name: "bad branch", data: head + "default_branch: \"bad branch\"\nprojects:\n  - name: backend\n    pattern: //backend/...\n", want: `default_branch: invalid project: "bad branch" is not a valid branch name`},
-		{name: "name without key", data: head + "projects:\n  - name: \"!!!\"\n    pattern: //backend/...\n", want: `projects[0] "!!!": name: needs at least one letter or digit`},
+		{name: "name without key", data: head + "projects:\n  - name: \"!!!\"\n    pattern: //backend/...\n", want: `projects[0] "!!!": name: needs at least one letter from a to z or a digit`},
 		{name: "blank name", data: head + "projects:\n  - name: \"\"\n    pattern: //backend/...\n", want: `projects[0] "": name: must not be empty`},
 		{name: "blank language", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    tooling:\n      \"  \": [x]\n", want: `projects[0] "backend": tooling: invalid language: must not be empty`},
 		{name: "gate of the second project", data: head + "projects:\n  - name: a\n    pattern: //a/...\n  - name: b\n    pattern: //b/...\n    quality_gate:\n      coverage:\n        min: 150\n", want: `projects[1] "b": coverage: invalid gate policy rule: threshold "min" must be between 0 and 100`},

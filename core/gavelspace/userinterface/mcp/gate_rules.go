@@ -10,6 +10,7 @@ import (
 
 type gateRule struct {
 	Subtype     string             `json:"subtype"`
+	Strategy    string             `json:"strategy,omitempty"`
 	Thresholds  map[string]float64 `json:"thresholds,omitempty"`
 	Forbidden   []string           `json:"forbidden,omitempty"`
 	MinResolved *int               `json:"min_resolved,omitempty"`
@@ -18,6 +19,9 @@ type gateRule struct {
 
 func describeRule(rule gateRule) string {
 	var asks []string
+	if rule.Strategy == "zero_tolerance" {
+		asks = append(asks, "no new finding allowed")
+	}
 	names := make([]string, 0, len(rule.Thresholds))
 	for name := range rule.Thresholds {
 		names = append(names, name)

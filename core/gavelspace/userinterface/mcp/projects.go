@@ -46,6 +46,7 @@ func RegisterProjects(server *mcp.Server, cli *executor.CLI) {
 type projectsOutput struct {
 	Server            string         `json:"server,omitempty"`
 	ArchitectureError string         `json:"architecture_error,omitempty"`
+	Unjudgeable       []string       `json:"unjudgeable_projects,omitempty"`
 	Projects          []projectEntry `json:"projects"`
 }
 
@@ -63,6 +64,8 @@ type projectGate struct {
 
 type projectBase struct {
 	Known           bool `json:"known"`
+	FindingsKnown   bool `json:"findings_known"`
+	ViolationsKnown bool `json:"violations_known"`
 	FindingsCount   int  `json:"findings_count"`
 	ViolationsCount int  `json:"violations_count"`
 }
@@ -87,8 +90,11 @@ func readProjects(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResu
 
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "# Projects (%d)\n\n", len(data.Projects))
+	if data.Server != "" {
+		fmt.Fprintf(&builder, "%s\n\n", serverGateNote(data.Server, "rules"))
+	}
 	if data.ArchitectureError != "" {
-		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(data.ArchitectureError))
+		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(data.ArchitectureError, data.Unjudgeable, len(data.Projects)))
 	}
 	for _, proj := range data.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
@@ -149,19 +155,48 @@ func readBaseline(ctx context.Context, cli *executor.CLI, projectName, uri strin
 		if data.Server != "" {
 			fmt.Fprintf(&builder, "A server is configured (%s): a run judges against the baseline of that server, the one CI uses. The counts below are those of the local copy in .gavel/baseline, which does not judge.\n\n", data.Server)
 		}
-		if !proj.Baseline.Known {
-			fmt.Fprintln(&builder, "No baseline data found. Run `gavel judge` to establish a baseline.")
-		} else {
-			fmt.Fprintf(&builder, "Findings fingerprints: %d\n", proj.Baseline.FindingsCount)
-			fmt.Fprintf(&builder, "Architecture violations: %d\n", proj.Baseline.ViolationsCount)
-			fmt.Fprintf(&builder, "%d findings accepted, %d architecture violations accepted.\n", proj.Baseline.FindingsCount, proj.Baseline.ViolationsCount)
-		}
+		builder.WriteString(baselineText(proj.Baseline, data.Server))
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{URI: uri, Text: builder.String()}},
 		}, nil
 	}
 
 	return nil, fmt.Errorf("project %q not found", projectName)
+}
+
+func baselineText(baseline projectBase, server string) string {
+	switch {
+	case baseline.Known:
+		return knownBaselineText(baseline)
+	case server != "":
+		return fmt.Sprintf("No baseline data found in .gavel/baseline, and a run with a server does not write it: the baseline is kept by the server %s.\n", server)
+	default:
+		return "No baseline data found. Run `gavel judge` to establish a baseline.\n"
+	}
+}
+
+func knownBaselineText(baseline projectBase) string {
+	var builder strings.Builder
+	if baseline.FindingsKnown {
+		fmt.Fprintf(&builder, "Findings fingerprints: %d\n", baseline.FindingsCount)
+	}
+	if baseline.ViolationsKnown {
+		fmt.Fprintf(&builder, "Architecture violations: %d\n", baseline.ViolationsCount)
+	}
+	fmt.Fprintf(&builder, "%s.\n", strings.Join(acceptedOf(baseline), ", "))
+	return builder.String()
+}
+
+func acceptedOf(baseline projectBase) []string {
+	findings := "the baseline does not know the findings"
+	if baseline.FindingsKnown {
+		findings = fmt.Sprintf("%d findings accepted", baseline.FindingsCount)
+	}
+	architecture := "the baseline does not know the architecture"
+	if baseline.ViolationsKnown {
+		architecture = fmt.Sprintf("%d architecture violations accepted", baseline.ViolationsCount)
+	}
+	return []string{findings, architecture}
 }
 
 func extractProjectName(uri, suffix string) string {
@@ -174,5 +209,5 @@ func extractProjectName(uri, suffix string) string {
 }
 
 func serverGateNote(server, what string) string {
-	return fmt.Sprintf("A server is configured (%s): a run judges with the quality gate of that server, the one CI uses. The %s below come from gavel.yaml and are not the ones that judge; gavel_judge says which gate judged.", server, what)
+	return fmt.Sprintf("A server is configured (%s): a run judges with the quality gate that the server has decided for the project, the one CI uses; if the server has none decided, with the %s below, which come from gavel.yaml. These commands never ask the server, so those below may or may not be the ones that judge; gavel_judge says which gate judged.", server, what)
 }

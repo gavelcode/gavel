@@ -1,6 +1,9 @@
 package moduledeps
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,21 +18,26 @@ var (
 	includeRe  = regexp.MustCompile(`\binclude\s*\(\s*"//([^":]*):?([^"]*)"`)
 )
 
-func Detect(workspace string) map[string]bool {
+func Detect(workspace string) (map[string]bool, error) {
 	deps := make(map[string]bool)
-	collect(workspace, rootModule, deps, make(map[string]bool))
-	return deps
+	if err := collect(workspace, rootModule, deps, make(map[string]bool)); err != nil {
+		return nil, err
+	}
+	return deps, nil
 }
 
-func collect(workspace, relative string, deps, visited map[string]bool) {
+func collect(workspace, relative string, deps, visited map[string]bool) error {
 	if visited[relative] {
-		return
+		return nil
 	}
 	visited[relative] = true
 
 	data, err := os.ReadFile(filepath.Join(workspace, relative))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
-		return
+		return fmt.Errorf("read the module file %s to know the declared dependencies: %w", relative, err)
 	}
 	content := stripComments(string(data))
 
@@ -39,8 +47,11 @@ func collect(workspace, relative string, deps, visited map[string]bool) {
 		}
 	}
 	for _, include := range includeRe.FindAllStringSubmatch(content, -1) {
-		collect(workspace, filepath.Join(include[1], include[2]), deps, visited)
+		if err := collect(workspace, filepath.Join(include[1], include[2]), deps, visited); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 func stripComments(source string) string {

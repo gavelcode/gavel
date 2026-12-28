@@ -33,7 +33,10 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		return nil, fmt.Errorf("create %s directory: %w", gavelDir, err)
 	}
 
-	deps := moduledeps.Detect(workspace)
+	deps, err := moduledeps.Detect(workspace)
+	if err != nil {
+		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+	}
 
 	bazelrcMod, err := i.installBazelrc(workspace, tooling, declared, deps)
 	if err != nil {
@@ -56,7 +59,7 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		return nil, fmt.Errorf("install lint config filegroup: %w", err)
 	}
 	if buildChanged {
-		modified["BUILD.bazel"] = true
+		modified[filepath.Base(rootBuildFile(workspace))] = true
 	}
 
 	return modified, nil
@@ -165,7 +168,11 @@ func installLintConfigFilegroup(root string) (bool, error) {
 		return false, fmt.Errorf("read %s: %w", filepath.Base(path), err)
 	}
 
-	if strings.Contains(string(existing), "gavel_lint_config") {
+	declared, err := lintConfigDeclared(root)
+	if err != nil {
+		return false, err
+	}
+	if declared {
 		return false, nil
 	}
 

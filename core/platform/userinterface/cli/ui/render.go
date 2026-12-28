@@ -79,7 +79,11 @@ func Branch(last bool) string {
 	return BranchMiddle
 }
 
-func ExistingConfig(configPath string) string {
-	return "\n" + Dim.Render("\u2696  Config already exists:") + " " + Label.Render(configPath) + "\n" +
-		Dim.Render("   Use --force to overwrite.") + "\n"
+func ExistingConfig(existing, writtenByForce string) string {
+	advice := "   Use --force to overwrite " + writtenByForce + "."
+	if existing != writtenByForce {
+		advice = "   --force writes " + writtenByForce + ", not " + existing + ": add --config=" + existing + " to overwrite that one."
+	}
+	return "\n" + Dim.Render("\u2696  Config already exists:") + " " + Label.Render(existing) + "\n" +
+		Dim.Render(advice) + "\n"
 }

@@ -8,6 +8,7 @@ go_library(
         "install.go",
         "installer.go",
         "lines.go",
+        "lintconfig.go",
         "registries.go",
         "verify.go",
     ],

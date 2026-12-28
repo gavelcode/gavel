@@ -94,6 +94,25 @@ func TestKeyIsTheNameInLowercaseWithHyphens(t *testing.T) {
 	}
 }
 
+func TestAKeyNeedsALetterFromAToZOrADigit(t *testing.T) {
+	for _, name := range []string{"!!!", "Сервис", "---", "_"} {
+		err := declare(t, name, "//x/...").KeyProblem()
+
+		require.ErrorIs(t, err, declaredproject.ErrNameWithoutKey, name)
+		assert.Equal(t, "needs at least one letter from a to z or a digit", err.Error())
+	}
+}
+
+func TestANameWithAKeyHasNoKeyProblem(t *testing.T) {
+	for _, name := range []string{"web", "Сервис 2", "API v2!"} {
+		assert.NoError(t, declare(t, name, "//x/...").KeyProblem(), name)
+	}
+}
+
+func TestABlankNameIsNotAKeyProblem(t *testing.T) {
+	assert.NoError(t, declare(t, "   ", "//x/...").KeyProblem())
+}
+
 func TestLanguagesAndGateAreCopies(t *testing.T) {
 	languages := []string{"go"}
 	project, err := declaredproject.New("web", projecttest.TargetPattern(t, "//web/..."), languages, nil, planOf(t, "//web/..."))

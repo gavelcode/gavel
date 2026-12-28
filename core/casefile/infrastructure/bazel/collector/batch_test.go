@@ -407,3 +407,17 @@ func TestBatchRunner_ConcurrentCallersShareOneLintAndOneCoverageRun(t *testing.T
 
 	assert.Len(t, inner.analysisCalls, 2)
 }
+
+func TestBatchRunner_AModuleFileThatCannotBeReadFailsTheLintRunWithoutStartingBazel(t *testing.T) {
+	workspace := workspaceWithAnUnreadableModule(t)
+	inner := &scriptedRunner{}
+	batch := collector.NewBatchRunner(inner)
+	end := batch.Begin(batchPlan(workspace))
+	defer end()
+
+	_, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, selectedFor(t, workspace)[:1], false))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "module file")
+	assert.Empty(t, inner.analysisCalls)
+}

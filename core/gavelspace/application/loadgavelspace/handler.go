@@ -101,8 +101,12 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 
 	view := buildView(found.TenantID, declared, server, drafts)
 	view.ArchPolicyError = archPolicyError
+	if archPolicyError != "" {
+		view.UnjudgeableProjects = namesOf(declared.Projects().List())
+	}
 	if need, lacking := declared.LackingArchitecture(); lacking && missingArchPolicy {
 		view.ArchPolicyMissing = true
+		view.UnjudgeableProjects = need.Projects()
 		view.ArchPolicyError = "it does not exist, and " + need.Sentence() + ": write it, or " + need.TakeOut()
 	}
 	return Result{ConfigPath: found.ConfigPath, View: view, Declaration: declared}, nil
@@ -115,4 +119,12 @@ func indexByName(projects []declaredproject.Project, name string) int {
 		}
 	}
 	return -1
+}
+
+func namesOf(projects []declaredproject.Project) []string {
+	names := make([]string, 0, len(projects))
+	for _, project := range projects {
+		names = append(names, project.Name())
+	}
+	return names
 }

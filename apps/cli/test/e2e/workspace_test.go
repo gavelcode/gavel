@@ -191,8 +191,10 @@ func TestInit_AFileAtTheRootDeclaresTheWorkspaceAndIsNeverReplaced(t *testing.T)
 	plain := runGavelInDir(t, workspace, "init")
 
 	assert.Equal(t, 0, plain.ExitCode, "stdout: %s\nstderr: %s", plain.Stdout, plain.Stderr)
-	assert.Contains(t, plain.Stdout, "gavel.yaml")
-	assert.NotContains(t, plain.Stdout, ".gavel/gavel.yaml")
+	assert.Contains(t, plain.Stdout, "Config already exists: gavel.yaml")
+	assert.Contains(t, plain.Stdout, "--force writes .gavel/gavel.yaml, not gavel.yaml: add --config=gavel.yaml")
+	_, err := os.Stat(filepath.Join(workspace, ".gavel", "gavel.yaml"))
+	require.ErrorIs(t, err, os.ErrNotExist)
 
 	other := filepath.Join(t.TempDir(), "other.yaml")
 	require.NoError(t, os.WriteFile(other, []byte(strings.Replace(string(declared), "min: 90", "min: 80", 1)), 0o644))

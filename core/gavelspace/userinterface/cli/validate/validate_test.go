@@ -240,3 +240,23 @@ func TestValidateAdvisesWritingAnArchitectureFileThatDoesNotExist(t *testing.T) 
 	assert.Contains(t, out, "Write .gavel/architecture.yml, or run gavel init --from=.gavel/gavel.yaml to propose one from the folders it knows")
 	assert.NotContains(t, out, "Correct it by hand")
 }
+
+func TestValidateAdvisesReapplyingTheFileItReadsIntoTheSameFile(t *testing.T) {
+	for _, declared := range []string{"ci/gavel.yaml", "gavel.yaml"} {
+		loader := &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/" + declared}}
+
+		out, err := execute(t, stubVerifier{issues: []string{"gavel.bazelrc not found"}}, loader)
+
+		require.Error(t, err)
+		assert.Contains(t, out, "Run gavel init --from="+declared+" --config="+declared+" to install the Bazel files again.", declared)
+	}
+}
+
+func TestValidateAdvisesProposingTheArchitectureWithoutMovingTheDeclaration(t *testing.T) {
+	loader := &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: "it does not exist", ArchPolicyMissing: true}}}
+
+	out, err := execute(t, stubVerifier{}, loader)
+
+	require.Error(t, err)
+	assert.Contains(t, out, "or run gavel init --from=gavel.yaml --config=gavel.yaml to propose one")
+}

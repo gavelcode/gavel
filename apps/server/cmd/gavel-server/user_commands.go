@@ -116,12 +116,21 @@ func setPasswordCmd() *cobra.Command {
 	command.Flags().StringVar(&tenantSlug, "tenant", "", "slug of the tenant (required)")
 	command.Flags().StringVar(&email, "email", "", "email of the user (required)")
 	command.Flags().StringVar(&temporary, "password", "", "temporary password; generated and logged once if unset")
-	command.Flags().BoolVar(&revokeTokens, "revoke-tokens", false, "also revoke the API tokens of the user, on hold or working")
+	command.Flags().BoolVar(&revokeTokens, "revoke-tokens", false, "also revoke every API token of the user that is not revoked nor expired, the refused ones included")
 	mustMarkRequired(command, "tenant", "email")
 	return command
 }
 
 func reportTokens(out io.Writer, result setpassword.Result, revoked bool) error {
+	if !result.StandingKnown {
+		if err := reportRevoked(out, result); err != nil {
+			return err
+		}
+		if revoked {
+			return writeLine(out, "the tokens of this user could not be counted; some may still be alive\n")
+		}
+		return writeLine(out, "the tokens of this user could not be counted\n")
+	}
 	standing := result.Standing
 	left := slices.Concat(standing.Working, standing.OnHold, standing.Refused)
 	asked := result.Revoked + len(result.NotRevoked)
@@ -175,11 +184,28 @@ func explainTokens(out io.Writer, standing tokenstanding.Result) error {
 		}
 	}
 	if len(standing.Refused) > 0 {
-		return writeLine(out, "%s: they will work again when the person is active; pass --revoke-tokens to revoke them\n",
+		return writeLine(out, "%s; they will work again when %s; pass --revoke-tokens to revoke them\n",
 			plural(len(standing.Refused), "token is refused while the person or the organization is not active",
-				"tokens are refused while the person or the organization is not active"))
+				"tokens are refused while the person or the organization is not active"), whatTheyWaitFor(standing.Missing))
 	}
 	return nil
+}
+
+func whatTheyWaitFor(missing tokenstanding.Missing) string {
+	var needs []string
+	if missing.PersonNotActive {
+		needs = append(needs, "the person is active")
+	}
+	if missing.OrganizationNotActive {
+		needs = append(needs, "the organization is active")
+	}
+	if missing.PasswordToChange {
+		needs = append(needs, "the password has been changed")
+	}
+	if len(needs) < 2 {
+		return strings.Join(needs, "")
+	}
+	return strings.Join(needs[:len(needs)-1], ", ") + " and " + needs[len(needs)-1]
 }
 
 func writeLine(out io.Writer, format string, args ...any) error {

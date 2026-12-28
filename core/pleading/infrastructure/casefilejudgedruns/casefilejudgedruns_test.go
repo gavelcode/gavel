@@ -13,6 +13,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/casefilejudgedruns"
 	"github.com/usegavel/gavel/core/pleading/pleadingtest"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -84,4 +86,17 @@ func TestJudgedRunOfReportsAFailureOfTheCaseFileContext(t *testing.T) {
 	_, _, err := resolver.JudgedRunOf(t.Context(), pleadingtest.Tenant, projectvo.NewProjectID(uuid.New()), pleadingtest.Commit(t, "abc"), pleadingtest.RunBranch(t, "feature"))
 
 	require.ErrorIs(t, err, cause)
+}
+
+func TestJudgedRunOfSaysTheStoredRunCannotBeReadWhenItsTimesAreRefusedByTheDomain(t *testing.T) {
+	project := projectvo.NewProjectID(uuid.New())
+	resolver := casefilejudgedruns.New(latestverdicts.NewHandler(&fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
+		asked(t, project, "abc", "feature"): {CaseFileID: "run-1", Outcome: "pass"},
+	}}))
+
+	_, _, err := resolver.JudgedRunOf(t.Context(), pleadingtest.Tenant, project, pleadingtest.Commit(t, "abc"), pleadingtest.RunBranch(t, "feature"))
+
+	var unreadable database.UnreadableError
+	require.ErrorAs(t, err, &unreadable)
+	assert.Equal(t, failure.Internal, failure.Of(err))
 }

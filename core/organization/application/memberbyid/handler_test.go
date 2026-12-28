@@ -66,6 +66,8 @@ func TestExecuteAdmitsAnActiveMemberOfAnActiveTenant(t *testing.T) {
 	assert.Equal(t, scene.result.TenantID, found.TenantID)
 	assert.Equal(t, "admin", found.Role)
 	assert.True(t, found.Admitted)
+	assert.True(t, found.PersonActive)
+	assert.True(t, found.OrganizationActive)
 	assert.Equal(t, testTime, found.ActiveSince)
 }
 
@@ -83,6 +85,8 @@ func TestExecuteDoesNotAdmitAMemberOfASuspendedTenant(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.False(t, found.Admitted)
+	assert.True(t, found.PersonActive)
+	assert.False(t, found.OrganizationActive)
 }
 
 func TestExecuteDoesNotAdmitADeactivatedMember(t *testing.T) {
@@ -99,6 +103,8 @@ func TestExecuteDoesNotAdmitADeactivatedMember(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.False(t, found.Admitted)
+	assert.False(t, found.PersonActive)
+	assert.True(t, found.OrganizationActive)
 }
 
 func TestExecuteSaysWhenThereIsNoSuchMember(t *testing.T) {

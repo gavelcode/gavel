@@ -1,8 +1,6 @@
 package api
 
 import (
-	"github.com/oapi-codegen/runtime/types"
-
 	createuser "github.com/usegavel/gavel/core/authentication/application/createuser"
 	issuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	listmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
@@ -15,7 +13,7 @@ import (
 func meFromLogin(res login.Result) gen.Me {
 	return gen.Me{
 		Id:                 httpx.ParseUUIDOrZero(res.UserID),
-		Email:              types.Email(res.Email),
+		Email:              res.Email,
 		DisplayName:        res.DisplayName,
 		Role:               gen.MeRole(res.Role),
 		Permissions:        permissionsOf(res.Permissions),
@@ -27,7 +25,7 @@ func meFromLogin(res login.Result) gen.Me {
 func meFromPrincipal(principal *auth.Principal) gen.Me {
 	return gen.Me{
 		Id:                 httpx.ParseUUIDOrZero(principal.UserID),
-		Email:              types.Email(principal.Email),
+		Email:              principal.Email,
 		DisplayName:        principal.DisplayName,
 		Role:               gen.MeRole(principal.Role),
 		Permissions:        permissionsOf(principal.Permissions),
@@ -63,7 +61,7 @@ func createdTokenFromIssue(res issuetoken.Result) gen.CreateMyToken201JSONRespon
 func createdUserFromResult(res createuser.Result) gen.CreateUser201JSONResponse {
 	return gen.CreateUser201JSONResponse{
 		Id:    httpx.ParseUUIDOrZero(res.UserID),
-		Email: types.Email(res.Email),
+		Email: res.Email,
 		Role:  gen.CreatedUserRole(res.Role),
 	}
 }

@@ -75,6 +75,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return result, errors.Join(revokeErr, err)
 	}
 	result.Standing = standing
+	result.StandingKnown = true
 	return result, revokeErr
 }
 

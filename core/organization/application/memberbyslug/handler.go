@@ -42,13 +42,15 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		return Result{}, fmt.Errorf("find member: %w", err)
 	}
 	return Result{
-		UserID:      found.ID().String(),
-		TenantID:    found.TenantID().String(),
-		Email:       found.Email().String(),
-		DisplayName: found.DisplayName(),
-		Role:        found.Role().String(),
-		Admitted:    foundTenant.Admits(found),
-		Pending:     found.IsPending(),
-		ActiveSince: foundTenant.AdmittingSince(found),
+		UserID:             found.ID().String(),
+		TenantID:           found.TenantID().String(),
+		Email:              found.Email().String(),
+		DisplayName:        found.DisplayName(),
+		Role:               found.Role().String(),
+		Admitted:           foundTenant.Admits(found),
+		PersonActive:       found.IsActive(),
+		OrganizationActive: foundTenant.Status().IsActive(),
+		Pending:            found.IsPending(),
+		ActiveSince:        foundTenant.AdmittingSince(found),
 	}, nil
 }

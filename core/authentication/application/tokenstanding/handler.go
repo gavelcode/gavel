@@ -48,7 +48,9 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("find the password of the person whose tokens are counted: %w", err)
 	}
-	var result Result
+	result := Result{Missing: Missing{
+		PersonNotActive: !member.PersonActive, OrganizationNotActive: !member.OrganizationActive, PasswordToChange: credential.MustChange(),
+	}}
 	for offset := 0; ; offset += pageSize {
 		listing, err := listmytokens.NewQuery(query.UserID().String(), query.At(), pageSize, offset)
 		if err != nil {

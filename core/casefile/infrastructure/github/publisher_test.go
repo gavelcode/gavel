@@ -176,6 +176,73 @@ func TestUpsertCommentUpdatesExisting(t *testing.T) {
 	assert.Equal(t, "/repos/octo/repo/issues/comments/42", calledPath)
 }
 
+type commentThread struct {
+	existing string
+	method   string
+	path     string
+	body     string
+}
+
+func upsertOver(t *testing.T, thread *commentThread, report reportchecks.Report) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method == http.MethodGet {
+			writeBody(t, writer, thread.existing)
+			return
+		}
+		var payload struct {
+			Body string `json:"body"`
+		}
+		readJSON(t, request, &payload)
+		thread.method, thread.path, thread.body = request.Method, request.URL.Path, payload.Body
+		writer.WriteHeader(http.StatusOK)
+		writeBody(t, writer, `{"id": 1}`)
+	}))
+	defer server.Close()
+	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
+	require.NoError(t, err)
+	require.NoError(t, publisher.UpsertComment(context.Background(), 7, report))
+}
+
+func TestUpsertComment_AnotherCheckNameDoesNotTakeTheCommentOfTheDefaultOne(t *testing.T) {
+	thread := &commentThread{existing: `[{"id": 42, "body": "<!-- gavel-report -->\nthe one of gavel"}]`}
+
+	upsertOver(t, thread, reportchecks.Report{Name: "gavel-web"})
+
+	assert.Equal(t, http.MethodPost, thread.method, "a check with another name has its own comment")
+	assert.Equal(t, "/repos/octo/repo/issues/7/comments", thread.path)
+	assert.True(t, strings.HasPrefix(thread.body, "<!-- gavel-report:gavel-web -->\n"), thread.body)
+}
+
+func TestUpsertComment_ACheckUpdatesTheCommentThatCarriesItsName(t *testing.T) {
+	thread := &commentThread{existing: `[{"id": 41, "body": "<!-- gavel-report -->\nthe default"}, {"id": 42, "body": "<!-- gavel-report:gavel-web -->\nold"}]`}
+
+	upsertOver(t, thread, reportchecks.Report{Name: "gavel-web"})
+
+	assert.Equal(t, http.MethodPatch, thread.method)
+	assert.Equal(t, "/repos/octo/repo/issues/comments/42", thread.path)
+}
+
+func TestUpsertComment_TheDefaultCheckKeepsTheMarkerItAlwaysHad(t *testing.T) {
+	for _, name := range []string{"", "gavel"} {
+		thread := &commentThread{existing: `[{"id": 41, "body": "<!-- gavel-report:gavel-web -->\nother"}, {"id": 42, "body": "<!-- gavel-report -->\nold"}]`}
+
+		upsertOver(t, thread, reportchecks.Report{Name: name})
+
+		assert.Equal(t, "/repos/octo/repo/issues/comments/42", thread.path, name)
+		assert.True(t, strings.HasPrefix(thread.body, "<!-- gavel-report -->\n"), thread.body)
+	}
+}
+
+func TestUpsertComment_ANameCannotCloseTheMarkerEarly(t *testing.T) {
+	thread := &commentThread{existing: `[]`}
+
+	upsertOver(t, thread, reportchecks.Report{Name: "x --> <b>injected</b>"})
+
+	first, _, _ := strings.Cut(thread.body, "\n")
+	assert.Equal(t, 1, strings.Count(first, "-->"), first)
+}
+
 func TestUpsertCommentFindsTheCommentOnALaterPage(t *testing.T) {
 	var method, calledPath string
 	var pages []string

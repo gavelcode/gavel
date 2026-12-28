@@ -342,6 +342,10 @@
 
 ### Server
 
+- **Fixed: a run that reports an error is not a complete analysis.** An
+  analyzer that ends successfully but writes an `error`, or a notification
+  without `level` (SARIF reads it as `warning`), marks its evidence as
+  incomplete; `note` and `none` do not.
 - **Fixed: a coverage that reaches the minimum passes, and one that misses it
   never reads as reached.** 29 of 50 lines is exactly 58 %, a failed minimum
   shows the measured figure rounded down (`79.9% coverage (min 80.0%)`), and

@@ -15,6 +15,8 @@ const (
 	warningLevel = "warning"
 
 	maxNamedNotifications = 3
+
+	undescribedProblem = "analyzer reported a problem without describing it"
 )
 
 func (*Parser) ParseToolExecutions(data []byte) ([]evidencedto.ToolFailure, error) {
@@ -58,15 +60,32 @@ func (*Parser) ParseToolExecutions(data []byte) ([]evidencedto.ToolFailure, erro
 
 func degradedReason(inv invocation) string {
 	var texts []string
+	reported := false
 	for _, note := range inv.ToolExecutionNotifications {
-		if !strings.EqualFold(strings.TrimSpace(note.Level), warningLevel) {
+		if !makesIncomplete(note.Level) {
 			continue
 		}
+		reported = true
 		if text := strings.TrimSpace(note.Message.Text); text != "" {
 			texts = append(texts, text)
 		}
 	}
+	if len(texts) == 0 {
+		if reported {
+			return undescribedProblem
+		}
+		return ""
+	}
 	return namedlist.New(texts).Distinct().Summary(maxNamedNotifications, "; ")
+}
+
+func makesIncomplete(level string) bool {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "", warningLevel, errorLevel:
+		return true
+	default:
+		return false
+	}
 }
 
 func isConfigurationOnly(inv invocation) bool {

@@ -1,11 +1,23 @@
 package evidencedto
 
-import "sort"
+import (
+	"sort"
+
+	"github.com/usegavel/gavel/core/platform/domain/percent"
+)
 
 type FileCoverage struct {
 	FilePath  string
 	Covered   []int
 	Uncovered []int
+}
+
+func (f FileCoverage) CoveredLines() int { return len(f.Covered) }
+
+func (f FileCoverage) TotalLines() int { return len(f.Covered) + len(f.Uncovered) }
+
+func (f FileCoverage) Percent() float64 {
+	return percent.Of(f.CoveredLines(), f.TotalLines()).Float()
 }
 
 func FileCoverageFromPerLine(perLine map[string]map[int]int) []FileCoverage {

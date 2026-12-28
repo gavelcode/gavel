@@ -11,6 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
@@ -82,7 +83,7 @@ func formatCoverageDiff(resp judgeResponse) string {
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
 		if proj.CoveragePercent != nil {
-			fmt.Fprintf(&builder, "Coverage: %.1f%%\n", *proj.CoveragePercent)
+			fmt.Fprintf(&builder, "Coverage: %s\n", figures.Figure(*proj.CoveragePercent).Text())
 		}
 		if proj.Delta == nil || !proj.Delta.HasPrevious {
 			builder.WriteString("No previous baseline to diff against.\n\n")
@@ -102,10 +103,10 @@ func writeCoverageDiff(builder *strings.Builder, byFile []judgeFileCoverage) {
 		}
 		switch {
 		case file.IsNew:
-			fmt.Fprintf(builder, "  %s — %.1f%% (new)\n", file.FilePath, file.Percent)
+			fmt.Fprintf(builder, "  %s — %s (new)\n", file.FilePath, figures.Figure(file.Percent).Text())
 			changed = true
 		case file.CoverageDelta != nil && *file.CoverageDelta != 0 && file.PreviousPercent != nil:
-			fmt.Fprintf(builder, "  %s — %.1f%% (%+.1f%% from baseline %.1f%%)\n", file.FilePath, file.Percent, *file.CoverageDelta, *file.PreviousPercent)
+			fmt.Fprintf(builder, "  %s — %s (%s from baseline %s)\n", file.FilePath, figures.Figure(file.Percent).Text(), figures.Figure(*file.CoverageDelta).Signed(), figures.Figure(*file.PreviousPercent).Text())
 			changed = true
 		}
 	}
@@ -168,7 +169,7 @@ func formatCoverage(resp judgeResponse, files []string) string {
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
 		if proj.CoveragePercent != nil {
-			fmt.Fprintf(&builder, "Coverage: %.1f%%\n", *proj.CoveragePercent)
+			fmt.Fprintf(&builder, "Coverage: %s\n", figures.Figure(*proj.CoveragePercent).Text())
 		} else {
 			builder.WriteString("Coverage: not collected (run gavel judge for a full analysis)\n")
 		}
@@ -192,9 +193,9 @@ func formatCoverage(resp judgeResponse, files []string) string {
 func writeCoverageTree(builder *strings.Builder, node *judgeCoverageNode, depth int) {
 	indent := strings.Repeat("  ", depth)
 	for _, child := range node.Children {
-		fmt.Fprintf(builder, "%s%s/ — %.1f%% (%d/%d)\n", indent, child.Path, child.Percent, child.CoveredLines, child.TotalLines)
+		fmt.Fprintf(builder, "%s%s/ — %s (%d/%d)\n", indent, child.Path, figures.Figure(child.Percent).Text(), child.CoveredLines, child.TotalLines)
 		for _, f := range child.Files {
-			fmt.Fprintf(builder, "%s  %s — %.1f%% (%d/%d)\n", indent, f.Name, f.Percent, f.CoveredLines, f.TotalLines)
+			fmt.Fprintf(builder, "%s  %s — %s (%d/%d)\n", indent, f.Name, figures.Figure(f.Percent).Text(), f.CoveredLines, f.TotalLines)
 		}
 		writeCoverageTree(builder, &child, depth+1)
 	}
@@ -215,7 +216,7 @@ func writeFileBreakdown(builder *strings.Builder, byFile []judgeFileCoverage, fi
 
 	builder.WriteString("\nBy file:\n")
 	for _, fc := range rows {
-		fmt.Fprintf(builder, "  %s — %.1f%% (%d/%d)", fc.FilePath, fc.Percent, fc.CoveredLines, fc.TotalLines)
+		fmt.Fprintf(builder, "  %s — %s (%d/%d)", fc.FilePath, figures.Figure(fc.Percent).Text(), fc.CoveredLines, fc.TotalLines)
 		if wanted != nil && len(fc.Uncovered) > 0 {
 			builder.WriteString(", uncovered: ")
 			builder.WriteString(compressRanges(fc.Uncovered))

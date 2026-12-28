@@ -753,3 +753,23 @@ func TestWrite_NewCodeCoverageIsWrittenOnlyWhenSomethingWasMeasured(t *testing.T
 	assert.NotContains(t, projects[0], "new_code_coverage_percent")
 	assert.Equal(t, 50.0, projects[1].(map[string]any)["new_code_coverage_percent"])
 }
+
+func TestWrite_ThePercentageOfAFileIsTheOneTheApplicationComputesAndTheTreeRepeatsIt(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{
+		Name:            "core",
+		CoveragePercent: 66.6,
+		CoverageByFile:  []evidencedto.FileCoverage{{FilePath: "pkg/a.go", Covered: []int{1, 2}, Uncovered: []int{3}}},
+	}}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	project := got["projects"].([]any)[0].(map[string]any)
+	byFile := project["coverage_by_file"].([]any)[0].(map[string]any)["percent"].(float64)
+	assert.InDelta(t, 66.666666666, byFile, 1e-6)
+	root := project["coverage_tree"].(map[string]any)
+	assert.Equal(t, byFile, root["percent"])
+	assert.Equal(t, byFile, root["children"].([]any)[0].(map[string]any)["files"].([]any)[0].(map[string]any)["percent"])
+}

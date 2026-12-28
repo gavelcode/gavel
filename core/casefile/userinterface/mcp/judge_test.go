@@ -315,3 +315,12 @@ func TestFormatJudgeOutput_CoverageThatWasNotMeasuredIsNotSaidAsZero(t *testing.
 	assert.Contains(t, result, "Coverage: not measured")
 	assert.NotContains(t, result, "0.0%")
 }
+
+func TestFormatJudgeOutput_CoverageIsWrittenRoundedDownToATenth(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"coverage_percent":66.69,"rulings":[]}`)
+
+	result, err := formatJudgeOutput(judged(input, 0))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Coverage: 66.6%")
+}

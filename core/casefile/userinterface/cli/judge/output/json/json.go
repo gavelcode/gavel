@@ -3,7 +3,6 @@ package json
 import (
 	encjson "encoding/json"
 	"io"
-	"math"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
@@ -12,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
+	"github.com/usegavel/gavel/core/platform/application/figures"
 )
 
 type rulingDTO struct {
@@ -170,15 +170,6 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 	}
 }
 
-const (
-	percentScale   = 100
-	decimalQuantum = 10
-)
-
-func roundPercent(p float64) float64 {
-	return math.Round(p*decimalQuantum) / decimalQuantum
-}
-
 func toFileCoverageDTOs(result judgeworkspace.ProjectResult) []fileCoverageDTO {
 	if result.CoverageSkipped || result.NoCoverageData {
 		return nil
@@ -186,27 +177,21 @@ func toFileCoverageDTOs(result judgeworkspace.ProjectResult) []fileCoverageDTO {
 	previous := previousPercents(result.PreviousCoverageByFile)
 	out := make([]fileCoverageDTO, 0, len(result.CoverageByFile))
 	for _, fileCov := range result.CoverageByFile {
-		covered := len(fileCov.Covered)
-		total := covered + len(fileCov.Uncovered)
-		var percent float64
-		if total > 0 {
-			percent = roundPercent(float64(covered) / float64(total) * percentScale)
-		}
 		dto := fileCoverageDTO{
 			FilePath:     fileCov.FilePath,
-			CoveredLines: covered,
-			TotalLines:   total,
-			Percent:      percent,
+			CoveredLines: fileCov.CoveredLines(),
+			TotalLines:   fileCov.TotalLines(),
+			Percent:      fileCov.Percent(),
 			Covered:      fileCov.Covered,
 			Uncovered:    fileCov.Uncovered,
 		}
-		applyCoverageDiff(&dto, len(previous) > 0, previous, percent)
+		applyCoverageDiff(&dto, len(previous) > 0, previous)
 		out = append(out, dto)
 	}
 	return out
 }
 
-func applyCoverageDiff(dto *fileCoverageDTO, hasPrevious bool, previous map[string]float64, percent float64) {
+func applyCoverageDiff(dto *fileCoverageDTO, hasPrevious bool, previous map[string]float64) {
 	if !hasPrevious {
 		return
 	}
@@ -215,7 +200,7 @@ func applyCoverageDiff(dto *fileCoverageDTO, hasPrevious bool, previous map[stri
 		dto.IsNew = true
 		return
 	}
-	delta := roundPercent(percent - prev)
+	delta := figures.Figure(dto.Percent).Minus(figures.Figure(prev)).Float()
 	dto.PreviousPercent = &prev
 	dto.CoverageDelta = &delta
 }
@@ -223,13 +208,7 @@ func applyCoverageDiff(dto *fileCoverageDTO, hasPrevious bool, previous map[stri
 func previousPercents(entries []evidencedto.FileCoverage) map[string]float64 {
 	out := make(map[string]float64, len(entries))
 	for _, entry := range entries {
-		covered := len(entry.Covered)
-		total := covered + len(entry.Uncovered)
-		var percent float64
-		if total > 0 {
-			percent = roundPercent(float64(covered) / float64(total) * percentScale)
-		}
-		out[entry.FilePath] = percent
+		out[entry.FilePath] = entry.Percent()
 	}
 	return out
 }
@@ -290,8 +269,9 @@ func buildCoverageTree(result judgeworkspace.ProjectResult) *tree.CoverageNode {
 	for _, fileCov := range result.CoverageByFile {
 		files = append(files, tree.FileCoverage{
 			FilePath:     fileCov.FilePath,
-			CoveredLines: len(fileCov.Covered),
-			TotalLines:   len(fileCov.Covered) + len(fileCov.Uncovered),
+			CoveredLines: fileCov.CoveredLines(),
+			TotalLines:   fileCov.TotalLines(),
+			Percent:      fileCov.Percent(),
 		})
 	}
 	return tree.BuildCoverageTree(files)

@@ -229,3 +229,15 @@ func TestCoverageWarningLineStatesTheWarning(t *testing.T) {
 	assert.Contains(t, got, "tests failed during the coverage run")
 	assert.NotContains(t, got, "verdict is unreliable")
 }
+
+func TestTheVerdictLineAndTheTableWriteTheSameFigureRoundedDown(t *testing.T) {
+	line := render.JudgeVerdict("pass", "core", render.Counts{}, 66.69, render.CoverageShown, time.Second)
+	table := render.SummaryTable([]render.ProjectSummary{
+		{Name: "core", Verdict: "pass", Coverage: 66.69},
+		{Name: "cli", Verdict: "pass", Coverage: 80},
+	}, time.Second)
+
+	assert.Contains(t, line, "66.6% coverage")
+	assert.Contains(t, table, "66.6%")
+	assert.NotContains(t, table, "66.7%")
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
+	"github.com/usegavel/gavel/core/platform/application/figures"
 )
 
 const (
@@ -174,7 +175,7 @@ func writeTable(writer io.Writer, entries []entry, project string, result listse
 	for _, entry := range entries {
 		cov := "  —"
 		if entry.CoveragePercent != nil {
-			cov = fmt.Sprintf("%.1f%%", *entry.CoveragePercent)
+			cov = figures.Figure(*entry.CoveragePercent).Text()
 		}
 		sha := entry.CommitSHA
 		if len(sha) > shortSHALength {
@@ -234,8 +235,8 @@ func writeSummary(writer io.Writer, entries []entry) error {
 	if newest.CoveragePercent != nil && oldest.CoveragePercent != nil {
 		delta := *newest.CoveragePercent - *oldest.CoveragePercent
 		arrow := directionArrow(delta)
-		if _, err := fmt.Fprintf(writer, "Coverage: %.1f%% (%s %+.1f%% over %d runs)\n",
-			*newest.CoveragePercent, arrow, delta, len(entries)); err != nil {
+		if _, err := fmt.Fprintf(writer, "Coverage: %s (%s %s over %d runs)\n",
+			figures.Figure(*newest.CoveragePercent).Text(), arrow, figures.Figure(delta).Signed(), len(entries)); err != nil {
 			return err
 		}
 	}

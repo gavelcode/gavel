@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
@@ -180,7 +181,7 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 			fmt.Fprintf(&builder, "Architecture violations: %d (%d new)\n", proj.Newness.violations(), proj.Newness.NewViolations)
 		}
 		if proj.CoveragePercent != nil {
-			fmt.Fprintf(&builder, "Coverage: %.1f%%\n", *proj.CoveragePercent)
+			fmt.Fprintf(&builder, "Coverage: %s\n", figures.Figure(*proj.CoveragePercent).Text())
 		} else {
 			builder.WriteString("Coverage: not measured\n")
 		}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -28,7 +29,7 @@ func JudgeVerdict(verdict, caseFilePath string, counts Counts, coveragePercent f
 	coverageInfo := ""
 	switch coverage {
 	case CoverageShown:
-		coverageInfo = fmt.Sprintf(" | %.1f%% coverage", coveragePercent)
+		coverageInfo = " | " + figures.Figure(coveragePercent).Text() + " coverage"
 	case CoverageMissing:
 		coverageInfo = " | coverage not measured"
 	case CoverageOmitted:
@@ -141,7 +142,7 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 		findingsCol := fmt.Sprintf("%d (%d new)", proj.Findings, proj.NewFindings)
 		coverageCol := "—"
 		if proj.CoverageDisplay == CoverageShown {
-			coverageCol = fmt.Sprintf("%.1f%%", proj.Coverage)
+			coverageCol = figures.Figure(proj.Coverage).Text()
 		}
 		archCol := "—"
 		if proj.Violations > 0 {
@@ -178,7 +179,7 @@ func CoverageBlock(items []CoverageItem) string {
 		if i == len(items)-1 {
 			prefix = ui.BranchLast
 		}
-		pct := fmt.Sprintf("%.1f%%", item.Percent)
+		pct := figures.Figure(item.Percent).Text()
 		detail := ui.Dim.Render(fmt.Sprintf(" (%d/%d)", item.CoveredLines, item.TotalLines))
 		out += fmt.Sprintf("  %s %s %s%s\n", prefix, item.Path, pct, detail)
 	}

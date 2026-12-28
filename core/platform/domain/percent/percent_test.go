@@ -86,3 +86,9 @@ func TestMinusIsTheDifferenceSomebodyWouldWrite(t *testing.T) {
 func TestMinusKeepsASmallLossNegative(t *testing.T) {
 	assert.Negative(t, percent.Of(799999, 1000000).Minus(percent.Figure(80)).Float())
 }
+
+func TestSignedWritesThePlusOfAGainAndNothingForNoChange(t *testing.T) {
+	assert.Equal(t, "+1.5%", percent.Figure(1.5).Signed())
+	assert.Equal(t, "-1.5%", percent.Figure(-1.5).Signed())
+	assert.Equal(t, "0.0%", percent.Figure(0).Signed())
+}

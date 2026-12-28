@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -143,7 +144,7 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64,
 		if coverageDelta != nil {
 			fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(coverageLine(coveragePercent, *coverageDelta)))
 		} else if coveragePercent > 0 {
-			fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(fmt.Sprintf("coverage: %.1f%%", coveragePercent)))
+			fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render("coverage: "+figures.Figure(coveragePercent).Text()))
 		}
 
 		fmt.Fprintf(&builder, "  %s\n",
@@ -170,7 +171,7 @@ func coverageLine(percent, change float64) string {
 	if change == 0 {
 		direction = "="
 	}
-	return fmt.Sprintf("coverage: %.1f%% (%s%.1f%%)", percent, direction, math.Abs(change))
+	return fmt.Sprintf("coverage: %s (%s%s)", figures.Figure(percent).Text(), direction, figures.Figure(math.Abs(change)).Text())
 }
 
 func deltaLine(label string, count, delta int) string {

@@ -40,8 +40,9 @@ func CoverageSummary(projResult judgeworkspace.ProjectResult) string {
 	for _, fc := range projResult.CoverageByFile {
 		files = append(files, tree.FileCoverage{
 			FilePath:     fc.FilePath,
-			CoveredLines: len(fc.Covered),
-			TotalLines:   len(fc.Covered) + len(fc.Uncovered),
+			CoveredLines: fc.CoveredLines(),
+			TotalLines:   fc.TotalLines(),
+			Percent:      fc.Percent(),
 		})
 	}
 	root := tree.BuildCoverageTree(files)

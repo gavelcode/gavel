@@ -11,6 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
@@ -125,7 +126,7 @@ func formatTrendsOutput(data []byte, project string, scope trendScope) (string, 
 	for _, entry := range entries {
 		cov := "  —"
 		if entry.CoveragePercent != nil {
-			cov = fmt.Sprintf("%.1f%%", *entry.CoveragePercent)
+			cov = figures.Figure(*entry.CoveragePercent).Text()
 		}
 		sha := entry.CommitSHA
 		if len(sha) > shortSHALength {
@@ -153,8 +154,8 @@ func writeTrendSummary(builder *strings.Builder, entries []trendEntry) {
 	if newest.CoveragePercent != nil && oldest.CoveragePercent != nil {
 		delta := *newest.CoveragePercent - *oldest.CoveragePercent
 		arrow := trendArrow(delta)
-		fmt.Fprintf(builder, "Coverage: %.1f%% (%s %+.1f%% over %d runs)\n",
-			*newest.CoveragePercent, arrow, delta, len(entries))
+		fmt.Fprintf(builder, "Coverage: %s (%s %s over %d runs)\n",
+			figures.Figure(*newest.CoveragePercent).Text(), arrow, figures.Figure(delta).Signed(), len(entries))
 	}
 
 	findingsDelta := float64(newest.TotalFindings - oldest.TotalFindings)

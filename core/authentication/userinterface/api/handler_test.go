@@ -38,6 +38,7 @@ import (
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
@@ -63,6 +64,17 @@ func newTestFixture(t *testing.T) testFixture {
 }
 
 func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionRepository) repositories.SessionRepository) testFixture {
+	t.Helper()
+	return newTestFixtureBuilt(t, sessionsOf, func(credentials repositories.PasswordCredentialRepository) repositories.PasswordCredentialRepository {
+		return credentials
+	})
+}
+
+func newTestFixtureBuilt(
+	t *testing.T,
+	sessionsOf func(repositories.SessionRepository) repositories.SessionRepository,
+	givenCredentialsOf func(repositories.PasswordCredentialRepository) repositories.PasswordCredentialRepository,
+) testFixture {
 	t.Helper()
 
 	tenantRepo := memorg.NewTenantRepository()
@@ -111,7 +123,7 @@ func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionReposi
 		IssueToken:     issuetoken.NewHandler(authenticationtest.Members(tenantRepo, userRepo), credentials, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
-		CreateUser:     createuser.NewHandler(authenticationtest.Members(tenantRepo, userRepo), unfinishedmember.NewFinder(authenticationtest.Members(tenantRepo, userRepo)), temporarypassword.NewGiver(authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher)),
+		CreateUser:     createuser.NewHandler(authenticationtest.Members(tenantRepo, userRepo), unfinishedmember.NewFinder(authenticationtest.Members(tenantRepo, userRepo)), temporarypassword.NewGiver(authenticationtest.Members(tenantRepo, userRepo), givenCredentialsOf(credentials), sessionRepo, hasher)),
 		Cookie:         auth.SessionCookie{Name: "session", TTL: 24 * time.Hour},
 		DefaultTenant:  testTenantSlug,
 		Now:            nowFunc,
@@ -746,6 +758,35 @@ func TestDeleteCurrentSessionReturnsTheErrorOfTheStore(t *testing.T) {
 	_, err := deleteCurrentSessionWith(t, fix, unknownSessionCookie)
 
 	require.ErrorIs(t, err, storeDown)
+}
+
+type conflictingCredentials struct {
+	repositories.PasswordCredentialRepository
+	err error
+}
+
+func (c conflictingCredentials) Save(context.Context, passwordcredential.PasswordCredential) error {
+	return c.err
+}
+
+func TestCreateUser_ACauseOfConflictThatIsNotTheEmailKeepsItsOwnText(t *testing.T) {
+	other := failure.New("the organization is being closed", failure.Conflict)
+	fix := newTestFixtureBuilt(t,
+		func(sessions repositories.SessionRepository) repositories.SessionRepository { return sessions },
+		func(credentials repositories.PasswordCredentialRepository) repositories.PasswordCredentialRepository {
+			return conflictingCredentials{PasswordCredentialRepository: credentials, err: other}
+		})
+	ctx := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
+
+	resp, err := fix.handler.CreateUser(ctx, gen.CreateUserRequestObject{
+		Body: &gen.CreateUserRequest{Email: openapi_types.Email("new@example.com"), DisplayName: "New", Password: "securepass123"},
+	})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.CreateUser409JSONResponse)
+	require.True(t, ok, "expected 409, got %T", resp)
+	assert.Contains(t, conflict.Title, "the organization is being closed")
+	assert.NotContains(t, conflict.Title, "email already exists")
 }
 
 func TestCreateUser_AMemberLeftWithoutAPasswordIsToldHowToCompleteIt(t *testing.T) {

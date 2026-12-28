@@ -113,3 +113,11 @@ func wholeNumber(value *int) *float64 {
 	converted := float64(*value)
 	return &converted
 }
+
+func CountOf(name string, value float64) (int, error) {
+	count, err := gatepolicy.CountOf(name, value)
+	if err != nil {
+		return 0, fmt.Errorf("limit %s: %w", name, err)
+	}
+	return count, nil
+}

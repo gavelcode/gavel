@@ -100,6 +100,13 @@ func (rule Rule) validateMaxViolations() error {
 	return validateCount(ThresholdMax, value)
 }
 
+func CountOf(name string, value float64) (int, error) {
+	if err := validateCount(name, value); err != nil {
+		return 0, err
+	}
+	return int(value), nil
+}
+
 func validateCount(name string, value float64) error {
 	if math.IsNaN(value) || value != math.Trunc(value) || value < 0 || value > math.MaxInt32 {
 		return fmt.Errorf("%w: threshold %q must be a whole number between 0 and %d", ErrInvalidRule, name, math.MaxInt32)

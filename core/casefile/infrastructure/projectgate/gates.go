@@ -26,7 +26,11 @@ func New(update *updatequalitygate.Handler) *Gates {
 }
 
 func (g *Gates) Enforce(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, gate sendtoserver.Gate) error {
-	cmd, err := updatequalitygate.NewCommand(tenantID.String(), projectID.String(), inputOf(gate))
+	input, err := inputOf(gate)
+	if err != nil {
+		return fmt.Errorf("quality gate input: %w", err)
+	}
+	cmd, err := updatequalitygate.NewCommand(tenantID.String(), projectID.String(), input)
 	if err != nil {
 		return fmt.Errorf("quality gate command: %w", err)
 	}
@@ -36,38 +40,54 @@ func (g *Gates) Enforce(ctx context.Context, tenantID tenant.TenantID, projectID
 	return nil
 }
 
-func inputOf(gate sendtoserver.Gate) gateinput.Input {
+func inputOf(gate sendtoserver.Gate) (gateinput.Input, error) {
 	rules := make([]gateinput.RuleInput, 0, len(gate.Rules))
 	for _, rule := range gate.Rules {
+		strategy, err := strategyOf(rule)
+		if err != nil {
+			return gateinput.Input{}, fmt.Errorf("rule %q: %w", rule.Subtype, err)
+		}
 		rules = append(rules, gateinput.RuleInput{
 			Subtype:     rule.Subtype,
-			Strategy:    strategyOf(rule),
+			Strategy:    strategy,
 			MinResolved: rule.MinResolved,
 			MinDelta:    rule.MinDelta,
 		})
 	}
-	return gateinput.Input{Rules: rules}
+	return gateinput.Input{Rules: rules}, nil
 }
 
-func strategyOf(rule sendtoserver.GateRule) gateinput.StrategyInput {
+func strategyOf(rule sendtoserver.GateRule) (gateinput.StrategyInput, error) {
 	strategy := gateinput.StrategyInput{Type: rule.Strategy}
 	switch rule.Strategy {
 	case gateinput.StrategyTypeCountBySeverity:
-		strategy.CountBySeverity = &gateinput.CountBySeverity{
-			MaxError:   count(rule.Thresholds, "maxError"),
-			MaxWarning: count(rule.Thresholds, "maxWarning"),
-			MaxNote:    count(rule.Thresholds, "maxNote"),
+		maxError, err := count(rule.Thresholds, "maxError")
+		if err != nil {
+			return gateinput.StrategyInput{}, err
 		}
+		maxWarning, err := count(rule.Thresholds, "maxWarning")
+		if err != nil {
+			return gateinput.StrategyInput{}, err
+		}
+		maxNote, err := count(rule.Thresholds, "maxNote")
+		if err != nil {
+			return gateinput.StrategyInput{}, err
+		}
+		strategy.CountBySeverity = &gateinput.CountBySeverity{MaxError: maxError, MaxWarning: maxWarning, MaxNote: maxNote}
 	case gateinput.StrategyTypeMinPercentage:
 		strategy.MinPercentage = &gateinput.MinPercentage{Min: number(rule.Thresholds, "min")}
 	case gateinput.StrategyTypeForbiddenList:
 		strategy.ForbiddenList = &gateinput.ForbiddenList{Forbidden: rule.Forbidden}
 	case gateinput.StrategyTypeMaxViolations:
-		strategy.MaxViolations = &gateinput.MaxViolations{Max: count(rule.Thresholds, "max")}
+		max, err := count(rule.Thresholds, "max")
+		if err != nil {
+			return gateinput.StrategyInput{}, err
+		}
+		strategy.MaxViolations = &gateinput.MaxViolations{Max: max}
 	case gateinput.StrategyTypeMinNewCodeCoverage:
 		strategy.MinNewCodeCoverage = &gateinput.MinNewCodeCoverage{Min: number(rule.Thresholds, "min")}
 	}
-	return strategy
+	return strategy, nil
 }
 
 func number(thresholds map[string]float64, name string) *float64 {
@@ -78,11 +98,14 @@ func number(thresholds map[string]float64, name string) *float64 {
 	return &value
 }
 
-func count(thresholds map[string]float64, name string) *int {
+func count(thresholds map[string]float64, name string) (*int, error) {
 	value, given := thresholds[name]
 	if !given {
-		return nil
+		return nil, nil
 	}
-	whole := int(value)
-	return &whole
+	whole, err := gateinput.CountOf(name, value)
+	if err != nil {
+		return nil, err
+	}
+	return &whole, nil
 }

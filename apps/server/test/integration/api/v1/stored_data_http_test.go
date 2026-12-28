@@ -159,3 +159,35 @@ func TestStoredReferencesAcrossContextsThatCannotBeReadAreInternalErrorsOverHTTP
 		})
 	}
 }
+
+const brokenEmail = "ops@corp.com,"
+
+func TestAPersonWhoseStoredEmailIsNoLongerValidDoesNotTakeTheListDown(t *testing.T) {
+	server := serverOverPostgres(t)
+	command, err := authcreateuser.NewCommand(server.tenantID(t), storedPersonEmail, "Person", "viewer", "person-password-1", time.Now().UTC())
+	require.NoError(t, err)
+	person, err := server.createUser.Execute(context.Background(), command)
+	require.NoError(t, err)
+	_, err = server.db.ExecContext(context.Background(), `UPDATE iam_users SET email = $1 WHERE email = $2`, brokenEmail, storedPersonEmail)
+	require.NoError(t, err)
+
+	listed := server.send(t, http.MethodGet, "/admin/users", "")
+	changed := server.send(t, http.MethodPatch, "/admin/users/"+person.UserID, `{"role":"maintainer"}`)
+
+	require.Equal(t, http.StatusOK, listed.Code, listed.Body.String())
+	assert.Contains(t, listed.Body.String(), `"email":"`+brokenEmail+`"`)
+	require.Equal(t, http.StatusOK, changed.Code, changed.Body.String())
+	assert.Contains(t, changed.Body.String(), `"email":"`+brokenEmail+`"`)
+	assert.Contains(t, changed.Body.String(), `"role":"maintainer"`)
+}
+
+func TestWhoAmIAnswersTheStoredEmailEvenWhenItIsNoLongerValid(t *testing.T) {
+	server := serverOverPostgres(t)
+	_, err := server.db.ExecContext(context.Background(), `UPDATE iam_users SET email = $1`, brokenEmail)
+	require.NoError(t, err)
+
+	rec := server.send(t, http.MethodGet, "/me", "")
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"email":"`+brokenEmail+`"`)
+}

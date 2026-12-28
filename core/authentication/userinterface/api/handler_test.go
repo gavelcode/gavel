@@ -231,7 +231,7 @@ func TestGetMe_WithPrincipalReturnsMe(t *testing.T) {
 	jsonResp, ok := resp.(gen.GetMe200JSONResponse)
 	require.True(t, ok, "expected 200, got %T", resp)
 	assert.Equal(t, "admin", string(jsonResp.Role))
-	assert.Equal(t, openapi_types.Email("test@example.com"), jsonResp.Email)
+	assert.Equal(t, "test@example.com", jsonResp.Email)
 }
 
 func TestDeleteCurrentSession_Returns204(t *testing.T) {
@@ -494,7 +494,7 @@ func TestCreateUser_SuccessReturns201(t *testing.T) {
 	require.NoError(t, err)
 	jsonResp, ok := resp.(gen.CreateUser201JSONResponse)
 	require.True(t, ok, "expected 201, got %T", resp)
-	assert.Equal(t, openapi_types.Email("newuser@example.com"), jsonResp.Email)
+	assert.Equal(t, "newuser@example.com", jsonResp.Email)
 }
 
 func TestCreateUser_DuplicateEmailReturns409(t *testing.T) {
@@ -619,7 +619,7 @@ func TestCreateUser_WithExplicitRole(t *testing.T) {
 	require.NoError(t, err)
 	jsonResp, ok := resp.(gen.CreateUser201JSONResponse)
 	require.True(t, ok, "expected 201, got %T", resp)
-	assert.Equal(t, openapi_types.Email("viewer@example.com"), jsonResp.Email)
+	assert.Equal(t, "viewer@example.com", jsonResp.Email)
 }
 
 func TestDeleteMyToken_UnauthorizedReturns403(t *testing.T) {

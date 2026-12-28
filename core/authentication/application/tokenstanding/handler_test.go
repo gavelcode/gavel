@@ -169,23 +169,29 @@ func TestExecuteSaysWhatTheTokensOfThePersonAreWaitingFor(t *testing.T) {
 			prepare: func(*testing.T, authenticationtest.World, user.User) {},
 		},
 		"the person is not active": {
-			prepare: func(t *testing.T, world authenticationtest.World, owner user.User) { world.Deactivate(t, owner) },
-			want:    tokenstanding.Missing{PersonNotActive: true},
+			prepare: func(t *testing.T, world authenticationtest.World, owner user.User) {
+				t.Helper()
+				world.Deactivate(t, owner)
+			},
+			want: tokenstanding.Missing{PersonNotActive: true},
 		},
 		"the organization is not active": {
-			prepare: func(t *testing.T, world authenticationtest.World, _ user.User) { world.Suspend(t) },
-			want:    tokenstanding.Missing{OrganizationNotActive: true},
+			prepare: func(t *testing.T, world authenticationtest.World, _ user.User) {
+				t.Helper()
+				world.Suspend(t)
+			},
+			want: tokenstanding.Missing{OrganizationNotActive: true},
 		},
 	}
-	for name, tc := range cases {
+	for name, scenario := range cases {
 		t.Run(name, func(t *testing.T) {
 			scene := newScene(t)
 			owner := scene.world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
-			tc.prepare(t, scene.world, owner)
+			scenario.prepare(t, scene.world, owner)
 
 			result := scene.ask(t, owner.ID(), testTime.Add(time.Minute))
 
-			assert.Equal(t, tc.want, result.Missing)
+			assert.Equal(t, scenario.want, result.Missing)
 		})
 	}
 }

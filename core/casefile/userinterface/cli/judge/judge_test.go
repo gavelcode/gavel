@@ -1214,6 +1214,40 @@ func TestRun_ServerConnectionErrorAbortsTheRun(t *testing.T) {
 	require.ErrorIs(t, err, errConnect)
 }
 
+type countingFindingsCollector struct {
+	stubFindingsCollector
+	calls *int
+}
+
+func (c countingFindingsCollector) CollectFindings(ctx context.Context, project string, targets []string, languages map[string][]string, excluded []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
+	*c.calls++
+	return c.stubFindingsCollector.CollectFindings(ctx, project, targets, languages, excluded)
+}
+
+func TestRun_AServerThatCannotBeUsedStopsTheRunBeforeAnythingIsAnalysed(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	gs := newGavelspace(t, "test")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
+	analysed := 0
+	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": stubFindingsParser{}})
+	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}}, stubSourceCode{})
+	dependencies.collectEvH = collectevidence.NewHandler(countingFindingsCollector{calls: &analysed}, nil, nil, findingsHandler, coverageHandler, nil)
+	errConnect := errors.New("the server address \"localhost:8080\" must start with http:// or https://")
+	dependencies.connect = func(string, string, string) (RemoteServer, error) { return nil, errConnect }
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--server", "localhost:8080"})
+
+	err := cmd.Execute()
+
+	require.ErrorIs(t, err, errConnect)
+	assert.Zero(t, analysed)
+}
+
 func TestRun_ConnectsToTheServerNamingTheGavelspaceOfGavelYaml(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")

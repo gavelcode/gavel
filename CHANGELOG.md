@@ -167,6 +167,8 @@
 
 ### CLI
 
+- **Fixed: `--server` must start with `http://` or `https://`.** An address
+  such as `localhost:8080` stops the run before anything is analysed.
 - **Fixed: `detect_cycles` without an architecture tool no longer approves
   `architecture_violations`.** With no architecture report the circles are not
   looked for, so the rule fails with `no architecture evidence was submitted`

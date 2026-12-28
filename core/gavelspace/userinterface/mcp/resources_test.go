@@ -522,3 +522,41 @@ func TestReadBaseline_WithoutABaselineSaysSo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "No baseline data found")
 }
+
+const oneBaselineUnreadableJSON = `{"projects": [
+	{"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": [{"subtype": "coverage"}]}, "baseline": {}, "baseline_error": "get baseline: db down"},
+	{"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {"known": true, "findings_known": true, "violations_known": true, "findings_count": 4, "violations_count": 1}}
+]}`
+
+func TestReadBaseline_OfAProjectWhoseBaselineCannotBeReadSaysWhy(t *testing.T) {
+	cli := fakeCLIWithExitCode(t, oneBaselineUnreadableJSON, 1)
+
+	result, err := readBaseline(context.Background(), cli, "core", "gavel://projects/core/baseline")
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "The baseline cannot be read: get baseline: db down")
+	assert.NotContains(t, text, "No baseline data found")
+}
+
+func TestReadBaseline_OfAnotherProjectIsAnsweredWhenOneBaselineCannotBeRead(t *testing.T) {
+	cli := fakeCLIWithExitCode(t, oneBaselineUnreadableJSON, 1)
+
+	result, err := readBaseline(context.Background(), cli, "web", "gavel://projects/web/baseline")
+
+	require.NoError(t, err)
+	assert.Contains(t, result.Contents[0].Text, "Findings fingerprints: 4")
+}
+
+func TestReadProjectsAndQualityGate_AreAnsweredWhenABaselineCannotBeRead(t *testing.T) {
+	cli := fakeCLIWithExitCode(t, oneBaselineUnreadableJSON, 1)
+
+	projects, err := readProjects(context.Background(), cli)
+	require.NoError(t, err)
+	assert.Contains(t, projects.Contents[0].Text, "## core")
+	assert.Contains(t, projects.Contents[0].Text, "## web")
+
+	gate, err := readQualityGate(context.Background(), cli, "core", "gavel://projects/core/quality-gate")
+	require.NoError(t, err)
+	assert.Contains(t, gate.Contents[0].Text, "coverage")
+}

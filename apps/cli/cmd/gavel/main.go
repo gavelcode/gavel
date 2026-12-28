@@ -49,10 +49,12 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/application/resolveserver"
+	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectbaselines"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/workspacefolders"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel"
@@ -191,7 +193,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		Languages:           inst,
 		WorkspaceRegistrar:  gavelspaceworkspace.New(openWorkspaceHandler),
 		Baselines:           baselineRepo,
-		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}),
+		ShowProjects:        showprojects.NewHandler(openWorkspaceHandler, projectbaselines.New(getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}))),
 		SourceContext:       sourceContext,
 		Verifier:            inst.WithoutTooling(),
 		JudgeTargetResolver: targetResolver,

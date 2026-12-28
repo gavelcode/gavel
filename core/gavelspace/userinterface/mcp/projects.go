@@ -56,6 +56,8 @@ type projectEntry struct {
 	Languages []string    `json:"languages"`
 	Gate      projectGate `json:"quality_gate"`
 	Baseline  projectBase `json:"baseline"`
+
+	BaselineError string `json:"baseline_error,omitempty"`
 }
 
 type projectGate struct {
@@ -155,7 +157,11 @@ func readBaseline(ctx context.Context, cli *executor.CLI, projectName, uri strin
 		if data.Server != "" {
 			fmt.Fprintf(&builder, "A server is configured (%s): a run judges against the baseline of that server, the one CI uses. The counts below are those of the local copy in .gavel/baseline, which does not judge.\n\n", data.Server)
 		}
-		builder.WriteString(baselineText(proj.Baseline, data.Server))
+		if proj.BaselineError != "" {
+			fmt.Fprintf(&builder, "The baseline cannot be read: %s\n", proj.BaselineError)
+		} else {
+			builder.WriteString(baselineText(proj.Baseline, data.Server))
+		}
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{URI: uri, Text: builder.String()}},
 		}, nil

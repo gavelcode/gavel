@@ -36,10 +36,12 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectbaselines"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -114,6 +116,7 @@ func TestVersionFlagPrintsVersion(t *testing.T) {
 
 func minimalDeps() app.Deps {
 	logLevel := new(slog.LevelVar)
+	openWorkspace := openworkspace.NewHandler(stubLoader{}, stubRegisterDeclared{})
 	return app.Deps{
 		WorkspaceResolver:   func() (string, error) { return "/tmp", nil },
 		Logger:              slog.Default(),
@@ -137,8 +140,8 @@ func minimalDeps() app.Deps {
 		RunsServers:         stubServers{},
 		Languages:           stubLanguages{},
 		LoadWsHandler:       loadgavelspace.NewHandler(stubFinder{}, stubProjectRules{}, stubLanguages{}),
-		OpenWorkspace:       openworkspace.NewHandler(stubLoader{}, stubRegisterDeclared{}),
-		GetBaselineHandler:  getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}, casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}),
+		OpenWorkspace:       openWorkspace,
+		ShowProjects:        showprojects.NewHandler(openWorkspace, projectbaselines.New(getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}, casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}))),
 	}
 }
 

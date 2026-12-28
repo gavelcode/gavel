@@ -52,10 +52,10 @@ func RegisterTrends(server *mcp.Server, cli *executor.CLI) {
 func runTrends(ctx context.Context, cli *executor.CLI, input TrendsInput) (string, error) {
 	args := []string{"trends", "--project", input.Project}
 	limit := input.Limit
-	if limit <= 0 {
+	if limit == 0 {
 		limit = 10
 	}
-	args = append(args, "--limit", strconv.Itoa(limit))
+	args = append(args, "--limit="+strconv.Itoa(limit))
 	if input.Branch != "" {
 		args = append(args, "--branch", input.Branch)
 	}

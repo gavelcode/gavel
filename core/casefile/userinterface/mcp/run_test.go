@@ -163,6 +163,18 @@ func TestRunTrends_WithBranchFilter(t *testing.T) {
 	assert.Contains(t, result, "core")
 }
 
+func TestRunTrends_AnOmittedLimitIsTenAndANegativeOneReachesTheCLIToBeRefused(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `[]`)
+
+	_, err := runTrends(context.Background(), cli, TrendsInput{Project: "core"})
+	require.NoError(t, err)
+	assert.Contains(t, args(), "--limit=10")
+
+	_, err = runTrends(context.Background(), cli, TrendsInput{Project: "core", Limit: -2})
+	require.NoError(t, err)
+	assert.Contains(t, args(), "--limit=-2")
+}
+
 func TestTrendArrow_PositiveDelta(t *testing.T) {
 	assert.Equal(t, "▲", trendArrow(5.0))
 }

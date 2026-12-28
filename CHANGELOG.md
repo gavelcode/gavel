@@ -180,6 +180,9 @@
 
 ### CLI
 
+- **`gavel trends --limit` must be at least 1.** `--limit=0` and negative values
+  asked for nothing and were accepted; they are now refused, also through the
+  `gavel_trends` MCP tool.
 - **Fixed: a bridge that builds is not lost because another one broke the
   build, and a coverage run that fails says why.** A warning on the shared
   build builds each bridge on its own, as `docs/configuration.md` says; the

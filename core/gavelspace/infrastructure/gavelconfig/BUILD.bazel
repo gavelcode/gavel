@@ -30,6 +30,7 @@ go_library(
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/infrastructure/bazel/catalog",
         "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/language",
         "//core/shared/domain/failure",
         "@in_gopkg_yaml_v3//:yaml_v3",
     ],

@@ -63,9 +63,9 @@ func TestNewServerConfig_RefusesWhatIsNotAnHttpAddress(t *testing.T) {
 		{"leadingBlank", " https://gavel.example.com", `server.url " https://gavel.example.com" must not have blanks around it`},
 		{"trailingBlank", "https://gavel.example.com\n", `server.url "https://gavel.example.com\n" must not have blanks around it`},
 		{"onlyBlanks", "   ", `server.url "   " must not have blanks around it`},
-		{"query", "https://gavel.example.com?x=1", `server.url "https://gavel.example.com?x=1" must not have a query or a fragment`},
-		{"fragment", "https://gavel.example.com/#top", `server.url "https://gavel.example.com/#top" must not have a query or a fragment`},
-		{"emptyQuery", "https://gavel.example.com/?", `server.url "https://gavel.example.com/?" must not have a query or a fragment`},
+		{"query", "https://gavel.example.com?x=1", "server.url must not have a query or a fragment"},
+		{"fragment", "https://gavel.example.com/#top", "server.url must not have a query or a fragment"},
+		{"emptyQuery", "https://gavel.example.com/?", "server.url must not have a query or a fragment"},
 		{"notAUrl", "http://gavel.example.com:port", `server.url "http://gavel.example.com:port" is not a valid URL`},
 	}
 	for _, tt := range tests {
@@ -92,5 +92,30 @@ func TestNewServerConfig_TheTokenNeverAppearsInAnError(t *testing.T) {
 
 		require.Error(t, err)
 		assert.NotContains(t, err.Error(), "secret-token")
+	}
+}
+
+func TestNewServerConfig_CredentialsInTheAddressNeverAppearInAnError(t *testing.T) {
+	tests := []struct {
+		address string
+		message string
+	}{
+		{"https://user:secret@host", "server.url must not carry a user or a password: the token goes in server.token"},
+		{"https://secret@host/path", "server.url must not carry a user or a password: the token goes in server.token"},
+		{"http://user:sec%zzret@host", "server.url must not carry a user or a password: the token goes in server.token"},
+		{"user:secret@host:8080", "server.url must start with http:// or https://"},
+		{"https://host?token=secret", "server.url must not have a query or a fragment"},
+		{"https://host#secret", "server.url must not have a query or a fragment"},
+		{" https://user:secret@host", "server.url must not have blanks around it"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.address, func(t *testing.T) {
+			_, err := valueobjects.NewServerConfig(tt.address, "tok")
+
+			require.ErrorIs(t, err, valueobjects.ErrInvalidServer)
+			assert.EqualError(t, err, tt.message)
+			assert.NotContains(t, err.Error(), "secret")
+			assert.NotContains(t, err.Error(), "sec%zzret")
+		})
 	}
 }

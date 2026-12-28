@@ -103,9 +103,10 @@ always take precedence. Absent means no `--config` is added.
 
 **`server`** (map, optional)
 `url` must be an `http://` or `https://` address with a host, with no blanks
-around it, no query and no fragment; a `token` without a `url` is an error. A
-`server` that does not meet this stops `gavel config` and every run, with the
-value quoted; the token is never printed.
+around it, no query, no fragment and no user or password (the token goes in
+`token`); a `token` without a `url` is an error. A `server` that does not meet
+this stops `gavel config` and every run. The error quotes the address only when
+it cannot carry credentials; the token is never printed.
 
 **`projects`** (list, required)
 One or more projects to analyze. Each project maps to a set of Bazel targets

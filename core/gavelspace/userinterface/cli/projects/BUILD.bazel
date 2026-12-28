@@ -24,7 +24,6 @@ go_test(
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/registerdeclared",
         "//core/gavelspace/domain/aggregates",
-        "//core/gavelspace/domain/valueobjects",
         "//core/gavelspace/domain/valueobjects/analysisplan",
         "//core/gavelspace/domain/valueobjects/archpolicy",
         "//core/gavelspace/domain/valueobjects/declaredproject",

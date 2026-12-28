@@ -6,8 +6,8 @@ go_library(
     name = "installer",
     srcs = [
         "install.go",
-        "lines.go",
         "installer.go",
+        "lines.go",
         "verify.go",
     ],
     embedsrcs = [

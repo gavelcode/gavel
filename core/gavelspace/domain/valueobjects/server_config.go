@@ -26,23 +26,34 @@ func NewServerConfig(address, token string) (ServerConfig, error) {
 
 func checkAddress(address string) error {
 	if strings.TrimSpace(address) != address {
-		return invalidServer(fmt.Sprintf("server.url %q must not have blanks around it", address))
+		return invalidServer(fmt.Sprintf("%s must not have blanks around it", describe(address)))
 	}
 	lower := strings.ToLower(address)
 	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
-		return invalidServer(fmt.Sprintf("server.url %q must start with http:// or https://", address))
+		return invalidServer(fmt.Sprintf("%s must start with http:// or https://", describe(address)))
+	}
+	if strings.ContainsAny(address, "?#") {
+		return invalidServer("server.url must not have a query or a fragment")
+	}
+	authority, _, _ := strings.Cut(address[strings.Index(address, "://")+len("://"):], "/")
+	if strings.Contains(authority, "@") {
+		return invalidServer("server.url must not carry a user or a password: the token goes in server.token")
 	}
 	parsed, err := url.Parse(address)
 	if err != nil {
-		return invalidServer(fmt.Sprintf("server.url %q is not a valid URL", address))
+		return invalidServer(fmt.Sprintf("%s is not a valid URL", describe(address)))
 	}
 	if parsed.Hostname() == "" {
-		return invalidServer(fmt.Sprintf("server.url %q must name a host", address))
-	}
-	if parsed.RawQuery != "" || parsed.Fragment != "" || strings.ContainsAny(address, "?#") {
-		return invalidServer(fmt.Sprintf("server.url %q must not have a query or a fragment", address))
+		return invalidServer(fmt.Sprintf("%s must name a host", describe(address)))
 	}
 	return nil
+}
+
+func describe(address string) string {
+	if strings.ContainsAny(address, "@?#") {
+		return "server.url"
+	}
+	return fmt.Sprintf("server.url %q", address)
 }
 
 func (s ServerConfig) URL() string        { return s.url }

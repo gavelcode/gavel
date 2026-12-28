@@ -321,7 +321,7 @@ func TestParseShouldRejectAServerAddressThatIsNotHttp(t *testing.T) {
 		"without scheme":         {"  url: localhost:8080\n  token: secret\n", `parse gavel config: server.url "localhost:8080" must start with http:// or https://`},
 		"another scheme":         {"  url: ftp://gavel.example.com\n", `parse gavel config: server.url "ftp://gavel.example.com" must start with http:// or https://`},
 		"a token without an url": {"  token: secret\n", "parse gavel config: server.token is written without server.url"},
-		"a query":                {"  url: https://gavel.example.com?x=1\n", `parse gavel config: server.url "https://gavel.example.com?x=1" must not have a query or a fragment`},
+		"a query":                {"  url: https://gavel.example.com?x=1\n", "parse gavel config: server.url must not have a query or a fragment"},
 	}
 	for name, scenario := range cases {
 		t.Run(name, func(t *testing.T) {

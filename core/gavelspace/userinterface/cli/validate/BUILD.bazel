@@ -4,9 +4,13 @@ package(default_visibility = ["//visibility:public"])
 
 go_library(
     name = "validate",
-    srcs = ["validate.go"],
+    srcs = [
+        "flags.gen.go",
+        "validate.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/userinterface/cli/validate",
     deps = [
+        "//core/gavelspace/application/validateworkspace",
         "//core/platform/userinterface/cli/ui",
         "@com_github_spf13_cobra//:cobra",
     ],
@@ -17,6 +21,8 @@ go_test(
     srcs = ["validate_test.go"],
     deps = [
         ":validate",
+        "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/validateworkspace",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

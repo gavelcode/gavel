@@ -94,15 +94,6 @@ func TestLoadPolicyThatCannotBeUsedSaysWhy(t *testing.T) {
 	}
 }
 
-func TestVerifyIsSilentWithoutAFileOrWithAGoodOneAndSaysWhyOtherwise(t *testing.T) {
-	good := writePolicy(t, "layers:\n  domain: [\"d/...\"]\n")
-	bad := writePolicy(t, "layers: [unclosed")
-
-	assert.Empty(t, archconfig.NewPolicyLoader().VerifyArchitecture(t.TempDir()))
-	assert.Empty(t, archconfig.NewPolicyLoader().VerifyArchitecture(good))
-	assert.Contains(t, archconfig.NewPolicyLoader().VerifyArchitecture(bad), "parse architecture config")
-}
-
 func TestLoadPolicyOfALayerThatMatchesNoFolderIsAnErrorOfTheFile(t *testing.T) {
 	workspace := writePolicy(t, "layers:\n  domain: [\"internal/domian/...\"]\n  other: [\"d/...\"]\n")
 
@@ -150,10 +141,4 @@ func TestLoadPolicyOfAFolderThatCannotBeReadSaysSo(t *testing.T) {
 	require.Error(t, err)
 	require.NotErrorIs(t, err, archpolicy.ErrLayerWithoutFolder)
 	assert.Contains(t, err.Error(), `read folder "b"`)
-}
-
-func TestVerifyArchitectureTellsALayerThatMatchesNoFolder(t *testing.T) {
-	workspace := writePolicy(t, "layers:\n  domain: [\"internal/domian/...\"]\n")
-
-	assert.Contains(t, archconfig.NewPolicyLoader().VerifyArchitecture(workspace), "domain (internal/domian/...)")
 }

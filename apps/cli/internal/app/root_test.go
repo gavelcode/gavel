@@ -95,7 +95,6 @@ func minimalDeps() app.Deps {
 		Logger:             slog.Default(),
 		LogLevel:           logLevel,
 		Verifier:           stubVerifier{},
-		Architecture:       stubArchitecture{},
 		ConfigInstaller:    stubInstaller{},
 		ToolCatalog:        stubCatalog{},
 		ConfigReader:       stubConfigReader{},
@@ -123,10 +122,6 @@ func (stubGates) Enforce(context.Context, tenant.TenantID, projectvo.ProjectID, 
 type stubSources struct{}
 
 func (stubSources) ReadSource(string, string) ([]byte, error) { return nil, nil }
-
-type stubArchitecture struct{}
-
-func (stubArchitecture) VerifyArchitecture(string) string { return "" }
 
 type stubVerifier struct{}
 

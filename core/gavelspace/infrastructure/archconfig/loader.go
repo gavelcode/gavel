@@ -36,13 +36,3 @@ func (l *PolicyLoader) LoadPolicy(workspace string) (archpolicy.Policy, error) {
 	}
 	return applied, nil
 }
-
-func (l *PolicyLoader) VerifyArchitecture(workspace string) string {
-	_, err := l.LoadPolicy(workspace)
-	switch {
-	case err == nil, errors.Is(err, loadgavelspace.ErrNoArchPolicy):
-		return ""
-	default:
-		return err.Error()
-	}
-}

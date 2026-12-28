@@ -182,7 +182,10 @@ func entriesOf(runs []listserverruns.RunView) []entry {
 func writeJSON(writer io.Writer, answer answerDTO) error {
 	enc := json.NewEncoder(writer)
 	enc.SetIndent("", "  ")
-	return enc.Encode(answer)
+	if err := enc.Encode(answer); err != nil {
+		return fmt.Errorf("write the trends as JSON: %w", err)
+	}
+	return nil
 }
 
 func scopeOf(result listserverruns.Result) string {

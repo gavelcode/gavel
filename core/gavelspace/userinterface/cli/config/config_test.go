@@ -278,3 +278,40 @@ func TestRegisterFlagsGivesTheCommandItsConfigFlagFromTheGeneratedOptions(t *tes
 	require.NotNil(t, flag)
 	assert.Equal(t, "Path to gavel.yaml.", flag.Usage)
 }
+
+func configOutputWith(t *testing.T, declared workspace.Workspace, args ...string) (map[string]any, string) {
+	t.Helper()
+	gs := newGavelspace(t, "myrepo")
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), declared, newProject(t, "core", "//core/..."))}}
+	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{}))
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs(append([]string{"--config", "/tmp/gavel.yaml"}, args...))
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	return out, buf.String()
+}
+
+func TestConfigSaysTheServerOfTheFlagWhichWinsOverTheOneOfGavelYaml(t *testing.T) {
+	declared, err := workspace.New(gavelspacetest.Server(t, "https://file.example", "file-token"), nil)
+	require.NoError(t, err)
+
+	out, printed := configOutputWith(t, declared, "--server", "https://flag.example", "--token", "flag-token")
+
+	assert.Equal(t, "https://flag.example", out["server"])
+	assert.NotContains(t, printed, "flag-token")
+	assert.NotContains(t, printed, "file-token")
+}
+
+func TestConfigSaysTheServerOfTheEnvironmentWhenGavelYamlNamesNone(t *testing.T) {
+	t.Setenv("GAVEL_SERVER_URL", "https://env.example")
+	t.Setenv("GAVEL_TOKEN", "env-token")
+
+	out, printed := configOutputWith(t, workspace.Workspace{})
+
+	assert.Equal(t, "https://env.example", out["server"])
+	assert.NotContains(t, printed, "env-token")
+}

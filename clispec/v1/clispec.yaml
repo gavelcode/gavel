@@ -482,6 +482,17 @@ commands:
       config:
         type: string
         description: Path to gavel.yaml.
+      server:
+        type: string
+        field: ServerURL
+        env: GAVEL_SERVER_URL
+        description: Gavel server URL, as 'gavel judge' reads it. Wins over server.url of gavel.yaml. The output names the server that would judge the run; it is never contacted.
+      token:
+        type: string
+        field: ServerToken
+        env: GAVEL_TOKEN
+        sensitive: true
+        description: API token for server authentication, as 'gavel judge' reads it. Never printed.
 
     exit_codes:
       0: Configuration read successfully
@@ -508,6 +519,17 @@ commands:
       config:
         type: string
         description: Path to gavel.yaml.
+      server:
+        type: string
+        field: ServerURL
+        env: GAVEL_SERVER_URL
+        description: Gavel server URL, as 'gavel judge' reads it. Wins over server.url of gavel.yaml. The output names the server that would judge the run; it is never contacted.
+      token:
+        type: string
+        field: ServerToken
+        env: GAVEL_TOKEN
+        sensitive: true
+        description: API token for server authentication, as 'gavel judge' reads it. Never printed.
 
     exit_codes:
       0: Projects read successfully

@@ -383,3 +383,19 @@ func TestReadConfig_SaysWhatEachRuleAsksFor(t *testing.T) {
 	assert.Contains(t, text, "    - license: forbidden: GPL-3.0, AGPL-3.0\n")
 	assert.Contains(t, text, "    - violations\n")
 }
+
+func TestReadConfig_WithAServerSaysThatTheServersGateIsTheOneThatJudges(t *testing.T) {
+	result, err := readConfig(context.Background(), fakeCLI(t, `{"config_path":"/w/.gavel/gavel.yaml","server":"https://gavel.example","projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[{"subtype":"coverage"}]}}]}`))
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "A server is configured (https://gavel.example)")
+	assert.Contains(t, text, "judges with the quality gate of that server")
+}
+
+func TestReadConfig_WithoutAServerSaysNothingAboutOne(t *testing.T) {
+	result, err := readConfig(context.Background(), fakeCLI(t, `{"config_path":"/w/.gavel/gavel.yaml","projects":[]}`))
+
+	require.NoError(t, err)
+	assert.NotContains(t, result.Contents[0].Text, "server")
+}

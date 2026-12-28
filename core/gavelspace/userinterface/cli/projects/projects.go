@@ -74,20 +74,20 @@ func NewCommand(resolveWorkspace WorkspaceResolver, open *openworkspace.Handler,
 		Short: "List configured projects with quality gates and baselines",
 		Long:  `Read gavel.yaml and baseline data, output project details as JSON.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, opts.Config, resolveWorkspace, open, summary)
+			return run(cmd, opts, resolveWorkspace, open, summary)
 		},
 	}
 	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
-func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceResolver, open *openworkspace.Handler, summary BaselineSummary) error {
+func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, open *openworkspace.Handler, summary BaselineSummary) error {
 	workspace, err := resolveWorkspace()
 	if err != nil {
 		return err
 	}
 
-	query, err := openworkspace.NewQuery(workspace, openworkspace.WithConfigPath(explicitPath))
+	query, err := openworkspace.NewQuery(workspace, openworkspace.WithConfigPath(opts.Config), openworkspace.WithServer(opts.ServerURL, opts.ServerToken))
 	if err != nil {
 		return err
 	}

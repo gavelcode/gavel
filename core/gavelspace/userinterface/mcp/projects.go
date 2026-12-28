@@ -117,7 +117,7 @@ func readQualityGate(ctx context.Context, cli *executor.CLI, projectName, uri st
 		var builder strings.Builder
 		fmt.Fprintf(&builder, "# Quality Gate — %s\n\n", proj.Name)
 		if data.Server != "" {
-			fmt.Fprintf(&builder, "A server is configured (%s): a run judges with the quality gate of that server, the one CI uses. The rules below come from gavel.yaml and are not the ones that judge; gavel_judge says which gate judged.\n\n", data.Server)
+			fmt.Fprintf(&builder, "%s\n\n", serverGateNote(data.Server, "rules"))
 		}
 		if len(proj.Gate.Rules) == 0 {
 			fmt.Fprintln(&builder, "No quality gate rules configured.")
@@ -169,4 +169,8 @@ func extractProjectName(uri, suffix string) string {
 		return decoded
 	}
 	return uri
+}
+
+func serverGateNote(server, what string) string {
+	return fmt.Sprintf("A server is configured (%s): a run judges with the quality gate of that server, the one CI uses. The %s below come from gavel.yaml and are not the ones that judge; gavel_judge says which gate judged.", server, what)
 }

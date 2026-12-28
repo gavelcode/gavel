@@ -476,3 +476,40 @@ func TestProjectsMarksTheLayersThatAreLibraries(t *testing.T) {
 	assert.NotContains(t, layers[0].(map[string]any), "library")
 	assert.Equal(t, true, layers[1].(map[string]any)["library"])
 }
+
+func projectsOutputWith(t *testing.T, declared workspace.Workspace, args ...string) (map[string]any, string) {
+	t.Helper()
+	gs := newGavelspace(t, "myrepo")
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), declared, newProject(t, "core", "//core/..."))}}
+	cmd := projects.NewCommand(workspaceOK, handlersOf(finder, fakeRegistry{}), fakeSummary{})
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs(append([]string{"--config", "/tmp/gavel.yaml"}, args...))
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	return out, buf.String()
+}
+
+func TestProjectsSaysTheServerOfTheFlagWhichWinsOverTheOneOfGavelYaml(t *testing.T) {
+	declared, err := workspace.New(gavelspacetest.Server(t, "https://file.example", "file-token"), nil)
+	require.NoError(t, err)
+
+	out, printed := projectsOutputWith(t, declared, "--server", "https://flag.example", "--token", "flag-token")
+
+	assert.Equal(t, "https://flag.example", out["server"])
+	assert.NotContains(t, printed, "flag-token")
+	assert.NotContains(t, printed, "file-token")
+}
+
+func TestProjectsSaysTheServerOfTheEnvironmentWhenGavelYamlNamesNone(t *testing.T) {
+	t.Setenv("GAVEL_SERVER_URL", "https://env.example")
+	t.Setenv("GAVEL_TOKEN", "env-token")
+
+	out, printed := projectsOutputWith(t, workspace.Workspace{})
+
+	assert.Equal(t, "https://env.example", out["server"])
+	assert.NotContains(t, printed, "env-token")
+}

@@ -122,6 +122,15 @@ func setPasswordCmd() *cobra.Command {
 }
 
 func reportTokens(out io.Writer, result setpassword.Result, revoked bool) error {
+	if !result.StandingKnown {
+		if err := reportRevoked(out, result); err != nil {
+			return err
+		}
+		if revoked {
+			return writeLine(out, "the tokens of this user could not be counted; some may still be alive\n")
+		}
+		return writeLine(out, "the tokens of this user could not be counted\n")
+	}
 	standing := result.Standing
 	left := slices.Concat(standing.Working, standing.OnHold, standing.Refused)
 	asked := result.Revoked + len(result.NotRevoked)

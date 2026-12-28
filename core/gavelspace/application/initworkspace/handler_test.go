@@ -19,7 +19,10 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
-const workspace = "/repo"
+const (
+	workspace = "/repo"
+	rootFile  = "/repo/gavel.yaml"
+)
 
 type world struct {
 	events []string
@@ -244,7 +247,7 @@ func TestIsDeclaredAsksTheFileWithTheExplicitPathMadeAbsolute(t *testing.T) {
 func TestIsDeclaredNamesTheFileAtTheRootWhenThatIsTheOneThatDeclares(t *testing.T) {
 	env := newWorld()
 	env.exists = true
-	env.locatedPath = "/repo/gavel.yaml"
+	env.locatedPath = rootFile
 
 	path, declared := env.handler().IsDeclared(workspace, "")
 
@@ -255,7 +258,7 @@ func TestIsDeclaredNamesTheFileAtTheRootWhenThatIsTheOneThatDeclares(t *testing.
 func TestStart_AFileAtTheRootDeclaresTheWorkspaceAndIsNamedAsSuch(t *testing.T) {
 	env := newWorld()
 	env.exists = true
-	env.locatedPath = "/repo/gavel.yaml"
+	env.locatedPath = rootFile
 
 	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
 
@@ -268,7 +271,7 @@ func TestStart_AFileAtTheRootDeclaresTheWorkspaceAndIsNamedAsSuch(t *testing.T) 
 func TestStart_OverwritingWritesTheDefaultFileNeverTheOneAtTheRoot(t *testing.T) {
 	env := newWorld()
 	env.exists = true
-	env.locatedPath = "/repo/gavel.yaml"
+	env.locatedPath = rootFile
 	env.folders = goFolders
 
 	result, err := env.handler().Execute(context.Background(), start(t, answers("go"), initworkspace.Overwriting()))
@@ -533,7 +536,7 @@ func TestReapply_AFileThatCannotBeLoadedChangesNothing(t *testing.T) {
 func TestReapply_WritesTheDefaultFileNeverTheOneAtTheRoot(t *testing.T) {
 	env := newWorld()
 	env.exists = true
-	env.locatedPath = "/repo/gavel.yaml"
+	env.locatedPath = rootFile
 	env.loadResult = reappliedView()
 	env.folders = goFolders
 

@@ -12,6 +12,7 @@ type Project struct {
 	Passed   bool
 	New      int
 	Fixed    int
+	Compared bool
 	Coverage *float64
 }
 

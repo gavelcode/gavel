@@ -298,9 +298,9 @@ func TestHandler_SummarisesEachProjectAndTheViolationsOfTheArchitecture(t *testi
 	coverage := 94.6
 	core := passed("core", "c1")
 	core.CoveragePercent = &coverage
-	core.Delta = &storedverdicts.Delta{NewCount: 0, FixedCount: 2}
+	core.Delta = &storedverdicts.Delta{HasPrevious: true, NewCount: 0, FixedCount: 2}
 	web := failed("web", "c1")
-	web.Delta = &storedverdicts.Delta{NewCount: 3}
+	web.Delta = &storedverdicts.Delta{HasPrevious: true, NewCount: 3}
 	web.Violations = []storedverdicts.Violation{{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "forbidden import", Status: "new"}}
 	setup := newFixture(core, web)
 
@@ -308,10 +308,26 @@ func TestHandler_SummarisesEachProjectAndTheViolationsOfTheArchitecture(t *testi
 
 	require.NoError(t, err)
 	assert.Equal(t, []reportchecks.Project{
-		{Name: "core", Passed: true, New: 0, Fixed: 2, Coverage: &coverage},
-		{Name: "web", Passed: false, New: 3},
+		{Name: "core", Passed: true, New: 0, Fixed: 2, Compared: true, Coverage: &coverage},
+		{Name: "web", Passed: false, New: 3, Compared: true},
 	}, setup.publisher.published.Projects)
 	assert.Equal(t, []reportchecks.Violation{{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "forbidden import"}}, setup.publisher.published.Violations)
+}
+
+func TestHandler_WithoutABaselineEveryFindingCountsAsNewAndTheReportSaysThereWasNothingToCompare(t *testing.T) {
+	first := failed("web", "c1")
+	first.Findings = []storedverdicts.Finding{
+		{Severity: "error", FilePath: "a.go", Line: 1},
+		{Severity: "error", FilePath: "b.go", Line: 2},
+		{Severity: "warning", FilePath: "c.go", Line: 3},
+	}
+	setup := newFixture(first)
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	assert.Equal(t, []reportchecks.Project{{Name: "web", Passed: false, New: 3, Compared: false}}, setup.publisher.published.Projects)
+	assert.Len(t, setup.publisher.published.Findings, 3)
 }
 
 func TestHandler_NewOnlyLeavesOutTheFindingsAlreadyAccepted(t *testing.T) {

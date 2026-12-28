@@ -230,3 +230,29 @@ func TestVerifyStructure_AModuleFileThatCannotBeReadIsReportedNotTakenForUndecla
 	assert.Contains(t, issues[0], "cannot be read")
 	assert.NotContains(t, issues[0], "declared neither")
 }
+
+func TestVerifyStructure_AModuleDeclaredInTwoFilesNamesBothFiles(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
+	write(t, root, "MODULE.bazel", module+`bazel_dep(name = "gavel_tools_go", version = "0.9.0")`+"\n")
+
+	issues := verify(t, root, []string{"go"})
+
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], `bazel_dep(name = "gavel_tools_go")`)
+	assert.Contains(t, issues[0], "declared twice")
+	assert.Contains(t, issues[0], "MODULE.bazel")
+	assert.Contains(t, issues[0], installer.GavelModule)
+}
+
+func TestVerifyStructure_AModuleDeclaredTwiceInOneFileNamesTheFile(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
+	write(t, root, "MODULE.bazel", module+`bazel_dep(name = "rules_go", version = "1")`+"\n"+`bazel_dep(name = "rules_go", version = "2")`+"\n")
+
+	issues := verify(t, root, []string{"go"})
+
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], `bazel_dep(name = "rules_go")`)
+	assert.Contains(t, issues[0], "declared twice in MODULE.bazel")
+}

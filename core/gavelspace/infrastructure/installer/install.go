@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
@@ -33,9 +34,13 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		return nil, fmt.Errorf("create %s directory: %w", gavelDir, err)
 	}
 
-	deps, err := moduledeps.Detect(workspace)
+	declarations, err := moduledeps.Declarations(workspace)
 	if err != nil {
 		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+	}
+	deps := make(catalog.Deps, len(declarations))
+	for module := range declarations {
+		deps[module] = true
 	}
 
 	bazelrcMod, err := i.installBazelrc(workspace, tooling, declared, deps)
@@ -46,7 +51,7 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		modified[k] = v
 	}
 
-	moduleMod, err := i.installModule(workspace, tooling, deps)
+	moduleMod, err := i.installModule(workspace, tooling, deps, declarations)
 	if err != nil {
 		return nil, fmt.Errorf("install module: %w", err)
 	}
@@ -91,8 +96,12 @@ func (i *Installer) installBazelrc(root string, tooling []string, bridges []load
 	}, nil
 }
 
-func (i *Installer) installModule(root string, tooling []string, deps catalog.Deps) (map[string]bool, error) {
-	block, err := renderTemplate(moduleTmpl, toModuleData(tooling, deps))
+func (i *Installer) installModule(root string, tooling []string, deps catalog.Deps, declarations map[string][]string) (map[string]bool, error) {
+	data := toModuleData(tooling, deps)
+	data.Modules = slices.DeleteFunc(data.Modules, func(module string) bool {
+		return declaredOutside(declarations, module, GavelModule)
+	})
+	block, err := renderTemplate(moduleTmpl, data)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +111,7 @@ func (i *Installer) installModule(root string, tooling []string, deps catalog.De
 	}
 
 	moduleChanged := false
-	if !isSelfModule(root) {
+	if !isSelfModule(root) && !declaredOutside(declarations, "gavel_tools", GavelModule, "MODULE.bazel") {
 		changed, err := ensureGavelToolsDep(root)
 		if err != nil {
 			return nil, err
@@ -120,6 +129,10 @@ func (i *Installer) installModule(root string, tooling []string, deps catalog.De
 		GavelModule:    true,
 		"MODULE.bazel": moduleChanged,
 	}, nil
+}
+
+func declaredOutside(declarations map[string][]string, module string, files ...string) bool {
+	return slices.ContainsFunc(declarations[module], func(file string) bool { return !slices.Contains(files, file) })
 }
 
 func isSelfModule(root string) bool {

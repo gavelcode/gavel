@@ -47,7 +47,7 @@ func bridgeNamed(name string) collectevidence.BridgeSpec {
 func bridgeFiles(docs ...string) *runner.BridgeResult {
 	result := &runner.BridgeResult{}
 	for index, doc := range docs {
-		result.Files = append(result.Files, runner.SARIFFile{Name: fmt.Sprintf("pkg%d/x.sarif", index), Data: []byte(doc)})
+		result.Files = append(result.Files, runner.SARIFFile{Name: fmt.Sprintf("app/x%d.sarif", index), Data: []byte(doc)})
 	}
 	return result
 }
@@ -113,7 +113,7 @@ func TestCollectEvidence_FindingsAndBridgesOverTheRealCollectors(t *testing.T) {
 		"evidence tool_execution source=nobuild findings=0 failure[nobuild|bazel build failed: boom|degraded=false|bridge]",
 		"evidence code_quality source=crash findings=0",
 		"evidence tool_execution source=crash findings=0 failure[crash|tool crashed on a.sh|degraded=false|bridge]",
-		"evidence tool_execution source=contract findings=0 failure[contract|SARIF contract violated in 4 of 5 files (see gavel-tools docs/bridge.md): pkg1/x.sarif: runs[0]: results[0]: ruleId must be non-empty; pkg2/x.sarif: not valid SARIF JSON: invalid character 'n' looking for beginning of object key string; pkg3/x.sarif: runs[0]: results[0]: ruleId must be non-empty; and 1 more|degraded=false|bridge]",
+		"evidence tool_execution source=contract findings=0 failure[contract|SARIF contract violated in 4 of 5 files (see gavel-tools docs/bridge.md): app/x1.sarif: runs[0]: results[0]: ruleId must be non-empty; app/x2.sarif: not valid SARIF JSON: invalid character 'n' looking for beginning of object key string; app/x3.sarif: runs[0]: results[0]: ruleId must be non-empty; and 1 more|degraded=false|bridge]",
 		"evidence tool_execution source=bazel findings=0 failure[dddcheck|analysed nothing in this project: check that its targets exist, or take it out of tooling|degraded=true|catalog]",
 		"evidence tool_execution source=bazel findings=0 failure[bazel|some targets failed to build, so they were not analyzed|degraded=false|catalog]",
 		"raw sarif source=golangci-lint.sarif provenance=\"\" bytes=239",
@@ -122,4 +122,20 @@ func TestCollectEvidence_FindingsAndBridgesOverTheRealCollectors(t *testing.T) {
 		"raw sarif source=crash provenance=\"bridge\" bytes=264",
 		"findings=2 docs=4 buildWarning=\"bazel build had failures\" unanalyzed=[dddcheck]",
 	}, summaryOf(result))
+}
+
+func TestCollectEvidence_AToolWhoseReportsAreAllOutOfTheScopeAnalysedNothing(t *testing.T) {
+	fake := &flowRunner{
+		analysis: &runner.AnalysisResult{
+			SARIFFiles: map[string][]runner.SARIFFile{"go_golangci_lint_submission_aspect": {{Name: "other/a.golangci.sarif", Data: []byte(golangciDoc)}}},
+		},
+		bridges: map[string]*runner.BridgeResult{"//tools:todo": {Files: []runner.SARIFFile{{Name: "other/a.todo.sarif", Data: []byte(validBridgeDoc)}}}},
+	}
+
+	result := executeFlow(t, fake, bridgeNamed("todo"))
+
+	assert.Empty(t, result.ReportedTools)
+	assert.Equal(t, []string{"golangci-lint", "dddcheck"}, result.UnanalyzedTools)
+	assert.Zero(t, result.FindingsCount)
+	assert.Contains(t, summaryOf(result), "evidence tool_execution source=todo findings=0 failure[todo|the bridge reported only on packages outside the project or excluded from it, so it analysed nothing here|degraded=false|bridge]")
 }

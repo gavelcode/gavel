@@ -6,14 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path"
 	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 )
-
-const defaultTestSizeFilters = "small,medium"
 
 var (
 	ErrCoverageTestsFailed = errors.New("tests failed during the coverage run")
@@ -188,12 +185,10 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 	}
 
 	if config.IncludeCoverage {
-		sizeFilters := config.TestSizeFilters
-		if sizeFilters == "" {
-			sizeFilters = defaultTestSizeFilters
+		if config.TestSizeFilters != "" {
+			args = append(args, "--test_size_filters="+config.TestSizeFilters)
 		}
 		args = append(args,
-			"--test_size_filters="+sizeFilters,
 			"--local_resources="+coverageRAMBudget,
 			"--platform_suffix="+coveragePlatformSuffix,
 			"--combined_report=lcov",
@@ -235,63 +230,9 @@ func validateBazelConfigName(name string) error {
 	return nil
 }
 
-type targetScope struct {
-	pkg      string
-	name     string
-	negative bool
-}
-
-func parseTargetScope(target string) (targetScope, bool) {
-	scope := targetScope{}
-	if strings.HasPrefix(target, "-") {
-		scope.negative = true
-		target = target[1:]
-	}
-	target = strings.TrimPrefix(target, "@")
-	if !strings.HasPrefix(target, "//") {
-		return targetScope{}, false
-	}
-	target = strings.TrimPrefix(target, "//")
-	beforeLabel, label, hasLabel := strings.Cut(target, ":")
-	recursive := strings.HasSuffix(beforeLabel, "...")
-	pkg := extractPackagePath("//" + target)
-	scope.pkg = pkg
-	switch {
-	case recursive:
-	case !hasLabel:
-		scope.name = path.Base(pkg)
-		if pkg == "" {
-			scope.name = ""
-		}
-	case label == "all" || label == "*" || label == "all-targets" || label == "":
-	default:
-		scope.name = label
-	}
-	return scope, true
-}
-
-func parseTargetScopes(targets []string) (include, exclude []targetScope) {
-	for _, target := range targets {
-		scope, ok := parseTargetScope(target)
-		if !ok {
-			continue
-		}
-		if scope.negative {
-			exclude = append(exclude, scope)
-		} else {
-			include = append(include, scope)
-		}
-	}
-	return include, exclude
-}
-
 func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[string][]SARIFFile, error) {
-	include, _ := parseTargetScopes(config.Targets)
 	result := make(map[string][]SARIFFile)
 	for _, file := range reported {
-		if !inTargetScope(file.name, include) {
-			continue
-		}
 		owners := ownersOfReport(file, config.Aspects)
 		if len(owners) == 0 {
 			continue
@@ -310,7 +251,7 @@ func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[s
 func ownersOfReport(file reportedFile, aspects []catalog.Aspect) []catalog.Aspect {
 	var named []catalog.Aspect
 	for _, asp := range aspects {
-		if slices.Contains(file.aspects, asp.Name) {
+		if slices.Contains(file.aspects, reportingName(asp)) {
 			named = append(named, asp)
 		}
 	}
@@ -318,6 +259,13 @@ func ownersOfReport(file reportedFile, aspects []catalog.Aspect) []catalog.Aspec
 		return named
 	}
 	return longestSuffixOwners(file.name, aspects)
+}
+
+func reportingName(asp catalog.Aspect) string {
+	if name := aspectNameOf(asp.Path); name != "" {
+		return name
+	}
+	return asp.Name
 }
 
 func longestSuffixOwners(name string, aspects []catalog.Aspect) []catalog.Aspect {
@@ -344,28 +292,6 @@ func sarifSuffix(asp catalog.Aspect) string {
 		return ".sarif"
 	}
 	return asp.SARIFSuffix
-}
-
-func inTargetScope(name string, include []targetScope) bool {
-	if len(include) == 0 {
-		return true
-	}
-	for _, scope := range include {
-		if scope.pkg == "" || strings.HasPrefix(name, scope.pkg+"/") {
-			return true
-		}
-	}
-	return false
-}
-
-func extractPackagePath(target string) string {
-	target = strings.TrimPrefix(target, "//")
-	if idx := strings.LastIndex(target, ":"); idx >= 0 {
-		target = target[:idx]
-	}
-	target = strings.TrimSuffix(target, "...")
-	target = strings.TrimSuffix(target, "/")
-	return target
 }
 
 func SARIFReportsFromResult(result *AnalysisResult, aspects []catalog.Aspect) []SARIFReport {

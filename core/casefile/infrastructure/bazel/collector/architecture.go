@@ -72,6 +72,11 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 		return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("run archtest: %w", err)
 	}
 
+	reported, err := inScope(workspace, targets, result.SARIFFiles)
+	if err != nil {
+		return nil, collectevidence.ArchitectureRun{}, err
+	}
+
 	run := collectevidence.ArchitectureRun{}
 	if result.BuildWarning != nil {
 		run.BuildWarning = result.BuildWarning.Error()
@@ -80,7 +85,7 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 	var evidences []evidencedto.Evidence
 	for _, archtest := range archtests {
 		source := "archtest (" + archtest.language + ")"
-		files := result.SARIFFiles[archtest.aspect.Name]
+		files := reported[archtest.aspect.Name]
 		if len(files) == 0 {
 			run.Unreported = append(run.Unreported, source)
 			continue

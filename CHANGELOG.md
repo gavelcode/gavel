@@ -198,6 +198,21 @@
   line of the verdict says both the total and how many are new. With `--json`,
   stdout is only the document: the issues of a workspace without init go to
   stderr.
+- **Fixed: an excluded package counts for nothing when another one depends on
+  it.** The findings and violations of a package in `exclude` were still in
+  the gate when an included package depended on it, and `//app:all` or
+  `//:all` took more than their own package. A report belongs to the package
+  that holds it; a bridge that reported only outside the project fails
+  instead of passing. A bridge that breaks the shared build is no longer
+  charged to the catalog tools, and each report goes to the aspect that wrote
+  it.
+- **Fixed: the line of a finding is read whatever its length** and only from
+  the workspace; an escaped `%C3%A9` in a SARIF `uri` is decoded; a source file
+  that cannot be read stops the parse instead of changing the identity. The
+  accepted findings of a file whose path has spaces or accents, and those of a
+  line longer than 64 KB, show as new once.
+- **Fixed: a project with only `large` tests says which sizes found no test**
+  and how to change them (`coverage_options.test_size_filters`).
 - **Fixed: coverage that had no line to count is not 0 %.** The CLI, the JSON
   (`coverage_percent` and `new_code_coverage_percent` are omitted), the MCP
   and the GitHub report say it was not measured. Percentages are written

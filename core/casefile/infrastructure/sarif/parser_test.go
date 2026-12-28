@@ -3,6 +3,7 @@ package sarif_test
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -364,11 +365,11 @@ type fakeSourceReader struct {
 func (f *fakeSourceReader) ReadLine(filePath string, line int) (string, error) {
 	fileLines, ok := f.lines[filePath]
 	if !ok {
-		return "", fmt.Errorf("file not found: %s", filePath)
+		return "", fmt.Errorf("file %s: %w", filePath, fs.ErrNotExist)
 	}
 	content, ok := fileLines[line]
 	if !ok {
-		return "", fmt.Errorf("line %d not found in %s", line, filePath)
+		return "", fmt.Errorf("line %d of %s: %w", line, filePath, sarif.ErrNoSuchLine)
 	}
 	return content, nil
 }
@@ -403,4 +404,57 @@ func TestParseReportsEveryRepetitionWithoutNumberingThem(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, findings, 2)
 	assert.Equal(t, findings[0], findings[1])
+}
+
+type failingSourceReader struct{ err error }
+
+func (f failingSourceReader) ReadLine(string, int) (string, error) { return "", f.err }
+
+const oneFindingAt = `{"runs":[{"tool":{"driver":{"name":"lint"}},"results":[{"ruleId":"mnd","message":{"text":"magic"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file.go"},"region":{"startLine":10}}}]}]}]}`
+
+func TestParseEndsWithAnErrorWhenTheLineCannotBeReadForAReasonOtherThanNotExisting(t *testing.T) {
+	parser := sarif.NewParser(sarif.WithSourceReader(failingSourceReader{err: fs.ErrPermission}))
+
+	findings, err := parser.Parse(context.Background(), []byte(oneFindingAt))
+
+	require.ErrorIs(t, err, fs.ErrPermission)
+	assert.Contains(t, err.Error(), "file.go")
+	assert.Empty(t, findings)
+}
+
+func TestParseFallsBackToTheLineNumberWhenTheFileIsNotInTheWorkspace(t *testing.T) {
+	parser := sarif.NewParser(sarif.WithSourceReader(failingSourceReader{err: fs.ErrNotExist}))
+
+	findings, err := parser.Parse(context.Background(), []byte(oneFindingAt))
+
+	require.NoError(t, err)
+	require.Len(t, findings, 1)
+	assert.Empty(t, findings[0].LineText)
+}
+
+func TestParseFallsBackToTheLineNumberWhenTheFileHasNoSuchLine(t *testing.T) {
+	parser := sarif.NewParser(sarif.WithSourceReader(failingSourceReader{err: sarif.ErrNoSuchLine}))
+
+	findings, err := parser.Parse(context.Background(), []byte(oneFindingAt))
+
+	require.NoError(t, err)
+	require.Len(t, findings, 1)
+	assert.Empty(t, findings[0].LineText)
+}
+
+func TestParseDecodesTheEscapesOfTheURIOfAFile(t *testing.T) {
+	cases := map[string]string{
+		"app/caf%C3%A9.go":                       "app/café.go",
+		"app/my%20file.go":                       "app/my file.go",
+		"file:///ws/execroot/_main/app/a%20b.go": "app/a b.go",
+		"app/100%.go":                            "app/100%.go",
+		"app/50%zz.go":                           "app/50%zz.go",
+		"app/a%20b%zz.go":                        "app/a b%zz.go",
+		"app/plain+plus.go":                      "app/plain+plus.go",
+	}
+	for uri, want := range cases {
+		t.Run(uri, func(t *testing.T) {
+			assert.Equal(t, want, parseSingleFilePath(t, uri))
+		})
+	}
 }

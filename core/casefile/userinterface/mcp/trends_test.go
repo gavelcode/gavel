@@ -10,9 +10,9 @@ import (
 
 func TestFormatTrendsOutput_WithData(t *testing.T) {
 	input := `[
-		{"commit_sha":"abc1234","branch":"main","coverage_percent":92.3,"total_findings":45,"new_findings":0,"resolved_findings":2,"verdict_outcome":"pass","created_at":"2026-06-14T10:00:00Z"},
+		{"commit_sha":"abc1234","branch":"main","coverage_percent":92.3,"total_findings":45,"new_findings":0,"resolved_findings":2,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"},
 		{"commit_sha":"def5678","branch":"main","coverage_percent":91.8,"total_findings":47,"new_findings":3,"resolved_findings":1,"verdict_outcome":"fail","created_at":"2026-06-13T10:00:00Z"},
-		{"commit_sha":"ghi9012","branch":"main","coverage_percent":92.1,"total_findings":45,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-12T10:00:00Z"}
+		{"commit_sha":"ghi9012","branch":"main","coverage_percent":92.1,"total_findings":45,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-12T10:00:00Z"}
 	]`
 
 	result, err := formatTrendsOutput([]byte(input), "core", trendScope{})
@@ -26,6 +26,18 @@ func TestFormatTrendsOutput_WithData(t *testing.T) {
 	assert.Contains(t, result, "Pass rate: 2/3")
 }
 
+func TestFormatTrendsOutput_PassRateCountsTheRunsTheServerSaysWereApproved(t *testing.T) {
+	input := `[
+		{"commit_sha":"a","branch":"main","total_findings":1,"verdict_outcome":"accepted","approved":true,"created_at":"2026-06-14T10:00:00Z"},
+		{"commit_sha":"b","branch":"main","total_findings":1,"verdict_outcome":"pass","approved":false,"created_at":"2026-06-13T10:00:00Z"}
+	]`
+
+	result, err := formatTrendsOutput([]byte(input), "core", trendScope{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Pass rate: 1/2")
+}
+
 func TestFormatTrendsOutput_EmptyData(t *testing.T) {
 	result, err := formatTrendsOutput([]byte("[]"), "core", trendScope{})
 
@@ -36,8 +48,8 @@ func TestFormatTrendsOutput_EmptyData(t *testing.T) {
 
 func TestFormatTrendsOutput_ComputesCoverageTrend(t *testing.T) {
 	input := `[
-		{"commit_sha":"a","branch":"main","coverage_percent":95.0,"total_findings":10,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-14T10:00:00Z"},
-		{"commit_sha":"b","branch":"main","coverage_percent":90.0,"total_findings":15,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-13T10:00:00Z"}
+		{"commit_sha":"a","branch":"main","coverage_percent":95.0,"total_findings":10,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"},
+		{"commit_sha":"b","branch":"main","coverage_percent":90.0,"total_findings":15,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-13T10:00:00Z"}
 	]`
 
 	result, err := formatTrendsOutput([]byte(input), "core", trendScope{})
@@ -54,7 +66,7 @@ func TestFormatTrendsOutput_InvalidJSON(t *testing.T) {
 }
 
 const twoBranchRuns = `[
-	{"commit_sha":"aaa1111","branch":"main","total_findings":1,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-14T10:00:00Z"},
+	{"commit_sha":"aaa1111","branch":"main","total_findings":1,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"},
 	{"commit_sha":"bbb2222","branch":"feature/long-branch-name","total_findings":2,"new_findings":1,"resolved_findings":0,"verdict_outcome":"fail","created_at":"2026-06-13T10:00:00Z"}
 ]`
 
@@ -67,7 +79,7 @@ func TestFormatTrendsOutput_NamesTheBranchItWasAskedFor(t *testing.T) {
 }
 
 func TestFormatTrendsOutput_NamesTheBranchOfTheRunsWhenNoneWasAsked(t *testing.T) {
-	data := `[{"commit_sha":"a","branch":"trunk","total_findings":1,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-14T10:00:00Z"}]`
+	data := `[{"commit_sha":"a","branch":"trunk","total_findings":1,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"}]`
 
 	result, err := formatTrendsOutput([]byte(data), "core", trendScope{})
 
@@ -131,8 +143,8 @@ func TestRunTrends_WithoutBranchChoiceAsksForNeitherFlag(t *testing.T) {
 
 func TestFormatTrendsOutput_ALossThatReadsAsALossHasNoArrowOfNoChange(t *testing.T) {
 	input := `[
-		{"commit_sha":"a","branch":"main","coverage_percent":80.0,"total_findings":10,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-14T10:00:00Z"},
-		{"commit_sha":"b","branch":"main","coverage_percent":80.004,"total_findings":10,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-13T10:00:00Z"}
+		{"commit_sha":"a","branch":"main","coverage_percent":80.0,"total_findings":10,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"},
+		{"commit_sha":"b","branch":"main","coverage_percent":80.004,"total_findings":10,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-13T10:00:00Z"}
 	]`
 
 	result, err := formatTrendsOutput([]byte(input), "core", trendScope{})

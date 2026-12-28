@@ -76,6 +76,7 @@ type trendEntry struct {
 	NewFindings      int      `json:"new_findings"`
 	ResolvedFindings int      `json:"resolved_findings"`
 	VerdictOutcome   string   `json:"verdict_outcome"`
+	Approved         bool     `json:"approved"`
 	CreatedAt        string   `json:"created_at"`
 }
 
@@ -163,7 +164,7 @@ func writeTrendSummary(builder *strings.Builder, entries []trendEntry) {
 
 	passCount := 0
 	for _, entry := range entries {
-		if entry.VerdictOutcome == "pass" {
+		if entry.Approved {
 			passCount++
 		}
 	}

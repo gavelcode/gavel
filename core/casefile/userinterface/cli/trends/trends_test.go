@@ -241,6 +241,13 @@ func TestTrends_JSONOutput(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &entries))
 	assert.Len(t, entries, 2)
 	assert.Equal(t, "abc1234567890", entries[0]["commit_sha"])
+	approved := 0
+	for _, each := range entries {
+		if each["approved"] == true {
+			approved++
+		}
+	}
+	assert.Equal(t, 1, approved, "the JSON says which runs were approved")
 }
 
 func TestTrends_EmptyHistory(t *testing.T) {

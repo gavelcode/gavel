@@ -30,6 +30,7 @@ type entry struct {
 	NewFindings      int       `json:"new_findings"`
 	ResolvedFindings int       `json:"resolved_findings"`
 	VerdictOutcome   string    `json:"verdict_outcome"`
+	Approved         bool      `json:"approved"`
 	CreatedAt        time.Time `json:"created_at"`
 }
 
@@ -124,7 +125,17 @@ func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, conne
 func entriesOf(runs []listserverruns.RunView) []entry {
 	entries := make([]entry, 0, len(runs))
 	for _, run := range runs {
-		entries = append(entries, entry(run))
+		entries = append(entries, entry{
+			CommitSHA:        run.CommitSHA,
+			Branch:           run.Branch,
+			CoveragePercent:  run.CoveragePercent,
+			TotalFindings:    run.TotalFindings,
+			NewFindings:      run.NewFindings,
+			ResolvedFindings: run.ResolvedFindings,
+			VerdictOutcome:   run.VerdictOutcome,
+			Approved:         run.Approved(),
+			CreatedAt:        run.CreatedAt,
+		})
 	}
 	return entries
 }
@@ -248,7 +259,7 @@ func writeSummary(writer io.Writer, entries []entry) error {
 
 	passCount := 0
 	for _, entry := range entries {
-		if entry.VerdictOutcome == "pass" {
+		if entry.Approved {
 			passCount++
 		}
 	}

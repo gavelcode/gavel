@@ -230,6 +230,7 @@ func TestConfigTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 	assert.Contains(t, out["architecture_error"], "deny_rules")
+	assert.Equal(t, []any{"core"}, out["unjudgeable_projects"])
 }
 
 func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {

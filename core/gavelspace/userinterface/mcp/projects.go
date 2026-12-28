@@ -46,6 +46,7 @@ func RegisterProjects(server *mcp.Server, cli *executor.CLI) {
 type projectsOutput struct {
 	Server            string         `json:"server,omitempty"`
 	ArchitectureError string         `json:"architecture_error,omitempty"`
+	Unjudgeable       []string       `json:"unjudgeable_projects,omitempty"`
 	Projects          []projectEntry `json:"projects"`
 }
 
@@ -93,7 +94,7 @@ func readProjects(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResu
 		fmt.Fprintf(&builder, "%s\n\n", serverGateNote(data.Server, "rules"))
 	}
 	if data.ArchitectureError != "" {
-		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(data.ArchitectureError))
+		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(data.ArchitectureError, data.Unjudgeable, len(data.Projects)))
 	}
 	for _, proj := range data.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)

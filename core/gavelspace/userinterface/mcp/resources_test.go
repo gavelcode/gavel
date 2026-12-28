@@ -321,6 +321,35 @@ func TestReadConfig_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
 	assert.Contains(t, text, "deny_rules")
 }
 
+func TestReadConfig_SaysWhichProjectsAnArchitectureThatCannotBeUsedStops(t *testing.T) {
+	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "it does not exist, and project \"api\" selects archtest", "unjudgeable_projects": ["api"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}}]}`)
+
+	result, err := readConfig(context.Background(), cli)
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "gavel judge does not run for api until it is fixed, nor without --project")
+	assert.Contains(t, text, "the other projects can be judged one at a time with --project")
+}
+
+func TestReadConfig_SaysThatEveryProjectIsStopped(t *testing.T) {
+	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "field deny_rules not found", "unjudgeable_projects": ["api", "web"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}}]}`)
+
+	result, err := readConfig(context.Background(), cli)
+
+	require.NoError(t, err)
+	assert.Contains(t, result.Contents[0].Text, "gavel judge does not run for any project until it is fixed")
+}
+
+func TestReadProjects_SaysWhichProjectsAnArchitectureThatCannotBeUsedStops(t *testing.T) {
+	cli := fakeCLI(t, `{"architecture_error": "it does not exist", "unjudgeable_projects": ["api", "core"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}, {"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}]}`)
+
+	result, err := readProjects(context.Background(), cli)
+
+	require.NoError(t, err)
+	assert.Contains(t, result.Contents[0].Text, "gavel judge does not run for api, core until it is fixed, nor without --project")
+}
+
 func TestReadProjects_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
 	cli := fakeCLI(t, `{"architecture_error": "field deny_rules not found", "projects": []}`)
 

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
@@ -85,6 +86,28 @@ func TestStoredCaseFilesAndBaselinesThatCannotBeRebuiltAreAFaultOfTheServer(t *t
 			require.NoError(t, err)
 
 			scenario.read(t, testDB, storedRun{project: project, caseFile: judged})
+		})
+	}
+}
+
+func TestStoredLinesThatTheDomainRefusesAreAFaultOfTheServer(t *testing.T) {
+	cases := map[string]string{
+		"a covered line below the first":    `UPDATE casefile_file_coverage SET covered_lines = '{0,2}'`,
+		"an uncovered line below the first": `UPDATE casefile_file_coverage SET uncovered_lines = '{-3}'`,
+	}
+	for name, statement := range cases {
+		t.Run(name, func(t *testing.T) {
+			testDB := setupDB(t)
+			project := insertTestProject(t, testDB)
+			caseFile := newTestCaseFile(t, project.ID(), "stored-lines", "main")
+			require.NoError(t, casefilepostgres.NewRepository(testDB).Save(context.Background(), caseFile))
+			store := casefilepostgres.NewFileCoverageStore(testDB)
+			entries := []ingestevidence.CoveredFile{{Path: sourcePath(t, "src/main.go"), Lines: fileLines(t, []int{1}, []int{2})}}
+			require.NoError(t, store.Save(context.Background(), caseFile.ID(), entries))
+			_, err := testDB.ExecContext(context.Background(), statement)
+			require.NoError(t, err)
+
+			requireInternal(t, store.Save(context.Background(), caseFile.ID(), entries))
 		})
 	}
 }

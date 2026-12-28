@@ -89,7 +89,7 @@ func mergeFileCoverage(ctx context.Context, transaction *database.Tx, caseFileID
 	}
 	stored, err := fileLinesOf(covered, uncovered)
 	if err != nil {
-		return fmt.Errorf("read the stored file coverage %s of case file %s: %w", entry.Path, caseFileID, err)
+		return database.Unreadable("file coverage "+entry.Path.String()+" of case file "+caseFileID.String(), err)
 	}
 	merged := stored.Merge(entry.Lines)
 	if merged.Equal(stored) {

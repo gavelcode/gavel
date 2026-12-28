@@ -16,7 +16,8 @@ type ProjectSummary struct {
 
 type UncheckedLanguage struct {
 	Language string
-	Folders  []string
+	Found    []string
+	Reason   string
 	Tools    []string
 }
 

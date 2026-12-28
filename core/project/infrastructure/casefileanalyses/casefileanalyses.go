@@ -6,6 +6,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 )
 
@@ -29,7 +30,7 @@ func (r *Resolver) OfProjects(ctx context.Context, tenantID tenant.TenantID, fol
 	}
 	query, err := latestanalyses.NewQuery(tenantID.String(), requests)
 	if err != nil {
-		return nil, fmt.Errorf("latest analyses query: %w", err)
+		return nil, database.Unreadable("followed branches of the projects", fmt.Errorf("latest analyses query: %w", err))
 	}
 	result, err := r.analyses.Execute(ctx, query)
 	if err != nil {

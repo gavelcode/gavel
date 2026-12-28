@@ -8,11 +8,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/application/setpassword"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
@@ -21,12 +24,15 @@ import (
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
 type setup struct {
 	credentials  *memauth.PasswordCredentialRepository
+	tokens       *memauth.APITokenRepository
+	users        *memorg.UserRepository
 	sessions     *memauth.SessionRepository
 	hasher       *memauth.FakeHasher
 	userID       uservo.UserID
@@ -42,6 +48,7 @@ func newSetup(t *testing.T) *setup {
 	credentials := memauth.NewPasswordCredentialRepository()
 	sessions := memauth.NewSessionRepository()
 	hasher := memauth.NewFakeHasher()
+	tokens := memauth.NewAPITokenRepository()
 	organization := authenticationtest.Members(tenants, users)
 
 	created, err := provision.NewHandler(memorg.NewProvisioner(tenants, users)).Execute(context.Background(),
@@ -53,9 +60,9 @@ func newSetup(t *testing.T) *setup {
 	require.NoError(t, err)
 	authenticationtest.Credential(t, credentials, hasher, userID, "OriginalPass1!", false, testTime)
 	return &setup{
-		credentials: credentials, sessions: sessions, hasher: hasher, userID: userID, organization: organization,
+		credentials: credentials, tokens: tokens, users: users, sessions: sessions, hasher: hasher, userID: userID, organization: organization,
 		tenantID: tenantID,
-		handler:  setpassword.NewHandler(organization, credentials, sessions, hasher),
+		handler:  setpassword.NewHandler(organization, credentials, sessions, hasher, tokens, memauth.NewAPITokenFinder(tokens)),
 	}
 }
 
@@ -68,7 +75,7 @@ func mustProvision(t *testing.T) provision.Command {
 
 func TestExecuteReplacesThePasswordWithATemporaryOneThatMustBeChanged(t *testing.T) {
 	world := newSetup(t)
-	cmd, err := setpassword.NewCommand("acme", "Admin@Acme.com", "Temporary-1", testTime.Add(time.Hour))
+	cmd, err := setpassword.NewCommand("acme", "Admin@Acme.com", "Temporary-1", false, testTime.Add(time.Hour))
 	require.NoError(t, err)
 
 	result, err := world.handler.Execute(context.Background(), cmd)
@@ -94,7 +101,7 @@ func TestExecuteEndsTheSessionsOfThePerson(t *testing.T) {
 	open, err := session.NewSession(token, world.userID, testTime, testTime.Add(time.Hour*24), testTime)
 	require.NoError(t, err)
 	require.NoError(t, world.sessions.Save(context.Background(), open))
-	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", testTime.Add(time.Hour))
+	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", false, testTime.Add(time.Hour))
 	require.NoError(t, err)
 
 	_, err = world.handler.Execute(context.Background(), cmd)
@@ -107,7 +114,7 @@ func TestExecuteEndsTheSessionsOfThePerson(t *testing.T) {
 func TestExecuteGivesAMemberWithoutACredentialOne(t *testing.T) {
 	world := newSetup(t)
 	other := world.memberWithoutCredential(t)
-	cmd, err := setpassword.NewCommand("acme", "other@acme.com", "Temporary-1", testTime.Add(time.Hour))
+	cmd, err := setpassword.NewCommand("acme", "other@acme.com", "Temporary-1", false, testTime.Add(time.Hour))
 	require.NoError(t, err)
 
 	result, err := world.handler.Execute(context.Background(), cmd)
@@ -137,7 +144,7 @@ func (s *setup) memberWithoutCredential(t *testing.T) uservo.UserID {
 
 func TestExecuteSaysWhenThereIsNoSuchMember(t *testing.T) {
 	world := newSetup(t)
-	cmd, err := setpassword.NewCommand("acme", "nobody@acme.com", "Temporary-1", testTime)
+	cmd, err := setpassword.NewCommand("acme", "nobody@acme.com", "Temporary-1", false, testTime)
 	require.NoError(t, err)
 
 	_, err = world.handler.Execute(context.Background(), cmd)
@@ -146,21 +153,132 @@ func TestExecuteSaysWhenThereIsNoSuchMember(t *testing.T) {
 }
 
 func TestNewCommandRefusesWhatCannotBePasswordOrIdentify(t *testing.T) {
-	_, err := setpassword.NewCommand("acme", "admin@acme.com", "short", testTime)
+	_, err := setpassword.NewCommand("acme", "admin@acme.com", "short", false, testTime)
 	require.ErrorIs(t, err, password.ErrInvalid)
-	_, err = setpassword.NewCommand("", "admin@acme.com", "Temporary-1", testTime)
+	_, err = setpassword.NewCommand("", "admin@acme.com", "Temporary-1", false, testTime)
 	require.ErrorIs(t, err, setpassword.ErrInvalidCommand)
-	_, err = setpassword.NewCommand("acme", " ", "Temporary-1", testTime)
+	_, err = setpassword.NewCommand("acme", " ", "Temporary-1", false, testTime)
 	require.ErrorIs(t, err, setpassword.ErrInvalidCommand)
-	_, err = setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", time.Time{})
+	_, err = setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", false, time.Time{})
 	require.ErrorIs(t, err, setpassword.ErrInvalidCommand)
 }
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	world := newSetup(t)
 	organization := authenticationtest.Members(memorg.NewTenantRepository(), memorg.NewUserRepository())
-	assert.Panics(t, func() { setpassword.NewHandler(nil, world.credentials, world.sessions, world.hasher) })
-	assert.Panics(t, func() { setpassword.NewHandler(organization, nil, world.sessions, world.hasher) })
-	assert.Panics(t, func() { setpassword.NewHandler(organization, world.credentials, nil, world.hasher) })
-	assert.Panics(t, func() { setpassword.NewHandler(organization, world.credentials, world.sessions, nil) })
+	finder := memauth.NewAPITokenFinder(world.tokens)
+	assert.Panics(t, func() {
+		setpassword.NewHandler(nil, world.credentials, world.sessions, world.hasher, world.tokens, finder)
+	})
+	assert.Panics(t, func() {
+		setpassword.NewHandler(organization, nil, world.sessions, world.hasher, world.tokens, finder)
+	})
+	assert.Panics(t, func() {
+		setpassword.NewHandler(organization, world.credentials, nil, world.hasher, world.tokens, finder)
+	})
+	assert.Panics(t, func() {
+		setpassword.NewHandler(organization, world.credentials, world.sessions, nil, world.tokens, finder)
+	})
+	assert.Panics(t, func() {
+		setpassword.NewHandler(organization, world.credentials, world.sessions, world.hasher, nil, finder)
+	})
+	assert.Panics(t, func() {
+		setpassword.NewHandler(organization, world.credentials, world.sessions, world.hasher, world.tokens, nil)
+	})
+}
+
+func (s *setup) issue(t *testing.T, name string, endsAt time.Time) {
+	t.Helper()
+	secrets := memauth.NewFakeSecretGenerator()
+	random, err := secrets.NewRandomSecret()
+	require.NoError(t, err)
+	secret, err := apitokenvo.NewSecretFromRandom(random)
+	require.NoError(t, err)
+	token, err := apitoken.NewAPIToken(secret, s.tenantID, s.userID, authenticationtest.APITokenName(t, name),
+		apitokenvo.Scopes{apitokenvo.ScopeRead}, testTime.Add(-time.Hour), endsAt)
+	require.NoError(t, err)
+	token.ClearEvents()
+	require.NoError(t, s.tokens.Save(context.Background(), token))
+}
+
+func (s *setup) deactivate(t *testing.T) {
+	t.Helper()
+	current, err := s.users.ByID(context.Background(), s.userID)
+	require.NoError(t, err)
+	if current.IsPending() {
+		require.NoError(t, current.Admit(testTime))
+	}
+	require.NoError(t, current.Deactivate(organizationtest.OtherAdministrators(t, 1), testTime.Add(time.Minute)))
+	current.ClearEvents()
+	require.NoError(t, s.users.Save(context.Background(), current))
+}
+
+func (s *setup) revokeTokens(t *testing.T) setpassword.Result {
+	t.Helper()
+	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", true, testTime.Add(time.Hour))
+	require.NoError(t, err)
+	result, err := s.handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return result
+}
+
+func tokenNames(tokens []listmytokens.TokenSummary) []string {
+	names := make([]string, 0, len(tokens))
+	for _, token := range tokens {
+		names = append(names, token.Name)
+	}
+	return names
+}
+
+func TestExecuteRevokesTheTokensWhenAskedAndSaysHowMany(t *testing.T) {
+	world := newSetup(t)
+	world.issue(t, "first", time.Time{})
+	world.issue(t, "second", testTime.Add(48*time.Hour))
+	world.issue(t, "ended", testTime)
+
+	result := world.revokeTokens(t)
+
+	assert.Equal(t, 2, result.Revoked)
+	assert.Empty(t, result.NotRevoked)
+	assert.Empty(t, result.Standing.Working)
+	assert.Empty(t, result.Standing.OnHold)
+	assert.Empty(t, result.Standing.Refused)
+}
+
+func TestExecuteRevokesTheTokensOfAPersonWhoIsNotActive(t *testing.T) {
+	world := newSetup(t)
+	world.issue(t, "first", time.Time{})
+	world.deactivate(t)
+
+	result := world.revokeTokens(t)
+
+	assert.Equal(t, 1, result.Revoked)
+	assert.Empty(t, result.Standing.Refused)
+}
+
+func TestExecuteLeavesTheTokensAloneWhenNotAskedAndSaysHowTheyStand(t *testing.T) {
+	world := newSetup(t)
+	world.issue(t, "held", time.Time{})
+	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", false, testTime.Add(time.Hour))
+	require.NoError(t, err)
+
+	result, err := world.handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Zero(t, result.Revoked)
+	assert.Equal(t, []string{"held"}, tokenNames(result.Standing.OnHold))
+}
+
+func TestExecuteSaysWhichTokensAreRefusedWhileThePersonIsNotActive(t *testing.T) {
+	world := newSetup(t)
+	world.issue(t, "refused", time.Time{})
+	world.deactivate(t)
+	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", false, testTime.Add(time.Hour))
+	require.NoError(t, err)
+
+	result, err := world.handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"refused"}, tokenNames(result.Standing.Refused))
+	assert.Empty(t, result.Standing.OnHold)
 }

@@ -52,6 +52,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	named := make([]Match, len(matches))
 	for index, match := range matches {
 		match.ProjectKey = keys[match.ProjectID]
+		match.Judged = match.Outcome != ""
 		named[index] = match
 	}
 	return Result{Items: named}, nil

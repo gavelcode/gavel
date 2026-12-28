@@ -14,8 +14,6 @@ import (
 	tenantprovision "github.com/usegavel/gavel/core/authentication/application/provisiontenant"
 	tenantactivate "github.com/usegavel/gavel/core/organization/application/tenant/activate"
 	tenantsuspend "github.com/usegavel/gavel/core/organization/application/tenant/suspend"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -91,16 +89,11 @@ func suspendTenantCmd() *cobra.Command {
 			}
 			defer func() { _ = dbConn.Close() }()
 
-			tenants := pgorg.NewTenantRepo(dbConn)
-			found, err := tenantBySlug(cmd.Context(), tenants, tenantSlug)
+			suspendCmd, err := tenantsuspend.NewCommand(tenantSlug, time.Now().UTC())
 			if err != nil {
 				return err
 			}
-			suspendCmd, err := tenantsuspend.NewCommand(found.ID().String(), time.Now().UTC())
-			if err != nil {
-				return err
-			}
-			result, err := tenantsuspend.NewHandler(tenants).Execute(cmd.Context(), suspendCmd)
+			result, err := tenantsuspend.NewHandler(pgorg.NewTenantRepo(dbConn)).Execute(cmd.Context(), suspendCmd)
 			if err != nil {
 				return err
 			}
@@ -125,16 +118,11 @@ func activateTenantCmd() *cobra.Command {
 			}
 			defer func() { _ = dbConn.Close() }()
 
-			tenants := pgorg.NewTenantRepo(dbConn)
-			found, err := tenantBySlug(cmd.Context(), tenants, tenantSlug)
+			activateCmd, err := tenantactivate.NewCommand(tenantSlug, time.Now().UTC())
 			if err != nil {
 				return err
 			}
-			activateCmd, err := tenantactivate.NewCommand(found.ID().String(), time.Now().UTC())
-			if err != nil {
-				return err
-			}
-			result, err := tenantactivate.NewHandler(tenants).Execute(cmd.Context(), activateCmd)
+			result, err := tenantactivate.NewHandler(pgorg.NewTenantRepo(dbConn)).Execute(cmd.Context(), activateCmd)
 			if err != nil {
 				return err
 			}
@@ -157,14 +145,6 @@ func openOperatorDB(ctx context.Context) (*database.DB, *slog.Logger, error) {
 		return nil, nil, err
 	}
 	return dbConn, slog.New(slog.NewTextHandler(os.Stderr, nil)), nil
-}
-
-func tenantBySlug(ctx context.Context, tenants *pgorg.TenantRepo, slugRaw string) (tenant.Tenant, error) {
-	slugVO, err := tenantvo.NewSlug(slugRaw)
-	if err != nil {
-		return tenant.Tenant{}, err
-	}
-	return tenants.BySlug(ctx, slugVO)
 }
 
 func mustMarkRequired(command *cobra.Command, names ...string) {

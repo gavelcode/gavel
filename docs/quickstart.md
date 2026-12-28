@@ -68,7 +68,8 @@ This generates:
 - `.gavel/gavel.MODULE.bazel` — tool dependency declarations
 
 It also appends `try-import` and `include` lines to your `.bazelrc` and
-`MODULE.bazel`, and adds `common --registry=https://raw.githubusercontent.com/gavelcode/registry/main/`
+`MODULE.bazel`, adds the `gavel_lint_config` filegroup to your root `BUILD.bazel`
+(or `BUILD`, when that is the one you have) and adds `common --registry=https://raw.githubusercontent.com/gavelcode/registry/main/`
 to your `.bazelrc` so Bazel can resolve `gavel_tools`.
 
 **Upgrading later.** Each gavel release is tested against exactly one

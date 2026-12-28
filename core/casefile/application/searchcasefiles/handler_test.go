@@ -94,6 +94,22 @@ func TestExecuteAsksTheFinderInsideTheTenantAndNamesTheProjects(t *testing.T) {
 	assert.Equal(t, 7, finder.limit)
 }
 
+func TestExecuteSaysWhetherEachCaseFileWasJudged(t *testing.T) {
+	finder := &fakeFinder{matches: []searchcasefiles.Match{
+		{ID: "c-1", Outcome: "pass", ProjectID: testProject},
+		{ID: "c-2", Outcome: "", ProjectID: testProject},
+	}}
+	query, err := searchcasefiles.NewQuery(testTenant, "core", 7)
+	require.NoError(t, err)
+
+	result, err := searchcasefiles.NewHandler(finder, &fakeKeys{keys: map[string]string{testProject: "payments"}}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	require.Len(t, result.Items, 2)
+	assert.True(t, result.Items[0].Judged)
+	assert.False(t, result.Items[1].Judged)
+}
+
 func TestExecuteSaysWhatItWasDoingWhenSomethingFails(t *testing.T) {
 	cause := errors.New("database down")
 	query, err := searchcasefiles.NewQuery(testTenant, "core", 7)

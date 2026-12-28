@@ -12,14 +12,23 @@ import (
 
 type WorkspaceResolver func() (string, error)
 
+type BaselineCounts struct {
+	Findings        int
+	Violations      int
+	Known           bool
+	FindingsKnown   bool
+	ViolationsKnown bool
+}
+
 type BaselineSummary interface {
-	CountsOf(ctx context.Context, tenantID, projectID string) (findings, violations int, known bool, err error)
+	CountsOf(ctx context.Context, tenantID, projectID string) (BaselineCounts, error)
 }
 
 type outputDTO struct {
 	Server            string           `json:"server,omitempty"`
 	Projects          []projectDTO     `json:"projects"`
 	Architecture      *architectureDTO `json:"architecture,omitempty"`
+	Unjudgeable       []string         `json:"unjudgeable_projects,omitempty"`
 	ArchitectureError string           `json:"architecture_error,omitempty"`
 }
 
@@ -38,6 +47,7 @@ type gateDTO struct {
 
 type ruleDTO struct {
 	Subtype     string             `json:"subtype"`
+	Strategy    string             `json:"strategy"`
 	Thresholds  map[string]float64 `json:"thresholds,omitempty"`
 	Forbidden   []string           `json:"forbidden,omitempty"`
 	MinResolved *int               `json:"min_resolved,omitempty"`
@@ -46,6 +56,8 @@ type ruleDTO struct {
 
 type baselineDTO struct {
 	Known           bool `json:"known"`
+	FindingsKnown   bool `json:"findings_known"`
+	ViolationsKnown bool `json:"violations_known"`
 	FindingsCount   int  `json:"findings_count"`
 	ViolationsCount int  `json:"violations_count"`
 }
@@ -110,13 +122,14 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, o
 		for _, gate := range proj.GateRules {
 			rules = append(rules, ruleDTO{
 				Subtype:     gate.Subtype,
+				Strategy:    gate.Strategy,
 				Thresholds:  gate.Thresholds,
 				Forbidden:   gate.Forbidden,
 				MinResolved: gate.MinResolved,
 				MinDelta:    gate.MinDelta,
 			})
 		}
-		findings, violations, known, err := summary.CountsOf(cmd.Context(), view.TenantID, proj.ID)
+		counts, err := summary.CountsOf(cmd.Context(), view.TenantID, proj.ID)
 		if err != nil {
 			return fmt.Errorf("baseline of %s: %w", proj.Name, err)
 		}
@@ -127,14 +140,16 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, o
 			Languages: proj.Languages,
 			Gate:      gateDTO{Rules: rules},
 			Baseline: baselineDTO{
-				Known:           known,
-				FindingsCount:   findings,
-				ViolationsCount: violations,
+				Known:           counts.Known,
+				FindingsKnown:   counts.FindingsKnown,
+				ViolationsKnown: counts.ViolationsKnown,
+				FindingsCount:   counts.Findings,
+				ViolationsCount: counts.Violations,
 			},
 		})
 	}
 
-	out := outputDTO{Server: view.ServerURL, Projects: projects, ArchitectureError: view.ArchPolicyError}
+	out := outputDTO{Server: view.ServerURL, Projects: projects, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects}
 	if len(view.Projects) > 0 && view.ArchPolicy != nil {
 		activeProj := view.ArchPolicy
 		var layers []layerDTO

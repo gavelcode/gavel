@@ -336,7 +336,7 @@ func TestInstall_ErrorWhenModuleUnreadable(t *testing.T) {
 	_, err := installer.NewInstaller().Install(root, []string{"go"})
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "install module")
+	assert.Contains(t, err.Error(), "read the module file MODULE.bazel")
 }
 
 func TestInstall_ErrorWhenBuildFileUnreadable(t *testing.T) {
@@ -849,4 +849,37 @@ func TestInstall_EveryGroupOfTheBazelrcMatchesGolden(t *testing.T) {
 	want, err := os.ReadFile("testdata/gavel.mixed.bazelrc")
 	require.NoError(t, err)
 	assert.Equal(t, string(want), readRaw(t, filepath.Join(root, installer.GavelBazelrc)))
+}
+
+func TestInstall_TheRootBuildFileItChangedIsReportedWithItsName(t *testing.T) {
+	root := setupWorkspace(t, consumerModule)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "BUILD"), []byte("# root\n"), 0o644))
+
+	modified, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	assert.True(t, modified["BUILD"])
+	assert.False(t, modified["BUILD.bazel"])
+}
+
+func TestInstall_ARootBuildFileThatAlreadyDeclaresTheFilegroupIsNotReported(t *testing.T) {
+	root := setupWorkspace(t, consumerModule)
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+	require.NoError(t, err)
+
+	modified, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	assert.False(t, modified["BUILD.bazel"])
+	assert.False(t, modified["BUILD"])
+}
+
+func TestInstall_AModuleFileThatCannotBeReadIsAnErrorNotAnEmptyModule(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\ninclude(\"//:deps/broken.MODULE.bazel\")\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "deps", "broken.MODULE.bazel"), 0o755))
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "broken.MODULE.bazel")
 }

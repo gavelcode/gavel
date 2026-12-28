@@ -674,3 +674,62 @@ func TestExecute_LeavesToTheProjectContextALanguageItRefuses(t *testing.T) {
 
 	require.NoError(t, err)
 }
+
+func TestExecute_NoArchitectureFileStopsOnlyTheProjectsThatSelectTheToolsThatReadIt(t *testing.T) {
+	archtest := map[string][]string{"go": {"archtest"}}
+	projects := []declaredproject.Project{
+		declared(t, "a", "//a/...", withSelection(archtest)),
+		declared(t, "plain", "//plain/..."),
+		declared(t, "b", "//b/...", withSelection(archtest)),
+	}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b"}, result.View.UnjudgeableProjects)
+}
+
+func TestExecute_NoArchitectureFileStopsNobodyWhenTheProjectAskedForDoesNotNeedIt(t *testing.T) {
+	archtest := map[string][]string{"go": {"archtest"}}
+	projects := []declaredproject.Project{
+		declared(t, "a", "//a/...", withSelection(archtest)),
+		declared(t, "plain", "//plain/..."),
+	}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	asked := query(t, loadgavelspace.WithProjectFilter("plain"))
+
+	result, err := h.Execute(context.Background(), asked)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.View.UnjudgeableProjects)
+	assert.Empty(t, result.View.ArchPolicyError)
+}
+
+func TestExecute_AnArchitectureFileThatCannotBeReadStopsEveryProject(t *testing.T) {
+	loader := &fakeArchLoader{err: fmt.Errorf("parse architecture config: unknown layer %q", "domein")}
+	projects := []declaredproject.Project{
+		declared(t, "a", "//a/...", withSelection(map[string][]string{"go": {"archtest"}})),
+		declared(t, "plain", "//plain/..."),
+	}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "plain"}, result.View.UnjudgeableProjects)
+}
+
+func TestExecute_AUsableArchitectureFileStopsNobody(t *testing.T) {
+	layer, err := archpolicy.NewLayer("domain", []string{"core/domain/"})
+	require.NoError(t, err)
+	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, false)
+	require.NoError(t, err)
+	loader := &fakeArchLoader{policy: policy}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "a", "//a/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Empty(t, result.View.UnjudgeableProjects)
+}

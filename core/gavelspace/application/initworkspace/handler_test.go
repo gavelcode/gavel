@@ -368,8 +368,42 @@ func TestStart_WithoutConventionalFoldersArchtestIsLeftOutAndSaidSo(t *testing.T
 	require.Len(t, result.WithoutArchitecture, 1)
 	assert.Equal(t, "go", result.WithoutArchitecture[0].Language)
 	assert.Equal(t, []string{"archtest", "dddcheck"}, result.WithoutArchitecture[0].Tools)
-	assert.Equal(t, archpolicy.ConventionOf("go").Folders(), result.WithoutArchitecture[0].Folders)
 	assert.Contains(t, env.events, "install")
+}
+
+func TestStart_WithOneConventionalFolderTheReasonSaysWhichOneIsThere(t *testing.T) {
+	env := newWorld()
+	env.folders = []string{"internal/domain/order", "cmd/app"}
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.NoError(t, err)
+	require.Len(t, result.WithoutArchitecture, 1)
+	unchecked := result.WithoutArchitecture[0]
+	assert.Equal(t, []string{"internal/domain/..."}, unchecked.Found)
+	assert.Equal(t, "only internal/domain/... of the folders gavel knows is there, and 2 are needed (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...)", unchecked.Reason)
+}
+
+func TestStart_WithNoConventionalFolderTheReasonSaysNoneIsThere(t *testing.T) {
+	env := newWorld()
+	env.folders = []string{"cmd/app"}
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.NoError(t, err)
+	assert.Empty(t, result.WithoutArchitecture[0].Found)
+	assert.Equal(t, "none of the folders gavel knows is there (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...)", result.WithoutArchitecture[0].Reason)
+}
+
+func TestReapply_ArchtestWithoutAFileAndWithOneFolderSaysWhichOneIsThere(t *testing.T) {
+	env := newWorld()
+	env.loadResult = reappliedView(t)
+	env.folders = []string{"internal/domain/order"}
+
+	_, err := env.handler().Execute(context.Background(), reapply(t))
+
+	require.ErrorIs(t, err, initworkspace.ErrMissingArchitecture)
+	assert.Contains(t, err.Error(), "go: only internal/domain/... of the folders gavel knows is there, and 2 are needed")
 }
 
 func TestStart_ArchtestStaysOnlyForTheLanguagesTheFoldersCover(t *testing.T) {

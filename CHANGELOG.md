@@ -405,6 +405,21 @@
   uploads the source of its findings before finalizing. It fails when the
   baseline of the server cannot be read, and when the baseline files cannot all
   be written (they are replaced together or not at all).
+- **`gavel validate` and `gavel judge` require the `gavel_lint_config`
+  target** that `gavel init` adds to the root `BUILD.bazel` (or `BUILD`); a
+  commented-out one does not count. Before, `validate` said valid and no
+  target could be analysed. `gavel init` lists every file it changed under
+  its real name, and `validate` advises `--from=X --config=X` for a
+  declaration that is not `.gavel/gavel.yaml`.
+- **`gavel projects` and `gavel config` say more.** `baseline` carries
+  `findings_known` and `violations_known` (a baseline that never evaluated
+  the architecture is not "0 accepted"), each rule carries its `strategy`,
+  and `unjudgeable_projects` lists the projects that a missing or broken
+  `architecture.yml` stops. A module file that cannot be read is an error,
+  not a dependency that is not declared.
+- **`gavel init` says why it proposed no layers** when only one of the
+  folders it knows is there, and a project name with no letter from a to z
+  nor digit is refused with that rule.
 
 ### Server
 
@@ -413,6 +428,18 @@
   failed gate from a verdict that could not be read.
 - **Fixed: the coverage of a file is stored under one path and merged across
   evidences,** without losing a line when two requests arrive together.
+- **`user set-password --revoke-tokens` always revokes.** It left the tokens
+  of a deactivated person or of a suspended organization alive, and they
+  worked again once the person was active. It now revokes every token that is
+  not revoked or expired and says how many, which could not be revoked and how
+  the rest stand (working, on hold, refused).
+- **Fixed: the lists of projects and pleadings answer 500, not 400,** when a
+  stored default branch, commit or run branch cannot be read.
+- **Fixed: the total and the page of a list agree.** Pleadings, members and
+  tokens read both at the same moment.
+- **`POST /projects/{key}/quality-gate` without `rules`** says that an initial
+  gate needs at least one rule, instead of advising `[]`, which is refused too.
+
 - **Fixed: data that is stored and cannot be read is a fault of the server.**
   A person stored without a name, a pleading with an empty title, evidence
   without a source or a gate rule that is no longer valid made login, changing
@@ -882,6 +909,9 @@
 
 ### MCP
 
+- **A finding without a line is shown as its path,** in the MCP tools and in
+  the search results of the API, not as `path:0`.
+
 - **The tools say what the command said.** A command that is killed, times
   out or does not start is an error that says so; with `--json` anything but
   one JSON document is an error with what the command wrote; `gavel_init`
@@ -921,6 +951,12 @@
 - **`gavel config` and the resources of `gavel mcp` say a broken
   `architecture.yml`** instead of showing no rule; a misspelled key is read as
   an error, and a run stops before analysing.
+- **The resources of `gavel mcp` say which gate judges and what the baseline
+  knows.** With a server, the rules shown are those that judge only when the
+  server has no gate decided, and no baseline is said to be written by a run;
+  a baseline that does not know the findings or the architecture says so; a
+  rule with no limits reads "no new finding allowed"; a broken
+  `architecture.yml` names the projects it stops.
 
 ### Performance
 

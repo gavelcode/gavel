@@ -47,7 +47,10 @@ func archtestsOf(selection map[string][]string, deps catalog.Deps) []archtestOf 
 }
 
 func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) ([]evidencedto.Evidence, collectevidence.ArchitectureRun, error) {
-	deps := moduledeps.Detect(workspace)
+	deps, err := moduledeps.Detect(workspace)
+	if err != nil {
+		return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("select aspects: %w", err)
+	}
 	if _, err := catalog.SelectedAspects(selection, deps); err != nil {
 		return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("select aspects: %w", err)
 	}

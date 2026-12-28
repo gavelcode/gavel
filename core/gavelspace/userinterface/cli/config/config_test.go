@@ -230,6 +230,7 @@ func TestConfigTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 	assert.Contains(t, out["architecture_error"], "deny_rules")
+	assert.Equal(t, []any{"core"}, out["unjudgeable_projects"])
 }
 
 func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
@@ -267,7 +268,26 @@ func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 	assert.Equal(t, []any{"GPL-3.0", "AGPL-3.0"}, license["forbidden"])
 	assert.NotContains(t, license, "thresholds")
 	bare := rules[3].(map[string]any)
-	assert.Equal(t, map[string]any{"subtype": "violations"}, bare)
+	assert.Equal(t, map[string]any{"subtype": "violations", "strategy": "max_violations"}, bare)
+	assert.Equal(t, "count_by_severity", quality["strategy"])
+	assert.Equal(t, "forbidden_list", license["strategy"])
+}
+
+func TestConfigSaysThatARuleWithoutLimitsAllowsNoFinding(t *testing.T) {
+	space := newGavelspace(t, "myrepo")
+	gate := map[string][]loadgavelspace.GateRuleView{"core": {{Subtype: "code_quality", Strategy: "zero_tolerance"}}}
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: space.TenantID(), Declaration: gavelspacetest.Declaration(t, space.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
+	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(finder, fakeRules{gate: gate}, gavelspacetest.Tools{}))
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{})
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	rules := out["projects"].([]any)[0].(map[string]any)["quality_gate"].(map[string]any)["rules"].([]any)
+	assert.Equal(t, "zero_tolerance", rules[0].(map[string]any)["strategy"])
 }
 
 func TestRegisterFlagsGivesTheCommandItsConfigFlagFromTheGeneratedOptions(t *testing.T) {

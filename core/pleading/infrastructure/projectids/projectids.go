@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/pleading/application/projectids"
 	"github.com/usegavel/gavel/core/project/application/getid"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -34,7 +35,7 @@ func (r *Resolver) IDOf(ctx context.Context, tenantID tenant.TenantID, key proje
 	}
 	id, err := projectvo.ParseProjectID(result.ID)
 	if err != nil {
-		return projectvo.ProjectID{}, fmt.Errorf("id of project %q is not an id: %w", key, err)
+		return projectvo.ProjectID{}, database.Unreadable("project "+key.String(), fmt.Errorf("id %q is not an id: %w", result.ID, err))
 	}
 	return id, nil
 }

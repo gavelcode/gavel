@@ -75,4 +75,6 @@ func TestIDOfRefusesAnIdThatIsNotOne(t *testing.T) {
 	_, err := projectids.New(getid.NewHandler(&fakeFinder{id: "not-an-id"})).IDOf(context.Background(), testTenant, keyOf(t, "core"))
 
 	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+	assert.ErrorContains(t, err, "cannot be read")
 }

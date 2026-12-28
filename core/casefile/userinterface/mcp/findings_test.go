@@ -243,3 +243,17 @@ func TestRunFindings_LimitAppliesToTheAcceptedOnesThatAreListed(t *testing.T) {
 	assert.Contains(t, result, "Showing 2 of 5 already accepted")
 	assert.Contains(t, result, "Already accepted (5)")
 }
+
+func TestRunFindings_APlaceWithoutALineIsOnlyThePath(t *testing.T) {
+	findingsJSON := `{"projects":[{"name":"core","delta":{"has_previous":true},"findings":[
+		{"tool":"golangci-lint","rule_id":"missingdoc","severity":"warning","file_path":"whole.go","line":0,"message":"whole file","fingerprint":"f1","status":"new"},
+		{"tool":"golangci-lint","rule_id":"old","severity":"warning","file_path":"kept.go","line":0,"message":"old whole file","fingerprint":"f2","status":"existing"}
+	]}]}`
+
+	result, err := runFindings(context.Background(), fakeCLI(t, findingsJSON), FindingsInput{IncludeAccepted: true})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "  whole.go [warning] whole file")
+	assert.Contains(t, result, "  kept.go [warning] old whole file")
+	assert.NotContains(t, result, ".go:0")
+}

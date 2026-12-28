@@ -7,6 +7,7 @@ go_library(
     srcs = [
         "connection.go",
         "db.go",
+        "one_view.go",
         "querier.go",
         "tx.go",
         "unique_violation.go",
@@ -72,6 +73,7 @@ go_test(
         "gavelspace_owner_migration_integration_test.go",
         "migration_data_integration_test.go",
         "names_of_people_migration_integration_test.go",
+        "one_view_integration_test.go",
         "pleading_commit_seen_migration_integration_test.go",
         "pleading_migration_integration_test.go",
         "quality_gate_decided_migration_integration_test.go",

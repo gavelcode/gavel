@@ -3,11 +3,9 @@ package projectregistry
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
-	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/create"
 )
 
@@ -17,8 +15,6 @@ const (
 	sectionTooling       = "tooling"
 	sectionDefaultBranch = "default_branch"
 )
-
-var errNoLetterOrDigit = failure.New("needs at least one letter or digit", failure.Validation)
 
 func translate(err error, declared declaredproject.Project) error {
 	var wrong *create.FieldError
@@ -45,10 +41,10 @@ func nameFault(wrong *create.FieldError, declared declaredproject.Project) error
 	if !errors.Is(wrong.Cause(), create.ErrBlank) {
 		return fmt.Errorf("%s: %w", sectionName, wrong.Cause())
 	}
-	if strings.TrimSpace(declared.Name()) == "" {
-		return fmt.Errorf("%s: %w", sectionName, create.ErrBlank)
+	if problem := declared.KeyProblem(); problem != nil {
+		return fmt.Errorf("%s: %w", sectionName, problem)
 	}
-	return fmt.Errorf("%s: %w", sectionName, errNoLetterOrDigit)
+	return fmt.Errorf("%s: %w", sectionName, create.ErrBlank)
 }
 
 func gateFault(wrong *create.FieldError, declared declaredproject.Project) error {

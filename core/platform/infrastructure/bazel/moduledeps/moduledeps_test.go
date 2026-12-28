@@ -22,6 +22,13 @@ func workspaceWith(t *testing.T, files map[string]string) string {
 	return root
 }
 
+func detected(t *testing.T, root string) map[string]bool {
+	t.Helper()
+	deps, err := moduledeps.Detect(root)
+	require.NoError(t, err)
+	return deps
+}
+
 func TestDetect_SingleLineBazelDep(t *testing.T) {
 	root := workspaceWith(t, map[string]string{"MODULE.bazel": `
 module(name = "app")
@@ -29,7 +36,8 @@ bazel_dep(name = "rules_rs", version = "0.2.4")
 bazel_dep(name = "rules_go", version = "0.50.0", repo_name = "io_bazel_rules_go")
 `})
 
-	deps := moduledeps.Detect(root)
+	deps, err := moduledeps.Detect(root)
+	require.NoError(t, err)
 
 	assert.True(t, deps["rules_rs"])
 	assert.True(t, deps["rules_go"])
@@ -39,7 +47,7 @@ bazel_dep(name = "rules_go", version = "0.50.0", repo_name = "io_bazel_rules_go"
 func TestDetect_MultiLineBazelDep(t *testing.T) {
 	root := workspaceWith(t, map[string]string{"MODULE.bazel": "bazel_dep(\n    name = \"rules_rs\",\n    version = \"0.2.4\",\n    dev_dependency = True,\n)\n"})
 
-	assert.True(t, moduledeps.Detect(root)["rules_rs"])
+	assert.True(t, detected(t, root)["rules_rs"])
 }
 
 func TestDetect_IgnoresComments(t *testing.T) {
@@ -53,7 +61,8 @@ bazel_dep(
 )
 `})
 
-	deps := moduledeps.Detect(root)
+	deps, err := moduledeps.Detect(root)
+	require.NoError(t, err)
 
 	assert.False(t, deps["rules_rs"])
 	assert.True(t, deps["rules_rust"])
@@ -63,7 +72,7 @@ bazel_dep(
 func TestDetect_HashInsideStringIsNotAComment(t *testing.T) {
 	root := workspaceWith(t, map[string]string{"MODULE.bazel": `bazel_dep(name = "rules_rs", version = "1#x")` + "\n"})
 
-	assert.True(t, moduledeps.Detect(root)["rules_rs"])
+	assert.True(t, detected(t, root)["rules_rs"])
 }
 
 func TestDetect_FollowsIncludedFiles(t *testing.T) {
@@ -72,9 +81,39 @@ func TestDetect_FollowsIncludedFiles(t *testing.T) {
 		"deps/rust.MODULE.bazel": `bazel_dep(name = "rules_rs", version = "1")` + "\n" + `include("//:deps/rust.MODULE.bazel")` + "\n",
 	})
 
-	assert.True(t, moduledeps.Detect(root)["rules_rs"], "includes are followed, and include cycles terminate")
+	assert.True(t, detected(t, root)["rules_rs"], "includes are followed, and include cycles terminate")
 }
 
 func TestDetect_MissingModuleFileYieldsNoDeps(t *testing.T) {
-	assert.Empty(t, moduledeps.Detect(t.TempDir()))
+	assert.Empty(t, detected(t, t.TempDir()))
+}
+
+func TestDetect_AModuleFileThatCannotBeReadIsAnErrorNotAnEmptyModule(t *testing.T) {
+	root := workspaceWith(t, map[string]string{"MODULE.bazel/inside": "x"})
+
+	deps, err := moduledeps.Detect(root)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "MODULE.bazel")
+	assert.Nil(t, deps)
+}
+
+func TestDetect_AnIncludedFileThatCannotBeReadIsAnError(t *testing.T) {
+	root := workspaceWith(t, map[string]string{
+		"MODULE.bazel":                  `include("//:deps/rust.MODULE.bazel")` + "\n",
+		"deps/rust.MODULE.bazel/inside": "x",
+	})
+
+	_, err := moduledeps.Detect(root)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "rust.MODULE.bazel")
+}
+
+func TestDetect_AnIncludedFileThatDoesNotExistIsNotAnError(t *testing.T) {
+	root := workspaceWith(t, map[string]string{
+		"MODULE.bazel": `bazel_dep(name = "rules_rs", version = "1")` + "\n" + `include("//:deps/gone.MODULE.bazel")` + "\n",
+	})
+
+	assert.True(t, detected(t, root)["rules_rs"])
 }

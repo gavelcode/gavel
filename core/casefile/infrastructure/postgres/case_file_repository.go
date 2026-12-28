@@ -41,11 +41,6 @@ func (r *Repository) inTransaction(ctx context.Context, work func(transaction *d
 	return inTransactionWith(ctx, r.db, nil, work)
 }
 
-func readInOneView(ctx context.Context, db *database.DB, read func(transaction *database.Tx) error) error {
-	oneView := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
-	return inTransactionWith(ctx, db, oneView, read)
-}
-
 func inTransactionWith(ctx context.Context, db *database.DB, options *sql.TxOptions, work func(transaction *database.Tx) error) error {
 	transaction, err := db.BeginTx(ctx, options)
 	if err != nil {
@@ -476,13 +471,13 @@ func (r *Repository) CommitSeenAt(ctx context.Context, tenantID tenant.TenantID,
 
 func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	var found casefileagg.CaseFile
-	err := readInOneView(ctx, r.db, func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, r.db, "case file "+caseFileID.String(), func(transaction *database.Tx) error {
 		var err error
 		found, err = reading{transaction: transaction}.caseFile(ctx, tenantScope, caseFileID)
 		return err
 	})
 	if err != nil {
-		return casefileagg.CaseFile{}, err
+		return casefileagg.CaseFile{}, fmt.Errorf("read the case file: %w", err)
 	}
 	return found, nil
 }

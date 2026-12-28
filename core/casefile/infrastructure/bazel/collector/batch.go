@@ -151,7 +151,12 @@ func (b *BatchRunner) coverageRun(ctx context.Context, entry *batchPlan) (*runne
 
 func (b *BatchRunner) runLint(ctx context.Context, entry *batchPlan) {
 	plan := entry.plan
-	selected, err := catalog.SelectedAspects(plan.ToolSelection, moduledeps.Detect(plan.Workspace))
+	deps, err := moduledeps.Detect(plan.Workspace)
+	if err != nil {
+		entry.lintErr = fmt.Errorf("select aspects: %w", err)
+		return
+	}
+	selected, err := catalog.SelectedAspects(plan.ToolSelection, deps)
 	if err != nil {
 		entry.lintErr = err
 		return

@@ -18,7 +18,10 @@ import (
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
 )
 
-const missingRules = "rules is required: send [] to remove the gate"
+const (
+	missingRules        = "rules is required: send [] to remove the gate"
+	missingInitialRules = "rules is required: an initial gate needs at least one rule"
+)
 
 type Deps struct {
 	ListProjects               *projectlist.Handler
@@ -153,7 +156,7 @@ func (h *Handler) AdoptProjectQualityGate(ctx context.Context, req gen.AdoptProj
 		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
 	}
 	if req.Body.Rules == nil {
-		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(missingRules)}, nil
+		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(missingInitialRules)}, nil
 	}
 	input := qualityGateInput(*req.Body)
 	cmd, err := adoptinitialgate.NewCommandByKey(principal.TenantID, string(req.Key), input)

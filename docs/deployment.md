@@ -90,7 +90,9 @@ Without `--password` a temporary one is generated and logged once. The person
 must change it at the next login, and the sessions they had open end. Their
 API tokens do not work while the password is temporary and work again once the
 person has changed it: the command lists them as on hold, and
-`--revoke-tokens` revokes them. Which tokens work is decided by
+`--revoke-tokens` revokes them, also when the person is deactivated or the
+organization is suspended, which is when the command lists them as refused.
+Which tokens work is decided by
 `AdmitToken` in `core/authentication/domain/services/admittance.go`.
 
 ## Suspending and activating an organization

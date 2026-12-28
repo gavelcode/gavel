@@ -17,7 +17,7 @@ const testTenant = "22222222-2222-2222-2222-222222222222"
 func resultsOf(kind find.Kind, count int) []find.SearchResult {
 	results := make([]find.SearchResult, 0, count)
 	for range count {
-		results = append(results, find.SearchResult{Type: kind, ID: string(kind), Title: string(kind)})
+		results = append(results, find.SearchResult{Type: kind, ID: string(kind), RuleID: string(kind)})
 	}
 	return results
 }

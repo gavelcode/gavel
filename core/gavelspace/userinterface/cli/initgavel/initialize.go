@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -78,7 +79,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 			if err := printConfigPhase(writer); err != nil {
 				return err
 			}
-			return write(writer, ui.ExistingConfig(declaredAt))
+			return write(writer, ui.ExistingConfig(declaredAt, writtenByForce(declaredAt, opts.Config)))
 		}
 		command, err = asking(workspace, opts, questions)
 	}
@@ -97,9 +98,16 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		return err
 	}
 	if result.AlreadyDeclared {
-		return write(writer, ui.ExistingConfig(result.ConfigPath))
+		return write(writer, ui.ExistingConfig(result.ConfigPath, writtenByForce(result.ConfigPath, opts.Config)))
 	}
 	return printResult(writer, result)
+}
+
+func writtenByForce(declaredAt, explicit string) string {
+	if explicit != "" {
+		return declaredAt
+	}
+	return defaultConfigPath
 }
 
 func reapplying(workspace string, opts Options) (initworkspace.Command, error) {
@@ -149,7 +157,7 @@ func printConfigPhase(writer io.Writer) error {
 }
 
 func printResult(writer io.Writer, result initworkspace.Result) error {
-	if err := write(writer, ui.PhaseItem(result.ConfigPath, "CREATED", true)); err != nil {
+	if err := write(writer, ui.PhaseItem(result.ConfigPath, "WRITTEN", true)); err != nil {
 		return err
 	}
 	if err := printArchitecture(writer, result); err != nil {
@@ -160,11 +168,16 @@ func printResult(writer io.Writer, result initworkspace.Result) error {
 	if err := write(writer, ui.PhaseHeader(phaseBazel, totalPhases, "BAZEL", "Registering analysis aspects")); err != nil {
 		return err
 	}
-	if err := write(writer, ui.PhaseItem(gavelBazelrc, "CREATED", true)); err != nil {
+	if err := write(writer, ui.PhaseItem(gavelBazelrc, "WRITTEN", true)); err != nil {
 		return err
 	}
-	if err := write(writer, ui.PhaseItem(".bazelrc", fileStatus(result.Modified, ".bazelrc", "UPDATED"), true)); err != nil {
+	if err := write(writer, ui.PhaseItem(".bazelrc", fileStatus(result.Modified, ".bazelrc", "WRITTEN"), true)); err != nil {
 		return err
+	}
+	for _, name := range otherFilesChanged(result.Modified) {
+		if err := write(writer, ui.PhaseItem(name, "WRITTEN", true)); err != nil {
+			return err
+		}
 	}
 	for _, aspect := range result.Aspects {
 		if err := write(writer, ui.PhaseItem(aspect, "ADDED", true)); err != nil {
@@ -175,10 +188,10 @@ func printResult(writer io.Writer, result initworkspace.Result) error {
 	if err := write(writer, ui.PhaseHeader(totalPhases, totalPhases, "MODULE", "Installing tool dependencies")); err != nil {
 		return err
 	}
-	if err := write(writer, ui.PhaseItem(gavelModule, "CREATED", true)); err != nil {
+	if err := write(writer, ui.PhaseItem(gavelModule, "WRITTEN", true)); err != nil {
 		return err
 	}
-	if err := write(writer, ui.PhaseItem("MODULE.bazel", fileStatus(result.Modified, "MODULE.bazel", "UPDATED"), true)); err != nil {
+	if err := write(writer, ui.PhaseItem("MODULE.bazel", fileStatus(result.Modified, "MODULE.bazel", "WRITTEN"), true)); err != nil {
 		return err
 	}
 	for _, binary := range result.Binaries {
@@ -202,7 +215,7 @@ func printResult(writer io.Writer, result initworkspace.Result) error {
 func printArchitecture(writer io.Writer, result initworkspace.Result) error {
 	switch result.Architecture {
 	case initworkspace.ArchitectureCreated:
-		if err := write(writer, ui.PhaseItem(architectureFile, "CREATED", true)); err != nil {
+		if err := write(writer, ui.PhaseItem(architectureFile, "WRITTEN", true)); err != nil {
 			return err
 		}
 	case initworkspace.ArchitectureKept:
@@ -211,7 +224,7 @@ func printArchitecture(writer io.Writer, result initworkspace.Result) error {
 		}
 	}
 	for _, unchecked := range result.WithoutArchitecture {
-		line := fmt.Sprintf("Architecture is not checked for %s: none of the folders gavel knows is there (%s).", unchecked.Language, strings.Join(unchecked.Folders, ", "))
+		line := fmt.Sprintf("Architecture is not checked for %s: %s.", unchecked.Language, unchecked.Reason)
 		if err := writef(writer, "  %s\n", ui.Dim.Render(line)); err != nil {
 			return err
 		}
@@ -226,6 +239,17 @@ func printArchitecture(writer io.Writer, result initworkspace.Result) error {
 		}
 	}
 	return nil
+}
+
+func otherFilesChanged(modified map[string]bool) []string {
+	var names []string
+	for name, changed := range modified {
+		if changed && name != ".bazelrc" && name != "MODULE.bazel" && name != gavelBazelrc && name != gavelModule {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 func fileStatus(modified map[string]bool, name, defaultStatus string) string {

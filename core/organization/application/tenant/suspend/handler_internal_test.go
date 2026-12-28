@@ -27,7 +27,7 @@ func TestExecuteReturnsErrorOnTenantSaveFailure(t *testing.T) {
 	repo := &stubTenantRepo{tenant: tn, saveErr: errors.New("save broken")}
 	handler := NewHandler(repo)
 
-	cmd := Command{tenantID: tn.ID(), occurredAt: internalTestTime.Add(time.Hour)}
+	cmd := Command{slug: tn.Slug(), occurredAt: internalTestTime.Add(time.Hour)}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save tenant")

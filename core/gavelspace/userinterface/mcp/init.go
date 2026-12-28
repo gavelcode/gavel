@@ -18,7 +18,7 @@ type InitInput struct {
 func RegisterInit(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "gavel_init",
-		Description: "Initialize Gavel in the workspace from an existing gavel.yaml. Installs Bazel aspects, registers tool dependencies in MODULE.bazel, and sets up .bazelrc includes. A file that cannot be used, or that selects archtest or dddcheck with no architecture.yml to propose, changes nothing.",
+		Description: "Initialize Gavel in the workspace from an existing gavel.yaml. Installs Bazel aspects, registers tool dependencies in MODULE.bazel, sets up .bazelrc includes, and adds the gavel_lint_config filegroup to the root BUILD.bazel (or BUILD) file. A file that cannot be used, or that selects archtest or dddcheck with no architecture.yml to propose, changes nothing.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input InitInput) (*mcp.CallToolResult, any, error) {
 		return executor.Answer(runInit(ctx, cli, input)), nil, nil
 	})

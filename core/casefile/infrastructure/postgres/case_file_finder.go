@@ -35,7 +35,7 @@ func NewCaseFileFinder(db *database.DB) *CaseFileFinder {
 func (q *CaseFileFinder) List(ctx context.Context, tenantID tenant.TenantID, filters casefilelist.Filters, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
 	var items []casefilelist.CaseFileSummary
 	var total int
-	err := readInOneView(ctx, q.db, func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, q.db, "the case file list", func(transaction *database.Tx) error {
 		var err error
 		items, total, err = listCaseFilesIn(ctx, transaction, tenantID, filters, limit, offset)
 		return err
@@ -67,7 +67,7 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 		LIMIT ? OFFSET ?
 	`, append(args, limit, offset)...)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("list case files: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -114,7 +114,7 @@ func buildCaseFileFilter(tenantID tenant.TenantID, filters casefilelist.Filters)
 
 func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (*casefileget.CaseFileDetail, error) {
 	var found *casefileget.CaseFileDetail
-	err := readInOneView(ctx, q.db, func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, q.db, "case file "+caseFileID.String(), func(transaction *database.Tx) error {
 		var err error
 		found, err = getCaseFileIn(ctx, transaction, tenantID, caseFileID)
 		return err
@@ -223,7 +223,7 @@ func loadRulingViews(ctx context.Context, transaction *database.Tx, caseFileID s
 		var ruling casefileget.RulingView
 		var passedInt int
 		if err := rows.Scan(&ruling.Subtype, &passedInt, &ruling.Detail, &ruling.State); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("scan a ruling: %w", err)
 		}
 		ruling.Passed = passedInt != 0
 		items = append(items, ruling)

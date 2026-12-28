@@ -172,11 +172,18 @@ func writeViolation(builder *strings.Builder, violation violationGroup) {
 }
 
 func writeFindingLine(builder *strings.Builder, found lintFinding) {
-	fmt.Fprintf(builder, "  %s:%d [%s] %s (%s:%s)", found.FilePath, found.Line, found.Severity, found.Message, found.Tool, found.RuleID)
+	fmt.Fprintf(builder, "  %s [%s] %s (%s:%s)", found.place(), found.Severity, found.Message, found.Tool, found.RuleID)
 	if isBridge(found.Provenance) {
 		builder.WriteString(" " + bridgeLabel)
 	}
 	builder.WriteString("\n")
+}
+
+func (f lintFinding) place() string {
+	if f.Line == 0 {
+		return f.FilePath
+	}
+	return fmt.Sprintf("%s:%d", f.FilePath, f.Line)
 }
 
 func violationPlace(sourcePkg, targetPkg string) string {

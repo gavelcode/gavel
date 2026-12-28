@@ -263,6 +263,21 @@ func TestAdoptProjectQualityGate_RejectsAnInvalidGateAndAnUnknownProject(t *test
 	require.Equal(t, http.StatusNotFound, missing.Code, missing.Body.String())
 }
 
+func TestAdoptProjectQualityGate_WithoutRulesSaysAnInitialGateNeedsOne(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, fixture, cookie, nil)
+
+	adopting := fixture.do(t, http.MethodPost, "/projects/core/quality-gate", map[string]any{}, cookie)
+	replacing := fixture.do(t, http.MethodPut, "/projects/core/quality-gate", map[string]any{}, cookie)
+
+	require.Equal(t, http.StatusBadRequest, adopting.Code, adopting.Body.String())
+	require.Contains(t, adopting.Body.String(), "an initial gate needs at least one rule")
+	require.NotContains(t, adopting.Body.String(), "send []")
+	require.Equal(t, http.StatusBadRequest, replacing.Code, replacing.Body.String())
+	require.Contains(t, replacing.Body.String(), "send [] to remove the gate")
+}
+
 func TestAdoptProjectQualityGate_NeedsAuthenticationAndTheProjectSyncScopeOrAdminRole(t *testing.T) {
 	fixture := newTestFixture(t)
 	admin := fixture.loginCookie(t, adminEmail, adminPassword)

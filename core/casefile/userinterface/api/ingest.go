@@ -118,7 +118,7 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	if !ok {
 		return gen.FinalizeCaseFile401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	if req.Body == nil || !validTests(string(req.Body.Tests)) {
+	if req.Body == nil {
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(outdatedClientMessage)}, nil
 	}
 
@@ -130,6 +130,9 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 		reported.NewCodeGap = *req.Body.NewCodeGap
 	}
 	cmd, err := finalize.NewCommand(principal.TenantID, req.Id.String(), reported)
+	if errors.Is(err, finalize.ErrUnknownTests) {
+		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(outdatedClientMessage)}, nil
+	}
 	if err != nil {
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
@@ -165,15 +168,6 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 }
 
 const outdatedClientMessage = "this server judges the run itself: send tests (passed, failed, incomplete or not_run) and update the gavel CLI"
-
-func validTests(tests string) bool {
-	switch tests {
-	case "passed", "failed", "incomplete", "not_run":
-		return true
-	default:
-		return false
-	}
-}
 
 func mapFinalizeError(err error) (gen.FinalizeCaseFileResponseObject, error) {
 	switch apperr.Of(err) {

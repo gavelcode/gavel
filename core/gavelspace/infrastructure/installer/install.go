@@ -165,7 +165,11 @@ func installLintConfigFilegroup(root string) (bool, error) {
 		return false, fmt.Errorf("read %s: %w", filepath.Base(path), err)
 	}
 
-	if strings.Contains(string(existing), "gavel_lint_config") {
+	declared, err := lintConfigDeclared(root)
+	if err != nil {
+		return false, err
+	}
+	if declared {
 		return false, nil
 	}
 

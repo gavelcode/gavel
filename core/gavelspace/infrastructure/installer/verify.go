@@ -65,7 +65,7 @@ func verifyFiles(workspacePath string) []string {
 		issues = append(issues, err.Error())
 	}
 
-	return issues
+	return append(issues, lintConfigIssue(workspacePath)...)
 }
 
 func missingRegistries(workspacePath string) []string {

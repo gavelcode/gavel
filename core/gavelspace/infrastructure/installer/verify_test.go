@@ -156,3 +156,64 @@ func TestWithoutTooling_JudgeKeepsAskingOnlyForTheFilesAndTheIncludes(t *testing
 	require.NoError(t, err)
 	assert.Empty(t, issues)
 }
+
+func TestVerifyStructure_WithoutTheLintConfigFilegroup(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	require.NoError(t, os.Remove(filepath.Join(root, "BUILD.bazel")))
+
+	issues := verify(t, root, []string{"go"})
+
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], "gavel_lint_config")
+	assert.Contains(t, issues[0], "BUILD.bazel")
+}
+
+func TestVerifyStructure_ACommentedOutLintConfigFilegroupIsNotThere(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	write(t, root, "BUILD.bazel", "# filegroup(\n#     name = \"gavel_lint_config\",\n# )\n")
+
+	issues := verify(t, root, []string{"go"})
+
+	require.Len(t, issues, 1)
+}
+
+func TestVerifyStructure_TheLintConfigMayBeAnyRuleInTheRootBuild(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	write(t, root, "BUILD", "exports_files(\n    [\"x\"],\n)\nconfig_group(name = \"gavel_lint_config\")\n")
+	require.NoError(t, os.Remove(filepath.Join(root, "BUILD.bazel")))
+
+	assert.Empty(t, verify(t, root, []string{"go"}))
+}
+
+func TestVerifyStructure_TheLintConfigIsLookedForInTheBuildFileThatBazelReads(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	write(t, root, "BUILD", "filegroup(name = \"gavel_lint_config\")\n")
+	write(t, root, "BUILD.bazel", "\n")
+
+	issues := verify(t, root, []string{"go"})
+
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], "BUILD.bazel")
+}
+
+func TestStructureOnly_AlsoNeedsTheLintConfigFilegroup(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	require.NoError(t, os.Remove(filepath.Join(root, "BUILD.bazel")))
+
+	issues, err := installer.NewInstaller().WithoutTooling().VerifyStructure(root)
+
+	require.NoError(t, err)
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], "gavel_lint_config")
+}
+
+func TestInstall_ACommentedOutLintConfigFilegroupIsNotThere(t *testing.T) {
+	root := setupWorkspace(t, consumerModule)
+	write(t, root, "BUILD.bazel", "# filegroup(name = \"gavel_lint_config\")\n")
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	assert.Empty(t, verify(t, root, []string{"go"}))
+	assert.Equal(t, 1, activeLines(readRaw(t, filepath.Join(root, "BUILD.bazel")), `name = "gavel_lint_config",`))
+}

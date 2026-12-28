@@ -32,7 +32,7 @@ func NewCommandByKey(rawTenantID, rawProjectKey string, branch string) (Command,
 	}
 	projectTarget, err := reviseproject.ByKeyText(rawProjectKey)
 	if err != nil {
-		return Command{}, err
+		return Command{}, fmt.Errorf("read the project key of the command: %w", err)
 	}
 	return newCommand(rawTenantID, projectTarget, branch)
 }

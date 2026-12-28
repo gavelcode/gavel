@@ -82,14 +82,14 @@ func (h *Handler) ListProjectPleadings(ctx context.Context, req gen.ListProjectP
 		return gen.ListProjectPleadings401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
 	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
-	q, err := pleadinglist.NewQueryByKey(principal.TenantID, string(req.Key), limit, offset)
+	query, err := pleadinglist.NewQueryByKey(principal.TenantID, string(req.Key), limit, offset)
 	if apperr.Of(err) == apperr.NotFound {
 		return gen.ListProjectPleadings404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.deps.ListPleadings.Execute(ctx, q)
+	res, err := h.deps.ListPleadings.Execute(ctx, query)
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.ListProjectPleadings404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil

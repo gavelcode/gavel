@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -114,7 +115,11 @@ func (r *conflictRepo) FindByID(ctx context.Context, tenantID tenant.TenantID, i
 }
 
 func (r *conflictRepo) FindByKey(ctx context.Context, tenantID tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {
-	return r.inner.FindByKey(ctx, tenantID, key)
+	project, err := r.inner.FindByKey(ctx, tenantID, key)
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("find project by key: %w", err)
+	}
+	return project, nil
 }
 
 type staleRepo struct {

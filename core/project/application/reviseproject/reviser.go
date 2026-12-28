@@ -64,7 +64,15 @@ func (r *Reviser) Revise(ctx context.Context, tenantID tenant.TenantID, target T
 
 func (r *Reviser) find(ctx context.Context, tenantID tenant.TenantID, target Target) (aggregates.Project, error) {
 	if !target.Key().IsZero() {
-		return r.projects.FindByKey(ctx, tenantID, target.Key())
+		project, err := r.projects.FindByKey(ctx, tenantID, target.Key())
+		if err != nil {
+			return aggregates.Project{}, fmt.Errorf("find project by key: %w", err)
+		}
+		return project, nil
 	}
-	return r.projects.FindByID(ctx, tenantID, target.ID())
+	project, err := r.projects.FindByID(ctx, tenantID, target.ID())
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("find project by id: %w", err)
+	}
+	return project, nil
 }

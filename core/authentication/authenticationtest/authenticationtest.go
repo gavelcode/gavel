@@ -75,7 +75,7 @@ func Password(tb testing.TB, raw string) password.Password {
 
 func Credential(
 	tb testing.TB, credentials authrepos.PasswordCredentialRepository, hasher services.PasswordHasher,
-	userID uservo.UserID, plain string, mustChange bool, at time.Time,
+	userID uservo.UserID, plain string, mustChange bool, since time.Time,
 ) passwordcredential.PasswordCredential {
 	tb.Helper()
 	hash, err := hasher.Hash(tb.Context(), Password(tb, plain))
@@ -84,7 +84,7 @@ func Credential(
 	if mustChange {
 		build = passwordcredential.NewTemporaryPasswordCredential
 	}
-	credential, err := build(userID, hash, at)
+	credential, err := build(userID, hash, since)
 	require.NoError(tb, err)
 	require.NoError(tb, credentials.Save(tb.Context(), credential))
 	saved, err := credentials.ByUserID(tb.Context(), userID)

@@ -183,6 +183,11 @@
   output says so); `init --from` with a file that cannot be read, or that selects
   `archtest` with nothing to propose, leaves the previous files as they were.
   `.gavel/gavel.yaml` is replaced whole, keeping its permissions.
+  It writes only `.gavel/gavel.yaml` or the `--config` it is given, never a
+  `gavel.yaml` at the root (which only counts as already declared), stops with
+  an `architecture.yml` that no run could use, and declares the workspace last,
+  so an install that fails leaves it undeclared. A layer that is a link inside
+  the repository is found.
 - **Fixed: `detect_cycles` without an architecture tool no longer approves
   `architecture_violations`.** With no architecture report the circles are not
   looked for, so the rule fails with `no architecture evidence was submitted`

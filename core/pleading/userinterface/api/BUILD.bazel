@@ -25,10 +25,13 @@ go_test(
     name = "api_test",
     srcs = [
         "fakes_test.go",
+        "gate_page_test.go",
         "handler_test.go",
     ],
     deps = [
         ":api",
+        "//core/casefile/application/latestverdicts",
+        "//core/casefile/domain/valueobjects",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
         "//core/platform/userinterface/api/gen",
@@ -38,6 +41,7 @@ go_test(
         "//core/pleading/application/get",
         "//core/pleading/application/list",
         "//core/pleading/domain/valueobjects",
+        "//core/pleading/infrastructure/casefileverdicts",
         "//core/pleading/infrastructure/memory",
         "//core/project/domain/valueobjects",
         "@com_github_google_uuid//:uuid",

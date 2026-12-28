@@ -123,7 +123,7 @@ func TestExecute_AFileThatCannotBeReadAtAllIsNotCalledMissing(t *testing.T) {
 }
 
 func TestExecute_AnErrorWithoutAPathNamesTheDefaultPlace(t *testing.T) {
-	result := run(t, &fakeVerifier{}, &fakeLoader{err: errors.New("load workspace: boom")})
+	result := run(t, &fakeVerifier{}, &fakeLoader{err: errors.New("boom")})
 
 	assert.Equal(t, []string{".gavel/gavel.yaml cannot be used: boom"}, texts(result))
 }
@@ -182,4 +182,13 @@ func TestNewQuery_RefusesAnEmptyWorkspace(t *testing.T) {
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	assert.Panics(t, func() { validateworkspace.NewHandler(nil, &fakeLoader{}) })
 	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, nil) })
+}
+
+func TestExecute_TheReasonStartsFromTheCauseOfTheDeclarationErrorAndKeepsItsOwnWords(t *testing.T) {
+	cause := fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError("/repo/.gavel/gavel.yaml",
+		fmt.Errorf("%w: %w: load workspace: the bridge is wrong", loadgavelspace.ErrInvalidDeclaration, loadgavelspace.ErrInvalidDeclaration)))
+
+	result := run(t, &fakeVerifier{}, &fakeLoader{err: cause})
+
+	assert.Equal(t, []string{".gavel/gavel.yaml cannot be used: load workspace: the bridge is wrong"}, texts(result))
 }

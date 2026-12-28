@@ -93,9 +93,14 @@ func declarationIssue(query Query, err error) Issue {
 }
 
 func reasonOf(err error) string {
+	var declaration *loadgavelspace.DeclarationError
+	if errors.As(err, &declaration) {
+		err = declaration
+	}
 	reason := err.Error()
-	for _, prefix := range []string{"load workspace: ", loadgavelspace.ErrInvalidDeclaration.Error() + ": "} {
-		reason = strings.TrimPrefix(reason, prefix)
+	sentinel := loadgavelspace.ErrInvalidDeclaration.Error() + ": "
+	for strings.HasPrefix(reason, sentinel) {
+		reason = strings.TrimPrefix(reason, sentinel)
 	}
 	return reason
 }

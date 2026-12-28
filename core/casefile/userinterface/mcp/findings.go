@@ -61,6 +61,7 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 	}
 
 	notice := incompleteAnalysisNotice(lintToolFailures(resp))
+	unlooked := projectsNobodyLooked(resp)
 	found := filterFindings(resp, input.Rule, input.Severity)
 	if len(found.all()) == 0 {
 		if reported := countFindings(resp); reported > 0 && (input.Rule != "" || input.Severity != "") {
@@ -69,7 +70,10 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		if notice != "" {
 			return notice + "No finding was reported by the part of the analysis that ran.\n", nil
 		}
-		return "No findings.", nil
+		if len(unlooked) == len(resp.Projects) {
+			return notice + noAnalyzerReported(unlooked), nil
+		}
+		return notice + noAnalyzerReported(unlooked) + "No findings.", nil
 	}
 	if len(found.fresh) == 0 && !input.IncludeAccepted {
 		return notice + fmt.Sprintf("No new findings (%d already accepted).\n", len(found.accepted)), nil
@@ -83,6 +87,23 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		limit = defaultFindingsLimit
 	}
 	return notice + renderFindings(found, input.IncludeAccepted, limit), nil
+}
+
+func projectsNobodyLooked(resp lintResponse) []string {
+	var names []string
+	for _, project := range resp.Projects {
+		if project.nobodyLooked() {
+			names = append(names, project.Name)
+		}
+	}
+	return names
+}
+
+func noAnalyzerReported(projects []string) string {
+	if len(projects) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("No analyzer of %s reported anything: no finding is not a clean project.\n\n", strings.Join(projects, ", "))
 }
 
 func countFindings(resp lintResponse) int {

@@ -98,3 +98,9 @@ func TestAStoredVerdictSaysItWasAnAbsoluteRunAndWhichToolsDidNotRunInFull(t *tes
 	assert.Equal(t, []storedverdicts.ToolFailure{{Tool: "revive", Reason: "timed out", Degraded: true}}, stored.ToolFailures)
 	assert.False(t, judgeworkspace.ProjectResult{Name: "web"}.Stored().Absolute)
 }
+
+func TestAProjectNobodyAnalysedSaysSo(t *testing.T) {
+	assert.True(t, judgeworkspace.ProjectResult{Name: "core"}.NobodyLooked())
+	assert.True(t, judgeworkspace.ProjectResult{Name: "core", TargetFile: "docs/a.md", ReportedTools: []string{}}.NobodyLooked())
+	assert.False(t, judgeworkspace.ProjectResult{Name: "core", ReportedTools: []string{"golangci-lint"}}.NobodyLooked())
+}

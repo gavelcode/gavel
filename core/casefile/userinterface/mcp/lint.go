@@ -55,18 +55,18 @@ type lintResponse struct {
 }
 
 type lintProject struct {
-	Name          string             `json:"name"`
-	TargetFile    string             `json:"target_file,omitempty"`
-	Delta         *judgeDelta        `json:"delta,omitempty"`
-	Newness       judgeNewness       `json:"newness"`
-	ReportedTools *[]string          `json:"reported_tools,omitempty"`
-	Findings      []lintFinding      `json:"findings"`
-	Violations    []judgeViolation   `json:"violations,omitempty"`
-	ToolFailures  []judgeToolFailure `json:"tool_failures,omitempty"`
+	Name         string             `json:"name"`
+	TargetFile   string             `json:"target_file,omitempty"`
+	Delta        *judgeDelta        `json:"delta,omitempty"`
+	Newness      judgeNewness       `json:"newness"`
+	NobodyLooked bool               `json:"nobody_looked,omitempty"`
+	Findings     []lintFinding      `json:"findings"`
+	Violations   []judgeViolation   `json:"violations,omitempty"`
+	ToolFailures []judgeToolFailure `json:"tool_failures,omitempty"`
 }
 
 func (project lintProject) nobodyLooked() bool {
-	return project.ReportedTools != nil && len(*project.ReportedTools) == 0
+	return project.NobodyLooked
 }
 
 func (project lintProject) compared() bool { return project.Newness.FindingsCompared }

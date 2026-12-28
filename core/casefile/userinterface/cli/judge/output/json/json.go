@@ -126,6 +126,7 @@ type projectDTO struct {
 	CoverageWarning        string             `json:"coverage_warning,omitempty"`
 	UnanalyzedTools        []string           `json:"unanalyzed_tools,omitempty"`
 	ReportedTools          []string           `json:"reported_tools"`
+	NobodyLooked           bool               `json:"nobody_looked"`
 	ToolFailures           []toolFailureDTO   `json:"tool_failures,omitempty"`
 }
 
@@ -183,6 +184,7 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		CoverageWarning:        render.CoverageNotes(result.CoverageNotes),
 		UnanalyzedTools:        result.UnanalyzedTools,
 		ReportedTools:          reportedToolsOf(result),
+		NobodyLooked:           result.NobodyLooked(),
 		ToolFailures:           toToolFailureDTOs(result.ToolFailures),
 	}
 }

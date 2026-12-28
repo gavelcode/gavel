@@ -264,7 +264,7 @@ func TestRunLintFile_ABlankLineSeparatesTheViolationsFromWhatPrecedes(t *testing
 }
 
 func TestRunLintFile_NoFindingsIsNotSaidWhenNoAnalyzerLookedAtTheFile(t *testing.T) {
-	document := `{"projects":[{"name":"core","target_file":"docs/notes.md","reported_tools":[],"findings":[]}]}`
+	document := `{"projects":[{"name":"core","target_file":"docs/notes.md","reported_tools":[],"nobody_looked":true,"findings":[]}]}`
 
 	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "docs/notes.md"})
 
@@ -274,7 +274,7 @@ func TestRunLintFile_NoFindingsIsNotSaidWhenNoAnalyzerLookedAtTheFile(t *testing
 }
 
 func TestRunLintFile_NoFindingsIsSaidWhenAnAnalyzerLooked(t *testing.T) {
-	document := `{"projects":[{"name":"core","target_file":"main.go","reported_tools":["golangci-lint"],"findings":[]}]}`
+	document := `{"projects":[{"name":"core","target_file":"main.go","reported_tools":["golangci-lint"],"nobody_looked":false,"findings":[]}]}`
 
 	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "main.go"})
 
@@ -283,7 +283,7 @@ func TestRunLintFile_NoFindingsIsSaidWhenAnAnalyzerLooked(t *testing.T) {
 }
 
 func TestRunLintFile_NoFindingsIsSaidWhenAProjectLookedEvenIfAnotherDidNot(t *testing.T) {
-	document := `{"projects":[{"name":"core","target_file":"main.go","reported_tools":[],"findings":[]},{"name":"cli","target_file":"main.go","reported_tools":["golangci-lint"],"findings":[]}]}`
+	document := `{"projects":[{"name":"core","target_file":"main.go","reported_tools":[],"nobody_looked":true,"findings":[]},{"name":"cli","target_file":"main.go","reported_tools":["golangci-lint"],"nobody_looked":false,"findings":[]}]}`
 
 	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "main.go"})
 

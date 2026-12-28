@@ -234,7 +234,7 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 				return err
 			}
 		}
-		if projResult.TargetFile != "" && len(projResult.ReportedTools) == 0 {
+		if projResult.NobodyLooked() {
 			if _, err := fmt.Fprint(writer, render.NoAnalyzerLooked(projResult.Name, projResult.TargetFile)); err != nil {
 				return err
 			}

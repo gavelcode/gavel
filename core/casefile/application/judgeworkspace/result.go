@@ -48,6 +48,8 @@ type ProjectResult struct {
 	ToolFailures           []evidencedto.ToolFailure
 }
 
+func (r ProjectResult) NobodyLooked() bool { return len(r.ReportedTools) == 0 }
+
 const catalogProvenance = "catalog"
 
 func (r ProjectResult) FindingStatus(fingerprint string) string {

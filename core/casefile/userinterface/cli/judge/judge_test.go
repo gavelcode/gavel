@@ -890,9 +890,18 @@ func TestEmitResults_ATargetFileThatSomeAnalyzerLookedAtSaysNothingAboutIt(t *te
 	assert.NotContains(t, out.String(), "no analyzer")
 }
 
-func TestEmitResults_AWholeProjectRunSaysNothingAboutTargets(t *testing.T) {
+func TestEmitResults_AWholeProjectRunThatNoAnalyzerReportedOnIsNotSaidAsClean(t *testing.T) {
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass"}}
+
+	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+
+	assert.Contains(t, out.String(), "no analyzer of core reported anything: no finding is not a clean project")
+}
+
+func TestEmitResults_AWholeProjectRunThatAnAnalyzerReportedOnSaysNothingAboutIt(t *testing.T) {
+	var out bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", ReportedTools: []string{"golangci-lint"}}}
 
 	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
 

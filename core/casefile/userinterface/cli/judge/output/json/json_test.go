@@ -810,4 +810,6 @@ func TestWrite_SaysWhichToolsReportedAndAlwaysWritesTheList(t *testing.T) {
 	projects := got["projects"].([]any)
 	assert.Equal(t, []any{"golangci-lint"}, projects[0].(map[string]any)["reported_tools"])
 	assert.Equal(t, []any{}, projects[1].(map[string]any)["reported_tools"])
+	assert.Equal(t, false, projects[0].(map[string]any)["nobody_looked"])
+	assert.Equal(t, true, projects[1].(map[string]any)["nobody_looked"])
 }

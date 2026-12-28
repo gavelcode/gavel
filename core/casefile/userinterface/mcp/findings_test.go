@@ -117,6 +117,26 @@ func TestRunFindings_NoFindings(t *testing.T) {
 	assert.Contains(t, result, "No findings")
 }
 
+func TestRunFindings_NoFindingsIsNotSaidWhenNoAnalyzerReported(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[{"name":"core","nobody_looked":true,"findings":[]}]}`)
+
+	result, err := runFindings(context.Background(), cli, FindingsInput{})
+
+	require.NoError(t, err)
+	assert.NotContains(t, result, "No findings")
+	assert.Contains(t, result, "No analyzer of core reported anything")
+}
+
+func TestRunFindings_NoFindingsIsSaidWhenSomeProjectWasAnalysed(t *testing.T) {
+	cli := fakeCLI(t, `{"projects":[{"name":"core","nobody_looked":true,"findings":[]},{"name":"cli","nobody_looked":false,"findings":[]}]}`)
+
+	result, err := runFindings(context.Background(), cli, FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No findings")
+	assert.Contains(t, result, "No analyzer of core reported anything")
+}
+
 func TestRunFindings_WithProjectFilter(t *testing.T) {
 	findingsJSON := `{"projects":[{"name":"web","findings":[{"tool":"eslint","rule_id":"no-unused-vars","severity":"warning","file_path":"app.ts","line":5,"message":"unused","fingerprint":"f1"}]}]}`
 	cli := fakeCLI(t, findingsJSON)

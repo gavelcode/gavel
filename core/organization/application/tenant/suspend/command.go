@@ -9,23 +9,23 @@ import (
 )
 
 type Command struct {
-	tenantID   tenant.TenantID
+	slug       tenant.Slug
 	occurredAt time.Time
 }
 
-func NewCommand(tenantID string, occurredAt time.Time) (Command, error) {
-	if strings.TrimSpace(tenantID) == "" {
-		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
+func NewCommand(tenantSlug string, occurredAt time.Time) (Command, error) {
+	if strings.TrimSpace(tenantSlug) == "" {
+		return Command{}, fmt.Errorf("%w: tenantSlug must not be empty", ErrInvalidCommand)
 	}
-	parsedID, err := tenant.ParseTenantID(tenantID)
+	slug, err := tenant.NewSlug(tenantSlug)
 	if err != nil {
-		return Command{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidCommand, err)
+		return Command{}, fmt.Errorf("%w: tenant slug: %w", ErrInvalidCommand, err)
 	}
 	if occurredAt.IsZero() {
 		return Command{}, fmt.Errorf("%w: occurredAt must not be zero", ErrInvalidCommand)
 	}
-	return Command{tenantID: parsedID, occurredAt: occurredAt}, nil
+	return Command{slug: slug, occurredAt: occurredAt}, nil
 }
 
-func (c Command) TenantID() tenant.TenantID { return c.tenantID }
-func (c Command) OccurredAt() time.Time     { return c.occurredAt }
+func (c Command) Slug() tenant.Slug     { return c.slug }
+func (c Command) OccurredAt() time.Time { return c.occurredAt }

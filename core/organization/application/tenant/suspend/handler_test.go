@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +13,7 @@ import (
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 var (
@@ -35,7 +35,7 @@ func TestExecuteSuspendsTenant(t *testing.T) {
 	tenants := memorg.NewTenantRepository()
 	foundTenant := seedTenant(t, tenants, "acme")
 
-	cmd, err := suspend.NewCommand(foundTenant.ID().String(), testTime.Add(time.Hour))
+	cmd, err := suspend.NewCommand("acme", testTime.Add(time.Hour))
 	require.NoError(t, err)
 
 	result, err := suspend.NewHandler(tenants).Execute(context.Background(), cmd)
@@ -51,7 +51,7 @@ func TestExecuteSuspendsTenant(t *testing.T) {
 
 func TestExecuteRejectsMissingTenant(t *testing.T) {
 	tenants := memorg.NewTenantRepository()
-	cmd, err := suspend.NewCommand(uuid.NewString(), testTime.Add(time.Hour))
+	cmd, err := suspend.NewCommand("ghost", testTime.Add(time.Hour))
 	require.NoError(t, err)
 	_, err = suspend.NewHandler(tenants).Execute(context.Background(), cmd)
 	require.Error(t, err)
@@ -60,9 +60,9 @@ func TestExecuteRejectsMissingTenant(t *testing.T) {
 
 func TestExecuteRejectsDoubleSuspend(t *testing.T) {
 	tenants := memorg.NewTenantRepository()
-	foundTenant := seedTenant(t, tenants, "acme")
+	seedTenant(t, tenants, "acme")
 
-	cmd, err := suspend.NewCommand(foundTenant.ID().String(), testTime.Add(time.Hour))
+	cmd, err := suspend.NewCommand("acme", testTime.Add(time.Hour))
 	require.NoError(t, err)
 	_, err = suspend.NewHandler(tenants).Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -73,11 +73,19 @@ func TestExecuteRejectsDoubleSuspend(t *testing.T) {
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {
-	_, err := suspend.NewCommand("", testTime)
+	_, err := suspend.NewCommand(" ", testTime)
 	require.Error(t, err)
 	require.ErrorIs(t, err, suspend.ErrInvalidCommand)
 
-	_, err = suspend.NewCommand(uuid.NewString(), time.Time{})
+	_, err = suspend.NewCommand("acme", time.Time{})
 	require.Error(t, err)
 	require.ErrorIs(t, err, suspend.ErrInvalidCommand)
+}
+
+func TestNewCommandRefusesASlugThatIsNotOne(t *testing.T) {
+	_, err := suspend.NewCommand("Not A Slug!", testTime)
+
+	require.ErrorIs(t, err, suspend.ErrInvalidCommand)
+	assert.Equal(t, failure.Validation, failure.Of(err))
+	assert.Contains(t, err.Error(), "tenant slug:")
 }

@@ -101,8 +101,6 @@ go_library(
         "//core/organization/application/tenant/activate",
         "//core/organization/application/tenant/provision",
         "//core/organization/application/tenant/suspend",
-        "//core/organization/domain/aggregates/tenant",
-        "//core/organization/domain/valueobjects/tenant",
         "//core/organization/infrastructure/bootstrap",
         "//core/organization/infrastructure/postgres",
         "//core/organization/userinterface/api",

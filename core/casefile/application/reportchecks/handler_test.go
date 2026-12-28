@@ -158,7 +158,7 @@ func TestHandler_SaysThereIsNothingToReportWhenNothingWasJudged(t *testing.T) {
 	_, err := setup.run(t)
 
 	require.ErrorIs(t, err, reportchecks.ErrNothingToReport)
-		assert.Empty(t, setup.publisher.calls)
+	assert.Empty(t, setup.publisher.calls)
 }
 
 func TestHandler_ReturnsTheErrorOfTheStoreThatIsNotTheAbsenceOfResults(t *testing.T) {

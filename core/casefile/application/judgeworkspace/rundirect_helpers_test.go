@@ -81,7 +81,7 @@ func buildCollectedEvidence(t *testing.T, fingerprints []string, coveragePct flo
 		})
 	}
 
-	var evidences []evidencedto.Evidence
+	evidences := make([]evidencedto.Evidence, 0, 2)
 
 	evidences = append(evidences, evidencedto.Evidence{
 		Subtype:     evidence.SubtypeCodeQuality.String(),

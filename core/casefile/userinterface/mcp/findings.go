@@ -151,14 +151,27 @@ func filterFindings(resp lintResponse, rule, severity string) sortedFindings {
 			if uncompared && !slices.Contains(found.uncompared, project.Name) {
 				found.uncompared = append(found.uncompared, project.Name)
 			}
-			if finding.accepted() {
-				found.accepted = append(found.accepted, finding)
-				continue
-			}
-			found.fresh = append(found.fresh, finding)
+			found.keep(project.Name, finding)
 		}
 	}
 	return found
+}
+
+func (found *sortedFindings) keep(project string, finding lintFinding) {
+	bucket := &found.fresh
+	if finding.accepted() {
+		bucket = &found.accepted
+	}
+	if finding.Fingerprint != "" {
+		if position := slices.IndexFunc(*bucket, func(seen lintFinding) bool { return seen.Fingerprint == finding.Fingerprint }); position >= 0 {
+			if !slices.Contains((*bucket)[position].projects, project) {
+				(*bucket)[position].projects = append((*bucket)[position].projects, project)
+			}
+			return
+		}
+	}
+	finding.projects = []string{project}
+	*bucket = append(*bucket, finding)
 }
 
 func renderFindings(found sortedFindings, includeAccepted bool, limit int) string {
@@ -201,7 +214,9 @@ func renderFindings(found sortedFindings, includeAccepted bool, limit int) strin
 }
 
 func writeAcceptedLine(builder *strings.Builder, found lintFinding) {
-	fmt.Fprintf(builder, "  %s [%s] %s (%s:%s) [already accepted]\n", found.place(), found.Severity, found.Message, found.Tool, found.RuleID)
+	fmt.Fprintf(builder, "  %s [%s] %s (%s:%s)", found.place(), found.Severity, found.Message, found.Tool, found.RuleID)
+	writeProjects(builder, found)
+	builder.WriteString(" [already accepted]\n")
 }
 
 func summarizeByRule(findings []lintFinding) string {

@@ -167,6 +167,32 @@ const twoFindings = `{"projects":[{"name":"core","findings":[
 	{"tool":"golangci-lint","rule_id":"varnamelen","severity":"warning","file_path":"b.go","line":2,"message":"y","fingerprint":"f2"}
 ]}]}`
 
+const sameFindingInTwoProjects = `{"projects":[
+	{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"shared/a.go","line":1,"message":"x","fingerprint":"f1"},{"tool":"golangci-lint","rule_id":"govet","severity":"error","file_path":"core/b.go","line":2,"message":"y","fingerprint":"f2"}]},
+	{"name":"web","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"shared/a.go","line":1,"message":"x","fingerprint":"f1"}]}]}`
+
+func TestRunFindings_AFindingCoveredByTwoProjectsIsListedOnceAndSaysWhichProjects(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, sameFindingInTwoProjects), FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "# Findings (2)")
+	assert.Equal(t, 1, strings.Count(result, "shared/a.go:1"), result)
+	assert.Contains(t, result, "shared/a.go:1 [error] x (golangci-lint:errcheck) [in core, web]")
+	assert.NotContains(t, result, "core/b.go:2 [error] y (golangci-lint:govet) [in")
+}
+
+func TestRunLintFile_AFindingCoveredByTwoProjectsIsListedOnce(t *testing.T) {
+	document := `{"projects":[
+	{"name":"core","target_file":"shared/a.go","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"shared/a.go","line":1,"message":"x","fingerprint":"f1"}]},
+	{"name":"web","target_file":"shared/a.go","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"shared/a.go","line":1,"message":"x","fingerprint":"f1"}]}]}`
+
+	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "shared/a.go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(result, "Line 1:"), result)
+	assert.Contains(t, result, "[in core, web]")
+}
+
 func TestRunFindings_ASeverityThatDoesNotExistIsRefusedBeforeTheCLIRuns(t *testing.T) {
 	_, err := runFindings(context.Background(), failingCLI(t), FindingsInput{Severity: "critical"})
 

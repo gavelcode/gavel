@@ -174,7 +174,14 @@ func writeFindingLine(builder *strings.Builder, found lintFinding) {
 	if isBridge(found.Provenance) {
 		builder.WriteString(" " + bridgeLabel)
 	}
+	writeProjects(builder, found)
 	builder.WriteString("\n")
+}
+
+func writeProjects(builder *strings.Builder, found lintFinding) {
+	if len(found.projects) > 1 {
+		fmt.Fprintf(builder, " [in %s]", strings.Join(found.projects, ", "))
+	}
 }
 
 func (f lintFinding) place() string {

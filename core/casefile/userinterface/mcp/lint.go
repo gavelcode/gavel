@@ -42,6 +42,8 @@ type lintFinding struct {
 	Fingerprint string `json:"fingerprint"`
 	Status      string `json:"status,omitempty"`
 	Provenance  string `json:"provenance,omitempty"`
+
+	projects []string
 }
 
 const bridgeLabel = "[bridge — not guaranteed by gavel]"
@@ -119,11 +121,7 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			if !project.compared() && !slices.Contains(found.uncompared, project.Name) {
 				found.uncompared = append(found.uncompared, project.Name)
 			}
-			if finding.accepted() {
-				found.accepted = append(found.accepted, finding)
-				continue
-			}
-			found.fresh = append(found.fresh, finding)
+			found.keep(project.Name, finding)
 		}
 	}
 	return renderFileFindings(file, found, violations, input.IncludeAccepted, notesBlock(notesOfLint(resp)), incompleteIn(notesOfLint(resp)), unlooked), nil
@@ -223,6 +221,7 @@ func newFindings(file string, found sortedFindings) string {
 		if isBridge(finding.Provenance) {
 			builder.WriteString(" " + bridgeLabel)
 		}
+		writeProjects(&builder, finding)
 		builder.WriteString("\n")
 	}
 	return builder.String()
@@ -236,7 +235,9 @@ func acceptedFindings(found sortedFindings, includeAccepted bool) string {
 			fmt.Fprintf(&builder, "\nAlready accepted (%d):\n", len(found.accepted))
 		}
 		for _, finding := range found.accepted {
-			fmt.Fprintf(&builder, "%s[%s] %s (%s:%s) [already accepted]\n", linePrefix(finding.Line), finding.Severity, finding.Message, finding.Tool, finding.RuleID)
+			fmt.Fprintf(&builder, "%s[%s] %s (%s:%s)", linePrefix(finding.Line), finding.Severity, finding.Message, finding.Tool, finding.RuleID)
+			writeProjects(&builder, finding)
+			builder.WriteString(" [already accepted]\n")
 		}
 	case len(found.accepted) > 0 && len(found.fresh) > 0:
 		fmt.Fprintf(&builder, "\n%d already accepted; include_accepted: true lists them.\n", len(found.accepted))

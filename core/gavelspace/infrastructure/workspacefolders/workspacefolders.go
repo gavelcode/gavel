@@ -21,7 +21,7 @@ type Walk struct {
 	workspace string
 	err       error
 	real      string
-	seen      map[string]bool
+	linked    map[string]bool
 	links     []link
 }
 
@@ -37,7 +37,7 @@ func In(workspace string) *Walk {
 func (w *Walk) Folders() iter.Seq[string] {
 	return func(yield func(string) bool) {
 		w.err = nil
-		w.seen = map[string]bool{}
+		w.linked = map[string]bool{}
 		w.links = nil
 		realRoot, err := filepath.EvalSymlinks(w.workspace)
 		if err != nil {
@@ -51,9 +51,10 @@ func (w *Walk) Folders() iter.Seq[string] {
 		for len(w.links) > 0 {
 			next := w.links[0]
 			w.links = w.links[1:]
-			if w.seen[next.real] {
+			if w.linked[next.real] {
 				continue
 			}
+			w.linked[next.real] = true
 			if !w.visit(next.folder, next.real, false, yield) {
 				return
 			}
@@ -70,7 +71,6 @@ func (w *Walk) remember(err error) {
 }
 
 func (w *Walk) visit(folder, real string, root bool, yield func(string) bool) bool {
-	w.seen[real] = true
 	entries, err := os.ReadDir(filepath.Join(w.workspace, filepath.FromSlash(folder)))
 	if err != nil {
 		if root || !errors.Is(err, fs.ErrNotExist) {

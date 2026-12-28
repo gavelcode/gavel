@@ -168,17 +168,31 @@ func TestFolders_ADisappearedFolderIsNotAnError(t *testing.T) {
 	require.NoError(t, walk.Err())
 }
 
-func TestFolders_NeverGivesTheSameRealFolderTwiceThroughLinks(t *testing.T) {
+func TestFolders_AFolderReachedThroughALinkIsAlsoGivenByThePathOfTheLink(t *testing.T) {
 	root := t.TempDir()
-	writeFile(t, root, "real/domain/order.go")
-	require.NoError(t, os.MkdirAll(filepath.Join(root, "view"), 0o755))
-	require.NoError(t, os.Symlink(filepath.Join(root, "real", "domain"), filepath.Join(root, "view", "domain")))
+	writeFile(t, root, "libs/domain/order.go")
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "internal"), 0o755))
+	require.NoError(t, os.Symlink("../libs/domain", filepath.Join(root, "internal", "domain")))
 
 	walk := workspacefolders.In(root)
 	folders := collect(walk)
 
 	require.NoError(t, walk.Err())
-	assert.Equal(t, []string{"real/domain"}, folders)
+	assert.Equal(t, []string{"libs/domain", "internal/domain"}, folders)
+}
+
+func TestFolders_EachTargetIsWalkedOnceThroughALink(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "real/domain/order.go")
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "view"), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(root, "real", "domain"), filepath.Join(root, "view", "domain")))
+	require.NoError(t, os.Symlink(filepath.Join(root, "real", "domain"), filepath.Join(root, "view", "again")))
+
+	walk := workspacefolders.In(root)
+	folders := collect(walk)
+
+	require.NoError(t, walk.Err())
+	assert.Equal(t, []string{"real/domain", "view/again"}, folders)
 }
 
 func TestFolders_FollowsALinkIntoAFolderTheWalkSkipsAndGivesThePathOfTheLink(t *testing.T) {
@@ -206,7 +220,7 @@ func TestFolders_FollowsARelativeLinkAndGivesTheFoldersBelowItByTheLinkPath(t *t
 	assert.Equal(t, []string{"libs/pkg/lib"}, folders)
 }
 
-func TestFolders_ALinkLoopEndsAndEachRealFolderIsGivenOnce(t *testing.T) {
+func TestFolders_ALinkLoopEnds(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "a/file.go")
 	require.NoError(t, os.Symlink(root, filepath.Join(root, "a", "back")))
@@ -216,7 +230,7 @@ func TestFolders_ALinkLoopEndsAndEachRealFolderIsGivenOnce(t *testing.T) {
 	folders := collect(walk)
 
 	require.NoError(t, walk.Err())
-	assert.Equal(t, []string{"a"}, folders)
+	assert.Equal(t, []string{"a", "a/back/a", "again"}, folders)
 }
 
 func TestFolders_DoesNotFollowALinkThatLeavesTheWorkspace(t *testing.T) {

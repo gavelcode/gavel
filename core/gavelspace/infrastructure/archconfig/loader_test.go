@@ -107,6 +107,19 @@ func TestLoadPolicyOfALayerThatMatchesNoFolderIsAnErrorOfTheFile(t *testing.T) {
 	assert.NotContains(t, err.Error(), workspace)
 }
 
+func TestLoadPolicyOfALayerThatIsALinkInsideTheRepositoryIsGood(t *testing.T) {
+	workspace := writePolicy(t, "layers:\n  domain: [\"internal/domain/...\"]\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "libs", "domain"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "libs", "domain", "a.go"), []byte("x"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "internal"), 0o755))
+	require.NoError(t, os.Symlink("../libs/domain", filepath.Join(workspace, "internal", "domain")))
+
+	policy, err := archconfig.NewPolicyLoader().LoadPolicy(workspace)
+
+	require.NoError(t, err)
+	assert.Len(t, policy.Layers(), 1)
+}
+
 func TestLoadPolicyDoesNotMindAFolderThatCannotBeReadWhenEveryLayerWasFound(t *testing.T) {
 	workspace := writePolicy(t, "layers:\n  domain: [\"d/...\"]\n")
 	blocked := filepath.Join(workspace, "a")

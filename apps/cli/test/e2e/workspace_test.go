@@ -54,7 +54,7 @@ func initializedWorkspace(t *testing.T) string {
 	initResult := runGavelInDir(t, workspace, "init", "--from=.gavel/gavel.yaml")
 	require.Equal(t, 0, initResult.ExitCode, "init should succeed\nstdout: %s\nstderr: %s", initResult.Stdout, initResult.Stderr)
 	validateResult := runGavelInDir(t, workspace, "validate")
-	require.Equal(t, 0, validateResult.ExitCode, "validate should pass before the case breaks something\nstdout: %s", validateResult.Stdout)
+	require.Equal(t, 0, validateResult.ExitCode, "validate should pass before the case spoils something\nstdout: %s", validateResult.Stdout)
 	return workspace
 }
 
@@ -68,35 +68,35 @@ func replaceInFile(t *testing.T, path, old, replacement string) {
 
 func TestValidate_SaysInvalidWhenWhatGavelNeedsCannotBeUsed(t *testing.T) {
 	cases := map[string]struct {
-		break_ func(t *testing.T, workspace string)
+		spoil  func(t *testing.T, workspace string)
 		wanted string
 	}{
 		"no gavel.yaml": {
-			break_: func(t *testing.T, workspace string) {
+			spoil: func(t *testing.T, workspace string) {
 				require.NoError(t, os.Remove(filepath.Join(workspace, ".gavel", "gavel.yaml")))
 			},
 			wanted: ".gavel/gavel.yaml not found",
 		},
 		"a gate that asks for more than a whole": {
-			break_: func(t *testing.T, workspace string) {
+			spoil: func(t *testing.T, workspace string) {
 				replaceInFile(t, filepath.Join(workspace, ".gavel", "gavel.yaml"), "min: 90", "min: 200")
 			},
 			wanted: ".gavel/gavel.yaml cannot be used",
 		},
 		"a tool that does not exist": {
-			break_: func(t *testing.T, workspace string) {
+			spoil: func(t *testing.T, workspace string) {
 				replaceInFile(t, filepath.Join(workspace, ".gavel", "gavel.yaml"), "golangci-lint", "golangci-lnt")
 			},
 			wanted: `unknown tool "golangci-lnt"`,
 		},
 		"a layer that matches no folder": {
-			break_: func(t *testing.T, workspace string) {
+			spoil: func(t *testing.T, workspace string) {
 				replaceInFile(t, filepath.Join(workspace, ".gavel", "architecture.yml"), "internal/domain/...", "internal/domian/...")
 			},
 			wanted: ".gavel/architecture.yml cannot be used",
 		},
 		"an include that is commented out": {
-			break_: func(t *testing.T, workspace string) {
+			spoil: func(t *testing.T, workspace string) {
 				replaceInFile(t, filepath.Join(workspace, "MODULE.bazel"), `include("//:.gavel/gavel.MODULE.bazel")`, `# include("//:.gavel/gavel.MODULE.bazel")`)
 			},
 			wanted: "MODULE.bazel missing",
@@ -105,7 +105,7 @@ func TestValidate_SaysInvalidWhenWhatGavelNeedsCannotBeUsed(t *testing.T) {
 	for name, scenario := range cases {
 		t.Run(name, func(t *testing.T) {
 			workspace := initializedWorkspace(t)
-			scenario.break_(t, workspace)
+			scenario.spoil(t, workspace)
 
 			result := runGavelInDir(t, workspace, "validate")
 
@@ -152,4 +152,81 @@ func TestInit_FromTheFileThatIsThereKeepsItsCommentsAndValidateStaysValid(t *tes
 	require.NoError(t, err)
 	assert.Equal(t, commented, string(after))
 	assert.Equal(t, 0, runGavelInDir(t, workspace, "validate").ExitCode)
+}
+
+func TestValidate_ALayerThatIsALinkInsideTheRepositoryIsValid(t *testing.T) {
+	workspace := initializedWorkspace(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "libs"), 0o755))
+	require.NoError(t, os.Rename(filepath.Join(workspace, "internal", "domain"), filepath.Join(workspace, "libs", "domain")))
+	require.NoError(t, os.Symlink(filepath.Join("..", "libs", "domain"), filepath.Join(workspace, "internal", "domain")))
+
+	result := runGavelInDir(t, workspace, "validate")
+
+	assert.Equal(t, 0, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+	assert.Contains(t, result.Stdout, "VALID")
+	assert.NotContains(t, result.Stdout, "INVALID")
+}
+
+func moveDeclarationToTheRoot(t *testing.T, workspace string) []byte {
+	t.Helper()
+	inside := filepath.Join(workspace, ".gavel", "gavel.yaml")
+	data, err := os.ReadFile(inside)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "gavel.yaml"), data, 0o644))
+	require.NoError(t, os.Remove(inside))
+	return data
+}
+
+func TestInit_AFileAtTheRootDeclaresTheWorkspaceAndIsNeverReplaced(t *testing.T) {
+	workspace := initializedWorkspace(t)
+	declared := moveDeclarationToTheRoot(t, workspace)
+
+	plain := runGavelInDir(t, workspace, "init")
+
+	assert.Equal(t, 0, plain.ExitCode, "stdout: %s\nstderr: %s", plain.Stdout, plain.Stderr)
+	assert.Contains(t, plain.Stdout, "gavel.yaml")
+	assert.NotContains(t, plain.Stdout, ".gavel/gavel.yaml")
+
+	other := filepath.Join(t.TempDir(), "other.yaml")
+	require.NoError(t, os.WriteFile(other, []byte(strings.Replace(string(declared), "min: 90", "min: 80", 1)), 0o644))
+	reapplied := runGavelInDir(t, workspace, "init", "--from="+other)
+
+	require.Equal(t, 0, reapplied.ExitCode, "stdout: %s\nstderr: %s", reapplied.Stdout, reapplied.Stderr)
+	root, err := os.ReadFile(filepath.Join(workspace, "gavel.yaml"))
+	require.NoError(t, err)
+	assert.Equal(t, string(declared), string(root))
+	_, err = os.Stat(filepath.Join(workspace, ".gavel", "gavel.yaml"))
+	assert.NoError(t, err)
+}
+
+func TestInit_FromAFileTheInstallerRefusesLeavesTheWorkspaceUndeclared(t *testing.T) {
+	workspace := copiedWorkspace(t)
+	require.NoError(t, os.Remove(filepath.Join(workspace, ".gavel", "gavel.yaml")))
+	clashing := filepath.Join(t.TempDir(), "clashing.yaml")
+	text := `name: example-go-repo
+projects:
+    - name: one
+      pattern: //a/...
+      tooling:
+        go: [golangci-lint]
+      bridges:
+        - name: shared
+          aspect: //tools:one.bzl%one
+          sarif_suffix: .sarif
+    - name: two
+      pattern: //b/...
+      tooling:
+        go: [golangci-lint]
+      bridges:
+        - name: shared
+          aspect: //tools:two.bzl%two
+          sarif_suffix: .sarif
+`
+	require.NoError(t, os.WriteFile(clashing, []byte(text), 0o644))
+
+	result := runGavelInDir(t, workspace, "init", "--from="+clashing)
+
+	assert.Equal(t, 1, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+	_, err := os.Stat(filepath.Join(workspace, ".gavel", "gavel.yaml"))
+	assert.ErrorIs(t, err, fs.ErrNotExist)
 }

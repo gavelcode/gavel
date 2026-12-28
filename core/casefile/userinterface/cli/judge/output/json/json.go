@@ -42,7 +42,17 @@ type toolFailureDTO struct {
 	Provenance string `json:"provenance"`
 }
 
+type newnessDTO struct {
+	FindingsCompared   bool `json:"findings_compared"`
+	NewFindings        int  `json:"new_findings"`
+	AcceptedFindings   int  `json:"accepted_findings"`
+	ViolationsCompared bool `json:"violations_compared"`
+	NewViolations      int  `json:"new_violations"`
+	AcceptedViolations int  `json:"accepted_violations"`
+}
+
 type violationDTO struct {
+	ID        string `json:"id"`
 	Rule      string `json:"rule"`
 	SourcePkg string `json:"source_pkg"`
 	TargetPkg string `json:"target_pkg"`
@@ -96,6 +106,7 @@ type projectDTO struct {
 	FindingsTree           *tree.FindingsNode `json:"findings_tree,omitempty"`
 	Violations             []violationDTO     `json:"violations,omitempty"`
 	Delta                  *deltaDTO          `json:"delta,omitempty"`
+	Newness                newnessDTO         `json:"newness"`
 	BuildWarning           string             `json:"build_warning,omitempty"`
 	CoverageWarning        string             `json:"coverage_warning,omitempty"`
 	UnanalyzedTools        []string           `json:"unanalyzed_tools,omitempty"`
@@ -151,6 +162,7 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		Findings:               toFindingDTOs(result),
 		Violations:             toViolationDTOs(result),
 		Delta:                  toDeltaDTO(result),
+		Newness:                newnessDTO(result.Newness),
 		BuildWarning:           result.BuildWarning,
 		CoverageWarning:        render.CoverageNotes(result.CoverageNotes),
 		UnanalyzedTools:        result.UnanalyzedTools,
@@ -259,6 +271,7 @@ func toViolationDTOs(result judgeworkspace.ProjectResult) []violationDTO {
 	out := make([]violationDTO, 0, len(result.Violations))
 	for _, violation := range result.Violations {
 		out = append(out, violationDTO{
+			ID:        violation.ID(),
 			Rule:      violation.Rule,
 			SourcePkg: violation.SourcePkg,
 			TargetPkg: violation.TargetPkg,

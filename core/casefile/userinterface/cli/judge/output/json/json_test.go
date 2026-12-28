@@ -685,3 +685,41 @@ func TestWrite_SaysWhereTheGateCameFromAndTheServerWhenThereIsOne(t *testing.T) 
 	assert.NotContains(t, projects[1].(map[string]any), "server_url")
 	assert.Equal(t, "gavel.yaml", projects[2].(map[string]any)["gate_from"], "a result from before the field existed was judged with gavel.yaml")
 }
+
+func TestWrite_SaysHowManyFindingsAndViolationsAreNewAndHowManyAreAccepted(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{
+		Name: "core",
+		Newness: judgeworkspace.Newness{
+			FindingsCompared: true, NewFindings: 2, AcceptedFindings: 9,
+			ViolationsCompared: true, NewViolations: 1, AcceptedViolations: 3,
+		},
+	}}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	newness := got["projects"].([]any)[0].(map[string]any)["newness"].(map[string]any)
+	assert.Equal(t, map[string]any{
+		"findings_compared": true, "new_findings": float64(2), "accepted_findings": float64(9),
+		"violations_compared": true, "new_violations": float64(1), "accepted_violations": float64(3),
+	}, newness)
+}
+
+func TestWrite_EachViolationCarriesItsIdentity(t *testing.T) {
+	var buf bytes.Buffer
+	first := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "api/a.go imports domain"}
+	second := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "api/b.go imports domain"}
+	results := []judgeworkspace.ProjectResult{{Name: "core", Violations: []evidencedto.Violation{first, second}}}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	violations := got["projects"].([]any)[0].(map[string]any)["violations"].([]any)
+	require.Len(t, violations, 2)
+	assert.Equal(t, first.ID(), violations[0].(map[string]any)["id"])
+	assert.Equal(t, violations[0].(map[string]any)["id"], violations[1].(map[string]any)["id"])
+	assert.NotEmpty(t, first.ID())
+}

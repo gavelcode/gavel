@@ -53,3 +53,23 @@ func (r GateRule) Min() *float64       { return r.min }
 func (r GateRule) MinDelta() *float64  { return r.minDelta }
 func (r GateRule) MinResolved() *int   { return r.minResolved }
 func (r GateRule) Forbidden() []string { return slices.Clone(r.forbidden) }
+
+type SeverityLimits struct {
+	Error   int
+	Warning int
+	Note    int
+}
+
+func (r GateRule) SeverityLimits() (SeverityLimits, bool) {
+	if r.maxError == nil && r.maxWarning == nil && r.maxNote == nil {
+		return SeverityLimits{}, false
+	}
+	return SeverityLimits{Error: valueOrZero(r.maxError), Warning: valueOrZero(r.maxWarning), Note: valueOrZero(r.maxNote)}, true
+}
+
+func valueOrZero(value *int) int {
+	if value == nil {
+		return 0
+	}
+	return *value
+}

@@ -284,7 +284,9 @@ rule is refused for the field it requires, naming the project and the rule
 
 **`findings`** — limits on new code quality findings by severity. When no
 thresholds are specified (`findings:` or `findings: {}`), defaults to zero
-tolerance (no new findings allowed). Optional `min_resolved` requires a minimum number of findings
+tolerance (no new findings allowed). When some severities are written, the
+ones not written allow none (`max_warning: 5` alone allows no errors and no
+notes). Optional `min_resolved` requires a minimum number of findings
 of that kind to be resolved per run: findings of another kind that disappeared
 do not count. Only a run that looked at the whole project and
 completed its analysis counts resolved findings: a run with a tool failure

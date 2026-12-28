@@ -222,3 +222,18 @@ func TestAGateThatWasWrittenWithRulesIsKept(t *testing.T) {
 func TestAProjectThatWritesNoGateHasNone(t *testing.T) {
 	assert.Empty(t, declare(t, "web", "//web/...").Gate())
 }
+
+func TestAFindingsRuleThatWritesSomeSeveritiesAllowsNoneOfTheOthers(t *testing.T) {
+	two := 2
+
+	limits, counted := declaredproject.FindingsRule(nil, &two, nil, nil).SeverityLimits()
+
+	assert.True(t, counted)
+	assert.Equal(t, declaredproject.SeverityLimits{Error: 0, Warning: 2, Note: 0}, limits)
+}
+
+func TestAFindingsRuleThatWritesNoSeverityIsZeroTolerance(t *testing.T) {
+	_, counted := declaredproject.FindingsRule(nil, nil, nil, nil).SeverityLimits()
+
+	assert.False(t, counted)
+}

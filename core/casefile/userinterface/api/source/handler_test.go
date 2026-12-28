@@ -16,9 +16,9 @@ import (
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/userinterface/api/source"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 const testTenant = "22222222-2222-2222-2222-222222222222"

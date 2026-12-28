@@ -4,8 +4,8 @@ import (
 	"fmt"
 
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 type ProjectTakenError struct {

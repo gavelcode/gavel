@@ -1,6 +1,6 @@
 package provisiontenant
 
-import "github.com/usegavel/gavel/core/shared/application/event"
+import "github.com/usegavel/gavel/core/platform/application/event"
 
 type Result struct {
 	TenantID    string

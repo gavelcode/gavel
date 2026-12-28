@@ -17,7 +17,7 @@ import (
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/shared/application/apperr"
+	"github.com/usegavel/gavel/core/platform/application/apperr"
 )
 
 var (

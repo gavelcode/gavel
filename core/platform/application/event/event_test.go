@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	appevent "github.com/usegavel/gavel/core/shared/application/event"
-	domainevent "github.com/usegavel/gavel/core/shared/domain/event"
+	appevent "github.com/usegavel/gavel/core/platform/application/event"
+	domainevent "github.com/usegavel/gavel/core/platform/domain/event"
 )
 
 type fakeEvent struct {

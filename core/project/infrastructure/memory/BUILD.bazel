@@ -19,12 +19,12 @@ go_test(
     deps = [
         ":memory",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/domain/valueobjects/language",
         "//core/project/projecttest",
-        "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

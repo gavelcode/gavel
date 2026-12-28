@@ -3,7 +3,7 @@ package login
 import (
 	"time"
 
-	"github.com/usegavel/gavel/core/shared/application/event"
+	"github.com/usegavel/gavel/core/platform/application/event"
 )
 
 type Result struct {

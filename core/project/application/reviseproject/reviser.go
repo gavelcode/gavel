@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/application/event"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 const maxAttempts = 3

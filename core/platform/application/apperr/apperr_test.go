@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/usegavel/gavel/core/shared/application/apperr"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/application/apperr"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 func TestOfClassifiesDomainErrors(t *testing.T) {

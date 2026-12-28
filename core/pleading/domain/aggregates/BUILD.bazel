@@ -11,10 +11,10 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/event",
+        "//core/platform/domain/failure",
         "//core/pleading/domain/valueobjects",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/event",
-        "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
     ],
 )

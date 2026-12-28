@@ -1,6 +1,6 @@
 package archpolicy
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrInvalidLayer    = failure.New("invalid layer", failure.Validation)

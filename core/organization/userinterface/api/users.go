@@ -7,10 +7,10 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/application/changemember"
 	"github.com/usegavel/gavel/core/organization/application/listmembers"
+	"github.com/usegavel/gavel/core/platform/application/apperr"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 func (h *Handler) ListUsers(ctx context.Context, req gen.ListUsersRequestObject) (gen.ListUsersResponseObject, error) {

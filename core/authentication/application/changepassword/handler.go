@@ -11,8 +11,8 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
-	"github.com/usegavel/gavel/core/shared/application/event"
-	domainevent "github.com/usegavel/gavel/core/shared/domain/event"
+	"github.com/usegavel/gavel/core/platform/application/event"
+	domainevent "github.com/usegavel/gavel/core/platform/domain/event"
 )
 
 const maxWriteTries = 20

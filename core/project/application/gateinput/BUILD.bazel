@@ -18,8 +18,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/project/application/gateinput",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects/gatepolicy",
-        "//core/shared/domain/failure",
     ],
 )
 

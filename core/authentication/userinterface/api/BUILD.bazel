@@ -27,10 +27,10 @@ go_library(
         "//core/authentication/application/resolveprincipal",
         "//core/authentication/application/revokealltokens",
         "//core/authentication/application/revoketoken",
+        "//core/platform/application/apperr",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
-        "//core/shared/application/apperr",
         "@com_github_oapi_codegen_runtime//types",
     ],
 )

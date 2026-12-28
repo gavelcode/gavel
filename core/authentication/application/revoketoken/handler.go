@@ -7,7 +7,7 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
-	"github.com/usegavel/gavel/core/shared/application/event"
+	"github.com/usegavel/gavel/core/platform/application/event"
 )
 
 type Handler struct {

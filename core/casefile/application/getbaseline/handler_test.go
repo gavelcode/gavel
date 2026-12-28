@@ -13,7 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 func newQuery(t *testing.T, branch string) getbaseline.Query {

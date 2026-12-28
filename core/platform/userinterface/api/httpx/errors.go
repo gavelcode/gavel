@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"runtime/debug"
 
-	"github.com/usegavel/gavel/core/shared/application/apperr"
+	"github.com/usegavel/gavel/core/platform/application/apperr"
 )
 
 const (

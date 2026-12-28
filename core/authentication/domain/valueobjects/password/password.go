@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/usegavel/gavel/core/shared/domain/redaction"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/redaction"
 )
 
 const minLength = 8

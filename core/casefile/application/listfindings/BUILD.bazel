@@ -19,8 +19,8 @@ go_library(
         "//core/casefile/domain/valueobjects/changes",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/failure",
     ],
 )
 
@@ -37,8 +37,8 @@ go_test(
         "//core/casefile/domain/valueobjects/changes",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

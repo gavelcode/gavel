@@ -14,7 +14,7 @@ go_library(
     deps = [
         "//core/casefile/application/listfindings",
         "//core/organization/domain/valueobjects/tenant",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 
@@ -26,8 +26,8 @@ go_test(
         "//core/casefile/application/listfindings",
         "//core/casefile/domain/valueobjects",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

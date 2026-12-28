@@ -18,11 +18,11 @@ import (
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	gspostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	"github.com/usegavel/gavel/core/project/application/getkeys"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testing.T) {

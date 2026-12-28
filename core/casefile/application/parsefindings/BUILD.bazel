@@ -16,7 +16,7 @@ go_library(
         "//core/casefile/application/evidencedto",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/finding",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 

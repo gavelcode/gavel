@@ -16,8 +16,8 @@ go_library(
         "//core/casefile/domain/repositories",
         "//core/casefile/domain/valueobjects",
         "//core/organization/domain/valueobjects/tenant",
-        "//core/shared/application/event",
-        "//core/shared/domain/failure",
+        "//core/platform/application/event",
+        "//core/platform/domain/failure",
     ],
 )
 

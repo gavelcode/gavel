@@ -9,7 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
-	"github.com/usegavel/gavel/core/shared/application/event"
+	"github.com/usegavel/gavel/core/platform/application/event"
 )
 
 func (h *Handler) decide(ctx context.Context, run *finalization, circumstance circumstances.Circumstances) (ruling, error) {

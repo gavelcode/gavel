@@ -17,7 +17,7 @@ go_library(
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/domain/valueobjects/archpolicy",
         "//core/gavelspace/infrastructure/workspacefolders",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
         "@in_gopkg_yaml_v3//:yaml_v3",
     ],
 )
@@ -33,7 +33,7 @@ go_test(
         ":archconfig",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/domain/valueobjects/archpolicy",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

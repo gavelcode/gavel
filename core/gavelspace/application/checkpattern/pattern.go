@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var ErrInvalidPattern = failure.New("invalid bazel target pattern", failure.Validation)

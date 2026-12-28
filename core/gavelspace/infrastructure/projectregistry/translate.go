@@ -7,8 +7,8 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/create"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 const (

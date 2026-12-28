@@ -14,7 +14,7 @@ go_library(
     deps = [
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/domain/valueobjects",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 

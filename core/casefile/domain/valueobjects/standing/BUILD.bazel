@@ -16,8 +16,8 @@ go_test(
         ":standing",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],
@@ -38,7 +38,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/failure",
     ],
 )

@@ -1,6 +1,6 @@
 package analysisplan
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrInvalidBridge          = failure.New("invalid bridge", failure.Validation)

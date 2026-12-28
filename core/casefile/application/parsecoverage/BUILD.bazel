@@ -17,7 +17,7 @@ go_library(
         "//core/casefile/domain/services",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/coverage",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 

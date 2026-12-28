@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/usegavel/gavel/core/platform/application/apperr"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -16,7 +17,6 @@ import (
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 const missingRules = "rules is required: send [] to remove the gate"

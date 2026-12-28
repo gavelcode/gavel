@@ -14,8 +14,8 @@ go_library(
         "//core/authentication/domain/aggregates/session",
         "//core/authentication/domain/repositories",
         "//core/authentication/domain/valueobjects/session",
-        "//core/shared/application/event",
-        "//core/shared/domain/failure",
+        "//core/platform/application/event",
+        "//core/platform/domain/failure",
     ],
 )
 

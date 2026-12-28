@@ -9,7 +9,7 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects",
     visibility = ["//visibility:public"],
-    deps = ["//core/shared/domain/failure"],
+    deps = ["//core/platform/domain/failure"],
 )
 
 go_test(
@@ -20,7 +20,7 @@ go_test(
     ],
     deps = [
         ":valueobjects",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

@@ -9,6 +9,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/pleading/userinterface/api",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/platform/application/apperr",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
@@ -16,7 +17,6 @@ go_library(
         "//core/pleading/application/get",
         "//core/pleading/application/list",
         "//core/pleading/application/projectids",
-        "//core/shared/application/apperr",
         "@com_github_google_uuid//:uuid",
     ],
 )
@@ -30,6 +30,7 @@ go_test(
     deps = [
         ":api",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
@@ -39,7 +40,6 @@ go_test(
         "//core/pleading/domain/valueobjects",
         "//core/pleading/infrastructure/memory",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

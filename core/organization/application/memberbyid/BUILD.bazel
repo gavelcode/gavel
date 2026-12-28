@@ -15,7 +15,7 @@ go_library(
         "//core/organization/domain/aggregates/user",
         "//core/organization/domain/repositories",
         "//core/organization/domain/valueobjects/user",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 

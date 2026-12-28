@@ -1,6 +1,6 @@
 package finding
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrInvalidFinding       = failure.New("invalid finding", failure.Validation)

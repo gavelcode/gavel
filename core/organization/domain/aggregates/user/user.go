@@ -8,7 +8,7 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/shared/domain/event"
+	"github.com/usegavel/gavel/core/platform/domain/event"
 )
 
 type User struct {

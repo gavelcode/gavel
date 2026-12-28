@@ -7,7 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 func TestNew(t *testing.T) {
@@ -62,6 +63,6 @@ func TestNewFailureMatchesWithErrorsIs(t *testing.T) {
 	sentinel := failure.New("conflict", failure.Conflict)
 	wrapped := fmt.Errorf("save: %w", sentinel)
 
-	assert.ErrorIs(t, wrapped, sentinel)
+	require.ErrorIs(t, wrapped, sentinel)
 	assert.Equal(t, failure.Conflict, failure.Of(wrapped))
 }

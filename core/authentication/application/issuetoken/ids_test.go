@@ -10,7 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 func TestNewRefusesAnIdThatIsNotAUUID(t *testing.T) {

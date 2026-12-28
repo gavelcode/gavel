@@ -3,7 +3,7 @@ package event
 import (
 	"time"
 
-	"github.com/usegavel/gavel/core/shared/domain/event"
+	"github.com/usegavel/gavel/core/platform/domain/event"
 )
 
 type Event struct {

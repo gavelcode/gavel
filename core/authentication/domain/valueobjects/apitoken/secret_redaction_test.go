@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/shared/domain/redaction"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/redaction"
 )
 
 func TestSecretNeverPrintsItself(t *testing.T) {

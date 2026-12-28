@@ -3,9 +3,9 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "event",
     srcs = ["event.go"],
-    importpath = "github.com/usegavel/gavel/core/shared/application/event",
+    importpath = "github.com/usegavel/gavel/core/platform/application/event",
     visibility = ["//visibility:public"],
-    deps = ["//core/shared/domain/event"],
+    deps = ["//core/platform/domain/event"],
 )
 
 go_test(
@@ -13,7 +13,7 @@ go_test(
     srcs = ["event_test.go"],
     deps = [
         ":event",
-        "//core/shared/domain/event",
+        "//core/platform/domain/event",
         "@com_github_stretchr_testify//assert",
     ],
 )

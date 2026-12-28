@@ -3,7 +3,7 @@ package postgres
 import (
 	"fmt"
 
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 type storedProjectError struct {

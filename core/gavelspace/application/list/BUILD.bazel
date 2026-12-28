@@ -14,7 +14,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/organization/domain/valueobjects/tenant",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
     ],
 )
 
@@ -27,7 +27,7 @@ go_test(
     deps = [
         ":list",
         "//core/organization/domain/valueobjects/tenant",
-        "//core/shared/domain/failure",
+        "//core/platform/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

@@ -13,9 +13,9 @@ go_library(
     deps = [
         "//core/gavelspace/domain/valueobjects",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/event",
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/event",
-        "//core/shared/domain/failure",
     ],
 )
 

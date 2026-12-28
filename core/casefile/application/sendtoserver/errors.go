@@ -3,7 +3,7 @@ package sendtoserver
 import (
 	"errors"
 
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 var ErrInvalidCommand = failure.New("invalid sendtoserver command", failure.Validation)

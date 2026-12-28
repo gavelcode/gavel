@@ -12,7 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 const testTenant = "22222222-2222-2222-2222-222222222222"

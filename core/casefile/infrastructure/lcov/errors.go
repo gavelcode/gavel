@@ -1,6 +1,6 @@
 package lcov
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrScanLCOV    = failure.New("scan lcov", failure.Validation)

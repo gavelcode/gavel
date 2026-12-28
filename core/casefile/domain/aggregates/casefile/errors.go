@@ -1,6 +1,6 @@
 package casefile
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrCaseFileNotFound = failure.New("case file not found", failure.NotFound)

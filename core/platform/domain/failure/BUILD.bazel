@@ -3,7 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "failure",
     srcs = ["failure.go"],
-    importpath = "github.com/usegavel/gavel/core/shared/domain/failure",
+    importpath = "github.com/usegavel/gavel/core/platform/domain/failure",
     visibility = ["//visibility:public"],
 )
 

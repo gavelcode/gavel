@@ -17,9 +17,9 @@ go_library(
         "//core/gavelspace/domain/repositories",
         "//core/gavelspace/domain/valueobjects",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/application/event",
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
-        "//core/shared/application/event",
-        "//core/shared/domain/failure",
     ],
 )
 

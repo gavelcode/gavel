@@ -1,6 +1,6 @@
 package apitoken
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import "github.com/usegavel/gavel/core/platform/domain/failure"
 
 var (
 	ErrNotFound         = failure.New("api token not found", failure.NotFound)

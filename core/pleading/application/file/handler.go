@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/usegavel/gavel/core/platform/application/event"
 	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
 	pleadingrepo "github.com/usegavel/gavel/core/pleading/domain/repositories"
-	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 const MaxAttempts = 30

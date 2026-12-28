@@ -11,6 +11,7 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render",
     deps = [
+        "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/judgeworkspace",
         "//core/casefile/userinterface/cli/judge/output/tree",

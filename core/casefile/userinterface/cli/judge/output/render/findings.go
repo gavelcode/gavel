@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
@@ -108,8 +109,6 @@ func ViolationsBlock(violations []ViolationItem) string {
 	return builder.String()
 }
 
-const BridgeLabel = "bridge — not guaranteed by gavel"
-
 func formatFinding(finding FindingItem) string {
 	sevStyle := severityStyle(finding.Severity)
 	ruleRef := ui.Dim.Render(fmt.Sprintf("%s:%s", finding.Tool, finding.RuleID))
@@ -119,7 +118,7 @@ func formatFinding(finding FindingItem) string {
 	}
 	bridgeBadge := ""
 	if finding.IsBridge {
-		bridgeBadge = "  " + ui.GoldBar.Render(BridgeLabel)
+		bridgeBadge = "  " + ui.GoldBar.Render(evidencedto.BridgeLabel)
 	}
 	return fmt.Sprintf("    %6d  %-7s  %s  %s%s%s\n",
 		finding.Line,

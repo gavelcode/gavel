@@ -11,6 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
@@ -46,11 +47,9 @@ type lintFinding struct {
 	projects []string
 }
 
-const bridgeLabel = "[bridge — not guaranteed by gavel]"
+const bridgeLabel = "[" + evidencedto.BridgeLabel + "]"
 
-const provenanceBridge = "bridge"
-
-func isBridge(provenance string) bool { return provenance == provenanceBridge }
+func isBridge(provenance string) bool { return evidencedto.IsBridge(provenance) }
 
 type lintResponse struct {
 	Projects       []lintProject   `json:"projects"`

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
@@ -15,12 +16,10 @@ const (
 	levelWarning = "warning"
 	levelNotice  = "notice"
 
-	severityError    = "error"
-	severityWarning  = "warning"
-	provenanceBridge = "bridge"
-	bridgeLabel      = "bridge — not guaranteed by gavel"
-	noFigure         = "—"
-	minGitHubLine    = 1
+	severityError   = "error"
+	severityWarning = "warning"
+	noFigure        = "—"
+	minGitHubLine   = 1
 
 	maxSummaryBytes           = 65535
 	maxCommentBytes           = 65536
@@ -93,8 +92,8 @@ func levelOf(severity string) string {
 }
 
 func findingMessage(finding reportchecks.Finding) string {
-	if finding.Provenance == provenanceBridge {
-		return finding.Message + " (" + bridgeLabel + ")"
+	if evidencedto.IsBridge(finding.Provenance) {
+		return finding.Message + " (" + evidencedto.BridgeLabel + ")"
 	}
 	return finding.Message
 }

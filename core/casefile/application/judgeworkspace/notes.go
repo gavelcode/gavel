@@ -52,10 +52,8 @@ func (note Note) Code() NoteCode { return note.code }
 func (note Note) Text() string { return note.text }
 
 const (
-	bridgeProvenance = "bridge"
-	bridgeMark       = "[bridge — not guaranteed by gavel]"
-	notAPass         = "this is not a pass, and an absence of findings does not mean the code is clean"
-	noCoverageData   = "the run produced no coverage data"
+	notAPass       = "this is not a pass, and an absence of findings does not mean the code is clean"
+	noCoverageData = "the run produced no coverage data"
 )
 
 const (
@@ -100,8 +98,8 @@ func (r ProjectResult) toolNotes() []Note {
 	notes := make([]Note, 0, len(r.ToolFailures))
 	for _, failed := range r.ToolFailures {
 		tool := failed.Tool
-		if failed.Provenance == bridgeProvenance {
-			tool += " " + bridgeMark
+		if evidencedto.IsBridge(failed.Provenance) {
+			tool += " [" + evidencedto.BridgeLabel + "]"
 		}
 		if failed.Degraded {
 			notes = append(notes, Note{code: NoteToolIncomplete, text: sentence(fmt.Sprintf("Analysis incomplete — %s analysed only part of the project: %s; %s", tool, firstLine(failed.Reason), notAPass))})

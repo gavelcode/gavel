@@ -37,7 +37,21 @@ func TestFindDescribesTheStoredBaseline(t *testing.T) {
 	assert.Equal(t, []string{"fp1", "fp2"}, found.Fingerprints)
 	assert.Equal(t, []string{"a1"}, found.ArchIDs)
 	assert.True(t, found.ArchKnown)
+	assert.True(t, found.FindingsKnown)
 	assert.True(t, found.HasPrevious)
+}
+
+func TestFindSaysWhenTheFindingsWereNeverEvaluated(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	stored := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), casefiletest.Measured(t, 82.5))
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", stored)
+
+	found, ok, err := baselinefinder.New(baselines).Find(context.Background(), testTenant, testProjectID, casefiletest.Branch(t, "main"))
+
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.False(t, found.FindingsKnown)
+	assert.False(t, found.ArchKnown)
 }
 
 func TestFindSaysWhenTheViolationsWereNeverEvaluated(t *testing.T) {

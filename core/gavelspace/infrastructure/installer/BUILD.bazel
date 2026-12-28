@@ -7,8 +7,8 @@ go_library(
     srcs = [
         "install.go",
         "installer.go",
-        "lintconfig.go",
         "lines.go",
+        "lintconfig.go",
         "registries.go",
         "verify.go",
     ],

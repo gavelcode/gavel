@@ -44,6 +44,7 @@ func (f *Finder) Find(ctx context.Context, tenantID tenant.TenantID, projectID p
 		FingerprintsBySubtype: bySubtypeName(known.Findings()),
 		ArchIDs:               nonNilStrings(known.ViolationIDs()),
 		ArchKnown:             known.Violations().IsKnown(),
+		FindingsKnown:         known.Findings().IsKnown(),
 		CoveragePercent:       coveragePercent,
 		HasPrevious:           !known.IsEmpty(),
 		FindingOrigins:        originsOf(known.Findings().Origins()),

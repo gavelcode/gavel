@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -46,12 +47,14 @@ func TestBaselineSummaryCountsTheKnownFindingsAndViolations(t *testing.T) {
 	casefiletest.SeedBaseline(t, baselines, summaryTenant, summaryProject, "main", casefiletest.Standing([]string{"fp-1", "fp-2"}, []string{"arch-1"}))
 	summary := app.NewBaselineSummary(getbaseline.NewHandler(fixedPolicies{t: t}, baselinefinder.New(baselines), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}))
 
-	findings, violations, known, err := summary.CountsOf(context.Background(), summaryTenant.String(), summaryProject.String())
+	counts, err := summary.CountsOf(context.Background(), summaryTenant.String(), summaryProject.String())
 
 	require.NoError(t, err)
-	assert.Equal(t, 2, findings)
-	assert.Equal(t, 1, violations)
-	assert.True(t, known)
+	assert.Equal(t, 2, counts.Findings)
+	assert.Equal(t, 1, counts.Violations)
+	assert.True(t, counts.Known)
+	assert.True(t, counts.FindingsKnown)
+	assert.True(t, counts.ViolationsKnown)
 }
 
 func TestBaselineSummaryKnowsABaselineThatAcceptsNothing(t *testing.T) {
@@ -59,29 +62,44 @@ func TestBaselineSummaryKnowsABaselineThatAcceptsNothing(t *testing.T) {
 	casefiletest.SeedBaseline(t, baselines, summaryTenant, summaryProject, "main", casefiletest.Standing([]string{}, []string{}))
 	summary := app.NewBaselineSummary(getbaseline.NewHandler(fixedPolicies{t: t}, baselinefinder.New(baselines), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}))
 
-	findings, violations, known, err := summary.CountsOf(context.Background(), summaryTenant.String(), summaryProject.String())
+	counts, err := summary.CountsOf(context.Background(), summaryTenant.String(), summaryProject.String())
 
 	require.NoError(t, err)
-	assert.Zero(t, findings)
-	assert.Zero(t, violations)
-	assert.True(t, known)
+	assert.Zero(t, counts.Findings)
+	assert.Zero(t, counts.Violations)
+	assert.True(t, counts.Known)
+}
+
+func TestBaselineSummarySaysWhichKindsTheBaselineKnows(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, summaryTenant, summaryProject, "main", standing.New(standing.UnknownFindings(), standing.UnknownViolations(), casefiletest.Measured(t, 80)))
+	summary := app.NewBaselineSummary(getbaseline.NewHandler(fixedPolicies{t: t}, baselinefinder.New(baselines), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}))
+
+	counts, err := summary.CountsOf(context.Background(), summaryTenant.String(), summaryProject.String())
+
+	require.NoError(t, err)
+	assert.True(t, counts.Known)
+	assert.False(t, counts.FindingsKnown)
+	assert.False(t, counts.ViolationsKnown)
 }
 
 func TestBaselineSummaryCountsNothingWhenThereIsNoBaseline(t *testing.T) {
 	summary := app.NewBaselineSummary(getbaseline.NewHandler(fixedPolicies{t: t}, baselinefinder.New(casefiletest.NewBaselines()), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}))
 
-	findings, violations, known, err := summary.CountsOf(context.Background(), summaryTenant.String(), summaryProject.String())
+	counts, err := summary.CountsOf(context.Background(), summaryTenant.String(), summaryProject.String())
 
 	require.NoError(t, err)
-	assert.Zero(t, findings)
-	assert.Zero(t, violations)
-	assert.False(t, known)
+	assert.Zero(t, counts.Findings)
+	assert.Zero(t, counts.Violations)
+	assert.False(t, counts.Known)
+	assert.False(t, counts.FindingsKnown)
+	assert.False(t, counts.ViolationsKnown)
 }
 
 func TestBaselineSummaryReportsWhenTheBaselineCannotBeRead(t *testing.T) {
 	summary := app.NewBaselineSummary(getbaseline.NewHandler(fixedPolicies{t: t, err: errors.New("down")}, baselinefinder.New(casefiletest.NewBaselines()), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}))
 
-	_, _, _, err := summary.CountsOf(context.Background(), summaryTenant.String(), summaryProject.String())
+	_, err := summary.CountsOf(context.Background(), summaryTenant.String(), summaryProject.String())
 
 	require.ErrorContains(t, err, "down")
 }
@@ -89,7 +107,7 @@ func TestBaselineSummaryReportsWhenTheBaselineCannotBeRead(t *testing.T) {
 func TestBaselineSummaryReportsAnInvalidQuery(t *testing.T) {
 	summary := app.NewBaselineSummary(getbaseline.NewHandler(fixedPolicies{t: t}, baselinefinder.New(casefiletest.NewBaselines()), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}))
 
-	_, _, _, err := summary.CountsOf(context.Background(), "", "")
+	_, err := summary.CountsOf(context.Background(), "", "")
 
 	require.Error(t, err)
 }

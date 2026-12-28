@@ -63,6 +63,8 @@ type projectGate struct {
 
 type projectBase struct {
 	Known           bool `json:"known"`
+	FindingsKnown   bool `json:"findings_known"`
+	ViolationsKnown bool `json:"violations_known"`
 	FindingsCount   int  `json:"findings_count"`
 	ViolationsCount int  `json:"violations_count"`
 }
@@ -152,9 +154,13 @@ func readBaseline(ctx context.Context, cli *executor.CLI, projectName, uri strin
 		if !proj.Baseline.Known {
 			fmt.Fprintln(&builder, "No baseline data found. Run `gavel judge` to establish a baseline.")
 		} else {
-			fmt.Fprintf(&builder, "Findings fingerprints: %d\n", proj.Baseline.FindingsCount)
-			fmt.Fprintf(&builder, "Architecture violations: %d\n", proj.Baseline.ViolationsCount)
-			fmt.Fprintf(&builder, "%d findings accepted, %d architecture violations accepted.\n", proj.Baseline.FindingsCount, proj.Baseline.ViolationsCount)
+			if proj.Baseline.FindingsKnown {
+				fmt.Fprintf(&builder, "Findings fingerprints: %d\n", proj.Baseline.FindingsCount)
+			}
+			if proj.Baseline.ViolationsKnown {
+				fmt.Fprintf(&builder, "Architecture violations: %d\n", proj.Baseline.ViolationsCount)
+			}
+			fmt.Fprintf(&builder, "%s.\n", strings.Join(acceptedOf(proj.Baseline), ", "))
 		}
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{URI: uri, Text: builder.String()}},
@@ -162,6 +168,18 @@ func readBaseline(ctx context.Context, cli *executor.CLI, projectName, uri strin
 	}
 
 	return nil, fmt.Errorf("project %q not found", projectName)
+}
+
+func acceptedOf(baseline projectBase) []string {
+	findings := "the baseline does not know the findings"
+	if baseline.FindingsKnown {
+		findings = fmt.Sprintf("%d findings accepted", baseline.FindingsCount)
+	}
+	architecture := "the baseline does not know the architecture"
+	if baseline.ViolationsKnown {
+		architecture = fmt.Sprintf("%d architecture violations accepted", baseline.ViolationsCount)
+	}
+	return []string{findings, architecture}
 }
 
 func extractProjectName(uri, suffix string) string {

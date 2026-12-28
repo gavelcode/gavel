@@ -1909,13 +1909,17 @@ func runDelegated(t *testing.T, server *judgingServer, proj projectagg.Project, 
 
 func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Project, seed func(*deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
 	t.Helper()
+	return runDelegatedAt(t, t.TempDir(), server, proj, seed, out, errOut, args...)
+}
+
+func runDelegatedAt(t *testing.T, workspace string, server *judgingServer, proj projectagg.Project, seed func(*deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
+	t.Helper()
 	gs := newGavelspace(t, "test")
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	if seed != nil {
 		seed(&dependencies)
 	}
 	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return server, nil }
-	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 	opts := RunOptions{}
@@ -2041,6 +2045,21 @@ func TestRun_NoBaselineUpdateJudgesLocallyEvenWithAServer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, server.opened)
 	assert.NotContains(t, buf.String(), "judged by the quality gate of")
+}
+
+func TestRun_ADryRunWritesNoVerdictAndSendsNothingWhereNoBaselineUpdateKeepsTheVerdict(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProject(t, "core", "//core/...")
+	dry, kept := t.TempDir(), t.TempDir()
+
+	_, err := runDelegatedAt(t, dry, server, proj, nil, &bytes.Buffer{}, &bytes.Buffer{}, "--dry-run")
+	require.NoError(t, err)
+	_, err = runDelegatedAt(t, kept, server, proj, nil, &bytes.Buffer{}, &bytes.Buffer{}, "--no-baseline-update")
+	require.NoError(t, err)
+
+	assert.NoDirExists(t, filepath.Join(dry, ".gavel", "results"))
+	assert.DirExists(t, filepath.Join(kept, ".gavel", "results", "core"))
+	assert.Empty(t, server.opened)
 }
 
 func TestRun_ATargetFileRunWithAServerIsJudgedLocallyAndSendsNothing(t *testing.T) {

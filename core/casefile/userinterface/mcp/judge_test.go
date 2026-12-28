@@ -96,14 +96,14 @@ func TestFormatJudgeOutput_NoProjectIsNotAVerdict(t *testing.T) {
 	assert.Contains(t, err.Error(), "no project")
 }
 
-func TestJudgeArgs_DefaultsToNoBaselineUpdate(t *testing.T) {
-	assert.Equal(t, []string{"judge", "--no-baseline-update"}, judgeArgs(JudgeInput{}))
+func TestJudgeArgs_DefaultsToADryRunThatLeavesNothingBehind(t *testing.T) {
+	assert.Equal(t, []string{"judge", "--dry-run"}, judgeArgs(JudgeInput{}))
 }
 
 func TestJudgeArgs_AllFlags(t *testing.T) {
 	args := judgeArgs(JudgeInput{Project: "core"})
 
-	assert.Equal(t, []string{"judge", "--no-baseline-update", "--project", "core"}, args)
+	assert.Equal(t, []string{"judge", "--dry-run", "--project", "core"}, args)
 }
 
 func TestFormatJudgeOutput_ARulingNotEvaluatedIsNeverCalledPassed(t *testing.T) {

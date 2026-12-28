@@ -448,11 +448,18 @@ func TestRunLintFile_PassesNoBaselineUpdate(t *testing.T) {
 	assert.Contains(t, args(), "--no-baseline-update")
 }
 
-func TestRunCoverage_PassesNoBaselineUpdate(t *testing.T) {
+func TestRunCoverage_IsADryRunThatLeavesNothingBehind(t *testing.T) {
 	cli, args := fakeCLICapturingArgs(t, `{"projects":[]}`)
 	_, err := runCoverage(context.Background(), cli, CoverageInput{})
 	require.NoError(t, err)
-	assert.Contains(t, args(), "--no-baseline-update")
+	assert.Contains(t, args(), "--dry-run")
+}
+
+func TestRunJudge_IsADryRunThatLeavesNothingBehind(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `{"projects":[{"name":"core","verdict":"pass","rulings":[]}]}`)
+	_, err := runJudge(context.Background(), cli, JudgeInput{})
+	require.NoError(t, err)
+	assert.Contains(t, args(), "--dry-run")
 }
 
 func TestRunArch_InvokesTheLintVerb(t *testing.T) {

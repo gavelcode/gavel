@@ -143,6 +143,9 @@ func commandOf(workspace string, opts RunOptions) (judgeworkspace.Command, error
 	if opts.NoBaselineUpdate {
 		options = append(options, judgeworkspace.WithoutBaselineUpdate())
 	}
+	if opts.DryRun {
+		options = append(options, judgeworkspace.DryRun())
+	}
 	command, err := judgeworkspace.NewCommand(workspace, options...)
 	if err != nil {
 		return judgeworkspace.Command{}, fmt.Errorf("build the judge command: %w", err)

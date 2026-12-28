@@ -46,8 +46,9 @@ func TestFilesPullRequestFromACheckoutWithoutABranch(t *testing.T) {
 }
 
 func TestStoresTheVerdictOfARun(t *testing.T) {
-	assert.True(t, judgeworkspace.StoresVerdict(false), "a full run keeps what gavel report reads")
-	assert.False(t, judgeworkspace.StoresVerdict(true), "a findings-only run has no verdict to keep")
+	assert.True(t, judgeworkspace.StoresVerdict(false, false), "a full run keeps what gavel report reads")
+	assert.False(t, judgeworkspace.StoresVerdict(true, false), "a findings-only run has no verdict to keep")
+	assert.False(t, judgeworkspace.StoresVerdict(false, true), "a dry run writes nothing")
 }
 
 func resultOf(verdicts ...string) judgeworkspace.Result {

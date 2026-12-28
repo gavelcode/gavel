@@ -46,7 +46,7 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 		return "", err
 	}
 
-	args := []string{"judge", "--no-baseline-update"}
+	args := []string{"judge", "--dry-run"}
 	if input.Project != "" {
 		args = append(args, "--project", input.Project)
 	}

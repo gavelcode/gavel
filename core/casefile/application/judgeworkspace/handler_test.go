@@ -364,6 +364,15 @@ func TestExecute_AFindingsOnlyRunStoresNoVerdict(t *testing.T) {
 	assert.Empty(t, setup.verdicts.saved)
 }
 
+func TestExecute_ADryRunStoresNoVerdict(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.execute(t, "/ws", judgeworkspace.DryRun())
+
+	require.NoError(t, err)
+	assert.Empty(t, setup.verdicts.saved)
+}
+
 func TestExecute_AVerdictThatCannotBeStoredIsReportedAsTheResultsCache(t *testing.T) {
 	setup := newFixture(t)
 	setup.verdicts.err = errBoom

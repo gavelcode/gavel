@@ -34,3 +34,21 @@ func TestNewCommand_KeepsTheWorkspace(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "/ws", command.Workspace())
 }
+
+func TestDryRun_ImpliesNoBaselineUpdate(t *testing.T) {
+	command, err := judgeworkspace.NewCommand("/ws", judgeworkspace.DryRun())
+
+	require.NoError(t, err)
+	options := judgeworkspace.OptionsOf(command)
+	assert.True(t, options.NoBaselineUpdate)
+	assert.False(t, options.ServerJudges(true), "a dry run sends nothing to a server")
+}
+
+func TestWithoutDryRun_TheBaselineIsUpdatedAndTheServerJudges(t *testing.T) {
+	command, err := judgeworkspace.NewCommand("/ws")
+
+	require.NoError(t, err)
+	options := judgeworkspace.OptionsOf(command)
+	assert.False(t, options.NoBaselineUpdate)
+	assert.True(t, options.ServerJudges(true))
+}

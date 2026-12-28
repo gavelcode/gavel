@@ -84,6 +84,11 @@ When `--absolute` is used, the baseline is not updated at all. A scoped run
 the project. Such runs and `--no-baseline-update` runs are not submitted to the
 server either.
 
+`--no-baseline-update` still writes `.gavel/results/<project>/verdict.json`,
+which `gavel report` publishes for the commit. `gavel judge --dry-run` writes
+neither that file nor the baseline and sends nothing to a server; the MCP tools
+that run `judge` use it.
+
 A run whose analysis did not complete never changes the baseline, whatever
 the verdict: a tool failed to run or some targets failed to build (a failed
 `tool_execution` ruling), so findings that were not analyzed would otherwise

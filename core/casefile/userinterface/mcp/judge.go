@@ -36,7 +36,7 @@ func RegisterJudge(server *mcp.Server, cli *executor.CLI) {
 }
 
 func judgeArgs(input JudgeInput) []string {
-	args := []string{"judge", "--no-baseline-update"}
+	args := []string{"judge", "--dry-run"}
 	if input.Project != "" {
 		args = append(args, "--project", input.Project)
 	}

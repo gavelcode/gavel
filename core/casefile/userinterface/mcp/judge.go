@@ -3,7 +3,9 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -48,7 +50,7 @@ func runJudge(ctx context.Context, cli *executor.CLI, input JudgeInput) (string,
 		return "", fmt.Errorf("execute gavel judge: %w", err)
 	}
 
-	return formatJudgeOutput([]byte(outcome.Stdout), outcome.ExitCode)
+	return formatJudgeOutput(outcome)
 }
 
 type judgeResponse struct {
@@ -146,10 +148,16 @@ type judgeDelta struct {
 
 const maxNewListed = 50
 
-func formatJudgeOutput(output []byte, exitCode int) (string, error) {
+func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 	var resp judgeResponse
-	if err := json.Unmarshal(output, &resp); err != nil {
-		return string(output), nil
+	if err := json.Unmarshal([]byte(outcome.Stdout), &resp); err != nil {
+		return "", fmt.Errorf("read the answer of gavel judge: %w", err)
+	}
+	if len(resp.Projects) == 0 {
+		return "", errors.New("gavel judge answered no project: there is no verdict")
+	}
+	if !anyUnapproved(resp.Projects) && outcome.ExitCode != 0 {
+		return "", fmt.Errorf("gavel judge ended with exit status %d although every project is approved, so the verdict is not valid%s", outcome.ExitCode, reasonSuffix(outcome))
 	}
 
 	var builder strings.Builder
@@ -206,14 +214,19 @@ func formatJudgeOutput(output []byte, exitCode int) (string, error) {
 		builder.WriteString("\n")
 	}
 
-	if exitCode == 1 && len(resp.Projects) > 0 {
+	failed := anyUnapproved(resp.Projects)
+	if failed {
 		builder.WriteString(failedGateAdvice(anythingNew, failedRules))
 	}
-	if incomplete && exitCode != 1 {
+	if incomplete && !failed {
 		builder.WriteString("The verdict above comes from an incomplete analysis: do not report the work as finished until it is complete.\n")
 	}
 
 	return builder.String(), nil
+}
+
+func anyUnapproved(projects []judgeProject) bool {
+	return slices.ContainsFunc(projects, func(proj judgeProject) bool { return !finalize.Approves(proj.Verdict) })
 }
 
 func judgedAgainst(proj judgeProject) string {
@@ -248,4 +261,11 @@ func writeToolFailure(builder *strings.Builder, failed judgeToolFailure) {
 		label = " (incomplete)"
 	}
 	fmt.Fprintf(builder, "  %s%s: %s\n", failed.Tool, label, failed.Reason)
+}
+
+func reasonSuffix(outcome executor.Outcome) string {
+	if said := outcome.Said(); said != "" && !json.Valid([]byte(said)) {
+		return ": " + said
+	}
+	return ""
 }

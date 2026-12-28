@@ -7,12 +7,14 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
 func TestFormatJudgeOutput_PassingVerdict(t *testing.T) {
 	input := []byte(`{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"coverage_percent":85.3,"rulings":[{"subtype":"findings","passed":true,"detail":"0 findings"}]}]}`)
 
-	result, err := formatJudgeOutput(input, 0)
+	result, err := formatJudgeOutput(judged(input, 0))
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "core — PASS")
@@ -23,7 +25,7 @@ func TestFormatJudgeOutput_PassingVerdict(t *testing.T) {
 func TestFormatJudgeOutput_FailingVerdict(t *testing.T) {
 	input := []byte(`{"projects":[{"name":"cli","verdict":"fail","findings_count":5,"violations_count":2,"rulings":[{"subtype":"findings","passed":false,"detail":"5 > 0"}]}]}`)
 
-	result, err := formatJudgeOutput(input, 1)
+	result, err := formatJudgeOutput(judged(input, 1))
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "cli — FAIL")
@@ -36,17 +38,61 @@ func TestFormatJudgeOutput_FailingVerdict(t *testing.T) {
 func TestFormatJudgeOutput_AnOutcomeThatIsNotPassDoesNotApprove(t *testing.T) {
 	input := []byte(`{"projects":[{"name":"cli","verdict":"warning","findings_count":0,"violations_count":0,"rulings":[]}]}`)
 
-	result, err := formatJudgeOutput(input, 0)
+	result, err := formatJudgeOutput(judged(input, 0))
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "cli — FAIL")
 }
 
-func TestFormatJudgeOutput_InvalidJSON(t *testing.T) {
-	result, err := formatJudgeOutput([]byte("not json"), 0)
+func judged(output []byte, exitCode int) executor.Outcome {
+	return executor.Outcome{Stdout: string(output), ExitCode: exitCode}
+}
+
+func TestFormatJudgeOutput_ADocumentThatIsNotTheAnswerIsAnErrorThatSaysSo(t *testing.T) {
+	_, err := formatJudgeOutput(judged([]byte(`[1]`), 0))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "gavel judge")
+}
+
+func TestFormatJudgeOutput_TheVerdictIsTheOneOfTheProjectsNotTheExitCode(t *testing.T) {
+	input := []byte(`{"projects":[{"name":"cli","verdict":"fail","findings_count":5,"violations_count":0,"rulings":[{"subtype":"findings","passed":false,"detail":"5 > 0"}]}]}`)
+
+	result, err := formatJudgeOutput(judged(input, 0))
 
 	require.NoError(t, err)
-	assert.Equal(t, "not json", result)
+	assert.Contains(t, result, "cli — FAIL")
+	assert.Contains(t, result, "Quality gate FAILED")
+}
+
+func TestFormatJudgeOutput_ApprovedProjectsAndABadEndAreAnErrorNotAVerdict(t *testing.T) {
+	input := []byte(`{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[]}]}`)
+	outcome := executor.Outcome{Stdout: string(input), Stderr: "write verdict: permission denied\n", ExitCode: 1}
+
+	result, err := formatJudgeOutput(outcome)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "write verdict: permission denied")
+	assert.Contains(t, err.Error(), "exit status 1")
+	assert.NotContains(t, result, "PASS")
+}
+
+func TestFormatJudgeOutput_AFailedProjectWithABadEndIsTheVerdictOfTheJSON(t *testing.T) {
+	input := []byte(`{"projects":[{"name":"core","verdict":"fail","findings_count":1,"violations_count":0,"rulings":[]},{"name":"cli","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[]}]}`)
+
+	result, err := formatJudgeOutput(judged(input, 1))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "core — FAIL")
+	assert.Contains(t, result, "cli — PASS")
+	assert.Contains(t, result, "Quality gate FAILED")
+}
+
+func TestFormatJudgeOutput_NoProjectIsNotAVerdict(t *testing.T) {
+	_, err := formatJudgeOutput(judged([]byte(`{"projects":[]}`), 0))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no project")
 }
 
 func TestJudgeArgs_DefaultsToNoBaselineUpdate(t *testing.T) {
@@ -62,7 +108,7 @@ func TestJudgeArgs_AllFlags(t *testing.T) {
 func TestFormatJudgeOutput_ARulingNotEvaluatedIsNeverCalledPassed(t *testing.T) {
 	input := []byte(`{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"coverage","passed":true,"state":"not_evaluated","detail":""},{"subtype":"findings","passed":true,"state":"passed","detail":""}]}]}`)
 
-	result, err := formatJudgeOutput(input, 0)
+	result, err := formatJudgeOutput(judged(input, 0))
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "coverage: NOT EVALUATED")
@@ -85,7 +131,7 @@ func TestFormatJudgeOutput_ListsWhatIsNewWithFileAndLineAndCountsWhatIsAccepted(
 			{"tool":"golangci-lint","rule_id":"govet","severity":"error","file_path":"core/a.go","line":12,"message":"shadow","status":"new"}],
 		"violations":[{"rule":"layers","source_pkg":"api","target_pkg":"domain","message":"forbidden","status":"new"}]}`)
 
-	result, err := formatJudgeOutput(input, 1)
+	result, err := formatJudgeOutput(judged(input, 1))
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "core — FAIL")
@@ -120,7 +166,7 @@ func TestFormatJudgeOutput_SaysAgainstWhatItWasJudged(t *testing.T) {
 	}
 	for name, testCase := range tests {
 		t.Run(name, func(t *testing.T) {
-			result, err := formatJudgeOutput(judgeJSON(testCase.project), 0)
+			result, err := formatJudgeOutput(judged(judgeJSON(testCase.project), 0))
 
 			require.NoError(t, err)
 			assert.Contains(t, result, testCase.want)
@@ -133,7 +179,7 @@ func TestFormatJudgeOutput_WithoutABaselineEverythingCountsAsNewAndItSaysSo(t *t
 		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 errors (max 0)"}],
 		"findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/a.go","line":3,"message":"unchecked error"}]}`)
 
-	result, err := formatJudgeOutput(input, 1)
+	result, err := formatJudgeOutput(judged(input, 1))
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "No baseline to compare with: every finding counts as new")
@@ -149,7 +195,7 @@ func TestFormatJudgeOutput_ListsAtMostFiftyNewOnesAndSaysWhereTheRestAre(t *test
 	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","findings_count":60,"violations_count":0,"rulings":[],
 		"delta":{"has_previous":true,"new_count":60,"existing_count":0},"findings":[` + strings.Join(findings, ",") + `]}`)
 
-	result, err := formatJudgeOutput(input, 1)
+	result, err := formatJudgeOutput(judged(input, 1))
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "core/a.go:50 ")
@@ -168,7 +214,7 @@ func TestFormatJudgeOutput_TheListCountsFindingsAndViolationsTogether(t *testing
 	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","rulings":[],
 		"delta":{"has_previous":true,"new_count":48},"findings":[` + strings.Join(findings, ",") + `],"violations":[` + strings.Join(violations, ",") + `]}`)
 
-	result, err := formatJudgeOutput(input, 1)
+	result, err := formatJudgeOutput(judged(input, 1))
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "s2 → t")
@@ -181,7 +227,7 @@ func TestFormatJudgeOutput_NoTreesOfFindingsNorOfCoverage(t *testing.T) {
 		"coverage_tree":{"path":"","covered_lines":8,"total_lines":10,"percent":80.0,"children":[{"path":"pkg","covered_lines":8,"total_lines":10,"percent":80.0}]},
 		"findings_tree":{"path":"","count":3,"children":[{"path":"pkg","count":3}]}}`)
 
-	result, err := formatJudgeOutput(input, 0)
+	result, err := formatJudgeOutput(judged(input, 0))
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "by directory")
@@ -194,7 +240,7 @@ func TestFormatJudgeOutput_AFailureWithNothingNewPointsAtTheRuleThatFailed(t *te
 		"delta":{"has_previous":true,"new_count":0,"existing_count":4},
 		"findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":1,"message":"old","status":"existing"}]}`)
 
-	result, err := formatJudgeOutput(input, 1)
+	result, err := formatJudgeOutput(judged(input, 1))
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Quality gate FAILED")
@@ -207,7 +253,7 @@ func TestFormatJudgeOutput_AnIncompleteAnalysisIsNotAPass(t *testing.T) {
 	input := judgeJSON(`{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","rulings":[],
 		"tool_failures":[{"tool":"golangci-lint","reason":"timed out after 300s","degraded":true,"provenance":"catalog"}]}`)
 
-	result, err := formatJudgeOutput(input, 0)
+	result, err := formatJudgeOutput(judged(input, 0))
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Analysis incomplete")
@@ -219,7 +265,7 @@ func TestFormatJudgeOutput_AcceptedViolationsAreCountedFromTheDeltaBecauseTheRun
 	input := judgeJSON(`{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","findings_count":0,"violations_count":0,"rulings":[],
 		"delta":{"has_previous":true,"new_count":0,"existing_count":0,"existing_violations_count":3}}`)
 
-	result, err := formatJudgeOutput(input, 0)
+	result, err := formatJudgeOutput(judged(input, 0))
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "already accepted: 0 findings, 3 violations")

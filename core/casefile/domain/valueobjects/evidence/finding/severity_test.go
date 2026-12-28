@@ -97,14 +97,3 @@ func TestSeverityIsWorseThan(t *testing.T) {
 		})
 	}
 }
-
-func TestSeveritiesAreListedWorstFirst(t *testing.T) {
-	assert.Equal(t, []finding.Severity{finding.SeverityError, finding.SeverityWarning, finding.SeverityNote}, finding.SeveritiesWorstFirst())
-}
-
-func TestTheListOfSeveritiesIsACopy(t *testing.T) {
-	listed := finding.SeveritiesWorstFirst()
-	listed[0] = finding.SeverityNote
-
-	assert.Equal(t, finding.SeverityError, finding.SeveritiesWorstFirst()[0])
-}

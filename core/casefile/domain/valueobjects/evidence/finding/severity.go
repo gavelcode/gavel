@@ -2,7 +2,6 @@ package finding
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -47,10 +46,6 @@ func acceptedSeverities() string {
 }
 
 var worstFirst = []Severity{SeverityError, SeverityWarning, SeverityNote}
-
-func SeveritiesWorstFirst() []Severity {
-	return slices.Clone(worstFirst)
-}
 
 func (s Severity) rank() int {
 	for position, known := range worstFirst {

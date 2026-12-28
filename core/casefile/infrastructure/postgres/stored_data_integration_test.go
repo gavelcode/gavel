@@ -112,6 +112,34 @@ func TestStoredLinesThatTheDomainRefusesAreAFaultOfTheServer(t *testing.T) {
 	}
 }
 
+func TestStoredLinesThatCannotBeReadBackAreAFaultOfTheServerWhenTheSourceIsAsked(t *testing.T) {
+	cases := map[string]string{
+		"a covered line that is missing":    `UPDATE casefile_file_coverage SET covered_lines = '{1,NULL}'`,
+		"an uncovered line that is missing": `UPDATE casefile_file_coverage SET uncovered_lines = '{NULL}'`,
+	}
+	for name, statement := range cases {
+		t.Run(name, func(t *testing.T) {
+			testDB := setupDB(t)
+			project := insertTestProject(t, testDB)
+			caseFile := newTestCaseFile(t, project.ID(), "stored-source-lines", "main")
+			require.NoError(t, casefilepostgres.NewRepository(testDB).Save(context.Background(), caseFile))
+			path := sourcePath(t, "src/main.go")
+			require.NoError(t, casefilepostgres.NewFileCoverageStore(testDB).Save(context.Background(), caseFile.ID(),
+				[]ingestevidence.CoveredFile{{Path: path, Lines: fileLines(t, []int{1}, []int{2})}}))
+			sources := casefilepostgres.NewSourceStore(testDB)
+			require.NoError(t, sources.Save(context.Background(), testTenantID, caseFile.ID(), sourceFiles(t, map[string]string{"src/main.go": "package main\n"})))
+			_, err := testDB.ExecContext(context.Background(), statement)
+			require.NoError(t, err)
+
+			_, err = sources.Find(context.Background(), testTenantID, caseFile.ID(), path)
+
+			requireInternal(t, err)
+			var unreadable database.UnreadableError
+			assert.ErrorAs(t, err, &unreadable)
+		})
+	}
+}
+
 func TestAnEvidenceWhoseContentIsMissingIsARowThatCannotBeRead(t *testing.T) {
 	cases := map[string]struct {
 		evidence  func(*testing.T) casefileagg.Evidence

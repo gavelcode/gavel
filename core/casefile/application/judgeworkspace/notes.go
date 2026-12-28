@@ -190,7 +190,7 @@ func (note CoverageNote) text() string {
 
 var coverageNoteTexts = map[CoverageNoteKind]string{
 	CoverageIncompleteTestsFailed: "Coverage is incomplete — some tests failed",
-	CoverageNoTests:               "No tests were found for coverage",
+	CoverageNoTests:               "No tests found for coverage",
 	CoverageRunPartial:            "The coverage run had partial failures, so coverage may be incomplete",
 	CoverageNothingToCount:        "the coverage report had no line to count",
 	TestRunIncomplete:             "The test run did not complete, so coverage may be incomplete",

@@ -170,20 +170,6 @@ func TestJudgedWithGate(t *testing.T) {
 	}
 }
 
-func TestBuildWarning(t *testing.T) {
-	got := render.BuildWarning()
-	assert.Contains(t, got, "bazel build had failures")
-	assert.Contains(t, got, "unreliable")
-}
-
-func TestMissingTargetsWarning(t *testing.T) {
-	got := render.MissingTargetsWarning("web", []string{"eslint", "archtest"})
-	assert.Contains(t, got, "web")
-	assert.Contains(t, got, "eslint")
-	assert.Contains(t, got, "archtest")
-	assert.Contains(t, got, "zero findings")
-}
-
 func TestCoverageBlockMultipleItems(t *testing.T) {
 	items := []render.CoverageItem{
 		{Path: "core/domain/", CoveredLines: 500, TotalLines: 500, Percent: 100.0},
@@ -223,13 +209,6 @@ func TestSummaryTableShowsADashWhereCoverageWasNotMeasured(t *testing.T) {
 	assert.NotContains(t, got, "0.0%")
 }
 
-func TestCoverageWarningLineStatesTheWarning(t *testing.T) {
-	got := render.CoverageWarning("tests failed during the coverage run — coverage is incomplete or missing")
-
-	assert.Contains(t, got, "tests failed during the coverage run")
-	assert.NotContains(t, got, "verdict is unreliable")
-}
-
 func TestTheVerdictLineAndTheTableWriteTheSameFigureRoundedDown(t *testing.T) {
 	line := render.JudgeVerdict("pass", "core", render.Counts{}, 66.69, render.CoverageShown, time.Second)
 	table := render.SummaryTable([]render.ProjectSummary{
@@ -263,4 +242,10 @@ func TestSummaryTableOfAnAbsoluteRunSaysNothingWasCompared(t *testing.T) {
 	assert.Contains(t, got, "40 (not compared: absolute run)")
 	assert.Contains(t, got, "2 violations (not compared: absolute run)")
 	assert.Contains(t, got, "1 (1 new)")
+}
+
+func TestANoteIsOneLineMarkedAsAWarning(t *testing.T) {
+	got := render.Note("No baseline to compare with: every finding counts as new.")
+
+	assert.Equal(t, "  ⚠ No baseline to compare with: every finding counts as new.\n", got)
 }

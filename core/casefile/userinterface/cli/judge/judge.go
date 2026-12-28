@@ -12,7 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
@@ -205,6 +204,11 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 				return err
 			}
 		}
+		for _, note := range projResult.Notes() {
+			if _, err := fmt.Fprint(writer, render.Note(note.Text())); err != nil {
+				return err
+			}
+		}
 		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, countsOf(projResult), projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
 			return err
 		}
@@ -227,26 +231,6 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 		}
 		if projResult.FirstRun {
 			if _, err := fmt.Fprint(writer, render.FirstRunHint()); err != nil {
-				return err
-			}
-		}
-		if projResult.BuildWarning != "" {
-			if _, err := fmt.Fprint(writer, render.BuildWarning()); err != nil {
-				return err
-			}
-		}
-		if warning := render.CoverageNotes(projResult.CoverageNotes); warning != "" {
-			if _, err := fmt.Fprint(writer, render.CoverageWarning(warning)); err != nil {
-				return err
-			}
-		}
-		if projResult.NobodyLooked() {
-			if _, err := fmt.Fprint(writer, render.NoAnalyzerLooked(projResult.Name, projResult.TargetFile)); err != nil {
-				return err
-			}
-		}
-		if unsaid := toolsNotYetSaid(projResult.UnanalyzedTools, projResult.ToolFailures); len(unsaid) > 0 {
-			if _, err := fmt.Fprint(writer, render.MissingTargetsWarning(projResult.Name, unsaid)); err != nil {
 				return err
 			}
 		}
@@ -276,20 +260,6 @@ func judgedLine(result judgeworkspace.ProjectResult) string {
 		return render.JudgedByServer(result.ServerURL)
 	}
 	return render.JudgedWithGate(result.Name, result.GateFrom, result.ServerURL)
-}
-
-func toolsNotYetSaid(unanalyzed []string, failures []evidencedto.ToolFailure) []string {
-	said := make(map[string]bool, len(failures))
-	for _, failed := range failures {
-		said[failed.Tool] = true
-	}
-	var unsaid []string
-	for _, tool := range unanalyzed {
-		if !said[tool] {
-			unsaid = append(unsaid, tool)
-		}
-	}
-	return unsaid
 }
 
 func coverageDisplay(result judgeworkspace.ProjectResult) render.CoverageDisplay {

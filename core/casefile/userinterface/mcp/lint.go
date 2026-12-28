@@ -61,14 +61,14 @@ type noTargetBuilds struct {
 }
 
 type lintProject struct {
-	Name         string             `json:"name"`
-	TargetFile   string             `json:"target_file,omitempty"`
-	Delta        *judgeDelta        `json:"delta,omitempty"`
-	Newness      judgeNewness       `json:"newness"`
-	NobodyLooked bool               `json:"nobody_looked,omitempty"`
-	Findings     []lintFinding      `json:"findings"`
-	Violations   []judgeViolation   `json:"violations,omitempty"`
-	ToolFailures []judgeToolFailure `json:"tool_failures,omitempty"`
+	Name         string           `json:"name"`
+	TargetFile   string           `json:"target_file,omitempty"`
+	Delta        *judgeDelta      `json:"delta,omitempty"`
+	Newness      judgeNewness     `json:"newness"`
+	NobodyLooked bool             `json:"nobody_looked,omitempty"`
+	Findings     []lintFinding    `json:"findings"`
+	Violations   []judgeViolation `json:"violations,omitempty"`
+	Notes        []judgeNote      `json:"notes"`
 }
 
 func (project lintProject) nobodyLooked() bool {
@@ -126,7 +126,7 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			found.fresh = append(found.fresh, finding)
 		}
 	}
-	return renderFileFindings(file, found, violations, input.IncludeAccepted, incompleteAnalysisNotice(lintToolFailures(resp)), unlooked), nil
+	return renderFileFindings(file, found, violations, input.IncludeAccepted, notesBlock(notesOfLint(resp)), incompleteIn(notesOfLint(resp)), unlooked), nil
 }
 
 type packageViolations struct {
@@ -164,23 +164,16 @@ func (found *packageViolations) keep(group violationGroup) {
 	}
 }
 
-func renderFileFindings(file string, found sortedFindings, violations packageViolations, includeAccepted bool, notice string, unlooked bool) string {
+func renderFileFindings(file string, found sortedFindings, violations packageViolations, includeAccepted bool, notes string, incomplete, unlooked bool) string {
 	sortFindingsByPlace(found.fresh)
 	sortFindingsByPlace(found.accepted)
 	var builder strings.Builder
-	builder.WriteString(notice)
-	if len(found.uncompared) > 0 {
-		builder.WriteString(noBaselineNote(found.uncompared))
-	}
-	if len(violations.uncompared) > 0 {
-		builder.WriteString(noArchitectureBaselineNote(violations.uncompared))
-	}
+	builder.WriteString(notes)
 	nothingFound := len(found.fresh) == 0 && len(found.accepted) == 0
 	switch {
-	case nothingFound && len(violations.fresh) == 0 && notice != "":
+	case nothingFound && len(violations.fresh) == 0 && incomplete:
 		fmt.Fprintf(&builder, "Nothing was reported for %s by the part of the analysis that ran.\n", file)
 	case nothingFound && len(violations.fresh) == 0 && unlooked:
-		fmt.Fprintf(&builder, "No analyzer of the project looks at %s: nothing was checked in it, so this is not a clean file.", file)
 	case nothingFound && len(violations.fresh) == 0:
 		fmt.Fprintf(&builder, "No findings in %s", file)
 	case len(found.fresh) == 0:

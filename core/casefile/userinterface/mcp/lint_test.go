@@ -56,9 +56,9 @@ func TestLintFiltering_NoMatches(t *testing.T) {
 	assert.Empty(t, matched)
 }
 
-const failedBuildProject = `{"name":"core","findings":[],"violations_count":0,"violations":[],"tool_failures":[{"tool":"bazel","reason":"some targets failed to build, so they were not analyzed","degraded":false,"provenance":"catalog"}]}`
+const failedBuildProject = `{"name":"core","findings":[],"violations_count":0,"violations":[],"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build, so they were not analyzed; this is not a pass, and an absence of findings does not mean the code is clean."}]}`
 
-const degradedProject = `{"name":"core","findings":[],"violations_count":0,"tool_failures":[{"tool":"golangci-lint","reason":"timed out after 300s","degraded":true,"provenance":"catalog"}]}`
+const degradedProject = `{"name":"core","findings":[],"violations_count":0,"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}`
 
 func TestRunLintFile_AnIncompleteAnalysisIsNotReportedAsNoFindings(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, `{"projects":[`+failedBuildProject+`]}`, 1)
@@ -73,7 +73,7 @@ func TestRunLintFile_AnIncompleteAnalysisIsNotReportedAsNoFindings(t *testing.T)
 }
 
 func TestRunLintFile_TheIncompleteNoticeComesBeforeTheFindingsThatWereFound(t *testing.T) {
-	cli := fakeCLIWithExitCode(t, `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"main.go","line":10,"message":"unused var","fingerprint":"fp1"}],"tool_failures":[{"tool":"bazel","reason":"some targets failed to build","degraded":false,"provenance":"catalog"}]}]}`, 1)
+	cli := fakeCLIWithExitCode(t, `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"main.go","line":10,"message":"unused var","fingerprint":"fp1"}],"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`, 1)
 
 	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
 
@@ -115,7 +115,7 @@ func TestRunFindings_AnIncompleteAnalysisIsNotReportedAsNoFindings(t *testing.T)
 }
 
 func TestRunFindings_TheIncompleteNoticeComesBeforeTheFindingsThatWereFound(t *testing.T) {
-	cli := fakeCLIWithExitCode(t, `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"main.go","line":10,"message":"unused var","fingerprint":"fp1"}],"tool_failures":[{"tool":"bazel","reason":"some targets failed to build","degraded":false,"provenance":"catalog"}]}]}`, 1)
+	cli := fakeCLIWithExitCode(t, `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"main.go","line":10,"message":"unused var","fingerprint":"fp1"}],"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`, 1)
 
 	result, err := runFindings(context.Background(), cli, FindingsInput{})
 
@@ -136,7 +136,7 @@ func TestRunArch_AnIncompleteAnalysisIsNotReportedAsNoViolations(t *testing.T) {
 }
 
 func TestRunArch_TheIncompleteNoticeComesBeforeTheViolationsThatWereFound(t *testing.T) {
-	cli := fakeCLIWithExitCode(t, `{"projects":[{"name":"core","violations_count":1,"newness":{"new_violations":1},"violations":[{"rule":"layer","source_pkg":"api","target_pkg":"domain","message":"forbidden"}],"tool_failures":[{"tool":"bazel","reason":"some targets failed to build","degraded":false,"provenance":"catalog"}]}]}`, 1)
+	cli := fakeCLIWithExitCode(t, `{"projects":[{"name":"core","violations_count":1,"newness":{"new_violations":1},"violations":[{"rule":"layer","source_pkg":"api","target_pkg":"domain","message":"forbidden"}],"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`, 1)
 
 	result, err := runArch(context.Background(), cli, ArchInput{})
 
@@ -151,9 +151,15 @@ const violationOfThePackage = `{"id":"application-imports-domain-only:order:db",
 
 const violationOfAnotherPackage = `{"id":"domain-isolation:order","rule":"domain-isolation","source_pkg":"internal/domain/order","target_pkg":"internal/application/order","message":"other","status":"new"}`
 
+const withoutBaselines = `{"code":"no_baseline","text":"No baseline to compare with: every finding counts as new."},{"code":"no_architecture_baseline","text":"No baseline of the architecture to compare with: every violation counts as new."}`
+
 func lintViolationsProject(name string, compared bool, existing int, violations ...string) string {
-	return fmt.Sprintf(`{"name":%q,"delta":{"has_previous":%t,"existing_violations_count":%d},"newness":{"findings_compared":%t,"violations_compared":%t,"new_violations":%d,"accepted_violations":%d},"findings":[],"violations":[%s]}`,
-		name, compared, existing, compared, compared, len(violations), existing, strings.Join(violations, ","))
+	notes := ""
+	if !compared {
+		notes = withoutBaselines
+	}
+	return fmt.Sprintf(`{"name":%q,"delta":{"has_previous":%t,"existing_violations_count":%d},"newness":{"findings_compared":%t,"violations_compared":%t,"new_violations":%d,"accepted_violations":%d},"notes":[%s],"findings":[],"violations":[%s]}`,
+		name, compared, existing, compared, compared, len(violations), existing, notes, strings.Join(violations, ","))
 }
 
 func TestRunLintFile_AnArchitectureViolationOfThePackageOfTheFileIsListed(t *testing.T) {
@@ -186,7 +192,7 @@ func TestRunLintFile_WithoutABaselineTheViolationsAreNotCalledNewAndTheNoteIsGiv
 	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "No baseline of the architecture to compare with for core")
+	assert.Contains(t, result, "No baseline of the architecture to compare with: every violation counts as new.")
 	assert.Contains(t, result, "Architecture violations of its package (1):")
 	assert.NotContains(t, result, "New architecture violations")
 }
@@ -264,13 +270,13 @@ func TestRunLintFile_ABlankLineSeparatesTheViolationsFromWhatPrecedes(t *testing
 }
 
 func TestRunLintFile_NoFindingsIsNotSaidWhenNoAnalyzerLookedAtTheFile(t *testing.T) {
-	document := `{"projects":[{"name":"core","target_file":"docs/notes.md","reported_tools":[],"nobody_looked":true,"findings":[]}]}`
+	document := `{"projects":[{"name":"core","target_file":"docs/notes.md","reported_tools":[],"nobody_looked":true,"findings":[],"notes":[{"code":"nobody_looked","text":"No analyzer of core looks at docs/notes.md: no finding is not a clean file."}]}]}`
 
 	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "docs/notes.md"})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No findings")
-	assert.Contains(t, result, "No analyzer of the project looks at docs/notes.md")
+	assert.Contains(t, result, "No analyzer of core looks at docs/notes.md: no finding is not a clean file.")
 }
 
 func TestRunLintFile_AFindingWithoutALineHasNoLineZero(t *testing.T) {
@@ -302,22 +308,21 @@ func TestRunLintFile_NoFindingsIsSaidWhenAProjectLookedEvenIfAnotherDidNot(t *te
 }
 
 func TestRunLintFile_ABaselineThatKnowsFindingsButNoArchitectureSaysWhichKindHasNoBaseline(t *testing.T) {
-	project := `{"name":"core","delta":{"has_previous":true},"newness":{"findings_compared":true,"violations_compared":false,"new_violations":1},"findings":[],"reported_tools":["golangci-lint"],"violations":[` + violationOfThePackage + `]}`
+	project := `{"name":"core","delta":{"has_previous":true},"newness":{"findings_compared":true,"violations_compared":false,"new_violations":1},"notes":[{"code":"no_architecture_baseline","text":"No baseline of the architecture to compare with: every violation counts as new."}],"findings":[],"reported_tools":["golangci-lint"],"violations":[` + violationOfThePackage + `]}`
 
 	result, err := runLintFile(context.Background(), fakeCLI(t, `{"projects":[`+project+`]}`), LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "No baseline of the architecture to compare with for core")
+	assert.Contains(t, result, "No baseline of the architecture to compare with: every violation counts as new.")
 	assert.NotContains(t, result, "every finding")
-	assert.NotContains(t, result, "No baseline to compare with for core: every finding")
 }
 
 func TestRunLintFile_AFileWithFindingsAndNoBaselineOfFindingsStillSaysEveryFindingCountsAsNew(t *testing.T) {
-	project := `{"name":"core","newness":{"findings_compared":false,"violations_compared":true},"findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":5,"message":"first","status":""}]}`
+	project := `{"name":"core","newness":{"findings_compared":false,"violations_compared":true},"notes":[{"code":"no_baseline","text":"No baseline to compare with: every finding counts as new."}],"findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":5,"message":"first","status":""}]}`
 
 	result, err := runLintFile(context.Background(), fakeCLI(t, `{"projects":[`+project+`]}`), LintFileInput{File: "core/a.go"})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "No baseline to compare with for core: every finding there counts as new")
+	assert.Contains(t, result, "No baseline to compare with: every finding counts as new.")
 	assert.NotContains(t, result, "architecture")
 }

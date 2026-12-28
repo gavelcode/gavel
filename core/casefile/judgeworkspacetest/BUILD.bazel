@@ -1,0 +1,13 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "judgeworkspacetest",
+    srcs = ["notes.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/judgeworkspacetest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/judgeworkspace",
+        "@com_github_stretchr_testify//require",
+    ],
+)

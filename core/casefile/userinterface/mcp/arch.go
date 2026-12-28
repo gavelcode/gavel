@@ -85,7 +85,8 @@ func formatArchOutput(output []byte) (string, error) {
 		skipped.WriteString("\n")
 	}
 
-	notice := incompleteAnalysisNotice(judgeToolFailures(resp)) + skipped.String()
+	notice := notesBlock(notesOfJudge(resp)) + skipped.String()
+	incomplete := incompleteIn(notesOfJudge(resp))
 	if totalNew == 0 {
 		clean := "No architecture violations found."
 		reported := "No architecture violation was reported by "
@@ -94,10 +95,10 @@ func formatArchOutput(output []byte) (string, error) {
 			reported = "No new architecture violation was reported by "
 		}
 		switch {
-		case skipped.Len() == 0 && notice != "":
+		case skipped.Len() == 0 && incomplete:
 			return notice + reported + "the part of the analysis that ran.\n", nil
 		case skipped.Len() == 0:
-			return clean, nil
+			return notice + clean, nil
 		case len(evaluated) == 0:
 			return notice, nil
 		}
@@ -114,7 +115,7 @@ func formatArchOutput(output []byte) (string, error) {
 		if news.counts.ViolationsCompared {
 			fmt.Fprintf(&builder, "## %s — %s (%d already accepted)\n\n", proj.Name, plural(news.counts.NewViolations, "new violation"), news.counts.AcceptedViolations)
 		} else {
-			fmt.Fprintf(&builder, "## %s — %s\n\nNo baseline to compare with: every violation counts as new.\n\n", proj.Name, plural(news.counts.NewViolations, "violation"))
+			fmt.Fprintf(&builder, "## %s — %s\n\n", proj.Name, plural(news.counts.NewViolations, "violation"))
 		}
 		for _, violation := range news.newViolations {
 			writeViolation(&builder, violation)

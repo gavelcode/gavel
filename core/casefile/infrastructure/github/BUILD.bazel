@@ -23,6 +23,8 @@ go_test(
     deps = [
         ":github",
         "//core/casefile/application/reportchecks",
+        "//core/casefile/application/storedverdicts",
+        "//core/casefile/judgeworkspacetest",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

@@ -2,7 +2,6 @@ package render
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
@@ -104,26 +103,8 @@ func GateAdoptedText(project string) string {
 	return "the server had no quality gate for " + project + ": it now uses the one in gavel.yaml"
 }
 
-func BuildWarning() string {
-	return ui.GoldBar.Render("  ⚠ bazel build had failures — results may be incomplete; verdict is unreliable") + "\n"
-}
-
-func CoverageWarning(message string) string {
-	return ui.GoldBar.Render("  ⚠ "+message) + "\n"
-}
-
-func NoAnalyzerLooked(project, file string) string {
-	msg := fmt.Sprintf("  ⚠ no analyzer looked for findings in %s: 0 findings does not mean that the code is clean", project)
-	if file != "" {
-		msg = fmt.Sprintf("  ⚠ no analyzer of %s looks at %s: no finding is not a clean file", project, file)
-	}
-	return ui.GoldBar.Render(msg) + "\n"
-}
-
-func MissingTargetsWarning(project string, tools []string) string {
-	msg := fmt.Sprintf("  ⚠ project %s enables %s, but no analyzable targets were found — those tools produced zero findings and are not covered by this verdict",
-		project, strings.Join(tools, ", "))
-	return ui.GoldBar.Render(msg) + "\n"
+func Note(text string) string {
+	return ui.GoldBar.Render("  ⚠ "+text) + "\n"
 }
 
 type ProjectSummary struct {

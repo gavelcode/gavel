@@ -217,14 +217,17 @@ func TestRunCoverage_IncompleteCoverageIsSaidBeforeTheFigures(t *testing.T) {
 	document := `{"projects":[{"name":"core","verdict":"fail","coverage_percent":50.0,"coverage_incomplete":true,"coverage_warning":"coverage is incomplete — some tests failed",
 		"build_warning":"//core:lib failed to build",
 		"rulings":[{"subtype":"tests","passed":false,"state":"failed","detail":"2 tests failed"}],
-		"tool_failures":[{"tool":"bazel","reason":"some targets failed to build","degraded":false,"provenance":"catalog"}]}]}`
+		"notes":[
+			{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build; this is not a pass, and an absence of findings does not mean the code is clean."},
+			{"code":"build_failed","text":"The bazel build had failures, so results may be incomplete and the verdict is unreliable: //core:lib failed to build."},
+			{"code":"coverage_incomplete","text":"Coverage is incomplete — some tests failed: 2 tests failed."}]}]}`
 
 	result, err := runCoverageOn(t, document, CoverageInput{})
 
 	require.NoError(t, err)
 	figures := indexOf(result, "Coverage: 50.0%")
 	require.GreaterOrEqual(t, figures, 0)
-	for _, said := range []string{"coverage is incomplete — some tests failed", "//core:lib failed to build", "2 tests failed", "some targets failed to build"} {
+	for _, said := range []string{"Coverage is incomplete — some tests failed", "//core:lib failed to build", "2 tests failed", "some targets failed to build"} {
 		position := indexOf(result, said)
 		require.GreaterOrEqual(t, position, 0, said)
 		assert.Less(t, position, figures, said)
@@ -233,7 +236,7 @@ func TestRunCoverage_IncompleteCoverageIsSaidBeforeTheFigures(t *testing.T) {
 
 func TestRunCoverage_AToolThatFailedDoesNotMakeTheCoverageIncomplete(t *testing.T) {
 	document := `{"projects":[{"name":"core","verdict":"fail","coverage_percent":90.0,"coverage_incomplete":false,
-		"tool_failures":[{"tool":"semgrep","reason":"crashed","degraded":false,"provenance":"catalog"}]}]}`
+		"notes":[{"code":"tool_failed","text":"Analysis incomplete — semgrep did not report: crashed; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`
 
 	result, err := runCoverageOn(t, document, CoverageInput{})
 
@@ -249,27 +252,17 @@ func TestRunCoverage_CompleteCoverageSaysNothingOfBeingIncomplete(t *testing.T) 
 	assert.NotContains(t, result, "incomplete")
 }
 
-func TestRunCoverage_WithoutCoverageSaysWhyFromWhatTheRunAnswered(t *testing.T) {
-	cases := map[string]struct {
-		project string
-		reason  string
-	}{
-		"tests failed": {`{"name":"core","verdict":"fail","rulings":[{"subtype":"tests","passed":false,"state":"failed","detail":"3 tests failed"}]}`, "3 tests failed"},
-		"warning":      {`{"name":"core","verdict":"fail","coverage_warning":"no tests found for coverage","rulings":[]}`, "no tests found for coverage"},
-		"the rule":     {`{"name":"core","verdict":"fail","rulings":[{"subtype":"coverage","passed":false,"state":"failed","detail":"coverage was not measured: no coverage data"}]}`, "coverage was not measured: no coverage data"},
-		"nothing else": {`{"name":"core","verdict":"pass","rulings":[]}`, "the run produced no coverage data"},
-	}
-	for name, each := range cases {
-		t.Run(name, func(t *testing.T) {
-			result, err := runCoverageOn(t, `{"projects":[`+each.project+`]}`, CoverageInput{})
+func TestRunCoverage_WithoutCoverageTheNoteSaysWhyAndTheAnswerDoesNotGuess(t *testing.T) {
+	document := `{"projects":[{"name":"core","verdict":"fail","rulings":[{"subtype":"tests","passed":false,"state":"failed","detail":"3 tests failed"}],
+		"notes":[{"code":"coverage_not_measured","text":"Coverage was not measured: 3 tests failed."}]}]}`
 
-			require.NoError(t, err)
-			assert.Contains(t, result, "Coverage: not measured")
-			assert.Contains(t, result, each.reason)
-			assert.NotContains(t, result, "run gavel judge")
-			assert.NotContains(t, result, "0.0%")
-		})
-	}
+	result, err := runCoverageOn(t, document, CoverageInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Notes on core:\n  - Coverage was not measured: 3 tests failed.\n")
+	assert.Contains(t, result, "Coverage: not measured\n")
+	assert.Less(t, indexOf(result, "3 tests failed"), indexOf(result, "Coverage: not measured"))
+	assert.NotContains(t, result, "0.0%")
 }
 
 func TestRunCoverage_AFileWithoutCoverageIsAnError(t *testing.T) {

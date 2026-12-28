@@ -75,6 +75,9 @@ func projectsOf(verdicts []storedverdicts.Verdict) []Project {
 		for _, failed := range each.ToolFailures {
 			project.Incomplete = append(project.Incomplete, ToolFailure(failed))
 		}
+		for _, note := range each.Notes {
+			project.Notes = append(project.Notes, Note(note))
+		}
 		if each.Delta != nil && each.Delta.HasPrevious && !each.Absolute {
 			project.Compared = true
 			project.New = each.Delta.NewCount

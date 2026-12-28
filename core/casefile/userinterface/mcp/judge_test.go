@@ -177,13 +177,14 @@ func TestFormatJudgeOutput_SaysAgainstWhatItWasJudged(t *testing.T) {
 
 func TestFormatJudgeOutput_WithoutABaselineEverythingCountsAsNewAndItSaysSo(t *testing.T) {
 	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","findings_count":1,"violations_count":0,
+		"notes":[{"code":"no_baseline","text":"No baseline to compare with: every finding counts as new."}],
 		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 errors (max 0)"}],
 		"findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/a.go","line":3,"message":"unchecked error"}]}`)
 
 	result, err := formatJudgeOutput(judged(input, 1))
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "No baseline to compare with: every finding counts as new")
+	assert.Contains(t, result, "Notes on core:\n  - No baseline to compare with: every finding counts as new.\n")
 	assert.Contains(t, result, "core/a.go:3 [error] unchecked error")
 	assert.NotContains(t, result, "already accepted:")
 }
@@ -191,6 +192,7 @@ func TestFormatJudgeOutput_WithoutABaselineEverythingCountsAsNewAndItSaysSo(t *t
 func TestFormatJudgeOutput_AnAbsoluteRunSaysNothingWasComparedAndListsNothingAsNew(t *testing.T) {
 	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","findings_count":1,"violations_count":2,
 		"newness":{"findings_compared":false,"findings_comparison":"absolute","new_findings":0,"accepted_findings":0,"violations_compared":false,"violations_comparison":"absolute","new_violations":0,"accepted_violations":0},
+		"notes":[{"code":"absolute_run","text":"Not compared: absolute run, so nothing counts as new or accepted."}],
 		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 errors (max 0)"}],
 		"findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/a.go","line":3,"message":"unchecked error"}],
 		"violations":[{"rule":"layer","source_pkg":"api","target_pkg":"domain","message":"api imports domain"}]}`)
@@ -270,7 +272,7 @@ func TestFormatJudgeOutput_AFailureWithNothingNewPointsAtTheRuleThatFailed(t *te
 
 func TestFormatJudgeOutput_AnIncompleteAnalysisIsNotAPass(t *testing.T) {
 	input := judgeJSON(`{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","rulings":[],
-		"tool_failures":[{"tool":"golangci-lint","reason":"timed out after 300s","degraded":true,"provenance":"catalog"}]}`)
+		"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}`)
 
 	result, err := formatJudgeOutput(judged(input, 0))
 

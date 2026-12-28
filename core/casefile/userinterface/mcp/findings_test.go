@@ -118,7 +118,7 @@ func TestRunFindings_NoFindings(t *testing.T) {
 }
 
 func TestRunFindings_NoFindingsIsNotSaidWhenNoAnalyzerReported(t *testing.T) {
-	cli := fakeCLI(t, `{"projects":[{"name":"core","nobody_looked":true,"findings":[]}]}`)
+	cli := fakeCLI(t, `{"projects":[{"name":"core","nobody_looked":true,"findings":[],"notes":[{"code":"nobody_looked","text":"No analyzer looked for findings in core: 0 findings does not mean that the code is clean."}]}]}`)
 
 	result, err := runFindings(context.Background(), cli, FindingsInput{})
 
@@ -128,7 +128,7 @@ func TestRunFindings_NoFindingsIsNotSaidWhenNoAnalyzerReported(t *testing.T) {
 }
 
 func TestRunFindings_NoFindingsIsSaidWhenSomeProjectWasAnalysed(t *testing.T) {
-	cli := fakeCLI(t, `{"projects":[{"name":"core","nobody_looked":true,"findings":[]},{"name":"cli","nobody_looked":false,"findings":[]}]}`)
+	cli := fakeCLI(t, `{"projects":[{"name":"core","nobody_looked":true,"findings":[],"notes":[{"code":"nobody_looked","text":"No analyzer looked for findings in core: 0 findings does not mean that the code is clean."}]},{"name":"cli","nobody_looked":false,"findings":[],"notes":[]}]}`)
 
 	result, err := runFindings(context.Background(), cli, FindingsInput{})
 
@@ -214,7 +214,7 @@ func TestRunFindings_WithoutFindingsAFilterStillSaysNoFindings(t *testing.T) {
 }
 
 func TestRunFindings_TheIncompleteNoticeStaysInFrontOfTheNoMatchAnswer(t *testing.T) {
-	degraded := `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"a.go","line":1,"message":"x","fingerprint":"f1"}],"tool_failures":[{"tool":"golangci-lint","reason":"timed out after 300s","degraded":true,"provenance":"catalog"}]}]}`
+	degraded := `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"a.go","line":1,"message":"x","fingerprint":"f1"}],"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`
 
 	result, err := runFindings(context.Background(), fakeCLI(t, degraded), FindingsInput{Rule: "errchek"})
 

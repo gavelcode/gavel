@@ -126,11 +126,8 @@ func sortFindingsByPlace(findings []lintFinding) {
 }
 
 func (n newness) summary() string {
-	if n.counts.absolute() {
-		return "Not compared: absolute run, so nothing counts as new or accepted."
-	}
-	if !n.counts.compared() {
-		return "No baseline to compare with: every finding counts as new."
+	if n.counts.absolute() || !n.counts.compared() {
+		return ""
 	}
 	return fmt.Sprintf("%s, %s; already accepted: %s, %s.",
 		plural(n.counts.NewFindings, "new finding"), plural(n.counts.NewViolations, "new architecture violation"),

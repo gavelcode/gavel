@@ -44,6 +44,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles"
+	"github.com/usegavel/gavel/core/casefile/judgeworkspacetest"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
@@ -878,7 +879,7 @@ func TestEmitResults_ATargetFileThatNoAnalyzerLooksAtIsNotSaidAsClean(t *testing
 
 	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
 
-	assert.Contains(t, out.String(), "no analyzer of core looks at docs/notes.md")
+	assert.Contains(t, out.String(), "No analyzer of core looks at docs/notes.md")
 }
 
 func TestEmitResults_ATargetFileThatSomeAnalyzerLookedAtSaysNothingAboutIt(t *testing.T) {
@@ -887,7 +888,7 @@ func TestEmitResults_ATargetFileThatSomeAnalyzerLookedAtSaysNothingAboutIt(t *te
 
 	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
 
-	assert.NotContains(t, out.String(), "no analyzer")
+	assert.NotContains(t, out.String(), "No analyzer")
 }
 
 func TestEmitResults_AWholeProjectRunThatNoAnalyzerReportedOnIsNotSaidAsClean(t *testing.T) {
@@ -896,7 +897,7 @@ func TestEmitResults_AWholeProjectRunThatNoAnalyzerReportedOnIsNotSaidAsClean(t 
 
 	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
 
-	assert.Contains(t, out.String(), "no analyzer looked for findings in core: 0 findings does not mean that the code is clean")
+	assert.Contains(t, out.String(), "No analyzer looked for findings in core: 0 findings does not mean that the code is clean")
 }
 
 func TestEmitResults_AWholeProjectRunThatAnAnalyzerReportedOnSaysNothingAboutIt(t *testing.T) {
@@ -905,7 +906,31 @@ func TestEmitResults_AWholeProjectRunThatAnAnalyzerReportedOnSaysNothingAboutIt(
 
 	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
 
-	assert.NotContains(t, out.String(), "no analyzer")
+	assert.NotContains(t, out.String(), "No analyzer")
+}
+
+func TestEmitResults_EveryNoteOfEveryProjectIsPrintedWhateverTheOutputAsksFor(t *testing.T) {
+	projects := judgeworkspacetest.ProjectsWithEveryNote(t)
+	for name, opts := range map[string]Options{"full": {}, "summary": {Summary: true}} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+
+			require.NoError(t, emitResults(&out, projects, opts, time.Now()))
+
+			for _, text := range judgeworkspacetest.EveryNoteText(projects) {
+				assert.Contains(t, out.String(), text)
+			}
+		})
+	}
+}
+
+func TestEmitResults_TheNotesComeBeforeTheVerdictTheyQualify(t *testing.T) {
+	var out bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", Newness: judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline}, ReportedTools: []string{"revive"}}}
+
+	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+
+	assert.Less(t, strings.Index(out.String(), "No baseline to compare with"), strings.Index(out.String(), "VERDICT: PASS"))
 }
 
 func TestEmitResults_TextWriteError(t *testing.T) {
@@ -1092,7 +1117,7 @@ func (c unanalyzedToolCollector) CollectFindings(_ context.Context, _ string, _ 
 	return collectevidence.FindingsRun{Reports: []collectevidence.FindingsReport{{Source: "empty", Data: []byte("{}")}}, Unreported: c.tools}, nil
 }
 
-func TestRun_AToolThatAnalysedNothingIsSaidOnceInTheText(t *testing.T) {
+func TestRun_AToolThatAnalysedNothingIsOneNoteAndNotTwo(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
 	dependencies.collectEvH = collectevidence.NewHandler(
@@ -1110,8 +1135,8 @@ func TestRun_AToolThatAnalysedNothingIsSaidOnceInTheText(t *testing.T) {
 
 	require.NoError(t, cmd.Execute())
 
-	assert.Contains(t, buf.String(), "incomplete analysis")
-	assert.Equal(t, 1, strings.Count(buf.String(), "golangci-lint"), buf.String())
+	assert.Equal(t, 1, strings.Count(buf.String(), "Analysis incomplete — golangci-lint"), buf.String())
+	assert.NotContains(t, buf.String(), "no analyzable targets were found", "the tool failed, and the note of its failure says it")
 }
 
 func TestRun_ServerURLFromConfig(t *testing.T) {

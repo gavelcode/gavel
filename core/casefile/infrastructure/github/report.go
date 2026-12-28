@@ -115,30 +115,21 @@ func summaryOf(report reportchecks.Report, limit int) string {
 	head.WriteString("## Gavel verdict\n\n")
 	head.WriteString("| Project | Verdict | New | Fixed | Coverage |\n")
 	head.WriteString("|---------|---------|-----|-------|----------|\n")
-	var uncompared, absolute []string
 	for _, project := range report.Projects {
 		fixed, fresh := noFigure, noFigure
 		switch {
 		case project.Absolute:
-			absolute = append(absolute, project.Name)
 		case project.Compared:
 			fixed = fmt.Sprintf("%d", project.Fixed)
 			fresh = fmt.Sprintf("%d", project.New)
 		default:
-			uncompared = append(uncompared, project.Name)
 			fresh = fmt.Sprintf("%d", project.New)
 		}
 		fmt.Fprintf(&head, "| %s | %s | %s | %s | %s |\n",
 			project.Name, verdictMark(project.Passed), fresh, fixed, coverageCell(project.Coverage))
 	}
-	if len(uncompared) > 0 {
-		fmt.Fprintf(&head, "\nNo baseline to compare with for %s: every finding counts as new.\n", strings.Join(uncompared, ", "))
-	}
-	if len(absolute) > 0 {
-		fmt.Fprintf(&head, "\nNot compared for %s: absolute run, so no finding counts as new.\n", strings.Join(absolute, ", "))
-	}
 	var tail strings.Builder
-	writeIncomplete(&tail, report.Projects)
+	writeNotes(&tail, report.Projects)
 	writeUnreadable(&tail, report.Unreadable)
 	room := limit - head.Len() - tail.Len()
 	return head.String() + violationsWithin(report.Violations, room) + tail.String()
@@ -203,20 +194,20 @@ func truncated(text string, limit int) string {
 	return text[:cut] + mark
 }
 
-func writeIncomplete(builder *strings.Builder, projects []reportchecks.Project) {
-	if !anyIncomplete(projects) {
+func writeNotes(builder *strings.Builder, projects []reportchecks.Project) {
+	if !anyNotes(projects) {
 		return
 	}
-	builder.WriteString("\n### Analysis incomplete\n\nThe verdict comes from an analysis that did not run in full: an absence of findings does not mean the code is clean.\n\n")
+	builder.WriteString("\n### Notes\n\n")
 	for _, project := range projects {
-		for _, failed := range project.Incomplete {
-			label := ""
-			if failed.Degraded {
-				label = " (incomplete)"
-			}
-			fmt.Fprintf(builder, "- `%s`: `%s`%s — %s\n", project.Name, failed.Tool, label, failed.Reason)
+		for _, note := range project.Notes {
+			fmt.Fprintf(builder, "- `%s`: %s\n", project.Name, note.Text)
 		}
 	}
+}
+
+func anyNotes(projects []reportchecks.Project) bool {
+	return slices.ContainsFunc(projects, func(project reportchecks.Project) bool { return len(project.Notes) > 0 })
 }
 
 func writeUnreadable(builder *strings.Builder, unreadable []string) {

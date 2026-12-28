@@ -10,7 +10,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
 	"github.com/usegavel/gavel/core/platform/application/figures"
 )
@@ -41,6 +40,19 @@ type toolFailureDTO struct {
 	Reason     string `json:"reason"`
 	Degraded   bool   `json:"degraded"`
 	Provenance string `json:"provenance"`
+}
+
+type noteDTO struct {
+	Code string `json:"code"`
+	Text string `json:"text"`
+}
+
+func toNoteDTOs(notes []judgeworkspace.Note) []noteDTO {
+	out := make([]noteDTO, 0, len(notes))
+	for _, note := range notes {
+		out = append(out, noteDTO{Code: string(note.Code()), Text: note.Text()})
+	}
+	return out
 }
 
 type newnessDTO struct {
@@ -130,6 +142,7 @@ type projectDTO struct {
 	ReportedTools          []string           `json:"reported_tools"`
 	NobodyLooked           bool               `json:"nobody_looked"`
 	ToolFailures           []toolFailureDTO   `json:"tool_failures,omitempty"`
+	Notes                  []noteDTO          `json:"notes"`
 }
 
 type responseDTO struct {
@@ -198,12 +211,13 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		Delta:                  toDeltaDTO(result),
 		Newness:                toNewnessDTO(result.Newness),
 		BuildWarning:           result.BuildWarning,
-		CoverageWarning:        render.CoverageNotes(result.CoverageNotes),
+		CoverageWarning:        result.CoverageWarning(),
 		CoverageIncomplete:     result.CoverageIncomplete(),
 		UnanalyzedTools:        result.UnanalyzedTools,
 		ReportedTools:          reportedToolsOf(result),
 		NobodyLooked:           result.NobodyLooked(),
 		ToolFailures:           toToolFailureDTOs(result.ToolFailures),
+		Notes:                  toNoteDTOs(result.Notes()),
 	}
 }
 

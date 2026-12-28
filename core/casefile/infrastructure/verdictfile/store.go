@@ -56,6 +56,11 @@ type toolFailureFile struct {
 	Degraded bool   `json:"degraded,omitempty"`
 }
 
+type noteFile struct {
+	Code string `json:"code"`
+	Text string `json:"text"`
+}
+
 type verdictContent struct {
 	Name            string            `json:"name"`
 	Verdict         string            `json:"verdict"`
@@ -68,6 +73,7 @@ type verdictContent struct {
 	Delta           *deltaFile        `json:"delta,omitempty"`
 	Absolute        bool              `json:"absolute,omitempty"`
 	ToolFailures    []toolFailureFile `json:"tool_failures,omitempty"`
+	Notes           []noteFile        `json:"notes,omitempty"`
 }
 
 func (Store) Save(_ context.Context, workspace string, verdicts []storedverdicts.Verdict) error {
@@ -106,6 +112,9 @@ func contentOf(verdict storedverdicts.Verdict) verdictContent {
 	}
 	for _, failed := range verdict.ToolFailures {
 		content.ToolFailures = append(content.ToolFailures, toolFailureFile(failed))
+	}
+	for _, note := range verdict.Notes {
+		content.Notes = append(content.Notes, noteFile(note))
 	}
 	if !verdict.StartedAt.IsZero() {
 		content.StartedAt = verdict.StartedAt.UTC().Format(time.RFC3339)
@@ -189,6 +198,9 @@ func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
 	}
 	for _, failed := range content.ToolFailures {
 		verdict.ToolFailures = append(verdict.ToolFailures, storedverdicts.ToolFailure(failed))
+	}
+	for _, note := range content.Notes {
+		verdict.Notes = append(verdict.Notes, storedverdicts.Note(note))
 	}
 	if content.StartedAt != "" {
 		startedAt, err := time.Parse(time.RFC3339, content.StartedAt)

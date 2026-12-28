@@ -1,0 +1,216 @@
+package judgeworkspace
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+)
+
+type NoteCode string
+
+const (
+	NoteNobodyLooked              NoteCode = "nobody_looked"
+	NoteToolFailed                NoteCode = "tool_failed"
+	NoteToolIncomplete            NoteCode = "tool_incomplete"
+	NoteBuildFailed               NoteCode = "build_failed"
+	NoteToolAnalysedNothing       NoteCode = "tool_analysed_nothing"
+	NoteCoverageNotMeasured       NoteCode = "coverage_not_measured"
+	NoteCoverageIncomplete        NoteCode = "coverage_incomplete"
+	NoteChangedLinesUnknown       NoteCode = "changed_lines_unknown"
+	NoteNoBaselineForFindings     NoteCode = "no_baseline"
+	NoteNoBaselineForArchitecture NoteCode = "no_architecture_baseline"
+	NoteAbsoluteRun               NoteCode = "absolute_run"
+)
+
+func AllNoteCodes() []NoteCode {
+	return []NoteCode{
+		NoteNobodyLooked,
+		NoteToolFailed,
+		NoteToolIncomplete,
+		NoteBuildFailed,
+		NoteToolAnalysedNothing,
+		NoteCoverageNotMeasured,
+		NoteCoverageIncomplete,
+		NoteChangedLinesUnknown,
+		NoteNoBaselineForFindings,
+		NoteNoBaselineForArchitecture,
+		NoteAbsoluteRun,
+	}
+}
+
+type Note struct {
+	code NoteCode
+	text string
+}
+
+func NewNote(code NoteCode, text string) Note { return Note{code: code, text: text} }
+
+func (note Note) Code() NoteCode { return note.code }
+
+func (note Note) Text() string { return note.text }
+
+const (
+	bridgeProvenance = "bridge"
+	bridgeMark       = "[bridge — not guaranteed by gavel]"
+	notAPass         = "this is not a pass, and an absence of findings does not mean the code is clean"
+	noCoverageData   = "the run produced no coverage data"
+)
+
+const (
+	changedLinesText = "The lines changed since the default branch could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml."
+)
+
+func (r ProjectResult) Notes() []Note {
+	var notes []Note
+	notes = append(notes, r.lookingNotes()...)
+	notes = append(notes, r.toolNotes()...)
+	if r.BuildWarning != "" {
+		notes = append(notes, Note{code: NoteBuildFailed, text: sentence("The bazel build had failures, so results may be incomplete and the verdict is unreliable: " + firstLine(r.BuildWarning))})
+	}
+	notes = append(notes, r.unanalysedNote()...)
+	notes = append(notes, r.coverageNotes()...)
+	notes = append(notes, r.comparisonNotes()...)
+	return notes
+}
+
+func (r ProjectResult) CoverageWarning() string {
+	var texts []string
+	for _, note := range r.Notes() {
+		switch note.code {
+		case NoteCoverageNotMeasured, NoteCoverageIncomplete, NoteChangedLinesUnknown:
+			texts = append(texts, note.text)
+		}
+	}
+	return strings.Join(texts, " ")
+}
+
+func (r ProjectResult) lookingNotes() []Note {
+	if !r.NobodyLooked() {
+		return nil
+	}
+	if r.TargetFile != "" {
+		return []Note{{code: NoteNobodyLooked, text: fmt.Sprintf("No analyzer of %s looks at %s: no finding is not a clean file.", r.Name, r.TargetFile)}}
+	}
+	return []Note{{code: NoteNobodyLooked, text: fmt.Sprintf("No analyzer looked for findings in %s: 0 findings does not mean that the code is clean.", r.Name)}}
+}
+
+func (r ProjectResult) toolNotes() []Note {
+	notes := make([]Note, 0, len(r.ToolFailures))
+	for _, failed := range r.ToolFailures {
+		tool := failed.Tool
+		if failed.Provenance == bridgeProvenance {
+			tool += " " + bridgeMark
+		}
+		if failed.Degraded {
+			notes = append(notes, Note{code: NoteToolIncomplete, text: sentence(fmt.Sprintf("Analysis incomplete — %s analysed only part of the project: %s; %s", tool, firstLine(failed.Reason), notAPass))})
+			continue
+		}
+		notes = append(notes, Note{code: NoteToolFailed, text: sentence(fmt.Sprintf("Analysis incomplete — %s did not report: %s; %s", tool, firstLine(failed.Reason), notAPass))})
+	}
+	return notes
+}
+
+func (r ProjectResult) unanalysedNote() []Note {
+	var tools []string
+	for _, tool := range r.UnanalyzedTools {
+		if !slices.ContainsFunc(r.ToolFailures, func(failed evidencedto.ToolFailure) bool { return failed.Tool == tool }) {
+			tools = append(tools, tool)
+		}
+	}
+	if len(tools) == 0 {
+		return nil
+	}
+	return []Note{{code: NoteToolAnalysedNothing, text: fmt.Sprintf("Project %s enables %s, but no analyzable targets were found: those tools produced zero findings and are not covered by this verdict.", r.Name, strings.Join(tools, ", "))}}
+}
+
+func (r ProjectResult) coverageNotes() []Note {
+	if r.CoverageSkipped {
+		return nil
+	}
+	var notes []Note
+	if r.NoCoverageData {
+		notes = append(notes, Note{code: NoteCoverageNotMeasured, text: sentence("Coverage was not measured: " + r.whyCoverageWasNotMeasured())})
+	}
+	for _, note := range r.CoverageNotes {
+		if note.Kind.makesCoverageIncomplete() && !r.NoCoverageData {
+			notes = append(notes, Note{code: NoteCoverageIncomplete, text: sentence(note.text())})
+		}
+	}
+	for _, note := range r.CoverageNotes {
+		if note.Kind == ChangedLinesUndetermined {
+			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: changedLinesText})
+		}
+	}
+	return notes
+}
+
+func (r ProjectResult) whyCoverageWasNotMeasured() string {
+	var reasons []string
+	for _, note := range r.CoverageNotes {
+		if note.Kind != ChangedLinesUndetermined {
+			reasons = append(reasons, lowerFirst(note.text()))
+		}
+	}
+	if len(reasons) > 0 {
+		return strings.Join(reasons, "; ")
+	}
+	for _, subtype := range []string{"tests", "coverage"} {
+		for _, ruling := range r.Rulings {
+			if ruling.Subtype == subtype && !ruling.Passed && ruling.Detail != "" {
+				return ruling.Detail
+			}
+		}
+	}
+	return noCoverageData
+}
+
+func (r ProjectResult) comparisonNotes() []Note {
+	var notes []Note
+	if r.Newness.Findings == NoBaseline {
+		notes = append(notes, Note{code: NoteNoBaselineForFindings, text: "No baseline to compare with: every finding counts as new."})
+	}
+	if r.Newness.Violations == NoBaseline && r.ArchitectureCollected {
+		notes = append(notes, Note{code: NoteNoBaselineForArchitecture, text: "No baseline of the architecture to compare with: every violation counts as new."})
+	}
+	if r.Newness.Findings == AbsoluteRun {
+		notes = append(notes, Note{code: NoteAbsoluteRun, text: "Not compared: absolute run, so nothing counts as new or accepted."})
+	}
+	return notes
+}
+
+func (note CoverageNote) text() string {
+	text := coverageNoteTexts[note.Kind]
+	if reason := firstLine(note.Reason); reason != "" {
+		text += ": " + reason
+	}
+	return text
+}
+
+var coverageNoteTexts = map[CoverageNoteKind]string{
+	CoverageIncompleteTestsFailed: "Coverage is incomplete — some tests failed",
+	CoverageNoTests:               "No tests were found for coverage",
+	CoverageRunPartial:            "The coverage run had partial failures, so coverage may be incomplete",
+	CoverageNothingToCount:        "the coverage report had no line to count",
+	TestRunIncomplete:             "The test run did not complete, so coverage may be incomplete",
+}
+
+func lowerFirst(text string) string {
+	if text == "" {
+		return text
+	}
+	return strings.ToLower(text[:1]) + text[1:]
+}
+
+func firstLine(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return strings.TrimSpace(line)
+}
+
+func sentence(text string) string {
+	if strings.HasSuffix(text, ".") {
+		return text
+	}
+	return text + "."
+}

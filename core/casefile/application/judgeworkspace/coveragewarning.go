@@ -51,7 +51,7 @@ func notesOf(collected collectevidence.Result) []CoverageNote {
 		notes = append(notes, CoverageNote{Kind: ChangedLinesUndetermined})
 	}
 	if collected.Tests == collectevidence.TestsIncomplete {
-		notes = append(notes, CoverageNote{Kind: TestRunIncomplete})
+		notes = append(notes, CoverageNote{Kind: TestRunIncomplete, Reason: reasonNotSaid(notes, collected.CoverageReason)})
 	}
 	return notes
 }
@@ -70,4 +70,13 @@ func coverageNote(kind collectevidence.CoverageWarning, coverageMissing bool) (C
 	case collectevidence.CoverageWarningNone:
 	}
 	return "", false
+}
+
+func reasonNotSaid(said []CoverageNote, reason string) string {
+	for _, note := range said {
+		if note.Reason != "" {
+			return ""
+		}
+	}
+	return reason
 }

@@ -222,3 +222,7 @@ func TestValidateReturnsWriteErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestNewCommandPanicsWithoutItsHandler(t *testing.T) {
+	assert.Panics(t, func() { validate.NewCommand(stubWorkspaceResolver, nil) })
+}

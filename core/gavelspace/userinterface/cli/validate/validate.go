@@ -13,6 +13,9 @@ import (
 type WorkspaceResolver func() (string, error)
 
 func NewCommand(resolveWorkspace WorkspaceResolver, handler *validateworkspace.Handler) *cobra.Command {
+	if handler == nil {
+		panic("validate: handler must not be nil")
+	}
 	var opts Options
 	cmd := &cobra.Command{
 		Use:   "validate",

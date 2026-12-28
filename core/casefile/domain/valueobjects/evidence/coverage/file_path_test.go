@@ -52,7 +52,7 @@ func TestFilePath_ProductSourceIsNot(t *testing.T) {
 	}
 }
 
-func TestWorkspaceRelative_TakesOffWhereTheBuildRanAndTellsWhatCameFromItsOutput(t *testing.T) {
+func TestBuildPath_Workspace_TakesOffWhereTheBuildRanAndTellsWhatCameFromItsOutput(t *testing.T) {
 	cases := []struct {
 		text      string
 		path      string
@@ -67,7 +67,7 @@ func TestWorkspaceRelative_TakesOffWhereTheBuildRanAndTellsWhatCameFromItsOutput
 		{"bazel-out/k8-fastbuild/bin/", "bazel-out/k8-fastbuild/bin/", false},
 	}
 	for _, tc := range cases {
-		path, generated := coverage.WorkspaceRelative(tc.text)
+		path, generated := coverage.NewBuildPath(tc.text).Workspace()
 		assert.Equal(t, tc.path, path, tc.text)
 		assert.Equal(t, tc.generated, generated, tc.text)
 	}

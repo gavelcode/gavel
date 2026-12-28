@@ -38,9 +38,12 @@ func NewRepository(db *database.DB) *Repository {
 }
 
 func (r *Repository) inTransaction(ctx context.Context, work func(transaction *database.Tx) error) error {
-	return database.Within(ctx, r.db, func(_ context.Context, transaction *database.Tx) error {
+	if err := database.Within(ctx, r.db, func(_ context.Context, transaction *database.Tx) error {
 		return work(transaction)
-	})
+	}); err != nil {
+		return fmt.Errorf("work of the case file in a transaction: %w", err)
+	}
+	return nil
 }
 
 func (r *Repository) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {

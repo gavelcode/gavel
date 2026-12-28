@@ -69,18 +69,18 @@ func runBridge(ctx context.Context, cmd CommandRunner, config BridgeConfig) (*Br
 	return &result, nil
 }
 
-type noBridgeSubmissions struct{ suffix string }
+type noBridgeSubmissionsError struct{ suffix string }
 
-func (e noBridgeSubmissions) Error() string {
+func (e noBridgeSubmissionsError) Error() string {
 	return fmt.Sprintf("the build produced no SARIF files ending in %q in output group %s; the aspect must emit one per analyzed target (even when it has no findings)", e.suffix, submissionsOutputGroup)
 }
 
 func NoBridgeSubmissionsError(suffix string) error {
-	return noBridgeSubmissions{suffix: suffix}
+	return noBridgeSubmissionsError{suffix: suffix}
 }
 
 func IsNoBridgeSubmissions(err error) bool {
-	var missing noBridgeSubmissions
+	var missing noBridgeSubmissionsError
 	return errors.As(err, &missing)
 }
 

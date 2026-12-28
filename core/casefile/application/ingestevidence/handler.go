@@ -80,7 +80,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			return Result{EvidenceIDs: ids, Events: events}, nil
 		}
 		if !errors.Is(err, casefileagg.ErrConcurrentUpdate) {
-			return Result{}, err
+			return Result{}, fmt.Errorf("store the evidence and its files: %w", err)
 		}
 		lastConflict = err
 		if err := pauseBeforeRetry(ctx); err != nil {

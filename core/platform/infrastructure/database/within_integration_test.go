@@ -3,6 +3,7 @@ package database_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,11 +14,11 @@ import (
 )
 
 func TestWithinJoinsTheTransactionOfTheContextAndCommitsOnce(t *testing.T) {
-	db := testkit.TestDB(t)
+	pool := testkit.TestDB(t)
 	ctx := context.Background()
 
-	err := database.Within(ctx, db, func(outer context.Context, first *database.Tx) error {
-		return database.Within(outer, db, func(_ context.Context, second *database.Tx) error {
+	err := database.Within(ctx, pool, func(outer context.Context, first *database.Tx) error {
+		return database.Within(outer, pool, func(_ context.Context, second *database.Tx) error {
 			assert.Same(t, first, second)
 			return nil
 		})
@@ -27,25 +28,31 @@ func TestWithinJoinsTheTransactionOfTheContextAndCommitsOnce(t *testing.T) {
 }
 
 func TestWithinRollsBackWhatAJoinedWorkWroteWhenTheOuterWorkFails(t *testing.T) {
-	db := testkit.TestDB(t)
+	pool := testkit.TestDB(t)
 	ctx := context.Background()
-	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS within_probe (id INTEGER)`)
+	_, err := pool.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS within_probe (id INTEGER)`)
 	require.NoError(t, err)
-	_, err = db.ExecContext(ctx, `DELETE FROM within_probe`)
+	_, err = pool.ExecContext(ctx, `DELETE FROM within_probe`)
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), `DROP TABLE IF EXISTS within_probe`) })
+	t.Cleanup(func() {
+		_, dropErr := pool.ExecContext(context.Background(), `DROP TABLE IF EXISTS within_probe`)
+		require.NoError(t, dropErr)
+	})
 	refused := errors.New("the outer work failed")
 
-	err = database.Within(ctx, db, func(outer context.Context, _ *database.Tx) error {
-		require.NoError(t, database.Within(outer, db, func(_ context.Context, inner *database.Tx) error {
+	err = database.Within(ctx, pool, func(outer context.Context, _ *database.Tx) error {
+		require.NoError(t, database.Within(outer, pool, func(_ context.Context, inner *database.Tx) error {
 			_, writeErr := inner.ExecContext(outer, `INSERT INTO within_probe VALUES (1)`)
-			return writeErr
+			if writeErr != nil {
+				return fmt.Errorf("write the probe row: %w", writeErr)
+			}
+			return nil
 		}))
 		return refused
 	})
 
 	require.ErrorIs(t, err, refused)
 	var rows int
-	require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM within_probe`).Scan(&rows))
+	require.NoError(t, pool.QueryRowContext(ctx, `SELECT COUNT(*) FROM within_probe`).Scan(&rows))
 	assert.Zero(t, rows)
 }

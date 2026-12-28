@@ -2,12 +2,14 @@ package database
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 )
 
 type transactionKey struct{}
 
-func Within(ctx context.Context, pool *DB, work func(ctx context.Context, transaction *Tx) error) error {
+func Within(ctx context.Context, pool *DB, work func(ctx context.Context, transaction *Tx) error) (err error) {
 	if joined, found := ctx.Value(transactionKey{}).(*Tx); found {
 		return work(ctx, joined)
 	}
@@ -15,7 +17,11 @@ func Within(ctx context.Context, pool *DB, work func(ctx context.Context, transa
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
-	defer func() { _ = transaction.Rollback() }()
+	defer func() {
+		if rollbackErr := transaction.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			err = errors.Join(err, fmt.Errorf("roll back the transaction: %w", rollbackErr))
+		}
+	}()
 
 	if err := work(context.WithValue(ctx, transactionKey{}, transaction), transaction); err != nil {
 		return err

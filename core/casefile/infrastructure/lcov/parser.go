@@ -21,7 +21,7 @@ func NewParser() *Parser {
 }
 
 func recordedPath(sourceFile string) string {
-	workspacePath, generated := coverage.WorkspaceRelative(sourceFile)
+	workspacePath, generated := coverage.NewBuildPath(sourceFile).Workspace()
 	if generated {
 		return sourceFile
 	}

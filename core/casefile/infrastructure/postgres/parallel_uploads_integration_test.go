@@ -70,7 +70,10 @@ func (f *failingFileCoverage) Save(context.Context, casefilevo.CaseFileID, []ing
 }
 
 func (f *failingFileCoverage) Within(ctx context.Context, work func(ctx context.Context) error) error {
-	return f.stored.Within(ctx, work)
+	if err := f.stored.Within(ctx, work); err != nil {
+		return fmt.Errorf("within the stored file coverage: %w", err)
+	}
+	return nil
 }
 
 func TestSendingTheSameIdAgainAfterItsFileCoverageFailedKeepsOneEvidence(t *testing.T) {

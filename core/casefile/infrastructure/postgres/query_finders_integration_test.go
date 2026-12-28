@@ -371,23 +371,23 @@ func TestCaseFileFinderSumsEveryCoverageEvidenceIntoOneRow(t *testing.T) {
 	assert.InDelta(t, 50.0, *detail.CoveragePercent, 0.001)
 }
 
-func storedLinesOfTheRun(t *testing.T, db *dbpkg.DB, caseFile casefileagg.CaseFile) (sql.NullInt64, sql.NullInt64) {
+func storedLinesOfTheRun(t *testing.T, testDB *dbpkg.DB, caseFile casefileagg.CaseFile) (sql.NullInt64, sql.NullInt64) {
 	t.Helper()
 	var covered, total sql.NullInt64
-	require.NoError(t, db.QueryRowContext(context.Background(),
+	require.NoError(t, testDB.QueryRowContext(context.Background(),
 		`SELECT covered_lines, total_lines FROM casefiles WHERE id = ?`, caseFile.ID().String()).Scan(&covered, &total))
 	return covered, total
 }
 
 func TestTheRepositoryStoresTheLinesThatTheDomainCountsWhenItSavesTheRun(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := casefilepostgres.NewRepository(db)
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewRepository(testDB)
 	ctx := context.Background()
 	caseFile := newTestCaseFile(t, project.ID(), "stored-lines-of-the-run", "main")
 	require.NoError(t, repo.Save(ctx, caseFile))
 
-	covered, total := storedLinesOfTheRun(t, db, caseFile)
+	covered, total := storedLinesOfTheRun(t, testDB, caseFile)
 	assert.False(t, covered.Valid, "a run without coverage stores that nothing was measured")
 	assert.False(t, total.Valid)
 
@@ -398,21 +398,21 @@ func TestTheRepositoryStoresTheLinesThatTheDomainCountsWhenItSavesTheRun(t *test
 		require.NoError(t, repo.Save(ctx, reloaded))
 	}
 
-	covered, total = storedLinesOfTheRun(t, db, caseFile)
+	covered, total = storedLinesOfTheRun(t, testDB, caseFile)
 	assert.Equal(t, sql.NullInt64{Int64: 9, Valid: true}, covered)
 	assert.Equal(t, sql.NullInt64{Int64: 15, Valid: true}, total)
 }
 
 func TestTheFindersReadTheLinesThatWereStoredNotTheSumOfTheEvidence(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := casefilepostgres.NewRepository(db)
-	query := casefilepostgres.NewCaseFileFinder(db)
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewRepository(testDB)
+	query := casefilepostgres.NewCaseFileFinder(testDB)
 	ctx := context.Background()
 	caseFile := newTestCaseFile(t, project.ID(), "finder-reads-stored", "main")
 	require.NoError(t, caseFile.AddEvidence(coverageEvidenceOf(t, 100, 100), time.Now().UTC()))
 	require.NoError(t, repo.Save(ctx, caseFile))
-	_, err := db.ExecContext(ctx, `UPDATE coverage_data SET covered_lines = 0`)
+	_, err := testDB.ExecContext(ctx, `UPDATE coverage_data SET covered_lines = 0`)
 	require.NoError(t, err)
 
 	items, _, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)

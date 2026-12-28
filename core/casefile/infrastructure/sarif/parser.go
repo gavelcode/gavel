@@ -157,7 +157,7 @@ const fileURIPrefix = "file://"
 func normalizePath(path string) string {
 	path = unescapeURI(path)
 	path = strings.TrimPrefix(path, fileURIPrefix)
-	workspacePath, _ := coverage.WorkspaceRelative(path)
+	workspacePath, _ := coverage.NewBuildPath(path).Workspace()
 	return workspacePath
 }
 

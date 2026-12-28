@@ -23,9 +23,12 @@ func NewFileCoverageStore(db *database.DB) *FileCoverageStore {
 }
 
 func (s *FileCoverageStore) Within(ctx context.Context, work func(ctx context.Context) error) error {
-	return database.Within(ctx, s.db, func(inside context.Context, _ *database.Tx) error {
+	if err := database.Within(ctx, s.db, func(inside context.Context, _ *database.Tx) error {
 		return work(inside)
-	})
+	}); err != nil {
+		return fmt.Errorf("work of the file coverage in a transaction: %w", err)
+	}
+	return nil
 }
 
 func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
@@ -34,14 +37,17 @@ func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.Case
 	}
 	ordered := slices.Clone(entries)
 	sort.SliceStable(ordered, func(first, second int) bool { return ordered[first].Path.String() < ordered[second].Path.String() })
-	return database.Within(ctx, s.db, func(inside context.Context, transaction *database.Tx) error {
+	if err := database.Within(ctx, s.db, func(inside context.Context, transaction *database.Tx) error {
 		for _, entry := range ordered {
 			if err := mergeFileCoverage(inside, transaction, caseFileID, entry); err != nil {
 				return err
 			}
 		}
 		return nil
-	})
+	}); err != nil {
+		return fmt.Errorf("write the lines of %d files: %w", len(ordered), err)
+	}
+	return nil
 }
 
 func insertFileCoverage(ctx context.Context, transaction *database.Tx, caseFileID casefilevo.CaseFileID, entry ingestevidence.CoveredFile) (bool, error) {

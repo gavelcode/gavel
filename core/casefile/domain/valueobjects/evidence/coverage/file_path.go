@@ -66,7 +66,16 @@ const (
 	bazelBinDir    = "/bin/"
 )
 
-func WorkspaceRelative(text string) (string, bool) {
+type BuildPath struct {
+	text string
+}
+
+func NewBuildPath(text string) BuildPath {
+	return BuildPath{text: text}
+}
+
+func (b BuildPath) Workspace() (string, bool) {
+	text := b.text
 	if idx := strings.Index(text, execrootMarker); idx != -1 {
 		text = text[idx+len(execrootMarker):]
 	}
@@ -82,7 +91,7 @@ func WorkspaceRelative(text string) (string, bool) {
 }
 
 func (p FilePath) IsTestOrGenerated() bool {
-	if _, fromBuildOutput := WorkspaceRelative(p.slashed); fromBuildOutput {
+	if _, fromBuildOutput := NewBuildPath(p.slashed).Workspace(); fromBuildOutput {
 		return true
 	}
 	for _, pattern := range testOrGeneratedPaths {

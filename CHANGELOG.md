@@ -382,6 +382,21 @@
   uploads the source of its findings before finalizing. It fails when the
   baseline of the server cannot be read, and when the baseline files cannot all
   be written (they are replaced together or not at all).
+- **`gavel validate` and `gavel judge` require the `gavel_lint_config`
+  target** that `gavel init` adds to the root `BUILD.bazel` (or `BUILD`); a
+  commented-out one does not count. Before, `validate` said valid and no
+  target could be analysed. `gavel init` lists every file it changed under
+  its real name, and `validate` advises `--from=X --config=X` for a
+  declaration that is not `.gavel/gavel.yaml`.
+- **`gavel projects` and `gavel config` say more.** `baseline` carries
+  `findings_known` and `violations_known` (a baseline that never evaluated
+  the architecture is not "0 accepted"), each rule carries its `strategy`,
+  and `unjudgeable_projects` lists the projects that a missing or broken
+  `architecture.yml` stops. A module file that cannot be read is an error,
+  not a dependency that is not declared.
+- **`gavel init` says why it proposed no layers** when only one of the
+  folders it knows is there, and a project name with no letter from a to z
+  nor digit is refused with that rule.
 
 ### Server
 
@@ -908,6 +923,12 @@
 - **`gavel config` and the resources of `gavel mcp` say a broken
   `architecture.yml`** instead of showing no rule; a misspelled key is read as
   an error, and a run stops before analysing.
+- **The resources of `gavel mcp` say which gate judges and what the baseline
+  knows.** With a server, the rules shown are those that judge only when the
+  server has no gate decided, and no baseline is said to be written by a run;
+  a baseline that does not know the findings or the architecture says so; a
+  rule with no limits reads "no new finding allowed"; a broken
+  `architecture.yml` names the projects it stops.
 
 ### Performance
 

@@ -57,6 +57,26 @@ func TestReadArchitecture_APolicyThatCannotBeReadIsNotTheAbsenceOfOne(t *testing
 	assert.NotContains(t, text, "Create .gavel/architecture.yml")
 }
 
+func TestReadArchitecture_SaysWhichProjectsTheFileThatCannotBeUsedStops(t *testing.T) {
+	cli := fakeCLI(t, `{"projects": [{"name": "api"}, {"name": "web"}], "unjudgeable_projects": ["api"], "architecture_error": "it does not exist, and project \"api\" selects archtest"}`)
+
+	result, err := readArchitecture(context.Background(), cli)
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "gavel judge does not run for api until it is fixed, nor without --project")
+	assert.Contains(t, text, "the other projects can be judged one at a time with --project")
+}
+
+func TestReadArchitecture_SaysThatEveryProjectIsStopped(t *testing.T) {
+	cli := fakeCLI(t, `{"projects": [{"name": "api"}], "unjudgeable_projects": ["api"], "architecture_error": "parse error"}`)
+
+	result, err := readArchitecture(context.Background(), cli)
+
+	require.NoError(t, err)
+	assert.Contains(t, result.Contents[0].Text, "gavel judge does not run for any project until it is fixed")
+}
+
 func TestReadArchitecture_CLIError(t *testing.T) {
 	cli := failingCLI(t)
 	_, err := readArchitecture(context.Background(), cli)

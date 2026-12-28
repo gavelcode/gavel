@@ -38,18 +38,20 @@ func (f fakeFinder) Load(_, _ string) (loadgavelspace.Found, error) {
 }
 
 type fakeSummary struct {
-	findings   int
-	violations int
-	known      bool
-	err        error
-	asked      *[]string
+	findings        int
+	violations      int
+	known           bool
+	findingsKnown   bool
+	violationsKnown bool
+	err             error
+	asked           *[]string
 }
 
-func (f fakeSummary) CountsOf(_ context.Context, _, projectID string) (int, int, bool, error) {
+func (f fakeSummary) CountsOf(_ context.Context, _, projectID string) (projects.BaselineCounts, error) {
 	if f.asked != nil {
 		*f.asked = append(*f.asked, projectID)
 	}
-	return f.findings, f.violations, f.known, f.err
+	return projects.BaselineCounts{Findings: f.findings, Violations: f.violations, Known: f.known, FindingsKnown: f.findingsKnown, ViolationsKnown: f.violationsKnown}, f.err
 }
 
 type fakeRules struct{}
@@ -133,6 +135,7 @@ func TestProjectsOutputsJSON(t *testing.T) {
 	rules := gate["rules"].([]any)
 	require.Len(t, rules, 1)
 	assert.Equal(t, "code_quality", rules[0].(map[string]any)["subtype"])
+	assert.Equal(t, "count_by_severity", rules[0].(map[string]any)["strategy"])
 }
 
 func TestProjectsReportsTheBaselineCounts(t *testing.T) {
@@ -377,6 +380,7 @@ func TestProjectsTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 	assert.Contains(t, out["architecture_error"], `unknown layer "domein"`)
+	assert.Equal(t, []any{"core"}, out["unjudgeable_projects"])
 	assert.NotContains(t, out, "architecture")
 }
 
@@ -395,6 +399,7 @@ func TestProjectsWithoutAnArchitectureFileSaysNothingAboutIt(t *testing.T) {
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 	assert.NotContains(t, out, "architecture_error")
+	assert.NotContains(t, out, "unjudgeable_projects")
 	assert.NotContains(t, out, "architecture")
 }
 
@@ -534,6 +539,16 @@ func baselineOf(t *testing.T, summary fakeSummary) map[string]any {
 func TestProjectsSaysWhetherTheBaselineIsKnown(t *testing.T) {
 	assert.Equal(t, true, baselineOf(t, fakeSummary{known: true})["known"])
 	assert.Equal(t, false, baselineOf(t, fakeSummary{})["known"])
+}
+
+func TestProjectsSaysWhichKindsTheBaselineKnows(t *testing.T) {
+	both := baselineOf(t, fakeSummary{known: true, findingsKnown: true, violationsKnown: true})
+	assert.Equal(t, true, both["findings_known"])
+	assert.Equal(t, true, both["violations_known"])
+
+	onlyCoverage := baselineOf(t, fakeSummary{known: true})
+	assert.Equal(t, false, onlyCoverage["findings_known"])
+	assert.Equal(t, false, onlyCoverage["violations_known"])
 }
 
 func TestNewCommandPanicsWithoutItsCollaborators(t *testing.T) {

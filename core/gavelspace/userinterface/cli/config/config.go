@@ -16,6 +16,7 @@ type outputDTO struct {
 	ConfigPath        string       `json:"config_path"`
 	Gavelspace        string       `json:"gavelspace,omitempty"`
 	Server            string       `json:"server,omitempty"`
+	Unjudgeable       []string     `json:"unjudgeable_projects,omitempty"`
 	ArchitectureError string       `json:"architecture_error,omitempty"`
 	Projects          []projectDTO `json:"projects"`
 }
@@ -34,6 +35,7 @@ type gateDTO struct {
 
 type ruleDTO struct {
 	Subtype     string             `json:"subtype"`
+	Strategy    string             `json:"strategy"`
 	Thresholds  map[string]float64 `json:"thresholds,omitempty"`
 	Forbidden   []string           `json:"forbidden,omitempty"`
 	MinResolved *int               `json:"min_resolved,omitempty"`
@@ -73,7 +75,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	}
 
 	view := result.View
-	out := outputDTO{ConfigPath: result.ConfigPath, ArchitectureError: view.ArchPolicyError}
+	out := outputDTO{ConfigPath: result.ConfigPath, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects}
 	if view.GavelspaceName != "" {
 		out.Gavelspace = view.GavelspaceName
 	}
@@ -86,6 +88,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		for _, gate := range proj.GateRules {
 			rules = append(rules, ruleDTO{
 				Subtype:     gate.Subtype,
+				Strategy:    gate.Strategy,
 				Thresholds:  gate.Thresholds,
 				Forbidden:   gate.Forbidden,
 				MinResolved: gate.MinResolved,

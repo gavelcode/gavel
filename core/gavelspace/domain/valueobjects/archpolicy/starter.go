@@ -1,8 +1,10 @@
 package archpolicy
 
 import (
+	"fmt"
 	"iter"
 	"slices"
+	"strings"
 )
 
 const (
@@ -58,6 +60,7 @@ func sourceLayers() map[string]string {
 type Starter struct {
 	policy  Policy
 	covered []string
+	claimed map[string]map[string]bool
 }
 
 func NewStarter(languages []string, folders iter.Seq[string]) (Starter, bool) {
@@ -71,7 +74,7 @@ func NewStarter(languages []string, folders iter.Seq[string]) (Starter, bool) {
 		}
 	}
 	if len(covered) == 0 {
-		return Starter{}, false
+		return Starter{claimed: claimed}, false
 	}
 
 	patterns := make(map[string][]string, len(conventionalOrder))
@@ -126,12 +129,41 @@ func NewStarter(languages []string, folders iter.Seq[string]) (Starter, bool) {
 	if err != nil {
 		return Starter{}, false
 	}
-	return Starter{policy: policy, covered: covered}, true
+	return Starter{policy: policy, covered: covered, claimed: claimed}, true
 }
 
 func (s Starter) Policy() Policy { return s.policy }
 
 func (s Starter) Covers(language string) bool { return slices.Contains(s.covered, language) }
+
+type Absence struct {
+	language string
+	found    []string
+}
+
+func (s Starter) AbsenceOf(language string) Absence {
+	var found []string
+	for _, name := range conventionalOrder {
+		if s.claimed[language][name] {
+			found = append(found, conventionalLayers[language][name])
+		}
+	}
+	return Absence{language: language, found: found}
+}
+
+func (a Absence) Found() []string { return slices.Clone(a.found) }
+
+func (a Absence) Reason() string {
+	known := ConventionOf(a.language).Folders()
+	if len(known) == 0 {
+		return "gavel knows no layer folders for " + a.language
+	}
+	listed := strings.Join(known, ", ")
+	if len(a.found) == 0 {
+		return fmt.Sprintf("none of the folders gavel knows is there (%s)", listed)
+	}
+	return fmt.Sprintf("only %s of the folders gavel knows is there, and %d are needed (%s)", strings.Join(a.found, ", "), layersToCompare, listed)
+}
 
 type Convention struct{ language string }
 

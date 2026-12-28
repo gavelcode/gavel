@@ -88,7 +88,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 		return Result{}, err
 	}
 	if !need.IsEmpty() && len(plan.covered) == 0 {
-		return Result{}, missingArchitecture(need)
+		return Result{}, missingArchitecture(need, plan)
 	}
 
 	tooling := declared.Tooling()

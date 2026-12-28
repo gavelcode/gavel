@@ -277,7 +277,11 @@ func TestRefusalsSpeakTheWordsOfTheFile(t *testing.T) {
 		{name: "name without a key", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
 			return declare(t, "!!!", "//core/...", "", nil)
-		}, want: "name: needs at least one letter or digit"},
+		}, want: "name: needs at least one letter from a to z or a digit"},
+		{name: "name in another alphabet", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "Сервис", "//core/...", "", nil)
+		}, want: "name: needs at least one letter from a to z or a digit"},
 		{name: "name too long", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
 			return declare(t, long, "//core/...", "", nil)

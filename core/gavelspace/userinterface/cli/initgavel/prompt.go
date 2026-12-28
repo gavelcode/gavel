@@ -32,8 +32,9 @@ func NewPrompts(offer Offer) *Prompts {
 }
 
 func languageOptions(offer Offer) []huh.Option[string] {
-	var options []huh.Option[string]
-	for _, language := range offer.Languages() {
+	languages := offer.Languages()
+	options := make([]huh.Option[string], 0, len(languages))
+	for _, language := range languages {
 		options = append(options, huh.NewOption(language+" ("+strings.Join(offer.ToolsForLanguage(language), ", ")+")", language))
 	}
 	return options

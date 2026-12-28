@@ -3,7 +3,6 @@ package gavelspaceworkspace_test
 import (
 	"context"
 	"errors"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,7 +17,8 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/project/application/create"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
-)
+
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer")
 
 var _ listserverruns.ProjectKeys = (*gavelspaceworkspace.ProjectKeys)(nil)
 

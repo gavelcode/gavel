@@ -28,7 +28,7 @@ func RequireKnownTools(known KnownTools, selection map[string][]string) error {
 }
 
 func requireKnownToolsOf(known KnownTools, language string, tools []string) error {
-	if _, err := projectlanguage.NewLanguage(language); err != nil {
+	if blankLanguage(language) {
 		return nil
 	}
 	available := known.ToolsForLanguage(language)
@@ -45,4 +45,9 @@ func requireKnownToolsOf(known KnownTools, language string, tools []string) erro
 		return fmt.Errorf("language %q: unknown tool %q (known: %s)", language, tool, strings.Join(available, ", "))
 	}
 	return nil
+}
+
+func blankLanguage(language string) bool {
+	_, err := projectlanguage.NewLanguage(language)
+	return err != nil
 }

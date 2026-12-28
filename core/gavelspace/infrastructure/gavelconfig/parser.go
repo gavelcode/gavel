@@ -131,7 +131,7 @@ func buildProject(dto projectDTO, defaultBranch *string) (declaredproject.Projec
 	var emptyGate declaredproject.EmptyGateError
 	switch {
 	case errors.As(err, &emptyGate):
-		return declaredproject.Project{}, err
+		return declaredproject.Project{}, emptyGate
 	case err != nil:
 		return declaredproject.Project{}, fmt.Errorf("declare project: %w", err)
 	}

@@ -465,7 +465,7 @@ func TestRun_ARefusedRegistrationStopsTheRunBeforeAnyAnalysis(t *testing.T) {
 	err := cmd.Execute()
 
 	require.Error(t, err)
-	assert.Equal(t, "load config: register project core: duplicate project key: core", err.Error())
+	assert.Equal(t, "load config: register the declared projects: register project core: duplicate project key: core", err.Error())
 }
 
 type failingRegistrar struct{ err error }
@@ -1184,7 +1184,7 @@ func TestRun_AServerThatCannotBeUsedStopsTheRunBeforeAnythingIsAnalysed(t *testi
 
 	err := cmd.Execute()
 
-	require.EqualError(t, err, `load config: load workspace: --server: invalid server: the address "localhost:8080" must start with http:// or https://`)
+	require.EqualError(t, err, `load config: open the workspace: load workspace: --server: invalid server: the address "localhost:8080" must start with http:// or https://`)
 	assert.False(t, connected)
 	assert.Zero(t, analysed)
 }

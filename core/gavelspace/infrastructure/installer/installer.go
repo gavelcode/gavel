@@ -130,7 +130,7 @@ func toBazelrcData(tooling []string, bridges []loadgavelspace.BridgeView, deps c
 			data.Groups = append(data.Groups, group)
 		}
 	}
-	var bridged []bazelrcEntry
+	bridged := make([]bazelrcEntry, 0, len(bridges))
 	for _, bridge := range bridges {
 		bridged = append(bridged, bazelrcEntry{Config: "gavel-bridge-" + bridge.Name, Aspect: bridge.Aspect, Flags: bridge.BuildFlags})
 	}

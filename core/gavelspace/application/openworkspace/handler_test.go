@@ -136,24 +136,26 @@ func TestExecute_AWorkspaceWithAGoodArchitectureFileIsOpenedToJudge(t *testing.T
 	require.NoError(t, err)
 }
 
-func TestExecute_ADeclarationThatCannotBeLoadedIsReturnedAsIsAndNothingIsRegistered(t *testing.T) {
+func TestExecute_ADeclarationThatCannotBeLoadedKeepsItsCauseAndNothingIsRegistered(t *testing.T) {
 	cause := errors.New("load workspace: boom")
 	registrar := &fakeRegistrar{}
 	handler := openworkspace.NewHandler(&fakeLoader{err: cause}, registrar)
 
 	_, err := handler.Execute(context.Background(), queryOf(t))
 
-	assert.Equal(t, cause, err)
+	assert.ErrorIs(t, err, cause)
+	assert.ErrorContains(t, err, "open the workspace")
 	assert.False(t, registrar.called)
 }
 
-func TestExecute_AProjectThatCannotBeRegisteredIsReturnedAsIs(t *testing.T) {
+func TestExecute_AProjectThatCannotBeRegisteredKeepsItsCause(t *testing.T) {
 	cause := errors.New("register project core: boom")
 	handler := openworkspace.NewHandler(&fakeLoader{result: loaded(t, "")}, &fakeRegistrar{err: cause})
 
 	_, err := handler.Execute(context.Background(), queryOf(t))
 
-	assert.Equal(t, cause, err)
+	assert.ErrorIs(t, err, cause)
+	assert.ErrorContains(t, err, "register the declared projects")
 }
 
 func TestExecute_AViewThatDoesNotMatchTheDeclarationIsRefused(t *testing.T) {

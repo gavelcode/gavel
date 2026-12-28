@@ -229,7 +229,9 @@ func TestAFindingsRuleThatWritesSomeSeveritiesAllowsNoneOfTheOthers(t *testing.T
 	limits, counted := declaredproject.FindingsRule(nil, &two, nil, nil).SeverityLimits()
 
 	assert.True(t, counted)
-	assert.Equal(t, declaredproject.SeverityLimits{Error: 0, Warning: 2, Note: 0}, limits)
+	assert.Equal(t, 0, limits.MaxError())
+	assert.Equal(t, 2, limits.MaxWarning())
+	assert.Equal(t, 0, limits.MaxNote())
 }
 
 func TestAFindingsRuleThatWritesNoSeverityIsZeroTolerance(t *testing.T) {

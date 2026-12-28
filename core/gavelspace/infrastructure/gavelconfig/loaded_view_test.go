@@ -3,7 +3,6 @@ package gavelconfig_test
 import (
 	"context"
 	"fmt"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,6 +16,8 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/project/application/create"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
+
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
 )
 
 func loadHandler(t *testing.T) (*loadgavelspace.Handler, *registerdeclared.Handler) {

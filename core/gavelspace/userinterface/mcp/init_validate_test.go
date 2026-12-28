@@ -37,12 +37,12 @@ func TestRunValidate_Valid(t *testing.T) {
 }
 
 func TestRunValidate_Invalid(t *testing.T) {
-	cli := fakeCLIWithExitCode(t, "INVALID  Gavel structure has issues\n  · missing .bazelrc include\n\nCorrect the file; nothing rewrites it for you.", 1)
+	cli := fakeCLIWithExitCode(t, "INVALID  Gavel structure has issues\n  · missing .bazelrc include\n\nCorrect it by hand: gavel init does not rewrite it.", 1)
 
 	result, err := runValidate(context.Background(), cli, ValidateInput{})
 
 	require.NoError(t, err)
-	assert.Equal(t, "INVALID  Gavel structure has issues\n  · missing .bazelrc include\n\nCorrect the file; nothing rewrites it for you.", result)
+	assert.Equal(t, "INVALID  Gavel structure has issues\n  · missing .bazelrc include\n\nCorrect it by hand: gavel init does not rewrite it.", result)
 	assert.NotContains(t, result, "Run `gavel init` to fix")
 }
 

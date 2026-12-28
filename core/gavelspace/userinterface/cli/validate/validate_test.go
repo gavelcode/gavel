@@ -138,7 +138,7 @@ func TestValidateOfAMissingDeclarationAdvisesInit(t *testing.T) {
 	assert.Contains(t, out, ".gavel/gavel.yaml not found")
 	assert.Contains(t, out, "Run gavel init to create it.")
 	assert.NotContains(t, out, "--from")
-	assert.NotContains(t, out, "Correct the file")
+	assert.NotContains(t, out, "Correct it by hand")
 }
 
 func TestValidateOfAStructureProblemWithAGoodDeclarationAdvisesReapplyingIt(t *testing.T) {
@@ -157,7 +157,7 @@ func TestValidateOfAStructureProblemWithABrokenDeclarationAdvisesOnlyTheFile(t *
 	require.Error(t, err)
 	assert.Contains(t, out, "MODULE.bazel not found")
 	assert.Contains(t, out, `.gavel/gavel.yaml cannot be used: projects[0] "api": boom`)
-	assert.Contains(t, out, "Correct the file; nothing rewrites it for you.")
+	assert.Contains(t, out, "Correct it by hand: gavel init does not rewrite it.")
 	assert.NotContains(t, out, "--from")
 }
 
@@ -166,7 +166,7 @@ func TestValidateListsAnArchitectureFileThatCannotBeUsedAndAdvisesCorrectingIt(t
 
 	require.Error(t, err)
 	assert.Contains(t, out, `.gavel/architecture.yml cannot be used: unknown layer "domein"`)
-	assert.Contains(t, out, "Correct the file; nothing rewrites it for you.")
+	assert.Contains(t, out, "Correct it by hand: gavel init does not rewrite it.")
 	assert.Contains(t, out, "Run gavel init --from=.gavel/gavel.yaml")
 }
 
@@ -176,7 +176,7 @@ func TestValidateGivesEachAdviceOnce(t *testing.T) {
 	out, err := execute(t, stubVerifier{issues: []string{"a", "b"}}, loader)
 
 	require.Error(t, err)
-	assert.Equal(t, 1, bytes.Count([]byte(out), []byte("Correct the file")))
+	assert.Equal(t, 1, bytes.Count([]byte(out), []byte("Correct it by hand")))
 	assert.Equal(t, 1, bytes.Count([]byte(out), []byte("Run gavel init --from")))
 }
 

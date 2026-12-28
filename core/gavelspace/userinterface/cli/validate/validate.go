@@ -103,7 +103,7 @@ func adviceFor(result validateworkspace.Result) []string {
 		advice = append(advice, fmt.Sprintf("Run gavel init --from=%s to install the Bazel files again.", result.ConfigPath))
 	}
 	if present[validateworkspace.Declaration] || present[validateworkspace.Architecture] {
-		advice = append(advice, "Correct the file; nothing rewrites it for you.")
+		advice = append(advice, "Correct it by hand: gavel init does not rewrite it.")
 	}
 	return advice
 }

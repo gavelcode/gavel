@@ -54,19 +54,19 @@ func TestNewServerConfig_RefusesWhatIsNotAnHttpAddress(t *testing.T) {
 		address string
 		message string
 	}{
-		{"withoutScheme", "localhost:8080", `server.url "localhost:8080" must start with http:// or https://`},
-		{"hostOnly", "gavel.example.com", `server.url "gavel.example.com" must start with http:// or https://`},
-		{"otherScheme", "ftp://gavel.example.com", `server.url "ftp://gavel.example.com" must start with http:// or https://`},
-		{"relative", "/api/v1", `server.url "/api/v1" must start with http:// or https://`},
-		{"withoutHost", "https://", `server.url "https://" must name a host`},
-		{"withoutHostButPath", "https:///api", `server.url "https:///api" must name a host`},
-		{"leadingBlank", " https://gavel.example.com", `server.url " https://gavel.example.com" must not have blanks around it`},
-		{"trailingBlank", "https://gavel.example.com\n", `server.url "https://gavel.example.com\n" must not have blanks around it`},
-		{"onlyBlanks", "   ", `server.url "   " must not have blanks around it`},
-		{"query", "https://gavel.example.com?x=1", "server.url must not have a query or a fragment"},
-		{"fragment", "https://gavel.example.com/#top", "server.url must not have a query or a fragment"},
-		{"emptyQuery", "https://gavel.example.com/?", "server.url must not have a query or a fragment"},
-		{"notAUrl", "http://gavel.example.com:port", `server.url "http://gavel.example.com:port" is not a valid URL`},
+		{"withoutScheme", "localhost:8080", `invalid server: the address "localhost:8080" must start with http:// or https://`},
+		{"hostOnly", "gavel.example.com", `invalid server: the address "gavel.example.com" must start with http:// or https://`},
+		{"otherScheme", "ftp://gavel.example.com", `invalid server: the address "ftp://gavel.example.com" must start with http:// or https://`},
+		{"relative", "/api/v1", `invalid server: the address "/api/v1" must start with http:// or https://`},
+		{"withoutHost", "https://", `invalid server: the address "https://" must name a host`},
+		{"withoutHostButPath", "https:///api", `invalid server: the address "https:///api" must name a host`},
+		{"leadingBlank", " https://gavel.example.com", `invalid server: the address " https://gavel.example.com" must not have blanks around it`},
+		{"trailingBlank", "https://gavel.example.com\n", `invalid server: the address "https://gavel.example.com\n" must not have blanks around it`},
+		{"onlyBlanks", "   ", `invalid server: the address "   " must not have blanks around it`},
+		{"query", "https://gavel.example.com?x=1", "invalid server: the address must not have a query or a fragment"},
+		{"fragment", "https://gavel.example.com/#top", "invalid server: the address must not have a query or a fragment"},
+		{"emptyQuery", "https://gavel.example.com/?", "invalid server: the address must not have a query or a fragment"},
+		{"notAUrl", "http://gavel.example.com:port", `invalid server: the address "http://gavel.example.com:port" is not a valid URL`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -83,7 +83,7 @@ func TestNewServerConfig_ATokenWithoutAddressIsRefused(t *testing.T) {
 	_, err := valueobjects.NewServerConfig("", "secret-token")
 
 	require.ErrorIs(t, err, valueobjects.ErrInvalidServer)
-	assert.EqualError(t, err, "server.token is written without server.url")
+	assert.EqualError(t, err, "invalid server: a token is written without a url")
 }
 
 func TestNewServerConfig_TheTokenNeverAppearsInAnError(t *testing.T) {
@@ -100,13 +100,13 @@ func TestNewServerConfig_CredentialsInTheAddressNeverAppearInAnError(t *testing.
 		address string
 		message string
 	}{
-		{"https://user:secret@host", "server.url must not carry a user or a password: the token goes in server.token"},
-		{"https://secret@host/path", "server.url must not carry a user or a password: the token goes in server.token"},
-		{"http://user:sec%zzret@host", "server.url must not carry a user or a password: the token goes in server.token"},
-		{"user:secret@host:8080", "server.url must start with http:// or https://"},
-		{"https://host?token=secret", "server.url must not have a query or a fragment"},
-		{"https://host#secret", "server.url must not have a query or a fragment"},
-		{" https://user:secret@host", "server.url must not have blanks around it"},
+		{"https://user:secret@host", "invalid server: the address must not carry a user or a password: the token goes in token"},
+		{"https://secret@host/path", "invalid server: the address must not carry a user or a password: the token goes in token"},
+		{"http://user:sec%zzret@host", "invalid server: the address must not carry a user or a password: the token goes in token"},
+		{"user:secret@host:8080", "invalid server: the address must start with http:// or https://"},
+		{"https://host?token=secret", "invalid server: the address must not have a query or a fragment"},
+		{"https://host#secret", "invalid server: the address must not have a query or a fragment"},
+		{" https://user:secret@host", "invalid server: the address must not have blanks around it"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.address, func(t *testing.T) {

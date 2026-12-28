@@ -74,7 +74,7 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 
 	server, err := gavelspacevo.NewServerConfig(dto.Server.URL, dto.Server.Token)
 	if err != nil {
-		return WorkspaceConfig{}, serverDeclarationError{cause: err}
+		return WorkspaceConfig{}, fmt.Errorf("server: %w", err)
 	}
 	workspaceDeclared, err := workspace.New(server, dto.BazelConfig)
 	if err != nil {
@@ -246,9 +246,3 @@ func buildGate(dto qualityGateDTO) []declaredproject.GateRule {
 var errEmptyGate = errors.New("quality_gate: has no rules: list the rules of the gate or remove quality_gate")
 
 var errFindingsSourceRemoved = errors.New("findings_source was removed: gavel always runs its own aspects (see docs/configuration.md#bridges)")
-
-type serverDeclarationError struct{ cause error }
-
-func (e serverDeclarationError) Error() string { return e.cause.Error() }
-
-func (e serverDeclarationError) Unwrap() error { return e.cause }

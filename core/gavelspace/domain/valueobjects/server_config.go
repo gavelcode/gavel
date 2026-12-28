@@ -16,7 +16,7 @@ func NewServerConfig(address, token string) (ServerConfig, error) {
 		return ServerConfig{}, nil
 	}
 	if address == "" {
-		return ServerConfig{}, invalidServer("server.token is written without server.url")
+		return ServerConfig{}, fmt.Errorf("%w: a token is written without a url", ErrInvalidServer)
 	}
 	if err := checkAddress(address); err != nil {
 		return ServerConfig{}, err
@@ -26,44 +26,36 @@ func NewServerConfig(address, token string) (ServerConfig, error) {
 
 func checkAddress(address string) error {
 	if strings.TrimSpace(address) != address {
-		return invalidServer(fmt.Sprintf("%s must not have blanks around it", describe(address)))
+		return fmt.Errorf("%w: %s must not have blanks around it", ErrInvalidServer, describe(address))
 	}
 	lower := strings.ToLower(address)
 	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
-		return invalidServer(fmt.Sprintf("%s must start with http:// or https://", describe(address)))
+		return fmt.Errorf("%w: %s must start with http:// or https://", ErrInvalidServer, describe(address))
 	}
 	if strings.ContainsAny(address, "?#") {
-		return invalidServer("server.url must not have a query or a fragment")
+		return fmt.Errorf("%w: the address must not have a query or a fragment", ErrInvalidServer)
 	}
 	authority, _, _ := strings.Cut(address[strings.Index(address, "://")+len("://"):], "/")
 	if strings.Contains(authority, "@") {
-		return invalidServer("server.url must not carry a user or a password: the token goes in server.token")
+		return fmt.Errorf("%w: the address must not carry a user or a password: the token goes in token", ErrInvalidServer)
 	}
 	parsed, err := url.Parse(address)
 	if err != nil {
-		return invalidServer(fmt.Sprintf("%s is not a valid URL", describe(address)))
+		return fmt.Errorf("%w: %s is not a valid URL", ErrInvalidServer, describe(address))
 	}
 	if parsed.Hostname() == "" {
-		return invalidServer(fmt.Sprintf("%s must name a host", describe(address)))
+		return fmt.Errorf("%w: %s must name a host", ErrInvalidServer, describe(address))
 	}
 	return nil
 }
 
 func describe(address string) string {
 	if strings.ContainsAny(address, "@?#") {
-		return "server.url"
+		return "the address"
 	}
-	return fmt.Sprintf("server.url %q", address)
+	return fmt.Sprintf("the address %q", address)
 }
 
 func (s ServerConfig) URL() string        { return s.url }
 func (s ServerConfig) Token() string      { return s.token }
 func (s ServerConfig) IsConfigured() bool { return s.url != "" }
-
-type serverError string
-
-func invalidServer(reason string) error { return serverError(reason) }
-
-func (f serverError) Error() string { return string(f) }
-
-func (f serverError) Unwrap() error { return ErrInvalidServer }

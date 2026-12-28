@@ -141,7 +141,7 @@ func (c *CLI) run(ctx context.Context, dir string, args ...string) (Outcome, err
 		return out, fmt.Errorf("%s could not start: %w", c.name(), err)
 	}
 	if !exitErr.Exited() {
-		return out, fmt.Errorf("%s was killed (%s) before it finished%s", c.name(), exitErr.ProcessState.String(), afterStderr(out))
+		return out, fmt.Errorf("%s was killed (%s) before it finished%s", c.name(), exitErr.String(), afterStderr(out))
 	}
 	out.ExitCode = exitErr.ExitCode()
 	return out, nil

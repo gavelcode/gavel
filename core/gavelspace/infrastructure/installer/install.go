@@ -51,7 +51,7 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		modified[k] = v
 	}
 
-	moduleMod, err := i.installModule(workspace, tooling, deps, declarations)
+	moduleMod, err := i.installModule(workspace, tooling, declarations)
 	if err != nil {
 		return nil, fmt.Errorf("install module: %w", err)
 	}
@@ -96,11 +96,8 @@ func (i *Installer) installBazelrc(root string, tooling []string, bridges []load
 	}, nil
 }
 
-func (i *Installer) installModule(root string, tooling []string, deps catalog.Deps, declarations map[string][]string) (map[string]bool, error) {
-	data := toModuleData(tooling, deps)
-	data.Modules = slices.DeleteFunc(data.Modules, func(module string) bool {
-		return declaredOutside(declarations, module, GavelModule)
-	})
+func (i *Installer) installModule(root string, tooling []string, declarations map[string][]string) (map[string]bool, error) {
+	data := moduleData{Version: gavelToolsVersion, Modules: modulesToWrite(tooling, declarations)}
 	block, err := renderTemplate(moduleTmpl, data)
 	if err != nil {
 		return nil, err
@@ -129,6 +126,17 @@ func (i *Installer) installModule(root string, tooling []string, deps catalog.De
 		GavelModule:    true,
 		"MODULE.bazel": moduleChanged,
 	}, nil
+}
+
+func modulesToWrite(tooling []string, declarations map[string][]string) []string {
+	deps := make(catalog.Deps, len(declarations))
+	for module := range declarations {
+		deps[module] = true
+	}
+	modules := toModuleData(tooling, deps).Modules
+	return slices.DeleteFunc(modules, func(module string) bool {
+		return declaredOutside(declarations, module, GavelModule)
+	})
 }
 
 func declaredOutside(declarations map[string][]string, module string, files ...string) bool {

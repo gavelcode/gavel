@@ -224,10 +224,12 @@ func (stubInstaller) Install(string, []string, ...loadgavelspace.BridgeView) (ma
 	return nil, nil
 }
 
+func (stubInstaller) ModulesFor(string, []string) ([]string, error) { return nil, nil }
+
 type stubCatalog struct{}
 
-func (stubCatalog) Catalog([]string) ([]string, []string) { return nil, nil }
-func (stubCatalog) ToolsForLanguage(string) []string      { return nil }
+func (stubCatalog) Catalog([]string) []string        { return nil }
+func (stubCatalog) ToolsForLanguage(string) []string { return nil }
 
 func stubInitDependencies() initworkspace.Dependencies {
 	return initworkspace.Dependencies{

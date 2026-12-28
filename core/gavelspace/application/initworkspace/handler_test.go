@@ -53,6 +53,7 @@ type world struct {
 	folders       []string
 	walkErr       error
 	installErr    error
+	modulesErr    error
 	installTool   []string
 	installBridge []loadgavelspace.BridgeView
 	modified      map[string]bool
@@ -154,10 +155,14 @@ func (i installer) Install(_ string, tooling []string, bridges ...loadgavelspace
 	return i.modified, i.installErr
 }
 
+func (i installer) ModulesFor(_ string, tooling []string) ([]string, error) {
+	return []string{"module:" + strings.Join(tooling, "+")}, i.modulesErr
+}
+
 type catalog struct{ *world }
 
-func (c catalog) Catalog(tooling []string) ([]string, []string) {
-	return []string{"aspect:" + strings.Join(tooling, "+")}, []string{"binary:" + strings.Join(tooling, "+")}
+func (c catalog) Catalog(tooling []string) []string {
+	return []string{"aspect:" + strings.Join(tooling, "+")}
 }
 
 func (c catalog) ToolsForLanguage(language string) []string {
@@ -345,7 +350,7 @@ func TestStart_ResultTellsWhatTheUserInterfacePrints(t *testing.T) {
 	assert.Equal(t, "my-repo", result.Name)
 	assert.Equal(t, []initworkspace.ProjectSummary{{Name: "backend", Pattern: "//backend/...", Languages: []string{"go"}}}, result.Projects)
 	assert.Equal(t, []string{"aspect:go"}, result.Aspects)
-	assert.Equal(t, []string{"binary:go"}, result.Binaries)
+	assert.Equal(t, []string{"module:go"}, result.Modules)
 	assert.Equal(t, env.modified, result.Modified)
 }
 
@@ -893,4 +898,15 @@ func TestStart_ALanguageTheCatalogDoesNotKnowIsRefusedAsALanguageWithoutTools(t 
 
 	require.ErrorIs(t, err, initworkspace.ErrRefusedProject)
 	assert.Contains(t, err.Error(), `language "cobol" must list at least one tool`)
+}
+
+func TestStart_AnInstallerThatCannotSayWhichModulesItWroteFailsTheInit(t *testing.T) {
+	env := newWorld()
+	env.folders = goFolders
+	env.modulesErr = errors.New("module files unreadable")
+
+	_, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.ErrorIs(t, err, initworkspace.ErrInstallBazelFiles)
+	assert.Contains(t, err.Error(), "module files unreadable")
 }

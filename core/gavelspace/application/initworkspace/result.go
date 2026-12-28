@@ -28,7 +28,7 @@ type Result struct {
 	Name                string
 	Projects            []ProjectSummary
 	Aspects             []string
-	Binaries            []string
+	Modules             []string
 	Modified            map[string]bool
 	Architecture        ArchitectureState
 	WithoutArchitecture []UncheckedLanguage

@@ -42,7 +42,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 	opened, err := h.opener.Execute(ctx, openQuery)
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("open the workspace: %w", err)
 	}
 
 	tenantID, err := tenant.ParseTenantID(opened.View.TenantID)

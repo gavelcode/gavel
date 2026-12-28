@@ -30,7 +30,7 @@ func (q *GavelspaceFinder) List(ctx context.Context, tenantID tenant.TenantID, l
 		return err
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("list the gavelspaces: %w", err)
 	}
 	return items, total, nil
 }
@@ -62,7 +62,7 @@ func listIn(ctx context.Context, reader database.Querier, tenantID tenant.Tenant
 		var summary gslist.GavelspaceSummary
 		var createdAtStr string
 		if err := rows.Scan(&summary.Name, &summary.ProjectCount, &createdAtStr); err != nil {
-			return nil, 0, err
+			return nil, 0, fmt.Errorf("scan a gavelspace: %w", err)
 		}
 		summary.CreatedAt, err = database.ParseTime(createdAtStr)
 		if err != nil {
@@ -81,7 +81,7 @@ func (q *GavelspaceFinder) GetByName(ctx context.Context, tenantID tenant.Tenant
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get the gavelspace %s: %w", name, err)
 	}
 	return record, nil
 }

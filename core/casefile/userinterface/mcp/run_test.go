@@ -185,7 +185,7 @@ func TestTrendArrow_NegativeDelta(t *testing.T) {
 
 func TestTrendArrow_NearZero(t *testing.T) {
 	assert.Equal(t, "→", trendArrow(0.005))
-	assert.Equal(t, "→", trendArrow(-0.005))
+	assert.Equal(t, "▼", trendArrow(-0.005), "a loss of 0.1% is written, so it is shown as a loss")
 }
 
 func TestTrendTimeAgo_JustNow(t *testing.T) {

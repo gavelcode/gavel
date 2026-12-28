@@ -128,3 +128,16 @@ func TestRunTrends_WithoutBranchChoiceAsksForNeitherFlag(t *testing.T) {
 	assert.NotContains(t, args(), "--branch")
 	assert.NotContains(t, args(), "--all-branches")
 }
+
+func TestFormatTrendsOutput_ALossThatReadsAsALossHasNoArrowOfNoChange(t *testing.T) {
+	input := `[
+		{"commit_sha":"a","branch":"main","coverage_percent":80.0,"total_findings":10,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-14T10:00:00Z"},
+		{"commit_sha":"b","branch":"main","coverage_percent":80.004,"total_findings":10,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-13T10:00:00Z"}
+	]`
+
+	result, err := formatTrendsOutput([]byte(input), "core", trendScope{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "▼ -0.1%")
+	assert.NotContains(t, result, "→ -")
+}

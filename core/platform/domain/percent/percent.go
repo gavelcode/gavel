@@ -37,12 +37,38 @@ func (p Percent) Float() float64 {
 	return p.value
 }
 
-func (p Percent) Text() string {
+type Direction int
+
+const (
+	Steady Direction = iota
+	Gaining
+	Losing
+)
+
+func (p Percent) floored() float64 {
 	floored := math.Floor(p.value*tenth+tolerance) / tenth
 	if floored == 0 {
 		floored = 0
 	}
-	return fmt.Sprintf("%.1f%%", floored)
+	return floored
+}
+
+func (p Percent) Text() string {
+	return fmt.Sprintf("%.1f%%", p.floored())
+}
+
+func (p Percent) Direction() Direction {
+	switch floored := p.floored(); {
+	case floored > 0:
+		return Gaining
+	case floored < 0:
+		return Losing
+	}
+	return Steady
+}
+
+func (p Percent) Moved() string {
+	return strings.TrimPrefix(p.Text(), "-")
 }
 
 func (p Percent) Signed() string {

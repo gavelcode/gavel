@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/url"
 	"strings"
 	"time"
@@ -17,9 +16,8 @@ import (
 )
 
 const (
-	shortSHALength     = 7
-	hoursPerDay        = 24
-	directionThreshold = 0.01
+	shortSHALength = 7
+	hoursPerDay    = 24
 )
 
 type RunsConnector func(serverURL, token string) (*listserverruns.Handler, error)
@@ -261,13 +259,13 @@ func writeSummary(writer io.Writer, entries []entry) error {
 }
 
 func directionArrow(delta float64) string {
-	if math.Abs(delta) < directionThreshold {
-		return "→"
-	}
-	if delta > 0 {
+	switch figures.Figure(delta).Direction() {
+	case figures.Gaining:
 		return "▲"
+	case figures.Losing:
+		return "▼"
 	}
-	return "▼"
+	return "→"
 }
 
 func timeAgo(t time.Time) string {

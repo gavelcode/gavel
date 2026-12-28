@@ -153,6 +153,18 @@ func TestDeltaSummary_ACoverageThatDidNotChangeSaysSo(t *testing.T) {
 	assert.Contains(t, got, "coverage: 40.5% (=0.0%)")
 }
 
+func TestDeltaSummary_ALossThatRoundsToAFewTenthsIsNotAnEqualSign(t *testing.T) {
+	got := render.DeltaSummary(42, 0, 40.5, deltaOf(-0.004), 0, 0, 42, true, 0, 0, 0, false)
+
+	assert.Contains(t, got, "coverage: 40.5% (↓0.1%)")
+}
+
+func TestDeltaSummary_AGainThatRoundsToNothingIsNotAnArrowUp(t *testing.T) {
+	got := render.DeltaSummary(42, 0, 40.5, deltaOf(0.004), 0, 0, 42, true, 0, 0, 0, false)
+
+	assert.Contains(t, got, "coverage: 40.5% (=0.0%)")
+}
+
 func TestDeltaSummary_NoPrevious(t *testing.T) {
 	got := render.DeltaSummary(42, 0, 80.0, nil, 0, 0, 0, false, 0, 0, 0, false)
 	assert.Equal(t, "", got)

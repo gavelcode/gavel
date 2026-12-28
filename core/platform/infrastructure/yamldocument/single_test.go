@@ -11,12 +11,12 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/yamldocument"
 )
 
-func afterTheFirst(t *testing.T, text string) error {
+func afterTheFirst(t *testing.T, text string) *yaml.Decoder {
 	t.Helper()
 	decoder := yaml.NewDecoder(strings.NewReader(text))
 	var first map[string]any
 	require.NoError(t, decoder.Decode(&first))
-	return yamldocument.RefuseMore(decoder)
+	return decoder
 }
 
 func TestOneDocumentIsFine(t *testing.T) {
@@ -28,7 +28,7 @@ func TestOneDocumentIsFine(t *testing.T) {
 		"with an end mark":   "a: 1\n...\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.NoError(t, afterTheFirst(t, text))
+			assert.NoError(t, yamldocument.RefuseMore(afterTheFirst(t, text)))
 		})
 	}
 }
@@ -40,7 +40,7 @@ func TestASecondDocumentWithContentIsRefused(t *testing.T) {
 		"that cannot be parsed": "a: 1\n---\nb: [\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.Error(t, afterTheFirst(t, text))
+			assert.Error(t, yamldocument.RefuseMore(afterTheFirst(t, text)))
 		})
 	}
 }

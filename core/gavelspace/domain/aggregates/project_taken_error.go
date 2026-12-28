@@ -31,7 +31,7 @@ func (e *ProjectTakenError) Error() string {
 	if name == "" {
 		name = e.project.String()
 	}
-	return fmt.Sprintf("the project %s belongs to the gavelspace %s: take it out of there first, or rename this one in gavel.yaml", name, e.gavelspace)
+	return fmt.Sprintf("the project %s belongs to the gavelspace %s", name, e.gavelspace)
 }
 
 func (e *ProjectTakenError) Kind() failure.Kind { return failure.Conflict }

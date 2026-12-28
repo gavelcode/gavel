@@ -23,11 +23,13 @@ type Walk struct {
 	real      string
 	linked    map[string]bool
 	links     []link
+	belowLink bool
 }
 
 type link struct {
 	folder string
 	real   string
+	nested bool
 }
 
 func In(workspace string) *Walk {
@@ -39,6 +41,7 @@ func (w *Walk) Folders() iter.Seq[string] {
 		w.err = nil
 		w.linked = map[string]bool{}
 		w.links = nil
+		w.belowLink = false
 		realRoot, err := filepath.EvalSymlinks(w.workspace)
 		if err != nil {
 			w.err = fmt.Errorf("read folder %q of the workspace: %w", workspaceRoot, err)
@@ -51,10 +54,11 @@ func (w *Walk) Folders() iter.Seq[string] {
 		for len(w.links) > 0 {
 			next := w.links[0]
 			w.links = w.links[1:]
-			if w.linked[next.real] {
+			if next.nested && w.linked[next.real] {
 				continue
 			}
 			w.linked[next.real] = true
+			w.belowLink = true
 			if !w.visit(next.folder, next.real, false, yield) {
 				return
 			}
@@ -106,7 +110,7 @@ func (w *Walk) queue(folder string) {
 	if err != nil || !info.IsDir() || !inside(w.real, target) {
 		return
 	}
-	w.links = append(w.links, link{folder: folder, real: target})
+	w.links = append(w.links, link{folder: folder, real: target, nested: w.belowLink})
 }
 
 func inside(root, target string) bool {

@@ -181,20 +181,6 @@ func TestFolders_AFolderReachedThroughALinkIsAlsoGivenByThePathOfTheLink(t *test
 	assert.Equal(t, []string{"libs/domain", "internal/domain"}, folders)
 }
 
-func TestFolders_EachTargetIsWalkedOnceThroughALink(t *testing.T) {
-	root := t.TempDir()
-	writeFile(t, root, "real/domain/order.go")
-	require.NoError(t, os.MkdirAll(filepath.Join(root, "view"), 0o755))
-	require.NoError(t, os.Symlink(filepath.Join(root, "real", "domain"), filepath.Join(root, "view", "domain")))
-	require.NoError(t, os.Symlink(filepath.Join(root, "real", "domain"), filepath.Join(root, "view", "again")))
-
-	walk := workspacefolders.In(root)
-	folders := collect(walk)
-
-	require.NoError(t, walk.Err())
-	assert.Equal(t, []string{"real/domain", "view/again"}, folders)
-}
-
 func TestFolders_FollowsALinkIntoAFolderTheWalkSkipsAndGivesThePathOfTheLink(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "node_modules/pkg/index.js")
@@ -270,4 +256,17 @@ func TestSourceWalksTheWorkspaceItIsGiven(t *testing.T) {
 
 	assert.Equal(t, []string{"a"}, folders)
 	require.NoError(t, walk.Err())
+}
+
+func TestFolders_TwoLinksToTheSameFolderAreBothFolders(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "libs/shared/shared.go")
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "orders"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "payments"), 0o755))
+	require.NoError(t, os.Symlink("../libs/shared", filepath.Join(root, "orders", "shared")))
+	require.NoError(t, os.Symlink("../libs/shared", filepath.Join(root, "payments", "shared")))
+
+	folders := collect(workspacefolders.In(root))
+
+	assert.Equal(t, []string{"libs/shared", "orders/shared", "payments/shared"}, folders)
 }

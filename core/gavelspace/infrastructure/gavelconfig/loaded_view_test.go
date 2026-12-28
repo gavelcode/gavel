@@ -66,7 +66,7 @@ projects:
     pattern: //web/...
     tooling:
       common: [nocomments]
-      Go: [golangci-lint]
+      go: [golangci-lint]
       typescript: [eslint]
     quality_gate:
       findings:
@@ -81,7 +81,7 @@ projects:
 	assert.Equal(t, "web-app", project.Key)
 	assert.Equal(t, "Web App", project.Name)
 	assert.Equal(t, []string{"go", "typescript"}, project.Languages)
-	assert.Equal(t, map[string][]string{"common": {"nocomments"}, "Go": {"golangci-lint"}, "typescript": {"eslint"}}, project.ToolSelection)
+	assert.Equal(t, map[string][]string{"common": {"nocomments"}, "go": {"golangci-lint"}, "typescript": {"eslint"}}, project.ToolSelection)
 	require.Len(t, project.GateRules, 2)
 	assert.Equal(t, "code_quality", project.GateRules[0].Subtype)
 	assert.Equal(t, "count_by_severity", project.GateRules[0].Strategy)

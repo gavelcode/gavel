@@ -1177,7 +1177,7 @@ func TestRun_ServerURLFromConfig(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
 
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1198,7 +1198,7 @@ func TestRun_ServerURLFromConfig(t *testing.T) {
 func TestRun_ServerConnectionErrorAbortsTheRun(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	errConnect := errors.New("cannot connect")
 	dependencies.connect = func(string, string, string) (RemoteServer, error) { return nil, errConnect }
 	workspace := t.TempDir()
@@ -1251,7 +1251,7 @@ func TestRun_AServerThatCannotBeUsedStopsTheRunBeforeAnythingIsAnalysed(t *testi
 func TestRun_ConnectsToTheServerNamingTheGavelspaceOfGavelYaml(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	var named string
 	errStop := errors.New("stop here")
 	dependencies.connect = func(_, _, gavelspace string) (RemoteServer, error) {
@@ -1928,7 +1928,7 @@ func runDelegated(t *testing.T, server *judgingServer, proj projectagg.Project, 
 func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Project, seed func(*deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
 	t.Helper()
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	if seed != nil {
 		seed(&dependencies)
 	}
@@ -2064,7 +2064,7 @@ func TestRun_NoBaselineUpdateJudgesLocallyEvenWithAServer(t *testing.T) {
 func TestRun_ATargetFileRunWithAServerIsJudgedLocallyAndSendsNothing(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail"}}}
 	proj := newProject(t, "core", "//core/...")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	dependencies.connect = func(string, string, string) (RemoteServer, error) { return server, nil }
 	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/lib:lib"}
 	workspace := t.TempDir()
@@ -2163,7 +2163,7 @@ func TestRun_ALocalRunNeverComparesAgainstTheLocalBaselineWhenAServerIsConfigure
 
 func TestRun_ALintOfTheWholeProjectWithAServerNeverWritesTheBaselineFiles(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
-	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}}
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}}
 	dependencies := newRunDeps(t, finder)
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -2410,7 +2410,7 @@ func runOneErrorFinding(t *testing.T, server *judgingServer, yamlProject project
 	t.Helper()
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{yamlProject}}
 	if server != nil {
-		finder.server = gavelspacevo.NewServerConfig(gateServerURL, "tok")
+		finder.server = gavelspacetest.Server(t, gateServerURL, "tok")
 	}
 	dependencies := newRunDeps(t, finder)
 	if server != nil {

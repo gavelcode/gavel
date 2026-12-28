@@ -78,7 +78,7 @@ name: my-monorepo
 projects:
   - name: backend
     pattern: //backend/...
-    tooling: {java: [pmd], kotlin: [spotbugs]}
+    tooling: {java: [pmd], python: [ruff]}
   - name: frontend
     pattern: //web/...
     tooling: {typescript: [eslint]}
@@ -92,8 +92,8 @@ projects:
 	require.Len(t, projects, 2)
 	assert.Equal(t, "backend", projects[0].Name())
 	assert.Equal(t, "//backend/...", projects[0].Pattern().String())
-	assert.Equal(t, []string{"java", "kotlin"}, projects[0].Languages())
-	assert.Equal(t, map[string][]string{"java": {"pmd"}, "kotlin": {"spotbugs"}}, projects[0].Plan().Selection())
+	assert.Equal(t, []string{"java", "python"}, projects[0].Languages())
+	assert.Equal(t, map[string][]string{"java": {"pmd"}, "python": {"ruff"}}, projects[0].Plan().Selection())
 	assert.Equal(t, "frontend", projects[1].Name())
 	assert.Equal(t, []string{"typescript"}, projects[1].Languages())
 }
@@ -113,9 +113,9 @@ func TestParseShouldKeepAProjectWithOnlyCommonToolsSelected(t *testing.T) {
 }
 
 func TestParseShouldKeepTheLanguagesAsDeclaredInAlphabeticalOrder(t *testing.T) {
-	backend := parseOne(t, "    tooling: {typescript: [eslint], Go: [golangci-lint], go: [archtest]}\n")
+	backend := parseOne(t, "    tooling: {typescript: [eslint], python: [ruff], go: [archtest]}\n")
 
-	assert.Equal(t, []string{"Go", "go", "typescript"}, backend.Languages())
+	assert.Equal(t, []string{"go", "python", "typescript"}, backend.Languages())
 }
 
 func TestParseShouldRejectAToolingEntryWithNoTools(t *testing.T) {
@@ -129,6 +129,28 @@ func TestParseShouldRejectAToolingEntryWithNoTools(t *testing.T) {
 			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
 			assert.Contains(t, err.Error(), `projects[0] "backend": tooling: language`)
 			assert.Contains(t, err.Error(), "must list at least one tool")
+		})
+	}
+}
+
+func TestParseShouldRejectAToolThatTheCatalogDoesNotKnow(t *testing.T) {
+	cases := map[string]struct {
+		tooling string
+		message string
+	}{
+		"a misspelled tool":                 {"{go: [golangci-lnt]}", `tooling: language "go": unknown tool "golangci-lnt" (known: golangci-lint, archtest, dddcheck)`},
+		"a tool of another language":        {"{go: [golangci-lint, pmd]}", `tooling: language "go": unknown tool "pmd" (known: golangci-lint, archtest, dddcheck)`},
+		"a common tool that does not exist": {"{common: [nocommnts]}", `tooling: language "common": unknown tool "nocommnts" (known: nocomments)`},
+		"a language without tools":          {"{kotlin: [detekt]}", `tooling: language "kotlin": unknown tool "detekt" (no tools are known for this language)`},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			data := []byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n    tooling: " + scenario.tooling + "\n")
+
+			_, err := gavelconfig.Parse(data)
+
+			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+			assert.Contains(t, err.Error(), `projects[0] "backend": `+scenario.message)
 		})
 	}
 }
@@ -289,6 +311,36 @@ projects:
 	require.NoError(t, err)
 	assert.Equal(t, "https://gavel.example.com", config.Workspace().Server().URL())
 	assert.Equal(t, "secret", config.Workspace().Server().Token())
+}
+
+func TestParseShouldRejectAServerAddressThatIsNotHttp(t *testing.T) {
+	cases := map[string]struct {
+		server  string
+		message string
+	}{
+		"without scheme":         {"  url: localhost:8080\n  token: secret\n", `parse gavel config: server.url "localhost:8080" must start with http:// or https://`},
+		"another scheme":         {"  url: ftp://gavel.example.com\n", `parse gavel config: server.url "ftp://gavel.example.com" must start with http:// or https://`},
+		"a token without an url": {"  token: secret\n", "parse gavel config: server.token is written without server.url"},
+		"a query":                {"  url: https://gavel.example.com?x=1\n", `parse gavel config: server.url "https://gavel.example.com?x=1" must not have a query or a fragment`},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			data := []byte("name: my-monorepo\nserver:\n" + scenario.server + "projects:\n  - name: backend\n    pattern: //backend/...\n")
+
+			_, err := gavelconfig.Parse(data)
+
+			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+			assert.EqualError(t, err, scenario.message)
+			assert.NotContains(t, err.Error(), "secret")
+		})
+	}
+}
+
+func TestParseShouldKeepThePrefixOfTheBazelConfigsForThemAlone(t *testing.T) {
+	_, err := gavelconfig.Parse([]byte("name: my-monorepo\nbazel_config: [\"a b\"]\nprojects:\n  - name: backend\n    pattern: //backend/...\n"))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "bazel_config: ")
 }
 
 func TestParseShouldAcceptConfigWithoutServer(t *testing.T) {

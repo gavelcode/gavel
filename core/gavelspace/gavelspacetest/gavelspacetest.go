@@ -17,6 +17,13 @@ func ID(tb testing.TB, value string) valueobjects.GavelspaceID {
 	return id
 }
 
+func Server(tb testing.TB, address, token string) valueobjects.ServerConfig {
+	tb.Helper()
+	server, err := valueobjects.NewServerConfig(address, token)
+	require.NoError(tb, err)
+	return server
+}
+
 func Projects(tb testing.TB, projects ...declaredproject.Project) declaredproject.Projects {
 	tb.Helper()
 	declared := declaredproject.Projects{}

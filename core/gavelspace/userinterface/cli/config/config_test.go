@@ -12,7 +12,6 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
@@ -183,7 +182,7 @@ func TestConfigOmitsEmptyGavelspaceAndServer(t *testing.T) {
 
 func TestConfigIncludesServerURL(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
-	declared, err := workspace.New(gavelspacevo.NewServerConfig("https://gavel.example.com", "tok"), nil)
+	declared, err := workspace.New(gavelspacetest.Server(t, "https://gavel.example.com", "tok"), nil)
 	require.NoError(t, err)
 
 	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID(), Projects: gavelspacetest.Projects(t, newProject(t, "core", "//core/...")), Workspace: declared}}

@@ -124,7 +124,7 @@ func handlerOf(finder loadgavelspace.Finder, rules loadgavelspace.ProjectRules, 
 }
 
 func TestExecute_ViewCarriesTheGavelspaceAndTheProjects(t *testing.T) {
-	d := withWorkspace(t, declaration(t, "myrepo", declared(t, "core", "//core/...")), gavelspacevo.NewServerConfig("https://gavel.dev", "tok"), []string{"remote"})
+	d := withWorkspace(t, declaration(t, "myrepo", declared(t, "core", "//core/...")), gavelspacetest.Server(t, "https://gavel.dev", "tok"), []string{"remote"})
 	h := handlerOf(&fakeFinder{declaration: d}, &fakeRules{})
 
 	result, err := h.Execute(context.Background(), query(t))

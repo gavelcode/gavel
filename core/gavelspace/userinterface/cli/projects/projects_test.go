@@ -16,7 +16,6 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
@@ -314,7 +313,7 @@ func projectsOutputOf(t *testing.T, declared workspace.Workspace) map[string]any
 }
 
 func TestProjectsSaysWhichServerJudgesWhenGavelYamlNamesOne(t *testing.T) {
-	declared, err := workspace.New(valueobjects.NewServerConfig("https://gavel.example", "token"), nil)
+	declared, err := workspace.New(gavelspacetest.Server(t, "https://gavel.example", "token"), nil)
 	require.NoError(t, err)
 
 	out := projectsOutputOf(t, declared)

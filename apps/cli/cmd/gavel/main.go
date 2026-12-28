@@ -176,6 +176,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		ValidateWorkspace:   validateworkspace.NewHandler(inst, loadWsHandler),
 		InitWorkspace:       initWorkspaceHandler,
 		OpenWorkspace:       openWorkspaceHandler,
+		Languages:           inst,
 		WorkspaceRegistrar:  gavelspaceworkspace.New(openWorkspaceHandler),
 		Baselines:           baselineRepo,
 		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),

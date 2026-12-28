@@ -130,8 +130,14 @@ func minimalDeps() app.Deps {
 		WorkspaceFiles:      workspacefiles.Disk{},
 		RunsConnector:       func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
 		RunsServers:         stubServers{},
+		Languages:           stubLanguages{},
 	}
 }
+
+type stubLanguages struct{}
+
+func (stubLanguages) Languages() []string              { return []string{"go"} }
+func (stubLanguages) ToolsForLanguage(string) []string { return []string{"golangci-lint"} }
 
 type stubRegistrar struct{}
 

@@ -15,15 +15,35 @@ type Questions interface {
 	Projects() ([]initworkspace.ProjectAnswer, error)
 }
 
-type Prompts struct{}
+type Offer interface {
+	Languages() []string
+	ToolsForLanguage(language string) []string
+}
 
-func NewPrompts() *Prompts { return &Prompts{} }
+type Prompts struct {
+	offer Offer
+}
 
-func (*Prompts) ProjectName(defaultName string) (string, error) {
+func NewPrompts(offer Offer) *Prompts {
+	if offer == nil {
+		panic("initgavel: the offer of languages must not be nil")
+	}
+	return &Prompts{offer: offer}
+}
+
+func languageOptions(offer Offer) []huh.Option[string] {
+	var options []huh.Option[string]
+	for _, language := range offer.Languages() {
+		options = append(options, huh.NewOption(language+" ("+strings.Join(offer.ToolsForLanguage(language), ", ")+")", language))
+	}
+	return options
+}
+
+func (p *Prompts) ProjectName(defaultName string) (string, error) {
 	return promptProjectName(defaultName)
 }
 
-func (*Prompts) Projects() ([]initworkspace.ProjectAnswer, error) { return promptProjects() }
+func (p *Prompts) Projects() ([]initworkspace.ProjectAnswer, error) { return promptProjects(p.offer) }
 
 func promptProjectName(defaultName string) (string, error) {
 	name := defaultName
@@ -46,11 +66,11 @@ func promptProjectName(defaultName string) (string, error) {
 	return name, nil
 }
 
-func promptProjects() ([]initworkspace.ProjectAnswer, error) {
+func promptProjects(offer Offer) ([]initworkspace.ProjectAnswer, error) {
 	var projects []initworkspace.ProjectAnswer
 
 	for i := 0; ; i++ {
-		proj, err := promptProject(i)
+		proj, err := promptProject(i, offer)
 		if err != nil {
 			return nil, err
 		}
@@ -78,7 +98,7 @@ type promptedProject struct {
 	tooling []string
 }
 
-func promptProject(index int) (promptedProject, error) {
+func promptProject(index int, offer Offer) (promptedProject, error) {
 	name := ""
 	pattern := ""
 
@@ -104,13 +124,7 @@ func promptProject(index int) (promptedProject, error) {
 			huh.NewMultiSelect[string]().
 				Title(fmt.Sprintf("Languages for project %d", index+1)).
 				Description("Gavel will install aspects and tool binaries for each selected language.\nUse <space> to toggle, <enter> to confirm.").
-				Options(
-					huh.NewOption("Go (golangci-lint)", "go"),
-					huh.NewOption("Java (PMD, CPD, SpotBugs, Error Prone)", "java"),
-					huh.NewOption("Python (pycompile, Ruff, Bandit)", "python"),
-					huh.NewOption("TypeScript (ESLint)", "typescript"),
-					huh.NewOption("Rust (Clippy)", "rust"),
-				).
+				Options(languageOptions(offer)...).
 				Value(&tooling).
 				Validate(func(selected []string) error {
 					if len(selected) == 0 {

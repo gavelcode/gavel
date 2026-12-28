@@ -43,6 +43,7 @@ go_test(
     srcs = [
         "baseline_summary_test.go",
         "root_test.go",
+        "secrets_test.go",
     ],
     deps = [
         ":app",

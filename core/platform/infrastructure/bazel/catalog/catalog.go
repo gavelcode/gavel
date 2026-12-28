@@ -239,6 +239,17 @@ func (c *Catalog) toolNameOfAspect(aspect string) (string, bool) {
 	return "", false
 }
 
+func (c *Catalog) languageNames() []string {
+	names := make([]string, 0, len(c.languages))
+	for language := range c.languages {
+		if language != CommonTooling {
+			names = append(names, language)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
 func (c *Catalog) toolNames(language string) []string {
 	names := make([]string, 0, len(c.languages[language]))
 	for _, tool := range c.languages[language] {

@@ -838,3 +838,15 @@ func TestVerifyStructure_ACommentedOutIncludeIsMissing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(issues, "\n"), "MODULE.bazel missing")
 }
+
+func TestInstall_EveryGroupOfTheBazelrcMatchesGolden(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n"+
+		`bazel_dep(name = "rules_rs", version = "0.2.4")`+"\n")
+
+	_, err := installer.NewInstaller().Install(root, []string{"rust", "typescript", "common", "go"}, shellcheckBridge())
+	require.NoError(t, err)
+
+	want, err := os.ReadFile("testdata/gavel.mixed.bazelrc")
+	require.NoError(t, err)
+	assert.Equal(t, string(want), readRaw(t, filepath.Join(root, installer.GavelBazelrc)))
+}

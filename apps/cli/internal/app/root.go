@@ -47,6 +47,7 @@ type Deps struct {
 	ValidateWorkspace  *validateworkspace.Handler
 	InitWorkspace      *initworkspace.Handler
 	OpenWorkspace      *openworkspace.Handler
+	Languages          initgavel.Offer
 	WorkspaceRegistrar declaredworkspace.Registrar
 	Baselines          preparebaseline.BaselineRepository
 	GetBaselineHandler *getbaseline.Handler
@@ -107,7 +108,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	}), deps.WorkspaceResolver, deps.Logger)
 	root.AddCommand(judge.NewCommand(runner))
 	root.AddCommand(lint.NewCommand(runner))
-	root.AddCommand(initgavel.NewCommand(deps.WorkspaceResolver, deps.InitWorkspace, initgavel.NewPrompts()))
+	root.AddCommand(initgavel.NewCommand(deps.WorkspaceResolver, deps.InitWorkspace, initgavel.NewPrompts(deps.Languages)))
 	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.ValidateWorkspace))
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
 	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.OpenWorkspace, NewBaselineSummary(deps.GetBaselineHandler)))

@@ -2,7 +2,6 @@ package openworkspace
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
@@ -41,22 +40,22 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 	loadQuery, err := loadgavelspace.NewQuery(query.Workspace(), options...)
 	if err != nil {
-		return Result{}, fmt.Errorf("open the workspace: %w", err)
+		return Result{}, asItIs(err)
 	}
 	loaded, err := h.loader.Execute(ctx, loadQuery)
 	if err != nil {
-		return Result{}, fmt.Errorf("open the workspace: %w", err)
+		return Result{}, asItIs(err)
 	}
 	if query.ToJudge() && loaded.View.ArchPolicyError != "" {
 		return Result{}, UnusableArchitectureError{reason: loaded.View.ArchPolicyError}
 	}
 	command, err := registerdeclared.NewCommand(loaded)
 	if err != nil {
-		return Result{}, fmt.Errorf("register the declared projects: %w", err)
+		return Result{}, asItIs(err)
 	}
 	registered, err := h.registrar.Execute(ctx, command)
 	if err != nil {
-		return Result{}, fmt.Errorf("register the declared projects: %w", err)
+		return Result{}, asItIs(err)
 	}
 	return Result{View: registered.View}, nil
 }

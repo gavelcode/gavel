@@ -7,6 +7,7 @@ go_library(
         "handler.go",
         "query.go",
         "result.go",
+        "verbatim.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/application/openworkspace",
     visibility = ["//visibility:public"],

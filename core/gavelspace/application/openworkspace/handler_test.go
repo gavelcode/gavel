@@ -144,7 +144,7 @@ func TestExecute_ADeclarationThatCannotBeLoadedKeepsItsCauseAndNothingIsRegister
 	_, err := handler.Execute(context.Background(), queryOf(t))
 
 	require.ErrorIs(t, err, cause)
-	require.ErrorContains(t, err, "open the workspace")
+	require.EqualError(t, err, "load workspace: boom")
 	assert.False(t, registrar.called)
 }
 
@@ -155,7 +155,7 @@ func TestExecute_AProjectThatCannotBeRegisteredKeepsItsCause(t *testing.T) {
 	_, err := handler.Execute(context.Background(), queryOf(t))
 
 	require.ErrorIs(t, err, cause)
-	require.ErrorContains(t, err, "register the declared projects")
+	require.EqualError(t, err, "register project core: boom")
 }
 
 func TestExecute_AViewThatDoesNotMatchTheDeclarationIsRefused(t *testing.T) {

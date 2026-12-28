@@ -67,10 +67,6 @@ type projectBase struct {
 	ViolationsCount int  `json:"violations_count"`
 }
 
-func (base projectBase) isKnown() bool {
-	return base.Known || base.FindingsCount > 0 || base.ViolationsCount > 0
-}
-
 func fetchProjects(ctx context.Context, cli *executor.CLI) (projectsOutput, error) {
 	output, _, err := cli.Run(ctx, "projects")
 	if err != nil {
@@ -153,7 +149,7 @@ func readBaseline(ctx context.Context, cli *executor.CLI, projectName, uri strin
 		if data.Server != "" {
 			fmt.Fprintf(&builder, "A server is configured (%s): a run judges against the baseline of that server, the one CI uses. The counts below are those of the local copy in .gavel/baseline, which does not judge.\n\n", data.Server)
 		}
-		if !proj.Baseline.isKnown() {
+		if !proj.Baseline.Known {
 			fmt.Fprintln(&builder, "No baseline data found. Run `gavel judge` to establish a baseline.")
 		} else {
 			fmt.Fprintf(&builder, "Findings fingerprints: %d\n", proj.Baseline.FindingsCount)

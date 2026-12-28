@@ -128,7 +128,7 @@ func TestRegisterSaysAFileThatCannotBeLoadedInTheWordsOfTheFile(t *testing.T) {
 	_, err := realRegistrar().Register(context.Background(), declaredworkspace.Request{Workspace: t.TempDir(), ConfigPath: config})
 
 	require.Error(t, err)
-	assert.Equal(t, `open the workspace: load workspace: parse gavel config: projects[0] "web": pattern: invalid project: targetPattern must be a valid Bazel pattern (e.g. //pkg/...)`, err.Error())
+	assert.Equal(t, `load workspace: parse gavel config: projects[0] "web": pattern: invalid project: targetPattern must be a valid Bazel pattern (e.g. //pkg/...)`, err.Error())
 }
 
 func TestRegisterSaysAProjectThatCannotBeRegisteredInTheWordsOfTheRegistry(t *testing.T) {
@@ -138,7 +138,7 @@ func TestRegisterSaysAProjectThatCannotBeRegisteredInTheWordsOfTheRegistry(t *te
 	_, err := registrar(refusingRegistry{err: errors.New("duplicate project key: backend")}, registry).Register(context.Background(), declaredworkspace.Request{Workspace: t.TempDir(), ConfigPath: config})
 
 	require.Error(t, err)
-	assert.Equal(t, "register the declared projects: register project backend: duplicate project key: backend", err.Error())
+	assert.Equal(t, "register project backend: duplicate project key: backend", err.Error())
 }
 
 func writeArchitecture(t *testing.T, content string) string {
@@ -220,5 +220,5 @@ func TestRegisterRefusesAServerGivenThatIsNotAnAddressInItsOwnWords(t *testing.T
 	_, err := realRegistrar().Register(context.Background(), declaredworkspace.Request{Workspace: t.TempDir(), ConfigPath: writeConfig(t, twoProjects), ServerAddress: "localhost:8080", ServerToken: "hand"})
 
 	require.Error(t, err)
-	assert.EqualError(t, err, `open the workspace: load workspace: --server: invalid server: the address "localhost:8080" must start with http:// or https://`)
+	assert.EqualError(t, err, `load workspace: --server: invalid server: the address "localhost:8080" must start with http:// or https://`)
 }

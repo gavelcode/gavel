@@ -11,7 +11,6 @@ go_library(
     deps = [
         "//core/casefile/application/reportchecks",
         "//core/casefile/application/storedverdicts",
-        "//core/casefile/userinterface/cli/report/checks",
         "@com_github_spf13_cobra//:cobra",
     ],
 )

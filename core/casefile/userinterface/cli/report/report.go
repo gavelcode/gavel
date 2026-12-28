@@ -2,16 +2,13 @@ package report
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report/checks"
 )
 
 const sinkGitHubChecks = "github-checks"
@@ -42,6 +39,13 @@ same-repo pull requests need no extra setup.`,
 	return cmd
 }
 
+type skippedWarning struct{ writer io.Writer }
+
+func (w skippedWarning) Skipped(location string) error {
+	_, err := fmt.Fprintf(w.writer, "warning: skipped unparseable %s\n", location)
+	return err
+}
+
 func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace WorkspaceResolver, stored storedverdicts.Verdicts, newPublisher PublisherFactory) error {
 	if opts.To != sinkGitHubChecks {
 		return fmt.Errorf("unsupported sink %q (only %q is supported)", opts.To, sinkGitHubChecks)
@@ -57,100 +61,31 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 		return err
 	}
 
-	loaded, err := stored.Load(ctx, workspace)
-	if errors.Is(err, storedverdicts.ErrNoResults) && len(loaded.Unreadable) == 0 {
-		return errors.New("nothing to report: run `gavel judge` first")
-	}
-	if err != nil && !errors.Is(err, storedverdicts.ErrNoResults) {
-		return err
-	}
-	for _, skipped := range loaded.Unreadable {
-		if _, err := fmt.Fprintf(writer, "warning: skipped unparseable %s\n", skipped.Location); err != nil {
-			return err
-		}
-	}
-
-	verdicts := loaded.Verdicts
-	unreadable := unreadableProjects(loaded.Unreadable)
-	if opts.Project != "" {
-		verdicts = filterByProject(verdicts, opts.Project)
-		unreadable = filterNames(unreadable, opts.Project)
-		if len(verdicts) == 0 && len(unreadable) == 0 {
-			return fmt.Errorf("no cached verdict for project %q", opts.Project)
-		}
-	} else {
-		verdicts = commitOfNewestRun(verdicts)
-	}
-
-	checkRun := checks.Build(verdicts, checks.Options{
-		CheckName:  opts.CheckName,
-		HeadSHA:    opts.Commit,
-		NewOnly:    opts.NewOnly,
-		Unreadable: unreadable,
-	})
-	if checkRun.HeadSHA == "" {
-		return errors.New("no commit SHA to attach the check run to: pass --commit, " +
-			"or run `gavel judge` where it can detect the commit")
-	}
-
-	publishCmd, err := reportchecks.NewCommand(checkRun, max(opts.PR, 0))
+	cmd, err := reportchecks.NewCommand(workspace, commandOptions(opts)...)
 	if err != nil {
 		return err
 	}
-	result, err := reportchecks.NewHandler(publisher).Execute(ctx, publishCmd)
+	result, err := reportchecks.NewHandler(stored, publisher).Execute(ctx, cmd, skippedWarning{writer: writer})
 	if err != nil {
 		return err
 	}
 
 	if _, err := fmt.Fprintf(writer, "Reported %d project(s) to %s: %s\n",
-		len(verdicts), opts.To, result.URL); err != nil {
+		result.Projects, opts.To, result.URL); err != nil {
 		return err
 	}
 	return nil
 }
 
-func commitOfNewestRun(verdicts []storedverdicts.Verdict) []storedverdicts.Verdict {
-	var newest time.Time
-	commit := ""
-	for position, verdict := range verdicts {
-		if position == 0 || verdict.StartedAt.After(newest) {
-			newest = verdict.StartedAt
-			commit = verdict.CommitSHA
-		}
+func commandOptions(opts Options) []reportchecks.CommandOption {
+	chosen := []reportchecks.CommandOption{
+		reportchecks.WithProject(opts.Project),
+		reportchecks.WithCommit(opts.Commit),
+		reportchecks.WithCheckName(opts.CheckName),
+		reportchecks.WithPullRequest(max(opts.PR, 0)),
 	}
-	filtered := make([]storedverdicts.Verdict, 0, len(verdicts))
-	for _, verdict := range verdicts {
-		if verdict.CommitSHA == commit {
-			filtered = append(filtered, verdict)
-		}
+	if opts.NewOnly {
+		chosen = append(chosen, reportchecks.OnlyNew())
 	}
-	return filtered
-}
-
-func unreadableProjects(skipped []storedverdicts.Unreadable) []string {
-	names := make([]string, 0, len(skipped))
-	for _, each := range skipped {
-		names = append(names, each.Project)
-	}
-	return names
-}
-
-func filterNames(names []string, wanted string) []string {
-	filtered := make([]string, 0, len(names))
-	for _, name := range names {
-		if name == wanted {
-			filtered = append(filtered, name)
-		}
-	}
-	return filtered
-}
-
-func filterByProject(verdicts []storedverdicts.Verdict, project string) []storedverdicts.Verdict {
-	filtered := make([]storedverdicts.Verdict, 0, len(verdicts))
-	for _, verdict := range verdicts {
-		if verdict.Name == project {
-			filtered = append(filtered, verdict)
-		}
-	}
-	return filtered
+	return chosen
 }

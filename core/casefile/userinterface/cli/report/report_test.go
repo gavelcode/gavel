@@ -17,23 +17,31 @@ import (
 )
 
 type fakePublisher struct {
-	received    reportchecks.CheckRun
+	received    reportchecks.Report
 	result      reportchecks.Published
 	err         error
 	commentedPR int
-	commentBody string
+	commented   reportchecks.Report
 	commentErr  error
 }
 
-func (fake *fakePublisher) Publish(_ context.Context, checkRun reportchecks.CheckRun) (reportchecks.Published, error) {
-	fake.received = checkRun
+func (fake *fakePublisher) Publish(_ context.Context, report reportchecks.Report) (reportchecks.Published, error) {
+	fake.received = report
 	return fake.result, fake.err
 }
 
-func (fake *fakePublisher) UpsertComment(_ context.Context, prNumber int, body string) error {
+func (fake *fakePublisher) UpsertComment(_ context.Context, prNumber int, report reportchecks.Report) error {
 	fake.commentedPR = prNumber
-	fake.commentBody = body
+	fake.commented = report
 	return fake.commentErr
+}
+
+func projectNames(report reportchecks.Report) []string {
+	names := make([]string, 0, len(report.Projects))
+	for _, project := range report.Projects {
+		names = append(names, project.Name)
+	}
+	return names
 }
 
 type failingWriter struct{}
@@ -86,8 +94,8 @@ func TestReportDeliversCachedVerdict(t *testing.T) {
 	output, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
 	require.NoError(t, err)
 	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion)
-	require.Len(t, publisher.received.Annotations, 1)
-	assert.Equal(t, "a.go", publisher.received.Annotations[0].Path)
+	require.Len(t, publisher.received.Findings, 1)
+	assert.Equal(t, "a.go", publisher.received.Findings[0].Path)
 	assert.Contains(t, output, "https://github.com/o/r/runs/1")
 }
 
@@ -135,9 +143,7 @@ func TestReportReportsEveryProjectOfTheCommitOfTheNewestRun(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion, "a failed project of the commit must not end in a green check")
-	assert.Contains(t, publisher.received.Summary, "core")
-	assert.Contains(t, publisher.received.Summary, "cli")
-	assert.NotContains(t, publisher.received.Summary, "old")
+	assert.ElementsMatch(t, []string{"core", "cli"}, projectNames(publisher.received), "the project of an earlier run must not be in the report")
 	assert.Contains(t, output, "Reported 2 project(s)")
 }
 
@@ -151,8 +157,7 @@ func TestReportFailsTheCheckWhenAVerdictCannotBeRead(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion)
-	assert.Contains(t, publisher.received.Summary, "web")
-	assert.Contains(t, publisher.received.Summary, "gavel judge")
+	assert.Equal(t, []string{"web"}, publisher.received.Unreadable)
 }
 
 func TestReportWithAProjectIgnoresTheUnreadableVerdictOfAnother(t *testing.T) {
@@ -176,7 +181,7 @@ func TestReportWithAProjectWhoseVerdictCannotBeReadFailsTheCheck(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion)
-	assert.Contains(t, publisher.received.Summary, "web")
+	assert.Equal(t, []string{"web"}, publisher.received.Unreadable)
 }
 
 func TestReportFailsTheCheckForAProjectWhoseNameHasASlash(t *testing.T) {
@@ -189,7 +194,7 @@ func TestReportFailsTheCheckForAProjectWhoseNameHasASlash(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion)
-	assert.Contains(t, publisher.received.Summary, "payments/api")
+	assert.Contains(t, projectNames(publisher.received), "payments/api")
 	assert.Contains(t, output, "Reported 2 project(s)")
 }
 
@@ -214,7 +219,7 @@ func TestReportNamesAnUnreadableVerdictOfAProjectWithASlashByItsPath(t *testing.
 	_, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
 	require.NoError(t, err)
 	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion)
-	assert.Contains(t, publisher.received.Summary, "payments/api")
+	assert.Equal(t, []string{"payments/api"}, publisher.received.Unreadable)
 
 	_, err = runReport(workspace, publisher, "--project=payments/api", "--commit=c1", "--repo=o/r", "--github-token=tok")
 	require.NoError(t, err)
@@ -340,7 +345,7 @@ func TestReportPostsStickyCommentWhenPRSet(t *testing.T) {
 	_, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok", "--pr=7")
 	require.NoError(t, err)
 	assert.Equal(t, 7, publisher.commentedPR)
-	assert.Contains(t, publisher.commentBody, "Gavel verdict")
+	assert.Equal(t, publisher.received, publisher.commented)
 }
 
 func TestReportSkipsCommentWithoutPR(t *testing.T) {

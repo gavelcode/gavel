@@ -82,10 +82,11 @@ func NewChecksPublisher(token, repo string) (reportchecks.Publisher, error) {
 	return NewPublisher(Config{Token: token, Repo: repo})
 }
 
-func (p *Publisher) Publish(ctx context.Context, checkRun reportchecks.CheckRun) (reportchecks.Published, error) {
-	batches := batchAnnotations(checkRun.Annotations, maxAnnotationsPerRequest)
+func (p *Publisher) Publish(ctx context.Context, report reportchecks.Report) (reportchecks.Published, error) {
+	checkRun := checkRunOf(report)
+	batches := batchAnnotations(checkRun.annotations, maxAnnotationsPerRequest)
 
-	var firstBatch []reportchecks.Annotation
+	var firstBatch []annotationData
 	if len(batches) > 0 {
 		firstBatch = batches[0]
 	}
@@ -103,11 +104,11 @@ func (p *Publisher) Publish(ctx context.Context, checkRun reportchecks.CheckRun)
 	return created, nil
 }
 
-func batchAnnotations(annotations []reportchecks.Annotation, maxPerBatch int) [][]reportchecks.Annotation {
+func batchAnnotations(annotations []annotationData, maxPerBatch int) [][]annotationData {
 	if len(annotations) == 0 || maxPerBatch <= 0 {
 		return nil
 	}
-	var batches [][]reportchecks.Annotation
+	var batches [][]annotationData
 	for start := 0; start < len(annotations); start += maxPerBatch {
 		end := min(start+maxPerBatch, len(annotations))
 		batches = append(batches, annotations[start:end])
@@ -115,20 +116,20 @@ func batchAnnotations(annotations []reportchecks.Annotation, maxPerBatch int) []
 	return batches
 }
 
-func remainingBatches(batches [][]reportchecks.Annotation) [][]reportchecks.Annotation {
+func remainingBatches(batches [][]annotationData) [][]annotationData {
 	if len(batches) <= 1 {
 		return nil
 	}
 	return batches[1:]
 }
 
-func (p *Publisher) create(ctx context.Context, checkRun reportchecks.CheckRun, annotations []reportchecks.Annotation) (reportchecks.Published, error) {
+func (p *Publisher) create(ctx context.Context, checkRun checkRun, annotations []annotationData) (reportchecks.Published, error) {
 	endpoint := fmt.Sprintf("%s/repos/%s/%s/check-runs", p.baseURL, p.owner, p.repo)
 	payload := checkRunPayload{
-		Name:       checkRun.Name,
-		HeadSHA:    checkRun.HeadSHA,
+		Name:       checkRun.name,
+		HeadSHA:    checkRun.headSHA,
 		Status:     statusCompleted,
-		Conclusion: checkRun.Conclusion,
+		Conclusion: checkRun.conclusion,
 		Output:     buildOutput(checkRun, annotations),
 	}
 	decoded, err := p.send(ctx, http.MethodPost, endpoint, payload)
@@ -138,7 +139,7 @@ func (p *Publisher) create(ctx context.Context, checkRun reportchecks.CheckRun, 
 	return reportchecks.Published{CheckRunID: decoded.ID, URL: decoded.HTMLURL}, nil
 }
 
-func (p *Publisher) update(ctx context.Context, checkRunID int64, checkRun reportchecks.CheckRun, annotations []reportchecks.Annotation) error {
+func (p *Publisher) update(ctx context.Context, checkRunID int64, checkRun checkRun, annotations []annotationData) error {
 	endpoint := fmt.Sprintf("%s/repos/%s/%s/check-runs/%d", p.baseURL, p.owner, p.repo, checkRunID)
 	payload := updatePayload{Output: buildOutput(checkRun, annotations)}
 	_, err := p.send(ctx, http.MethodPatch, endpoint, payload)
@@ -194,8 +195,8 @@ func (p *Publisher) request(ctx context.Context, method, endpoint string, payloa
 	return bodyBytes, nil
 }
 
-func (p *Publisher) UpsertComment(ctx context.Context, prNumber int, body string) error {
-	fullBody := commentMarker + "\n" + body
+func (p *Publisher) UpsertComment(ctx context.Context, prNumber int, report reportchecks.Report) error {
+	fullBody := commentMarker + "\n" + summaryOf(report)
 	existing, err := p.findComment(ctx, prNumber)
 	if err != nil {
 		return err
@@ -242,19 +243,8 @@ func isSuccessStatus(status int) bool {
 	return status >= http.StatusOK && status < http.StatusMultipleChoices
 }
 
-func buildOutput(checkRun reportchecks.CheckRun, annotations []reportchecks.Annotation) outputData {
-	converted := make([]annotationData, 0, len(annotations))
-	for _, annotation := range annotations {
-		converted = append(converted, annotationData{
-			Path:            annotation.Path,
-			StartLine:       annotation.StartLine,
-			EndLine:         annotation.EndLine,
-			AnnotationLevel: string(annotation.Level),
-			Title:           annotation.Title,
-			Message:         annotation.Message,
-		})
-	}
-	return outputData{Title: checkRun.Title, Summary: checkRun.Summary, Annotations: converted}
+func buildOutput(checkRun checkRun, annotations []annotationData) outputData {
+	return outputData{Title: checkRun.title, Summary: checkRun.summary, Annotations: annotations}
 }
 
 type checkRunPayload struct {

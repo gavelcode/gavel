@@ -3,123 +3,365 @@ package reportchecks_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 )
 
 type fakePublisher struct {
 	calls      []string
-	published  reportchecks.CheckRun
+	published  reportchecks.Report
 	result     reportchecks.Published
 	publishErr error
 	commentPR  int
 	commentErr error
-	commentTxt string
+	commented  reportchecks.Report
 }
 
-func (f *fakePublisher) Publish(_ context.Context, checkRun reportchecks.CheckRun) (reportchecks.Published, error) {
+func (f *fakePublisher) Publish(_ context.Context, report reportchecks.Report) (reportchecks.Published, error) {
 	f.calls = append(f.calls, "publish")
-	f.published = checkRun
+	f.published = report
 	return f.result, f.publishErr
 }
 
-func (f *fakePublisher) UpsertComment(_ context.Context, prNumber int, body string) error {
+func (f *fakePublisher) UpsertComment(_ context.Context, prNumber int, report reportchecks.Report) error {
 	f.calls = append(f.calls, "comment")
 	f.commentPR = prNumber
-	f.commentTxt = body
+	f.commented = report
 	return f.commentErr
 }
 
-func checkRun() reportchecks.CheckRun {
-	return reportchecks.CheckRun{
-		Name: "gavel", HeadSHA: "abc123", Conclusion: reportchecks.ConclusionFailure,
-		Title: "Gavel: quality gate failed", Summary: "## Gavel verdict",
-		Annotations: []reportchecks.Annotation{{Path: "a.go", StartLine: 1, EndLine: 1, Level: reportchecks.LevelFailure, Message: "boom"}},
-	}
+type fakeVerdicts struct {
+	loaded storedverdicts.Loaded
+	err    error
+	asked  string
 }
 
-func TestHandler_PublishesTheCheckRunAndReturnsItsURL(t *testing.T) {
-	publisher := &fakePublisher{result: reportchecks.Published{CheckRunID: 42, URL: "https://github.test/runs/42"}}
-	cmd, err := reportchecks.NewCommand(checkRun(), 0)
-	require.NoError(t, err)
+func (f *fakeVerdicts) Save(context.Context, string, []storedverdicts.Verdict) error { return nil }
 
-	result, err := reportchecks.NewHandler(publisher).Execute(context.Background(), cmd)
+func (f *fakeVerdicts) Load(_ context.Context, workspace string) (storedverdicts.Loaded, error) {
+	f.asked = workspace
+	return f.loaded, f.err
+}
+
+type recordingProgress struct {
+	skipped []string
+	err     error
+}
+
+func (r *recordingProgress) Skipped(location string) error {
+	r.skipped = append(r.skipped, location)
+	return r.err
+}
+
+var morning = time.Date(2026, 7, 4, 10, 0, 0, 0, time.UTC)
+
+func passed(name, commit string) storedverdicts.Verdict {
+	return storedverdicts.Verdict{Name: name, Outcome: "pass", CommitSHA: commit, StartedAt: morning}
+}
+
+func failed(name, commit string) storedverdicts.Verdict {
+	return storedverdicts.Verdict{Name: name, Outcome: "fail", CommitSHA: commit, StartedAt: morning}
+}
+
+type fixture struct {
+	verdicts  *fakeVerdicts
+	publisher *fakePublisher
+	progress  *recordingProgress
+	handler   *reportchecks.Handler
+}
+
+func newFixture(verdicts ...storedverdicts.Verdict) fixture {
+	store := &fakeVerdicts{loaded: storedverdicts.Loaded{Verdicts: verdicts}}
+	publisher := &fakePublisher{result: reportchecks.Published{CheckRunID: 42, URL: "https://github.test/runs/42"}}
+	return fixture{verdicts: store, publisher: publisher, progress: &recordingProgress{}, handler: reportchecks.NewHandler(store, publisher)}
+}
+
+func (f fixture) run(t *testing.T, opts ...reportchecks.CommandOption) (reportchecks.Result, error) {
+	t.Helper()
+	cmd, err := reportchecks.NewCommand("/repo", opts...)
+	require.NoError(t, err)
+	result, err := f.handler.Execute(context.Background(), cmd, f.progress)
+	if err != nil {
+		return result, fmt.Errorf("execute: %w", err)
+	}
+	return result, nil
+}
+
+func TestHandler_PublishesTheReportOfTheStoredVerdictsAndReturnsItsURL(t *testing.T) {
+	setup := newFixture(failed("core", "abc123"))
+	setup.verdicts.loaded.Verdicts[0].Findings = []storedverdicts.Finding{{Severity: "error", FilePath: "a.go", Line: 3, Message: "boom", Status: "new"}}
+
+	result, err := setup.run(t)
 
 	require.NoError(t, err)
 	assert.Equal(t, "https://github.test/runs/42", result.URL)
-	assert.Equal(t, checkRun(), publisher.published)
-	assert.Equal(t, []string{"publish"}, publisher.calls)
+	assert.Equal(t, 1, result.Projects)
+	assert.Equal(t, "/repo", setup.verdicts.asked)
+	assert.Equal(t, []string{"publish"}, setup.publisher.calls)
+	assert.Equal(t, reportchecks.ConclusionFailure, setup.publisher.published.Conclusion)
+	assert.Equal(t, "abc123", setup.publisher.published.HeadSHA)
+	assert.Equal(t, []reportchecks.Finding{{Path: "a.go", Line: 3, Severity: "error", Message: "boom"}}, setup.publisher.published.Findings)
 }
 
 func TestHandler_UpdatesTheCommentAfterPublishingWhenThereIsAPullRequest(t *testing.T) {
-	publisher := &fakePublisher{}
-	cmd, err := reportchecks.NewCommand(checkRun(), 7)
-	require.NoError(t, err)
+	setup := newFixture(passed("core", "abc123"))
 
-	_, err = reportchecks.NewHandler(publisher).Execute(context.Background(), cmd)
+	_, err := setup.run(t, reportchecks.WithPullRequest(7))
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"publish", "comment"}, publisher.calls)
-	assert.Equal(t, 7, publisher.commentPR)
-	assert.Equal(t, "## Gavel verdict", publisher.commentTxt)
+	assert.Equal(t, []string{"publish", "comment"}, setup.publisher.calls)
+	assert.Equal(t, 7, setup.publisher.commentPR)
+	assert.Equal(t, setup.publisher.published, setup.publisher.commented)
+}
+
+func TestHandler_DoesNotCommentWithoutAPullRequest(t *testing.T) {
+	setup := newFixture(passed("core", "abc123"))
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"publish"}, setup.publisher.calls)
 }
 
 func TestHandler_DoesNotCommentWhenPublishingFails(t *testing.T) {
 	errDown := errors.New("down")
-	publisher := &fakePublisher{publishErr: errDown}
-	cmd, err := reportchecks.NewCommand(checkRun(), 7)
-	require.NoError(t, err)
+	setup := newFixture(passed("core", "abc123"))
+	setup.publisher.publishErr = errDown
 
-	_, err = reportchecks.NewHandler(publisher).Execute(context.Background(), cmd)
+	_, err := setup.run(t, reportchecks.WithPullRequest(7))
 
 	require.ErrorIs(t, err, errDown)
-	assert.Equal(t, []string{"publish"}, publisher.calls)
+	assert.Equal(t, []string{"publish"}, setup.publisher.calls)
 }
 
 func TestHandler_ReturnsTheCommentError(t *testing.T) {
 	errDown := errors.New("comment down")
-	publisher := &fakePublisher{commentErr: errDown}
-	cmd, err := reportchecks.NewCommand(checkRun(), 7)
-	require.NoError(t, err)
+	setup := newFixture(passed("core", "abc123"))
+	setup.publisher.commentErr = errDown
 
-	_, err = reportchecks.NewHandler(publisher).Execute(context.Background(), cmd)
+	_, err := setup.run(t, reportchecks.WithPullRequest(7))
 
 	require.ErrorIs(t, err, errDown)
 }
 
-func TestNewCommand_RejectsInvalidInput(t *testing.T) {
-	noName := checkRun()
-	noName.Name = ""
-	noSHA := checkRun()
-	noSHA.HeadSHA = " "
-	noConclusion := checkRun()
-	noConclusion.Conclusion = "neutral"
+func TestHandler_SaysThereIsNothingToReportWhenNothingWasJudged(t *testing.T) {
+	setup := newFixture()
+	setup.verdicts.err = storedverdicts.ErrNoResults
 
-	for name, run := range map[string]reportchecks.CheckRun{"name": noName, "sha": noSHA, "conclusion": noConclusion} {
-		t.Run(name, func(t *testing.T) {
-			_, err := reportchecks.NewCommand(run, 0)
+	_, err := setup.run(t)
 
-			require.ErrorIs(t, err, reportchecks.ErrInvalidCommand)
-		})
+	require.ErrorIs(t, err, reportchecks.ErrNothingToReport)
+	require.EqualError(t, reportchecks.ErrNothingToReport, "nothing to report: run `gavel judge` first")
+	assert.Empty(t, setup.publisher.calls)
+}
+
+func TestHandler_ReturnsTheErrorOfTheStoreThatIsNotTheAbsenceOfResults(t *testing.T) {
+	errDisk := errors.New("disk")
+	setup := newFixture()
+	setup.verdicts.err = errDisk
+
+	_, err := setup.run(t)
+
+	require.ErrorIs(t, err, errDisk)
+	assert.Empty(t, setup.publisher.calls)
+}
+
+func TestHandler_ReportsTheVerdictsThatCouldNotBeReadAndFailsTheCheck(t *testing.T) {
+	setup := newFixture(passed("core", "c1"))
+	setup.verdicts.loaded.Unreadable = []storedverdicts.Unreadable{{Project: "web", Location: "/repo/.gavel/results/web/verdict.json"}}
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/repo/.gavel/results/web/verdict.json"}, setup.progress.skipped)
+	assert.Equal(t, reportchecks.ConclusionFailure, setup.publisher.published.Conclusion)
+	assert.Equal(t, []string{"web"}, setup.publisher.published.Unreadable)
+}
+
+func TestHandler_ReportsTheUnreadableVerdictsEvenWhenNoneCouldBeRead(t *testing.T) {
+	setup := newFixture()
+	setup.verdicts.err = storedverdicts.ErrNoResults
+	setup.verdicts.loaded.Unreadable = []storedverdicts.Unreadable{{Project: "web", Location: "w"}}
+
+	_, err := setup.run(t, reportchecks.WithCommit("c1"))
+
+	require.NoError(t, err)
+	assert.Equal(t, reportchecks.ConclusionFailure, setup.publisher.published.Conclusion)
+	assert.Equal(t, 0, len(setup.publisher.published.Projects))
+}
+
+func TestHandler_StopsWhenTheInterfaceCannotSayWhatWasSkipped(t *testing.T) {
+	errWrite := errors.New("write failed")
+	setup := newFixture(passed("core", "c1"))
+	setup.verdicts.loaded.Unreadable = []storedverdicts.Unreadable{{Project: "web", Location: "w"}}
+	setup.progress.err = errWrite
+
+	_, err := setup.run(t)
+
+	require.ErrorIs(t, err, errWrite)
+	assert.Empty(t, setup.publisher.calls)
+}
+
+func TestHandler_ReportsTheProjectAskedAndIgnoresTheUnreadableVerdictOfAnother(t *testing.T) {
+	setup := newFixture(passed("core", "c1"), failed("web", "c1"))
+	setup.verdicts.loaded.Unreadable = []storedverdicts.Unreadable{{Project: "api", Location: "a"}}
+
+	result, err := setup.run(t, reportchecks.WithProject("core"))
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Projects)
+	assert.Equal(t, reportchecks.ConclusionSuccess, setup.publisher.published.Conclusion)
+	assert.Empty(t, setup.publisher.published.Unreadable)
+}
+
+func TestHandler_FailsTheCheckOfTheProjectAskedWhoseVerdictCannotBeRead(t *testing.T) {
+	setup := newFixture(passed("core", "c1"))
+	setup.verdicts.loaded.Unreadable = []storedverdicts.Unreadable{{Project: "payments/api", Location: "p"}}
+
+	_, err := setup.run(t, reportchecks.WithProject("payments/api"), reportchecks.WithCommit("c1"))
+
+	require.NoError(t, err)
+	assert.Equal(t, reportchecks.ConclusionFailure, setup.publisher.published.Conclusion)
+	assert.Equal(t, []string{"payments/api"}, setup.publisher.published.Unreadable)
+}
+
+func TestHandler_SaysThereIsNoVerdictForTheProjectAsked(t *testing.T) {
+	setup := newFixture(passed("core", "c1"))
+
+	_, err := setup.run(t, reportchecks.WithProject("ghost"))
+
+	var missing reportchecks.NoVerdictForProjectError
+	require.ErrorAs(t, err, &missing)
+	assert.Equal(t, "ghost", missing.Project)
+	require.EqualError(t, missing, `no cached verdict for project "ghost"`)
+	assert.Empty(t, setup.publisher.calls)
+}
+
+func TestHandler_ReportsOnlyTheCommitOfTheNewestRun(t *testing.T) {
+	old := failed("old", "c0")
+	old.StartedAt = morning.Add(-time.Hour)
+	core := failed("core", "c1")
+	cli := passed("cli", "c1")
+	cli.StartedAt = morning.Add(7 * time.Second)
+	setup := newFixture(old, core, cli)
+
+	result, err := setup.run(t)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.Projects)
+	assert.Equal(t, "c1", setup.publisher.published.HeadSHA)
+	assert.Equal(t, reportchecks.ConclusionFailure, setup.publisher.published.Conclusion)
+	names := make([]string, 0, len(setup.publisher.published.Projects))
+	for _, each := range setup.publisher.published.Projects {
+		names = append(names, each.Name)
 	}
-	_, err := reportchecks.NewCommand(checkRun(), -1)
+	assert.Equal(t, []string{"core", "cli"}, names)
+}
+
+func TestHandler_AttachesTheCheckToTheCommitGivenInsteadOfTheOneJudged(t *testing.T) {
+	setup := newFixture(passed("core", "cafebabe"))
+
+	_, err := setup.run(t, reportchecks.WithCommit("override"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "override", setup.publisher.published.HeadSHA)
+}
+
+func TestHandler_RefusesToPublishWithoutACommit(t *testing.T) {
+	setup := newFixture(passed("core", ""))
+
+	_, err := setup.run(t)
+
+	require.ErrorIs(t, err, reportchecks.ErrNoCommit)
+	assert.Contains(t, err.Error(), "commit")
+	assert.Empty(t, setup.publisher.calls)
+}
+
+func TestHandler_NamesTheCheckGavelUnlessAskedOtherwise(t *testing.T) {
+	setup := newFixture(passed("core", "c1"))
+
+	_, err := setup.run(t)
+	require.NoError(t, err)
+	assert.Equal(t, "gavel", setup.publisher.published.Name)
+
+	_, err = setup.run(t, reportchecks.WithCheckName("ci/gavel"))
+	require.NoError(t, err)
+	assert.Equal(t, "ci/gavel", setup.publisher.published.Name)
+}
+
+func TestHandler_SummarisesEachProjectAndTheViolationsOfTheArchitecture(t *testing.T) {
+	coverage := 94.6
+	core := passed("core", "c1")
+	core.CoveragePercent = &coverage
+	core.Delta = &storedverdicts.Delta{NewCount: 0, FixedCount: 2}
+	web := failed("web", "c1")
+	web.Delta = &storedverdicts.Delta{NewCount: 3}
+	web.Violations = []storedverdicts.Violation{{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "forbidden import", Status: "new"}}
+	setup := newFixture(core, web)
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	assert.Equal(t, []reportchecks.Project{
+		{Name: "core", Passed: true, New: 0, Fixed: 2, Coverage: &coverage},
+		{Name: "web", Passed: false, New: 3},
+	}, setup.publisher.published.Projects)
+	assert.Equal(t, []reportchecks.Violation{{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "forbidden import"}}, setup.publisher.published.Violations)
+}
+
+func TestHandler_NewOnlyLeavesOutTheFindingsAlreadyAccepted(t *testing.T) {
+	core := failed("core", "c1")
+	core.Findings = []storedverdicts.Finding{
+		{Severity: "error", FilePath: "a.go", Line: 1, Status: "new"},
+		{Severity: "error", FilePath: "b.go", Line: 2, Status: "existing"},
+		{Severity: "error", FilePath: "c.go", Line: 3, Status: ""},
+	}
+	setup := newFixture(core)
+
+	_, err := setup.run(t, reportchecks.OnlyNew())
+	require.NoError(t, err)
+	paths := make([]string, 0, len(setup.publisher.published.Findings))
+	for _, each := range setup.publisher.published.Findings {
+		paths = append(paths, each.Path)
+	}
+	assert.Equal(t, []string{"a.go", "c.go"}, paths, "no-baseline findings must survive new-only")
+
+	_, err = setup.run(t)
+	require.NoError(t, err)
+	assert.Len(t, setup.publisher.published.Findings, 3)
+}
+
+func TestHandler_CarriesWhatTheFindingSaysToThePublisher(t *testing.T) {
+	core := failed("core", "c1")
+	core.Findings = []storedverdicts.Finding{
+		{Tool: "golangci-lint", RuleID: "errcheck", Severity: "error", FilePath: "core/x.go", Line: 10, Message: "unchecked error", Provenance: "bridge", Status: "new"},
+	}
+	setup := newFixture(core)
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	assert.Equal(t, []reportchecks.Finding{{
+		Path: "core/x.go", Line: 10, Tool: "golangci-lint", RuleID: "errcheck", Severity: "error", Message: "unchecked error", Provenance: "bridge",
+	}}, setup.publisher.published.Findings)
+}
+
+func TestNewCommand_RejectsInvalidInput(t *testing.T) {
+	_, err := reportchecks.NewCommand("")
+	require.ErrorIs(t, err, reportchecks.ErrInvalidCommand)
+
+	_, err = reportchecks.NewCommand("/repo", reportchecks.WithPullRequest(-1))
 	require.ErrorIs(t, err, reportchecks.ErrInvalidCommand)
 }
 
-func TestNewCommand_CopiesTheAnnotations(t *testing.T) {
-	run := checkRun()
-	cmd, err := reportchecks.NewCommand(run, 0)
-	require.NoError(t, err)
-
-	run.Annotations[0].Message = "changed"
-
-	assert.Equal(t, "boom", cmd.CheckRun().Annotations[0].Message)
-}
-
-func TestNewHandler_RejectsAMissingPublisher(t *testing.T) {
-	assert.Panics(t, func() { reportchecks.NewHandler(nil) })
+func TestNewHandler_RejectsAMissingCollaborator(t *testing.T) {
+	assert.Panics(t, func() { reportchecks.NewHandler(&fakeVerdicts{}, nil) })
+	assert.Panics(t, func() { reportchecks.NewHandler(nil, &fakePublisher{}) })
 }

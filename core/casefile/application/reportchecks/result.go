@@ -1,5 +1,6 @@
 package reportchecks
 
 type Result struct {
-	URL string
+	URL      string
+	Projects int
 }

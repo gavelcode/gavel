@@ -1,0 +1,155 @@
+//go:build e2e
+
+package e2e_test
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func copiedWorkspace(t *testing.T) string {
+	t.Helper()
+	source := examplesGoRepo(t)
+	target := t.TempDir()
+	err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		relative, err := filepath.Rel(source, path)
+		if err != nil {
+			return err
+		}
+		if relative == "." {
+			return nil
+		}
+		if strings.HasPrefix(entry.Name(), "bazel-") || relative == filepath.Join(".gavel", "baseline") {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		destination := filepath.Join(target, relative)
+		if entry.IsDir() {
+			return os.MkdirAll(destination, 0o755)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(destination, data, 0o644)
+	})
+	require.NoError(t, err)
+	return target
+}
+
+func initializedWorkspace(t *testing.T) string {
+	t.Helper()
+	workspace := copiedWorkspace(t)
+	initResult := runGavelInDir(t, workspace, "init", "--from=.gavel/gavel.yaml")
+	require.Equal(t, 0, initResult.ExitCode, "init should succeed\nstdout: %s\nstderr: %s", initResult.Stdout, initResult.Stderr)
+	validateResult := runGavelInDir(t, workspace, "validate")
+	require.Equal(t, 0, validateResult.ExitCode, "validate should pass before the case breaks something\nstdout: %s", validateResult.Stdout)
+	return workspace
+}
+
+func replaceInFile(t *testing.T, path, old, replacement string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Contains(t, string(data), old)
+	require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(data), old, replacement, 1)), 0o644))
+}
+
+func TestValidate_SaysInvalidWhenWhatGavelNeedsCannotBeUsed(t *testing.T) {
+	cases := map[string]struct {
+		break_ func(t *testing.T, workspace string)
+		wanted string
+	}{
+		"no gavel.yaml": {
+			break_: func(t *testing.T, workspace string) {
+				require.NoError(t, os.Remove(filepath.Join(workspace, ".gavel", "gavel.yaml")))
+			},
+			wanted: ".gavel/gavel.yaml not found",
+		},
+		"a gate that asks for more than a whole": {
+			break_: func(t *testing.T, workspace string) {
+				replaceInFile(t, filepath.Join(workspace, ".gavel", "gavel.yaml"), "min: 90", "min: 200")
+			},
+			wanted: ".gavel/gavel.yaml cannot be used",
+		},
+		"a tool that does not exist": {
+			break_: func(t *testing.T, workspace string) {
+				replaceInFile(t, filepath.Join(workspace, ".gavel", "gavel.yaml"), "golangci-lint", "golangci-lnt")
+			},
+			wanted: `unknown tool "golangci-lnt"`,
+		},
+		"a layer that matches no folder": {
+			break_: func(t *testing.T, workspace string) {
+				replaceInFile(t, filepath.Join(workspace, ".gavel", "architecture.yml"), "internal/domain/...", "internal/domian/...")
+			},
+			wanted: ".gavel/architecture.yml cannot be used",
+		},
+		"an include that is commented out": {
+			break_: func(t *testing.T, workspace string) {
+				replaceInFile(t, filepath.Join(workspace, "MODULE.bazel"), `include("//:.gavel/gavel.MODULE.bazel")`, `# include("//:.gavel/gavel.MODULE.bazel")`)
+			},
+			wanted: "MODULE.bazel missing",
+		},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			workspace := initializedWorkspace(t)
+			scenario.break_(t, workspace)
+
+			result := runGavelInDir(t, workspace, "validate")
+
+			assert.Equal(t, 1, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+			assert.Contains(t, result.Stdout, "INVALID")
+			assert.Contains(t, result.Stdout, scenario.wanted)
+		})
+	}
+}
+
+func TestInit_FromAFileThatCannotBeUsedChangesNothing(t *testing.T) {
+	workspace := initializedWorkspace(t)
+	bad := filepath.Join(t.TempDir(), "bad.yaml")
+	good, err := os.ReadFile(filepath.Join(workspace, ".gavel", "gavel.yaml"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(bad, []byte(strings.Replace(string(good), "min: 90", "min: 200", 1)), 0o644))
+	bazelrcBefore, err := os.ReadFile(filepath.Join(workspace, ".bazelrc"))
+	require.NoError(t, err)
+
+	result := runGavelInDir(t, workspace, "init", "--from="+bad)
+
+	assert.Equal(t, 1, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+	assert.Contains(t, result.Stdout, "FAILED")
+	after, err := os.ReadFile(filepath.Join(workspace, ".gavel", "gavel.yaml"))
+	require.NoError(t, err)
+	assert.Equal(t, string(good), string(after))
+	bazelrcAfter, err := os.ReadFile(filepath.Join(workspace, ".bazelrc"))
+	require.NoError(t, err)
+	assert.Equal(t, string(bazelrcBefore), string(bazelrcAfter))
+}
+
+func TestInit_FromTheFileThatIsThereKeepsItsCommentsAndValidateStaysValid(t *testing.T) {
+	workspace := initializedWorkspace(t)
+	path := filepath.Join(workspace, ".gavel", "gavel.yaml")
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	commented := "# written by hand\n" + string(data)
+	require.NoError(t, os.WriteFile(path, []byte(commented), 0o644))
+
+	result := runGavelInDir(t, workspace, "init", "--from=.gavel/gavel.yaml")
+
+	require.Equal(t, 0, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, commented, string(after))
+	assert.Equal(t, 0, runGavelInDir(t, workspace, "validate").ExitCode)
+}

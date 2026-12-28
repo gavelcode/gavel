@@ -150,7 +150,7 @@ func testGate() *pleadingget.GateResult {
 		Passed:     true,
 		CaseFileID: "55555555-5555-5555-5555-555555555555",
 		Conditions: []pleadingget.GateCondition{
-			{Label: "coverage", Operator: ">=", Value: "80", Threshold: "70", State: "passed"},
+			{Subject: "coverage", Name: "coverage", Operator: "at_least", MeasuredText: "80.0%", LimitText: "70.0%", State: "passed"},
 		},
 	}
 }

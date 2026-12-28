@@ -1,11 +1,13 @@
 package get
 
 type GateCondition struct {
-	Label     string
-	Operator  string
-	Value     string
-	Threshold string
-	State     string
+	Subject      string
+	Name         string
+	Operator     string
+	MeasuredText string
+	LimitText    string
+	Detail       string
+	State        string
 }
 
 type GateResult struct {

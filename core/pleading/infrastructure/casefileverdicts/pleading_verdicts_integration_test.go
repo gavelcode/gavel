@@ -171,7 +171,7 @@ func TestTwoProjectsAnalysedOnTheSameCommitEachShowTheirOwnVerdict(t *testing.T)
 	require.NotNil(t, detailAlpha.GateResult)
 	assert.True(t, detailAlpha.GateResult.Passed)
 	require.Len(t, detailAlpha.GateResult.Conditions, 2)
-	assert.Equal(t, "Code quality", detailAlpha.GateResult.Conditions[0].Label)
+	assert.Equal(t, "code_quality", detailAlpha.GateResult.Conditions[0].Subject)
 	assert.Equal(t, "passed", detailAlpha.GateResult.Conditions[0].State)
 	require.NotNil(t, detailBeta.GateResult)
 	assert.False(t, detailBeta.GateResult.Passed)
@@ -317,9 +317,9 @@ func TestACoverageRuleThatFailsByItsMinimumShowsEachNumberOfTheRealRuling(t *tes
 	conditions := world.detail(t, pleading).GateResult.Conditions
 
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Coverage", Operator: ">=", Value: "88.0%", Threshold: "90.0%", State: "failed"},
-		{Label: "Coverage change", Operator: ">=", Value: "-1.0%", Threshold: "0.0%", State: "failed"},
-		{Label: "Tool execution", State: "passed"},
+		{Subject: "coverage", Name: "coverage", Operator: "at_least", MeasuredText: "88.0%", LimitText: "90.0%", State: "failed"},
+		{Subject: "coverage", Name: "coverage change", Operator: "at_least", MeasuredText: "-1.0%", LimitText: "0.0%", State: "failed"},
+		{Subject: "tool_execution", State: "passed"},
 	}, conditions)
 }
 
@@ -333,9 +333,9 @@ func TestACoverageRuleThatPassesByItsDeltaShowsItsNumbersToo(t *testing.T) {
 
 	assert.True(t, detail.GateResult.Passed)
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Coverage", Operator: ">=", Value: "85.0%", Threshold: "80.0%", State: "passed"},
-		{Label: "Coverage change", Operator: ">=", Value: "1.0%", Threshold: "0.0%", State: "passed"},
-		{Label: "Tool execution", State: "passed"},
+		{Subject: "coverage", Name: "coverage", Operator: "at_least", MeasuredText: "85.0%", LimitText: "80.0%", State: "passed"},
+		{Subject: "coverage", Name: "coverage change", Operator: "at_least", MeasuredText: "1.0%", LimitText: "0.0%", State: "passed"},
+		{Subject: "tool_execution", State: "passed"},
 	}, detail.GateResult.Conditions)
 }
 
@@ -357,8 +357,8 @@ func TestAPassingCodeQualityRuleShowsWhatWasCounted(t *testing.T) {
 
 	assert.True(t, detail.GateResult.Passed)
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Code quality findings", Operator: "<=", Value: "0", Threshold: "0", State: "passed"},
-		{Label: "Tool execution", State: "passed"},
+		{Subject: "code_quality", Name: "findings", Operator: "at_most", MeasuredText: "0", LimitText: "0", State: "passed"},
+		{Subject: "tool_execution", State: "passed"},
 	}, detail.GateResult.Conditions)
 }
 
@@ -376,8 +376,8 @@ func TestCoverageThatWasNotMeasuredShowsItsReasonWithoutAnOperator(t *testing.T)
 
 	assert.False(t, detail.GateResult.Passed)
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Coverage", Value: "coverage was not measured: no tests found", State: "failed"},
-		{Label: "Tool execution", State: "passed"},
+		{Subject: "coverage", Detail: "coverage was not measured: no tests found", State: "failed"},
+		{Subject: "tool_execution", State: "passed"},
 	}, detail.GateResult.Conditions)
 }
 

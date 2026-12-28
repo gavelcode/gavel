@@ -512,3 +512,10 @@ func TestTrendsAGivenTokenNeverReachesTheServerOfTheFileWhenAnotherServerIsGiven
 	assert.Empty(t, declared.headers())
 	assert.Equal(t, []string{"Bearer env-token", "Bearer flag-token"}, other.headers())
 }
+
+func TestConnectingToGitHubWithoutATokenOrARepositoryIsAnError(t *testing.T) {
+	handler, err := connectReports(nil)("", "")
+
+	require.ErrorContains(t, err, "connect to GitHub checks")
+	assert.Nil(t, handler)
+}

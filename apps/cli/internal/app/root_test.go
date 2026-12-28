@@ -307,3 +307,14 @@ type stubOffer struct{ languages []string }
 
 func (offer stubOffer) Languages() []string              { return offer.languages }
 func (offer stubOffer) ToolsForLanguage(string) []string { return nil }
+
+func TestVerboseFlagSetsTheLogLevelToDebug(t *testing.T) {
+	deps := minimalDeps()
+	root := app.NewRootCommand(deps)
+	root.SetOut(&bytes.Buffer{})
+	root.SetArgs([]string{"--verbose", "completion", "bash"})
+
+	require.NoError(t, root.Execute())
+
+	assert.Equal(t, slog.LevelDebug, deps.LogLevel.Level())
+}

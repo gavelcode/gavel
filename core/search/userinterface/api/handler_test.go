@@ -95,8 +95,8 @@ func TestSearchWhitespaceOnlyQueryReturnsEmptyResults(t *testing.T) {
 
 func TestSearchReturnsItems(t *testing.T) {
 	source := &fakeSource{items: []find.SearchResult{
-		{Type: find.KindProject, ID: "1", Title: "Core", Subtitle: "core", ProjectKey: "core"},
-		{Type: find.KindFinding, ID: "2", Title: "NP", Subtitle: "a.go:3", ProjectKey: "core", CaseFileID: "c-1"},
+		{Type: find.KindProject, ID: "1", ProjectName: "Core", ProjectKey: "core"},
+		{Type: find.KindFinding, ID: "2", RuleID: "NP", FilePath: "a.go", Line: 3, ProjectKey: "core", CaseFileID: "c-1"},
 	}}
 	query := testQuery
 
@@ -109,11 +109,50 @@ func TestSearchReturnsItems(t *testing.T) {
 	require.Len(t, results, 2)
 	assert.Equal(t, gen.SearchResultType("project"), results[0].Type)
 	assert.Equal(t, "Core", results[0].Title)
+	assert.Equal(t, "core", results[0].Subtitle)
 	assert.Equal(t, "core", results[0].ProjectKey)
 	assert.Nil(t, results[0].CaseFileId)
 	assert.Equal(t, gen.SearchResultType("finding"), results[1].Type)
+	assert.Equal(t, "NP", results[1].Title)
+	assert.Equal(t, "a.go:3", results[1].Subtitle)
 	require.NotNil(t, results[1].CaseFileId)
 	assert.Equal(t, "c-1", *results[1].CaseFileId)
+}
+
+func TestSearchWritesTheLocationOfAFindingWithoutALineAsThePathOnly(t *testing.T) {
+	source := &fakeSource{items: []find.SearchResult{{Type: find.KindFinding, ID: "2", RuleID: "NP", FilePath: "a.go", ProjectKey: "core"}}}
+	query := testQuery
+
+	resp, err := newTestHandler(source).Search(authenticated(), gen.SearchRequestObject{Params: gen.SearchParams{Q: &query}})
+
+	require.NoError(t, err)
+	assert.Equal(t, "a.go", search200(t, resp).Results[0].Subtitle)
+}
+
+func TestSearchWritesACaseFileFromItsShortCommitItsBranchAndItsOutcome(t *testing.T) {
+	tests := []struct {
+		name     string
+		result   find.SearchResult
+		title    string
+		subtitle string
+	}{
+		{"long commit judged", find.SearchResult{CommitSHA: "abc123def456", Branch: "main", Outcome: "pass", Judged: true}, "abc123d", "main · pass"},
+		{"short commit not judged", find.SearchResult{CommitSHA: "abc", Branch: "dev"}, "abc", "dev · pending"},
+		{"commit of seven characters", find.SearchResult{CommitSHA: "abc1234", Branch: "dev", Outcome: "fail", Judged: true}, "abc1234", "dev · fail"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			test.result.Type, test.result.ID, test.result.ProjectKey, test.result.CaseFileID = find.KindCaseFile, "c-1", "core", "c-1"
+			query := testQuery
+
+			resp, err := newTestHandler(&fakeSource{items: []find.SearchResult{test.result}}).Search(authenticated(),
+				gen.SearchRequestObject{Params: gen.SearchParams{Q: &query}})
+
+			require.NoError(t, err)
+			assert.Equal(t, test.title, search200(t, resp).Results[0].Title)
+			assert.Equal(t, test.subtitle, search200(t, resp).Results[0].Subtitle)
+		})
+	}
 }
 
 func TestSearchAsksOnlyInsideTheTenantOfThePrincipal(t *testing.T) {

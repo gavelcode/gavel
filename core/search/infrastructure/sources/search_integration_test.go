@@ -115,13 +115,14 @@ func TestSearchFindsEveryKindOfResultOfTheTenantAndNothingOfAnother(t *testing.T
 	results := run(t, handler, mine, "pay", 10)
 
 	require.Len(t, results, 2)
-	assert.Equal(t, find.SearchResult{Type: find.KindProject, ID: myProject.ID().String(), Title: "Payments Service", Subtitle: "payments", ProjectKey: "payments"}, results[0])
-	assert.Equal(t, find.SearchResult{Type: find.KindCaseFile, ID: myCaseFile.ID().String(), Title: "pay0001", Subtitle: "main · pass", ProjectKey: "payments", CaseFileID: myCaseFile.ID().String()}, results[1])
+	assert.Equal(t, find.SearchResult{Type: find.KindProject, ID: myProject.ID().String(), ProjectName: "Payments Service", ProjectKey: "payments"}, results[0])
+	assert.Equal(t, find.SearchResult{Type: find.KindCaseFile, ID: myCaseFile.ID().String(), CommitSHA: "pay0001", Branch: "main", Outcome: "pass", Judged: true, ProjectKey: "payments", CaseFileID: myCaseFile.ID().String()}, results[1])
 
 	findings := run(t, handler, mine, "UnusedVariable", 10)
 	require.Len(t, findings, 1)
 	assert.Equal(t, find.KindFinding, findings[0].Type)
-	assert.Equal(t, "src/Foo.java:10", findings[0].Subtitle)
+	assert.Equal(t, "src/Foo.java", findings[0].FilePath)
+	assert.Equal(t, 10, findings[0].Line)
 	assert.Equal(t, "payments", findings[0].ProjectKey)
 	assert.Equal(t, myCaseFile.ID().String(), findings[0].CaseFileID)
 

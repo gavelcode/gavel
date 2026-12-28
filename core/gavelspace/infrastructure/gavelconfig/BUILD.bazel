@@ -41,6 +41,7 @@ go_test(
     name = "gavelconfig_test",
     srcs = [
         "bridges_test.go",
+        "gate_aliases_test.go",
         "loaded_view_test.go",
         "parser_test.go",
         "plan_helpers_test.go",

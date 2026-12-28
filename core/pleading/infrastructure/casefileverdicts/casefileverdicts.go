@@ -6,6 +6,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/pleading/application/get"
 	"github.com/usegavel/gavel/core/pleading/application/list"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -32,7 +33,7 @@ func (r *Resolver) VerdictsOf(ctx context.Context, tenantID tenant.TenantID, com
 	for _, commit := range commits {
 		asked = append(asked, latestverdicts.AskedCommit{ProjectID: commit.ProjectID, CommitSHA: commit.CommitSHA, Branch: commit.Branch})
 	}
-	result, err := r.latest(ctx, tenantID, asked, false)
+	result, err := r.latest(ctx, tenantID, asked, false, "commits of the pleadings")
 	if err != nil {
 		return nil, err
 	}
@@ -47,13 +48,14 @@ func (r *Resolver) VerdictsOf(ctx context.Context, tenantID tenant.TenantID, com
 }
 
 func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, projectID, commitSHA, branchName string) (*get.GateResult, error) {
-	result, err := r.latest(ctx, tenantID, []latestverdicts.AskedCommit{{ProjectID: projectID, CommitSHA: commitSHA, Branch: branchName}}, true)
+	stored := fmt.Sprintf("commit %s of project %s", commitSHA, projectID)
+	result, err := r.latest(ctx, tenantID, []latestverdicts.AskedCommit{{ProjectID: projectID, CommitSHA: commitSHA, Branch: branchName}}, true, stored)
 	if err != nil {
 		return nil, err
 	}
 	parsed, err := projectvo.ParseProjectID(projectID)
 	if err != nil {
-		return nil, fmt.Errorf("project of the verdict: %w", err)
+		return nil, database.Unreadable(stored, fmt.Errorf("project of the verdict: %w", err))
 	}
 	verdict, found := result.Of(parsed, commitSHA, branchName)
 	if !found || !verdict.Judged() {
@@ -66,10 +68,12 @@ func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, proj
 	return gate, nil
 }
 
-func (r *Resolver) latest(ctx context.Context, tenantID tenant.TenantID, commits []latestverdicts.AskedCommit, withRulings bool) (latestverdicts.Result, error) {
+func (r *Resolver) latest(
+	ctx context.Context, tenantID tenant.TenantID, commits []latestverdicts.AskedCommit, withRulings bool, stored string,
+) (latestverdicts.Result, error) {
 	query, err := latestverdicts.NewQuery(tenantID.String(), commits, withRulings)
 	if err != nil {
-		return latestverdicts.Result{}, fmt.Errorf("latest verdicts query: %w", err)
+		return latestverdicts.Result{}, database.Unreadable(stored, fmt.Errorf("latest verdicts query: %w", err))
 	}
 	result, err := r.verdicts.Execute(ctx, query)
 	if err != nil {

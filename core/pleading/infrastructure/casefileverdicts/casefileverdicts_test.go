@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/pleading/application/get"
 	"github.com/usegavel/gavel/core/pleading/application/list"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/casefileverdicts"
@@ -99,6 +100,8 @@ func TestVerdictsOfRejectsAnIncompleteCommit(t *testing.T) {
 	_, err := newResolver(&fakeFinder{}).VerdictsOf(context.Background(), testTenant, []list.ProjectCommit{{ProjectID: projectZero, Branch: "feature"}})
 
 	require.ErrorIs(t, err, latestverdicts.ErrInvalidQuery)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+	assert.ErrorContains(t, err, "cannot be read")
 }
 
 func TestVerdictOfGivesTheFactsOfEachConditionOfEachRuling(t *testing.T) {

@@ -44,7 +44,7 @@ func (q *FindingFinder) List(ctx context.Context, tenantID tenant.TenantID, filt
 	}
 	var items []findinglist.FindingView
 	var total int
-	err := readInOneView(ctx, q.db, func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, q.db, "the finding list", func(transaction *database.Tx) error {
 		var err error
 		items, total, err = listFindingsIn(ctx, transaction, tenantID, filters, limit, offset)
 		return err
@@ -89,7 +89,7 @@ func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tena
 		if err := rows.Scan(&findingView.Tool, &findingView.RuleID, &findingView.Severity, &findingView.FilePath,
 			&findingView.Line, &findingView.Message, &findingView.FingerprintID, &findingView.Status, &findingView.Source,
 			&findingView.CommitSHA, &findingView.ProjectID, &findingView.CaseFileID); err != nil {
-			return nil, 0, err
+			return nil, 0, fmt.Errorf("scan a finding: %w", err)
 		}
 		items = append(items, findingView)
 	}

@@ -192,7 +192,7 @@ func renderFindings(found sortedFindings, includeAccepted bool, limit int) strin
 }
 
 func writeAcceptedLine(builder *strings.Builder, found lintFinding) {
-	fmt.Fprintf(builder, "  %s:%d [%s] %s (%s:%s) [already accepted]\n", found.FilePath, found.Line, found.Severity, found.Message, found.Tool, found.RuleID)
+	fmt.Fprintf(builder, "  %s [%s] %s (%s:%s) [already accepted]\n", found.place(), found.Severity, found.Message, found.Tool, found.RuleID)
 }
 
 func summarizeByRule(findings []lintFinding) string {

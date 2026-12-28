@@ -5,6 +5,7 @@ type Match struct {
 	CommitSHA  string
 	Branch     string
 	Outcome    string
+	Judged     bool
 	ProjectID  string
 	ProjectKey string
 }

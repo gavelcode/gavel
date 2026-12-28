@@ -34,11 +34,10 @@ func (s *ProjectSource) Find(ctx context.Context, tenantID tenant.TenantID, text
 	results := make([]find.SearchResult, 0, len(found.Items))
 	for _, match := range found.Items {
 		results = append(results, find.SearchResult{
-			Type:       find.KindProject,
-			ID:         match.ID,
-			Title:      match.Name,
-			Subtitle:   match.Key,
-			ProjectKey: match.Key,
+			Type:        find.KindProject,
+			ID:          match.ID,
+			ProjectName: match.Name,
+			ProjectKey:  match.Key,
 		})
 	}
 	return results, nil

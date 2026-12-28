@@ -11,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	"github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 )
@@ -70,6 +71,8 @@ func TestOfProjectsRejectsAnIdThatIsNotAUUID(t *testing.T) {
 	_, err := resolver.OfProjects(context.Background(), testTenant, []latestanalysis.Followed{{ProjectID: "nope", Branch: "main"}})
 
 	require.ErrorIs(t, err, latestanalyses.ErrInvalidQuery)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+	assert.ErrorContains(t, err, "cannot be read")
 }
 
 func TestOfProjectsRejectsABlankBranch(t *testing.T) {

@@ -9,8 +9,6 @@ import (
 	"github.com/usegavel/gavel/core/search/application/find"
 )
 
-const shortCommitLength = 7
-
 var _ find.Source = (*CaseFileSource)(nil)
 
 type CaseFileSource struct {
@@ -35,25 +33,16 @@ func (s *CaseFileSource) Find(ctx context.Context, tenantID tenant.TenantID, tex
 	}
 	results := make([]find.SearchResult, 0, len(found.Items))
 	for _, match := range found.Items {
-		outcome := match.Outcome
-		if outcome == "" {
-			outcome = "pending"
-		}
 		results = append(results, find.SearchResult{
 			Type:       find.KindCaseFile,
 			ID:         match.ID,
-			Title:      shortCommit(match.CommitSHA),
-			Subtitle:   match.Branch + " · " + outcome,
+			CommitSHA:  match.CommitSHA,
+			Branch:     match.Branch,
+			Outcome:    match.Outcome,
+			Judged:     match.Judged,
 			ProjectKey: match.ProjectKey,
 			CaseFileID: match.ID,
 		})
 	}
 	return results, nil
-}
-
-func shortCommit(commitSHA string) string {
-	if len(commitSHA) <= shortCommitLength {
-		return commitSHA
-	}
-	return commitSHA[:shortCommitLength]
 }

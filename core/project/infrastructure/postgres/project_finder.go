@@ -26,13 +26,13 @@ func NewProjectFinder(db *database.DB) *ProjectFinder {
 func (q *ProjectFinder) List(ctx context.Context, tenantID tenant.TenantID, limit, offset int) ([]projectlist.ProjectSummary, int, error) {
 	var items []projectlist.ProjectSummary
 	var total int
-	err := readInOneView(ctx, q.db, "the project list", func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, q.db, "the project list", func(transaction *database.Tx) error {
 		var err error
 		items, total, err = listIn(ctx, transaction, tenantID, limit, offset)
 		return err
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("list the projects: %w", err)
 	}
 	return items, total, nil
 }
@@ -60,7 +60,7 @@ func listIn(ctx context.Context, transaction *database.Tx, tenantID tenant.Tenan
 		var summary projectlist.ProjectSummary
 		var createdAtStr string
 		if err := rows.Scan(&summary.ID, &summary.Key, &summary.Name, &summary.DefaultBranch, &createdAtStr); err != nil {
-			return nil, 0, err
+			return nil, 0, fmt.Errorf("scan a project: %w", err)
 		}
 		summary.CreatedAt, err = database.ParseTime(createdAtStr)
 		if err != nil {
@@ -91,13 +91,13 @@ func (q *ProjectFinder) GetByKey(ctx context.Context, tenantID tenant.TenantID, 
 
 func (q *ProjectFinder) getProject(ctx context.Context, query string, tenantID tenant.TenantID, param string) (*projectDetailRow, error) {
 	var detail *projectDetailRow
-	err := readInOneView(ctx, q.db, "project "+param, func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, q.db, "project "+param, func(transaction *database.Tx) error {
 		var err error
 		detail, err = projectDetailIn(ctx, transaction, query, tenantID, param)
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the project: %w", err)
 	}
 	return detail, nil
 }
@@ -149,7 +149,7 @@ func loadLanguageStrings(ctx context.Context, transaction *database.Tx, projectI
 	for rows.Next() {
 		var l string
 		if err := rows.Scan(&l); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("scan a language: %w", err)
 		}
 		langs = append(langs, l)
 	}

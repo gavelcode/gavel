@@ -20,10 +20,9 @@ func NewHandler(tenants repositories.TenantRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tenantID := cmd.TenantID()
-	foundTenant, err := h.tenants.ByID(ctx, tenantID)
+	foundTenant, err := h.tenants.BySlug(ctx, cmd.Slug())
 	if err != nil {
-		return Result{}, fmt.Errorf("find tenant: %w", err)
+		return Result{}, fmt.Errorf("find tenant %s: %w", cmd.Slug(), err)
 	}
 	if err := foundTenant.Suspend(cmd.OccurredAt()); err != nil {
 		return Result{}, fmt.Errorf("suspend tenant: %w", err)

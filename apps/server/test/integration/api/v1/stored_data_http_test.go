@@ -104,3 +104,58 @@ func TestStoredDataThatCannotBeReadIsAnInternalErrorOverHTTP(t *testing.T) {
 		})
 	}
 }
+
+func TestStoredReferencesAcrossContextsThatCannotBeReadAreInternalErrorsOverHTTP(t *testing.T) {
+	for _, scenario := range []struct {
+		name      string
+		statement string
+		requests  func(pleadingID string) []string
+		reason    string
+	}{
+		{
+			name:      "a project stored without a default branch",
+			statement: `UPDATE projects SET default_branch = ''`,
+			requests:  func(string) []string { return []string{"/projects", "/projects/p"} },
+			reason:    "branch",
+		},
+		{
+			name:      "a pleading stored without the branch of its run",
+			statement: `UPDATE pleadings SET run_branch = ''`,
+			requests:  func(id string) []string { return []string{"/pleadings", "/pleadings/" + id} },
+			reason:    "branch",
+		},
+		{
+			name:      "a pleading stored without the commit of its run",
+			statement: `UPDATE pleadings SET commit_sha = ''`,
+			requests:  func(id string) []string { return []string{"/pleadings", "/pleadings/" + id} },
+			reason:    "commitsha",
+		},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			server := serverOverPostgres(t)
+			created := server.send(t, http.MethodPost, "/projects", `{"key":"p","name":"P","target_pattern":"//..."}`)
+			require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
+			judged := server.judgedRun(t, server.idOf(t, created.Body, "project_id"), "abc123")
+			finalized := server.send(t, http.MethodPost, "/casefiles/"+judged+"/finalize", `{"tests":"passed"}`)
+			require.Equal(t, http.StatusOK, finalized.Code, finalized.Body.String())
+			filing := `{"number":1,"title":"Fix","petitioner":"ana","source_branch":"feature","target_branch":"main","commit_sha":"abc123","run_branch":"main"}`
+			filed := server.send(t, http.MethodPost, "/projects/p/pleadings", filing)
+			require.Equal(t, http.StatusCreated, filed.Code, filed.Body.String())
+			var pleadingID string
+			require.NoError(t, server.db.QueryRowContext(context.Background(), `SELECT id FROM pleadings`).Scan(&pleadingID))
+			_, err := server.db.ExecContext(context.Background(), scenario.statement)
+			require.NoError(t, err)
+
+			for _, target := range scenario.requests(pleadingID) {
+				server.logs.Reset()
+
+				rec := server.send(t, http.MethodGet, target, "")
+
+				assert.Equal(t, http.StatusInternalServerError, rec.Code, target+" "+rec.Body.String())
+				assert.Contains(t, rec.Body.String(), "internal error, reference ")
+				assert.Contains(t, server.logs.String(), "cannot be read", target)
+				assert.Contains(t, strings.ToLower(server.logs.String()), scenario.reason, target)
+			}
+		})
+	}
+}

@@ -400,6 +400,18 @@
 
 ### Server
 
+- **`user set-password --revoke-tokens` always revokes.** It left the tokens
+  of a deactivated person or of a suspended organization alive, and they
+  worked again once the person was active. It now revokes every token that is
+  not revoked or expired and says how many, which could not be revoked and how
+  the rest stand (working, on hold, refused).
+- **Fixed: the lists of projects and pleadings answer 500, not 400,** when a
+  stored default branch, commit or run branch cannot be read.
+- **Fixed: the total and the page of a list agree.** Pleadings, members and
+  tokens read both at the same moment.
+- **`POST /projects/{key}/quality-gate` without `rules`** says that an initial
+  gate needs at least one rule, instead of advising `[]`, which is refused too.
+
 - **Fixed: data that is stored and cannot be read is a fault of the server.**
   A person stored without a name, a pleading with an empty title, evidence
   without a source or a gate rule that is no longer valid made login, changing
@@ -868,6 +880,9 @@
   Same `read` scope as `GET /findings`.
 
 ### MCP
+
+- **A finding without a line is shown as its path,** in the MCP tools and in
+  the search results of the API, not as `path:0`.
 
 - **The tools say what the command said.** A command that is killed, times
   out or does not start is an error that says so; with `--json` anything but

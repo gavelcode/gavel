@@ -231,7 +231,7 @@ func TestAuthenticationLifecycle_TenantSuspend(t *testing.T) {
 
 	_ = mustLogin(t, fixture, "acme", "eve@example.com", "password123")
 
-	suspendCmd, err := tenantsuspend.NewCommand(tenantID, testTime)
+	suspendCmd, err := tenantsuspend.NewCommand("acme", testTime)
 	require.NoError(t, err)
 
 	_, err = fixture.suspend.Execute(ctx, suspendCmd)

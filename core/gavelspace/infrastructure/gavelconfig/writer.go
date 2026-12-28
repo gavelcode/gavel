@@ -1,0 +1,184 @@
+package gavelconfig
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+)
+
+const (
+	folderPermission  = 0o755
+	publicPermission  = 0o644
+	privatePermission = 0o600
+)
+
+func Write(path string, declaration loadgavelspace.Declaration) error {
+	dto, err := declarationDTO(declaration)
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	data, err := yaml.Marshal(dto)
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	mode := os.FileMode(publicPermission)
+	if declaration.Workspace.Server().Token() != "" {
+		mode = privatePermission
+	}
+	return replaceFile(path, data, mode)
+}
+
+func Copy(source, path string) error {
+	data, err := os.ReadFile(source)
+	if err != nil {
+		return fmt.Errorf("read %s to copy it: %w", source, err)
+	}
+	info, err := os.Stat(source)
+	if err != nil {
+		return fmt.Errorf("read %s to copy it: %w", source, err)
+	}
+	return replaceFile(path, data, info.Mode().Perm())
+}
+
+func replaceFile(path string, data []byte, newMode os.FileMode) error {
+	target := path
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		target = resolved
+	}
+	mode := newMode
+	if info, err := os.Stat(target); err == nil {
+		mode = info.Mode().Perm()
+	}
+	folder := filepath.Dir(target)
+	if err := os.MkdirAll(folder, folderPermission); err != nil {
+		return fmt.Errorf("create the folder of %s: %w", path, err)
+	}
+	temporary, err := os.CreateTemp(folder, ".gavel-config-*")
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	name := temporary.Name()
+	if err := writeAndClose(temporary, data); err != nil {
+		_ = os.Remove(name)
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := os.Chmod(name, mode); err != nil {
+		_ = os.Remove(name)
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := os.Rename(name, target); err != nil {
+		_ = os.Remove(name)
+		return fmt.Errorf("replace %s: %w", path, err)
+	}
+	return nil
+}
+
+func writeAndClose(file *os.File, data []byte) error {
+	if _, err := file.Write(data); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
+}
+
+func declarationDTO(declaration loadgavelspace.Declaration) (configDTO, error) {
+	projects := declaration.Projects.List()
+	dto := configDTO{
+		Name:        declaration.Name.String(),
+		BazelConfig: declaration.Workspace.BazelConfigs(),
+	}
+	if server := declaration.Workspace.Server(); server.IsConfigured() {
+		dto.Server = serverDTO{URL: server.URL(), Token: server.Token()}
+	}
+	branch, err := sharedBranch(projects)
+	if err != nil {
+		return configDTO{}, err
+	}
+	dto.DefaultBranch = branch
+	dto.Projects = make([]projectDTO, 0, len(projects))
+	for _, project := range projects {
+		dto.Projects = append(dto.Projects, projectToDTO(project))
+	}
+	return dto, nil
+}
+
+func sharedBranch(projects []declaredproject.Project) (*string, error) {
+	var shared *string
+	for index, project := range projects {
+		branch, follows := project.DefaultBranch()
+		switch {
+		case index == 0 && follows:
+			shared = &branch
+		case index == 0:
+		case follows != (shared != nil) || (follows && branch != *shared):
+			return nil, fmt.Errorf("the projects follow different default branches and the file has only one default_branch")
+		}
+	}
+	return shared, nil
+}
+
+func projectToDTO(project declaredproject.Project) projectDTO {
+	plan := project.Plan()
+	dto := projectDTO{
+		Name:            project.Name(),
+		Pattern:         project.Pattern().String(),
+		Tooling:         plan.Selection(),
+		Gate:            gateToDTO(project.Gate()),
+		CoverageOptions: coverageOptionsToDTO(plan.CoverageOptions()),
+		Bridges:         bridgesToDTO(plan.Bridges()),
+	}
+	for _, exclude := range plan.Scope().Excludes() {
+		dto.Exclude = append(dto.Exclude, exclude.String())
+	}
+	return dto
+}
+
+func coverageOptionsToDTO(options analysisplan.CoverageOptions) *coverageOptionsDTO {
+	dto := coverageOptionsDTO{
+		TestSizeFilters:       options.TestSizeFilters(),
+		TestTagFilters:        options.TestTagFilters(),
+		InstrumentationFilter: options.InstrumentationFilter(),
+	}
+	if dto == (coverageOptionsDTO{}) {
+		return nil
+	}
+	return &dto
+}
+
+func bridgesToDTO(bridges []analysisplan.Bridge) []bridgeDTO {
+	dtos := make([]bridgeDTO, 0, len(bridges))
+	for _, bridge := range bridges {
+		dtos = append(dtos, bridgeDTO{
+			Name:        bridge.Name(),
+			Aspect:      bridge.Aspect(),
+			SARIFSuffix: bridge.SARIFSuffix(),
+			BuildFlags:  bridge.BuildFlags(),
+		})
+	}
+	return dtos
+}
+
+func gateToDTO(rules []declaredproject.GateRule) qualityGateDTO {
+	var gate qualityGateDTO
+	for _, rule := range rules {
+		switch rule.Kind() {
+		case declaredproject.KindFindings:
+			gate.Findings = &findingsRuleDTO{MaxError: rule.MaxError(), MaxWarning: rule.MaxWarning(), MaxNote: rule.MaxNote(), MinResolved: rule.MinResolved()}
+		case declaredproject.KindCoverage:
+			gate.Coverage = &coverageRuleDTO{Min: rule.Min(), MinDelta: rule.MinDelta()}
+		case declaredproject.KindNewCodeCoverage:
+			gate.NewCodeCoverage = &newCodeCoverageRuleDTO{Min: rule.Min()}
+		case declaredproject.KindArchitectureViolations:
+			gate.Violations = &violationsRuleDTO{Max: rule.Max(), MinResolved: rule.MinResolved()}
+		case declaredproject.KindLicense:
+			gate.License = &licenseRuleDTO{Forbidden: rule.Forbidden()}
+		}
+	}
+	return gate
+}

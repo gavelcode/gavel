@@ -2,8 +2,6 @@ package parsecoverage_test
 
 import (
 	"context"
-	"path/filepath"
-	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 )
@@ -27,21 +25,7 @@ type fakeSourceCode struct {
 	reads      []string
 }
 
-func (c *fakeSourceCode) LanguageOf(file string) string {
-	switch strings.TrimPrefix(filepath.Ext(file), ".") {
-	case "go":
-		return "go"
-	case "java":
-		return "java"
-	case "ts":
-		return "typescript"
-	case "js":
-		return "javascript"
-	}
-	return ""
-}
-
-func (c *fakeSourceCode) CountsAsSource(_, file string) bool { return !c.notSource[file] }
+func (c *fakeSourceCode) DeclaresItselfGenerated(_, file string) bool { return c.notSource[file] }
 
 func (c *fakeSourceCode) ExecutableLinesOf(_, file string) []int {
 	c.reads = append(c.reads, file)

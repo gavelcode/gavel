@@ -71,19 +71,11 @@ type fakeSourceCode struct {
 	executable map[string][]int
 }
 
-func (fakeSourceCode) CountsAsSource(_, file string) bool { return !strings.HasSuffix(file, ".gen.go") }
+func (fakeSourceCode) DeclaresItselfGenerated(_, file string) bool {
+	return strings.HasSuffix(file, ".gen.go")
+}
 
 func (c fakeSourceCode) ExecutableLinesOf(_, file string) []int { return c.executable[file] }
-
-func (fakeSourceCode) LanguageOf(file string) string {
-	switch {
-	case strings.HasSuffix(file, ".go"):
-		return "go"
-	case strings.HasSuffix(file, ".java"):
-		return "java"
-	}
-	return ""
-}
 
 func (fakeSourceCode) PackageOf(_, file string) (string, bool) { return path.Dir(file), true }
 

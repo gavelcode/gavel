@@ -123,9 +123,8 @@ var _ parsecov.Parser = stubCoverageParser{}
 
 type stubSourceCode struct{}
 
-func (stubSourceCode) LanguageOf(string) string               { return "" }
-func (stubSourceCode) CountsAsSource(string, string) bool     { return true }
-func (stubSourceCode) ExecutableLinesOf(string, string) []int { return nil }
+func (stubSourceCode) DeclaresItselfGenerated(string, string) bool { return false }
+func (stubSourceCode) ExecutableLinesOf(string, string) []int      { return nil }
 
 func stubWorkspaceResolver() (string, error) { return "/tmp/workspace", nil }
 

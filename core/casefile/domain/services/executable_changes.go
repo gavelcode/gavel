@@ -3,7 +3,6 @@ package services
 import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 
 type ChangedSources interface {
-	LanguageOf(file string) coverage.Language
 	ExecutableLines(file string, lines []int) []int
 }
 
@@ -11,7 +10,7 @@ func ExecutableChanges(code ChangedSources, belongsToProject func(file string) b
 	known := append([]coverage.Language{}, declaredLanguages...)
 	measured := make(map[coverage.Language]struct{})
 	for file := range perLine {
-		language := code.LanguageOf(file)
+		language := coverage.LanguageOfFile(file)
 		if language.IsZero() {
 			continue
 		}
@@ -29,7 +28,7 @@ func ExecutableChanges(code ChangedSources, belongsToProject func(file string) b
 		if !belongsToProject(file) {
 			continue
 		}
-		if language := code.LanguageOf(file); !languageCounts(language, known) {
+		if language := coverage.LanguageOfFile(file); !languageCounts(language, known) || coverage.IsTestOrGenerated(file) {
 			continue
 		}
 		if kept := code.ExecutableLines(file, lines); len(kept) > 0 {

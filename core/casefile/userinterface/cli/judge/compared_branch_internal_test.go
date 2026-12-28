@@ -32,7 +32,6 @@ func (noPerLine) ParsePerLine([]byte) (map[string]map[int]int, error) { return n
 
 type noSourceCode struct{}
 
-func (noSourceCode) LanguageOf(string) string                   { return "" }
 func (noSourceCode) PackageOf(_, _ string) (string, bool)       { return "", false }
 func (noSourceCode) ExecutableLines(_, _ string, l []int) []int { return l }
 

@@ -44,7 +44,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 
 	reported := make([]coverage.File, 0, len(parsed.Files))
 	for _, file := range parsed.Files {
-		reported = append(reported, file.toDomain(coverage.NewLanguage(h.code.LanguageOf(file.Path))))
+		reported = append(reported, file.toDomain(coverage.LanguageOfFile(file.Path)))
 	}
 	counted := services.CountedFiles(
 		sourcesIn{workspace: query.Workspace(), code: h.code},
@@ -80,9 +80,8 @@ type sourcesIn struct {
 	code      SourceCode
 }
 
-func (s sourcesIn) CountsAsSource(file string) bool { return s.code.CountsAsSource(s.workspace, file) }
-func (s sourcesIn) LanguageOf(file string) coverage.Language {
-	return coverage.NewLanguage(s.code.LanguageOf(file))
+func (s sourcesIn) DeclaresItselfGenerated(file string) bool {
+	return s.code.DeclaresItselfGenerated(s.workspace, file)
 }
 func (s sourcesIn) ExecutableLinesOf(file string) []int {
 	if s.workspace == "" {

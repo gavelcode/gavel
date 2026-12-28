@@ -98,7 +98,7 @@ type projectDTO struct {
 	FindingsCount          int                `json:"findings_count"`
 	ViolationsCount        int                `json:"violations_count"`
 	CoveragePercent        *float64           `json:"coverage_percent,omitempty"`
-	NewCodeCoveragePercent float64            `json:"new_code_coverage_percent"`
+	NewCodeCoveragePercent *float64           `json:"new_code_coverage_percent,omitempty"`
 	CoverageByFile         []fileCoverageDTO  `json:"coverage_by_file,omitempty"`
 	Rulings                []rulingDTO        `json:"rulings"`
 	Findings               []findingDTO       `json:"findings"`
@@ -154,7 +154,7 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		FindingsCount:          result.FindingsCount,
 		ViolationsCount:        result.ViolationsCount,
 		CoveragePercent:        covPct,
-		NewCodeCoveragePercent: result.NewCodeCoveragePercent,
+		NewCodeCoveragePercent: newCodePercent(result),
 		CoverageByFile:         toFileCoverageDTOs(result),
 		CoverageTree:           buildCoverageTree(result),
 		FindingsTree:           buildFindingsTree(result),
@@ -327,6 +327,13 @@ func toDeltaDTO(result judgeworkspace.ProjectResult) *deltaDTO {
 		FixedViolationsCount:    result.Delta.FixedViolationsCount,
 		ExistingViolationsCount: result.Delta.ExistingViolationsCount,
 	}
+}
+
+func newCodePercent(result judgeworkspace.ProjectResult) *float64 {
+	if !result.NewCodeMeasured {
+		return nil
+	}
+	return &result.NewCodeCoveragePercent
 }
 
 func gateFromOf(result judgeworkspace.ProjectResult) string {

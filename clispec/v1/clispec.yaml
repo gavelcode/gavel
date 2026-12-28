@@ -178,12 +178,14 @@ commands:
                     coverage_percent:
                       type: float
                       nullable: true
-                      description: Omitted when coverage was skipped (gavel lint) or the run produced no coverage data.
+                      description: Omitted when coverage was skipped (gavel lint), the run produced no coverage data, or the report had no line to count (what was not measured is not 0 %).
                     coverage_warning:
                       type: string
                       description: Present when the coverage run had failed tests, found no tests, or had partial failures.
                     new_code_coverage_percent:
                       type: float
+                      nullable: true
+                      description: Omitted when the coverage of the new code was not measured (gavel lint, no coverage data, or no executable line was changed).
                     rulings:
                       type: array
                       items:

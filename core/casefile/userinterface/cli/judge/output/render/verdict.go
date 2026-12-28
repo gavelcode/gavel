@@ -30,7 +30,7 @@ func JudgeVerdict(verdict, caseFilePath string, counts Counts, coveragePercent f
 	case CoverageShown:
 		coverageInfo = fmt.Sprintf(" | %.1f%% coverage", coveragePercent)
 	case CoverageMissing:
-		coverageInfo = " | no coverage"
+		coverageInfo = " | coverage not measured"
 	case CoverageOmitted:
 	}
 	elapsedInfo := ui.Dim.Render(fmt.Sprintf("  (%s)", ui.Elapsed(elapsed)))

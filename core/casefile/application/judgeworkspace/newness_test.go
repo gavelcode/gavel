@@ -72,3 +72,23 @@ func TestMapSubmitResult_WithoutABaselineEveryViolationIdentityIsNew(t *testing.
 	assert.Equal(t, 2, got.Newness.NewViolations)
 	assert.Zero(t, got.Newness.AcceptedViolations)
 }
+
+func TestMapSubmitResult_CoverageWithNoLineToCountIsNotMeasured(t *testing.T) {
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageEmpty: true}, "web", judgeworkspace.Options{})
+
+	assert.True(t, got.NoCoverageData)
+}
+
+func TestMapSubmitResult_ACoverageThatWasMeasuredIsNotMarkedUnmeasured(t *testing.T) {
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CovPercent: 80}, "web", judgeworkspace.Options{})
+
+	assert.False(t, got.NoCoverageData)
+}
+
+func TestMapSubmitResult_NewCodeWithNothingToCoverIsNotMeasured(t *testing.T) {
+	unmeasured := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{}, "web", judgeworkspace.Options{})
+	measured := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{NewCodeMeasured: true, NCCPercent: 50}, "web", judgeworkspace.Options{})
+
+	assert.False(t, unmeasured.NewCodeMeasured)
+	assert.True(t, measured.NewCodeMeasured)
+}

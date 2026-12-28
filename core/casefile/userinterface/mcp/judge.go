@@ -181,6 +181,8 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 		}
 		if proj.CoveragePercent != nil {
 			fmt.Fprintf(&builder, "Coverage: %.1f%%\n", *proj.CoveragePercent)
+		} else {
+			builder.WriteString("Coverage: not measured\n")
 		}
 
 		news := whatIsNew(proj)

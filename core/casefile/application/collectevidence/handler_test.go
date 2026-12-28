@@ -687,6 +687,23 @@ func TestExecute_CarriesTheReasonWhyCoverageCouldNotBeRead(t *testing.T) {
 	assert.Equal(t, "//pkg:lib did not build", result.CoverageReason)
 }
 
+func TestExecute_ACoverageReportWithNoLineToCountIsNotAMeasure(t *testing.T) {
+	lcov := []byte("TN:\nend_of_record\n")
+
+	result := executeFull(t, &fakeCoverageCollector{data: lcov}, false)
+
+	assert.True(t, result.CoverageEmpty)
+	assert.False(t, result.NoCoverageData, "what is sent to the gate does not change")
+}
+
+func TestExecute_ACoverageReportWithLinesIsMeasured(t *testing.T) {
+	lcov := []byte("TN:\nSF:main.go\nDA:1,1\nLF:1\nLH:1\nend_of_record\n")
+
+	result := executeFull(t, &fakeCoverageCollector{data: lcov}, false)
+
+	assert.False(t, result.CoverageEmpty)
+}
+
 func TestExecute_NoCoverageDataIsNotSetWhenCoverageIsSkipped(t *testing.T) {
 	assert.False(t, executeFull(t, &fakeCoverageCollector{}, true).NoCoverageData)
 }

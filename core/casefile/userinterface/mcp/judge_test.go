@@ -305,3 +305,13 @@ func TestRunArch_AViolationInTwoFilesIsOneNewViolation(t *testing.T) {
 	assert.Contains(t, result, "api/a.go imports domain")
 	assert.Contains(t, result, "api/b.go imports domain")
 }
+
+func TestFormatJudgeOutput_CoverageThatWasNotMeasuredIsNotSaidAsZero(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[]}`)
+
+	result, err := formatJudgeOutput(judged(input, 0))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Coverage: not measured")
+	assert.NotContains(t, result, "0.0%")
+}

@@ -24,6 +24,7 @@ type ProjectResult struct {
 	CoveragePercent        float64
 	CoverageSkipped        bool
 	NewCodeCoveragePercent float64
+	NewCodeMeasured        bool
 	CoverageByFile         []evidencedto.FileCoverage
 	PreviousCoverageByFile []evidencedto.FileCoverage
 	Rulings                []finalize.RulingView

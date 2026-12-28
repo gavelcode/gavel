@@ -47,7 +47,7 @@ func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 			UnmeasuredFiles: patch.UnmeasuredFiles(),
 		},
 	}
-	return Result{Evidence: evidence, Percent: patch.Percent()}, nil
+	return Result{Evidence: evidence, Percent: patch.Percent(), Measured: patch.CoverableLines() > 0}, nil
 }
 
 type changedSourcesIn struct {

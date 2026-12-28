@@ -1495,7 +1495,7 @@ func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T)
 	require.NoError(t, err)
 	out := buf.String()
 	assert.Contains(t, out, "coverage is incomplete — some tests failed")
-	assert.Contains(t, out, "no coverage")
+	assert.Contains(t, out, "coverage not measured")
 	assert.NotContains(t, out, "verdict is unreliable")
 	assert.NotContains(t, out, "0.0%")
 }
@@ -1541,7 +1541,7 @@ func TestRun_UnmeasuredCoverageWithoutACoverageRuleStillPasses(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, out, "VERDICT: PASS")
-	assert.Contains(t, out, "no coverage")
+	assert.Contains(t, out, "coverage not measured")
 }
 
 func TestRun_QuickRunDoesNotEvaluateTheCoverageRule(t *testing.T) {

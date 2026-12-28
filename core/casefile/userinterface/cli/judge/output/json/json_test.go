@@ -723,3 +723,33 @@ func TestWrite_EachViolationCarriesItsIdentity(t *testing.T) {
 	assert.Equal(t, violations[0].(map[string]any)["id"], violations[1].(map[string]any)["id"])
 	assert.NotEmpty(t, first.ID())
 }
+
+func TestWrite_CoverageThatWasNotMeasuredIsOmittedNotWrittenAsZero(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", NoCoverageData: true, CoveragePercent: 0}}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	project := got["projects"].([]any)[0].(map[string]any)
+	assert.NotContains(t, project, "coverage_percent")
+	assert.NotContains(t, project, "coverage_by_file")
+	assert.NotContains(t, project, "coverage_tree")
+}
+
+func TestWrite_NewCodeCoverageIsWrittenOnlyWhenSomethingWasMeasured(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "unmeasured"},
+		{Name: "measured", NewCodeMeasured: true, NewCodeCoveragePercent: 50},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	projects := got["projects"].([]any)
+	assert.NotContains(t, projects[0], "new_code_coverage_percent")
+	assert.Equal(t, 50.0, projects[1].(map[string]any)["new_code_coverage_percent"])
+}

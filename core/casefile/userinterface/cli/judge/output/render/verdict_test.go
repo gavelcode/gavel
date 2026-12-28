@@ -206,7 +206,7 @@ func TestCoverageBlockEmpty(t *testing.T) {
 func TestJudgeVerdictNoCoverageDataIsNotShownAsZero(t *testing.T) {
 	got := render.JudgeVerdict("pass", "/tmp/case.json", render.Counts{}, 0, render.CoverageMissing, 10*time.Second)
 
-	assert.Contains(t, got, "no coverage")
+	assert.Contains(t, got, "coverage not measured")
 	assert.NotContains(t, got, "0.0%")
 }
 

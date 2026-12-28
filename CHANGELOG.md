@@ -342,6 +342,10 @@
 
 ### Server
 
+- **Fixed: where a finding or a violation comes from does not depend on the
+  order its evidences arrived.** When several sources bring the same one, the
+  smallest source and place is kept, and a fingerprint reported under two
+  subtypes is filed under the smallest.
 - **Fixed: a run that reports an error is not a complete analysis.** An
   analyzer that ends successfully but writes an `error`, or a notification
   without `level` (SARIF reads it as `warning`), marks its evidence as

@@ -433,3 +433,58 @@ func TestCopyLeavesNoTemporaryFileWhenItCannotWrite(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 }
+
+func fileWith(t *testing.T, content string, mode os.FileMode) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "file.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(content), mode))
+	require.NoError(t, os.Chmod(path, mode))
+	return path
+}
+
+func TestCopyNeverMakesWhatWasPrivateReadableByOthers(t *testing.T) {
+	cases := map[string]struct {
+		source, destination os.FileMode
+		want                os.FileMode
+	}{
+		"a private source over a public destination":   {0o600, 0o644, 0o600},
+		"a public source over a private destination":   {0o644, 0o600, 0o600},
+		"a public source over a public destination":    {0o644, 0o644, 0o644},
+		"a read-only source still lets the owner edit": {0o400, 0o400, 0o600},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			source := fileWith(t, minimalConfig, scenario.source)
+			destination := fileWith(t, "previous", scenario.destination)
+
+			require.NoError(t, gavelconfig.Copy(source, destination))
+
+			assert.Equal(t, scenario.want, modeOf(t, destination))
+		})
+	}
+}
+
+func TestCopyToANewPathOfAReadOnlySourceLetsTheOwnerEdit(t *testing.T) {
+	source := fileWith(t, minimalConfig, 0o400)
+	destination := filepath.Join(t.TempDir(), "gavel.yaml")
+
+	require.NoError(t, gavelconfig.Copy(source, destination))
+
+	assert.Equal(t, os.FileMode(0o600), modeOf(t, destination))
+}
+
+func TestWriteOfATokenOverAPublicFileMakesItPrivate(t *testing.T) {
+	path := fileWith(t, "previous", 0o644)
+
+	require.NoError(t, gavelconfig.Write(path, declarationOf(t, everythingConfig)))
+
+	assert.Equal(t, os.FileMode(0o600), modeOf(t, path))
+}
+
+func TestWriteWithoutATokenOverAPublicFileKeepsItPublic(t *testing.T) {
+	path := fileWith(t, "previous", 0o644)
+
+	require.NoError(t, gavelconfig.Write(path, declarationOf(t, minimalConfig)))
+
+	assert.Equal(t, os.FileMode(0o644), modeOf(t, path))
+}

@@ -16,6 +16,7 @@ const (
 	folderPermission  = 0o755
 	publicPermission  = 0o644
 	privatePermission = 0o600
+	ownerReadWrite    = 0o600
 )
 
 func Write(path string, declaration loadgavelspace.Declaration) error {
@@ -46,14 +47,14 @@ func Copy(source, path string) error {
 	return replaceFile(path, data, info.Mode().Perm())
 }
 
-func replaceFile(path string, data []byte, newMode os.FileMode) error {
+func replaceFile(path string, data []byte, wanted os.FileMode) error {
 	target := path
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		target = resolved
 	}
-	mode := newMode
+	mode := wanted | ownerReadWrite
 	if info, err := os.Stat(target); err == nil {
-		mode = info.Mode().Perm()
+		mode = (info.Mode().Perm() & wanted) | ownerReadWrite
 	}
 	folder := filepath.Dir(target)
 	if err := os.MkdirAll(folder, folderPermission); err != nil {

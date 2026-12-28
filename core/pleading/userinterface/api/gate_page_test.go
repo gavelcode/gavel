@@ -40,10 +40,9 @@ func pageOf(t *testing.T, verdict latestverdicts.Verdict) string {
 	resolver := casefileverdicts.New(latestverdicts.NewHandler(verdictsOf{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{commit: verdict}}))
 	keys := fakeKeys{}
 	handler := pleading.New(pleading.Deps{
-		ListPleadings: pleadinglist.NewHandler(&fakeListFinder{}, &fakeListFinder{}, resolver, keys),
+		ListPleadings: pleadinglist.NewHandler(&fakeListFinder{}, &fakeListFinder{}, resolver, keys, &fakeProjectIDs{}),
 		GetPleading:   pleadingget.NewHandler(&fakeGetFinder{detail: testPleadingDetail()}, resolver, keys),
-		FilePleading:  pleadingfile.NewHandler(mempleading.NewPleadingRepository(), judgedRuns{judged: true}),
-		ProjectIDs:    &fakeProjectIDs{},
+		FilePleading:  pleadingfile.NewHandler(mempleading.NewPleadingRepository(), judgedRuns{judged: true}, &fakeProjectIDs{}),
 	})
 
 	resp, err := handler.GetPleading(authContext(), gen.GetPleadingRequestObject{Id: httpx.ParseUUIDOrZero("44444444-4444-4444-4444-444444444444")})

@@ -16,7 +16,6 @@ go_library(
         "//core/pleading/application/file",
         "//core/pleading/application/get",
         "//core/pleading/application/list",
-        "//core/pleading/application/projectids",
         "@com_github_google_uuid//:uuid",
     ],
 )

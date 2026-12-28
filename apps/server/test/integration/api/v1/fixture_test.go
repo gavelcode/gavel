@@ -203,9 +203,10 @@ func newTestFixture(t *testing.T) *testFixture {
 
 	plStore := newPleadingStore()
 	plStore.limits = limits
-	plListH := pleadinglist.NewHandler(plStore, noPleadingGavelspaceProjects{}, plStore, keyOfEveryProject{})
+	pleadingProjects := pleadingprojectids.New(projIDH)
+	plListH := pleadinglist.NewHandler(plStore, noPleadingGavelspaceProjects{}, plStore, keyOfEveryProject{}, pleadingProjects)
 	plGetH := pleadingget.NewHandler(plStore, plStore, keyOfEveryProject{})
-	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{})
+	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{}, pleadingProjects)
 
 	srStore := &searchStore{limits: limits}
 	srH := find.NewHandler(srStore)
@@ -263,7 +264,6 @@ func newTestFixture(t *testing.T) *testFixture {
 			ListPleadings: plListH,
 			GetPleading:   plGetH,
 			FilePleading:  plFileH,
-			ProjectIDs:    pleadingprojectids.New(projIDH),
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{
 			ListProjects:               projListH,

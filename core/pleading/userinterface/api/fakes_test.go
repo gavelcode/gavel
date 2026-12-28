@@ -100,8 +100,14 @@ type fakeProjectIDs struct {
 	err error
 }
 
-func (f *fakeProjectIDs) IDOf(_ context.Context, _, _ string) (string, error) {
-	return f.id, f.err
+func (f *fakeProjectIDs) IDOf(_ context.Context, _ tenant.TenantID, _ projectvo.Key) (projectvo.ProjectID, error) {
+	if f.err != nil {
+		return projectvo.ProjectID{}, f.err
+	}
+	if f.id == "" {
+		return projectvo.ProjectID{}, nil
+	}
+	return projectvo.NewProjectID(uuid.MustParse(f.id)), nil
 }
 
 func testPleadingSummary() pleadinglist.PleadingSummary {

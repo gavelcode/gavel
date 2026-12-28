@@ -133,7 +133,7 @@ func (s Starter) Policy() Policy { return s.policy }
 
 func (s Starter) Covers(language string) bool { return slices.Contains(s.covered, language) }
 
-func (s Starter) ConventionalFolders(language string) []string {
+func ConventionalFolders(language string) []string {
 	byLayer, known := conventionalLayers[language]
 	if !known {
 		return nil

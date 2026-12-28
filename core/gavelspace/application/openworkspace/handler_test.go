@@ -143,8 +143,8 @@ func TestExecute_ADeclarationThatCannotBeLoadedKeepsItsCauseAndNothingIsRegister
 
 	_, err := handler.Execute(context.Background(), queryOf(t))
 
-	assert.ErrorIs(t, err, cause)
-	assert.ErrorContains(t, err, "open the workspace")
+	require.ErrorIs(t, err, cause)
+	require.ErrorContains(t, err, "open the workspace")
 	assert.False(t, registrar.called)
 }
 
@@ -154,8 +154,8 @@ func TestExecute_AProjectThatCannotBeRegisteredKeepsItsCause(t *testing.T) {
 
 	_, err := handler.Execute(context.Background(), queryOf(t))
 
-	assert.ErrorIs(t, err, cause)
-	assert.ErrorContains(t, err, "register the declared projects")
+	require.ErrorIs(t, err, cause)
+	require.ErrorContains(t, err, "register the declared projects")
 }
 
 func TestExecute_AViewThatDoesNotMatchTheDeclarationIsRefused(t *testing.T) {

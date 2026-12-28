@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	dummyGavelToken  = "dummy-gavel-token-0001"
-	dummyGithubToken = "dummy-github-token-0002"
+	gavelEnvDummy  = "dummy-gavel-token-0001"
+	githubEnvDummy = "dummy-github-token-0002"
 )
 
 func walk(command *cobra.Command, visit func(*cobra.Command)) {
@@ -24,29 +24,29 @@ func walk(command *cobra.Command, visit func(*cobra.Command)) {
 }
 
 func TestNoHelpTextPrintsTheValueOfASecretInTheEnvironment(t *testing.T) {
-	t.Setenv("GAVEL_TOKEN", dummyGavelToken)
-	t.Setenv("GITHUB_TOKEN", dummyGithubToken)
+	t.Setenv("GAVEL_TOKEN", gavelEnvDummy)
+	t.Setenv("GITHUB_TOKEN", githubEnvDummy)
 	root := app.NewRootCommand(minimalDeps())
 
 	walk(root, func(command *cobra.Command) {
 		help := strings.Join([]string{command.UsageString(), command.Long, command.Short, command.Example}, "\n")
-		assert.NotContains(t, help, dummyGavelToken, command.CommandPath())
-		assert.NotContains(t, help, dummyGithubToken, command.CommandPath())
+		assert.NotContains(t, help, gavelEnvDummy, command.CommandPath())
+		assert.NotContains(t, help, githubEnvDummy, command.CommandPath())
 	})
 }
 
 func TestASecretFlagStillTakesTheValueOfTheEnvironment(t *testing.T) {
-	t.Setenv("GAVEL_TOKEN", dummyGavelToken)
-	t.Setenv("GITHUB_TOKEN", dummyGithubToken)
+	t.Setenv("GAVEL_TOKEN", gavelEnvDummy)
+	t.Setenv("GITHUB_TOKEN", githubEnvDummy)
 	root := app.NewRootCommand(minimalDeps())
 
 	for path, wanted := range map[string]map[string]string{
-		"judge":    {"token": dummyGavelToken},
-		"lint":     {"token": dummyGavelToken},
-		"trends":   {"token": dummyGavelToken},
-		"report":   {"github-token": dummyGithubToken},
-		"config":   {"token": dummyGavelToken},
-		"projects": {"token": dummyGavelToken},
+		"judge":    {"token": gavelEnvDummy},
+		"lint":     {"token": gavelEnvDummy},
+		"trends":   {"token": gavelEnvDummy},
+		"report":   {"github-token": githubEnvDummy},
+		"config":   {"token": gavelEnvDummy},
+		"projects": {"token": gavelEnvDummy},
 	} {
 		command, _, err := root.Find([]string{path})
 		require.NoError(t, err, path)

@@ -176,6 +176,14 @@ func TestSummaryOfAFirstRunSaysThereWasNothingToCompareWithAndCountsEverythingAs
 		"\nNo baseline to compare with for web: every finding counts as new.\n", sent.Output.Summary)
 }
 
+func TestTheCoverageOfTheSummaryIsRoundedDownLikeTheRule(t *testing.T) {
+	coverage := 79.96
+
+	sent := sentFor(t, reportchecks.Report{Name: "gavel", HeadSHA: "abc", Projects: []reportchecks.Project{{Name: "core", Compared: true, Coverage: &coverage}}})
+
+	assert.Contains(t, sent.Output.Summary, "| 79.9% |")
+}
+
 func TestBridgeFindingAnnotationIsMarkedAndCatalogIsNot(t *testing.T) {
 	sent := sentFor(t, reportchecks.Report{Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure, Findings: []reportchecks.Finding{
 		{Tool: "shellcheck", RuleID: "SC2086", Severity: "warning", Path: "a.sh", Line: 2, Message: "quote it", Provenance: "bridge"},

@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
+	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
 
 const (
@@ -195,9 +196,9 @@ func verdictMark(passed bool) string {
 	return "❌ fail"
 }
 
-func coverageCell(percent *float64) string {
-	if percent == nil {
+func coverageCell(measured *float64) string {
+	if measured == nil {
 		return "—"
 	}
-	return fmt.Sprintf("%.1f%%", *percent)
+	return percent.Figure(*measured).Text()
 }

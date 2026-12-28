@@ -2,7 +2,6 @@ package appintegration_test
 
 import (
 	"context"
-	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"testing"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	gsregister "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"

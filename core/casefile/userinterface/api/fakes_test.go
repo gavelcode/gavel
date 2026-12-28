@@ -62,7 +62,13 @@ type fakeProjectIDs struct {
 }
 
 func (f *fakeProjectIDs) IDOf(_ context.Context, _ tenant.TenantID, _ projectvo.Key) (projectvo.ProjectID, error) {
-	id, _ := projectvo.ParseProjectID(f.id)
+	if f.id == "" {
+		return projectvo.ProjectID{}, f.err
+	}
+	id, err := projectvo.ParseProjectID(f.id)
+	if err != nil {
+		return projectvo.ProjectID{}, fmt.Errorf("fake project id: %w", err)
+	}
 	return id, f.err
 }
 

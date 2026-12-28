@@ -181,17 +181,10 @@ func TestExecuteAsksTheFinderForTheBranch(t *testing.T) {
 	assert.Equal(t, "trunk", fake.branch)
 }
 
-func keyOf(t *testing.T, text string) projectvo.Key {
-	t.Helper()
-	key, err := projectvo.NewKey(text)
-	require.NoError(t, err)
-	return key
-}
-
 func TestExecuteResolvesTheKeyOfTheProjectThroughTheContextThatOwnsIt(t *testing.T) {
 	fake := &fakeCaseFileLister{total: 1}
 	projects := &fakeProjects{id: projectvo.NewProjectID(uuid.MustParse(firstProject))}
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectKey: keyOf(t, "core")}, 10, 0)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectKey: "core"}, 10, 0)
 	require.NoError(t, err)
 
 	_, err = list.NewHandler(fake, &fakeGavelspaces{}, projects).Execute(context.Background(), query)
@@ -204,7 +197,7 @@ func TestExecuteResolvesTheKeyOfTheProjectThroughTheContextThatOwnsIt(t *testing
 func TestExecuteOfAKeyThatDoesNotExistIsNotFoundAndAsksNothing(t *testing.T) {
 	fake := &fakeCaseFileLister{}
 	projects := &fakeProjects{err: failure.New("project not found", failure.NotFound)}
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectKey: keyOf(t, "ghost")}, 10, 0)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectKey: "ghost"}, 10, 0)
 	require.NoError(t, err)
 
 	_, err = list.NewHandler(fake, &fakeGavelspaces{}, projects).Execute(context.Background(), query)
@@ -226,7 +219,14 @@ func TestExecuteOfAProjectIdDoesNotResolveAnyKey(t *testing.T) {
 }
 
 func TestNewQueryRefusesAProjectGivenByIdAndByKey(t *testing.T) {
-	_, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectID, ProjectKey: keyOf(t, "core")}, 10, 0)
+	_, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectID, ProjectKey: "core"}, 10, 0)
 
 	require.ErrorIs(t, err, list.ErrInvalidQuery)
+}
+
+func TestNewQueryOfAKeyThatCannotExistIsAProjectThatIsNotFound(t *testing.T) {
+	_, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectKey: "Not A Key"}, 10, 0)
+
+	require.ErrorIs(t, err, list.ErrUnknownProject)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 }

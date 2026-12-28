@@ -36,7 +36,7 @@ func NewQuery(rawTenantID, rawProjectID, branch string, opts ...Option) (Query, 
 	return finished(Query{tenantID: tenantID, projectID: projectID, branch: branch}, opts)
 }
 
-func NewQueryByKey(rawTenantID string, key projectvo.Key, branch string, opts ...Option) (Query, error) {
+func NewQueryByKey(rawTenantID, rawKey, branch string, opts ...Option) (Query, error) {
 	if strings.TrimSpace(rawTenantID) == "" {
 		return Query{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidQuery)
 	}
@@ -44,20 +44,24 @@ func NewQueryByKey(rawTenantID string, key projectvo.Key, branch string, opts ..
 	if err != nil {
 		return Query{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidQuery, err)
 	}
-	if key.IsZero() {
+	if strings.TrimSpace(rawKey) == "" {
 		return Query{}, fmt.Errorf("%w: project key must not be empty", ErrInvalidQuery)
+	}
+	key, err := projectvo.NewKey(rawKey)
+	if err != nil {
+		return Query{}, fmt.Errorf("%w: %q is not a project key: %w", ErrUnknownProject, rawKey, err)
 	}
 	return finished(Query{tenantID: tenantID, key: key, branch: branch}, opts)
 }
 
-func finished(q Query, opts []Option) (Query, error) {
+func finished(query Query, opts []Option) (Query, error) {
 	for _, opt := range opts {
-		opt(&q)
+		opt(&query)
 	}
-	if q.hasGavelspace && q.gavelspace == "" {
+	if query.hasGavelspace && query.gavelspace == "" {
 		return Query{}, fmt.Errorf("%w: gavelspace must not be empty", ErrInvalidQuery)
 	}
-	return q, nil
+	return query, nil
 }
 
 func (q Query) TenantID() tenant.TenantID      { return q.tenantID }

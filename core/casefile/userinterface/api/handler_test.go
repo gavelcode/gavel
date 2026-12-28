@@ -1638,7 +1638,7 @@ func TestAKeyThatCannotExistIsAProjectThatIsNotFound(t *testing.T) {
 	require.NoError(t, err)
 	assert.IsType(t, gen.ListProjectCaseFiles404JSONResponse{}, listed)
 
-	baseline, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: ""})
+	baseline, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: "Not A Key"})
 	require.NoError(t, err)
 	assert.IsType(t, gen.GetProjectBaseline404JSONResponse{}, baseline)
 }

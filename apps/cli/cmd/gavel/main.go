@@ -87,7 +87,7 @@ func connectReports(verdicts storedverdicts.Verdicts) func(token, repo string) (
 	return func(token, repo string) (*reportchecks.Handler, error) {
 		publisher, err := github.NewChecksPublisher(token, repo)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("connect to GitHub checks: %w", err)
 		}
 		return reportchecks.NewHandler(verdicts, publisher), nil
 	}

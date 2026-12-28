@@ -14,7 +14,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func newQuery(t *testing.T, branch string) getbaseline.Query {
@@ -310,8 +309,7 @@ func TestExecuteByKeyResolvesTheProjectThroughTheContextThatOwnsIt(t *testing.T)
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1"}, []string{"a1"}))
 	projects := &fakeProjects{id: testProjectID}
 	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), projects, &fakeCheck{})
-	key, err := projectvo.NewKey("core")
-	require.NoError(t, err)
+	key := "core"
 	query, err := getbaseline.NewQueryByKey(testTenant.String(), key, "main")
 	require.NoError(t, err)
 
@@ -325,8 +323,7 @@ func TestExecuteByKeyResolvesTheProjectThroughTheContextThatOwnsIt(t *testing.T)
 func TestExecuteByAKeyThatDoesNotExistIsNotFound(t *testing.T) {
 	projects := &fakeProjects{err: failure.New("project not found", failure.NotFound)}
 	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()), projects, &fakeCheck{})
-	key, err := projectvo.NewKey("ghost")
-	require.NoError(t, err)
+	key := "ghost"
 	query, err := getbaseline.NewQueryByKey(testTenant.String(), key, "main")
 	require.NoError(t, err)
 
@@ -346,14 +343,15 @@ func TestExecuteByIdDoesNotResolveAnyKey(t *testing.T) {
 }
 
 func TestNewQueryByKeyRefusesWhatIsNotATenantNorAKey(t *testing.T) {
-	key, err := projectvo.NewKey("core")
-	require.NoError(t, err)
-
-	_, err = getbaseline.NewQueryByKey("x", key, "main")
+	_, err := getbaseline.NewQueryByKey("x", "core", "main")
 	require.ErrorIs(t, err, getbaseline.ErrInvalidQuery)
 
-	_, err = getbaseline.NewQueryByKey(testTenant.String(), projectvo.Key{}, "main")
+	_, err = getbaseline.NewQueryByKey(testTenant.String(), " ", "main")
 	require.ErrorIs(t, err, getbaseline.ErrInvalidQuery)
+
+	_, err = getbaseline.NewQueryByKey(testTenant.String(), "Not A Key", "main")
+	require.ErrorIs(t, err, getbaseline.ErrUnknownProject)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
 func TestExecuteChecksTheGavelspaceTheClientSaysBeforeAnswering(t *testing.T) {
@@ -375,8 +373,7 @@ func TestExecuteChecksTheGavelspaceTheClientSaysBeforeAnswering(t *testing.T) {
 func TestExecuteChecksTheGavelspaceOfTheProjectAKeyNames(t *testing.T) {
 	check := &fakeCheck{}
 	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()), &fakeProjects{id: testProjectID}, check)
-	key, err := projectvo.NewKey("core")
-	require.NoError(t, err)
+	key := "core"
 	query, err := getbaseline.NewQueryByKey(testTenant.String(), key, "main", getbaseline.WithGavelspace("shop"))
 	require.NoError(t, err)
 

@@ -224,7 +224,7 @@ func printArchitecture(writer io.Writer, result initworkspace.Result) error {
 		}
 	}
 	for _, unchecked := range result.WithoutArchitecture {
-		line := fmt.Sprintf("Architecture is not checked for %s: none of the folders gavel knows is there (%s).", unchecked.Language, strings.Join(unchecked.Folders, ", "))
+		line := fmt.Sprintf("Architecture is not checked for %s: %s.", unchecked.Language, unchecked.Reason)
 		if err := writef(writer, "  %s\n", ui.Dim.Render(line)); err != nil {
 			return err
 		}

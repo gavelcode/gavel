@@ -311,6 +311,17 @@ func TestRun_ALanguageWithoutArchitectureIsToldWhatToDo(t *testing.T) {
 	assert.NotContains(t, output, "architecture.yml  CREATED")
 }
 
+func TestRun_ALanguageWithOneKnownFolderSaysWhichOneIsThere(t *testing.T) {
+	env := newWorld()
+	env.folders = []string{"internal/domain/order", "cmd/app"}
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "Architecture is not checked for go: only internal/domain/... of the folders gavel knows is there, and 2 are needed (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...).")
+	assert.NotContains(t, output, "none of the folders gavel knows is there")
+}
+
 func TestRun_ReapplyingNeverTellsToAddToolsThatAreAlreadySelected(t *testing.T) {
 	env := newWorld()
 	env.selection = map[string][]string{"go": {"golangci-lint", "archtest"}, "python": {"ruff", "archtest"}}

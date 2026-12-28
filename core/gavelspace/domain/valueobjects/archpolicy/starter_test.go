@@ -137,3 +137,28 @@ func TestConventionFolders(t *testing.T) {
 	assert.Equal(t, []string{"src/main/java/**/domain/...", "src/main/java/**/application/...", "src/main/java/**/infrastructure/...", "src/main/java/**/userinterface/..."}, archpolicy.ConventionOf("java").Folders())
 	assert.Empty(t, archpolicy.ConventionOf("cobol").Folders())
 }
+
+func TestNewStarter_WithNoneOfTheFoldersItSaysSoAndNamesThem(t *testing.T) {
+	starter, ok := archpolicy.NewStarter([]string{"go"}, folders("cmd/app", "pkg/util"))
+
+	require.False(t, ok)
+	absence := starter.AbsenceOf("go")
+	assert.Empty(t, absence.Found())
+	assert.Equal(t, "none of the folders gavel knows is there (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...)", absence.Reason())
+}
+
+func TestNewStarter_WithOneFolderItSaysWhichOneIsThereAndThatTwoAreNeeded(t *testing.T) {
+	starter, ok := archpolicy.NewStarter([]string{"go"}, folders("internal/domain/order", "cmd/app"))
+
+	require.False(t, ok)
+	absence := starter.AbsenceOf("go")
+	assert.Equal(t, []string{"internal/domain/..."}, absence.Found())
+	assert.Equal(t, "only internal/domain/... of the folders gavel knows is there, and 2 are needed (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...)", absence.Reason())
+}
+
+func TestNewStarter_AbsenceOfALanguageWithoutConventionSaysGavelKnowsNone(t *testing.T) {
+	starter, ok := archpolicy.NewStarter([]string{"cobol"}, folders("src/domain"))
+
+	require.False(t, ok)
+	assert.Equal(t, "gavel knows no layer folders for cobol", starter.AbsenceOf("cobol").Reason())
+}

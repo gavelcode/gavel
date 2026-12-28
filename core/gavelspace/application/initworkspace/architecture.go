@@ -17,6 +17,7 @@ type architecturePlan struct {
 	kept    bool
 	starter *archpolicy.Starter
 	covered []string
+	looked  archpolicy.Starter
 }
 
 func (p architecturePlan) state() ArchitectureState {
@@ -61,6 +62,7 @@ func (h *Handler) architectureFor(workspace string, needing []string) (architect
 	}
 	walk := h.deps.Folders.Walk(workspace)
 	starter, found := archpolicy.NewStarter(needing, walk.Folders())
+	plan.looked = starter
 	if found {
 		plan.starter = &starter
 		for _, language := range needing {
@@ -99,7 +101,8 @@ func (h *Handler) unchecked(plan architecturePlan, leavingOut bool) ([]Unchecked
 		if leavingOut {
 			tools = analysisplan.Tools(h.deps.Catalog.ToolsForLanguage(language)).ReadingArchitectureFile()
 		}
-		languages = append(languages, UncheckedLanguage{Language: language, Folders: archpolicy.ConventionOf(language).Folders(), Tools: tools})
+		absence := plan.looked.AbsenceOf(language)
+		languages = append(languages, UncheckedLanguage{Language: language, Found: absence.Found(), Reason: absence.Reason(), Tools: tools})
 		for _, tool := range tools {
 			if !slices.Contains(all, tool) {
 				all = append(all, tool)
@@ -110,10 +113,10 @@ func (h *Handler) unchecked(plan architecturePlan, leavingOut bool) ([]Unchecked
 	return languages, all
 }
 
-func missingArchitecture(need declaration.ArchitectureNeed) error {
+func missingArchitecture(need declaration.ArchitectureNeed, plan architecturePlan) error {
 	looked := make([]string, 0, len(need.Languages()))
 	for _, language := range need.Languages() {
-		looked = append(looked, fmt.Sprintf("%s: %s", language, strings.Join(archpolicy.ConventionOf(language).Folders(), ", ")))
+		looked = append(looked, fmt.Sprintf("%s: %s", language, plan.looked.AbsenceOf(language).Reason()))
 	}
 	return fmt.Errorf("%w: %s and there is no .gavel/architecture.yml, nor any folder gavel knows to propose one (%s): write .gavel/architecture.yml, or %s",
 		ErrMissingArchitecture, need.Sentence(), strings.Join(looked, "; "), need.TakeOut())

@@ -3,6 +3,7 @@ package gavelspaceworkspace_test
 import (
 	"context"
 	"errors"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
 	"os"
 	"path/filepath"
 	"testing"
@@ -53,7 +54,7 @@ func writeConfig(t *testing.T, data string) string {
 
 func registrar(registry registerdeclared.ProjectRegistry, rules loadgavelspace.ProjectRules) *gavelspaceworkspace.Registrar {
 	return gavelspaceworkspace.New(
-		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), rules),
+		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), rules, installer.NewInstaller()),
 		registerdeclared.NewHandler(registry),
 	)
 }
@@ -67,7 +68,7 @@ func TestNewPanicsOnNil(t *testing.T) {
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
 	assert.Panics(t, func() { gavelspaceworkspace.New(nil, registerdeclared.NewHandler(registry)) })
 	assert.Panics(t, func() {
-		gavelspaceworkspace.New(loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry), nil)
+		gavelspaceworkspace.New(loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller()), nil)
 	})
 }
 
@@ -156,7 +157,7 @@ func writeArchitecture(t *testing.T, content string) string {
 func registrarReadingArchitecture() *gavelspaceworkspace.Registrar {
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
 	return gavelspaceworkspace.New(
-		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader())),
+		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller(), loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader())),
 		registerdeclared.NewHandler(registry),
 	)
 }

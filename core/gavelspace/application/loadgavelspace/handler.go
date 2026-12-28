@@ -13,18 +13,22 @@ import (
 type Handler struct {
 	finder     Finder
 	rules      ProjectRules
+	tools      KnownTools
 	archLoader ArchPolicyLoader
 	log        *slog.Logger
 }
 
-func NewHandler(finder Finder, rules ProjectRules, opts ...HandlerOption) *Handler {
+func NewHandler(finder Finder, rules ProjectRules, tools KnownTools, opts ...HandlerOption) *Handler {
 	if finder == nil {
 		panic("loadgavelspace: finder must not be nil")
 	}
 	if rules == nil {
 		panic("loadgavelspace: project rules must not be nil")
 	}
-	h := &Handler{finder: finder, rules: rules, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if tools == nil {
+		panic("loadgavelspace: known tools must not be nil")
+	}
+	h := &Handler{finder: finder, rules: rules, tools: tools, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	for _, opt := range opts {
 		opt(h)
 	}
@@ -72,6 +76,9 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	projects := declared.Projects().List()
 	drafts := make([]ProjectDraft, 0, len(projects))
 	for index, project := range projects {
+		if err := RequireKnownTools(h.tools, project.Plan().Selection()); err != nil {
+			return Result{}, fmt.Errorf("load workspace: %w", NewDeclarationError(found.ConfigPath, fmt.Errorf("%w: projects[%d] %q: %w", ErrInvalidDeclaration, index, project.Name(), err)))
+		}
 		draft, err := h.rules.Preview(found.TenantID, project)
 		if err != nil {
 			var fault *FileError

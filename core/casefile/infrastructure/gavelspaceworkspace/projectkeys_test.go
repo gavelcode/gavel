@@ -3,6 +3,7 @@ package gavelspaceworkspace_test
 import (
 	"context"
 	"errors"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
 	"os"
 	"path/filepath"
 	"testing"
@@ -32,7 +33,7 @@ projects:
 
 func projectKeysOver(workspace func() (string, error)) *gavelspaceworkspace.ProjectKeys {
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
-	return gavelspaceworkspace.NewProjectKeys(loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry), workspace)
+	return gavelspaceworkspace.NewProjectKeys(loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller()), workspace)
 }
 
 func workspaceWith(t *testing.T, relativeConfig, data string) func() (string, error) {
@@ -48,7 +49,7 @@ func TestProjectKeysPanicsOnNil(t *testing.T) {
 	assert.Panics(t, func() { gavelspaceworkspace.NewProjectKeys(nil, func() (string, error) { return "", nil }) })
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
 	assert.Panics(t, func() {
-		gavelspaceworkspace.NewProjectKeys(loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry), nil)
+		gavelspaceworkspace.NewProjectKeys(loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller()), nil)
 	})
 }
 

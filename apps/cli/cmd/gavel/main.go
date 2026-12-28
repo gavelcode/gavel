@@ -143,7 +143,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	inst := installer.NewInstaller()
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, submit.WithLogger(logger))
 	projectRegistry := projectregistry.New(projectcreate.NewHandler(projectRepo))
-	loadWsHandler := loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), projectRegistry,
+	loadWsHandler := loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), projectRegistry, inst,
 		loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader()),
 		loadgavelspace.WithLogger(logger),
 	)

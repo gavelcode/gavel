@@ -25,6 +25,7 @@ go_test(
     ],
     deps = [
         ":analysisplan",
+        "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

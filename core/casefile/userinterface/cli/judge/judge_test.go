@@ -418,7 +418,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	)
 
 	fixtures := newFixtureProjects(projectRepo, finder.projects)
-	loadWsH := loadgavelspace.NewHandler(finder, fixtures)
+	loadWsH := loadgavelspace.NewHandler(finder, fixtures, gavelspacetest.Tools{})
 	registerH := registerdeclared.NewHandler(fixtures)
 
 	for _, p := range finder.projects {
@@ -452,7 +452,7 @@ func TestRun_ARefusedRegistrationStopsTheRunBeforeAnyAnalysis(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
 	dependencies := newRunDeps(t, finder)
-	dependencies.registrar = gavelspaceworkspace.New(loadgavelspace.NewHandler(finder, newFixtureProjects(projectmemory.NewProjectRepository(), finder.projects)), registerdeclared.NewHandler(refusingRegistry{err: errors.New("duplicate project key: core")}))
+	dependencies.registrar = gavelspaceworkspace.New(loadgavelspace.NewHandler(finder, newFixtureProjects(projectmemory.NewProjectRepository(), finder.projects), gavelspacetest.Tools{}), registerdeclared.NewHandler(refusingRegistry{err: errors.New("duplicate project key: core")}))
 	dependencies.collectEvH = nil
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)

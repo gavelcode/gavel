@@ -90,7 +90,7 @@ func newProject(t *testing.T, name, pattern string) declaredproject.Project {
 }
 
 func handlersOf(finder fakeFinder, registry fakeRegistry) (*loadgavelspace.Handler, *registerdeclared.Handler) {
-	return loadgavelspace.NewHandler(finder, fakeRules{}), registerdeclared.NewHandler(registry)
+	return loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{}), registerdeclared.NewHandler(registry)
 }
 
 func governedWorkspace(t *testing.T) workspace.Workspace {
@@ -364,7 +364,7 @@ func TestProjectsTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
-	load := loadgavelspace.NewHandler(finder, fakeRules{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: errors.New(`rule domain-isolation: unknown layer "domein"`)}))
+	load := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: errors.New(`rule domain-isolation: unknown layer "domein"`)}))
 	cmd := projects.NewCommand(workspaceOK, load, registerdeclared.NewHandler(fakeRegistry{}), fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -382,7 +382,7 @@ func TestProjectsWithoutAnArchitectureFileSaysNothingAboutIt(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
-	load := loadgavelspace.NewHandler(finder, fakeRules{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: loadgavelspace.ErrNoArchPolicy}))
+	load := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: loadgavelspace.ErrNoArchPolicy}))
 	cmd := projects.NewCommand(workspaceOK, load, registerdeclared.NewHandler(fakeRegistry{}), fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -434,7 +434,7 @@ func TestProjectsTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
-	handler := loadgavelspace.NewHandler(finder, demandingRules{})
+	handler := loadgavelspace.NewHandler(finder, demandingRules{}, gavelspacetest.Tools{})
 	cmd := projects.NewCommand(workspaceOK, handler, registerdeclared.NewHandler(fakeRegistry{}), fakeSummary{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)

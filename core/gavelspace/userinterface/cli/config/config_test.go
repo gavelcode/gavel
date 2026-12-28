@@ -73,7 +73,7 @@ func TestConfigOutputsJSON(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{gate: codeQualityGate})
+	handler := loadgavelspace.NewHandler(finder, fakeRules{gate: codeQualityGate}, gavelspacetest.Tools{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -99,7 +99,7 @@ func TestConfigOutputsJSON(t *testing.T) {
 }
 
 func TestConfigWorkspaceResolverError(t *testing.T) {
-	handler := loadgavelspace.NewHandler(fakeFinder{}, fakeRules{})
+	handler := loadgavelspace.NewHandler(fakeFinder{}, fakeRules{}, gavelspacetest.Tools{})
 	cmd := config.NewCommand(workspaceFail, handler)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -113,7 +113,7 @@ func TestConfigWorkspaceResolverError(t *testing.T) {
 
 func TestConfigHandlerError(t *testing.T) {
 	finder := fakeFinder{err: errors.New("bad config")}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{})
+	handler := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -129,7 +129,7 @@ func TestConfigHandlerError(t *testing.T) {
 func TestConfigShowsTheFileTheFinderReadWhenNoPathWasGiven(t *testing.T) {
 	gs := newGavelspace(t, "test")
 	finder := fakeFinder{declaration: loadgavelspace.Found{ConfigPath: "/ws/.gavel/gavel.yaml", TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{})
+	handler := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{})
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -146,7 +146,7 @@ func TestConfigFallsBackToGavelDirPath(t *testing.T) {
 	dir := t.TempDir()
 
 	finder := fakeFinder{err: errors.New("not found")}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{})
+	handler := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{})
 
 	resolver := func() (string, error) { return dir, nil }
 	cmd := config.NewCommand(resolver, handler)
@@ -162,7 +162,7 @@ func TestConfigFallsBackToGavelDirPath(t *testing.T) {
 
 func TestConfigOmitsEmptyGavelspaceAndServer(t *testing.T) {
 	finder := fakeFinder{}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{})
+	handler := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -186,7 +186,7 @@ func TestConfigIncludesServerURL(t *testing.T) {
 	require.NoError(t, err)
 
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), declared, newProject(t, "core", "//core/..."))}}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{})
+	handler := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -219,7 +219,7 @@ func (l failingArchLoader) LoadPolicy(string) (archpolicy.Policy, error) {
 func TestConfigTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: errors.New("field deny_rules not found")}))
+	handler := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: errors.New("field deny_rules not found")}))
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -244,7 +244,7 @@ func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 		{Subtype: "violations", Strategy: "max_violations"},
 	}}
 	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: space.TenantID(), Declaration: gavelspacetest.Declaration(t, space.ID().String(), workspace.Workspace{}, proj)}}
-	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(finder, fakeRules{gate: gate}))
+	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(finder, fakeRules{gate: gate}, gavelspacetest.Tools{}))
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -271,7 +271,7 @@ func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 }
 
 func TestRegisterFlagsGivesTheCommandItsConfigFlagFromTheGeneratedOptions(t *testing.T) {
-	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(fakeFinder{}, fakeRules{}))
+	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(fakeFinder{}, fakeRules{}, gavelspacetest.Tools{}))
 
 	flag := cmd.Flags().Lookup("config")
 

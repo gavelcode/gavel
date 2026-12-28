@@ -827,3 +827,12 @@ func TestReapply_AToolThatReadsTheFileCountsEvenWithoutArchtest(t *testing.T) {
 	assert.NotContains(t, err.Error(), "archtest")
 	assert.False(t, env.wrote())
 }
+
+func TestStart_ALanguageTheCatalogDoesNotKnowIsRefusedAsALanguageWithoutTools(t *testing.T) {
+	env := newWorld()
+
+	_, err := env.handler().Execute(context.Background(), start(t, []initworkspace.ProjectAnswer{{Name: "a", Pattern: "//a/...", Languages: []string{"cobol"}}}))
+
+	require.ErrorIs(t, err, initworkspace.ErrRefusedProject)
+	assert.Contains(t, err.Error(), `language "cobol" must list at least one tool`)
+}

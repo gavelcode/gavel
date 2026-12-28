@@ -50,7 +50,7 @@ func (r *CaseFileRepository) Save(_ context.Context, toSave casefileagg.CaseFile
 		return fmt.Errorf("advance case file version: %w", err)
 	}
 	if toSave.Version() == 0 {
-		r.opened[key] = time.Now().UTC().Truncate(time.Second)
+		r.opened[key] = time.Now().UTC()
 	}
 	r.byID[key] = next
 	return nil

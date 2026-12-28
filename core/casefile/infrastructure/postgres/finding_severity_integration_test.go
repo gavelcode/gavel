@@ -53,19 +53,24 @@ func TestAFindingTwoToolsReportWithTwoSeveritiesIsKeptWithTheWorst(t *testing.T)
 	assert.Equal(t, map[string]int{"error": 1}, analyses[project.ID().String()].SeverityCounts)
 }
 
-func TestTwoSeveritiesOfAFindingKeepTheFirstReportWhenTheyAreEqual(t *testing.T) {
-	testDB := setupDB(t)
-	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
-	caseFile := newCaseFileAt(t, project.ID(), "ties", "main", analysisEpoch)
-	require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, "pmd", "fp-tie", finding.SeverityWarning), time.Now().UTC()))
-	require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, "spotbugs", "fp-tie", finding.SeverityWarning), time.Now().UTC()))
-	require.NoError(t, casefilepostgres.NewRepository(testDB).Save(context.Background(), caseFile))
+func TestTwoReportsOfAFindingWithTheSameSeverityKeepTheOneTheDomainKeeps(t *testing.T) {
+	for _, order := range [][]string{{"pmd", "spotbugs"}, {"spotbugs", "pmd"}} {
+		t.Run(order[0]+" first", func(t *testing.T) {
+			testDB := setupDB(t)
+			project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+			caseFile := newCaseFileAt(t, project.ID(), "ties", "main", analysisEpoch)
+			for _, tool := range order {
+				require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, tool, "fp-tie", finding.SeverityWarning), time.Now().UTC()))
+			}
+			require.NoError(t, casefilepostgres.NewRepository(testDB).Save(context.Background(), caseFile))
 
-	listed, _, err := casefilepostgres.NewFindingFinder(testDB).List(context.Background(), testTenantID, findinglist.Filters{CaseFileID: caseFile.ID()}, 100, 0)
+			listed, _, err := casefilepostgres.NewFindingFinder(testDB).List(context.Background(), testTenantID, findinglist.Filters{CaseFileID: caseFile.ID()}, 100, 0)
 
-	require.NoError(t, err)
-	require.Len(t, listed, 1)
-	assert.Equal(t, "pmd", listed[0].Tool)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.Equal(t, "pmd", listed[0].Tool)
+		})
+	}
 }
 
 func TestSearchingFindsAFindingReportedWithTwoSeveritiesOnce(t *testing.T) {

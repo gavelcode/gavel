@@ -14,7 +14,8 @@ import (
 var worstReportOfEachFingerprint = `f.id = (
 	SELECT first.id FROM findings first
 	WHERE first.casefile_id = f.casefile_id AND first.fingerprint = f.fingerprint
-	ORDER BY ` + severityRank("first.severity") + `, first.id
+	ORDER BY ` + severityRank("first.severity") + `, first.file_path COLLATE "C", first.line, first.tool COLLATE "C",
+	         first.rule_id COLLATE "C", first.message COLLATE "C", first.id
 	LIMIT 1
 )`
 

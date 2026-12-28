@@ -75,3 +75,14 @@ func TestExact(t *testing.T) {
 	assert.Equal(t, "0.0%", percent.Figure(0).Exact())
 	assert.Equal(t, "58.5%", percent.Figure(58.5).Exact())
 }
+
+func TestMinusIsTheDifferenceSomebodyWouldWrite(t *testing.T) {
+	assert.Equal(t, 0.1, percent.Figure(81.3).Minus(percent.Figure(81.2)).Float())
+	assert.Equal(t, -0.1, percent.Figure(81.2).Minus(percent.Figure(81.3)).Float())
+	assert.Equal(t, 0.0, percent.Of(1, 3).Minus(percent.Of(2, 6)).Float())
+	assert.Equal(t, "-0.1%", percent.Of(799, 1000).Minus(percent.Figure(80)).Text())
+}
+
+func TestMinusKeepsASmallLossNegative(t *testing.T) {
+	assert.Negative(t, percent.Of(799999, 1000000).Minus(percent.Figure(80)).Float())
+}

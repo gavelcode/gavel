@@ -11,6 +11,7 @@ const (
 	scale     = 100
 	tenth     = 10
 	tolerance = 1e-9
+	precision = 1e9
 )
 
 type Percent struct {
@@ -26,6 +27,10 @@ func Of(part, whole int) Percent {
 
 func Figure(value float64) Percent {
 	return Percent{value: value}
+}
+
+func (p Percent) Minus(other Percent) Percent {
+	return Percent{value: math.Round((p.value-other.value)*precision) / precision}
 }
 
 func (p Percent) Float() float64 {

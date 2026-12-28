@@ -363,6 +363,10 @@
 
 ### Server
 
+- **A password someone else gives is always temporary; creating a user says
+  "email already exists" only when the email is taken.** Other conflicts keep
+  their own text, and the server cleans expired sessions through a use case.
+
 - **Fixed: executable lines of Rust, Java and TypeScript.** A Rust line that
   starts with `*` (`*total += 1;`) is code, and a Java or TypeScript method
   whose `{` is alone on the next line no longer makes the file vanish from

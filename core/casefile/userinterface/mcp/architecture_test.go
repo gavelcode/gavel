@@ -45,20 +45,20 @@ func TestReadArchitecture_NoPolicy(t *testing.T) {
 }
 
 func TestReadArchitecture_APolicyThatCannotBeReadIsNotTheAbsenceOfOne(t *testing.T) {
-	cli := fakeCLI(t, `{"projects": [], "architecture_error": "parse architecture config: rule r: unknown layer \"domein\""}`)
+	cli := fakeCLI(t, `{"projects": [], "architecture_error": "parse architecture config: rule r: unknown layer \"domein\"", "architecture_stops": "gavel judge does not run until it is fixed"}`)
 
 	result, err := readArchitecture(context.Background(), cli)
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
-	assert.Contains(t, text, ".gavel/architecture.yml cannot be used, so gavel judge does not run until it is fixed: parse architecture config: rule r: unknown layer \"domein\"")
+	assert.Contains(t, text, ".gavel/architecture.yml cannot be used: parse architecture config: rule r: unknown layer \"domein\". gavel judge does not run until it is fixed.")
 	assert.NotContains(t, text, "a quality gate with an architecture rule fails")
 	assert.NotContains(t, text, "No architecture policy")
 	assert.NotContains(t, text, "Create .gavel/architecture.yml")
 }
 
 func TestReadArchitecture_SaysWhichProjectsTheFileThatCannotBeUsedStops(t *testing.T) {
-	cli := fakeCLI(t, `{"projects": [{"name": "api"}, {"name": "web"}], "unjudgeable_projects": ["api"], "architecture_error": "it does not exist, and project \"api\" selects archtest"}`)
+	cli := fakeCLI(t, `{"projects": [{"name": "api"}, {"name": "web"}], "unjudgeable_projects": ["api"], "architecture_error": "it does not exist, and project \"api\" selects archtest", "architecture_stops": "gavel judge does not run for api until it is fixed, nor without --project; the other projects can be judged one at a time with --project"}`)
 
 	result, err := readArchitecture(context.Background(), cli)
 
@@ -69,7 +69,7 @@ func TestReadArchitecture_SaysWhichProjectsTheFileThatCannotBeUsedStops(t *testi
 }
 
 func TestReadArchitecture_SaysThatEveryProjectIsStopped(t *testing.T) {
-	cli := fakeCLI(t, `{"projects": [{"name": "api"}], "unjudgeable_projects": ["api"], "architecture_error": "parse error"}`)
+	cli := fakeCLI(t, `{"projects": [{"name": "api"}], "unjudgeable_projects": ["api"], "architecture_error": "parse error", "architecture_stops": "gavel judge does not run for any project until it is fixed"}`)
 
 	result, err := readArchitecture(context.Background(), cli)
 

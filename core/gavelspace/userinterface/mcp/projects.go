@@ -46,7 +46,7 @@ func RegisterProjects(server *mcp.Server, cli *executor.CLI) {
 type projectsOutput struct {
 	Server            string         `json:"server,omitempty"`
 	ArchitectureError string         `json:"architecture_error,omitempty"`
-	Unjudgeable       []string       `json:"unjudgeable_projects,omitempty"`
+	ArchitectureStops string         `json:"architecture_stops,omitempty"`
 	Projects          []projectEntry `json:"projects"`
 }
 
@@ -96,7 +96,7 @@ func readProjects(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResu
 		fmt.Fprintf(&builder, "%s\n\n", serverGateNote(data.Server, "rules"))
 	}
 	if data.ArchitectureError != "" {
-		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(data.ArchitectureError, data.Unjudgeable, len(data.Projects)))
+		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(data.ArchitectureError, data.ArchitectureStops))
 	}
 	for _, proj := range data.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
@@ -203,6 +203,14 @@ func acceptedOf(baseline projectBase) []string {
 		architecture = fmt.Sprintf("%d architecture violations accepted", baseline.ViolationsCount)
 	}
 	return []string{findings, architecture}
+}
+
+func architectureProblem(reason, stops string) string {
+	problem := ".gavel/architecture.yml cannot be used: " + reason + "."
+	if stops == "" {
+		return problem
+	}
+	return problem + " " + stops + "."
 }
 
 func extractProjectName(uri, suffix string) string {

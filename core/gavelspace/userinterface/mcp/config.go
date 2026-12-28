@@ -27,7 +27,7 @@ type configOutput struct {
 	Gavelspace        string          `json:"gavelspace,omitempty"`
 	Server            string          `json:"server,omitempty"`
 	ArchitectureError string          `json:"architecture_error,omitempty"`
-	Unjudgeable       []string        `json:"unjudgeable_projects,omitempty"`
+	ArchitectureStops string          `json:"architecture_stops,omitempty"`
 	Projects          []configProject `json:"projects"`
 }
 
@@ -60,7 +60,7 @@ func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult
 		fmt.Fprintf(&builder, "Gavelspace: %s\n", cfg.Gavelspace)
 	}
 	if cfg.ArchitectureError != "" {
-		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(cfg.ArchitectureError, cfg.Unjudgeable, len(cfg.Projects)))
+		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(cfg.ArchitectureError, cfg.ArchitectureStops))
 	}
 	if cfg.Server != "" {
 		fmt.Fprintf(&builder, "%s\n\n", serverGateNote(cfg.Server, "quality gates"))
@@ -90,16 +90,4 @@ func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult
 	return &mcp.ReadResourceResult{
 		Contents: []*mcp.ResourceContents{{URI: "gavel://config", Text: builder.String()}},
 	}, nil
-}
-
-func architectureProblem(reason string, unjudgeable []string, projects int) string {
-	prefix := ".gavel/architecture.yml cannot be used"
-	switch {
-	case len(unjudgeable) == 0:
-		return prefix + ", so gavel judge does not run until it is fixed: " + reason
-	case len(unjudgeable) >= projects:
-		return prefix + ": " + reason + ". gavel judge does not run for any project until it is fixed."
-	default:
-		return prefix + ": " + reason + ". gavel judge does not run for " + strings.Join(unjudgeable, ", ") + " until it is fixed, nor without --project; the other projects can be judged one at a time with --project."
-	}
 }

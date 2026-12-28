@@ -17,6 +17,7 @@ type outputDTO struct {
 	Projects          []projectDTO     `json:"projects"`
 	Architecture      *architectureDTO `json:"architecture,omitempty"`
 	Unjudgeable       []string         `json:"unjudgeable_projects,omitempty"`
+	ArchitectureStops string           `json:"architecture_stops,omitempty"`
 	ArchitectureError string           `json:"architecture_error,omitempty"`
 }
 
@@ -135,7 +136,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, s
 		})
 	}
 
-	out := outputDTO{Server: view.ServerURL, Projects: projects, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects}
+	out := outputDTO{Server: view.ServerURL, Projects: projects, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects, ArchitectureStops: view.ArchPolicyStops}
 	if len(view.Projects) > 0 && view.ArchPolicy != nil {
 		activeProj := view.ArchPolicy
 		var layers []layerDTO

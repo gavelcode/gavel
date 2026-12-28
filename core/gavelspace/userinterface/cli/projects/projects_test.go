@@ -421,6 +421,7 @@ func TestProjectsTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 	assert.Contains(t, out["architecture_error"], `unknown layer "domein"`)
 	assert.Equal(t, []any{"core"}, out["unjudgeable_projects"])
+	assert.Equal(t, "gavel judge does not run for any project until it is fixed", out["architecture_stops"])
 	assert.NotContains(t, out, "architecture")
 }
 
@@ -440,6 +441,7 @@ func TestProjectsWithoutAnArchitectureFileSaysNothingAboutIt(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 	assert.NotContains(t, out, "architecture_error")
 	assert.NotContains(t, out, "unjudgeable_projects")
+	assert.NotContains(t, out, "architecture_stops")
 	assert.NotContains(t, out, "architecture")
 }
 

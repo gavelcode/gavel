@@ -27,6 +27,7 @@ type WorkspaceView struct {
 	ArchPolicyError     string
 	ArchPolicyMissing   bool
 	UnjudgeableProjects []string
+	ArchPolicyStops     string
 	Projects            []ProjectView
 }
 

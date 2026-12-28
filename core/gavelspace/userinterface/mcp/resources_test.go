@@ -309,7 +309,7 @@ func TestReadQualityGateAndBaseline_WithoutAServerSayNothingAboutOne(t *testing.
 }
 
 func TestReadConfig_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
-	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "field deny_rules not found", "projects": []}`)
+	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "field deny_rules not found", "architecture_stops": "gavel judge does not run until it is fixed", "projects": []}`)
 
 	result, err := readConfig(context.Background(), cli)
 
@@ -322,7 +322,7 @@ func TestReadConfig_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
 }
 
 func TestReadConfig_SaysWhichProjectsAnArchitectureThatCannotBeUsedStops(t *testing.T) {
-	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "it does not exist, and project \"api\" selects archtest", "unjudgeable_projects": ["api"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}}]}`)
+	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "it does not exist, and project \"api\" selects archtest", "architecture_stops": "gavel judge does not run for api until it is fixed, nor without --project; the other projects can be judged one at a time with --project", "unjudgeable_projects": ["api"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}}]}`)
 
 	result, err := readConfig(context.Background(), cli)
 
@@ -333,7 +333,7 @@ func TestReadConfig_SaysWhichProjectsAnArchitectureThatCannotBeUsedStops(t *test
 }
 
 func TestReadConfig_SaysThatEveryProjectIsStopped(t *testing.T) {
-	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "field deny_rules not found", "unjudgeable_projects": ["api", "web"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}}]}`)
+	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "field deny_rules not found", "architecture_stops": "gavel judge does not run for any project until it is fixed", "unjudgeable_projects": ["api", "web"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}}]}`)
 
 	result, err := readConfig(context.Background(), cli)
 
@@ -342,7 +342,7 @@ func TestReadConfig_SaysThatEveryProjectIsStopped(t *testing.T) {
 }
 
 func TestReadProjects_SaysWhichProjectsAnArchitectureThatCannotBeUsedStops(t *testing.T) {
-	cli := fakeCLI(t, `{"architecture_error": "it does not exist", "unjudgeable_projects": ["api", "core"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}, {"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}]}`)
+	cli := fakeCLI(t, `{"architecture_error": "it does not exist", "architecture_stops": "gavel judge does not run for api, core until it is fixed, nor without --project; the other projects can be judged one at a time with --project", "unjudgeable_projects": ["api", "core"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}, {"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}]}`)
 
 	result, err := readProjects(context.Background(), cli)
 
@@ -351,7 +351,7 @@ func TestReadProjects_SaysWhichProjectsAnArchitectureThatCannotBeUsedStops(t *te
 }
 
 func TestReadProjects_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
-	cli := fakeCLI(t, `{"architecture_error": "field deny_rules not found", "projects": []}`)
+	cli := fakeCLI(t, `{"architecture_error": "field deny_rules not found", "architecture_stops": "gavel judge does not run until it is fixed", "projects": []}`)
 
 	result, err := readProjects(context.Background(), cli)
 

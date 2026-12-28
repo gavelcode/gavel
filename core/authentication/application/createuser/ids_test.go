@@ -20,7 +20,7 @@ func TestNewRefusesAnIdThatIsNotAUUID(t *testing.T) {
 		build func(bad string) error
 	}{
 		{name: "tenant id", field: "tenant id", build: func(bad string) error {
-			_, err := createuser.NewCommand(bad, "a@b.com", "A", "admin", "hunter22", false, occurredAt)
+			_, err := createuser.NewCommand(bad, "a@b.com", "A", "admin", "hunter22", occurredAt)
 			if err != nil {
 				return fmt.Errorf("build the message: %w", err)
 			}

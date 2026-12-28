@@ -43,12 +43,12 @@ func NewGiver(
 	return &Giver{members: organization, credentials: credentials, sessions: sessions, hasher: hasher}
 }
 
-func (g *Giver) Give(ctx context.Context, member members.Member, chosen password.Password, mustChange bool, changedAt time.Time) ([]event.Event, error) {
+func (g *Giver) Give(ctx context.Context, member members.Member, chosen password.Password, changedAt time.Time) ([]event.Event, error) {
 	hash, err := g.hasher.Hash(ctx, chosen)
 	if err != nil {
 		return nil, fmt.Errorf("hash the password: %w", err)
 	}
-	events, err := g.replace(ctx, member.UserID, hash, mustChange, changedAt)
+	events, err := g.replace(ctx, member.UserID, hash, changedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -65,20 +65,20 @@ func (g *Giver) Give(ctx context.Context, member members.Member, chosen password
 	return append(events, admitted...), nil
 }
 
-func (g *Giver) replace(ctx context.Context, userID user.UserID, hash password.PasswordHash, mustChange bool, changedAt time.Time) ([]event.Event, error) {
+func (g *Giver) replace(ctx context.Context, userID user.UserID, hash password.PasswordHash, changedAt time.Time) ([]event.Event, error) {
 	var lastConflict error
 	for try := 0; try < maxWriteTries; try++ {
 		credential, err := g.credentials.ByUserID(ctx, userID)
 		switch {
 		case errors.Is(err, passwordcredential.ErrNotFound):
-			credential, err = passwordcredential.NewPasswordCredential(userID, hash, mustChange, changedAt)
+			credential, err = passwordcredential.NewTemporaryPasswordCredential(userID, hash, changedAt)
 			if err != nil {
 				return nil, fmt.Errorf("new password credential: %w", err)
 			}
 		case err != nil:
 			return nil, fmt.Errorf("find password credential: %w", err)
 		default:
-			if err := credential.Reissue(hash, mustChange, changedAt); err != nil {
+			if err := credential.ReplaceWithTemporary(hash, changedAt); err != nil {
 				return nil, fmt.Errorf("replace password: %w", err)
 			}
 		}
@@ -97,12 +97,12 @@ func (g *Giver) replace(ctx context.Context, userID user.UserID, hash password.P
 	return nil, fmt.Errorf("save password credential: %w", lastConflict)
 }
 
-func (g *Giver) Claim(ctx context.Context, member members.Member, chosen password.Password, mustChange bool, changedAt time.Time) ([]event.Event, error) {
+func (g *Giver) Claim(ctx context.Context, member members.Member, chosen password.Password, changedAt time.Time) ([]event.Event, error) {
 	hash, err := g.hasher.Hash(ctx, chosen)
 	if err != nil {
 		return nil, fmt.Errorf("hash the password: %w", err)
 	}
-	credential, err := passwordcredential.NewPasswordCredential(member.UserID, hash, mustChange, changedAt)
+	credential, err := passwordcredential.NewTemporaryPasswordCredential(member.UserID, hash, changedAt)
 	if err != nil {
 		return nil, fmt.Errorf("new password credential: %w", err)
 	}

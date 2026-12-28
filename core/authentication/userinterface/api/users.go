@@ -29,7 +29,7 @@ func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObjec
 		role = string(*req.Body.Role)
 	}
 
-	cmd, err := createuser.NewCommand(principal.TenantID, string(req.Body.Email), req.Body.DisplayName, role, req.Body.Password, true, h.deps.Now())
+	cmd, err := createuser.NewCommand(principal.TenantID, string(req.Body.Email), req.Body.DisplayName, role, req.Body.Password, h.deps.Now())
 	if err != nil {
 		return gen.CreateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}

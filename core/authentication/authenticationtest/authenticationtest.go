@@ -80,7 +80,11 @@ func Credential(
 	tb.Helper()
 	hash, err := hasher.Hash(tb.Context(), Password(tb, plain))
 	require.NoError(tb, err)
-	credential, err := passwordcredential.NewPasswordCredential(userID, hash, mustChange, at)
+	build := passwordcredential.NewChosenPasswordCredential
+	if mustChange {
+		build = passwordcredential.NewTemporaryPasswordCredential
+	}
+	credential, err := build(userID, hash, at)
 	require.NoError(tb, err)
 	require.NoError(tb, credentials.Save(tb.Context(), credential))
 	saved, err := credentials.ByUserID(tb.Context(), userID)

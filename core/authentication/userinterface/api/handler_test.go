@@ -91,7 +91,7 @@ func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionReposi
 	testUser, err := user.NewUser(testTenant.ID(), email, organizationtest.UserDisplayName(t, "Test User"), role, fixedNow)
 	require.NoError(t, err)
 	require.NoError(t, userRepo.Save(context.Background(), testUser))
-	credential, err := passwordcredential.NewPasswordCredential(testUser.ID(), hash, false, fixedNow)
+	credential, err := passwordcredential.NewChosenPasswordCredential(testUser.ID(), hash, fixedNow)
 	require.NoError(t, err)
 	require.NoError(t, credentials.Save(context.Background(), credential))
 
@@ -100,7 +100,7 @@ func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionReposi
 	viewer, err := user.NewUser(testTenant.ID(), viewerEmail, organizationtest.UserDisplayName(t, "Viewer"), uservo.RoleViewer, fixedNow)
 	require.NoError(t, err)
 	require.NoError(t, userRepo.Save(context.Background(), viewer))
-	viewerCredential, err := passwordcredential.NewPasswordCredential(viewer.ID(), hash, false, fixedNow)
+	viewerCredential, err := passwordcredential.NewChosenPasswordCredential(viewer.ID(), hash, fixedNow)
 	require.NoError(t, err)
 	require.NoError(t, credentials.Save(context.Background(), viewerCredential))
 

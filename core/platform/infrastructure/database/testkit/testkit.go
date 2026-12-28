@@ -93,7 +93,7 @@ func TestDB(t *testing.T) *database.DB {
 	require.NoError(t, err)
 	adminID, err := useragg.ParseUserID(provisioned.AdminUserID)
 	require.NoError(t, err)
-	credential, err := passwordcredential.NewPasswordCredential(adminID, seedAdminHash, true, seedTime)
+	credential, err := passwordcredential.NewTemporaryPasswordCredential(adminID, seedAdminHash, seedTime)
 	require.NoError(t, err)
 	require.NoError(t, pgauth.NewPasswordCredentialRepo(sharedDB).Save(ctx, credential))
 	admit, err := admituser.NewCommand(provisioned.TenantID, provisioned.AdminUserID, seedTime)

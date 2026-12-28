@@ -374,7 +374,7 @@ func tenantSlugOf(t *testing.T, raw string) tenantvo.Slug {
 
 func (a authenticationOverPostgres) addPerson(t *testing.T, email, role, plain string) string {
 	t.Helper()
-	command, err := authcreateuser.NewCommand(a.tenantID, email, "Person", role, plain, false, time.Now().UTC())
+	command, err := authcreateuser.NewCommand(a.tenantID, email, "Person", role, plain, time.Now().UTC())
 	require.NoError(t, err)
 	created, err := a.createUser.Execute(context.Background(), command)
 	require.NoError(t, err)

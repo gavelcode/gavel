@@ -131,7 +131,7 @@ func (r *stubCredentials) ByUserID(_ context.Context, userID uservo.UserID) (pas
 	if err != nil {
 		return passwordcredential.PasswordCredential{}, fmt.Errorf("stub password hash: %w", err)
 	}
-	credential, err := passwordcredential.NewPasswordCredential(userID, hash, false, internalTestTime)
+	credential, err := passwordcredential.NewChosenPasswordCredential(userID, hash, internalTestTime)
 	if err != nil {
 		return passwordcredential.PasswordCredential{}, fmt.Errorf("stub password credential: %w", err)
 	}

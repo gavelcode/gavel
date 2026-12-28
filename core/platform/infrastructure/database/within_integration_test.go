@@ -29,8 +29,11 @@ func TestWithinJoinsTheTransactionOfTheContextAndCommitsOnce(t *testing.T) {
 func TestWithinRollsBackWhatAJoinedWorkWroteWhenTheOuterWorkFails(t *testing.T) {
 	db := testkit.TestDB(t)
 	ctx := context.Background()
-	_, err := db.ExecContext(ctx, `CREATE TABLE within_probe (id INTEGER)`)
+	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS within_probe (id INTEGER)`)
 	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `DELETE FROM within_probe`)
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), `DROP TABLE IF EXISTS within_probe`) })
 	refused := errors.New("the outer work failed")
 
 	err = database.Within(ctx, db, func(outer context.Context, _ *database.Tx) error {

@@ -120,6 +120,8 @@ type judgeRuling struct {
 	Passed  bool   `json:"passed"`
 	Detail  string `json:"detail"`
 	State   string `json:"state"`
+
+	CountsWhatIsNew bool `json:"counts_what_is_new"`
 }
 
 func (ruling judgeRuling) notEvaluated() bool { return ruling.State == "not_evaluated" }
@@ -159,7 +161,7 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 	var builder strings.Builder
 	anythingNew := false
 	incomplete := false
-	var failedRules []string
+	var failedRules []judgeRuling
 	for _, proj := range resp.Projects {
 		icon := verdictPass
 		if !finalize.Approves(proj.Verdict) {
@@ -202,7 +204,7 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 				}
 				builder.WriteString("\n")
 				if ruling.status() == verdictFail {
-					failedRules = append(failedRules, ruling.Subtype)
+					failedRules = append(failedRules, ruling)
 				}
 			}
 		}
@@ -244,21 +246,20 @@ func judgedAgainst(proj judgeProject) string {
 	return ""
 }
 
-var rulesThatDoNotFailForWhatIsNew = []string{"coverage", "new_code_coverage", "tests", "tool_execution"}
-
-func failedGateAdvice(anythingNew bool, failedRules []string) string {
-	var fromNew, fromElsewhere []string
+func failedGateAdvice(anythingNew bool, failedRules []judgeRuling) string {
+	var names, fromNew, fromElsewhere []string
 	for _, rule := range failedRules {
-		if slices.Contains(rulesThatDoNotFailForWhatIsNew, rule) {
-			fromElsewhere = append(fromElsewhere, rule)
+		names = append(names, rule.Subtype)
+		if rule.CountsWhatIsNew {
+			fromNew = append(fromNew, rule.Subtype)
 		} else {
-			fromNew = append(fromNew, rule)
+			fromElsewhere = append(fromElsewhere, rule.Subtype)
 		}
 	}
 	var builder strings.Builder
 	builder.WriteString("Quality gate FAILED")
-	if len(failedRules) > 0 {
-		builder.WriteString(" by " + strings.Join(failedRules, ", "))
+	if len(names) > 0 {
+		builder.WriteString(" by " + strings.Join(names, ", "))
 	}
 	builder.WriteString(".")
 	switch {
@@ -268,11 +269,11 @@ func failedGateAdvice(anythingNew bool, failedRules []string) string {
 		builder.WriteString(" No finding or violation is new: see the rules marked FAIL above.")
 	}
 	if len(fromElsewhere) > 0 {
-		verb := "does"
+		verb, rulings := "does", "its ruling"
 		if len(fromElsewhere) > 1 {
-			verb = "do"
+			verb, rulings = "do", "their rulings"
 		}
-		fmt.Fprintf(&builder, " %s %s not fail because of new findings: see their rulings above.", strings.Join(fromElsewhere, ", "), verb)
+		fmt.Fprintf(&builder, " %s %s not fail because of new findings: see %s above.", strings.Join(fromElsewhere, ", "), verb, rulings)
 	}
 	builder.WriteString("\n")
 	return builder.String()

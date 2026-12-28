@@ -65,6 +65,8 @@ func (r Ruling) State() State {
 
 func (r Ruling) Evaluated() bool { return !r.notEvaluated }
 
+func (r Ruling) CountsWhatIsNew() bool { return r.subtype.CountsWhatIsNew() }
+
 func (r Ruling) Subtype() evidence.Subtype { return r.subtype }
 func (r Ruling) Passed() bool              { return r.passed }
 func (r Ruling) Detail() string            { return r.detail }

@@ -39,6 +39,8 @@ func toVerdictView(declared verdict.Result) VerdictView {
 			Passed:  judgedRuling.Passed(),
 			Detail:  judgedRuling.Detail(),
 			State:   judgedRuling.State().String(),
+
+			CountsWhatIsNew: judgedRuling.CountsWhatIsNew(),
 		})
 	}
 	return VerdictView{

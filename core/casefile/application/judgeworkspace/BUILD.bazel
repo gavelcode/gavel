@@ -37,6 +37,7 @@ go_library(
         "//core/casefile/application/storedverdicts",
         "//core/casefile/application/submit",
         "//core/casefile/application/targetscope",
+        "//core/casefile/domain/valueobjects/evidence",
         "//core/platform/domain/failure",
         "//core/platform/domain/percent",
     ],

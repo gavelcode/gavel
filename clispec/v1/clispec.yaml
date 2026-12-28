@@ -235,6 +235,9 @@ commands:
                             description: False when the run did not collect the evidence the rule needs (gavel lint does not run tests or coverage). A ruling that was not evaluated neither passes nor fails and does not take part in the verdict.
                           detail:
                             type: string
+                          counts_what_is_new:
+                            type: bool
+                            description: True when the rule counts new findings or new architecture violations, so fixing what is new is what makes it pass; false for coverage, tests, tool execution, license and any rule the gate does not know.
                     findings:
                       type: array
                       items:

@@ -179,7 +179,8 @@ func TestCrossBC_GavelspaceProjectRegistration(t *testing.T) {
 	assert.NotEmpty(t, result.CaseFileID)
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 	assert.Equal(t, 1, result.Counters.FindingsCount)
-	assert.InDelta(t, 90.0, result.Counters.CoveragePercent, 0.001)
+	require.NotNil(t, result.Counters.CoveragePercent)
+	assert.InDelta(t, 90.0, *result.Counters.CoveragePercent, 0.001)
 }
 
 const testTenant = "22222222-2222-2222-2222-222222222222"

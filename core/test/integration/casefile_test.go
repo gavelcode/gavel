@@ -54,7 +54,8 @@ func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
 
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 	assert.Equal(t, 2, result.Counters.FindingsCount)
-	assert.InDelta(t, 85.0, result.Counters.CoveragePercent, 0.001)
+	require.NotNil(t, result.Counters.CoveragePercent)
+	assert.InDelta(t, 85.0, *result.Counters.CoveragePercent, 0.001)
 }
 
 func TestCaseFileSubmitChainFailingGate(t *testing.T) {

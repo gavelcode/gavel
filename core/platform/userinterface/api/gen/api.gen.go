@@ -385,12 +385,12 @@ func (e ListFindingsParamsStatus) Valid() bool {
 }
 
 type AnalysisCounters struct {
-	CoveragePercent float64 `json:"coverage_percent"`
-	ExistingCount   int32   `json:"existing_count"`
-	FindingsCount   int32   `json:"findings_count"`
-	HasTracking     bool    `json:"has_tracking"`
-	NewCount        int32   `json:"new_count"`
-	ResolvedCount   int32   `json:"resolved_count"`
+	CoveragePercent *float64 `json:"coverage_percent"`
+	ExistingCount   int32    `json:"existing_count"`
+	FindingsCount   int32    `json:"findings_count"`
+	HasTracking     bool     `json:"has_tracking"`
+	NewCount        int32    `json:"new_count"`
+	ResolvedCount   int32    `json:"resolved_count"`
 }
 
 type Baseline struct {

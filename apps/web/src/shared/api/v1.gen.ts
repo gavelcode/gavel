@@ -999,7 +999,7 @@ export interface components {
         };
         AnalysisCounters: {
             findings_count: number;
-            coverage_percent: number;
+            coverage_percent: number | null;
             new_count: number;
             existing_count: number;
             resolved_count: number;

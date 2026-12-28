@@ -369,6 +369,10 @@
   never reads as reached.** 29 of 50 lines is exactly 58 %, a failed minimum
   shows the measured figure rounded down (`79.9% coverage (min 80.0%)`), and
   the latest verdicts carry the figures as text next to the numbers.
+- **Fixed: a run that measured no coverage is not at 0%.** `POST
+  /casefiles/{id}/finalize` answers `counters.coverage_percent: null` when
+  nothing was measured. A CLI that predates this reads the null as 0, as before;
+  update it to tell the two apart.
 - **Fixed: the source of a judged run is not changed.** `POST
   /casefiles/{id}/source` answers `409` once the verdict is written, as the
   evidence already did.

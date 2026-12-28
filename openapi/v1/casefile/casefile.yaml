@@ -1196,6 +1196,10 @@ components:
         coverage_percent:
           type: number
           format: double
+          nullable: true
+          description: |
+            The coverage percentage of the run. Null when the run measured no
+            coverage: a run that measured nothing is not a run at 0%.
         new_count:
           type: integer
           format: int32

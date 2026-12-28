@@ -1223,6 +1223,7 @@ func TestOpenCaseFile_ServerRejects(t *testing.T) {
 
 func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
+	measured := 92.5
 	var posted map[string]any
 	srv := jsonServer(t, func(req *http.Request, body map[string]any) (int, any) {
 		assert.Contains(t, req.URL.Path, "/finalize")
@@ -1251,7 +1252,7 @@ func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T
 			Outcome: "fail", EvaluatedAt: now,
 			Rulings: []sendtoserver.Ruling{{Subtype: "coverage", Passed: false, Detail: "70% (min 80%)", State: "failed"}},
 		},
-		Counters: sendtoserver.Counters{FindingsCount: 10, CoveragePercent: 92.5, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
+		Counters: sendtoserver.Counters{FindingsCount: 10, CoveragePercent: &measured, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
 	}, judgement)
 }
 
@@ -1831,4 +1832,23 @@ func TestFetchBaseline_AsksForTheGavelspaceOfGavelYamlAndShowsAnotherOwner(t *te
 	assert.Equal(t, "store", asked)
 	require.ErrorContains(t, err, "status 409")
 	require.ErrorContains(t, err, "belongs to the gavelspace shop")
+}
+
+func TestFinalize_ACounterWithNullCoverageIsNotMeasuredNotZero(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusOK, map[string]any{
+			"case_file_id": "00000000-0000-0000-0000-000000000003",
+			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": "2026-01-01T00:00:00Z"},
+			"counters": map[string]any{
+				"findings_count": 1, "coverage_percent": nil, "new_count": 0,
+				"existing_count": 1, "resolved_count": 0, "has_tracking": true,
+			},
+		}
+	})
+	defer srv.Close()
+
+	judgement, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "not_run"})
+
+	require.NoError(t, err)
+	assert.Nil(t, judgement.Counters.CoveragePercent)
 }

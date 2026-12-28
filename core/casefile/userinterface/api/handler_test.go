@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
@@ -1640,4 +1641,24 @@ func TestAKeyThatCannotExistIsAProjectThatIsNotFound(t *testing.T) {
 	baseline, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: ""})
 	require.NoError(t, err)
 	assert.IsType(t, gen.GetProjectBaseline404JSONResponse{}, baseline)
+}
+
+func TestFinalizeCaseFile_AnswersNullCoverageWhenNothingWasMeasured(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id:   httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.FinalizeCaseFileRequest{Tests: gen.Failed},
+	})
+
+	require.NoError(t, err)
+	judged, ok := resp.(gen.FinalizeCaseFile200JSONResponse)
+	require.True(t, ok, "expected 200, got %T", resp)
+	assert.Nil(t, judged.Counters.CoveragePercent)
+	body, err := json.Marshal(judged.Counters)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), `"coverage_percent":null`)
 }

@@ -20,11 +20,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	"github.com/usegavel/gavel/core/casefile/application/projectids"
 	"github.com/usegavel/gavel/core/platform/application/apperr"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Deps struct {
@@ -38,7 +38,6 @@ type Deps struct {
 	FinalizeCaseFile *finalize.Handler
 	GavelspaceCheck  *checkgavelspace.Handler
 	Logger           *slog.Logger
-	ProjectIDs       projectids.ProjectIDs
 	Now              func() time.Time
 }
 
@@ -159,20 +158,20 @@ func (h *Handler) ListProjectCaseFiles(ctx context.Context, req gen.ListProjectC
 	if !ok {
 		return gen.ListProjectCaseFiles401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
+	key, err := projectvo.NewKey(string(req.Key))
 	if err != nil {
-		if apperr.Of(err) == apperr.NotFound {
-			return gen.ListProjectCaseFiles404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
-		}
-		return nil, err
+		return gen.ListProjectCaseFiles404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 	}
 	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
-	q, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectID: projectID, Branch: httpx.Deref(req.Params.Branch), OnlyState: req.Params.OnlyState != nil && *req.Params.OnlyState}, limit, offset)
+	q, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectKey: key, Branch: httpx.Deref(req.Params.Branch), OnlyState: req.Params.OnlyState != nil && *req.Params.OnlyState}, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	res, err := h.deps.ListCaseFiles.Execute(ctx, q)
 	if err != nil {
+		if apperr.Of(err) == apperr.NotFound {
+			return gen.ListProjectCaseFiles404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+		}
 		return nil, err
 	}
 	items := make([]gen.CaseFile, 0, len(res.Items))
@@ -187,33 +186,25 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 	if !ok {
 		return gen.GetProjectBaseline401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
+	key, err := projectvo.NewKey(string(req.Key))
 	if err != nil {
-		if apperr.Of(err) == apperr.NotFound {
-			return gen.GetProjectBaseline404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
-		}
-		return nil, err
+		return gen.GetProjectBaseline404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 	}
-	branch := ""
-	if req.Params.Branch != nil {
-		branch = *req.Params.Branch
-	}
+	var opts []getbaseline.Option
 	if req.Params.Gavelspace != nil {
-		if err := h.checkGavelspace(ctx, principal.TenantID, projectID, *req.Params.Gavelspace); err != nil {
-			if reason, conflict := conflictOf(err); conflict {
-				return gen.GetProjectBaseline409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
-			}
-			return nil, fmt.Errorf("read the baseline of the project: %w", err)
-		}
+		opts = append(opts, getbaseline.WithGavelspace(*req.Params.Gavelspace))
 	}
-	q, err := getbaseline.NewQuery(principal.TenantID, projectID, branch)
+	q, err := getbaseline.NewQueryByKey(principal.TenantID, key, httpx.Deref(req.Params.Branch), opts...)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the baseline of the project: %w", err)
 	}
 	res, err := h.deps.GetBaseline.Execute(ctx, q)
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.GetProjectBaseline404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+		}
+		if reason, conflict := conflictOf(err); conflict {
+			return gen.GetProjectBaseline409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
 		}
 		return nil, fmt.Errorf("get the baseline of the project: %w", err)
 	}

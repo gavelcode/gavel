@@ -50,10 +50,9 @@ func newQueryHandler(
 	projectIDs *fakeProjectIDs,
 ) *casefile.Handler {
 	return casefile.New(casefile.Deps{
-		ListCaseFiles: casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}),
+		ListCaseFiles: casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}, projectIDs),
 		GetCaseFile:   casefileget.NewHandler(getFinder),
 		ListFindings:  findinglist.NewHandler(findingFinder, fakeGavelspaceProjects{}, fakeProjectKeys{}, fakeFollowedBranches{}),
-		ProjectIDs:    projectIDs,
 	})
 }
 
@@ -1095,8 +1094,7 @@ func TestGetProjectBaseline_Success(t *testing.T) {
 	p := seedProject(t, projRepo)
 	projectIDs := &fakeProjectIDs{id: p.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository())),
-		ProjectIDs:  projectIDs,
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository()), projectIDs, memcf.LocalRegistry{}),
 		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -1121,8 +1119,7 @@ func getBaselineResponse(t *testing.T, stored standing.Standing) gen.GetProjectB
 	casefiletest.SeedBaseline(t, baselines, tenantID, project.ID(), "main", stored)
 	projectIDs := &fakeProjectIDs{id: project.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselines)),
-		ProjectIDs:  projectIDs,
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselines), projectIDs, memcf.LocalRegistry{}),
 		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -1183,8 +1180,7 @@ func TestGetProjectBaseline_WithBranchParam(t *testing.T) {
 	p := seedProject(t, projRepo)
 	projectIDs := &fakeProjectIDs{id: p.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository())),
-		ProjectIDs:  projectIDs,
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository()), projectIDs, memcf.LocalRegistry{}),
 		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -1205,8 +1201,7 @@ func TestGetProjectBaseline_BlankBranchParamMeansTheDefaultBranch(t *testing.T) 
 	p := seedProject(t, projRepo)
 	projectIDs := &fakeProjectIDs{id: p.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository())),
-		ProjectIDs:  projectIDs,
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository()), projectIDs, memcf.LocalRegistry{}),
 		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -1225,8 +1220,7 @@ func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	projectIDs := &fakeProjectIDs{err: errNotFound}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository())),
-		ProjectIDs:  projectIDs,
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository()), projectIDs, memcf.LocalRegistry{}),
 		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -1634,4 +1628,16 @@ func TestIngestCaseFileEvidence_AViolationWithOnlyOneLayerIsRefused(t *testing.T
 	require.NoError(t, err)
 	assert.NotEqual(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
 	assert.IsType(t, gen.IngestCaseFileEvidence400JSONResponse{}, resp)
+}
+
+func TestAKeyThatCannotExistIsAProjectThatIsNotFound(t *testing.T) {
+	handler := newQueryHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeFindingFinder{}, &fakeProjectIDs{})
+
+	listed, err := handler.ListProjectCaseFiles(authContext(), gen.ListProjectCaseFilesRequestObject{Key: "Not A Key"})
+	require.NoError(t, err)
+	assert.IsType(t, gen.ListProjectCaseFiles404JSONResponse{}, listed)
+
+	baseline, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: ""})
+	require.NoError(t, err)
+	assert.IsType(t, gen.GetProjectBaseline404JSONResponse{}, baseline)
 }

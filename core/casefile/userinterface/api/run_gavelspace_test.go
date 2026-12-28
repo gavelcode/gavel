@@ -62,9 +62,8 @@ func gavelspaceHandler(t *testing.T, owners fakeOwners) (*casefile.Handler, *cou
 	project := seedProject(t, projects)
 	handler := casefile.New(casefile.Deps{
 		CreateCaseFile:  createcasefile.NewHandler(caseFiles, judgingPolicies(projects)),
-		GetBaseline:     getbaseline.NewHandler(judgingPolicies(projects), casefilebaseline.New(memcf.NewBaselineRepository())),
+		GetBaseline:     getbaseline.NewHandler(judgingPolicies(projects), casefilebaseline.New(memcf.NewBaselineRepository()), &fakeProjectIDs{id: project.ID().String()}, checkgavelspace.NewHandler(owners, namedProject{key: "core"})),
 		GavelspaceCheck: checkgavelspace.NewHandler(owners, namedProject{key: "core"}),
-		ProjectIDs:      &fakeProjectIDs{id: project.ID().String()},
 	})
 	return handler, caseFiles, project.ID().String()
 }

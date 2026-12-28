@@ -94,8 +94,7 @@ func serverAndLocalWith(t *testing.T) twoPlaces {
 		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
-		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
-		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	localBaselines := casefiletest.NewBaselines()

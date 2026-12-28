@@ -251,8 +251,7 @@ func TestACoverageThatFellBelowTheBaselineOfTheServerFailsTheSameInALocalRun(t *
 		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
-		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
-		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	first := runOnTheServer(t, server, project.ID().String(), "c1", []evidencedto.Evidence{coverageEvidence(80, 100)}, gen.Passed)
@@ -296,8 +295,7 @@ func TestALocalRunComparesWithTheDefaultBranchOfTheServerWhateverGavelYamlSays(t
 		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
-		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
-		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	onMain := finalizeOnBranch(t, server, project.ID().String(), "main", "c1", coverageEvidence(60, 100), findingsOn("fp-main"))

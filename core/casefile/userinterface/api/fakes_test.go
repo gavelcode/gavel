@@ -61,8 +61,9 @@ type fakeProjectIDs struct {
 	err error
 }
 
-func (f *fakeProjectIDs) IDOf(_ context.Context, _, _ string) (string, error) {
-	return f.id, f.err
+func (f *fakeProjectIDs) IDOf(_ context.Context, _ tenant.TenantID, _ projectvo.Key) (projectvo.ProjectID, error) {
+	id, _ := projectvo.ParseProjectID(f.id)
+	return id, f.err
 }
 
 func testCaseFileSummary() casefilelist.CaseFileSummary {

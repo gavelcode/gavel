@@ -49,6 +49,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
+	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
@@ -136,16 +137,15 @@ func serverOverPostgres(t *testing.T) storedServer {
 
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{
-			ListCaseFiles:    casefilelist.NewHandler(caseFileQuery, spaceProjects),
+			ListCaseFiles:    casefilelist.NewHandler(caseFileQuery, spaceProjects, casefileprojectids.New(projectIDs)),
 			GetCaseFile:      casefileget.NewHandler(caseFileQuery),
 			ListFindings:     findinglist.NewHandler(findingQuery, spaceProjects, projectkeys.New(projectgetkeys.NewHandler(projectQuery)), followedbranches.New(projectgetfollowedbranches.NewHandler(projectQuery))),
 			FindingsHistory:  findingshistory.NewHandler(casefilepostgres.NewFindingsHistoryFinder(dbConn), spaceProjects, followedbranches.New(projectgetfollowedbranches.NewHandler(projectQuery)), now),
-			GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(baselines)),
+			GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(baselines), casefileprojectids.New(projectIDs), memcasefile.LocalRegistry{}),
 			CreateCaseFile:   createcasefile.NewHandler(caseFiles, policies),
 			IngestEvidence:   ingestevidence.NewHandler(caseFiles, casefilepostgres.NewFileCoverageStore(dbConn)),
 			FinalizeCaseFile: finalize.NewHandler(caseFiles, policies, baselines, recordBaseline),
 			Logger:           logger,
-			ProjectIDs:       casefileprojectids.New(projectIDs),
 			Now:              now,
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{

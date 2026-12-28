@@ -7,6 +7,7 @@ import (
 
 type Criteria struct {
 	ProjectID  string
+	ProjectKey projectvo.Key
 	Gavelspace string
 	Branch     string
 	OnlyState  bool

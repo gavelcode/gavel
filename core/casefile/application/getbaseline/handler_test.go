@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func newQuery(t *testing.T, branch string) getbaseline.Query {
@@ -53,14 +54,22 @@ func TestNewQuery(t *testing.T) {
 
 func TestNewHandlerPanicsOnNilDeps(t *testing.T) {
 	policies := &fakePolicies{t: t, defaultBranch: "main"}
-	assert.Panics(t, func() { getbaseline.NewHandler(nil, baselinefinder.New(casefiletest.NewBaselines())) })
-	assert.Panics(t, func() { getbaseline.NewHandler(policies, nil) })
+	assert.Panics(t, func() {
+		getbaseline.NewHandler(nil, baselinefinder.New(casefiletest.NewBaselines()), &fakeProjects{}, &fakeCheck{})
+	})
+	assert.Panics(t, func() { getbaseline.NewHandler(policies, nil, &fakeProjects{}, &fakeCheck{}) })
+	assert.Panics(t, func() {
+		getbaseline.NewHandler(policies, baselinefinder.New(casefiletest.NewBaselines()), nil, &fakeCheck{})
+	})
+	assert.Panics(t, func() {
+		getbaseline.NewHandler(policies, baselinefinder.New(casefiletest.NewBaselines()), &fakeProjects{}, nil)
+	})
 }
 
 func TestExecuteReturnsBaseline(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1", "fp2"}, []string{"a1"}))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -73,7 +82,7 @@ func TestExecuteReturnsBaseline(t *testing.T) {
 func TestExecuteReportsKnownViolationsAsKnown(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1"}, []string{"a1"}))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -84,7 +93,7 @@ func TestExecuteReportsKnownViolationsAsKnown(t *testing.T) {
 func TestExecuteReportsAnEvaluatedEmptyListAsKnown(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1"}, []string{}))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -96,7 +105,7 @@ func TestExecuteReportsAnEvaluatedEmptyListAsKnown(t *testing.T) {
 func TestExecuteACleanBaselineWithKnownViolationsHasAPrevious(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing(nil, []string{}))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -109,7 +118,7 @@ func TestExecuteACleanBaselineWithKnownViolationsHasAPrevious(t *testing.T) {
 func TestExecuteReportsUnknownViolationsAsNotKnown(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1"}, nil))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -119,7 +128,7 @@ func TestExecuteReportsUnknownViolationsAsNotKnown(t *testing.T) {
 }
 
 func TestExecuteWithoutABaselineDoesNotKnowTheViolations(t *testing.T) {
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -129,7 +138,7 @@ func TestExecuteWithoutABaselineDoesNotKnowTheViolations(t *testing.T) {
 
 func TestExecuteProjectNotFound(t *testing.T) {
 	policies := &fakePolicies{t: t, defaultBranch: "main", err: failure.New("not found", failure.NotFound)}
-	handler := getbaseline.NewHandler(policies, baselinefinder.New(casefiletest.NewBaselines()))
+	handler := getbaseline.NewHandler(policies, baselinefinder.New(casefiletest.NewBaselines()), &fakeProjects{}, &fakeCheck{})
 
 	_, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -137,7 +146,7 @@ func TestExecuteProjectNotFound(t *testing.T) {
 }
 
 func TestExecuteEmptyBaselineReturnsEmptyResult(t *testing.T) {
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -150,7 +159,7 @@ func TestExecuteEmptyBaselineReturnsEmptyResult(t *testing.T) {
 func TestExecuteStoredEmptyStandingHasNoPrevious(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing(nil, nil))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -162,7 +171,7 @@ func TestExecuteStoredEmptyStandingHasNoPrevious(t *testing.T) {
 func TestExecuteUsesDefaultBranchWhenQueryBranchEmpty(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "develop", casefiletest.Standing([]string{"fp-dev"}, nil))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "develop"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "develop"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, ""))
 
@@ -173,7 +182,7 @@ func TestExecuteUsesDefaultBranchWhenQueryBranchEmpty(t *testing.T) {
 func TestExecuteFallsBackToTheDefaultBranchBaseline(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-main"}, nil))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "feature"))
 
@@ -185,7 +194,7 @@ func TestExecutePrefersTheBaselineOfTheRequestedBranch(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-main"}, nil))
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "feature", casefiletest.Standing([]string{"fp-feature"}, nil))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "feature"))
 
@@ -196,7 +205,7 @@ func TestExecutePrefersTheBaselineOfTheRequestedBranch(t *testing.T) {
 func TestExecuteReportsRepositoryFailures(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	baselines.FindErr = errors.New("db down")
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	_, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -206,7 +215,7 @@ func TestExecuteReportsRepositoryFailures(t *testing.T) {
 func TestExecuteTreatsABlankBranchAsNotGiven(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-main"}, nil))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "   "))
 
@@ -219,7 +228,7 @@ func TestExecuteReturnsTheFingerprintsBySubtype(t *testing.T) {
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", standing.New(
 		casefiletest.FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1", "s2"}, evidence.SubtypeSecrets: nil}),
 		standing.UnknownViolations(), standing.Unmeasured()))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -231,7 +240,7 @@ func TestExecuteReturnsTheFingerprintsBySubtype(t *testing.T) {
 func TestExecuteReturnsNoSubtypesWhenTheBaselineDoesNotKnowItsFindings(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"a1"}), standing.Unmeasured()))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -240,7 +249,7 @@ func TestExecuteReturnsNoSubtypesWhenTheBaselineDoesNotKnowItsFindings(t *testin
 }
 
 func TestExecuteReturnsNoSubtypesWhenThereIsNoBaseline(t *testing.T) {
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
 
@@ -251,7 +260,7 @@ func TestExecuteReturnsNoSubtypesWhenThereIsNoBaseline(t *testing.T) {
 func TestExecuteWithoutABranchAnswersTheBaselineOfTheBranchTheProjectFollowedBefore(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"a", "b"}, nil))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "trunk", former: []string{"main"}}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "trunk", former: []string{"main"}}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, ""))
 
@@ -264,7 +273,7 @@ func TestExecuteAnswersTheBaselineOfTheNewDefaultBranchOnceItHasOne(t *testing.T
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"a", "b"}, nil))
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "trunk", casefiletest.Standing([]string{"a"}, nil))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "trunk", former: []string{"main"}}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "trunk", former: []string{"main"}}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, ""))
 
@@ -276,7 +285,7 @@ func TestExecuteFallsBackToTheReferenceOfTheProjectForABranchWithoutABaseline(t 
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "trunk", casefiletest.Standing([]string{"fp-trunk"}, nil))
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-main"}, nil))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "release", former: []string{"dev", "trunk", "main"}}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "release", former: []string{"dev", "trunk", "main"}}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "feature"))
 
@@ -288,10 +297,119 @@ func TestExecuteKeepsTheOwnBaselineOfARequestedBranchOverTheReference(t *testing
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-main"}, nil))
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "feature", casefiletest.Standing([]string{"fp-feature"}, nil))
-	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "trunk", former: []string{"main"}}, baselinefinder.New(baselines))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "trunk", former: []string{"main"}}, baselinefinder.New(baselines), &fakeProjects{}, &fakeCheck{})
 
 	res, err := handler.Execute(context.Background(), newQuery(t, "feature"))
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"fp-feature"}, res.Fingerprints)
+}
+
+func TestExecuteByKeyResolvesTheProjectThroughTheContextThatOwnsIt(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1"}, []string{"a1"}))
+	projects := &fakeProjects{id: testProjectID}
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), projects, &fakeCheck{})
+	key, err := projectvo.NewKey("core")
+	require.NoError(t, err)
+	query, err := getbaseline.NewQueryByKey(testTenant.String(), key, "main")
+	require.NoError(t, err)
+
+	res, err := handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"core"}, projects.asked)
+	assert.Equal(t, []string{"fp1"}, res.Fingerprints)
+}
+
+func TestExecuteByAKeyThatDoesNotExistIsNotFound(t *testing.T) {
+	projects := &fakeProjects{err: failure.New("project not found", failure.NotFound)}
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()), projects, &fakeCheck{})
+	key, err := projectvo.NewKey("ghost")
+	require.NoError(t, err)
+	query, err := getbaseline.NewQueryByKey(testTenant.String(), key, "main")
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), query)
+
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestExecuteByIdDoesNotResolveAnyKey(t *testing.T) {
+	projects := &fakeProjects{}
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()), projects, &fakeCheck{})
+
+	_, err := handler.Execute(context.Background(), newQuery(t, "main"))
+
+	require.NoError(t, err)
+	assert.Empty(t, projects.asked)
+}
+
+func TestNewQueryByKeyRefusesWhatIsNotATenantNorAKey(t *testing.T) {
+	key, err := projectvo.NewKey("core")
+	require.NoError(t, err)
+
+	_, err = getbaseline.NewQueryByKey("x", key, "main")
+	require.ErrorIs(t, err, getbaseline.ErrInvalidQuery)
+
+	_, err = getbaseline.NewQueryByKey(testTenant.String(), projectvo.Key{}, "main")
+	require.ErrorIs(t, err, getbaseline.ErrInvalidQuery)
+}
+
+func TestExecuteChecksTheGavelspaceTheClientSaysBeforeAnswering(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1"}, nil))
+	check := &fakeCheck{}
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines), &fakeProjects{}, check)
+	query, err := getbaseline.NewQuery(testTenant.String(), testProjectID.String(), "main", getbaseline.WithGavelspace(" shop "))
+	require.NoError(t, err)
+
+	res, err := handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"shop"}, check.asked)
+	assert.Equal(t, testProjectID.String(), check.project)
+	assert.Equal(t, []string{"fp1"}, res.Fingerprints)
+}
+
+func TestExecuteChecksTheGavelspaceOfTheProjectAKeyNames(t *testing.T) {
+	check := &fakeCheck{}
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()), &fakeProjects{id: testProjectID}, check)
+	key, err := projectvo.NewKey("core")
+	require.NoError(t, err)
+	query, err := getbaseline.NewQueryByKey(testTenant.String(), key, "main", getbaseline.WithGavelspace("shop"))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, testProjectID.String(), check.project)
+}
+
+func TestExecuteRefusesAProjectOfAnotherGavelspaceAndReadsNoBaseline(t *testing.T) {
+	refusal := failure.New("the project core belongs to the gavelspace shop", failure.Conflict)
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main", err: errors.New("must not be read")}, baselinefinder.New(casefiletest.NewBaselines()), &fakeProjects{}, &fakeCheck{err: refusal})
+	query, err := getbaseline.NewQuery(testTenant.String(), testProjectID.String(), "main", getbaseline.WithGavelspace("store"))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, refusal)
+	assert.Equal(t, failure.Conflict, failure.Of(err))
+}
+
+func TestExecuteWithoutAGavelspaceChecksNothing(t *testing.T) {
+	check := &fakeCheck{}
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()), &fakeProjects{}, check)
+
+	_, err := handler.Execute(context.Background(), newQuery(t, "main"))
+
+	require.NoError(t, err)
+	assert.Empty(t, check.asked)
+}
+
+func TestNewQueryRefusesABlankGavelspace(t *testing.T) {
+	_, err := getbaseline.NewQuery(testTenant.String(), testProjectID.String(), "main", getbaseline.WithGavelspace("  "))
+
+	require.ErrorIs(t, err, getbaseline.ErrInvalidQuery)
 }

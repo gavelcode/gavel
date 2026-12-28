@@ -20,12 +20,12 @@ go_library(
         "//core/casefile/application/ingestevidence",
         "//core/casefile/application/list",
         "//core/casefile/application/listfindings",
-        "//core/casefile/application/projectids",
         "//core/casefile/application/runscope",
         "//core/platform/application/apperr",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
+        "//core/project/domain/valueobjects",
         "@com_github_oapi_codegen_runtime//types",
     ],
 )

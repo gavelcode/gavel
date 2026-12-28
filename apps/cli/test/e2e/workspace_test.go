@@ -212,7 +212,7 @@ projects:
       bridges:
         - name: shared
           aspect: //tools:one.bzl%one
-          sarif_suffix: .sarif
+          sarif_suffix: .shared.sarif
     - name: two
       pattern: //b/...
       tooling:
@@ -220,13 +220,14 @@ projects:
       bridges:
         - name: shared
           aspect: //tools:two.bzl%two
-          sarif_suffix: .sarif
+          sarif_suffix: .shared.sarif
 `
 	require.NoError(t, os.WriteFile(clashing, []byte(text), 0o644))
 
 	result := runGavelInDir(t, workspace, "init", "--from="+clashing)
 
 	assert.Equal(t, 1, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+	assert.Contains(t, result.Stdout+result.Stderr, "different aspects")
 	_, err := os.Stat(filepath.Join(workspace, ".gavel", "gavel.yaml"))
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }

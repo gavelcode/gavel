@@ -23,6 +23,21 @@ type Counts struct {
 	NewFindings   int
 	Violations    int
 	NewViolations int
+	NotCompared   string
+}
+
+func (counts Counts) findingsText() string {
+	if counts.NotCompared != "" {
+		return fmt.Sprintf("%d findings (not compared: %s)", counts.Findings, counts.NotCompared)
+	}
+	return fmt.Sprintf("%d findings (%d new)", counts.Findings, counts.NewFindings)
+}
+
+func (counts Counts) violationsText() string {
+	if counts.NotCompared != "" {
+		return fmt.Sprintf("%d violations (not compared: %s)", counts.Violations, counts.NotCompared)
+	}
+	return fmt.Sprintf("%d violations (%d new)", counts.Violations, counts.NewViolations)
 }
 
 func JudgeVerdict(verdict, caseFilePath string, counts Counts, coveragePercent float64, coverage CoverageDisplay, elapsed time.Duration) string {
@@ -38,9 +53,9 @@ func JudgeVerdict(verdict, caseFilePath string, counts Counts, coveragePercent f
 	if finalize.Approves(verdict) {
 		return "\n" + ui.Success.Render("\u2696  VERDICT: PASS") + ui.Dim.Render(coverageInfo+" \u2014 "+caseFilePath) + elapsedInfo + "\n"
 	}
-	detail := fmt.Sprintf("%d findings (%d new)", counts.Findings, counts.NewFindings)
+	detail := counts.findingsText()
 	if counts.Violations > 0 {
-		detail += fmt.Sprintf(", %d violations (%d new)", counts.Violations, counts.NewViolations)
+		detail += ", " + counts.violationsText()
 	}
 	return "\n" + ui.Error.Render(fmt.Sprintf("\u2696  VERDICT: FAIL \u2014 %s", detail)) + ui.Dim.Render(coverageInfo+" \u2014 "+caseFilePath) + elapsedInfo + "\n"
 }
@@ -117,6 +132,7 @@ type ProjectSummary struct {
 	Violations  int
 
 	NewViolations   int
+	NotCompared     string
 	CoverageDisplay CoverageDisplay
 }
 
@@ -145,13 +161,16 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 			failed++
 		}
 		findingsCol := fmt.Sprintf("%d (%d new)", proj.Findings, proj.NewFindings)
+		if proj.NotCompared != "" {
+			findingsCol = fmt.Sprintf("%d (not compared: %s)", proj.Findings, proj.NotCompared)
+		}
 		coverageCol := "—"
 		if proj.CoverageDisplay == CoverageShown {
 			coverageCol = figures.Figure(proj.Coverage).Text()
 		}
 		archCol := "—"
 		if proj.Violations > 0 {
-			archCol = fmt.Sprintf("%d violations (%d new)", proj.Violations, proj.NewViolations)
+			archCol = Counts{Violations: proj.Violations, NewViolations: proj.NewViolations, NotCompared: proj.NotCompared}.violationsText()
 		}
 		rows += fmt.Sprintf("  %-*s  %s   %10s  %10s  %s\n",
 			nameW, proj.Name, verdict, findingsCol, coverageCol, archCol)

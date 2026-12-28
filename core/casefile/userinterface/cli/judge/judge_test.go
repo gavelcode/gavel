@@ -1563,6 +1563,14 @@ func TestRun_UnmeasuredCoverageWithACoverageRuleFailsTheVerdictAndTheExitStatus(
 	assert.Contains(t, out, "coverage was not measured: no coverage data")
 }
 
+func TestRun_AnAbsoluteRunThatFailsSaysItsFindingsWereNotComparedInsteadOfNew(t *testing.T) {
+	out, err := runJudgeWithArgs(t, projectWithCoverageRule(t), "--absolute", "--no-baseline-update")
+
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, out, "findings (not compared: absolute run)")
+	assert.NotContains(t, out, "(0 new)")
+}
+
 func TestRun_UnmeasuredCoverageWithoutACoverageRuleStillPasses(t *testing.T) {
 	out, err := runJudgeWithArgs(t, newProject(t, "web", "//apps/web/..."), "--absolute", "--no-baseline-update")
 

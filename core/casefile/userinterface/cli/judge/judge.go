@@ -162,9 +162,10 @@ func summariesOf(results []judgeworkspace.ProjectResult) []render.ProjectSummary
 			Findings:    projResult.FindingsCount,
 			NewFindings: projResult.Newness.NewFindings,
 			Coverage:    projResult.CoveragePercent,
-			Violations:  projResult.Newness.NewViolations + projResult.Newness.AcceptedViolations,
+			Violations:  projResult.Newness.TotalViolations,
 
 			NewViolations: projResult.Newness.NewViolations,
+			NotCompared:   notComparedOf(projResult.Newness),
 
 			CoverageDisplay: coverageDisplay(projResult),
 		})
@@ -247,12 +248,20 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 	return nil
 }
 
+func notComparedOf(newness judgeworkspace.Newness) string {
+	if newness.Findings == judgeworkspace.AbsoluteRun {
+		return newness.Findings.String()
+	}
+	return ""
+}
+
 func countsOf(result judgeworkspace.ProjectResult) render.Counts {
 	return render.Counts{
 		Findings:      result.FindingsCount,
 		NewFindings:   result.Newness.NewFindings,
-		Violations:    result.Newness.NewViolations + result.Newness.AcceptedViolations,
+		Violations:    result.Newness.TotalViolations,
 		NewViolations: result.Newness.NewViolations,
+		NotCompared:   notComparedOf(result.Newness),
 	}
 }
 

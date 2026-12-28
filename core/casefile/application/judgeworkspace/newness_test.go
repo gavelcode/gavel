@@ -21,7 +21,7 @@ func TestMapSubmitResult_NewnessOfFindingsComesFromTheComparisonWithTheBaseline(
 
 	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{FindingsCount: 11}, "web", judgeworkspace.Options{})
 
-	assert.True(t, got.Newness.FindingsCompared)
+	assert.Equal(t, judgeworkspace.Compared, got.Newness.Findings)
 	assert.Equal(t, 2, got.Newness.NewFindings)
 	assert.Equal(t, 9, got.Newness.AcceptedFindings)
 }
@@ -31,18 +31,30 @@ func TestMapSubmitResult_WithoutABaselineEveryFindingIsNew(t *testing.T) {
 
 	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{FindingsCount: 7}, "web", judgeworkspace.Options{})
 
-	assert.False(t, got.Newness.FindingsCompared)
+	assert.Equal(t, judgeworkspace.NoBaseline, got.Newness.Findings)
 	assert.Equal(t, 7, got.Newness.NewFindings)
 	assert.Zero(t, got.Newness.AcceptedFindings)
 }
 
-func TestMapSubmitResult_AnAbsoluteRunCountsEveryFindingAsNew(t *testing.T) {
-	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 1, ExistingCount: 6}}
+func TestMapSubmitResult_InAnAbsoluteRunNothingIsNewNorAccepted(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 1, ExistingCount: 6, HasArchPrevious: true, NewViolationsCount: 1, ExistingViolationsCount: 1}}
+	collected := collectevidence.Result{FindingsCount: 7, Violations: []evidencedto.Violation{layerViolation("api/a.go")}}
 
-	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{FindingsCount: 7}, "web", judgeworkspace.Options{Absolute: true})
+	got := judgeworkspace.MapSubmitResult(submitted, collected, "web", judgeworkspace.Options{Absolute: true})
 
-	assert.Equal(t, 7, got.Newness.NewFindings)
+	assert.Equal(t, judgeworkspace.AbsoluteRun, got.Newness.Findings)
+	assert.Equal(t, judgeworkspace.AbsoluteRun, got.Newness.Violations)
+	assert.Zero(t, got.Newness.NewFindings)
 	assert.Zero(t, got.Newness.AcceptedFindings)
+	assert.Zero(t, got.Newness.NewViolations)
+	assert.Zero(t, got.Newness.AcceptedViolations)
+	assert.Equal(t, 1, got.Newness.TotalViolations)
+}
+
+func TestAComparisonSaysInWordsWhyAnAnswerWasNotCompared(t *testing.T) {
+	assert.Equal(t, "compared", judgeworkspace.Compared.String())
+	assert.Equal(t, "no baseline", judgeworkspace.NoBaseline.String())
+	assert.Equal(t, "absolute run", judgeworkspace.AbsoluteRun.String())
 }
 
 func TestMapSubmitResult_ViolationsAreCountedByIdentityNotByFile(t *testing.T) {
@@ -55,7 +67,7 @@ func TestMapSubmitResult_ViolationsAreCountedByIdentityNotByFile(t *testing.T) {
 
 	got := judgeworkspace.MapSubmitResult(submitted, collected, "web", judgeworkspace.Options{})
 
-	assert.True(t, got.Newness.ViolationsCompared)
+	assert.Equal(t, judgeworkspace.Compared, got.Newness.Violations)
 	assert.Equal(t, 1, got.Newness.NewViolations)
 	assert.Equal(t, 2, got.Newness.AcceptedViolations)
 }
@@ -68,7 +80,7 @@ func TestMapSubmitResult_WithoutABaselineEveryViolationIdentityIsNew(t *testing.
 
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collected, "web", judgeworkspace.Options{})
 
-	assert.False(t, got.Newness.ViolationsCompared)
+	assert.Equal(t, judgeworkspace.NoBaseline, got.Newness.Violations)
 	assert.Equal(t, 2, got.Newness.NewViolations)
 	assert.Zero(t, got.Newness.AcceptedViolations)
 }

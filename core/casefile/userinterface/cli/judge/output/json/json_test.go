@@ -691,8 +691,8 @@ func TestWrite_SaysHowManyFindingsAndViolationsAreNewAndHowManyAreAccepted(t *te
 	results := []judgeworkspace.ProjectResult{{
 		Name: "core",
 		Newness: judgeworkspace.Newness{
-			FindingsCompared: true, NewFindings: 2, AcceptedFindings: 9,
-			ViolationsCompared: true, NewViolations: 1, AcceptedViolations: 3,
+			Findings: judgeworkspace.Compared, NewFindings: 2, AcceptedFindings: 9,
+			Violations: judgeworkspace.Compared, NewViolations: 1, AcceptedViolations: 3,
 		},
 	}}
 
@@ -702,9 +702,30 @@ func TestWrite_SaysHowManyFindingsAndViolationsAreNewAndHowManyAreAccepted(t *te
 	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
 	newness := got["projects"].([]any)[0].(map[string]any)["newness"].(map[string]any)
 	assert.Equal(t, map[string]any{
-		"findings_compared": true, "new_findings": float64(2), "accepted_findings": float64(9),
-		"violations_compared": true, "new_violations": float64(1), "accepted_violations": float64(3),
+		"findings_compared": true, "findings_comparison": "compared", "new_findings": float64(2), "accepted_findings": float64(9),
+		"violations_compared": true, "violations_comparison": "compared", "new_violations": float64(1), "accepted_violations": float64(3),
 	}, newness)
+}
+
+func TestWrite_SaysWhyNothingWasComparedAndCountsNoNewFinding(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "absolute", Newness: judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun}},
+		{Name: "first", Newness: judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline, NewFindings: 4, Violations: judgeworkspace.NoBaseline}},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	absolute := got["projects"].([]any)[0].(map[string]any)["newness"].(map[string]any)
+	first := got["projects"].([]any)[1].(map[string]any)["newness"].(map[string]any)
+	assert.Equal(t, "absolute", absolute["findings_comparison"])
+	assert.Equal(t, "absolute", absolute["violations_comparison"])
+	assert.Equal(t, false, absolute["findings_compared"])
+	assert.Equal(t, float64(0), absolute["new_findings"])
+	assert.Equal(t, "no_baseline", first["findings_comparison"])
+	assert.Equal(t, float64(4), first["new_findings"])
 }
 
 func TestWrite_EachViolationCarriesItsIdentity(t *testing.T) {

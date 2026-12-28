@@ -241,3 +241,26 @@ func TestTheVerdictLineAndTheTableWriteTheSameFigureRoundedDown(t *testing.T) {
 	assert.Contains(t, table, "66.6%")
 	assert.NotContains(t, table, "66.7%")
 }
+
+func TestJudgeVerdictOfAnAbsoluteRunSaysNothingWasComparedInsteadOfCountingNewOnes(t *testing.T) {
+	counts := render.Counts{Findings: 40, Violations: 3, NotCompared: "absolute run"}
+
+	got := render.JudgeVerdict("fail", "core", counts, 60.0, render.CoverageShown, time.Second)
+
+	assert.Contains(t, got, "40 findings (not compared: absolute run)")
+	assert.Contains(t, got, "3 violations (not compared: absolute run)")
+	assert.NotContains(t, got, "new)")
+}
+
+func TestSummaryTableOfAnAbsoluteRunSaysNothingWasCompared(t *testing.T) {
+	projects := []render.ProjectSummary{
+		{Name: "core", Verdict: "fail", Findings: 40, Violations: 2, NotCompared: "absolute run"},
+		{Name: "web", Verdict: "pass", Findings: 1, NewFindings: 1},
+	}
+
+	got := render.SummaryTable(projects, time.Second)
+
+	assert.Contains(t, got, "40 (not compared: absolute run)")
+	assert.Contains(t, got, "2 violations (not compared: absolute run)")
+	assert.Contains(t, got, "1 (1 new)")
+}

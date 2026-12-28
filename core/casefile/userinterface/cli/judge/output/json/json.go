@@ -43,12 +43,27 @@ type toolFailureDTO struct {
 }
 
 type newnessDTO struct {
-	FindingsCompared   bool `json:"findings_compared"`
-	NewFindings        int  `json:"new_findings"`
-	AcceptedFindings   int  `json:"accepted_findings"`
-	ViolationsCompared bool `json:"violations_compared"`
-	NewViolations      int  `json:"new_violations"`
-	AcceptedViolations int  `json:"accepted_violations"`
+	FindingsCompared     bool   `json:"findings_compared"`
+	FindingsComparison   string `json:"findings_comparison"`
+	NewFindings          int    `json:"new_findings"`
+	AcceptedFindings     int    `json:"accepted_findings"`
+	ViolationsCompared   bool   `json:"violations_compared"`
+	ViolationsComparison string `json:"violations_comparison"`
+	NewViolations        int    `json:"new_violations"`
+	AcceptedViolations   int    `json:"accepted_violations"`
+}
+
+func toNewnessDTO(newness judgeworkspace.Newness) newnessDTO {
+	return newnessDTO{
+		FindingsCompared:     newness.Findings == judgeworkspace.Compared,
+		FindingsComparison:   newness.Findings.Key(),
+		NewFindings:          newness.NewFindings,
+		AcceptedFindings:     newness.AcceptedFindings,
+		ViolationsCompared:   newness.Violations == judgeworkspace.Compared,
+		ViolationsComparison: newness.Violations.Key(),
+		NewViolations:        newness.NewViolations,
+		AcceptedViolations:   newness.AcceptedViolations,
+	}
 }
 
 type violationDTO struct {
@@ -163,7 +178,7 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		Findings:               toFindingDTOs(result),
 		Violations:             toViolationDTOs(result),
 		Delta:                  toDeltaDTO(result),
-		Newness:                newnessDTO(result.Newness),
+		Newness:                toNewnessDTO(result.Newness),
 		BuildWarning:           result.BuildWarning,
 		CoverageWarning:        render.CoverageNotes(result.CoverageNotes),
 		UnanalyzedTools:        result.UnanalyzedTools,

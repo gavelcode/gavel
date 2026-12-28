@@ -6,11 +6,12 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 )
 
 type DeclarationFile interface {
 	Locate(workspace, explicit string) (path string, exists bool)
-	Write(path string, declaration loadgavelspace.Declaration) error
+	Write(path string, declared declaration.Declaration) error
 	Copy(source, path string) error
 }
 

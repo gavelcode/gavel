@@ -8,13 +8,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -76,16 +75,11 @@ projects:
       go: [golangci-lint]
 `
 
-func declarationOf(t *testing.T, content string) loadgavelspace.Declaration {
+func declarationOf(t *testing.T, content string) declaration.Declaration {
 	t.Helper()
 	parsed, err := gavelconfig.Parse([]byte(content))
 	require.NoError(t, err)
-	return loadgavelspace.Declaration{
-		TenantID:  tenant.LocalTenantID,
-		Name:      parsed.Name(),
-		Projects:  parsed.Projects(),
-		Workspace: parsed.Workspace(),
-	}
+	return parsed
 }
 
 func TestWriteIsParsedAsTheSameDeclarationWithEveryKindOfRule(t *testing.T) {
@@ -96,9 +90,9 @@ func TestWriteIsParsedAsTheSameDeclarationWithEveryKindOfRule(t *testing.T) {
 	reread, err := gavelconfig.ParseFile(path)
 
 	require.NoError(t, err)
-	assert.Equal(t, declared.Name, reread.Name())
-	assert.Equal(t, declared.Projects, reread.Projects())
-	assert.Equal(t, declared.Workspace, reread.Workspace())
+	assert.Equal(t, declared.Name(), reread.Name())
+	assert.Equal(t, declared.Projects(), reread.Projects())
+	assert.Equal(t, declared.Workspace(), reread.Workspace())
 }
 
 func TestWriteIsStableWhenWrittenAgain(t *testing.T) {
@@ -109,7 +103,7 @@ func TestWriteIsStableWhenWrittenAgain(t *testing.T) {
 	require.NoError(t, err)
 	second := filepath.Join(t.TempDir(), "gavel.yaml")
 
-	require.NoError(t, gavelconfig.Write(second, loadgavelspace.Declaration{Name: reread.Name(), Projects: reread.Projects(), Workspace: reread.Workspace()}))
+	require.NoError(t, gavelconfig.Write(second, reread))
 
 	firstBytes, err := os.ReadFile(first)
 	require.NoError(t, err)
@@ -145,7 +139,7 @@ func TestWriteOmitsWhatWasNotDeclared(t *testing.T) {
 	assert.Equal(t, "name: test-mono\nprojects:\n    - name: api\n      pattern: //api/...\n      tooling: {}\n", string(written))
 }
 
-func starterDeclaration(t *testing.T, server gavelspacevo.ServerConfig) loadgavelspace.Declaration {
+func starterDeclaration(t *testing.T, server gavelspacevo.ServerConfig) declaration.Declaration {
 	t.Helper()
 	name, err := gavelspacevo.NewGavelspaceID("my-repo")
 	require.NoError(t, err)
@@ -171,7 +165,9 @@ func starterDeclaration(t *testing.T, server gavelspacevo.ServerConfig) loadgave
 	}
 	declared, err := workspace.New(server, nil)
 	require.NoError(t, err)
-	return loadgavelspace.Declaration{Name: name, Projects: projects, Workspace: declared}
+	built, err := declaration.New(name, projects, declared)
+	require.NoError(t, err)
+	return built
 }
 
 const starterText = `name: my-repo

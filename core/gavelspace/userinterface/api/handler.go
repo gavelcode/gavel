@@ -159,7 +159,7 @@ func (h *Handler) DeclareGavelspace(ctx context.Context, req gen.DeclareGavelspa
 		case classified && kind == apperr.NotFound:
 			return gen.DeclareGavelspace404JSONResponse(httpx.NewProblem(http.StatusNotFound, reason)), nil
 		case classified && kind == apperr.Conflict:
-			return gen.DeclareGavelspace409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
+			return gen.DeclareGavelspace409JSONResponse(httpx.NewProblem(http.StatusConflict, adviseOnTaken(err, reason))), nil
 		case classified && kind == apperr.Validation:
 			return gen.DeclareGavelspace400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(reason)}, nil
 		default:
@@ -194,7 +194,7 @@ func (h *Handler) RegisterGavelspaceProject(ctx context.Context, req gen.Registe
 		case classified && kind == apperr.Validation:
 			return gen.RegisterGavelspaceProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(reason)}, nil
 		case classified && kind == apperr.Conflict:
-			return gen.RegisterGavelspaceProject409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
+			return gen.RegisterGavelspaceProject409JSONResponse(httpx.NewProblem(http.StatusConflict, adviseOnTaken(err, reason))), nil
 		default:
 			return nil, fmt.Errorf("register project in gavelspace %s: %w", req.Name, err)
 		}

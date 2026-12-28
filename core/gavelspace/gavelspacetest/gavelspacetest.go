@@ -7,7 +7,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 )
 
 func ID(tb testing.TB, value string) valueobjects.GavelspaceID {
@@ -36,3 +38,10 @@ func Projects(tb testing.TB, projects ...declaredproject.Project) declaredprojec
 }
 
 var Moment = time.Date(2026, 5, 21, 12, 0, 0, 0, time.UTC)
+
+func Declaration(tb testing.TB, name string, declared workspace.Workspace, projects ...declaredproject.Project) declaration.Declaration {
+	tb.Helper()
+	built, err := declaration.New(ID(tb, name), Projects(tb, projects...), declared)
+	require.NoError(tb, err)
+	return built
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
@@ -20,72 +21,73 @@ import (
 	projectlanguage "github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
-func ParseFile(path string) (WorkspaceConfig, error) {
+func ParseFile(path string) (declaration.Declaration, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return WorkspaceConfig{}, fmt.Errorf("%w: %s: %w", ErrReadConfig, path, err)
+		return declaration.Declaration{}, fmt.Errorf("%w: %s: %w", ErrReadConfig, path, err)
 	}
 	return Parse(data)
 }
 
-func Parse(data []byte) (WorkspaceConfig, error) {
+func Parse(data []byte) (declaration.Declaration, error) {
 	var dto configDTO
 	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&dto); err != nil {
-		return WorkspaceConfig{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}
 	if err := noteWrittenGates(data, &dto); err != nil {
-		return WorkspaceConfig{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}
-	cfg, err := mapToDomain(dto)
+	parts, err := mapToDomain(dto)
 	if err != nil {
-
-		return WorkspaceConfig{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}
-	return cfg, nil
+	declared, err := declaration.New(parts.name, parts.projects, parts.workspace)
+	if err != nil {
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+	}
+	return declared, nil
 }
 
-func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
-	if len(dto.Projects) == 0 {
-		return WorkspaceConfig{}, fmt.Errorf("%w: must define at least one project", loadgavelspace.ErrInvalidDeclaration)
-	}
+type declarationParts struct {
+	name      gavelspacevo.GavelspaceID
+	projects  declaredproject.Projects
+	workspace workspace.Workspace
+}
 
+func mapToDomain(dto configDTO) (declarationParts, error) {
 	gavelspaceID, err := gavelspacevo.NewGavelspaceID(dto.Name)
 	if err != nil {
-		return WorkspaceConfig{}, fmt.Errorf("name: %w", err)
+		return declarationParts{}, fmt.Errorf("name: %w", err)
 	}
 
 	projects := declaredproject.Projects{}
 	for index, pdto := range dto.Projects {
 		project, err := buildProject(pdto, dto.DefaultBranch)
 		if err != nil {
-			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: %w", index, pdto.Name, err)
+			return declarationParts{}, fmt.Errorf("projects[%d] %q: %w", index, pdto.Name, err)
 		}
 		projects, err = projects.Add(project)
 		if err != nil {
-			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: %w", index, pdto.Name, err)
+			return declarationParts{}, fmt.Errorf("projects[%d] %q: %w", index, pdto.Name, err)
 		}
 	}
 
 	if dto.RemovedFindingsSource.Kind != 0 {
-		return WorkspaceConfig{}, errFindingsSourceRemoved
+		return declarationParts{}, errFindingsSourceRemoved
 	}
 
 	server, err := gavelspacevo.NewServerConfig(dto.Server.URL, dto.Server.Token)
 	if err != nil {
-		return WorkspaceConfig{}, fmt.Errorf("server: %w", err)
+		return declarationParts{}, fmt.Errorf("server: %w", err)
 	}
 	workspaceDeclared, err := workspace.New(server, dto.BazelConfig)
 	if err != nil {
-		return WorkspaceConfig{}, fmt.Errorf("bazel_config: %w", err)
+		return declarationParts{}, fmt.Errorf("bazel_config: %w", err)
 	}
 
-	return WorkspaceConfig{
-		name:      gavelspaceID,
-		projects:  projects,
-		workspace: workspaceDeclared,
-	}, nil
+	return declarationParts{name: gavelspaceID, projects: projects, workspace: workspaceDeclared}, nil
 }
 
 func buildProject(dto projectDTO, defaultBranch *string) (declaredproject.Project, error) {

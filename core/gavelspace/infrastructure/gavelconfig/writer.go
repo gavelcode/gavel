@@ -9,8 +9,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 )
 
@@ -21,8 +21,8 @@ const (
 	ownerReadWrite    = 0o600
 )
 
-func Write(path string, declaration loadgavelspace.Declaration) error {
-	dto, err := declarationDTO(declaration)
+func Write(path string, declared declaration.Declaration) error {
+	dto, err := declarationDTO(declared)
 	if err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
@@ -31,7 +31,7 @@ func Write(path string, declaration loadgavelspace.Declaration) error {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	mode := os.FileMode(publicPermission)
-	if declaration.Workspace.Server().Token() != "" {
+	if declared.Workspace().Server().Token() != "" {
 		mode = privatePermission
 	}
 	return replaceFile(path, data, mode)
@@ -94,13 +94,13 @@ func writeAndClose(file *os.File, data []byte) error {
 	return nil
 }
 
-func declarationDTO(declaration loadgavelspace.Declaration) (configDTO, error) {
-	projects := declaration.Projects.List()
+func declarationDTO(declared declaration.Declaration) (configDTO, error) {
+	projects := declared.Projects().List()
 	dto := configDTO{
-		Name:        declaration.Name.String(),
-		BazelConfig: declaration.Workspace.BazelConfigs(),
+		Name:        declared.Name().String(),
+		BazelConfig: declared.Workspace().BazelConfigs(),
 	}
-	if server := declaration.Workspace.Server(); server.IsConfigured() {
+	if server := declared.Workspace().Server(); server.IsConfigured() {
 		dto.Server = serverDTO{URL: server.URL(), Token: server.Token()}
 	}
 	branch, err := sharedBranch(projects)
@@ -198,8 +198,8 @@ func (*DeclarationFile) Locate(workspace, explicit string) (string, bool) {
 	return Locate(workspace, explicit)
 }
 
-func (*DeclarationFile) Write(path string, declaration loadgavelspace.Declaration) error {
-	return Write(path, declaration)
+func (*DeclarationFile) Write(path string, declared declaration.Declaration) error {
+	return Write(path, declared)
 }
 
 func (*DeclarationFile) Copy(source, path string) error { return Copy(source, path) }

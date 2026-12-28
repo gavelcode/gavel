@@ -19,6 +19,7 @@ go_library(
         "//core/gavelspace/domain/valueobjects",
         "//core/gavelspace/domain/valueobjects/analysisplan",
         "//core/gavelspace/domain/valueobjects/archpolicy",
+        "//core/gavelspace/domain/valueobjects/declaration",
         "//core/gavelspace/domain/valueobjects/declaredproject",
         "//core/gavelspace/domain/valueobjects/workspace",
         "//core/organization/domain/valueobjects/tenant",

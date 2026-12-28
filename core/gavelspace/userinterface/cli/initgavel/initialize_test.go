@@ -17,10 +17,15 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/initgavel"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 const fixedWorkspace = "/repo"
@@ -47,13 +52,48 @@ func (w *world) Locate(_, explicit string) (string, bool) {
 	}
 	return "/repo/.gavel/gavel.yaml", w.exists
 }
-func (w *world) Write(string, loadgavelspace.Declaration) error { w.declared = true; return nil }
-func (w *world) Copy(string, string) error                      { w.declared = true; return nil }
+func (w *world) Write(string, declaration.Declaration) error { w.declared = true; return nil }
+func (w *world) Copy(string, string) error                   { w.declared = true; return nil }
 func (w *world) Execute(context.Context, loadgavelspace.Query) (loadgavelspace.Result, error) {
-	return loadgavelspace.Result{View: loadgavelspace.WorkspaceView{
-		GavelspaceName: "test-project",
-		Projects:       []loadgavelspace.ProjectView{{Name: "api", TargetPattern: "//api/...", ToolSelection: w.selection}},
-	}}, w.loadErr
+	return loadgavelspace.Result{
+		Declaration: w.declarationOf(),
+		View: loadgavelspace.WorkspaceView{
+			GavelspaceName: "test-project",
+			Projects:       []loadgavelspace.ProjectView{{Name: "api", TargetPattern: "//api/...", ToolSelection: w.selection}},
+		},
+	}, w.loadErr
+}
+
+func (w *world) declarationOf() declaration.Declaration {
+	pattern, err := projectvo.NewTargetPattern("//api/...")
+	if err != nil {
+		panic(err)
+	}
+	scope, err := projectvo.NewScope(pattern, nil)
+	if err != nil {
+		panic(err)
+	}
+	plan, err := analysisplan.NewPlan(scope, w.selection, nil, analysisplan.CoverageOptions{})
+	if err != nil {
+		panic(err)
+	}
+	project, err := declaredproject.New("api", pattern, nil, nil, plan)
+	if err != nil {
+		panic(err)
+	}
+	projects, err := declaredproject.Projects{}.Add(project)
+	if err != nil {
+		panic(err)
+	}
+	name, err := gavelspacevo.NewGavelspaceID("test-project")
+	if err != nil {
+		panic(err)
+	}
+	declared, err := declaration.New(name, projects, workspace.Workspace{})
+	if err != nil {
+		panic(err)
+	}
+	return declared
 }
 func (w *world) Preview(tenant.TenantID, declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
 	return loadgavelspace.ProjectDraft{}, nil

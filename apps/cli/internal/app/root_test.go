@@ -22,6 +22,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -146,9 +147,9 @@ func (stubLoader) Execute(context.Context, loadgavelspace.Query) (loadgavelspace
 
 type stubFiles struct{}
 
-func (stubFiles) Locate(string, string) (string, bool)           { return "", false }
-func (stubFiles) Write(string, loadgavelspace.Declaration) error { return nil }
-func (stubFiles) Copy(string, string) error                      { return nil }
+func (stubFiles) Locate(string, string) (string, bool)        { return "", false }
+func (stubFiles) Write(string, declaration.Declaration) error { return nil }
+func (stubFiles) Copy(string, string) error                   { return nil }
 
 type stubRules struct{}
 

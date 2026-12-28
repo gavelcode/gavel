@@ -103,3 +103,39 @@ func TestParseShouldRejectUnknownBridgeField(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func twoProjectsConfig(first, second string) []byte {
+	return []byte(`
+name: my-monorepo
+projects:
+  - name: one
+    pattern: //one/...
+    tooling:
+      go: [golangci-lint]
+    bridges:
+      - ` + first + `
+  - name: two
+    pattern: //two/...
+    tooling:
+      go: [golangci-lint]
+    bridges:
+      - ` + second + `
+`)
+}
+
+func TestParseShouldRejectOneBridgeNameGivenToTwoAspectsInTwoProjects(t *testing.T) {
+	_, err := gavelconfig.Parse(twoProjectsConfig(
+		"{name: shared, aspect: '//t:one.bzl%one', sarif_suffix: .shared.sarif}",
+		"{name: shared, aspect: '//t:two.bzl%two', sarif_suffix: .shared.sarif}"))
+
+	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	assert.Contains(t, err.Error(), `bridge "shared" is declared with different aspects or build_flags in different projects`)
+}
+
+func TestParseShouldAcceptTheSameBridgeInTwoProjects(t *testing.T) {
+	same := "{name: shared, aspect: '//t:one.bzl%one', sarif_suffix: .shared.sarif}"
+
+	_, err := gavelconfig.Parse(twoProjectsConfig(same, same))
+
+	require.NoError(t, err)
+}

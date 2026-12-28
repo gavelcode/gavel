@@ -54,16 +54,24 @@ func (plan Plan) Scope() valueobjects.Scope { return plan.scope }
 func (plan Plan) Selection() map[string][]string { return copySelection(plan.selection) }
 
 func (plan Plan) ToolsNeedingArchitectureFile() []string {
-	var needing []string
+	var selected []string
 	for _, tools := range plan.selection {
-		for _, tool := range tools {
-			if Tool(tool).ReadsArchitectureFile() && !slices.Contains(needing, tool) {
-				needing = append(needing, tool)
-			}
+		selected = append(selected, tools...)
+	}
+	return Tools(selected).ReadingArchitectureFile()
+}
+
+type Tools []string
+
+func (tools Tools) ReadingArchitectureFile() []string {
+	var reading []string
+	for _, tool := range tools {
+		if Tool(tool).ReadsArchitectureFile() && !slices.Contains(reading, tool) {
+			reading = append(reading, tool)
 		}
 	}
-	slices.Sort(needing)
-	return needing
+	slices.Sort(reading)
+	return reading
 }
 
 func (plan Plan) Bridges() []Bridge { return append([]Bridge(nil), plan.bridges...) }

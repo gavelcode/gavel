@@ -5,15 +5,16 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
 type Result struct {
-	ConfigPath string
-	View       WorkspaceView
-	Declared   []declaredproject.Project
+	ConfigPath  string
+	View        WorkspaceView
+	Declaration declaration.Declaration
 }
 
 type WorkspaceView struct {
@@ -82,18 +83,18 @@ type ArchDenyRuleView struct {
 	Deny   []string
 }
 
-func buildView(tenantID tenant.TenantID, name valueobjects.GavelspaceID, declared workspace.Workspace, server valueobjects.ServerConfig, projects []declaredproject.Project, drafts []ProjectDraft) WorkspaceView {
+func buildView(tenantID tenant.TenantID, declared declaration.Declaration, server valueobjects.ServerConfig, drafts []ProjectDraft) WorkspaceView {
 	view := WorkspaceView{
 		TenantID:       tenantID.String(),
-		GavelspaceName: name.String(),
-		BazelConfigs:   declared.BazelConfigs(),
-		ArchPolicy:     archPolicyView(declared),
+		GavelspaceName: declared.Name().String(),
+		BazelConfigs:   declared.Workspace().BazelConfigs(),
+		ArchPolicy:     archPolicyView(declared.Workspace()),
 	}
 	if server.IsConfigured() {
 		view.ServerURL = server.URL()
 		view.ServerToken = server.Token()
 	}
-	for index, project := range projects {
+	for index, project := range declared.Projects().List() {
 		view.Projects = append(view.Projects, projectView(project, drafts[index], view.BazelConfigs))
 	}
 	return view

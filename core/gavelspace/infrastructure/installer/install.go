@@ -25,10 +25,7 @@ var (
 )
 
 func (i *Installer) Install(workspace string, tooling []string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
-	declared, err := distinctBridges(bridges)
-	if err != nil {
-		return nil, err
-	}
+	declared := distinctBridges(bridges)
 
 	modified := make(map[string]bool)
 

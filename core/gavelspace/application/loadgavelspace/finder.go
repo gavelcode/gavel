@@ -1,20 +1,16 @@
 package loadgavelspace
 
 import (
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
-type Declaration struct {
-	ConfigPath string
-	TenantID   tenant.TenantID
-	Name       valueobjects.GavelspaceID
-	Projects   declaredproject.Projects
-	Workspace  workspace.Workspace
+type Found struct {
+	ConfigPath  string
+	TenantID    tenant.TenantID
+	Declaration declaration.Declaration
 }
 
 type Finder interface {
-	Load(workspace, explicitConfig string) (Declaration, error)
+	Load(workspace, explicitConfig string) (Found, error)
 }

@@ -45,6 +45,7 @@ import (
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	declarationvo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
@@ -275,17 +276,17 @@ type fakeFinder struct {
 	projects    []projectagg.Project
 	server      gavelspacevo.ServerConfig
 	plans       map[projectvo.ProjectID]analysisplan.Plan
-	declaration *loadgavelspace.Declaration
+	declaration *loadgavelspace.Found
 	err         error
 }
 
-func (f fakeFinder) Load(_, _ string) (loadgavelspace.Declaration, error) {
+func (f fakeFinder) Load(_, _ string) (loadgavelspace.Found, error) {
 	if f.declaration != nil {
 		return *f.declaration, f.err
 	}
 	declared, err := workspace.New(f.server, nil)
 	if err != nil {
-		return loadgavelspace.Declaration{}, fmt.Errorf("fake workspace: %w", err)
+		return loadgavelspace.Found{}, fmt.Errorf("fake workspace: %w", err)
 	}
 	listed := make([]declaredproject.Project, 0, len(f.projects))
 	for _, fixture := range f.projects {
@@ -293,16 +294,16 @@ func (f fakeFinder) Load(_, _ string) (loadgavelspace.Declaration, error) {
 		if !planned {
 			scope, err := projectvo.NewScope(fixture.Pattern(), nil)
 			if err != nil {
-				return loadgavelspace.Declaration{}, fmt.Errorf("fake scope: %w", err)
+				return loadgavelspace.Found{}, fmt.Errorf("fake scope: %w", err)
 			}
 			plan, err = analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
 			if err != nil {
-				return loadgavelspace.Declaration{}, fmt.Errorf("fake plan: %w", err)
+				return loadgavelspace.Found{}, fmt.Errorf("fake plan: %w", err)
 			}
 		}
 		project, err := declaredproject.New(fixture.Name().String(), fixture.Pattern(), nil, nil, plan)
 		if err != nil {
-			return loadgavelspace.Declaration{}, fmt.Errorf("fake declared project: %w", err)
+			return loadgavelspace.Found{}, fmt.Errorf("fake declared project: %w", err)
 		}
 		listed = append(listed, project)
 	}
@@ -311,10 +312,14 @@ func (f fakeFinder) Load(_, _ string) (loadgavelspace.Declaration, error) {
 		var err error
 		projects, err = projects.Add(project)
 		if err != nil {
-			return loadgavelspace.Declaration{}, fmt.Errorf("fake declared projects: %w", err)
+			return loadgavelspace.Found{}, fmt.Errorf("fake declared projects: %w", err)
 		}
 	}
-	return loadgavelspace.Declaration{TenantID: f.gavelspace.TenantID(), Name: f.gavelspace.ID(), Projects: projects, Workspace: declared}, f.err
+	built, err := declarationvo.New(f.gavelspace.ID(), projects, declared)
+	if err != nil {
+		return loadgavelspace.Found{}, fmt.Errorf("fake declaration: %w", err)
+	}
+	return loadgavelspace.Found{TenantID: f.gavelspace.TenantID(), Declaration: built}, f.err
 }
 
 type fixtureProjects struct {

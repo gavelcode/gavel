@@ -13,17 +13,21 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/resolveserver"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 type fakeFinder struct {
-	declaration loadgavelspace.Declaration
+	declaration loadgavelspace.Found
 	err         error
 	asked       []string
 }
 
-func (f *fakeFinder) Load(workspace, explicit string) (loadgavelspace.Declaration, error) {
+func (f *fakeFinder) Load(workspace, explicit string) (loadgavelspace.Found, error) {
 	f.asked = append(f.asked, workspace+"|"+explicit)
 	return f.declaration, f.err
 }
@@ -32,7 +36,19 @@ func declaring(t *testing.T, address, token string) *fakeFinder {
 	t.Helper()
 	declared, err := workspace.New(gavelspacetest.Server(t, address, token), nil)
 	require.NoError(t, err)
-	return &fakeFinder{declaration: loadgavelspace.Declaration{Workspace: declared}}
+	return &fakeFinder{declaration: loadgavelspace.Found{Declaration: gavelspacetest.Declaration(t, "mono", declared, onlyProject(t))}}
+}
+
+func onlyProject(t *testing.T) declaredproject.Project {
+	t.Helper()
+	pattern := projecttest.TargetPattern(t, "//core/...")
+	scope, err := projectvo.NewScope(pattern, nil)
+	require.NoError(t, err)
+	plan, err := analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
+	require.NoError(t, err)
+	project, err := declaredproject.New("core", pattern, nil, nil, plan)
+	require.NoError(t, err)
+	return project
 }
 
 func failing(err error) *fakeFinder { return &fakeFinder{err: err} }

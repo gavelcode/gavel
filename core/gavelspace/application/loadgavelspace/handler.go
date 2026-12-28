@@ -6,9 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"slices"
-	"strconv"
-	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 )
@@ -45,12 +42,12 @@ func WithLogger(log *slog.Logger) HandlerOption {
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	declaration, err := h.finder.Load(query.Workspace(), query.ConfigPath())
+	found, err := h.finder.Load(query.Workspace(), query.ConfigPath())
 	if err != nil {
 		return Result{}, fmt.Errorf("load workspace: %w", err)
 	}
-	declared := declaration.Workspace
-	server, err := declared.Server().GivenByHand(query.ServerAddress(), query.ServerToken())
+	declared := found.Declaration
+	server, err := declared.Workspace().Server().GivenByHand(query.ServerAddress(), query.ServerToken())
 	if err != nil {
 		return Result{}, fmt.Errorf("load workspace: --server: %w", err)
 	}
@@ -72,35 +69,35 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		}
 	}
 
-	tenantID := declaration.TenantID
-	projects := declaration.Projects.List()
+	projects := declared.Projects().List()
 	drafts := make([]ProjectDraft, 0, len(projects))
 	for index, project := range projects {
-		draft, err := h.rules.Preview(tenantID, project)
+		draft, err := h.rules.Preview(found.TenantID, project)
 		if err != nil {
 			var fault *FileError
 			if errors.As(err, &fault) {
-				return Result{}, fmt.Errorf("load workspace: %w", NewDeclarationError(declaration.ConfigPath, fmt.Errorf("%w: %w", ErrInvalidDeclaration, fault)))
+				return Result{}, fmt.Errorf("load workspace: %w", NewDeclarationError(found.ConfigPath, fmt.Errorf("%w: %w", ErrInvalidDeclaration, fault)))
 			}
-			return Result{}, fmt.Errorf("load workspace: %w", NewDeclarationError(declaration.ConfigPath, fmt.Errorf("%w: projects[%d] %q: %w", ErrInvalidDeclaration, index, project.Name(), err)))
+			return Result{}, fmt.Errorf("load workspace: %w", NewDeclarationError(found.ConfigPath, fmt.Errorf("%w: projects[%d] %q: %w", ErrInvalidDeclaration, index, project.Name(), err)))
 		}
 		drafts = append(drafts, draft)
 	}
 
-	if query.ProjectFilter() != "" {
-		index := indexByName(projects, query.ProjectFilter())
-		if index < 0 {
-			return Result{}, fmt.Errorf("%w: project %q not found in config", ErrInvalidQuery, query.ProjectFilter())
+	if filter := query.ProjectFilter(); filter != "" {
+		index := indexByName(projects, filter)
+		selected, known := declared.Only(filter)
+		if !known {
+			return Result{}, fmt.Errorf("%w: project %q not found in config", ErrInvalidQuery, filter)
 		}
-		projects, drafts = projects[index:index+1], drafts[index:index+1]
+		declared, drafts = selected, drafts[index:index+1]
 	}
 
-	view := buildView(declaration.TenantID, declaration.Name, declared, server, projects, drafts)
+	view := buildView(found.TenantID, declared, server, drafts)
 	view.ArchPolicyError = archPolicyError
-	if missingArchPolicy {
-		view.ArchPolicyError = missingPolicyReason(projects)
+	if need, lacking := declared.LackingArchitecture(); lacking && missingArchPolicy {
+		view.ArchPolicyError = "it does not exist, and " + need.Sentence() + ": write it, or " + need.TakeOut()
 	}
-	return Result{ConfigPath: declaration.ConfigPath, View: view, Declared: projects}, nil
+	return Result{ConfigPath: found.ConfigPath, View: view, Declaration: declared}, nil
 }
 
 func indexByName(projects []declaredproject.Project, name string) int {
@@ -110,30 +107,4 @@ func indexByName(projects []declaredproject.Project, name string) int {
 		}
 	}
 	return -1
-}
-
-func missingPolicyReason(projects []declaredproject.Project) string {
-	var names, tools []string
-	for _, project := range projects {
-		needing := project.Plan().ToolsNeedingArchitectureFile()
-		if len(needing) == 0 {
-			continue
-		}
-		names = append(names, strconv.Quote(project.Name()))
-		for _, tool := range needing {
-			if !slices.Contains(tools, tool) {
-				tools = append(tools, tool)
-			}
-		}
-	}
-	slices.Sort(tools)
-	selected := strings.Join(tools, " and ")
-	switch len(names) {
-	case 0:
-		return ""
-	case 1:
-		return "it does not exist, and project " + names[0] + " selects " + selected + ": write it, or take " + selected + " out of its tooling"
-	default:
-		return "it does not exist, and projects " + strings.Join(names, ", ") + " select " + selected + ": write it, or take " + selected + " out of their tooling"
-	}
 }

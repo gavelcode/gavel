@@ -72,6 +72,7 @@ go_test(
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects",
         "//core/gavelspace/domain/valueobjects/analysisplan",
+        "//core/gavelspace/domain/valueobjects/declaration",
         "//core/gavelspace/domain/valueobjects/declaredproject",
         "//core/gavelspace/domain/valueobjects/workspace",
         "//core/gavelspace/gavelspacetest",

@@ -36,10 +36,10 @@ func (h *Handler) declaredServer(query Query) (valueobjects.ServerConfig, error)
 	if query.Workspace() == "" {
 		return valueobjects.ServerConfig{}, nil
 	}
-	declaration, err := h.finder.Load(query.Workspace(), "")
+	found, err := h.finder.Load(query.Workspace(), "")
 	switch {
 	case err == nil:
-		return declaration.Workspace.Server(), nil
+		return found.Declaration.Workspace().Server(), nil
 	case query.Address() != "", errors.Is(err, fs.ErrNotExist):
 		return valueobjects.ServerConfig{}, nil
 	default:

@@ -24,11 +24,11 @@ import (
 )
 
 type fakeFinder struct {
-	declaration loadgavelspace.Declaration
+	declaration loadgavelspace.Found
 	err         error
 }
 
-func (f fakeFinder) Load(_, explicit string) (loadgavelspace.Declaration, error) {
+func (f fakeFinder) Load(_, explicit string) (loadgavelspace.Found, error) {
 	declaration := f.declaration
 	if explicit != "" {
 		declaration.ConfigPath = explicit
@@ -72,7 +72,7 @@ var codeQualityGate = map[string][]loadgavelspace.GateRuleView{
 func TestConfigOutputsJSON(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
-	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID(), Projects: gavelspacetest.Projects(t, proj)}}
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
 	handler := loadgavelspace.NewHandler(finder, fakeRules{gate: codeQualityGate})
 
 	cmd := config.NewCommand(workspaceOK, handler)
@@ -128,7 +128,7 @@ func TestConfigHandlerError(t *testing.T) {
 
 func TestConfigShowsTheFileTheFinderReadWhenNoPathWasGiven(t *testing.T) {
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{declaration: loadgavelspace.Declaration{ConfigPath: "/ws/.gavel/gavel.yaml", TenantID: gs.TenantID(), Name: gs.ID()}}
+	finder := fakeFinder{declaration: loadgavelspace.Found{ConfigPath: "/ws/.gavel/gavel.yaml", TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
 	handler := loadgavelspace.NewHandler(finder, fakeRules{})
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -185,7 +185,7 @@ func TestConfigIncludesServerURL(t *testing.T) {
 	declared, err := workspace.New(gavelspacetest.Server(t, "https://gavel.example.com", "tok"), nil)
 	require.NoError(t, err)
 
-	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID(), Projects: gavelspacetest.Projects(t, newProject(t, "core", "//core/...")), Workspace: declared}}
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), declared, newProject(t, "core", "//core/..."))}}
 	handler := loadgavelspace.NewHandler(finder, fakeRules{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
@@ -218,7 +218,7 @@ func (l failingArchLoader) LoadPolicy(string) (archpolicy.Policy, error) {
 
 func TestConfigTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
-	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID()}}
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
 	handler := loadgavelspace.NewHandler(finder, fakeRules{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: errors.New("field deny_rules not found")}))
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -243,7 +243,7 @@ func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 		{Subtype: "license", Strategy: "forbidden_list", Forbidden: []string{"GPL-3.0", "AGPL-3.0"}},
 		{Subtype: "violations", Strategy: "max_violations"},
 	}}
-	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: space.TenantID(), Name: space.ID(), Projects: gavelspacetest.Projects(t, proj)}}
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: space.TenantID(), Declaration: gavelspacetest.Declaration(t, space.ID().String(), workspace.Workspace{}, proj)}}
 	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(finder, fakeRules{gate: gate}))
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)

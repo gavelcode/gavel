@@ -440,3 +440,32 @@ func TestGavelspaceHandlersRejectUnauthenticated(t *testing.T) {
 	require.NoError(t, err)
 	assert.IsType(t, gen.RemoveGavelspaceProject401JSONResponse{}, rmResp)
 }
+
+func TestDeclareGavelspace_AProjectOfAnotherGavelspaceIs409AdvisingToTakeItOutOrRenameIt(t *testing.T) {
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	core := world.knownProject("core")
+	world.repo.Seed(t, testTenantID, "shop", core)
+
+	body := gen.DeclareGavelspaceRequest{ProjectKeys: []string{"core"}}
+	resp, err := world.handler.DeclareGavelspace(authContext(), gen.DeclareGavelspaceRequestObject{Name: "backend", Body: &body})
+
+	require.NoError(t, err)
+	status, title := problemTitle(t, resp)
+	assert.Equal(t, int32(http.StatusConflict), status)
+	assert.Equal(t, "the project core belongs to the gavelspace shop: take it out of there first, or rename this one in gavel.yaml", title)
+}
+
+func TestRegisterGavelspaceProject_AProjectOfAnotherGavelspaceIs409AdvisingToTakeItOutOrRenameIt(t *testing.T) {
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	core := world.knownProject("core")
+	world.repo.Seed(t, testTenantID, "shop", core)
+	world.repo.Seed(t, testTenantID, "backend")
+
+	body := gen.RegisterGavelspaceProjectRequest{ProjectId: core.UUID()}
+	resp, err := world.handler.RegisterGavelspaceProject(authContext(), gen.RegisterGavelspaceProjectRequestObject{Name: "backend", Body: &body})
+
+	require.NoError(t, err)
+	status, title := problemTitle(t, resp)
+	assert.Equal(t, int32(http.StatusConflict), status)
+	assert.Equal(t, "the project "+core.String()+" belongs to the gavelspace shop: take it out of there first, or rename this one in gavel.yaml", title)
+}

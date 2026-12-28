@@ -25,13 +25,13 @@ import (
 )
 
 type fakeFinder struct {
-	declaration loadgavelspace.Declaration
+	declaration loadgavelspace.Found
 	err         error
 	workspace   string
 	explicit    string
 }
 
-func (f *fakeFinder) Load(workspace, explicit string) (loadgavelspace.Declaration, error) {
+func (f *fakeFinder) Load(workspace, explicit string) (loadgavelspace.Found, error) {
 	f.workspace, f.explicit = workspace, explicit
 	return f.declaration, f.err
 }
@@ -97,20 +97,17 @@ func declared(t *testing.T, name, pattern string, opts ...declaredOption) declar
 	return project
 }
 
-func declaration(t *testing.T, name string, projects ...declaredproject.Project) loadgavelspace.Declaration {
+func declaration(t *testing.T, name string, projects ...declaredproject.Project) loadgavelspace.Found {
 	t.Helper()
-	listed := gavelspacetest.Projects(t, projects...)
-	declared, err := workspace.New(gavelspacevo.ServerConfig{}, nil)
-	require.NoError(t, err)
-	return loadgavelspace.Declaration{TenantID: tenant.LocalTenantID, Name: gavelspacetest.ID(t, name), Projects: listed, Workspace: declared}
+	return loadgavelspace.Found{TenantID: tenant.LocalTenantID, Declaration: gavelspacetest.Declaration(t, name, workspace.Workspace{}, projects...)}
 }
 
-func withWorkspace(t *testing.T, d loadgavelspace.Declaration, server gavelspacevo.ServerConfig, bazelConfigs []string) loadgavelspace.Declaration {
+func withWorkspace(t *testing.T, found loadgavelspace.Found, server gavelspacevo.ServerConfig, bazelConfigs []string) loadgavelspace.Found {
 	t.Helper()
 	declared, err := workspace.New(server, bazelConfigs)
 	require.NoError(t, err)
-	d.Workspace = declared
-	return d
+	found.Declaration = gavelspacetest.Declaration(t, found.Declaration.Name().String(), declared, found.Declaration.Projects().List()...)
+	return found
 }
 
 func query(t *testing.T, opts ...loadgavelspace.QueryOption) loadgavelspace.Query {
@@ -437,8 +434,8 @@ func TestExecute_FiltersProjectByName(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.View.Projects, 1)
 	assert.Equal(t, "web", result.View.Projects[0].Name)
-	require.Len(t, result.Declared, 1)
-	assert.Equal(t, "web", result.Declared[0].Name())
+	require.Len(t, result.Declaration.Projects().List(), 1)
+	assert.Equal(t, "web", result.Declaration.Projects().List()[0].Name())
 }
 
 func TestExecute_WithoutFilterDeclaresEveryProjectInTheOrderOfTheFile(t *testing.T) {
@@ -448,9 +445,9 @@ func TestExecute_WithoutFilterDeclaresEveryProjectInTheOrderOfTheFile(t *testing
 	result, err := h.Execute(context.Background(), query(t))
 
 	require.NoError(t, err)
-	require.Len(t, result.Declared, 2)
-	assert.Equal(t, "core", result.Declared[0].Name())
-	assert.Equal(t, "web", result.Declared[1].Name())
+	require.Len(t, result.Declaration.Projects().List(), 2)
+	assert.Equal(t, "core", result.Declaration.Projects().List()[0].Name())
+	assert.Equal(t, "web", result.Declaration.Projects().List()[1].Name())
 	assert.Equal(t, "core", result.View.Projects[0].Name)
 	assert.Equal(t, "web", result.View.Projects[1].Name)
 }

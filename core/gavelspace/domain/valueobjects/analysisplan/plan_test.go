@@ -134,3 +134,9 @@ func TestToolReadsArchitectureFile(t *testing.T) {
 func TestArchitectureToolIsTheNameOfTheCatalogTool(t *testing.T) {
 	assert.Equal(t, "archtest", analysisplan.ArchitectureTool)
 }
+
+func TestToolsReadingArchitectureFileKeepsOnlyThoseThatReadItSortedWithoutRepeats(t *testing.T) {
+	assert.Nil(t, analysisplan.Tools(nil).ReadingArchitectureFile())
+	assert.Nil(t, analysisplan.Tools([]string{"golangci-lint", "pmd"}).ReadingArchitectureFile())
+	assert.Equal(t, []string{"archtest", "dddcheck"}, analysisplan.Tools([]string{"dddcheck", "golangci-lint", "archtest", "dddcheck"}).ReadingArchitectureFile())
+}

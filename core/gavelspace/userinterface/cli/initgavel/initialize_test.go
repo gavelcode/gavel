@@ -262,6 +262,19 @@ func TestRun_ALanguageWithoutArchitectureIsToldWhatToDo(t *testing.T) {
 	assert.NotContains(t, output, "architecture.yml  CREATED")
 }
 
+func TestRun_ReapplyingNeverTellsToAddToolsThatAreAlreadySelected(t *testing.T) {
+	env := newWorld()
+	env.selection = map[string][]string{"go": {"golangci-lint", "archtest"}, "python": {"ruff", "archtest"}}
+	env.folders = []string{"internal/domain", "internal/application"}
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "Architecture is not checked for python")
+	assert.Equal(t, 1, strings.Count(output, "Describe its layers in .gavel/architecture.yml."))
+	assert.NotContains(t, output, "to the tooling of gavel.yaml")
+}
+
 type errWriter struct{}
 
 func (errWriter) Write([]byte) (int, error) { return 0, errors.New("write error") }

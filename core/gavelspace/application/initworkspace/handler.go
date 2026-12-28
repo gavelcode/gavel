@@ -95,7 +95,7 @@ func (h *Handler) start(command Command) (Result, error) {
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, display, err)
 	}
 	aspects, binaries := h.deps.Catalog.Catalog(languages)
-	without, leftOut := h.unchecked(plan)
+	without, leftOut := h.unchecked(plan, true)
 	return Result{
 		ConfigPath:          display,
 		Name:                command.name.String(),
@@ -161,7 +161,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, display, err)
 	}
 	aspects, binaries := h.deps.Catalog.Catalog(tooling)
-	without, leftOut := h.unchecked(plan)
+	without, leftOut := h.unchecked(plan, false)
 	return Result{
 		ConfigPath:          display,
 		Name:                view.GavelspaceName,
@@ -238,7 +238,7 @@ func (h *Handler) writeStarter(workspace string, plan architecturePlan) error {
 	return nil
 }
 
-func (h *Handler) unchecked(plan architecturePlan) ([]UncheckedLanguage, []string) {
+func (h *Handler) unchecked(plan architecturePlan, leavingOut bool) ([]UncheckedLanguage, []string) {
 	if plan.kept {
 		return nil, nil
 	}
@@ -248,7 +248,10 @@ func (h *Handler) unchecked(plan architecturePlan) ([]UncheckedLanguage, []strin
 		if plan.archtestFor(language) {
 			continue
 		}
-		tools := toolsReadingTheFile(h.deps.Catalog.ToolsForLanguage(language))
+		var tools []string
+		if leavingOut {
+			tools = toolsReadingTheFile(h.deps.Catalog.ToolsForLanguage(language))
+		}
 		languages = append(languages, UncheckedLanguage{Language: language, Folders: archpolicy.ConventionOf(language).Folders(), Tools: tools})
 		for _, tool := range tools {
 			if !slices.Contains(all, tool) {

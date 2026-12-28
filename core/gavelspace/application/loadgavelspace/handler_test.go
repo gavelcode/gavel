@@ -317,7 +317,7 @@ func TestExecute_NoArchitectureFileWhileAProjectSelectsArchtestIsTold(t *testing
 
 	require.NoError(t, err)
 	assert.Nil(t, result.View.ArchPolicy)
-	assert.Equal(t, `it does not exist, and project "api" selects archtest`, result.View.ArchPolicyError)
+	assert.Equal(t, `it does not exist, and project "api" selects archtest: write it, or take archtest out of its tooling`, result.View.ArchPolicyError)
 }
 
 func TestExecute_NoArchitectureFileNamesEveryProjectThatSelectsArchtest(t *testing.T) {
@@ -332,7 +332,7 @@ func TestExecute_NoArchitectureFileNamesEveryProjectThatSelectsArchtest(t *testi
 	result, err := h.Execute(context.Background(), query(t))
 
 	require.NoError(t, err)
-	assert.Equal(t, `it does not exist, and projects "a", "b" select archtest`, result.View.ArchPolicyError)
+	assert.Equal(t, `it does not exist, and projects "a", "b" select archtest: write it, or take archtest out of their tooling`, result.View.ArchPolicyError)
 }
 
 func TestExecute_NoArchitectureFileNamesTheToolsThatNeedIt(t *testing.T) {
@@ -351,9 +351,9 @@ func TestExecute_NoArchitectureFileNamesTheToolsThatNeedIt(t *testing.T) {
 	many, err := several.Execute(context.Background(), query(t))
 	require.NoError(t, err)
 
-	assert.Equal(t, `it does not exist, and project "api" selects dddcheck`, one1.View.ArchPolicyError)
-	assert.Equal(t, `it does not exist, and project "api" selects archtest and dddcheck`, two.View.ArchPolicyError)
-	assert.Equal(t, `it does not exist, and projects "a", "b" select archtest and dddcheck`, many.View.ArchPolicyError)
+	assert.Equal(t, `it does not exist, and project "api" selects dddcheck: write it, or take dddcheck out of its tooling`, one1.View.ArchPolicyError)
+	assert.Equal(t, `it does not exist, and project "api" selects archtest and dddcheck: write it, or take archtest and dddcheck out of its tooling`, two.View.ArchPolicyError)
+	assert.Equal(t, `it does not exist, and projects "a", "b" select archtest and dddcheck: write it, or take archtest and dddcheck out of their tooling`, many.View.ArchPolicyError)
 }
 
 func TestExecute_NoArchitectureFileOnlyMattersForTheProjectsTheQueryKeeps(t *testing.T) {
@@ -370,7 +370,7 @@ func TestExecute_NoArchitectureFileOnlyMattersForTheProjectsTheQueryKeeps(t *tes
 	require.NoError(t, err)
 	require.NoError(t, errDropped)
 	assert.Empty(t, kept.View.ArchPolicyError)
-	assert.Equal(t, `it does not exist, and project "api" selects archtest`, dropped.View.ArchPolicyError)
+	assert.Equal(t, `it does not exist, and project "api" selects archtest: write it, or take archtest out of its tooling`, dropped.View.ArchPolicyError)
 }
 
 func TestExecute_ALibraryLayerIsMarkedInTheView(t *testing.T) {

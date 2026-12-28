@@ -637,6 +637,8 @@ func TestReapply_TheStarterThatCoversSomeLanguagesIsWrittenAndTheRestIsSaid(t *t
 	require.NotNil(t, env.policyWritten)
 	require.Len(t, result.WithoutArchitecture, 1)
 	assert.Equal(t, "python", result.WithoutArchitecture[0].Language)
+	assert.Empty(t, result.ToolsLeftOut)
+	assert.Empty(t, result.WithoutArchitecture[0].Tools)
 }
 
 func TestReapply_ACopyThatFailsIsNamed(t *testing.T) {

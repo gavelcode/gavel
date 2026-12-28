@@ -128,8 +128,8 @@ func missingPolicyReason(projects []declaredproject.Project) string {
 	case 0:
 		return ""
 	case 1:
-		return "it does not exist, and project " + names[0] + " selects " + selected
+		return "it does not exist, and project " + names[0] + " selects " + selected + ": write it, or take " + selected + " out of its tooling"
 	default:
-		return "it does not exist, and projects " + strings.Join(names, ", ") + " select " + selected
+		return "it does not exist, and projects " + strings.Join(names, ", ") + " select " + selected + ": write it, or take " + selected + " out of their tooling"
 	}
 }

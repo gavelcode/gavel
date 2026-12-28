@@ -83,6 +83,15 @@ func emptyGate(tb testing.TB) qualitygate.Gate {
 
 func JudgeRun(tb testing.TB, subject CaseFileSubject, opened casefileagg.CaseFile) casefileagg.CaseFile {
 	tb.Helper()
+	stored := judgedInMemory(tb, subject, opened)
+	require.NoError(tb, subject.Repository.Save(tb.Context(), stored))
+	judged, err := subject.Repository.FindByID(tb.Context(), subject.TenantID, opened.ID())
+	require.NoError(tb, err)
+	return judged
+}
+
+func judgedInMemory(tb testing.TB, subject CaseFileSubject, opened casefileagg.CaseFile) casefileagg.CaseFile {
+	tb.Helper()
 	stored, err := subject.Repository.FindByID(tb.Context(), subject.TenantID, opened.ID())
 	require.NoError(tb, err)
 	gate, err := qualitygate.NewGate(nil)
@@ -96,10 +105,7 @@ func JudgeRun(tb testing.TB, subject CaseFileSubject, opened casefileagg.CaseFil
 	}
 	_, _, err = stored.Judge(gate, circumstances.New(), stored.StartedAt().Add(time.Minute))
 	require.NoError(tb, err)
-	require.NoError(tb, subject.Repository.Save(tb.Context(), stored))
-	judged, err := subject.Repository.FindByID(tb.Context(), subject.TenantID, opened.ID())
-	require.NoError(tb, err)
-	return judged
+	return stored
 }
 
 func RunWithFindings(tb testing.TB, subject CaseFileSubject, projectID projectvo.ProjectID, commit string, fingerprints ...string) casefileagg.CaseFile {
@@ -374,6 +380,20 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 
 		assert.True(t, Stored(t, subject, working))
 		assert.True(t, Stored(t, subject, judged))
+	})
+
+	t.Run("a judged run whose stored run is not judged replaces nothing", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		earlier := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch))
+		working := OpenRun(t, subject, project, "abc", "main", Epoch.Add(time.Hour))
+		judgedButNotSaved := judgedInMemory(t, subject, working)
+
+		err := subject.Repository.ReplaceEarlierRuns(t.Context(), judgedButNotSaved)
+
+		require.ErrorIs(t, err, casefileagg.ErrCaseFileNotFound)
+		assert.True(t, Stored(t, subject, earlier))
+		assert.True(t, Stored(t, subject, working))
 	})
 
 	t.Run("a run that is not judged replaces nothing", func(t *testing.T) {

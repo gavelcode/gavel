@@ -80,7 +80,8 @@ func (r *CaseFileRepository) ReplaceEarlierRuns(_ context.Context, judged casefi
 	defer r.mu.Unlock()
 
 	key := judged.ID().String()
-	if _, stored := r.byID[key]; !stored {
+	storedRun, stored := r.byID[key]
+	if _, storedJudged := storedRun.Verdict(); !stored || !storedJudged {
 		return fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, judged.ID())
 	}
 	winner := key

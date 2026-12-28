@@ -88,3 +88,26 @@ func TestStoredCaseFilesAndBaselinesThatCannotBeRebuiltAreAFaultOfTheServer(t *t
 		})
 	}
 }
+
+func TestAnEvidenceWhoseContentIsMissingIsARowThatCannotBeRead(t *testing.T) {
+	cases := map[string]struct {
+		evidence  func(*testing.T) casefileagg.Evidence
+		statement string
+	}{
+		"coverage":          {newCoverageEvidence, `DELETE FROM coverage_data`},
+		"new code coverage": {newNewCodeCoverageEvidence, `DELETE FROM new_code_coverage_data`},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			testDB := setupDB(t)
+			project := insertTestProject(t, testDB)
+			caseFile := newTestCaseFile(t, project.ID(), "content-missing", "main")
+			require.NoError(t, caseFile.AddEvidence(scenario.evidence(t), time.Now().UTC()))
+			require.NoError(t, casefilepostgres.NewRepository(testDB).Save(context.Background(), caseFile))
+			_, err := testDB.ExecContext(context.Background(), scenario.statement)
+			require.NoError(t, err)
+
+			caseFileByID(t, testDB, storedRun{project: project, caseFile: caseFile})
+		})
+	}
+}

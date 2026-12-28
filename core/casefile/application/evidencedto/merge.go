@@ -5,35 +5,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 )
 
-const (
-	MaxEvidenceBytes = 3 << 20
-
-	findingOverheadBytes  = 256
-	evidenceOverheadBytes = 256
-	escapeAllowance       = 2
-)
-
 type mergeKey struct {
 	subtype    string
 	source     string
 	provenance string
 }
 
-func EstimatedBytes(held Evidence) int {
-	size := evidenceOverheadBytes
-	for _, reported := range held.Findings {
-		size += findingBytes(reported)
-	}
-	return size
-}
-
-func findingBytes(reported Finding) int {
-	text := len(reported.Tool) + len(reported.RuleID) + len(reported.Severity) + len(reported.FilePath) +
-		len(reported.Message) + len(reported.FingerprintID) + len(reported.Provenance)
-	return findingOverheadBytes + escapeAllowance*text
-}
-
-func MergeFindings(evidences []Evidence, maxBytes int) []Evidence {
+func MergeFindings(evidences []Evidence) []Evidence {
 	var merged []Evidence
 	open := make(map[mergeKey]int)
 	for _, each := range evidences {
@@ -50,7 +28,7 @@ func MergeFindings(evidences []Evidence, maxBytes int) []Evidence {
 		}
 		merged[position].Findings = append(merged[position].Findings, each.Findings...)
 	}
-	return splitLarge(distinctFindings(merged), maxBytes)
+	return distinctFindings(merged)
 }
 
 func keyOf(held Evidence) (mergeKey, bool) {
@@ -86,41 +64,4 @@ func distinctFindings(evidences []Evidence) []Evidence {
 		evidences[index].Findings = fromDomainFindings(finding.Distinct(converted))
 	}
 	return evidences
-}
-
-func splitLarge(evidences []Evidence, maxBytes int) []Evidence {
-	var parts []Evidence
-	for _, each := range evidences {
-		if each.Findings == nil || EstimatedBytes(each) <= maxBytes {
-			parts = append(parts, each)
-			continue
-		}
-		parts = append(parts, splitEvidence(each, maxBytes)...)
-	}
-	return parts
-}
-
-func splitEvidence(held Evidence, maxBytes int) []Evidence {
-	var parts []Evidence
-	current := newPart(held, len(parts))
-	size := evidenceOverheadBytes
-	for _, reported := range held.Findings {
-		cost := findingBytes(reported)
-		if len(current.Findings) > 0 && size+cost > maxBytes {
-			parts = append(parts, current)
-			current = newPart(held, len(parts))
-			size = evidenceOverheadBytes
-		}
-		current.Findings = append(current.Findings, reported)
-		size += cost
-	}
-	return append(parts, current)
-}
-
-func newPart(held Evidence, position int) Evidence {
-	part := Evidence{Subtype: held.Subtype, Source: held.Source, CollectedAt: held.CollectedAt, Findings: []Finding{}}
-	if position == 0 {
-		part.ID = held.ID
-	}
-	return part
 }

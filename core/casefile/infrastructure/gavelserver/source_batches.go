@@ -1,6 +1,10 @@
-package sendtoserver
+package gavelserver
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+)
 
 const (
 	maxFilesPerBatch = 500
@@ -8,11 +12,11 @@ const (
 	batchOverhead    = len(`{"files":[]}`)
 )
 
-func batchSources(files []SourceFile) ([][]SourceFile, []string) {
+func batchSources(files []sendtoserver.SourceFile) ([][]sendtoserver.SourceFile, []string) {
 	var (
-		batches [][]SourceFile
+		batches [][]sendtoserver.SourceFile
 		leftOut []string
-		current []SourceFile
+		current []sendtoserver.SourceFile
 		size    = batchOverhead
 	)
 	for _, file := range files {

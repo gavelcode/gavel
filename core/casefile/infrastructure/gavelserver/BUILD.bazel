@@ -4,7 +4,9 @@ go_library(
     name = "gavelserver",
     srcs = [
         "client.go",
+        "evidence_parts.go",
         "published_gate.go",
+        "source_batches.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver",
     visibility = ["//visibility:public"],
@@ -25,10 +27,12 @@ go_test(
     name = "gavelserver_test",
     srcs = [
         "client_test.go",
+        "export_test.go",
         "published_gate_test.go",
+        "transport_test.go",
     ],
+    embed = [":gavelserver"],
     deps = [
-        ":gavelserver",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/listserverruns",
         "//core/casefile/application/preparebaseline",

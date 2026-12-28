@@ -144,14 +144,15 @@ func (h *Handler) uploadSources(ctx context.Context, cmd Command, caseFileID str
 		}
 		files = append(files, SourceFile{Path: path.String(), Content: string(content)})
 	}
-	batches, leftOut := batchSources(files)
-	for _, path := range leftOut {
+	upload, err := h.server.UploadSource(ctx, caseFileID, files)
+	for _, path := range upload.LeftOut {
 		h.log.WarnContext(ctx, "source left out: it does not fit in a request to the server", "file", path)
 	}
-	for _, batch := range batches {
-		if err := h.server.UploadSource(ctx, caseFileID, batch); err != nil {
-			h.log.WarnContext(ctx, "source upload failed", "files", len(batch), "error", err)
-		}
+	for _, failure := range upload.Failed {
+		h.log.WarnContext(ctx, "source upload failed", "files", failure.Files, "error", failure.Err)
+	}
+	if err != nil {
+		h.log.WarnContext(ctx, "source upload failed", "files", len(files), "error", err)
 	}
 }
 

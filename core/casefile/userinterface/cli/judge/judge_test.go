@@ -1989,8 +1989,8 @@ func (s *judgingServer) FilePleading(context.Context, sendtoserver.PleadingFilin
 	return nil
 }
 
-func (s *judgingServer) UploadSource(context.Context, string, []sendtoserver.SourceFile) error {
-	return nil
+func (s *judgingServer) UploadSource(context.Context, string, []sendtoserver.SourceFile) (sendtoserver.SourceUpload, error) {
+	return sendtoserver.SourceUpload{}, nil
 }
 
 func (s *judgingServer) FetchBaseline(context.Context, string) (*preparebaseline.RemoteBaseline, error) {

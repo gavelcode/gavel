@@ -110,8 +110,8 @@ func (s *recordingServer) Finalize(_ context.Context, _ string, report sendtoser
 	return s.judgement, s.record("finalize")
 }
 
-func (s *recordingServer) UploadSource(_ context.Context, _ string, _ []sendtoserver.SourceFile) error {
-	return s.record("upload")
+func (s *recordingServer) UploadSource(_ context.Context, _ string, _ []sendtoserver.SourceFile) (sendtoserver.SourceUpload, error) {
+	return sendtoserver.SourceUpload{}, s.record("upload")
 }
 
 func (s *recordingServer) FilePleading(_ context.Context, filing sendtoserver.PleadingFiling) error {

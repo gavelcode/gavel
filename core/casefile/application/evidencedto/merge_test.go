@@ -49,7 +49,7 @@ func TestMergeFindingsKeepsOneEvidenceForEachSourceAndProvenance(t *testing.T) {
 		{Subtype: "coverage", Source: "bazel", CollectedAt: mergedAt, Coverage: &evidencedto.Coverage{TotalLines: 10, CoveredLines: 5}},
 	}
 
-	merged := evidencedto.MergeFindings(evidences, evidencedto.MaxEvidenceBytes)
+	merged := evidencedto.MergeFindings(evidences)
 
 	require.Len(t, merged, 4)
 	assert.Equal(t, "golangci-lint", merged[0].Source)
@@ -64,7 +64,7 @@ func TestMergeFindingsKeepsOneEvidenceForEachSourceAndProvenance(t *testing.T) {
 func TestMergeFindingsKeepsAnEvidenceThatHadNoFindingsAsAnEmptyList(t *testing.T) {
 	empty := evidencedto.Evidence{Subtype: "code_quality", Source: "revive", CollectedAt: mergedAt, Findings: []evidencedto.Finding{}}
 
-	merged := evidencedto.MergeFindings([]evidencedto.Evidence{empty, empty}, evidencedto.MaxEvidenceBytes)
+	merged := evidencedto.MergeFindings([]evidencedto.Evidence{empty, empty})
 
 	require.Len(t, merged, 1)
 	assert.NotNil(t, merged[0].Findings)
@@ -75,38 +75,11 @@ func TestMergeFindingsCollapsesTheFindingsTheEvidencesRepeat(t *testing.T) {
 	merged := evidencedto.MergeFindings([]evidencedto.Evidence{
 		byTool("revive", found("revive", "a", "warning", "catalog")),
 		byTool("revive", found("revive", "a", "error", "catalog"), found("revive", "b", "warning", "catalog")),
-	}, evidencedto.MaxEvidenceBytes)
+	})
 
 	require.Len(t, merged, 1)
 	assert.Equal(t, []string{"a", "b"}, fingerprintsOf(merged[0]))
 	assert.Equal(t, "error", merged[0].Findings[0].Severity)
-}
-
-func TestMergeFindingsSplitsWhenAnEvidenceWouldGrowPastTheLimit(t *testing.T) {
-	evidences := make([]evidencedto.Evidence, 0, 6)
-	for index := range 6 {
-		evidences = append(evidences, byTool("revive", found("revive", fmt.Sprintf("f%d", index), "warning", "catalog")))
-	}
-	limit := evidencedto.EstimatedBytes(byTool("revive", evidences[0].Findings[0], evidences[1].Findings[0])) + 1
-
-	merged := evidencedto.MergeFindings(evidences, limit)
-
-	require.Len(t, merged, 3)
-	for _, part := range merged {
-		assert.Len(t, part.Findings, 2)
-		assert.LessOrEqual(t, evidencedto.EstimatedBytes(part), limit)
-	}
-	assert.Equal(t, []string{"f0", "f1"}, fingerprintsOf(merged[0]))
-	assert.Equal(t, []string{"f4", "f5"}, fingerprintsOf(merged[2]))
-}
-
-func TestMergeFindingsSplitsOneEvidenceThatIsBiggerThanTheLimit(t *testing.T) {
-	huge := byTool("revive", found("revive", "a", "warning", "catalog"), found("revive", "b", "warning", "catalog"), found("revive", "c", "warning", "catalog"))
-	single := evidencedto.EstimatedBytes(byTool("revive", found("revive", "a", "warning", "catalog")))
-
-	merged := evidencedto.MergeFindings([]evidencedto.Evidence{huge}, single+single/2)
-
-	require.Len(t, merged, 3)
 }
 
 func TestMergeFindingsNeverMakesTheSameVerdictAsTheEvidencesApart(t *testing.T) {
@@ -119,7 +92,7 @@ func TestMergeFindingsNeverMakesTheSameVerdictAsTheEvidencesApart(t *testing.T) 
 		{Subtype: "tool_execution", Source: "semgrep", CollectedAt: mergedAt, ToolExecution: &evidencedto.ToolExecution{Failures: []evidencedto.ToolFailure{{Tool: "semgrep", Reason: "crashed", Degraded: true, Provenance: "catalog"}}}},
 		byTool("revive", found("revive", "f", "warning", "catalog")),
 	}
-	together := evidencedto.MergeFindings(apart, evidencedto.MaxEvidenceBytes)
+	together := evidencedto.MergeFindings(apart)
 	require.Less(t, len(together), len(apart))
 
 	before := judged(t, apart)

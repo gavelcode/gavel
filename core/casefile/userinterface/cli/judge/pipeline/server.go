@@ -103,7 +103,7 @@ func sendCommand(
 			TargetBranch: opts.PRTarget,
 		}))
 	}
-	cmd, err := sendtoserver.NewCommand(opts.ProjectKey, commitSHA, branch, startedAt, evidencedto.MergeFindings(collected.Evidences, evidencedto.MaxEvidenceBytes), collected.Reported(), cmdOpts...)
+	cmd, err := sendtoserver.NewCommand(opts.ProjectKey, commitSHA, branch, startedAt, evidencedto.MergeFindings(collected.Evidences), collected.Reported(), cmdOpts...)
 	if err != nil {
 		return sendtoserver.Command{}, fmt.Errorf("build submission: %w", err)
 	}

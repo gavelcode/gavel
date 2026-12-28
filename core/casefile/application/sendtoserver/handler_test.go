@@ -3,14 +3,11 @@ package sendtoserver_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -411,79 +408,19 @@ func TestExecute_LeavesOutAndSaysTheFilesWhosePathTheServerWouldRefuse(t *testin
 	assert.Contains(t, setup.logs.String(), "/etc/passwd")
 }
 
-func TestExecute_SendsAtMostFiveHundredFilesInARequest(t *testing.T) {
+func TestExecute_SaysWhichFilesTheServerClientLeftOut(t *testing.T) {
 	setup := newFixture(t)
-	contents := make(map[string]string, 1200)
-	paths := make([]string, 0, 1200)
-	for index := 0; index < 1200; index++ {
-		name := fmt.Sprintf("f%04d.go", index)
-		contents[name] = "x"
-		paths = append(paths, name)
-	}
-
-	_, err := setup.handler.Execute(context.Background(), command(t, nil,
-		sendtoserver.WithSourceFiles(writeFiles(t, contents), findingsIn(paths...))))
-
-	require.NoError(t, err)
-	require.Len(t, setup.server.uploaded, 3)
-	assert.Len(t, setup.server.uploaded[0], 500)
-	assert.Len(t, setup.server.uploaded[1], 500)
-	assert.Len(t, setup.server.uploaded[2], 200)
-}
-
-func TestExecute_KeepsEachRequestWellUnderTheLimitOfTheServerOnceEncoded(t *testing.T) {
-	setup := newFixture(t)
-	megabyte := 1 << 20
-	workspace := writeFiles(t, map[string]string{
-		"a.go": strings.Repeat("a", megabyte+megabyte/2),
-		"b.go": strings.Repeat("b", megabyte+megabyte/2),
-		"c.go": strings.Repeat("c", megabyte+megabyte/2),
-	})
-
-	_, err := setup.handler.Execute(context.Background(), command(t, nil,
-		sendtoserver.WithSourceFiles(workspace, findingsIn("a.go", "b.go", "c.go"))))
-
-	require.NoError(t, err)
-	require.Len(t, setup.server.uploaded, 2)
-	assert.Len(t, setup.server.uploaded[0], 2)
-	assert.Len(t, setup.server.uploaded[1], 1)
-	for _, batch := range setup.server.uploaded {
-		encoded, marshalErr := json.Marshal(map[string]any{"files": batch})
-		require.NoError(t, marshalErr)
-		assert.Less(t, len(encoded), 5<<20)
-	}
-}
-
-func TestExecute_CountsWhatTheEscapesAddWhenItMeasuresAFile(t *testing.T) {
-	setup := newFixture(t)
-	workspace := writeFiles(t, map[string]string{
-		"quotes.txt": strings.Repeat(`"`, 3<<20),
-		"small.go":   "package small",
-	})
-
-	_, err := setup.handler.Execute(context.Background(), command(t, nil,
-		sendtoserver.WithSourceFiles(workspace, findingsIn("quotes.txt", "small.go"))))
-
-	require.NoError(t, err)
-	require.Len(t, setup.server.uploaded, 1)
-	assert.Equal(t, []sendtoserver.SourceFile{{Path: "small.go", Content: "package small"}}, setup.server.uploaded[0])
-	assert.Contains(t, setup.logs.String(), "quotes.txt")
-}
-
-func TestExecute_LeavesOutAndSaysTheFileThatDoesNotFitInARequestByItself(t *testing.T) {
-	setup := newFixture(t)
-	workspace := writeFiles(t, map[string]string{
-		"huge.txt": strings.Repeat("h", 6<<20),
-		"small.go": "package small",
-	})
+	setup.server.uploadResult = sendtoserver.SourceUpload{LeftOut: []string{"huge.txt"}}
+	workspace := writeFiles(t, map[string]string{"huge.txt": "h", "small.go": "package small"})
 
 	_, err := setup.handler.Execute(context.Background(), command(t, nil,
 		sendtoserver.WithSourceFiles(workspace, findingsIn("huge.txt", "small.go"))))
 
 	require.NoError(t, err)
 	require.Len(t, setup.server.uploaded, 1)
-	assert.Equal(t, []sendtoserver.SourceFile{{Path: "small.go", Content: "package small"}}, setup.server.uploaded[0])
+	assert.Len(t, setup.server.uploaded[0], 2)
 	assert.Contains(t, setup.logs.String(), "level=WARN")
+	assert.Contains(t, setup.logs.String(), "source left out: it does not fit in a request to the server")
 	assert.Contains(t, setup.logs.String(), "huge.txt")
 }
 
@@ -519,23 +456,15 @@ func TestExecute_OnlyWarnsWithTheReasonOfTheServerWhenTheSourceUploadFails(t *te
 	assert.Contains(t, setup.logs.String(), "server unavailable")
 }
 
-func TestExecute_KeepsSendingTheNextBatchWhenOneFails(t *testing.T) {
+func TestExecute_WarnsOfEachBatchTheServerRefused(t *testing.T) {
 	setup := newFixture(t)
-	setup.server.uploadFails = map[int]error{0: errors.New("status 413: request body too large")}
-	contents := make(map[string]string, 600)
-	paths := make([]string, 0, 600)
-	for index := 0; index < 600; index++ {
-		name := fmt.Sprintf("f%04d.go", index)
-		contents[name] = "x"
-		paths = append(paths, name)
-	}
+	setup.server.uploadResult = sendtoserver.SourceUpload{Failed: []sendtoserver.SourceBatchFailure{{Files: 500, Err: errors.New("status 413: request body too large")}}}
+	workspace := writeFiles(t, map[string]string{"a.go": "package a"})
 
-	_, err := setup.handler.Execute(context.Background(), command(t, nil,
-		sendtoserver.WithSourceFiles(writeFiles(t, contents), findingsIn(paths...))))
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithSourceFiles(workspace, findingsIn("a.go"))))
 
 	require.NoError(t, err)
-	require.Len(t, setup.server.uploaded, 1)
-	assert.Len(t, setup.server.uploaded[0], 100)
+	assert.Contains(t, setup.logs.String(), "level=WARN msg=\"source upload failed\" files=500")
 	assert.Contains(t, setup.logs.String(), "request body too large")
 }
 

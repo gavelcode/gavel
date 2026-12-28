@@ -30,12 +30,17 @@ type Client struct {
 	token         string
 	finalizePause time.Duration
 	gavelspace    string
+	evidenceLimit int
 }
 
 type Option func(*Client)
 
 func WithFinalizePause(pause time.Duration) Option {
 	return func(c *Client) { c.finalizePause = pause }
+}
+
+func WithEvidenceLimit(bytes int) Option {
+	return func(c *Client) { c.evidenceLimit = bytes }
 }
 
 func WithGavelspace(name string) Option {
@@ -60,7 +65,7 @@ func New(baseURL, token string, opts ...Option) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create api client: %w", err)
 	}
-	client := &Client{api: api, token: token, finalizePause: defaultFinalizePause}
+	client := &Client{api: api, token: token, finalizePause: defaultFinalizePause, evidenceLimit: maxEvidenceBytes}
 	for _, opt := range opts {
 		opt(client)
 	}
@@ -244,13 +249,15 @@ func (c *Client) IngestEvidence(ctx context.Context, caseFileID string, evidence
 	if err != nil {
 		return err
 	}
-	body := gavelapi.IngestCaseFileEvidenceJSONRequestBody(EvidenceToWire(evidence))
-	resp, err := c.api.IngestCaseFileEvidenceWithResponse(ctx, parsedID, body)
-	if err != nil {
-		return fmt.Errorf("request: %w", err)
-	}
-	if resp.JSON201 == nil {
-		return fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+	for _, part := range evidenceParts(evidence, c.evidenceLimit) {
+		body := gavelapi.IngestCaseFileEvidenceJSONRequestBody(EvidenceToWire(part))
+		resp, err := c.api.IngestCaseFileEvidenceWithResponse(ctx, parsedID, body)
+		if err != nil {
+			return fmt.Errorf("request: %w", err)
+		}
+		if resp.JSON201 == nil {
+			return fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+		}
 	}
 	return nil
 }
@@ -607,19 +614,30 @@ func (c *Client) listRunsPage(ctx context.Context, projectKey, branch string, li
 	return runs, resp.JSON200.NextCursor, nil
 }
 
-func (c *Client) UploadSource(ctx context.Context, caseFileID string, files []sendtoserver.SourceFile) error {
+func (c *Client) UploadSource(ctx context.Context, caseFileID string, files []sendtoserver.SourceFile) (sendtoserver.SourceUpload, error) {
 	if len(files) == 0 {
-		return nil
+		return sendtoserver.SourceUpload{}, nil
 	}
 	parsedID, err := parseID(caseFileID)
 	if err != nil {
-		return err
+		return sendtoserver.SourceUpload{}, err
 	}
+	batches, leftOut := batchSources(files)
+	upload := sendtoserver.SourceUpload{LeftOut: leftOut}
+	for _, batch := range batches {
+		if err := c.uploadBatch(ctx, parsedID, batch); err != nil {
+			upload.Failed = append(upload.Failed, sendtoserver.SourceBatchFailure{Files: len(batch), Err: err})
+		}
+	}
+	return upload, nil
+}
+
+func (c *Client) uploadBatch(ctx context.Context, caseFileID gavelapi.CaseFileID, files []sendtoserver.SourceFile) error {
 	genFiles := make([]gavelapi.SourceFile, 0, len(files))
 	for _, file := range files {
 		genFiles = append(genFiles, gavelapi.SourceFile{Path: file.Path, Content: file.Content})
 	}
-	resp, err := c.api.UploadCaseFileSourceWithResponse(ctx, parsedID, gavelapi.UploadCaseFileSourceJSONRequestBody{Files: genFiles})
+	resp, err := c.api.UploadCaseFileSourceWithResponse(ctx, caseFileID, gavelapi.UploadCaseFileSourceJSONRequestBody{Files: genFiles})
 	if err != nil {
 		return fmt.Errorf("upload source: %w", err)
 	}

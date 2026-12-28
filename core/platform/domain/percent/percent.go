@@ -13,23 +13,35 @@ const (
 	tolerance = 1e-9
 )
 
-func Of(part, whole int) float64 {
-	if whole == 0 {
-		return 0
-	}
-	return float64(part*scale) / float64(whole)
+type Percent struct {
+	value float64
 }
 
-func Text(value float64) string {
-	floored := math.Floor(value*tenth+tolerance) / tenth
+func Of(part, whole int) Percent {
+	if whole == 0 {
+		return Percent{}
+	}
+	return Percent{value: float64(part*scale) / float64(whole)}
+}
+
+func Figure(value float64) Percent {
+	return Percent{value: value}
+}
+
+func (p Percent) Float() float64 {
+	return p.value
+}
+
+func (p Percent) Text() string {
+	floored := math.Floor(p.value*tenth+tolerance) / tenth
 	if floored == 0 {
 		floored = 0
 	}
 	return fmt.Sprintf("%.1f%%", floored)
 }
 
-func Exact(value float64) string {
-	written := strconv.FormatFloat(value, 'f', -1, 64)
+func (p Percent) Exact() string {
+	written := strconv.FormatFloat(p.value, 'f', -1, 64)
 	if !strings.Contains(written, ".") {
 		written += ".0"
 	}

@@ -786,7 +786,7 @@ func TestCaseFileFinderReportsTheSamePercentageTheDomainComputes(t *testing.T) {
 
 	require.Len(t, items, 1)
 	require.NotNil(t, items[0].CoveragePercent)
-	assert.Equal(t, percent.Of(4, 29), *items[0].CoveragePercent)
+	assert.Equal(t, percent.Of(4, 29).Float(), *items[0].CoveragePercent)
 	require.NotNil(t, detail.CoveragePercent)
-	assert.Equal(t, percent.Of(4, 29), *detail.CoveragePercent)
+	assert.Equal(t, percent.Of(4, 29).Float(), *detail.CoveragePercent)
 }

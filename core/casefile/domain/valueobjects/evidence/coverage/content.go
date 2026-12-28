@@ -69,7 +69,7 @@ func (cc Content) Measured() bool {
 }
 
 func (cc Content) Percent() float64 {
-	return percent.Of(cc.coveredLines, cc.totalLines)
+	return percent.Of(cc.coveredLines, cc.totalLines).Float()
 }
 
 func (cc Content) ByLanguage() []LanguageStats {

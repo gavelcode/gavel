@@ -83,14 +83,14 @@ func (c Condition) Unit() Unit         { return c.unit }
 
 func (c Condition) MeasuredText() string {
 	if c.unit == UnitPercent {
-		return percent.Text(c.measured)
+		return percent.Figure(c.measured).Text()
 	}
 	return countText(c.measured)
 }
 
 func (c Condition) LimitText() string {
 	if c.unit == UnitPercent {
-		return percent.Exact(c.limit)
+		return percent.Figure(c.limit).Exact()
 	}
 	return countText(c.limit)
 }

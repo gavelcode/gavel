@@ -36,5 +36,5 @@ func (lc LanguageStats) TotalLines() int             { return lc.totalLines }
 func (lc LanguageStats) CoveredLines() int           { return lc.coveredLines }
 
 func (lc LanguageStats) Percent() float64 {
-	return percent.Of(lc.coveredLines, lc.totalLines)
+	return percent.Of(lc.coveredLines, lc.totalLines).Float()
 }

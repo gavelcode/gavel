@@ -12,12 +12,12 @@ import (
 )
 
 func TestOf_ZeroWholeIsZero(t *testing.T) {
-	assert.Equal(t, 0.0, percent.Of(0, 0))
-	assert.Equal(t, 0.0, percent.Of(5, 0))
+	assert.Equal(t, 0.0, percent.Of(0, 0).Float())
+	assert.Equal(t, 0.0, percent.Of(5, 0).Float())
 }
 
 func TestOf_TwentyNineOfFiftyIsExactlyFiftyEight(t *testing.T) {
-	assert.Equal(t, 58.0, percent.Of(29, 50))
+	assert.Equal(t, 58.0, percent.Of(29, 50).Float())
 }
 
 func TestOf_IsTheFloatWrittenAsTheExactQuotient(t *testing.T) {
@@ -29,7 +29,7 @@ func TestOf_IsTheFloatWrittenAsTheExactQuotient(t *testing.T) {
 			part := tenths * whole / 1000
 			want, err := strconv.ParseFloat(fmt.Sprintf("%d.%d", tenths/10, tenths%10), 64)
 			require.NoError(t, err)
-			assert.Equal(t, want, percent.Of(part, whole), "%d of %d", part, whole)
+			assert.Equal(t, want, percent.Of(part, whole).Float(), "%d of %d", part, whole)
 		}
 	}
 }
@@ -50,14 +50,14 @@ func TestText(t *testing.T) {
 		{99.99, "99.9%"},
 	}
 	for _, tc := range cases {
-		assert.Equal(t, tc.want, percent.Text(tc.value), "%v", tc.value)
+		assert.Equal(t, tc.want, percent.Figure(tc.value).Text(), "%v", tc.value)
 	}
 }
 
 func TestText_NeverReadsNegativeZero(t *testing.T) {
 	negativeZero := 0.0
 	negativeZero = -negativeZero
-	assert.Equal(t, "0.0%", percent.Text(negativeZero))
+	assert.Equal(t, "0.0%", percent.Figure(negativeZero).Text())
 }
 
 func TestText_NeverLosesATenthOfAnyWrittenTenth(t *testing.T) {
@@ -65,13 +65,13 @@ func TestText_NeverLosesATenthOfAnyWrittenTenth(t *testing.T) {
 		written := fmt.Sprintf("%d.%d", tenths/10, tenths%10)
 		value, err := strconv.ParseFloat(written, 64)
 		require.NoError(t, err)
-		assert.Equal(t, written+"%", percent.Text(value))
+		assert.Equal(t, written+"%", percent.Figure(value).Text())
 	}
 }
 
 func TestExact(t *testing.T) {
-	assert.Equal(t, "80.0%", percent.Exact(80))
-	assert.Equal(t, "79.95%", percent.Exact(79.95))
-	assert.Equal(t, "0.0%", percent.Exact(0))
-	assert.Equal(t, "58.5%", percent.Exact(58.5))
+	assert.Equal(t, "80.0%", percent.Figure(80).Exact())
+	assert.Equal(t, "79.95%", percent.Figure(79.95).Exact())
+	assert.Equal(t, "0.0%", percent.Figure(0).Exact())
+	assert.Equal(t, "58.5%", percent.Figure(58.5).Exact())
 }

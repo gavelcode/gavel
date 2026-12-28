@@ -104,7 +104,7 @@ func (c PatchContent) UnmeasuredFiles() []string {
 }
 
 func (c PatchContent) Percent() float64 {
-	return percent.Of(c.coveredLines, c.coverableLines)
+	return percent.Of(c.coveredLines, c.coverableLines).Float()
 }
 
 func (c PatchContent) Merge(other evidence.Content) (evidence.Content, error) {

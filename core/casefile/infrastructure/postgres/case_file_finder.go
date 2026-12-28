@@ -267,7 +267,7 @@ func coveragePercentOf(coveredLines, totalLines sql.NullInt64) *float64 {
 	if !totalLines.Valid || totalLines.Int64 <= 0 {
 		return nil
 	}
-	measured := percent.Of(int(coveredLines.Int64), int(totalLines.Int64))
+	measured := percent.Of(int(coveredLines.Int64), int(totalLines.Int64)).Float()
 	return &measured
 }
 

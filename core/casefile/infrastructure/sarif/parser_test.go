@@ -247,16 +247,16 @@ func TestParseContentBasedFingerprintStableAcrossLineShifts(t *testing.T) {
 	atLine10 := []byte(`{"runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[{"ruleId":"errcheck","level":"error","message":{"text":"unchecked"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"internal/order.go"},"region":{"startLine":10}}}]}]}]}`)
 	atLine8 := []byte(`{"runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[{"ruleId":"errcheck","level":"error","message":{"text":"unchecked"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"internal/order.go"},"region":{"startLine":8}}}]}]}]}`)
 
-	f10, err := parser.Parse(context.Background(), atLine10)
+	shifted10, err := parser.Parse(context.Background(), atLine10)
 	require.NoError(t, err)
-	f8, err := parser.Parse(context.Background(), atLine8)
+	shifted8, err := parser.Parse(context.Background(), atLine8)
 	require.NoError(t, err)
 
-	require.Len(t, f10, 1)
-	require.Len(t, f8, 1)
-	assert.Equal(t, "func (o *Order) Total() Money {", f10[0].LineText)
-	assert.Equal(t, f10[0].LineText, f8[0].LineText)
-	assert.Equal(t, identityOf(f10[0]), identityOf(f8[0]), "same content at different lines must produce same fingerprint")
+	require.Len(t, shifted10, 1)
+	require.Len(t, shifted8, 1)
+	assert.Equal(t, "func (o *Order) Total() Money {", shifted10[0].LineText)
+	assert.Equal(t, shifted10[0].LineText, shifted8[0].LineText)
+	assert.Equal(t, identityOf(shifted10[0]), identityOf(shifted8[0]), "same content at different lines must produce same fingerprint")
 }
 
 func TestParseContentBasedFingerprintDiffersForDifferentContent(t *testing.T) {

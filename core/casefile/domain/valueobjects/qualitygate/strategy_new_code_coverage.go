@@ -37,7 +37,7 @@ func (m MinNewCodeCoverage) Evaluate(content evidence.Content) Outcome {
 	if condition.Passed() {
 		return NewOutcome(true, "", condition)
 	}
-	detail := fmt.Sprintf("%.1f%% new code coverage (min %.1f%%)", pct, m.min)
+	detail := condition.MeasuredText() + " new code coverage (min " + condition.LimitText() + ")"
 	if unmeasured := ncc.UnmeasuredFiles(); len(unmeasured) > 0 {
 		detail += "; not measured: " + namedFiles(unmeasured)
 	}

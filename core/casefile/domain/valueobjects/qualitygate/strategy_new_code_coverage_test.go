@@ -110,3 +110,15 @@ func TestMinNewCodeCoveragePassesWithNothingCoverableAndNothingUnmeasured(t *tes
 
 	assert.True(t, strategy.Evaluate(content).Passed())
 }
+
+func TestMinNewCodeCoverageNeverReadsAFailedMinimumAsReached(t *testing.T) {
+	strategy, err := qualitygate.NewMinNewCodeCoverage(80)
+	require.NoError(t, err)
+	content, err := coverage.NewPatchContent(7996, 10000)
+	require.NoError(t, err)
+
+	outcome := strategy.Evaluate(content)
+
+	assert.False(t, outcome.Passed())
+	assert.Equal(t, "79.9% new code coverage (min 80.0%)", outcome.Detail())
+}

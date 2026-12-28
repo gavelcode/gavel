@@ -3,7 +3,10 @@ package verdict
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
+
+	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
 
 type Operator struct {
@@ -77,6 +80,24 @@ func (c Condition) Operator() Operator { return c.operator }
 func (c Condition) Measured() float64  { return c.measured }
 func (c Condition) Limit() float64     { return c.limit }
 func (c Condition) Unit() Unit         { return c.unit }
+
+func (c Condition) MeasuredText() string {
+	if c.unit == UnitPercent {
+		return percent.Text(c.measured)
+	}
+	return countText(c.measured)
+}
+
+func (c Condition) LimitText() string {
+	if c.unit == UnitPercent {
+		return percent.Exact(c.limit)
+	}
+	return countText(c.limit)
+}
+
+func countText(value float64) string {
+	return strconv.FormatFloat(value, 'f', 0, 64)
+}
 
 func (c Condition) Passed() bool {
 	if c.operator == OperatorAtLeast {

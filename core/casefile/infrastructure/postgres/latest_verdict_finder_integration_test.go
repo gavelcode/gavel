@@ -214,8 +214,8 @@ func TestLatestVerdictFinderReturnsTheConditionsOfARulingAndNoneForOlderRows(t *
 	require.NoError(t, err)
 	assert.Equal(t, []latestverdicts.Ruling{
 		{Subtype: "coverage", State: "failed", Detail: "88.0% coverage (min 90.0%); coverage delta -1.0% (min 0.0%)", Conditions: []latestverdicts.Condition{
-			{Name: "coverage", Operator: "at_least", Measured: 88, Limit: 90, Unit: "percent", Passed: false},
-			{Name: "coverage change", Operator: "at_least", Measured: -1, Limit: 0, Unit: "percent", Passed: false},
+			{Name: "coverage", Operator: "at_least", Measured: 88, MeasuredText: "88.0%", Limit: 90, LimitText: "90.0%", Unit: "percent", Passed: false},
+			{Name: "coverage change", Operator: "at_least", Measured: -1, MeasuredText: "-1.0%", Limit: 0, LimitText: "0.0%", Unit: "percent", Passed: false},
 		}},
 		{Subtype: "tests", State: "failed", Detail: "tests failed"},
 		{Subtype: "code_quality", State: "passed"},

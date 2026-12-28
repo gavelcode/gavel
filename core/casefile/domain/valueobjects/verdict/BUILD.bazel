@@ -15,6 +15,7 @@ go_library(
     deps = [
         "//core/casefile/domain/valueobjects/evidence",
         "//core/platform/domain/failure",
+        "//core/platform/domain/percent",
     ],
 )
 

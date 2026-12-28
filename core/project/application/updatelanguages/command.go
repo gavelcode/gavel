@@ -5,24 +5,18 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/reviseproject"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
 type Command struct {
 	tenantID  tenant.TenantID
-	projectID valueobjects.ProjectID
+	target    reviseproject.Target
 	languages []language.Language
 }
 
 func NewCommand(rawTenantID, rawProjectID string, languages []string) (Command, error) {
-	if strings.TrimSpace(rawTenantID) == "" {
-		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
-	}
-	tenantID, err := tenant.ParseTenantID(rawTenantID)
-	if err != nil {
-		return Command{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidCommand, err)
-	}
 	if strings.TrimSpace(rawProjectID) == "" {
 		return Command{}, fmt.Errorf("%w: projectID must not be empty", ErrInvalidCommand)
 	}
@@ -30,13 +24,35 @@ func NewCommand(rawTenantID, rawProjectID string, languages []string) (Command, 
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: project id: %w", ErrInvalidCommand, err)
 	}
+	return newCommand(rawTenantID, reviseproject.ByID(projectID), languages)
+}
+
+func NewCommandByKey(rawTenantID, rawProjectKey string, languages []string) (Command, error) {
+	if strings.TrimSpace(rawProjectKey) == "" {
+		return Command{}, fmt.Errorf("%w: project key must not be empty", ErrInvalidCommand)
+	}
+	projectTarget, err := reviseproject.ByKeyText(rawProjectKey)
+	if err != nil {
+		return Command{}, err
+	}
+	return newCommand(rawTenantID, projectTarget, languages)
+}
+
+func newCommand(rawTenantID string, projectTarget reviseproject.Target, languages []string) (Command, error) {
+	if strings.TrimSpace(rawTenantID) == "" {
+		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
+	}
+	tenantID, err := tenant.ParseTenantID(rawTenantID)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidCommand, err)
+	}
 	parsed, err := parseLanguages(languages)
 	if err != nil {
 		return Command{}, err
 	}
 	return Command{
 		tenantID:  tenantID,
-		projectID: projectID,
+		target:    projectTarget,
 		languages: parsed,
 	}, nil
 }
@@ -55,7 +71,11 @@ func parseLanguages(names []string) ([]language.Language, error) {
 	return parsed, nil
 }
 
-func (c Command) ProjectID() valueobjects.ProjectID { return c.projectID }
+func (c Command) ProjectID() valueobjects.ProjectID { return c.target.ID() }
+
+func (c Command) ProjectKey() valueobjects.Key { return c.target.Key() }
+
+func (c Command) Target() reviseproject.Target { return c.target }
 
 func (c Command) Languages() []language.Language {
 	copied := make([]language.Language, len(c.languages))

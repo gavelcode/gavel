@@ -919,3 +919,29 @@ func TestCoreProjectRepoDoesNotLetAdoptionOverwriteAnAdministratorWhoEmptiedTheG
 	assert.True(t, found.GateDecided())
 	assert.Empty(t, found.GatePolicy().Rules())
 }
+
+func TestCoreProjectRepoFindByKeyReadsTheWholeAggregate(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "Backend Service"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, project))
+
+	found, err := repo.FindByKey(ctx, testTenantID, projecttest.Key(t, "backend"))
+
+	require.NoError(t, err)
+	byID, err := repo.FindByID(ctx, testTenantID, project.ID())
+	require.NoError(t, err)
+	assert.Equal(t, byID, found)
+}
+
+func TestCoreProjectRepoFindByKeyOfAKeyThatDoesNotExistIsNotFound(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+
+	_, err := repo.FindByKey(context.Background(), testTenantID, projecttest.Key(t, "missing"))
+
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}

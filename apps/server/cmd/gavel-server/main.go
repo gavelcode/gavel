@@ -377,7 +377,6 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			ListProjects:               projectListH,
 			CreateProject:              createProjectH,
 			GetProject:                 projectGetH,
-			GetProjectID:               projectIDH,
 			UpdateProjectLanguages:     updateLangsH,
 			UpdateProjectQualityGate:   updateQGH,
 			AdoptProjectQualityGate:    adoptGateH,

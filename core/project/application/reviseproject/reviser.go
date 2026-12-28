@@ -10,7 +10,6 @@ import (
 	"github.com/usegavel/gavel/core/platform/application/event"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 const maxAttempts = 3
@@ -32,10 +31,10 @@ func NewReviser(projects repositories.ProjectRepository) *Reviser {
 	return &Reviser{projects: projects}
 }
 
-func (r *Reviser) Revise(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID, change Change) (Revision, error) {
+func (r *Reviser) Revise(ctx context.Context, tenantID tenant.TenantID, target Target, change Change) (Revision, error) {
 	var lastConflict error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		project, err := r.projects.FindByID(ctx, tenantID, projectID)
+		project, err := r.find(ctx, tenantID, target)
 		if err != nil {
 			return Revision{}, fmt.Errorf("load project: %w", err)
 		}
@@ -61,4 +60,11 @@ func (r *Reviser) Revise(ctx context.Context, tenantID tenant.TenantID, projectI
 		lastConflict = err
 	}
 	return Revision{}, fmt.Errorf("save project: %w", lastConflict)
+}
+
+func (r *Reviser) find(ctx context.Context, tenantID tenant.TenantID, target Target) (aggregates.Project, error) {
+	if !target.Key().IsZero() {
+		return r.projects.FindByKey(ctx, tenantID, target.Key())
+	}
+	return r.projects.FindByID(ctx, tenantID, target.ID())
 }

@@ -113,6 +113,10 @@ func (r *conflictRepo) FindByID(ctx context.Context, tenantID tenant.TenantID, i
 	return r.inner.FindByID(ctx, tenantID, id)
 }
 
+func (r *conflictRepo) FindByKey(ctx context.Context, tenantID tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {
+	return r.inner.FindByKey(ctx, tenantID, key)
+}
+
 type staleRepo struct {
 	*memproject.ProjectRepository
 }

@@ -152,7 +152,6 @@ func serverOverPostgres(t *testing.T) storedServer {
 			ListProjects:           projectlist.NewHandler(projectQuery, analyses),
 			CreateProject:          projectcreate.NewHandler(projects),
 			GetProject:             projectgetbykey.NewHandler(projectQuery, analyses),
-			GetProjectID:           projectIDs,
 			UpdateProjectLanguages: updatelanguages.NewHandler(projects),
 		}),
 		SourceHandler: sourcev1.New(sourcev1.Deps{

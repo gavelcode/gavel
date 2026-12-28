@@ -269,7 +269,6 @@ func newTestFixture(t *testing.T) *testFixture {
 			ListProjects:               projListH,
 			CreateProject:              projCreateH,
 			GetProject:                 projGetH,
-			GetProjectID:               projIDH,
 			UpdateProjectLanguages:     projUpdLangsH,
 			UpdateProjectQualityGate:   projUpdQGH,
 			AdoptProjectQualityGate:    projAdoptGateH,

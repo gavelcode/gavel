@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func seedProject(f *testFixture, key, name string) string {
@@ -161,7 +162,7 @@ func TestGetProjectBaseline_Success(t *testing.T) {
 
 	tenantID, err := tenant.ParseTenantID(fixture.defTenantID)
 	require.NoError(t, err)
-	p, err := fixture.projRepo.FindByKey(context.Background(), tenantID, "core")
+	p, err := fixture.projRepo.FindByKey(context.Background(), tenantID, projecttest.Key(t, "core"))
 	require.NoError(t, err)
 	casefiletest.SeedBaseline(t, fixture.baselines, tenantID, p.ID(), "main", casefiletest.Standing([]string{"fp1"}, []string{"a1"}))
 
@@ -205,7 +206,7 @@ func storedProject(t *testing.T, fixture *testFixture) aggregates.Project {
 	t.Helper()
 	tenantID, err := tenant.ParseTenantID(fixture.defTenantID)
 	require.NoError(t, err)
-	stored, err := fixture.projRepo.FindByKey(context.Background(), tenantID, "core")
+	stored, err := fixture.projRepo.FindByKey(context.Background(), tenantID, projecttest.Key(t, "core"))
 	require.NoError(t, err)
 	return stored
 }

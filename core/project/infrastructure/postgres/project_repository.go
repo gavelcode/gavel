@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -129,6 +130,27 @@ func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, pro
 	err := readInOneView(ctx, r.db, "project "+projectID.String(), func(transaction *database.Tx) error {
 		var err error
 		found, err = reading{transaction: transaction}.project(ctx, tenantID, projectID)
+		return err
+	})
+	if err != nil {
+		return aggregates.Project{}, err
+	}
+	return found, nil
+}
+
+func (r *Repository) FindByKey(ctx context.Context, tenantID tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {
+	var found aggregates.Project
+	err := readInOneView(ctx, r.db, "project "+key.String(), func(transaction *database.Tx) error {
+		var projectID uuid.UUID
+		err := transaction.QueryRowContext(ctx,
+			"SELECT id FROM projects WHERE key = ? AND tenant_id = ?", key.String(), tenantID.UUID()).Scan(&projectID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, key.String())
+		}
+		if err != nil {
+			return fmt.Errorf("query the id of project %s: %w", key.String(), err)
+		}
+		found, err = reading{transaction: transaction}.project(ctx, tenantID, valueobjects.NewProjectID(projectID))
 		return err
 	})
 	if err != nil {

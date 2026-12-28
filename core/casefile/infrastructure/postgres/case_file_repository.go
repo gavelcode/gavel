@@ -38,23 +38,9 @@ func NewRepository(db *database.DB) *Repository {
 }
 
 func (r *Repository) inTransaction(ctx context.Context, work func(transaction *database.Tx) error) error {
-	return inTransactionWith(ctx, r.db, nil, work)
-}
-
-func inTransactionWith(ctx context.Context, db *database.DB, options *sql.TxOptions, work func(transaction *database.Tx) error) error {
-	transaction, err := db.BeginTx(ctx, options)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer func() { _ = transaction.Rollback() }()
-
-	if err := work(transaction); err != nil {
-		return err
-	}
-	if err := transaction.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	return nil
+	return database.Within(ctx, r.db, func(_ context.Context, transaction *database.Tx) error {
+		return work(transaction)
+	})
 }
 
 func (r *Repository) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {

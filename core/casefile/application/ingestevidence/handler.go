@@ -16,8 +16,8 @@ import (
 )
 
 type FileCoverageStore interface {
+	Within(ctx context.Context, work func(ctx context.Context) error) error
 	Save(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []CoveredFile) error
-	SaveMissing(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []CoveredFile) error
 }
 
 type DiscardedFileCoverage struct{}
@@ -26,8 +26,8 @@ func (DiscardedFileCoverage) Save(context.Context, valueobjects.CaseFileID, []Co
 	return nil
 }
 
-func (DiscardedFileCoverage) SaveMissing(context.Context, valueobjects.CaseFileID, []CoveredFile) error {
-	return nil
+func (DiscardedFileCoverage) Within(ctx context.Context, work func(ctx context.Context) error) error {
+	return work(ctx)
 }
 
 type Handler struct {
@@ -67,11 +67,16 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	var lastConflict error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		events, alreadyHeld, err := h.attach(ctx, tenantID, caseFileID, collected)
-		if err == nil {
-			if err := h.saveFileCoverage(ctx, cmd, alreadyHeld); err != nil {
-				return Result{}, err
+		var events []event.Event
+		err := h.fileCoverage.Within(ctx, func(inside context.Context) error {
+			attached, alreadyHeld, err := h.attach(inside, tenantID, caseFileID, collected)
+			if err != nil {
+				return err
 			}
+			events = attached
+			return h.saveFileCoverage(inside, cmd, alreadyHeld)
+		})
+		if err == nil {
 			return Result{EvidenceIDs: ids, Events: events}, nil
 		}
 		if !errors.Is(err, casefileagg.ErrConcurrentUpdate) {
@@ -88,14 +93,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 func (h *Handler) saveFileCoverage(ctx context.Context, cmd Command, alreadyHeld []bool) error {
 	for index := range cmd.Evidences() {
 		files := cmd.coveredFilesOfEvidence(index)
-		if len(files) == 0 {
+		if len(files) == 0 || alreadyHeld[index] {
 			continue
 		}
-		save := h.fileCoverage.Save
-		if alreadyHeld[index] {
-			save = h.fileCoverage.SaveMissing
-		}
-		if err := save(ctx, cmd.CaseFileID(), files); err != nil {
+		if err := h.fileCoverage.Save(ctx, cmd.CaseFileID(), files); err != nil {
 			return fmt.Errorf("save file coverage: %w", err)
 		}
 	}

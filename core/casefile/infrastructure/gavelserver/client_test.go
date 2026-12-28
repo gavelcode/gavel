@@ -938,6 +938,15 @@ var notTheAPIsNotFound = map[string]struct{ contentType, body string }{
 	"no content type":         {"", `{"title":"not found","status":404}`},
 }
 
+func TestFindProject_TheProblemTheServerGeneratesForAMissingProjectMeansNotThere(t *testing.T) {
+	srv := answeringWith(t, http.StatusNotFound, "application/json", `{"type":"about:blank","title":"Not Found","status":404,"detail":"project not found"}`)
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).FindProject(context.Background(), "nonexistent")
+
+	require.ErrorIs(t, err, sendtoserver.ErrProjectNotFound)
+}
+
 func clientOf(t *testing.T, srv *httptest.Server) *gavelserver.Client {
 	t.Helper()
 	apiClient, err := gavelserver.New(srv.URL, "tok")

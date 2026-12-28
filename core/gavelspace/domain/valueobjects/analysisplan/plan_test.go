@@ -125,10 +125,10 @@ func TestToolsNeedingTheArchitectureFile(t *testing.T) {
 	}
 }
 
-func TestNeedsArchitectureFile(t *testing.T) {
-	assert.True(t, analysisplan.NeedsArchitectureFile("archtest"))
-	assert.True(t, analysisplan.NeedsArchitectureFile("dddcheck"))
-	assert.False(t, analysisplan.NeedsArchitectureFile("golangci-lint"))
+func TestToolReadsArchitectureFile(t *testing.T) {
+	assert.True(t, analysisplan.Tool("archtest").ReadsArchitectureFile())
+	assert.True(t, analysisplan.Tool("dddcheck").ReadsArchitectureFile())
+	assert.False(t, analysisplan.Tool("golangci-lint").ReadsArchitectureFile())
 }
 
 func TestArchitectureToolIsTheNameOfTheCatalogTool(t *testing.T) {

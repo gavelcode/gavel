@@ -11,8 +11,10 @@ const ArchitectureTool = "archtest"
 
 var toolsReadingTheArchitectureFile = []string{ArchitectureTool, "dddcheck"}
 
-func NeedsArchitectureFile(tool string) bool {
-	return slices.Contains(toolsReadingTheArchitectureFile, tool)
+type Tool string
+
+func (tool Tool) ReadsArchitectureFile() bool {
+	return slices.Contains(toolsReadingTheArchitectureFile, string(tool))
 }
 
 type Plan struct {
@@ -55,7 +57,7 @@ func (plan Plan) ToolsNeedingArchitectureFile() []string {
 	var needing []string
 	for _, tools := range plan.selection {
 		for _, tool := range tools {
-			if NeedsArchitectureFile(tool) && !slices.Contains(needing, tool) {
+			if Tool(tool).ReadsArchitectureFile() && !slices.Contains(needing, tool) {
 				needing = append(needing, tool)
 			}
 		}

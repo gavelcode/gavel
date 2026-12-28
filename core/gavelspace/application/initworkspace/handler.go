@@ -268,7 +268,7 @@ type selection struct {
 func toolsReadingTheFile(tools []string) []string {
 	var reading []string
 	for _, tool := range tools {
-		if analysisplan.NeedsArchitectureFile(tool) && !slices.Contains(reading, tool) {
+		if analysisplan.Tool(tool).ReadsArchitectureFile() && !slices.Contains(reading, tool) {
 			reading = append(reading, tool)
 		}
 	}
@@ -341,7 +341,7 @@ func (h *Handler) declare(answer ProjectAnswer, plan architecturePlan) (declared
 func (h *Handler) toolsFor(language string, plan architecturePlan) []string {
 	var tools []string
 	for _, tool := range h.deps.Catalog.ToolsForLanguage(language) {
-		if analysisplan.NeedsArchitectureFile(tool) && !plan.archtestFor(language) {
+		if analysisplan.Tool(tool).ReadsArchitectureFile() && !plan.archtestFor(language) {
 			continue
 		}
 		tools = append(tools, tool)

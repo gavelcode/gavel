@@ -630,6 +630,62 @@ func TestSettingAPasswordWithRevokeTokensRevokesThemAndSaysHowMany(t *testing.T)
 	assert.Contains(t, again, "no token on hold or working")
 }
 
+func TestSettingAPasswordWithRevokeTokensRevokesThemOfADeactivatedPerson(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	personWithAToken(t, env)
+	_, err := env.database.ExecContext(context.Background(), `UPDATE iam_users SET is_active = false`)
+	require.NoError(t, err)
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test",
+		"--password", "temporary-pass-9", "--revoke-tokens")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "revoked 1 token")
+	var revoked int
+	require.NoError(t, env.database.QueryRowContext(context.Background(), `SELECT count(*) FROM iam_api_tokens WHERE is_revoked`).Scan(&revoked))
+	assert.Equal(t, 1, revoked)
+}
+
+func TestSettingAPasswordWithRevokeTokensRevokesThemOfASuspendedOrganization(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	personWithAToken(t, env)
+	_, err := execute("tenant", "suspend", "--slug", "acme")
+	require.NoError(t, err)
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test",
+		"--password", "temporary-pass-9", "--revoke-tokens")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "revoked 1 token")
+	var revoked int
+	require.NoError(t, env.database.QueryRowContext(context.Background(), `SELECT count(*) FROM iam_api_tokens WHERE is_revoked`).Scan(&revoked))
+	assert.Equal(t, 1, revoked)
+}
+
+func TestSettingAPasswordSaysThatTheTokensOfADeactivatedPersonWorkAgainWhenTheyAreActive(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	personWithAToken(t, env)
+	_, err := env.database.ExecContext(context.Background(), `UPDATE iam_users SET is_active = false`)
+	require.NoError(t, err)
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-9")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "ci-bot")
+	assert.Contains(t, output, "1 token is refused while the person or the organization is not active")
+	assert.Contains(t, output, "will work again when the person is active")
+	assert.Contains(t, output, "--revoke-tokens")
+}
+
 func TestSettingAPasswordForSomeoneWithoutTokensSaysSo(t *testing.T) {
 	configured(t)
 	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))

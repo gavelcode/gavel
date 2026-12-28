@@ -102,7 +102,7 @@ func TestExecuteDoesNotCountARevokedToken(t *testing.T) {
 	assert.Empty(t, result.OnHold)
 }
 
-func TestExecuteCountsNothingForAPersonWhoIsNotAdmitted(t *testing.T) {
+func TestExecuteSaysARefusedTokenWhenThePersonIsNotAdmitted(t *testing.T) {
 	scene := newScene(t)
 	owner := scene.world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
 	scene.token(t, owner.ID(), "forever", time.Time{})
@@ -112,6 +112,23 @@ func TestExecuteCountsNothingForAPersonWhoIsNotAdmitted(t *testing.T) {
 
 	assert.Empty(t, result.Working)
 	assert.Empty(t, result.OnHold)
+	assert.Equal(t, []string{"forever"}, names(result.Refused))
+}
+
+func TestExecuteDoesNotCallRefusedATokenThatEndedOrWasRevoked(t *testing.T) {
+	scene := newScene(t)
+	owner := scene.world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
+	scene.token(t, owner.ID(), "ended", testTime.Add(time.Minute))
+	created := scene.token(t, owner.ID(), "revoked", time.Time{})
+	revoked, err := scene.tokens.ByID(context.Background(), created.ID())
+	require.NoError(t, err)
+	require.NoError(t, revoked.Revoke(testTime))
+	require.NoError(t, scene.tokens.Save(context.Background(), revoked))
+	scene.world.Deactivate(t, owner)
+
+	result := scene.ask(t, owner.ID(), testTime.Add(time.Hour))
+
+	assert.Empty(t, result.Refused)
 }
 
 func TestExecuteReadsEveryPageOfTokens(t *testing.T) {

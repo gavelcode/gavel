@@ -12,16 +12,16 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 )
 
-type Preparation struct {
+type preparation struct {
 	Baselines preparebaseline.BaselineRepository
 	Gates     preparegate.ProjectGates
 	Server    RemoteServer
 	Log       *slog.Logger
 }
 
-type GateSources map[string]string
+type gateSources map[string]string
 
-func (p Preparation) PrepareBaselines(ctx context.Context, tenantID string, projects []declaredworkspace.Project, serverURL string, onlyTheComparedBranch bool) (preparebaseline.Result, error) {
+func (p preparation) PrepareBaselines(ctx context.Context, tenantID string, projects []declaredworkspace.Project, serverURL string, onlyTheComparedBranch bool) (preparebaseline.Result, error) {
 	inputs := make([]preparebaseline.ProjectInput, 0, len(projects))
 	for _, project := range projects {
 		inputs = append(inputs, preparebaseline.ProjectInput{ID: project.ID, Key: project.Key, Name: project.Name, DefaultBranch: project.DefaultBranch})
@@ -51,7 +51,7 @@ func (p Preparation) PrepareBaselines(ctx context.Context, tenantID string, proj
 	return result, nil
 }
 
-func (p Preparation) PrepareGates(ctx context.Context, view declaredworkspace.Workspace, sent bool) (GateSources, error) {
+func (p preparation) PrepareGates(ctx context.Context, view declaredworkspace.Workspace, sent bool) (gateSources, error) {
 	if p.Server == nil || sent {
 		return nil, nil
 	}
@@ -67,14 +67,14 @@ func (p Preparation) PrepareGates(ctx context.Context, view declaredworkspace.Wo
 	if err != nil {
 		return nil, GateOnServerUnreadableError{Cause: err}
 	}
-	from := make(GateSources, len(result.Gates))
+	from := make(gateSources, len(result.Gates))
 	for _, gate := range result.Gates {
 		from[gate.ProjectName] = gate.From
 	}
 	return from, nil
 }
 
-func (p Preparation) DeclareGavelspace(ctx context.Context, view declaredworkspace.Workspace, results []ProjectResult) {
+func (p preparation) DeclareGavelspace(ctx context.Context, view declaredworkspace.Workspace, results []ProjectResult) {
 	if p.Server == nil {
 		return
 	}
@@ -103,7 +103,7 @@ func (p Preparation) DeclareGavelspace(ctx context.Context, view declaredworkspa
 	}
 }
 
-func MarkWhereTheGateCameFrom(results []ProjectResult, drafts GateSources, serverURL string) {
+func markWhereTheGateCameFrom(results []ProjectResult, drafts gateSources, serverURL string) {
 	for index := range results {
 		result := &results[index]
 		switch {

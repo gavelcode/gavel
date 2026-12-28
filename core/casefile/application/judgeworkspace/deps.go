@@ -7,7 +7,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 )
 
-type Deps struct {
+type runDeps struct {
 	Log     *slog.Logger
 	Notices Notices
 	Submit  *submit.Handler

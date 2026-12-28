@@ -13,7 +13,7 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 	options := collectOptionsOf(project)
 	scopedRun := false
 	if current.targetFile != "" {
-		files := TargetFiles{Files: h.deps.Files, Resolver: h.deps.TargetResolver, Log: h.deps.Log}
+		files := targetFiles{Files: h.deps.Files, Resolver: h.deps.TargetResolver, Log: h.deps.Log}
 		scoped, err := files.Narrow(ctx, cmd.workspace, project, current.targetFile)
 		if err != nil {
 			return ProjectResult{}, err
@@ -22,7 +22,7 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 		scopedRun = true
 	}
 
-	compared := BranchToCompareWith(current.comparedBranches[project.Name], project.DefaultBranch)
+	compared := branchToCompareWith(current.comparedBranches[project.Name], project.DefaultBranch)
 	collectCmd, err := collectevidence.NewCommand(cmd.workspace, project.TargetPattern, project.Name, compared, project.Languages, cmd.findingsOnly, options...)
 	if err != nil {
 		return ProjectResult{}, asItIs(err)
@@ -38,8 +38,8 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 		h.deps.Log.WarnContext(ctx, "bazel build had partial failures", "detail", collected.BuildWarning)
 	}
 
-	deps := Deps{Log: h.deps.Log, Notices: progress, Submit: h.deps.Submit, Server: current.sendToServer}
-	opts := Options{
+	deps := runDeps{Log: h.deps.Log, Notices: progress, Submit: h.deps.Submit, Server: current.sendToServer}
+	opts := runOptions{
 		ProjectKey:       project.Key,
 		Quick:            cmd.findingsOnly,
 		Absolute:         cmd.absolute,
@@ -58,7 +58,7 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 		Gate:             gateOf(project),
 	}
 	finished = progress.Working(StepEvaluatingGate)
-	result, err := RunProject(ctx, deps, cmd.workspace, collected, current.view.TenantID, project.ID, project.Name, current.commit, current.branch, current.startedAt, opts)
+	result, err := runProject(ctx, deps, cmd.workspace, collected, current.view.TenantID, project.ID, project.Name, current.commit, current.branch, current.startedAt, opts)
 	finished()
 	return result, err
 }

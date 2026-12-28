@@ -26,7 +26,7 @@ type WorkspaceFiles interface {
 }
 
 var (
-	ErrProjectOutOfScope         = errors.New("project outside target-file scope")
+	errProjectOutOfScope         = errors.New("project outside target-file scope")
 	ErrTargetFileExcluded        = errors.New("target file excluded by project")
 	ErrNoProjectCoversTargetFile = errors.New("no project covers the target file")
 )
@@ -37,13 +37,13 @@ func (e NoTargetBuildsFileError) Error() string {
 	return fmt.Sprintf("no Bazel target builds %s: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again", e.File)
 }
 
-type TargetFiles struct {
+type targetFiles struct {
 	Files    WorkspaceFiles
 	Resolver TargetResolver
 	Log      *slog.Logger
 }
 
-func (t TargetFiles) InWorkspace(workspace, file string) (string, error) {
+func (t targetFiles) InWorkspace(workspace, file string) (string, error) {
 	if strings.TrimSpace(file) == "" {
 		return "", errors.New("target file must not be empty")
 	}
@@ -69,7 +69,7 @@ func (t TargetFiles) InWorkspace(workspace, file string) (string, error) {
 	return relative, nil
 }
 
-func (t TargetFiles) relativeToWorkspace(workspace, absolute string) (string, bool) {
+func (t targetFiles) relativeToWorkspace(workspace, absolute string) (string, bool) {
 	roots := []string{filepath.Clean(workspace)}
 	if real, err := t.Files.ResolveLinks(workspace); err == nil {
 		roots = append(roots, real)
@@ -90,7 +90,7 @@ func (t TargetFiles) relativeToWorkspace(workspace, absolute string) (string, bo
 	return "", false
 }
 
-func (t TargetFiles) Narrow(ctx context.Context, workspace string, project declaredworkspace.Project, targetFile string) ([]string, error) {
+func (t targetFiles) Narrow(ctx context.Context, workspace string, project declaredworkspace.Project, targetFile string) ([]string, error) {
 	ownerTarget, err := t.Resolver.FindOwnerTarget(ctx, workspace, targetFile)
 	var buildsNothing interface{ BuildsNothing() bool }
 	if errors.As(err, &buildsNothing) {
@@ -114,7 +114,7 @@ func (t TargetFiles) Narrow(ctx context.Context, workspace string, project decla
 		if projectScope.ContainsTarget(ownerTarget) {
 			return nil, ErrTargetFileExcluded
 		}
-		return nil, ErrProjectOutOfScope
+		return nil, errProjectOutOfScope
 	}
 	t.Log.DebugContext(ctx, "target-file analysis", "file", targetFile, "target", ownerTarget)
 	return scoped, nil

@@ -11,14 +11,14 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 )
 
-func RunLocal(
+func runLocal(
 	ctx context.Context,
-	deps Deps,
+	deps runDeps,
 	workspace string,
 	collected collectevidence.Result,
 	tenantID, projectID, projectName, commitSHA, branch string,
 	startedAt time.Time,
-	opts Options,
+	opts runOptions,
 ) (ProjectResult, error) {
 	cmd, err := submit.NewCommand(
 		tenantID, projectID, commitSHA, branch,
@@ -85,7 +85,7 @@ func netChange(introduced, fixed int, compared bool) int {
 	return introduced - fixed
 }
 
-func mapSubmitResult(res submit.Result, collected collectevidence.Result, projectName string, opts Options) ProjectResult {
+func mapSubmitResult(res submit.Result, collected collectevidence.Result, projectName string, opts runOptions) ProjectResult {
 	violations, violationsCount := newViolationsOf(collected, res.Delta, opts.Absolute)
 	return ProjectResult{
 		Name:                   projectName,

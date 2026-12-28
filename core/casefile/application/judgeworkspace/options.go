@@ -2,7 +2,7 @@ package judgeworkspace
 
 import "github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 
-type Options struct {
+type runOptions struct {
 	ProjectKey       string
 	Quick            bool
 	Absolute         bool
@@ -21,6 +21,6 @@ type Options struct {
 	Gate             sendtoserver.Gate
 }
 
-func (opts Options) ServerJudges(connected bool) bool {
+func (opts runOptions) ServerJudges(connected bool) bool {
 	return connected && !opts.NoBaselineUpdate && !opts.PartOfTheProject && !opts.Quick
 }

@@ -69,14 +69,14 @@ func NewHandler(deps Dependencies) *Handler {
 type run struct {
 	command          Command
 	view             declaredworkspace.Workspace
-	preparation      Preparation
+	preparation      preparation
 	sendToServer     *sendtoserver.Handler
 	commit           string
 	branch           string
 	targetFile       string
 	comparedBranches map[string]string
 	startedAt        time.Time
-	drafts           GateSources
+	drafts           gateSources
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (Result, error) {
@@ -93,7 +93,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 	if err != nil {
 		return Result{}, err
 	}
-	MarkWhereTheGateCameFrom(results, current.drafts, current.view.ServerURL)
+	markWhereTheGateCameFrom(results, current.drafts, current.view.ServerURL)
 	for index := range results {
 		results[index].TargetFile = current.targetFile
 	}
@@ -103,7 +103,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 	if err := progress.Judged(outcome); err != nil {
 		return Result{}, asItIs(err)
 	}
-	if StoresVerdict(cmd.findingsOnly) {
+	if storesVerdict(cmd.findingsOnly) {
 		if err := h.deps.Verdicts.Save(ctx, cmd.workspace, storedOf(results)); err != nil {
 			return Result{}, fmt.Errorf("write results cache: %w", err)
 		}
@@ -148,7 +148,7 @@ func (h *Handler) begin(ctx context.Context, current *run, progress Progress) er
 	current.view = view
 
 	if current.targetFile != "" {
-		files := TargetFiles{Files: h.deps.Files, Resolver: h.deps.TargetResolver, Log: h.deps.Log}
+		files := targetFiles{Files: h.deps.Files, Resolver: h.deps.TargetResolver, Log: h.deps.Log}
 		current.targetFile, err = files.InWorkspace(cmd.workspace, current.targetFile)
 		if err != nil {
 			return err
@@ -180,13 +180,13 @@ func (h *Handler) prepare(ctx context.Context, current *run, progress Progress) 
 	current.commit = commit
 	current.branch = branch
 	sent := cmd.options().ServerJudges(server != nil)
-	if PullRequestHasNoBranch(sent, cmd.branch, branch) {
+	if pullRequestHasNoBranch(sent, cmd.branch, branch) {
 		if err := progress.CheckoutWithoutBranch(); err != nil {
 			return asItIs(err)
 		}
 	}
 
-	current.preparation = Preparation{Baselines: h.deps.Baselines, Gates: h.deps.ProjectGates, Server: server, Log: h.deps.Log}
+	current.preparation = preparation{Baselines: h.deps.Baselines, Gates: h.deps.ProjectGates, Server: server, Log: h.deps.Log}
 	current.drafts, err = current.preparation.PrepareGates(ctx, view, sent)
 	if err != nil {
 		return err
@@ -239,7 +239,7 @@ func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Prog
 		}
 		result, err := h.judgeProject(ctx, current, project, progress)
 		if err != nil {
-			if errors.Is(err, ErrProjectOutOfScope) {
+			if errors.Is(err, errProjectOutOfScope) {
 				continue
 			}
 			if errors.Is(err, ErrTargetFileExcluded) {

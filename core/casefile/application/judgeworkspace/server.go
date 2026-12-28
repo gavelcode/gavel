@@ -11,20 +11,20 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 )
 
-func RunServer(
+func runServer(
 	ctx context.Context,
-	deps Deps,
+	deps runDeps,
 	workspace string,
 	collected collectevidence.Result,
 	tenantID, projectID, projectName, commitSHA, branch string,
 	startedAt time.Time,
-	opts Options,
+	opts runOptions,
 ) (ProjectResult, error) {
 	log := deps.Log.With("project", projectName)
 
 	compareOpts := opts
 	compareOpts.NoBaselineUpdate = true
-	compared, err := RunLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, compareOpts)
+	compared, err := runLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, compareOpts)
 	if err != nil {
 		return ProjectResult{}, err
 	}
@@ -57,7 +57,7 @@ func RunServer(
 
 const detachedBranch = "HEAD"
 
-func judgedByServer(compared ProjectResult, judgement sendtoserver.Judgement, opts Options) ProjectResult {
+func judgedByServer(compared ProjectResult, judgement sendtoserver.Judgement, opts runOptions) ProjectResult {
 	compared.Verdict = judgement.Verdict.Outcome
 	compared.Rulings = make([]finalize.RulingView, 0, len(judgement.Verdict.Rulings))
 	for _, ruling := range judgement.Verdict.Rulings {
@@ -74,7 +74,7 @@ func sendCommand(
 	startedAt time.Time,
 	collected collectevidence.Result,
 	compared ProjectResult,
-	opts Options,
+	opts runOptions,
 ) (sendtoserver.Command, error) {
 	cmdOpts := []sendtoserver.CommandOption{
 		sendtoserver.WithProjectName(projectName),

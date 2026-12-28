@@ -7,17 +7,17 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 )
 
-func RunProject(
+func runProject(
 	ctx context.Context,
-	deps Deps,
+	deps runDeps,
 	workspace string,
 	collected collectevidence.Result,
 	tenantID, projectID, projectName, commitSHA, branch string,
 	startedAt time.Time,
-	opts Options,
+	opts runOptions,
 ) (ProjectResult, error) {
 	if opts.ServerJudges(deps.Server != nil) {
-		return RunServer(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
+		return runServer(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
 	}
-	return RunLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
+	return runLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
 }

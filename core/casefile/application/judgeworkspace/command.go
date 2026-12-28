@@ -92,6 +92,6 @@ func NewCommand(workspace string, opts ...CommandOption) (Command, error) {
 
 func (c Command) Workspace() string { return c.workspace }
 
-func (c Command) options() Options {
-	return Options{Quick: c.findingsOnly, NoBaselineUpdate: c.withoutBaselineUpdate}
+func (c Command) options() runOptions {
+	return runOptions{Quick: c.findingsOnly, NoBaselineUpdate: c.withoutBaselineUpdate}
 }

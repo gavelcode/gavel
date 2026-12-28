@@ -1,4 +1,4 @@
-package pipeline_test
+package judgeworkspace_test
 
 import (
 	"context"

@@ -16,13 +16,15 @@ type fakePleadingLister struct {
 	err        error
 	calls      int
 	inProjects []projectvo.ProjectID
+	project    projectvo.ProjectID
 }
 
-func (f *fakePleadingLister) ListByProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, inProjects []projectvo.ProjectID, _, _ int) ([]list.PleadingSummary, int, error) {
+func (f *fakePleadingLister) ListByProject(_ context.Context, _ tenant.TenantID, project projectvo.ProjectID, inProjects []projectvo.ProjectID, _, _ int) ([]list.PleadingSummary, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	f.inProjects = inProjects
+	f.project = project
 	if f.err != nil {
 		return nil, 0, f.err
 	}
@@ -67,4 +69,15 @@ func (f *fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []pro
 		f.asked = append(f.asked, id.String())
 	}
 	return f.byProject, f.err
+}
+
+type fakeProjects struct {
+	id    projectvo.ProjectID
+	err   error
+	asked string
+}
+
+func (f *fakeProjects) IDOf(_ context.Context, _ tenant.TenantID, key projectvo.Key) (projectvo.ProjectID, error) {
+	f.asked = key.String()
+	return f.id, f.err
 }

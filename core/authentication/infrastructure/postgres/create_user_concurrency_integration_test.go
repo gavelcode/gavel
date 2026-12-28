@@ -44,7 +44,7 @@ func creatingOverPostgres(t *testing.T) (create func(email, plain string) error,
 	creator := createuser.NewHandler(organization, unfinishedmember.NewFinder(organization), giver)
 	signer := login.NewHandler(context.Background(), organization, credentials, sessions, hasher, memauth.NewFakeSecretGenerator(), time.Now)
 	create = func(email, plain string) error {
-		cmd, err := createuser.NewCommand(tenant.ID().String(), email, "Alice", "viewer", plain, false, testTime)
+		cmd, err := createuser.NewCommand(tenant.ID().String(), email, "Alice", "viewer", plain, testTime)
 		require.NoError(t, err)
 		_, err = creator.Execute(context.Background(), cmd)
 		if err != nil {

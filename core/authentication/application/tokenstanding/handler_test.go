@@ -37,7 +37,9 @@ func newScene(t *testing.T) scene {
 
 func (stage scene) token(t *testing.T, owner uservo.UserID, name string, endsAt time.Time) apitoken.APIToken {
 	t.Helper()
-	secret, err := stage.secrets.NewAPITokenSecret()
+	random, err := stage.secrets.NewRandomSecret()
+	require.NoError(t, err)
+	secret, err := apitokenvo.NewSecretFromRandom(random)
 	require.NoError(t, err)
 	created, err := apitoken.NewAPIToken(secret, stage.world.Tenant.ID(), owner, authenticationtest.APITokenName(t, name), apitokenvo.Scopes{apitokenvo.ScopeRead}, testTime.Add(-24*time.Hour), endsAt)
 	require.NoError(t, err)

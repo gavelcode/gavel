@@ -59,6 +59,9 @@ func TestExecuteCreatesUser(t *testing.T) {
 	assert.NotEmpty(t, result.UserID)
 	assert.Equal(t, "alice@example.com", result.Email)
 	assert.Equal(t, "admin", result.Role)
+	assert.False(t, result.Admitted, "a person just added cannot enter")
+	assert.True(t, result.Pending)
+	assert.Equal(t, testTime, result.ActiveSince)
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, user.EventNameUserCreated, result.Events[0].Name)
 

@@ -28,7 +28,11 @@ func credentialChangedAt(t *testing.T, userID uservo.UserID, mustChange bool, ch
 	t.Helper()
 	hash, err := password.NewPasswordHash(knownHash)
 	require.NoError(t, err)
-	credential, err := passwordcredential.NewPasswordCredential(userID, hash, mustChange, changedAt)
+	build := passwordcredential.NewChosenPasswordCredential
+	if mustChange {
+		build = passwordcredential.NewTemporaryPasswordCredential
+	}
+	credential, err := build(userID, hash, changedAt)
 	require.NoError(t, err)
 	return credential
 }

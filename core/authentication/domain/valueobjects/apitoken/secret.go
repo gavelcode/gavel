@@ -40,6 +40,10 @@ func NewSecret(raw string) (Secret, error) {
 	return Secret{value: raw}, nil
 }
 
+func NewSecretFromRandom(random string) (Secret, error) {
+	return NewSecret(apiTokenSecretPrefix + random)
+}
+
 func (s Secret) Reveal() string { return s.value }
 
 func (s Secret) String() string { return redaction.Text }

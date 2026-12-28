@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
 )
 
@@ -23,16 +24,15 @@ func TestSecretGeneratorYieldsValidUniqueTokens(t *testing.T) {
 	assert.Equal(t, 43, len(a.Reveal()))
 }
 
-func TestSecretGeneratorYieldsValidUniqueAPITokens(t *testing.T) {
+func TestSecretGeneratorGivesRandomTextWithoutAPrefix(t *testing.T) {
 	g := crypto.NewSecretGenerator(rand.Reader)
 
-	secretA, err := g.NewAPITokenSecret()
+	random, err := g.NewRandomSecret()
+
 	require.NoError(t, err)
-	b, err := g.NewAPITokenSecret()
+	assert.Len(t, random, 43)
+	_, err = apitoken.NewSecretFromRandom(random)
 	require.NoError(t, err)
-	assert.NotEqual(t, secretA.Reveal(), b.Reveal())
-	assert.Equal(t, 47, len(secretA.Reveal()), "gav_ prefix + 43-char body")
-	assert.Equal(t, "gav_", secretA.Reveal()[:4])
 }
 
 func TestSecretGeneratorYieldsUniqueRandomSecrets(t *testing.T) {
@@ -59,15 +59,6 @@ func TestNewSessionTokenReturnsErrorOnReaderFailure(t *testing.T) {
 	g := crypto.NewSecretGenerator(iotest.ErrReader(errors.New("rng broken")))
 
 	_, err := g.NewSessionToken()
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "read random bytes")
-}
-
-func TestNewAPITokenSecretReturnsErrorOnReaderFailure(t *testing.T) {
-	g := crypto.NewSecretGenerator(iotest.ErrReader(errors.New("rng broken")))
-
-	_, err := g.NewAPITokenSecret()
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "read random bytes")

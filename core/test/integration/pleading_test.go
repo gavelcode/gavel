@@ -2,6 +2,7 @@ package appintegration_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -33,6 +34,12 @@ func mustCreateProject(t *testing.T, projectRepo *memproject.ProjectRepository, 
 	return result.ProjectID
 }
 
+type unusedProjects struct{}
+
+func (unusedProjects) IDOf(context.Context, tenant.TenantID, projectvo.Key) (projectvo.ProjectID, error) {
+	return projectvo.ProjectID{}, errors.New("these pleadings are filed by project id")
+}
+
 type judgedEverywhere struct{ startedAt time.Time }
 
 func (runs judgedEverywhere) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit valueobjects.Commit, branch valueobjects.RunBranch) (valueobjects.JudgedRun, bool, error) {
@@ -48,7 +55,7 @@ func TestPleadingLifecycle_FileAndRetrieve(t *testing.T) {
 	projectRepo := memproject.NewProjectRepository()
 	pleadingRepo := mempleading.NewPleadingRepository()
 	projectID := mustCreateProject(t, projectRepo, "retrieve-project")
-	fileHandler := pleadingfile.NewHandler(pleadingRepo, judgedEverywhere{startedAt: time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)})
+	fileHandler := pleadingfile.NewHandler(pleadingRepo, judgedEverywhere{startedAt: time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)}, unusedProjects{})
 	fileCmd, err := pleadingfile.NewCommand(
 		testTenant, projectID, 1, "Add login feature", "alice",
 		"feature/login", "main", "abc123def456", "feature/login",
@@ -78,13 +85,13 @@ func TestPleadingLifecycle_FilingTheNumberAgainAmendsTheSamePleading(t *testing.
 	pleadingRepo := mempleading.NewPleadingRepository()
 	projectID := mustCreateProject(t, projectRepo, "amend-project")
 	runs := judgedEverywhere{startedAt: time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)}
-	fileHandler := pleadingfile.NewHandler(pleadingRepo, runs)
+	fileHandler := pleadingfile.NewHandler(pleadingRepo, runs, unusedProjects{})
 	first, err := pleadingfile.NewCommand(testTenant, projectID, 7, "First", "alice", "feature", "main", "sha-1", "feature")
 	require.NoError(t, err)
 	filed, err := fileHandler.Execute(ctx, first)
 	require.NoError(t, err)
 
-	later := pleadingfile.NewHandler(pleadingRepo, judgedEverywhere{startedAt: runs.startedAt.Add(time.Minute)})
+	later := pleadingfile.NewHandler(pleadingRepo, judgedEverywhere{startedAt: runs.startedAt.Add(time.Minute)}, unusedProjects{})
 	second, err := pleadingfile.NewCommand(testTenant, projectID, 7, "Second", "alice", "feature", "main", "sha-2", "feature")
 	require.NoError(t, err)
 	amended, err := later.Execute(ctx, second)

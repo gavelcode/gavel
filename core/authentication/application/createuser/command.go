@@ -12,17 +12,16 @@ import (
 const DefaultRole = "viewer"
 
 type Command struct {
-	tenantID           tenant.TenantID
-	email              string
-	displayName        string
-	role               string
-	password           password.Password
-	mustChangePassword bool
-	occurredAt         time.Time
-	completing         bool
+	tenantID    tenant.TenantID
+	email       string
+	displayName string
+	role        string
+	password    password.Password
+	occurredAt  time.Time
+	completing  bool
 }
 
-func NewCommand(tenantID, email, displayName, role, plainPassword string, mustChangePassword bool, occurredAt time.Time) (Command, error) {
+func NewCommand(tenantID, email, displayName, role, plainPassword string, occurredAt time.Time) (Command, error) {
 	chosen, err := password.NewPassword(plainPassword)
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: password: %w", ErrInvalidCommand, err)
@@ -44,13 +43,12 @@ func NewCommand(tenantID, email, displayName, role, plainPassword string, mustCh
 		return Command{}, fmt.Errorf("%w: occurredAt must not be zero", ErrInvalidCommand)
 	}
 	return Command{
-		tenantID:           parsedID,
-		email:              email,
-		displayName:        displayName,
-		role:               role,
-		password:           chosen,
-		mustChangePassword: mustChangePassword,
-		occurredAt:         occurredAt,
+		tenantID:    parsedID,
+		email:       email,
+		displayName: displayName,
+		role:        role,
+		password:    chosen,
+		occurredAt:  occurredAt,
 	}, nil
 }
 
@@ -66,5 +64,4 @@ func (c Command) Email() string               { return c.email }
 func (c Command) DisplayName() string         { return c.displayName }
 func (c Command) Role() string                { return c.role }
 func (c Command) Password() password.Password { return c.password }
-func (c Command) MustChangePassword() bool    { return c.mustChangePassword }
 func (c Command) OccurredAt() time.Time       { return c.occurredAt }

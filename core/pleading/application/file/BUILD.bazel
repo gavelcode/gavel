@@ -15,6 +15,7 @@ go_library(
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/application/event",
         "//core/platform/domain/failure",
+        "//core/pleading/application/projectids",
         "//core/pleading/domain/aggregates",
         "//core/pleading/domain/repositories",
         "//core/pleading/domain/valueobjects",

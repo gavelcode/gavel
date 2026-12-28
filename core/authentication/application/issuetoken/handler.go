@@ -69,9 +69,13 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("issue the token within what the asker has: %w", err)
 	}
 
-	secret, err := h.secrets.NewAPITokenSecret()
+	random, err := h.secrets.NewRandomSecret()
 	if err != nil {
 		return Result{}, fmt.Errorf("generate api token secret: %w", err)
+	}
+	secret, err := apitokenvo.NewSecretFromRandom(random)
+	if err != nil {
+		return Result{}, fmt.Errorf("build api token secret: %w", err)
 	}
 
 	tokenName, err := apitokenvo.NewName(cmd.Name())

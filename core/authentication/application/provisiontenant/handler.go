@@ -64,7 +64,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, err
 	}
 
-	events, err := h.giver.Give(ctx, admin, cmd.AdminPassword(), true, cmd.OccurredAt())
+	events, err := h.giver.Give(ctx, admin, cmd.AdminPassword(), cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("give the password to the administrator: %w", err)
 	}

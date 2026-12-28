@@ -60,6 +60,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		Email:       newUser.Email().String(),
 		DisplayName: newUser.DisplayName(),
 		Role:        newUser.Role().String(),
+		Admitted:    foundTenant.Admits(newUser),
+		Pending:     newUser.IsPending(),
+		ActiveSince: foundTenant.AdmittingSince(newUser),
 		Events:      event.EventsFromDomain(events),
 	}, nil
 }

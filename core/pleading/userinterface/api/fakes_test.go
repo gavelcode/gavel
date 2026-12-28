@@ -100,8 +100,14 @@ type fakeProjectIDs struct {
 	err error
 }
 
-func (f *fakeProjectIDs) IDOf(_ context.Context, _, _ string) (string, error) {
-	return f.id, f.err
+func (f *fakeProjectIDs) IDOf(_ context.Context, _ tenant.TenantID, _ projectvo.Key) (projectvo.ProjectID, error) {
+	if f.err != nil {
+		return projectvo.ProjectID{}, f.err
+	}
+	if f.id == "" {
+		return projectvo.ProjectID{}, nil
+	}
+	return projectvo.NewProjectID(uuid.MustParse(f.id)), nil
 }
 
 func testPleadingSummary() pleadinglist.PleadingSummary {
@@ -150,7 +156,7 @@ func testGate() *pleadingget.GateResult {
 		Passed:     true,
 		CaseFileID: "55555555-5555-5555-5555-555555555555",
 		Conditions: []pleadingget.GateCondition{
-			{Label: "coverage", Operator: ">=", Value: "80", Threshold: "70", State: "passed"},
+			{Subject: "coverage", Name: "coverage", Operator: "at_least", MeasuredText: "80.0%", LimitText: "70.0%", State: "passed"},
 		},
 	}
 }

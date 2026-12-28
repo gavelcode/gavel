@@ -273,7 +273,8 @@ func TestRunCoverage_ParseError(t *testing.T) {
 	cli := fakeCLI(t, "not json")
 	_, err := runCoverage(context.Background(), cli, CoverageInput{})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse judge output")
+	assert.Contains(t, err.Error(), "not json")
+	assert.NotContains(t, err.Error(), "invalid character")
 }
 
 func TestRunCoverage_NoCoveragePercent(t *testing.T) {
@@ -307,7 +308,8 @@ func TestRunLintFile_ParseError(t *testing.T) {
 	cli := fakeCLI(t, "not json")
 	_, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse lint output")
+	assert.Contains(t, err.Error(), "not json")
+	assert.NotContains(t, err.Error(), "invalid character")
 }
 
 func TestRunTrends_CLIError(t *testing.T) {

@@ -137,7 +137,8 @@ func TestRunFindings_ParseError(t *testing.T) {
 	cli := fakeCLI(t, "not json")
 	_, err := runFindings(context.Background(), cli, FindingsInput{})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse lint output")
+	assert.Contains(t, err.Error(), "not json")
+	assert.NotContains(t, err.Error(), "invalid character")
 }
 
 const twoFindings = `{"projects":[{"name":"core","findings":[

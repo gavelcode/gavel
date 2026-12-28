@@ -36,11 +36,7 @@ func RegisterCoverage(server *mcp.Server, cli *executor.CLI) {
 		Name:        "gavel_coverage",
 		Description: "Get code coverage for a project. Runs a full analysis and reports the overall percentage plus a per-file breakdown. Pass 'files' to focus on specific files and see their uncovered line ranges.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input CoverageInput) (*mcp.CallToolResult, any, error) {
-		result, err := runCoverage(ctx, cli, input)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil, nil
+		return executor.Answer(runCoverage(ctx, cli, input)), nil, nil
 	})
 }
 
@@ -54,10 +50,12 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 		args = append(args, "--project", input.Project)
 	}
 
-	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
+	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel judge: %w", err)
 	}
+
+	output := []byte(outcome.Stdout)
 
 	var resp judgeResponse
 	if err := json.Unmarshal(output, &resp); err != nil {

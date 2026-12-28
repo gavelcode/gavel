@@ -28,11 +28,7 @@ func RegisterLintFile(server *mcp.Server, cli *executor.CLI) {
 		Name:        "gavel_lint_file",
 		Description: "Call it after changing a file. Returns the findings of that file and the architecture violations of its package that are new for the quality gate that CI uses, plus how many findings are already accepted by the baseline (include_accepted: true lists those too); fix what is new. Circles between layers are only looked for by gavel_judge and gavel_arch, not here. Without a baseline to compare with, everything counts as new and the answer says so. Runs gavel lint on the target that owns the file (no tests, no coverage). A path outside the workspace, or of a file that does not exist, is an error. gavel_judge is the verdict for the whole project.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input LintFileInput) (*mcp.CallToolResult, any, error) {
-		result, err := runLintFile(ctx, cli, input)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil, nil
+		return executor.Answer(runLintFile(ctx, cli, input)), nil, nil
 	})
 }
 
@@ -80,13 +76,14 @@ func lintFileArgs(input LintFileInput) []string {
 }
 
 func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (string, error) {
-	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, lintFileArgs(input)...)
+	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, lintFileArgs(input)...)
 	if err != nil {
 		if _, answer, found := strings.Cut(err.Error(), noTargetBuildsFile); found {
 			return strings.TrimSpace(noTargetBuildsFile + answer), nil
 		}
 		return "", fmt.Errorf("execute gavel lint: %w", err)
 	}
+	output := []byte(outcome.Stdout)
 
 	var resp lintResponse
 	if err := json.Unmarshal(output, &resp); err != nil {

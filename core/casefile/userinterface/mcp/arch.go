@@ -22,11 +22,7 @@ func RegisterArch(server *mcp.Server, cli *executor.CLI) {
 		Name:        "gavel_arch",
 		Description: "Check architecture layer violations (DDD layer rules). Returns the new violations per project, with rule, source and target packages, and how many are already accepted by the baseline. Runs gavel lint, so it does not run the tests.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input ArchInput) (*mcp.CallToolResult, any, error) {
-		result, err := runArch(ctx, cli, input)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil, nil
+		return executor.Answer(runArch(ctx, cli, input)), nil, nil
 	})
 }
 
@@ -36,10 +32,12 @@ func runArch(ctx context.Context, cli *executor.CLI, input ArchInput) (string, e
 		args = append(args, "--project", input.Project)
 	}
 
-	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
+	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel lint: %w", err)
 	}
+
+	output := []byte(outcome.Stdout)
 
 	return formatArchOutput(output)
 }

@@ -41,11 +41,7 @@ func RegisterTrends(server *mcp.Server, cli *executor.CLI) {
 		Name:        "gavel_trends",
 		Description: "Show quality trends for a project — coverage, findings, and verdict history over recent analysis runs. Needs a Gavel server: server.url of gavel.yaml, or GAVEL_SERVER_URL; the token is GAVEL_TOKEN or server.token of gavel.yaml.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input TrendsInput) (*mcp.CallToolResult, any, error) {
-		result, err := runTrends(ctx, cli, input)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil, nil
+		return executor.Answer(runTrends(ctx, cli, input)), nil, nil
 	})
 }
 
@@ -63,10 +59,12 @@ func runTrends(ctx context.Context, cli *executor.CLI, input TrendsInput) (strin
 		args = append(args, "--all-branches")
 	}
 
-	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
+	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel trends: %w", err)
 	}
+
+	output := []byte(outcome.Stdout)
 
 	return formatTrendsOutput(output, input.Project, trendScope{Branch: input.Branch, AllBranches: input.AllBranches})
 }

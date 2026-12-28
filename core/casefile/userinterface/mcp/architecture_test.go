@@ -69,7 +69,8 @@ func TestReadArchitecture_InvalidJSON(t *testing.T) {
 	cli := fakeCLI(t, "not valid json")
 	_, err := readArchitecture(context.Background(), cli)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse projects output")
+	assert.Contains(t, err.Error(), "not valid json")
+	assert.NotContains(t, err.Error(), "invalid character")
 }
 
 func TestReadArchitecture_SaysThatCirclesAreLookedForWhenDetectCyclesIsOn(t *testing.T) {

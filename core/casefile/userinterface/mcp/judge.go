@@ -43,12 +43,12 @@ func judgeArgs(input JudgeInput) []string {
 func runJudge(ctx context.Context, cli *executor.CLI, input JudgeInput) (string, error) {
 	args := judgeArgs(input)
 
-	output, exitCode, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
+	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel judge: %w", err)
 	}
 
-	return formatJudgeOutput(output, exitCode)
+	return formatJudgeOutput([]byte(outcome.Stdout), outcome.ExitCode)
 }
 
 type judgeResponse struct {

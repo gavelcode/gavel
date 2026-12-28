@@ -43,16 +43,14 @@ type configGate struct {
 }
 
 func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult, error) {
-	output, _, err := cli.Run(ctx, "config")
+	outcome, err := cli.RunDocument(ctx, "config")
 	if err != nil {
 		return nil, fmt.Errorf("run gavel config: %w", err)
 	}
 
 	var cfg configOutput
-	if err := json.Unmarshal(output, &cfg); err != nil {
-		return &mcp.ReadResourceResult{
-			Contents: []*mcp.ResourceContents{{URI: "gavel://config", Text: string(output)}},
-		}, nil
+	if err := json.Unmarshal([]byte(outcome.Stdout), &cfg); err != nil {
+		return nil, fmt.Errorf("read the answer of gavel config: %w", err)
 	}
 
 	var builder strings.Builder

@@ -399,3 +399,20 @@ func TestReadConfig_WithoutAServerSaysNothingAboutOne(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, result.Contents[0].Text, "server")
 }
+
+func TestReadBaseline_ACleanBaselineIsNotAMissingOne(t *testing.T) {
+	result, err := readBaseline(context.Background(), fakeCLI(t, `{"projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{"known":true,"findings_count":0,"violations_count":0}}]}`), "core", "gavel://projects/core/baseline")
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.NotContains(t, text, "No baseline data found")
+	assert.Contains(t, text, "0 findings accepted")
+	assert.Contains(t, text, "0 architecture violations accepted")
+}
+
+func TestReadBaseline_WithoutABaselineSaysSo(t *testing.T) {
+	result, err := readBaseline(context.Background(), fakeCLI(t, `{"projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{"known":false,"findings_count":0,"violations_count":0}}]}`), "core", "gavel://projects/core/baseline")
+
+	require.NoError(t, err)
+	assert.Contains(t, result.Contents[0].Text, "No baseline data found")
+}

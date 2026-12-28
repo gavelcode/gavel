@@ -40,15 +40,16 @@ func (f fakeFinder) Load(_, _ string) (loadgavelspace.Found, error) {
 type fakeSummary struct {
 	findings   int
 	violations int
+	known      bool
 	err        error
 	asked      *[]string
 }
 
-func (f fakeSummary) CountsOf(_ context.Context, _, projectID string) (int, int, error) {
+func (f fakeSummary) CountsOf(_ context.Context, _, projectID string) (int, int, bool, error) {
 	if f.asked != nil {
 		*f.asked = append(*f.asked, projectID)
 	}
-	return f.findings, f.violations, f.err
+	return f.findings, f.violations, f.known, f.err
 }
 
 type fakeRules struct{}
@@ -512,4 +513,25 @@ func TestProjectsSaysTheServerOfTheEnvironmentWhenGavelYamlNamesNone(t *testing.
 
 	assert.Equal(t, "https://env.example", out["server"])
 	assert.NotContains(t, printed, "env-token")
+}
+
+func baselineOf(t *testing.T, summary fakeSummary) map[string]any {
+	t.Helper()
+	gs := newGavelspace(t, "myrepo")
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
+	cmd := projects.NewCommand(workspaceOK, handlersOf(finder, fakeRegistry{}), summary)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	return out["projects"].([]any)[0].(map[string]any)["baseline"].(map[string]any)
+}
+
+func TestProjectsSaysWhetherTheBaselineIsKnown(t *testing.T) {
+	assert.Equal(t, true, baselineOf(t, fakeSummary{known: true})["known"])
+	assert.Equal(t, false, baselineOf(t, fakeSummary{})["known"])
 }

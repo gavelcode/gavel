@@ -13,7 +13,7 @@ import (
 type WorkspaceResolver func() (string, error)
 
 type BaselineSummary interface {
-	CountsOf(ctx context.Context, tenantID, projectID string) (findings, violations int, err error)
+	CountsOf(ctx context.Context, tenantID, projectID string) (findings, violations int, known bool, err error)
 }
 
 type outputDTO struct {
@@ -45,8 +45,9 @@ type ruleDTO struct {
 }
 
 type baselineDTO struct {
-	FindingsCount   int `json:"findings_count"`
-	ViolationsCount int `json:"violations_count"`
+	Known           bool `json:"known"`
+	FindingsCount   int  `json:"findings_count"`
+	ViolationsCount int  `json:"violations_count"`
 }
 
 type architectureDTO struct {
@@ -109,7 +110,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, o
 				MinDelta:    gate.MinDelta,
 			})
 		}
-		findings, violations, err := summary.CountsOf(cmd.Context(), view.TenantID, proj.ID)
+		findings, violations, known, err := summary.CountsOf(cmd.Context(), view.TenantID, proj.ID)
 		if err != nil {
 			return fmt.Errorf("baseline of %s: %w", proj.Name, err)
 		}
@@ -120,6 +121,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, o
 			Languages: proj.Languages,
 			Gate:      gateDTO{Rules: rules},
 			Baseline: baselineDTO{
+				Known:           known,
 				FindingsCount:   findings,
 				ViolationsCount: violations,
 			},

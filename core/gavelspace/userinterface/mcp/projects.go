@@ -62,8 +62,13 @@ type projectGate struct {
 }
 
 type projectBase struct {
-	FindingsCount   int `json:"findings_count"`
-	ViolationsCount int `json:"violations_count"`
+	Known           bool `json:"known"`
+	FindingsCount   int  `json:"findings_count"`
+	ViolationsCount int  `json:"violations_count"`
+}
+
+func (base projectBase) isKnown() bool {
+	return base.Known || base.FindingsCount > 0 || base.ViolationsCount > 0
 }
 
 func fetchProjects(ctx context.Context, cli *executor.CLI) (projectsOutput, error) {
@@ -148,11 +153,12 @@ func readBaseline(ctx context.Context, cli *executor.CLI, projectName, uri strin
 		if data.Server != "" {
 			fmt.Fprintf(&builder, "A server is configured (%s): a run judges against the baseline of that server, the one CI uses. The counts below are those of the local copy in .gavel/baseline, which does not judge.\n\n", data.Server)
 		}
-		if proj.Baseline.FindingsCount == 0 && proj.Baseline.ViolationsCount == 0 {
+		if !proj.Baseline.isKnown() {
 			fmt.Fprintln(&builder, "No baseline data found. Run `gavel judge` to establish a baseline.")
 		} else {
 			fmt.Fprintf(&builder, "Findings fingerprints: %d\n", proj.Baseline.FindingsCount)
 			fmt.Fprintf(&builder, "Architecture violations: %d\n", proj.Baseline.ViolationsCount)
+			fmt.Fprintf(&builder, "%d findings accepted, %d architecture violations accepted.\n", proj.Baseline.FindingsCount, proj.Baseline.ViolationsCount)
 		}
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{URI: uri, Text: builder.String()}},

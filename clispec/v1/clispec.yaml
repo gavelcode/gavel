@@ -690,7 +690,7 @@ commands:
         table:
           description: Markdown-style table with trend summary.
         json:
-          description: JSON array of trend entries.
+          description: A JSON object, runs (the runs, newest first) and summary (runs, passed, coverage and findings with their latest value, their change over the runs and their direction improving, worsening or steady). summary is absent when there are no runs; coverage is absent when it was not measured at both ends.
 
   validate:
     package: core/gavelspace/userinterface/cli/validate

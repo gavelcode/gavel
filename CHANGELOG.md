@@ -2,6 +2,13 @@
 
 ### Breaking
 
+- **One list of notes for every interface, and `gavel trends --json` is an
+  object.** Each project of `gavel judge --json` carries `notes` (`code`,
+  `text`), and the CLI, the MCP tools and the GitHub check print all of them
+  and decide none of their own; what a baseline does not know prints as
+  unknown, not 0, and "first run — baseline saved" is said only when it was
+  saved. The trends JSON is `{"runs": [...], "summary": {...}}`, not an array.
+  A GitHub comment is one per check name.
 - **What gavel.yaml and architecture.yml say must be true when they are read.**
   A layer that matches no folder of the repository, a tool that the catalog
   does not publish, a server address that is not `http(s)` and `archtest` or

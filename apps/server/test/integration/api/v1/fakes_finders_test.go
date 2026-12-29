@@ -392,12 +392,6 @@ func (noPleadingGavelspaceProjects) ProjectIDsOf(context.Context, tenant.TenantI
 	return nil, nil
 }
 
-type noProjectKeys struct{}
-
-func (noProjectKeys) KeysOf(context.Context, tenant.TenantID, []projectvo.ProjectID) (map[string]string, error) {
-	return map[string]string{}, nil
-}
-
 type limitRecorder struct {
 	mu     sync.Mutex
 	limits []int

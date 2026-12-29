@@ -32,7 +32,7 @@ func (transport onlyTheAPI) RoundTrip(req *http.Request) (*http.Response, error)
 	if err != nil {
 		return nil, fmt.Errorf("send the request: %w", err)
 	}
-	if resp.StatusCode == http.StatusNoContent || isJSON(resp.Header.Get("Content-Type")) || (resp.StatusCode >= http.StatusBadRequest && resp.ContentLength == 0) {
+	if resp.StatusCode == http.StatusNoContent || isJSON(resp.Header.Get("Content-Type")) || resp.ContentLength == 0 {
 		return resp, nil
 	}
 	if closeErr := resp.Body.Close(); closeErr != nil {

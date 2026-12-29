@@ -67,17 +67,17 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	var lastConflict error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		var events []event.Event
-		err := h.fileCoverage.Within(ctx, func(inside context.Context) error {
-			attached, alreadyHeld, err := h.attach(inside, tenantID, caseFileID, collected)
-			if err != nil {
-				return err
-			}
-			events = attached
-			return h.saveFileCoverage(inside, cmd, alreadyHeld)
-		})
+		prepared, alreadyHeld, err := h.prepare(ctx, tenantID, caseFileID, collected)
 		if err == nil {
-			return Result{EvidenceIDs: ids, Events: events}, nil
+			err = h.fileCoverage.Within(ctx, func(inside context.Context) error {
+				if err := h.caseFiles.Save(inside, prepared.caseFile); err != nil {
+					return fmt.Errorf("save case file: %w", err)
+				}
+				return h.saveFileCoverage(inside, cmd, alreadyHeld)
+			})
+		}
+		if err == nil {
+			return Result{EvidenceIDs: ids, Events: prepared.events}, nil
 		}
 		if !errors.Is(err, casefileagg.ErrConcurrentUpdate) {
 			return Result{}, fmt.Errorf("store the evidence and its files: %w", err)
@@ -112,10 +112,15 @@ func pauseBeforeRetry(ctx context.Context) error {
 	}
 }
 
-func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, caseFileID valueobjects.CaseFileID, collected []casefileagg.Evidence) ([]event.Event, []bool, error) {
+type prepared struct {
+	caseFile casefileagg.CaseFile
+	events   []event.Event
+}
+
+func (h *Handler) prepare(ctx context.Context, tenantID tenant.TenantID, caseFileID valueobjects.CaseFileID, collected []casefileagg.Evidence) (prepared, []bool, error) {
 	caseFile, err := h.caseFiles.FindByID(ctx, tenantID, caseFileID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("load case file: %w", err)
+		return prepared{}, nil, fmt.Errorf("load case file: %w", err)
 	}
 
 	now := time.Now().UTC()
@@ -123,15 +128,11 @@ func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, caseFile
 	for index, ev := range collected {
 		alreadyHeld = append(alreadyHeld, caseFile.HoldsEvidence(ev.ID()))
 		if err := caseFile.AddEvidence(ev, now); err != nil {
-			return nil, nil, fmt.Errorf("evidence[%d]: %w", index, err)
+			return prepared{}, nil, fmt.Errorf("evidence[%d]: %w", index, err)
 		}
 	}
 
 	events := caseFile.Events()
 	caseFile.ClearEvents()
-
-	if err := h.caseFiles.Save(ctx, caseFile); err != nil {
-		return nil, nil, fmt.Errorf("save case file: %w", err)
-	}
-	return event.EventsFromDomain(events), alreadyHeld, nil
+	return prepared{caseFile: caseFile, events: event.EventsFromDomain(events)}, alreadyHeld, nil
 }

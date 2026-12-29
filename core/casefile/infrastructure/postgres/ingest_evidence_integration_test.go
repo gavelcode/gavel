@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -12,6 +13,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
+	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 )
 
 func coverageOfFiles(id string, files ...evidencedto.FileCoverage) evidencedto.Evidence {
@@ -66,4 +69,24 @@ func TestAnEvidenceIsStoredWithItsFilesInOneRequest(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []int{1, 2}, got.Covered)
 	assert.Equal(t, []int{3}, got.Uncovered)
+}
+
+func TestAnIngestWithFilesNeedsOnlyOneConnectionAtATime(t *testing.T) {
+	database := setupDB(t)
+	run := savedRun(t, database, "oneconn")
+	single, err := dbpkg.Open(context.Background(), testkit.TestDSN(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, single.Close()) })
+	single.SetMaxOpenConns(1)
+	repo := postgres.NewRepository(single)
+	handler := ingestevidence.NewHandler(repo, postgres.NewFileCoverageStore(single))
+	sent := coverageOfFiles(uuid.NewString(), evidencedto.FileCoverage{FilePath: "a.go", Covered: []int{1}})
+	command, err := ingestevidence.NewCommand(testTenantID.String(), run.ID().String(), []evidencedto.Evidence{sent})
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, err = handler.Execute(ctx, command)
+
+	require.NoError(t, err)
 }

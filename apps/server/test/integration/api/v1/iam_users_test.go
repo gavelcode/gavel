@@ -67,6 +67,29 @@ func TestCreateUser_DuplicateEmail(t *testing.T) {
 	require.Equal(t, http.StatusConflict, res.Code)
 }
 
+func TestARefusalHasTheTextOfTheApplicationInEveryInterface(t *testing.T) {
+	f := newTestFixture(t)
+	admin := f.asAdmin(t)
+	stranger := "/admin/users/" + uuid.NewString()
+
+	duplicate := f.mounted(t, http.MethodPost, "/admin/users", map[string]string{
+		"email": viewerEmail, "display_name": "dup", "password": "passpass!", "role": "viewer",
+	}, admin)
+	changed := f.mounted(t, http.MethodPatch, stranger, map[string]any{"role": "viewer"}, admin)
+	password := f.mounted(t, http.MethodPost, stranger+"/password", map[string]any{"password": "temporary-pass-9"}, admin)
+	tokens := f.mounted(t, http.MethodGet, stranger+"/tokens", nil, admin)
+	revoked := f.mounted(t, http.MethodDelete, stranger+"/tokens", nil, admin)
+
+	require.Equal(t, http.StatusConflict, duplicate.Code, duplicate.Body.String())
+	assert.Equal(t, "email already in use", titleOf(t, duplicate))
+	require.Equal(t, http.StatusNotFound, changed.Code, changed.Body.String())
+	assert.Equal(t, "user not found", titleOf(t, changed))
+	for name, res := range map[string]*httptest.ResponseRecorder{"password": password, "tokens": tokens, "revoke them": revoked} {
+		require.Equal(t, http.StatusNotFound, res.Code, name+": "+res.Body.String())
+		assert.Equal(t, "member not found", titleOf(t, res), name)
+	}
+}
+
 func TestCreateUser_Unauthenticated(t *testing.T) {
 	f := newTestFixture(t)
 

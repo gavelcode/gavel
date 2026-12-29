@@ -130,7 +130,7 @@ func (h *Handler) ListUserTokens(ctx context.Context, req gen.ListUserTokensRequ
 	res, err := h.deps.ListUserTokens.Execute(ctx, query)
 	if err != nil {
 		if errors.Is(err, members.ErrMemberNotFound) {
-			return gen.ListUserTokens404JSONResponse{NotFoundJSONResponse: httpx.NotFound("person not found")}, nil
+			return gen.ListUserTokens404JSONResponse{NotFoundJSONResponse: httpx.NotFound(members.ErrMemberNotFound.Error())}, nil
 		}
 		return nil, fmt.Errorf("list the tokens of a person: %w", err)
 	}
@@ -153,7 +153,7 @@ func (h *Handler) RevokeUserTokens(ctx context.Context, req gen.RevokeUserTokens
 	res, err := h.deps.RevokeUserTokens.Execute(ctx, cmd)
 	if err != nil {
 		if errors.Is(err, members.ErrMemberNotFound) {
-			return gen.RevokeUserTokens404JSONResponse{NotFoundJSONResponse: httpx.NotFound("person not found")}, nil
+			return gen.RevokeUserTokens404JSONResponse{NotFoundJSONResponse: httpx.NotFound(members.ErrMemberNotFound.Error())}, nil
 		}
 		return nil, fmt.Errorf("revoke the tokens of a person: %w", err)
 	}

@@ -190,7 +190,8 @@ paths:
         when they sign in, and their sessions end now. Their API tokens do not
         work until they have changed it, and work again afterwards. Changing one's own
         password is done with `POST /me/password`, which asks for the
-        current one: this refuses with `409`.
+        current one: this refuses with `409`. A person who is not of the
+        organization is refused with `404` and the title `member not found`.
       operationId: setUserPassword
       tags: [users]
       parameters:
@@ -224,7 +225,7 @@ paths:
   /admin/users/{id}/tokens:
     get:
       summary: List the API tokens of a person
-      description: Needs the permission to manage people.
+      description: Needs the permission to manage people. A person who is not of the organization is refused with `404` and the title `member not found`.
       operationId: listUserTokens
       tags: [tokens]
       parameters:
@@ -248,7 +249,7 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/NotFound'
     delete:
       summary: Revoke every API token of a person that still works
-      description: Needs the permission to manage people.
+      description: Needs the permission to manage people. A person who is not of the organization is refused with `404` and the title `member not found`.
       operationId: revokeUserTokens
       tags: [tokens]
       parameters:

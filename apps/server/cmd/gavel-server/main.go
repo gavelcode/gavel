@@ -99,7 +99,6 @@ import (
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	gavelspacepostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 	gavelspacev1 "github.com/usegavel/gavel/core/project/userinterface/api/gavelspace"
@@ -311,7 +310,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	coreProjectRepo := projectpostgres.NewRepository(dbConn)
 	caseFileRepo := casefilepostgres.NewRepository(dbConn)
 	pleadingRepo := pleadingpostgres.NewRepository(dbConn)
-	gavelspaceRepo := gavelspacepostgres.NewGavelspaceRepository(dbConn)
+	gavelspaceRepo := projectpostgres.NewGavelspaceRepository(dbConn)
 	fileCoverageStore := casefilepostgres.NewFileCoverageStore(dbConn)
 	sourceStore := casefilepostgres.NewSourceStore(dbConn)
 
@@ -323,7 +322,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	sqlCaseFileSearch := casefilepostgres.NewCaseFileSearchFinder(dbConn)
 	sqlFindingSearch := casefilepostgres.NewFindingSearchFinder(dbConn)
 	sqlPleadingQuery := pleadingpostgres.NewPleadingFinder(dbConn)
-	sqlGavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
+	sqlGavelspaceQuery := projectpostgres.NewGavelspaceFinder(dbConn)
 
 	baselineRepo := casefilepostgres.NewBaselineRepository(dbConn)
 	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(dbConn)))

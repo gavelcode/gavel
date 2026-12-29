@@ -41,7 +41,6 @@ import (
 	projectgetid "github.com/usegavel/gavel/core/project/application/getid"
 	projectgetkeys "github.com/usegavel/gavel/core/project/application/getkeys"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
-	gavelspacepostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -64,7 +63,7 @@ func setup(t *testing.T) wiring {
 	require.NoError(t, err)
 	finder := pleadingpostgres.NewPleadingFinder(testDB)
 	verdicts := casefileverdicts.New(latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(testDB)))
-	gavelspaces := gavelspaceprojects.New(getprojectids.NewHandler(gavelspacepostgres.NewGavelspaceFinder(testDB)))
+	gavelspaces := gavelspaceprojects.New(getprojectids.NewHandler(projectpostgres.NewGavelspaceFinder(testDB)))
 	projectFinder := projectpostgres.NewProjectFinder(testDB)
 	keys := projectkeys.New(projectgetkeys.NewHandler(projectFinder))
 	projects := projectids.New(projectgetid.NewHandler(projectFinder))

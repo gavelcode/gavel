@@ -6,8 +6,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/usegavel/gavel/core/project/projecttest"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/getkeys"
 	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var testTenantID = tenant.NewTenantID(uuid.MustParse(testTenant))

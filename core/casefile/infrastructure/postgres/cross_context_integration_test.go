@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/usegavel/gavel/core/project/projecttest"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -23,8 +21,8 @@ import (
 	"github.com/usegavel/gavel/core/project/application/getkeys"
 	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	gspostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testing.T) {
@@ -36,7 +34,7 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, projecttest.GavelspaceID(t, "mine"), time.Now().UTC())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.Register(inside.ID(), time.Now().UTC()))
-	require.NoError(t, gspostgres.NewGavelspaceRepository(database).Save(ctx, gavelspace))
+	require.NoError(t, projectpostgres.NewGavelspaceRepository(database).Save(ctx, gavelspace))
 
 	saveCaseFileOf := func(projectID projectvo.ProjectID) string {
 		caseFile := newTestCaseFile(t, projectID, "abc123", "main")
@@ -47,7 +45,7 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	insideCaseFile := saveCaseFileOf(inside.ID())
 	saveCaseFileOf(outside.ID())
 
-	resolver := gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database)))
+	resolver := gavelspaceprojects.New(getprojectids.NewHandler(projectpostgres.NewGavelspaceFinder(database)))
 	keys := projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database)))
 	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), resolver, memory.LocalRegistry{}, keys)
 	listFindings := findinglist.NewHandler(casefilepostgres.NewFindingFinder(database), resolver, keys, followedbranches.New(getfollowedbranches.NewHandler(projectpostgres.NewProjectFinder(database))))

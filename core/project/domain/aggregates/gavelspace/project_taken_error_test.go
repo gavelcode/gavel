@@ -3,13 +3,12 @@ package gavelspace_test
 import (
 	"testing"
 
-	"github.com/usegavel/gavel/core/project/projecttest"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestProjectTakenErrorSaysWhichGavelspaceOwnsTheProject(t *testing.T) {

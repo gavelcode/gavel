@@ -5,13 +5,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/usegavel/gavel/core/project/projecttest"
-
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	gspostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestStoredGavelspacesThatCannotBeReadAreAFaultOfTheServer(t *testing.T) {

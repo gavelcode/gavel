@@ -4,23 +4,20 @@ import (
 	"context"
 	"testing"
 
-	"github.com/usegavel/gavel/core/project/application/getkeys"
-
-	"github.com/usegavel/gavel/core/project/projecttest"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	gavelspacecreate "github.com/usegavel/gavel/core/project/application/gavelspace/create"
 	"github.com/usegavel/gavel/core/project/application/gavelspace/registerproject"
 	"github.com/usegavel/gavel/core/project/application/gavelspace/removeproject"
+	"github.com/usegavel/gavel/core/project/application/getkeys"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
-	memgavelspace "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
-func mustCreateGavelspace(t *testing.T, repo *memgavelspace.GavelspaceRepository, name string) string {
+func mustCreateGavelspace(t *testing.T, repo *memproject.GavelspaceRepository, name string) string {
 	t.Helper()
 	ctx := context.Background()
 
@@ -44,7 +41,7 @@ func knownProject(t *testing.T, projectID string) *projecttest.KnownProjects {
 
 func TestGavelspaceLifecycle_CreateAndRetrieve(t *testing.T) {
 	ctx := context.Background()
-	repo := memgavelspace.NewGavelspaceRepository()
+	repo := memproject.NewGavelspaceRepository()
 
 	handler := gavelspacecreate.NewHandler(repo)
 	cmd, err := gavelspacecreate.NewCommand(testTenant, "my-monorepo")
@@ -67,7 +64,7 @@ func TestGavelspaceLifecycle_CreateAndRetrieve(t *testing.T) {
 
 func TestGavelspaceLifecycle_RegisterProject(t *testing.T) {
 	ctx := context.Background()
-	gsRepo := memgavelspace.NewGavelspaceRepository()
+	gsRepo := memproject.NewGavelspaceRepository()
 	projRepo := memproject.NewProjectRepository()
 
 	gsName := mustCreateGavelspace(t, gsRepo, "register-gs")
@@ -93,7 +90,7 @@ func TestGavelspaceLifecycle_RegisterProject(t *testing.T) {
 
 func TestGavelspaceLifecycle_RegisterAndRemoveProject(t *testing.T) {
 	ctx := context.Background()
-	gsRepo := memgavelspace.NewGavelspaceRepository()
+	gsRepo := memproject.NewGavelspaceRepository()
 	projRepo := memproject.NewProjectRepository()
 
 	gsName := mustCreateGavelspace(t, gsRepo, "remove-gs")
@@ -122,7 +119,7 @@ func TestGavelspaceLifecycle_RegisterAndRemoveProject(t *testing.T) {
 
 func TestGavelspaceLifecycle_RejectDuplicateRegistration(t *testing.T) {
 	ctx := context.Background()
-	gsRepo := memgavelspace.NewGavelspaceRepository()
+	gsRepo := memproject.NewGavelspaceRepository()
 	projRepo := memproject.NewProjectRepository()
 
 	gsName := mustCreateGavelspace(t, gsRepo, "dup-gs")

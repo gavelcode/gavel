@@ -8,10 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/workspace/domain/valueobjects"
-
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"

@@ -3,12 +3,10 @@ package workspacetest
 import (
 	"testing"
 
-	"github.com/usegavel/gavel/core/project/projecttest"
-
 	"github.com/stretchr/testify/require"
 
+	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects"
-
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/workspace"
@@ -34,7 +32,9 @@ func Projects(tb testing.TB, projects ...declaredproject.Project) declaredprojec
 
 func Declaration(tb testing.TB, name string, declared workspace.Workspace, projects ...declaredproject.Project) declaration.Declaration {
 	tb.Helper()
-	built, err := declaration.New(projecttest.GavelspaceID(tb, name), Projects(tb, projects...), declared)
+	id, err := gavelspacevo.NewGavelspaceID(name)
+	require.NoError(tb, err)
+	built, err := declaration.New(id, Projects(tb, projects...), declared)
 	require.NoError(tb, err)
 	return built
 }

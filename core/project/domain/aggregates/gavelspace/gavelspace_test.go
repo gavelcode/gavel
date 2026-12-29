@@ -4,8 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/usegavel/gavel/core/project/projecttest"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,6 +12,7 @@ import (
 	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var (

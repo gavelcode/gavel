@@ -65,7 +65,7 @@ ddd:
       tables: [iam_sessions, iam_api_tokens, authentication_password_credentials]
     project:
       path: core/project/...
-      tables: [projects, project_languages, project_quality_gate_rules]
+      tables: [projects, project_languages, project_quality_gate_rules, gavelspaces, gavelspace_projects, gavelspace_version_marks]
     casefile:
       path: core/casefile/...
       tables:
@@ -85,9 +85,8 @@ ddd:
     pleading:
       path: core/pleading/...
       tables: [pleadings]
-    gavelspace:
-      path: core/gavelspace/...
-      tables: [gavelspaces, gavelspace_projects, gavelspace_version_marks]
+    workspace:
+      path: core/workspace/...
 
   published: ["core/organization/domain/valueobjects/...", "core/project/domain/valueobjects/..."]
   context_free: ["core/platform/..."]

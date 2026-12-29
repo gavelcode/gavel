@@ -100,7 +100,6 @@ import (
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/searchprojects"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
-	gavelspacepostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 )
@@ -149,7 +148,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	baselines := casefilepostgres.NewBaselineRepository(dbConn)
 	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(dbConn)))
 	projectIDs := projectgetid.NewHandler(projectQuery)
-	gavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
+	gavelspaceQuery := projectpostgres.NewGavelspaceFinder(dbConn)
 	spaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(gavelspaceQuery))
 	recordBaseline := recordbaseline.NewHandler(caseFiles, policies, baselines)
 	sourceStore := casefilepostgres.NewSourceStore(dbConn)

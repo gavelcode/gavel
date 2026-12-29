@@ -5,10 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/usegavel/gavel/core/project/application/getkeys"
-
-	"github.com/usegavel/gavel/core/project/projecttest"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -26,17 +22,18 @@ import (
 	"github.com/usegavel/gavel/core/project/application/gateinput"
 	gscreate "github.com/usegavel/gavel/core/project/application/gavelspace/create"
 	gsregister "github.com/usegavel/gavel/core/project/application/gavelspace/registerproject"
+	"github.com/usegavel/gavel/core/project/application/getkeys"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
-	memgavelspace "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 type crossBCFixture struct {
 	projectRepo    *memproject.ProjectRepository
 	caseFileRepo   *fakeCaseFileRepo
-	gavelspaceRepo *memgavelspace.GavelspaceRepository
+	gavelspaceRepo *memproject.GavelspaceRepository
 
 	createProject   *projectcreate.Handler
 	updateGate      *updatequalitygate.Handler
@@ -51,7 +48,7 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 
 	projectRepo := memproject.NewProjectRepository()
 	caseFileRepo := newFakeCaseFileRepo()
-	gavelspaceRepo := memgavelspace.NewGavelspaceRepository()
+	gavelspaceRepo := memproject.NewGavelspaceRepository()
 
 	createProject := projectcreate.NewHandler(projectRepo)
 	updateGate := updatequalitygate.NewHandler(projectRepo)

@@ -32,28 +32,6 @@ go_library(
 )
 
 go_test(
-    name = "loadgavelspace_test",
-    srcs = [
-        "explain_test.go",
-        "handler_test.go",
-    ],
-    deps = [
-        ":loaddeclaration",
-        "//core/organization/domain/valueobjects/tenant",
-        "//core/project/domain/valueobjects",
-        "//core/project/projecttest",
-        "//core/workspace/domain/valueobjects",
-        "//core/workspace/domain/valueobjects/analysisplan",
-        "//core/workspace/domain/valueobjects/archpolicy",
-        "//core/workspace/domain/valueobjects/declaredproject",
-        "//core/workspace/domain/valueobjects/workspace",
-        "//core/workspace/workspacetest",
-        "@com_github_stretchr_testify//assert",
-        "@com_github_stretchr_testify//require",
-    ],
-)
-
-go_test(
     name = "loaddeclaration_test",
     srcs = [
         "explain_test.go",

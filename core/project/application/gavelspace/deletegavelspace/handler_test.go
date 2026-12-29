@@ -4,8 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/usegavel/gavel/core/project/projecttest"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/gavelspace/deletegavelspace"
 	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 const testTenant = "22222222-2222-2222-2222-222222222222"

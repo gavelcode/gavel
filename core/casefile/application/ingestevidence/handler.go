@@ -16,8 +16,8 @@ import (
 )
 
 type FileCoverageStore interface {
+	Within(ctx context.Context, work func(ctx context.Context) error) error
 	Save(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []CoveredFile) error
-	SaveMissing(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []CoveredFile) error
 }
 
 type DiscardedFileCoverage struct{}
@@ -26,8 +26,8 @@ func (DiscardedFileCoverage) Save(context.Context, valueobjects.CaseFileID, []Co
 	return nil
 }
 
-func (DiscardedFileCoverage) SaveMissing(context.Context, valueobjects.CaseFileID, []CoveredFile) error {
-	return nil
+func (DiscardedFileCoverage) Within(ctx context.Context, work func(ctx context.Context) error) error {
+	return work(ctx)
 }
 
 type Handler struct {
@@ -67,15 +67,20 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	var lastConflict error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		events, alreadyHeld, err := h.attach(ctx, tenantID, caseFileID, collected)
+		prepared, alreadyHeld, err := h.prepare(ctx, tenantID, caseFileID, collected)
 		if err == nil {
-			if err := h.saveFileCoverage(ctx, cmd, alreadyHeld); err != nil {
-				return Result{}, err
-			}
-			return Result{EvidenceIDs: ids, Events: events}, nil
+			err = h.fileCoverage.Within(ctx, func(inside context.Context) error {
+				if err := h.caseFiles.Save(inside, prepared.caseFile); err != nil {
+					return fmt.Errorf("save case file: %w", err)
+				}
+				return h.saveFileCoverage(inside, cmd, alreadyHeld)
+			})
+		}
+		if err == nil {
+			return Result{EvidenceIDs: ids, Events: prepared.events}, nil
 		}
 		if !errors.Is(err, casefileagg.ErrConcurrentUpdate) {
-			return Result{}, err
+			return Result{}, fmt.Errorf("store the evidence and its files: %w", err)
 		}
 		lastConflict = err
 		if err := pauseBeforeRetry(ctx); err != nil {
@@ -88,14 +93,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 func (h *Handler) saveFileCoverage(ctx context.Context, cmd Command, alreadyHeld []bool) error {
 	for index := range cmd.Evidences() {
 		files := cmd.coveredFilesOfEvidence(index)
-		if len(files) == 0 {
+		if len(files) == 0 || alreadyHeld[index] {
 			continue
 		}
-		save := h.fileCoverage.Save
-		if alreadyHeld[index] {
-			save = h.fileCoverage.SaveMissing
-		}
-		if err := save(ctx, cmd.CaseFileID(), files); err != nil {
+		if err := h.fileCoverage.Save(ctx, cmd.CaseFileID(), files); err != nil {
 			return fmt.Errorf("save file coverage: %w", err)
 		}
 	}
@@ -111,10 +112,15 @@ func pauseBeforeRetry(ctx context.Context) error {
 	}
 }
 
-func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, caseFileID valueobjects.CaseFileID, collected []casefileagg.Evidence) ([]event.Event, []bool, error) {
+type prepared struct {
+	caseFile casefileagg.CaseFile
+	events   []event.Event
+}
+
+func (h *Handler) prepare(ctx context.Context, tenantID tenant.TenantID, caseFileID valueobjects.CaseFileID, collected []casefileagg.Evidence) (prepared, []bool, error) {
 	caseFile, err := h.caseFiles.FindByID(ctx, tenantID, caseFileID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("load case file: %w", err)
+		return prepared{}, nil, fmt.Errorf("load case file: %w", err)
 	}
 
 	now := time.Now().UTC()
@@ -122,15 +128,11 @@ func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, caseFile
 	for index, ev := range collected {
 		alreadyHeld = append(alreadyHeld, caseFile.HoldsEvidence(ev.ID()))
 		if err := caseFile.AddEvidence(ev, now); err != nil {
-			return nil, nil, fmt.Errorf("evidence[%d]: %w", index, err)
+			return prepared{}, nil, fmt.Errorf("evidence[%d]: %w", index, err)
 		}
 	}
 
 	events := caseFile.Events()
 	caseFile.ClearEvents()
-
-	if err := h.caseFiles.Save(ctx, caseFile); err != nil {
-		return nil, nil, fmt.Errorf("save case file: %w", err)
-	}
-	return event.EventsFromDomain(events), alreadyHeld, nil
+	return prepared{caseFile: caseFile, events: event.EventsFromDomain(events)}, alreadyHeld, nil
 }

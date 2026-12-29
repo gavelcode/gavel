@@ -247,8 +247,8 @@ func stubSubmit() *submit.Handler {
 
 type stubSource struct{}
 
-func (stubSource) CommitSHA(context.Context) (string, error) { return "abc", nil }
-func (stubSource) Branch(context.Context) (string, error)    { return "main", nil }
+func (stubSource) CommitSHA(context.Context, string) (string, error) { return "abc", nil }
+func (stubSource) Branch(context.Context, string) (string, error)    { return "main", nil }
 
 type stubOwners struct{}
 

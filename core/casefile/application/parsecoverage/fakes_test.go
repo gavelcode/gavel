@@ -22,8 +22,11 @@ func (p *fakeParser) Parse(_ context.Context, data []byte) (parsecoverage.Parsed
 type fakeSourceCode struct {
 	executable map[string][]int
 	notSource  map[string]bool
+	held       map[string]bool
 	reads      []string
 }
+
+func (c *fakeSourceCode) HoldsFile(_, file string) bool { return c.held[file] }
 
 func (c *fakeSourceCode) DeclaresItselfGenerated(_, file string) bool { return c.notSource[file] }
 
@@ -33,5 +36,5 @@ func (c *fakeSourceCode) ExecutableLinesOf(_, file string) []int {
 }
 
 func newFakeSourceCode() *fakeSourceCode {
-	return &fakeSourceCode{executable: map[string][]int{}, notSource: map[string]bool{}}
+	return &fakeSourceCode{executable: map[string][]int{}, notSource: map[string]bool{}, held: map[string]bool{}}
 }

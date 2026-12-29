@@ -75,8 +75,12 @@ const (
 
 type stubSourceContext struct{}
 
-func (s stubSourceContext) CommitSHA(_ context.Context) (string, error) { return "abc123", nil }
-func (s stubSourceContext) Branch(_ context.Context) (string, error)    { return testDefaultBranch, nil }
+func (s stubSourceContext) CommitSHA(_ context.Context, _ string) (string, error) {
+	return "abc123", nil
+}
+func (s stubSourceContext) Branch(_ context.Context, _ string) (string, error) {
+	return testDefaultBranch, nil
+}
 
 type stubFindingsParser struct {
 	results []parsefind.Parsed
@@ -124,6 +128,8 @@ var _ parsefind.Parser = stubFindingsParser{}
 var _ parsecov.Parser = stubCoverageParser{}
 
 type stubSourceCode struct{}
+
+func (stubSourceCode) HoldsFile(string, string) bool { return false }
 
 func (stubSourceCode) DeclaresItselfGenerated(string, string) bool { return false }
 func (stubSourceCode) ExecutableLinesOf(string, string) []int      { return nil }
@@ -2163,8 +2169,8 @@ func TestRun_RequireSubmitIsAcceptedAndChangesNothing(t *testing.T) {
 
 type detachedSourceContext struct{}
 
-func (detachedSourceContext) CommitSHA(context.Context) (string, error) { return "abc123", nil }
-func (detachedSourceContext) Branch(context.Context) (string, error)    { return "HEAD", nil }
+func (detachedSourceContext) CommitSHA(context.Context, string) (string, error) { return "abc123", nil }
+func (detachedSourceContext) Branch(context.Context, string) (string, error)    { return "HEAD", nil }
 
 const detachedBranchWarning = "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"
 

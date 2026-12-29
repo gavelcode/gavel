@@ -11,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/buildoutput"
 )
 
 const (
@@ -20,6 +21,9 @@ const (
 	levelWarning = "warning"
 	levelNote    = "note"
 	levelNone    = "none"
+
+	kindPass          = "pass"
+	kindNotApplicable = "notApplicable"
 )
 
 type SourceReader interface {
@@ -63,6 +67,9 @@ func (p *Parser) Parse(_ context.Context, data []byte) ([]parsefindings.Parsed, 
 		toolName := run.Tool.Driver.Name
 		ruleLevels := indexRuleLevels(run.Tool.Driver.Rules)
 		for position, result := range run.Results {
+			if isNotAFinding(result) {
+				continue
+			}
 			parsed, err := toParsed(toolName, ruleLevels, result)
 			if err != nil {
 				return nil, fmt.Errorf("%w: result %d: %w", ErrInvalidResult, position, err)
@@ -77,6 +84,10 @@ func (p *Parser) Parse(_ context.Context, data []byte) ([]parsefindings.Parsed, 
 		}
 	}
 	return out, nil
+}
+
+func isNotAFinding(r result) bool {
+	return r.Kind == kindPass || r.Kind == kindNotApplicable
 }
 
 func indexRuleLevels(rules []ruleDescriptor) map[string]string {
@@ -141,20 +152,13 @@ func extractLocation(r result) (string, int) {
 	return filePath, loc.PhysicalLocation.Region.StartLine
 }
 
-const (
-	fileURIPrefix  = "file://"
-	execrootMarker = "execroot/_main/"
-	bazelOutPrefix = "bazel-out/"
-	bazelBinDir    = "/bin/"
-)
+const fileURIPrefix = "file://"
 
 func normalizePath(path string) string {
 	path = unescapeURI(path)
 	path = strings.TrimPrefix(path, fileURIPrefix)
-	if idx := strings.Index(path, execrootMarker); idx != -1 {
-		path = path[idx+len(execrootMarker):]
-	}
-	return trimBazelBinPrefix(path)
+	workspacePath, _ := buildoutput.WorkspaceName(path)
+	return workspacePath
 }
 
 func unescapeURI(uri string) string {
@@ -185,18 +189,6 @@ func hexValue(character byte) int {
 		return int(character-'A') + hexLetterOffset
 	}
 	return -1
-}
-
-func trimBazelBinPrefix(path string) string {
-	rest, ok := strings.CutPrefix(path, bazelOutPrefix)
-	if !ok {
-		return path
-	}
-	config, tail, ok := strings.Cut(rest, bazelBinDir)
-	if !ok || config == "" || strings.Contains(config, "/") || tail == "" {
-		return path
-	}
-	return tail
 }
 
 func toolFingerprintOf(run result) string {

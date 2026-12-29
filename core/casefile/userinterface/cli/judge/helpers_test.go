@@ -98,11 +98,11 @@ type failingSource struct {
 	branchErr error
 }
 
-func (f *failingSource) CommitSHA(_ context.Context) (string, error) {
+func (f *failingSource) CommitSHA(_ context.Context, _ string) (string, error) {
 	return "", f.commitErr
 }
 
-func (f *failingSource) Branch(_ context.Context) (string, error) {
+func (f *failingSource) Branch(_ context.Context, _ string) (string, error) {
 	return "", f.branchErr
 }
 

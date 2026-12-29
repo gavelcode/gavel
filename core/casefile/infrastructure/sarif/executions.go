@@ -70,6 +70,15 @@ func degradedReason(inv invocation) string {
 			texts = append(texts, text)
 		}
 	}
+	for _, note := range inv.ToolConfigurationNotifications {
+		if !strings.EqualFold(strings.TrimSpace(note.Level), errorLevel) {
+			continue
+		}
+		reported = true
+		if text := strings.TrimSpace(note.Message.Text); text != "" {
+			texts = append(texts, text)
+		}
+	}
 	if len(texts) == 0 {
 		if reported {
 			return undescribedProblem

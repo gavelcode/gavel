@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "client.go",
         "evidence_parts.go",
+        "notfound.go",
         "published_gate.go",
         "source_batches.go",
     ],
@@ -30,6 +31,7 @@ go_test(
         "export_test.go",
         "published_gate_test.go",
         "refusals_test.go",
+        "source_batches_test.go",
         "transport_test.go",
     ],
     embed = [":gavelserver"],

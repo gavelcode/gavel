@@ -59,16 +59,16 @@ func TestFindOwnerTarget_InexpressibleNameSkipsBazel(t *testing.T) {
 	assert.Empty(t, fake.calls)
 }
 
-func TestFindOwnerTarget_EmptyPackage(t *testing.T) {
+func TestFindOwnerTarget_AFileOfTheRootPackageHasTheRootTarget(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{
 		{Stdout: []byte("\n")},
 	}}
 	resolver := NewBazelTargetResolver(fake)
 
-	_, err := resolver.FindOwnerTarget(t.Context(), "/ws", "orphan.go")
+	target, err := resolver.FindOwnerTarget(t.Context(), "/ws", "main.go")
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no package found")
+	require.NoError(t, err)
+	assert.Equal(t, "//:all", target)
 }
 
 func TestFindOwnerTarget_RunnerError(t *testing.T) {

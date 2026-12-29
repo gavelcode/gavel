@@ -387,3 +387,42 @@ func mustQuery(t *testing.T, data []byte, format, source string) parsecoverage.Q
 	require.NoError(t, err)
 	return query
 }
+
+func TestAFileOfTheBuildOutputThatTheWorkspaceHoldsCountsUnderItsName(t *testing.T) {
+	code := newFakeSourceCode()
+	code.held["apps/web/src/main.ts"] = true
+	copied := withLines("apps/web/src/main.ts", 1, 0, 1)
+	copied.FromBuildOutput = true
+
+	result := execute(t, code, queryOf(t, parsecoverage.WithSources("/ws", nil)), copied)
+
+	assert.Equal(t, 3, result.Evidence.Coverage.TotalLines)
+	assert.Equal(t, 2, result.Evidence.Coverage.CoveredLines)
+	require.Len(t, result.Evidence.Coverage.ByFile, 1)
+	assert.Equal(t, "apps/web/src/main.ts", result.Evidence.Coverage.ByFile[0].FilePath)
+}
+
+func TestAFileOfTheBuildOutputThatTheWorkspaceDoesNotHoldIsGeneratedAndDoesNotCountWhateverItsName(t *testing.T) {
+	code := newFakeSourceCode()
+	generated := withLines("core/orders.go", 1, 1)
+	generated.FromBuildOutput = true
+	direct := withLines("core/a.go", 1, 0)
+
+	result := execute(t, code, queryOf(t, parsecoverage.WithSources("/ws", nil)), generated, direct)
+
+	assert.Equal(t, 2, result.Evidence.Coverage.TotalLines)
+	require.Len(t, result.Evidence.Coverage.ByFile, 1)
+	assert.Equal(t, "core/a.go", result.Evidence.Coverage.ByFile[0].FilePath)
+}
+
+func TestAFileOfTheBuildOutputIsLeftOutWithoutAWorkspace(t *testing.T) {
+	code := newFakeSourceCode()
+	code.held["apps/web/src/main.ts"] = true
+	copied := withLines("apps/web/src/main.ts", 1)
+	copied.FromBuildOutput = true
+	direct := withLines("core/a.go", 1, 0)
+
+	result := execute(t, code, queryOf(t), copied, direct)
+
+	assert.Equal(t, 2, result.Evidence.Coverage.TotalLines)
+}

@@ -211,7 +211,7 @@ func (h *Handler) prepare(ctx context.Context, current *run, progress Progress) 
 func (h *Handler) gitInfo(ctx context.Context, cmd Command) (string, string, error) {
 	commit := cmd.commit
 	if commit == "" {
-		sha, err := h.deps.SourceContext.CommitSHA(ctx)
+		sha, err := h.deps.SourceContext.CommitSHA(ctx, cmd.workspace)
 		if err != nil {
 			return "", "", asItIs(err)
 		}
@@ -219,7 +219,7 @@ func (h *Handler) gitInfo(ctx context.Context, cmd Command) (string, string, err
 	}
 	branch := cmd.branch
 	if branch == "" {
-		name, err := h.deps.SourceContext.Branch(ctx)
+		name, err := h.deps.SourceContext.Branch(ctx, cmd.workspace)
 		if err != nil {
 			return "", "", asItIs(err)
 		}

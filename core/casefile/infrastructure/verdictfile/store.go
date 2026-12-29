@@ -3,13 +3,16 @@ package verdictfile
 import (
 	"context"
 	encjson "encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
+	verdictvo "github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 const (
@@ -187,8 +190,16 @@ func projectOf(results, verdictPath string) string {
 	return filepath.ToSlash(name)
 }
 
+var errNotAVerdict = errors.New("the file is not a verdict")
+
 func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
-	verdict := storedverdicts.Verdict{
+	if strings.TrimSpace(content.Name) == "" {
+		return storedverdicts.Verdict{}, fmt.Errorf("%w: it names no project", errNotAVerdict)
+	}
+	if _, err := verdictvo.NewOutcome(content.Verdict); err != nil {
+		return storedverdicts.Verdict{}, fmt.Errorf("read the outcome of %s: %w", content.Name, err)
+	}
+	stored := storedverdicts.Verdict{
 		Name:            content.Name,
 		Outcome:         content.Verdict,
 		CommitSHA:       content.CommitSHA,
@@ -197,7 +208,7 @@ func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
 		Absolute:        content.Absolute,
 	}
 	for _, failed := range content.ToolFailures {
-		verdict.ToolFailures = append(verdict.ToolFailures, storedverdicts.ToolFailure(failed))
+		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure(failed))
 	}
 	for _, note := range content.Notes {
 		verdict.Notes = append(verdict.Notes, storedverdicts.Note(note))
@@ -207,17 +218,17 @@ func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
 		if err != nil {
 			return storedverdicts.Verdict{}, fmt.Errorf("started_at of %s: %w", content.Name, err)
 		}
-		verdict.StartedAt = startedAt
+		stored.StartedAt = startedAt
 	}
 	for _, finding := range content.Findings {
-		verdict.Findings = append(verdict.Findings, storedverdicts.Finding(finding))
+		stored.Findings = append(stored.Findings, storedverdicts.Finding(finding))
 	}
 	for _, violation := range content.Violations {
-		verdict.Violations = append(verdict.Violations, storedverdicts.Violation(violation))
+		stored.Violations = append(stored.Violations, storedverdicts.Violation(violation))
 	}
 	if content.Delta != nil {
 		delta := storedverdicts.Delta(*content.Delta)
-		verdict.Delta = &delta
+		stored.Delta = &delta
 	}
-	return verdict, nil
+	return stored, nil
 }

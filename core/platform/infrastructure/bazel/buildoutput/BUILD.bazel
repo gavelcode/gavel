@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "buildoutput",
+    srcs = ["workspace_name.go"],
+    importpath = "github.com/usegavel/gavel/core/platform/infrastructure/bazel/buildoutput",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "buildoutput_test",
+    srcs = ["workspace_name_test.go"],
+    deps = [
+        ":buildoutput",
+        "@com_github_stretchr_testify//assert",
+    ],
+)

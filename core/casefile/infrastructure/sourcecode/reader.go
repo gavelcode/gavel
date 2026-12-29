@@ -37,6 +37,14 @@ func (reader Reader) ExecutableLinesOf(workspace, file string) []int {
 	return all
 }
 
+func (Reader) HoldsFile(workspace, file string) bool {
+	if workspace == "" {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(workspace, filepath.FromSlash(file)))
+	return err == nil && info.Mode().IsRegular()
+}
+
 func (Reader) DeclaresItselfGenerated(workspace, file string) bool {
 	if coverage.NewFilePath(file).Language().String() != "go" {
 		return false

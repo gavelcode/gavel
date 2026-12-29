@@ -38,21 +38,10 @@ func NewRepository(db *database.DB) *Repository {
 }
 
 func (r *Repository) inTransaction(ctx context.Context, work func(transaction *database.Tx) error) error {
-	return inTransactionWith(ctx, r.db, nil, work)
-}
-
-func inTransactionWith(ctx context.Context, db *database.DB, options *sql.TxOptions, work func(transaction *database.Tx) error) error {
-	transaction, err := db.BeginTx(ctx, options)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer func() { _ = transaction.Rollback() }()
-
-	if err := work(transaction); err != nil {
-		return err
-	}
-	if err := transaction.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
+	if err := database.Within(ctx, r.db, func(_ context.Context, transaction *database.Tx) error {
+		return work(transaction)
+	}); err != nil {
+		return fmt.Errorf("work of the case file in a transaction: %w", err)
 	}
 	return nil
 }
@@ -75,6 +64,12 @@ func (r *Repository) saveAll(ctx context.Context, transaction *database.Tx, case
 	for _, ev := range caseFile.UnsavedEvidences() {
 		if err := r.saveEvidence(ctx, transaction, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), statuses, ev); err != nil {
 			return fmt.Errorf("save evidence %s: %w", ev.ID(), err)
+		}
+	}
+
+	if len(caseFile.UnsavedEvidences()) > 0 {
+		if err := r.markStandingReports(ctx, transaction, caseFile); err != nil {
+			return err
 		}
 	}
 
@@ -102,19 +97,25 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	if err != nil {
 		return fmt.Errorf("count the findings of the case file: %w", err)
 	}
+	run, err := coverageOfTheRun(caseFile)
+	if err != nil {
+		return err
+	}
 	var result sql.Result
 	if caseFile.Version() == 0 {
-		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, len(distinct), counts)
+		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, len(distinct), counts, run)
 	} else {
 		result, err = transaction.ExecContext(ctx, `
 			UPDATE casefiles
 			SET verdict_outcome = ?, verdict_evaluated_at = ?, total_findings = ?,
 			    new_findings = ?, existing_findings = ?, resolved_findings = ?, compared = ?,
-			    is_fresh_evaluation = ?, baseline_takes_what_was_seen = ?, baseline_takes_coverage = ?, version = version + 1
+			    is_fresh_evaluation = ?, baseline_takes_what_was_seen = ?, baseline_takes_coverage = ?,
+			    covered_lines = ?, total_lines = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
 		`, verdictOutcome, verdictEvaluatedAt, len(distinct),
 			counts.new, counts.existing, counts.resolved, counts.compared, caseFile.IsAbsolute(),
 			caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline(),
+			run.covered, run.total,
 			caseFile.ID().UUID(), caseFile.TenantID().UUID(), caseFile.Version())
 	}
 	if err != nil {
@@ -133,7 +134,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	return nil
 }
 
-func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any, total int, counts changeCounts) (sql.Result, error) {
+func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any, total int, counts changeCounts, run coverageCounts) (sql.Result, error) {
 	pattern, excludes, err := scopeColumns(caseFile)
 	if err != nil {
 		return nil, err
@@ -143,18 +144,36 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 		                       verdict_outcome, verdict_evaluated_at,
 		                       total_findings, new_findings, existing_findings, resolved_findings, compared,
 		                       is_fresh_evaluation, scope_pattern, scope_excludes,
-		                       baseline_takes_what_was_seen, baseline_takes_coverage, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+		                       baseline_takes_what_was_seen, baseline_takes_coverage, covered_lines, total_lines, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
 		caseFile.StartedAt().UTC().Format(time.RFC3339), caseFile.CommitSeenAt().UTC().Format(time.RFC3339),
 		verdictOutcome, verdictEvaluatedAt,
 		total, counts.new, counts.existing, counts.resolved, counts.compared,
 		caseFile.IsAbsolute(), pattern, excludes,
-		caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline())
+		caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline(), run.covered, run.total)
 	if err != nil {
 		return nil, fmt.Errorf("insert casefile: %w", err)
 	}
 	return result, nil
+}
+
+type coverageCounts struct {
+	covered, total sql.NullInt64
+}
+
+func coverageOfTheRun(caseFile casefileagg.CaseFile) (coverageCounts, error) {
+	content, measured, err := caseFile.Coverage()
+	if err != nil {
+		return coverageCounts{}, fmt.Errorf("count the coverage of the case file: %w", err)
+	}
+	if !measured {
+		return coverageCounts{}, nil
+	}
+	return coverageCounts{
+		covered: sql.NullInt64{Int64: int64(content.CoveredLines()), Valid: true},
+		total:   sql.NullInt64{Int64: int64(content.TotalLines()), Valid: true},
+	}, nil
 }
 
 type changeCounts struct {
@@ -215,6 +234,46 @@ func (r *Repository) markFindings(ctx context.Context, transaction *database.Tx,
 		WHERE f.casefile_id = ? AND f.fingerprint = given.fingerprint
 	`, statuses.fingerprints, given, caseFileID); err != nil {
 		return fmt.Errorf("mark the findings as new or existing: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) markStandingReports(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile) error {
+	chosen, err := caseFile.Findings()
+	if err != nil {
+		return fmt.Errorf("list the findings of the case file: %w", err)
+	}
+	if len(chosen) == 0 {
+		return nil
+	}
+	fingerprints := make([]string, 0, len(chosen))
+	severities := make([]string, 0, len(chosen))
+	paths := make([]string, 0, len(chosen))
+	lines := make([]int32, 0, len(chosen))
+	tools := make([]string, 0, len(chosen))
+	rules := make([]string, 0, len(chosen))
+	messages := make([]string, 0, len(chosen))
+	for _, each := range chosen {
+		fingerprints = append(fingerprints, each.ID().Value())
+		severities = append(severities, each.Severity().String())
+		paths = append(paths, each.FilePath())
+		lines = append(lines, int32(each.Line()))
+		tools = append(tools, each.Tool())
+		rules = append(rules, each.RuleID())
+		messages = append(messages, each.Message())
+	}
+	if _, err := transaction.ExecContext(ctx, `
+		UPDATE findings f
+		SET stands = (f.id = (
+			SELECT MIN(held.id) FROM findings held
+			WHERE held.casefile_id = f.casefile_id AND held.fingerprint = chosen.fingerprint
+			  AND held.severity = chosen.severity AND held.file_path = chosen.file_path AND held.line = chosen.line
+			  AND held.tool = chosen.tool AND held.rule_id = chosen.rule_id AND held.message = chosen.message))
+		FROM unnest(?::text[], ?::text[], ?::text[], ?::integer[], ?::text[], ?::text[], ?::text[])
+		     AS chosen(fingerprint, severity, file_path, line, tool, rule_id, message)
+		WHERE f.casefile_id = ? AND f.fingerprint = chosen.fingerprint
+	`, fingerprints, severities, paths, lines, tools, rules, messages, caseFile.ID().UUID()); err != nil {
+		return fmt.Errorf("mark the report that stands for each finding: %w", err)
 	}
 	return nil
 }

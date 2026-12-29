@@ -22,36 +22,30 @@ func NewFileCoverageStore(db *database.DB) *FileCoverageStore {
 	return &FileCoverageStore{db: db}
 }
 
+func (s *FileCoverageStore) Within(ctx context.Context, work func(ctx context.Context) error) error {
+	if err := database.Within(ctx, s.db, func(inside context.Context, _ *database.Tx) error {
+		return work(inside)
+	}); err != nil {
+		return fmt.Errorf("work of the file coverage in a transaction: %w", err)
+	}
+	return nil
+}
+
 func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
-	return s.inTransaction(ctx, caseFileID, entries, mergeFileCoverage)
-}
-
-func (s *FileCoverageStore) SaveMissing(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
-	return s.inTransaction(ctx, caseFileID, entries, func(ctx context.Context, transaction *database.Tx, caseFileID casefilevo.CaseFileID, entry ingestevidence.CoveredFile) error {
-		_, err := insertFileCoverage(ctx, transaction, caseFileID, entry)
-		return err
-	})
-}
-
-func (s *FileCoverageStore) inTransaction(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile, write func(context.Context, *database.Tx, casefilevo.CaseFileID, ingestevidence.CoveredFile) error) error {
 	if len(entries) == 0 {
 		return nil
 	}
 	ordered := slices.Clone(entries)
 	sort.SliceStable(ordered, func(first, second int) bool { return ordered[first].Path.String() < ordered[second].Path.String() })
-	transaction, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin the save of the file coverage of case file %s: %w", caseFileID, err)
-	}
-	defer func() { _ = transaction.Rollback() }()
-
-	for _, entry := range ordered {
-		if err := write(ctx, transaction, caseFileID, entry); err != nil {
-			return err
+	if err := database.Within(ctx, s.db, func(inside context.Context, transaction *database.Tx) error {
+		for _, entry := range ordered {
+			if err := mergeFileCoverage(inside, transaction, caseFileID, entry); err != nil {
+				return err
+			}
 		}
-	}
-	if err := transaction.Commit(); err != nil {
-		return fmt.Errorf("commit the file coverage of case file %s: %w", caseFileID, err)
+		return nil
+	}); err != nil {
+		return fmt.Errorf("write the lines of %d files: %w", len(ordered), err)
 	}
 	return nil
 }
@@ -89,7 +83,7 @@ func mergeFileCoverage(ctx context.Context, transaction *database.Tx, caseFileID
 	}
 	stored, err := fileLinesOf(covered, uncovered)
 	if err != nil {
-		return fmt.Errorf("read the stored file coverage %s of case file %s: %w", entry.Path, caseFileID, err)
+		return database.Unreadable("file coverage "+entry.Path.String()+" of case file "+caseFileID.String(), err)
 	}
 	merged := stored.Merge(entry.Lines)
 	if merged.Equal(stored) {

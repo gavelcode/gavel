@@ -77,7 +77,11 @@ func (c *Client) FindProject(ctx context.Context, projectKey string) (sendtoserv
 	if err != nil {
 		return sendtoserver.ProjectInfo{}, fmt.Errorf("request: %w", err)
 	}
-	if resp.StatusCode() == http.StatusNotFound {
+	missing, err := notThere(resp.StatusCode(), resp.HTTPResponse, resp.JSON404)
+	if err != nil {
+		return sendtoserver.ProjectInfo{}, fmt.Errorf("find project %s: %w", projectKey, err)
+	}
+	if missing {
 		return sendtoserver.ProjectInfo{}, fmt.Errorf("project %s: status 404: %w", projectKey, sendtoserver.ErrProjectNotFound)
 	}
 	if resp.JSON200 == nil {
@@ -345,7 +349,11 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey string) (*prepare
 	if resp.StatusCode() == http.StatusConflict {
 		return nil, fmt.Errorf("fetch baseline: %w", refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
 	}
-	if resp.StatusCode() == http.StatusNotFound {
+	missing, err := notThere(resp.StatusCode(), resp.HTTPResponse, resp.JSON404)
+	if err != nil {
+		return nil, fmt.Errorf("fetch baseline: %w", err)
+	}
+	if missing {
 		return nil, fmt.Errorf("fetch baseline: status 404: %w", preparebaseline.ErrRemoteBaselineNotFound)
 	}
 	if resp.JSON200 == nil {
@@ -570,7 +578,11 @@ func (c *Client) DefaultBranch(ctx context.Context, projectKey string) (string, 
 	if err != nil {
 		return "", fmt.Errorf("get project %s: %w", projectKey, err)
 	}
-	if resp.StatusCode() == http.StatusNotFound {
+	missing, err := notThere(resp.StatusCode(), resp.HTTPResponse, resp.JSON404)
+	if err != nil {
+		return "", fmt.Errorf("get project %s: %w", projectKey, err)
+	}
+	if missing {
 		return "", fmt.Errorf("get project %s: status 404: %w", projectKey, preparebaseline.ErrRemoteProjectNotFound)
 	}
 	if resp.JSON200 == nil {

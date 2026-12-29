@@ -2,9 +2,9 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 )
 
@@ -54,10 +54,7 @@ func runBridge(ctx context.Context, cmd CommandRunner, config BridgeConfig) (*Br
 	}
 	var result BridgeResult
 	for _, file := range reported {
-		if !strings.HasSuffix(file.name, config.SARIFSuffix) {
-			continue
-		}
-		if len(file.aspects) > 0 && !slices.Contains(file.aspects, aspectNameOf(config.Aspect)) {
+		if !file.belongsTo(aspectNameOf(config.Aspect), config.SARIFSuffix) {
 			continue
 		}
 		data, readErr := os.ReadFile(file.path)
@@ -72,8 +69,19 @@ func runBridge(ctx context.Context, cmd CommandRunner, config BridgeConfig) (*Br
 	return &result, nil
 }
 
+type noBridgeSubmissionsError struct{ suffix string }
+
+func (e noBridgeSubmissionsError) Error() string {
+	return fmt.Sprintf("the build produced no SARIF files ending in %q in output group %s; the aspect must emit one per analyzed target (even when it has no findings)", e.suffix, submissionsOutputGroup)
+}
+
 func NoBridgeSubmissionsError(suffix string) error {
-	return fmt.Errorf("the build produced no SARIF files ending in %q in output group %s; the aspect must emit one per analyzed target (even when it has no findings)", suffix, submissionsOutputGroup)
+	return noBridgeSubmissionsError{suffix: suffix}
+}
+
+func IsNoBridgeSubmissions(err error) bool {
+	var missing noBridgeSubmissionsError
+	return errors.As(err, &missing)
 }
 
 func buildBridgeArgs(config BridgeConfig, bepPath string) ([]string, error) {

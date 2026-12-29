@@ -14,12 +14,18 @@ func (h *Handler) collectBridges(ctx context.Context, cmd Command, targets []str
 		return result
 	}
 	for _, bridge := range cmd.Bridges() {
-		files, err := h.bridges.CollectBridge(ctx, cmd.Workspace(), targets, bridge, cmd.BazelConfigs())
+		run, err := h.bridges.CollectBridge(ctx, cmd.Workspace(), targets, bridge, cmd.BazelConfigs())
 		if err != nil {
 			result.Evidences = append(result.Evidences, bridgeFailure(bridge.Name, err.Error(), false))
 			continue
 		}
-		judged := h.judgeBridge(ctx, bridge, files)
+		if run.NothingHere != "" {
+			if len(cmd.ScopedTargets()) == 0 {
+				result.Evidences = append(result.Evidences, bridgeFailure(bridge.Name, run.NothingHere, false))
+			}
+			continue
+		}
+		judged := h.judgeBridge(ctx, bridge, run.Files)
 		result.Evidences = append(result.Evidences, judged.Evidences...)
 		result.RawFiles = append(result.RawFiles, judged.RawFiles...)
 	}

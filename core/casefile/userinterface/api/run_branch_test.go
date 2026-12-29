@@ -46,6 +46,8 @@ func (source *changedOnlyOnTheBranch) ChangedLines(_ context.Context, _, baseRef
 
 type goSources struct{}
 
+func (goSources) HoldsFile(string, string) bool { return false }
+
 func (goSources) DeclaresItselfGenerated(string, string) bool    { return false }
 func (goSources) ExecutableLinesOf(string, string) []int         { return nil }
 func (goSources) PackageOf(_, file string) (string, bool)        { return path.Dir(file), true }

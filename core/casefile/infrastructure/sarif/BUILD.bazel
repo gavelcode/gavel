@@ -33,6 +33,7 @@ go_library(
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/namedlist",
         "//core/platform/domain/failure",
+        "//core/platform/infrastructure/bazel/buildoutput",
     ],
 )
 

@@ -22,6 +22,7 @@ go_test(
         "search_http_test.go",
         "servermode_test.go",
         "stored_data_http_test.go",
+        "unreadable_request_test.go",
         "unstorable_text_test.go",
     ],
     data = ["//openapi/v1:specs"],

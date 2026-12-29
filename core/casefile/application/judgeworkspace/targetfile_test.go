@@ -100,9 +100,15 @@ func TestTargetFileInWorkspace_AnEmptyPathIsRefused(t *testing.T) {
 }
 
 type ownerResolver struct {
-	owner string
-	err   error
-	asked []string
+	owner    string
+	err      error
+	asked    []string
+	unlisted bool
+	listErr  error
+}
+
+func (r *ownerResolver) ListsAsSource(_ context.Context, _, _, _ string) (bool, error) {
+	return !r.unlisted, r.listErr
 }
 
 func (r *ownerResolver) FindOwnerTarget(_ context.Context, _, file string) (string, error) {
@@ -160,4 +166,57 @@ func TestNoTargetBuildsFileIsATypedError(t *testing.T) {
 	var unbuilt judgeworkspace.NoTargetBuildsFileError
 	require.ErrorAs(t, err, &unbuilt)
 	assert.Equal(t, "main.go", unbuilt.File)
+}
+
+func TestNarrow_AFileThatNoTargetTakesInSrcsIsNotRead(t *testing.T) {
+	project := declaredworkspace.Project{Name: "web", TargetPattern: "//web/...", ToolSelection: map[string][]string{"typescript": {"eslint"}}}
+	files := judgeworkspace.TargetFiles{Files: osFiles{}, Resolver: &ownerResolver{owner: "//web/app:all", unlisted: true}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+
+	_, err := files.Narrow(context.Background(), "/ws", project, "web/app/vitest.config.ts")
+
+	var nobody judgeworkspace.NobodyAnalysesFileError
+	require.ErrorAs(t, err, &nobody)
+	assert.Equal(t, "web/app/vitest.config.ts", nobody.File)
+	assert.Equal(t, []string{"web"}, nobody.Projects)
+}
+
+func TestNarrow_AFileOfALanguageNoEnabledToolReadsIsNotRead(t *testing.T) {
+	cases := map[string]struct {
+		selection map[string][]string
+		file      string
+		read      bool
+	}{
+		"a go file with a go tool":               {map[string][]string{"go": {"golangci-lint"}}, "core/a.go", true},
+		"a go file when only rust is enabled":    {map[string][]string{"rust": {"clippy"}}, "core/a.go", false},
+		"a sql file whatever is enabled":         {map[string][]string{"go": {"golangci-lint"}}, "core/schema.sql", false},
+		"a tsx file with typescript":             {map[string][]string{"typescript": {"eslint"}}, "core/a.tsx", true},
+		"any file when a common tool is enabled": {map[string][]string{"common": {"nocomments"}}, "core/schema.sql", true},
+		"a project with no tooling declared":     {nil, "core/a.go", true},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			project := declaredworkspace.Project{Name: "core", TargetPattern: "//core/...", ToolSelection: each.selection}
+			files := judgeworkspace.TargetFiles{Files: osFiles{}, Resolver: &ownerResolver{owner: "//core:all"}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+
+			got, err := files.Narrow(context.Background(), "/ws", project, each.file)
+
+			if each.read {
+				require.NoError(t, err)
+				assert.Equal(t, []string{"//core:all"}, got)
+				return
+			}
+			var nobody judgeworkspace.NobodyAnalysesFileError
+			require.ErrorAs(t, err, &nobody)
+		})
+	}
+}
+
+func TestNarrow_WhenBazelCannotSayWhetherTheFileIsListedTheRunStops(t *testing.T) {
+	project := declaredworkspace.Project{Name: "core", TargetPattern: "//core/..."}
+	files := judgeworkspace.TargetFiles{Files: osFiles{}, Resolver: &ownerResolver{owner: "//core:all", listErr: errors.New("bazel down")}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+
+	_, err := files.Narrow(context.Background(), "/ws", project, "core/a.go")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "bazel down")
 }

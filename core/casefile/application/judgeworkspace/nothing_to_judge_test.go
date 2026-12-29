@@ -19,7 +19,7 @@ func plainWorkspace(t *testing.T) string {
 	t.Helper()
 	workspace := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "plain"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "plain", "x.txt"), []byte("x\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "plain", "x.go"), []byte("x\n"), 0o644))
 	return workspace
 }
 
@@ -41,13 +41,13 @@ func TestExecute_ATargetFileThatNoAnalyzerLooksAtIsNamedNotJudged(t *testing.T) 
 	setup.deps.TargetResolver = &ownerResolver{owner: "//plain:f"}
 	setup.registrar.view.Projects = []declaredworkspace.Project{theProject("api-gateway")}
 
-	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.txt"))
+	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.go"))
 
 	var nobody judgeworkspace.NobodyAnalysesFileError
 	require.ErrorAs(t, err, &nobody)
-	assert.Equal(t, "plain/x.txt", nobody.File)
+	assert.Equal(t, "plain/x.go", nobody.File)
 	assert.Equal(t, []string{"api-gateway"}, nobody.Projects)
-	assert.Equal(t, "No analyzer of api-gateway looks at plain/x.txt: no finding is not a clean file.", nobody.Error())
+	assert.Equal(t, "No analyzer of api-gateway looks at plain/x.go: no finding is not a clean file.", nobody.Error())
 	assert.NotContains(t, err.Error(), "at least one evidence")
 	assert.Empty(t, setup.verdicts.saved)
 }
@@ -57,12 +57,12 @@ func TestExecute_AProjectWhereNobodyLooksIsSkippedLikeAnExcludedOne(t *testing.T
 	setup.deps.TargetResolver = &ownerResolver{owner: "//plain:f"}
 	setup.registrar.view.Projects = []declaredworkspace.Project{theProject("api-gateway"), theProject("web")}
 
-	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.txt"))
+	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.go"))
 
 	var nobody judgeworkspace.NobodyAnalysesFileError
 	require.ErrorAs(t, err, &nobody)
 	assert.Equal(t, []string{"api-gateway", "web"}, nobody.Projects)
-	assert.Equal(t, "No analyzer of api-gateway, web looks at plain/x.txt: no finding is not a clean file.", nobody.Error())
+	assert.Equal(t, "No analyzer of api-gateway, web looks at plain/x.go: no finding is not a clean file.", nobody.Error())
 }
 
 type looksOnlyWhenToldTools struct{}
@@ -87,7 +87,7 @@ func TestExecute_TheProjectsWhereAnAnalyzerLooksAreJudgedAndTheOthersAreSkipped(
 	setup.declare(t, looks)
 	setup.registrar.view.Projects = append([]declaredworkspace.Project{theProject("api-gateway")}, setup.registrar.view.Projects...)
 
-	result, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.txt"))
+	result, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.go"))
 
 	require.NoError(t, err)
 	require.Len(t, result.Projects, 1)
@@ -101,7 +101,7 @@ func TestExecute_AgainstAServerNothingIsSentWhenNobodyLooks(t *testing.T) {
 	setup.deps.Connector = func(string, string, string) (judgeworkspace.RemoteServer, error) { return &scriptedServer{}, nil }
 	setup.registrar.view.Projects = []declaredworkspace.Project{theProject("api-gateway")}
 
-	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.txt"))
+	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.go"))
 
 	var nobody judgeworkspace.NobodyAnalysesFileError
 	require.ErrorAs(t, err, &nobody)

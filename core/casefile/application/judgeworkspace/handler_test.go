@@ -101,6 +101,10 @@ func (nobodyOwns) FindOwnerTarget(context.Context, string, string) (string, erro
 	return "//core:core", nil
 }
 
+func (nobodyOwns) ListsAsSource(context.Context, string, string, string) (bool, error) {
+	return true, nil
+}
+
 type nobodySources struct{}
 
 func (nobodySources) ReadSource(string, string) ([]byte, error) { return nil, nil }

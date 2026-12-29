@@ -365,6 +365,10 @@ func (s *stubTargetResolver) FindOwnerTarget(_ context.Context, _, _ string) (st
 	return s.ownerTarget, s.ownerErr
 }
 
+func (s *stubTargetResolver) ListsAsSource(context.Context, string, string, string) (bool, error) {
+	return true, nil
+}
+
 func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
 	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name), gavelspacetest.Moment)
@@ -2679,6 +2683,10 @@ type recordingResolver struct {
 func (r *recordingResolver) FindOwnerTarget(_ context.Context, _, file string) (string, error) {
 	r.asked = append(r.asked, file)
 	return "//core/lib:lib", nil
+}
+
+func (r *recordingResolver) ListsAsSource(context.Context, string, string, string) (bool, error) {
+	return true, nil
 }
 
 func runTargetFile(t *testing.T, written string, resolver *recordingResolver, relative func(workspace string) string) (string, error) {

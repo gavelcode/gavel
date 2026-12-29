@@ -83,3 +83,22 @@ func (r *BazelTargetResolver) FindOwnerTarget(ctx context.Context, workspace, fi
 func buildOwnerTarget(pkg string) string {
 	return "//" + pkg + ":all"
 }
+
+func (r *BazelTargetResolver) ListsAsSource(ctx context.Context, workspace, ownerTarget, file string) (bool, error) {
+	pkg := strings.TrimSuffix(strings.TrimPrefix(ownerTarget, "//"), ":all")
+	relative := strings.TrimPrefix(strings.TrimPrefix(file, pkg), "/")
+	owner, okOwner := quoteQueryWord(ownerTarget)
+	label, okLabel := quoteQueryWord("//" + pkg + ":" + relative)
+	if !okOwner || !okLabel {
+		return false, fmt.Errorf("bazel query srcs: %s contains both quote characters and cannot be written in a Bazel query", file)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
+	defer cancel()
+
+	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", "query", fmt.Sprintf("labels(srcs, %s) intersect %s", owner, label), "--output=label")
+	if err != nil {
+		return false, fmt.Errorf("bazel query srcs of %s: %w\n%s", file, err, string(stderr))
+	}
+	return strings.TrimSpace(string(stdout)) != "", nil
+}

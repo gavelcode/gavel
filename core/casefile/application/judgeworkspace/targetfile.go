@@ -135,6 +135,32 @@ func (t targetFiles) Narrow(ctx context.Context, workspace string, project decla
 		}
 		return nil, errProjectOutOfScope
 	}
+	listed, err := t.Resolver.ListsAsSource(ctx, workspace, ownerTarget, targetFile)
+	if err != nil {
+		return nil, fmt.Errorf("find out whether a target takes %s as a source: %w", targetFile, err)
+	}
+	if !listed || !toolsReadFile(project, targetFile) {
+		return nil, NobodyAnalysesFileError{File: targetFile, Projects: []string{project.Name}}
+	}
 	t.Log.DebugContext(ctx, "target-file analysis", "file", targetFile, "target", ownerTarget)
 	return scoped, nil
+}
+
+var languageOfExtension = map[string]string{
+	".go":   "go",
+	".rs":   "rust",
+	".py":   "python",
+	".java": "java",
+	".ts":   "typescript",
+	".tsx":  "typescript",
+}
+
+const commonTooling = "common"
+
+func toolsReadFile(project declaredworkspace.Project, file string) bool {
+	if len(project.ToolSelection) == 0 || len(project.ToolSelection[commonTooling]) > 0 {
+		return true
+	}
+	language, known := languageOfExtension[strings.ToLower(filepath.Ext(file))]
+	return known && len(project.ToolSelection[language]) > 0
 }

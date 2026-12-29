@@ -1,0 +1,48 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "projectanalyses",
+    srcs = ["projectanalyses.go"],
+    importpath = "github.com/usegavel/gavel/apps/server/internal/projectanalyses",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/latestanalyses",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/infrastructure/database",
+        "//core/project/application/latestanalysis",
+    ],
+)
+
+go_test(
+    name = "projectanalyses_test",
+    srcs = [
+        "projectanalyses_integration_test.go",
+        "projectanalyses_test.go",
+    ],
+    deps = [
+        ":projectanalyses",
+        "//core/casefile/application/latestanalyses",
+        "//core/casefile/application/listfindings",
+        "//core/casefile/casefiletest",
+        "//core/casefile/domain/aggregates/casefile",
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/casefile/domain/valueobjects/verdict",
+        "//core/casefile/infrastructure/followedbranches",
+        "//core/casefile/infrastructure/postgres",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
+        "//core/platform/infrastructure/database",
+        "//core/platform/infrastructure/database/testkit",
+        "//core/project/application/getfollowedbranches",
+        "//core/project/application/latestanalysis",
+        "//core/project/domain/aggregates",
+        "//core/project/domain/valueobjects",
+        "//core/project/infrastructure/postgres",
+        "//core/project/projecttest",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

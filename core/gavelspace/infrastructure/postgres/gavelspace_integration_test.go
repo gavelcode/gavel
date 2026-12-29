@@ -12,14 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
@@ -31,11 +29,10 @@ import (
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
-	projectgetfollowedbranches "github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	projectgetsummaries "github.com/usegavel/gavel/core/project/application/getsummaries"
+	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	projectcasefileanalyses "github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -77,6 +74,18 @@ func insertGavelspaceWithProjects(t *testing.T, testDB *database.DB, name string
 	repo := gspostgres.NewRepository(testDB)
 	require.NoError(t, repo.Save(context.Background(), gavelspace))
 	return gavelspace
+}
+
+type passingAnalyses struct{ judged string }
+
+func (p passingAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, followed []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
+	answered := make(map[string]latestanalysis.Analysis)
+	for _, pair := range followed {
+		if pair.ProjectID == p.judged {
+			answered[pair.ProjectID] = latestanalysis.Analysis{Branch: pair.Branch, Verdict: "pass", JudgedByGate: true}
+		}
+	}
+	return answered, nil
 }
 
 func insertCaseFileWithPassingVerdict(t *testing.T, testDB *database.DB, projectID projectvo.ProjectID, commitSHA string) {
@@ -317,10 +326,9 @@ func TestGetHandlerAnswersWithTheKeyNameAndLatestVerdictOfEachProjectOrderedByNa
 	zeta := insertProject(t, testDB, "a-key", "Zeta")
 	judged := insertProject(t, testDB, "z-key", "Judged")
 	insertGavelspaceWithProjects(t, testDB, "verdict-test", []projectagg.Project{zeta, judged})
-	insertCaseFileWithPassingVerdict(t, testDB, judged.ID(), "sha-pass")
 	handler := gsget.NewHandler(
 		gspostgres.NewGavelspaceFinder(testDB),
-		projectrefs.New(projectgetsummaries.NewHandler(projectpostgres.NewProjectFinder(testDB), projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(testDB), followedbranches.New(projectgetfollowedbranches.NewHandler(projectpostgres.NewProjectFinder(testDB))))))),
+		projectrefs.New(projectgetsummaries.NewHandler(projectpostgres.NewProjectFinder(testDB), passingAnalyses{judged: judged.ID().String()})),
 	)
 	query, err := gsget.NewQuery(testTenantID.String(), "verdict-test")
 	require.NoError(t, err)

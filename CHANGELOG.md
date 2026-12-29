@@ -484,6 +484,17 @@
   an empty `config` on so that it is refused too. The thresholds of `gavel
   config` and `gavel projects --json` are named `max_error`, `max_warning`,
   not `maxError`, `maxWarning`.
+- **Fixed: `validate` no longer calls valid what a run refuses.** A baseline
+  that cannot be read (merge conflict markers, say) is an issue with the file,
+  the line and what to do; two layers with one pattern in `architecture.yml`
+  are refused; and `judge` and `lint` stop, as `validate` does, when a tool
+  selected has no Bazel module. A baseline folder of a project that is not
+  declared (a renamed one) is told as a note, without making the workspace
+  invalid. The examples `python-repo` and `rust-fullstack-repo` had such folders.
+- **Fixed: a limit that is not a whole number is refused.** `max_error: 1.5` or
+  `min_resolved: 2.7` were cut in silence. A tool listed twice is said under
+  `tooling`, and a `--project` that is not declared loses the names of the query
+  in `judge` and `lint`.
 
 ### Server
 

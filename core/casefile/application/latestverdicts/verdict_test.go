@@ -28,11 +28,15 @@ func TestAConditionOfAFailedRulingSaysIfItWasMet(t *testing.T) {
 	assert.Equal(t, "failed", ruling.StateOf(latestverdicts.Condition{Passed: false}))
 }
 
-func TestAConditionOfARulingThatDidNotFailTakesTheStateOfTheRuling(t *testing.T) {
-	for _, state := range []string{"passed", "not_evaluated", "incomplete"} {
-		ruling := latestverdicts.Ruling{State: state}
+func TestAConditionOfARulingThatWasNotEvaluatedTakesTheStateOfTheRuling(t *testing.T) {
+	ruling := latestverdicts.Ruling{State: "not_evaluated"}
 
-		assert.Equal(t, state, ruling.StateOf(latestverdicts.Condition{Passed: true}), state)
-		assert.Equal(t, state, ruling.StateOf(latestverdicts.Condition{Passed: false}), state)
-	}
+	assert.Equal(t, "not_evaluated", ruling.StateOf(latestverdicts.Condition{Passed: true}))
+	assert.Equal(t, "not_evaluated", ruling.StateOf(latestverdicts.Condition{Passed: false}))
+}
+
+func TestAConditionMeasuredAndMetIsPassedEvenIfItsRulingIsIncompleteForAnother(t *testing.T) {
+	ruling := latestverdicts.Ruling{State: "incomplete"}
+
+	assert.Equal(t, "passed", ruling.StateOf(latestverdicts.Condition{Passed: true}))
 }

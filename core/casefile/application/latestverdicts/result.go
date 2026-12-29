@@ -62,11 +62,9 @@ func (v Verdict) Approves() bool {
 }
 
 func (r Ruling) StateOf(condition Condition) string {
-	if r.State != verdict.StateFailed.String() {
+	state, err := verdict.NewState(r.State)
+	if err != nil {
 		return r.State
 	}
-	if condition.Passed {
-		return verdict.StatePassed.String()
-	}
-	return verdict.StateFailed.String()
+	return state.ForCondition(condition.Passed).String()
 }

@@ -28,6 +28,16 @@ func NewState(text string) (State, error) {
 	return state, nil
 }
 
+func (state State) ForCondition(met bool) State {
+	switch {
+	case state.Equal(StateNotEvaluated):
+		return state
+	case met:
+		return StatePassed
+	}
+	return state
+}
+
 func (state State) String() string { return state.value }
 
 func (state State) Equal(other State) bool { return state.value == other.value }

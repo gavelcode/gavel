@@ -139,8 +139,12 @@ func (fakeGavelspaceProjects) ProjectIDsOf(_ context.Context, _ tenant.TenantID,
 
 type fakeProjectKeys struct{}
 
-func (fakeProjectKeys) KeysOf(_ context.Context, _ tenant.TenantID, _ []projectvo.ProjectID) (map[string]string, error) {
-	return map[string]string{}, nil
+func (fakeProjectKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
+	keys := make(map[string]string, len(projectIDs))
+	for _, id := range projectIDs {
+		keys[id.String()] = ""
+	}
+	return keys, nil
 }
 
 type fakeFollowedBranches struct{}

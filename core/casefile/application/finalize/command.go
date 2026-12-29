@@ -13,6 +13,7 @@ import (
 
 type Reported struct {
 	Tests       string
+	FailedTests []string
 	CoverageGap string
 	NewCodeGap  bool
 }
@@ -82,6 +83,7 @@ func circumstancesOf(reported Reported) (circumstances.Circumstances, error) {
 	default:
 		return circumstances.Circumstances{}, fmt.Errorf("%w: %w, got %q", ErrInvalidCommand, ErrUnknownTests, reported.Tests)
 	}
+	circumstance = circumstance.WithFailedTests(reported.FailedTests)
 	switch reported.CoverageGap {
 	case "":
 	case "tests_failed":

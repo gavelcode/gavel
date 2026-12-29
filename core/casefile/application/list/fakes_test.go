@@ -54,3 +54,28 @@ func (f *fakeProjects) IDOf(_ context.Context, _ tenant.TenantID, key projectvo.
 	f.asked = append(f.asked, key.String())
 	return f.id, f.err
 }
+
+type fakeProjectKeys struct {
+	known map[string]string
+	all   bool
+	err   error
+	asked [][]projectvo.ProjectID
+}
+
+func everyProjectIsKnown() *fakeProjectKeys { return &fakeProjectKeys{all: true} }
+
+func (f *fakeProjectKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
+	f.asked = append(f.asked, projectIDs)
+	if f.err != nil {
+		return nil, f.err
+	}
+	answered := make(map[string]string, len(projectIDs))
+	for _, id := range projectIDs {
+		if key, ok := f.known[id.String()]; ok {
+			answered[id.String()] = key
+		} else if f.all {
+			answered[id.String()] = "any"
+		}
+	}
+	return answered, nil
+}

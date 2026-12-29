@@ -592,6 +592,7 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
+            missing_permission?: boolean;
         };
         Health: {
             status: "ok";
@@ -795,6 +796,7 @@ export interface components {
             passed: boolean;
             detail: string;
             state?: string;
+            failed_for_what_is_new?: boolean;
         };
         CaseFileList: {
             items: components["schemas"]["CaseFile"][];
@@ -826,6 +828,7 @@ export interface components {
             total_findings: number;
         };
         Baseline: {
+            branch?: string;
             fingerprints: string[];
             fingerprints_by_subtype?: {
                 [key: string]: string[];
@@ -928,7 +931,7 @@ export interface components {
         };
         IngestEvidenceRequest: {
             id?: string;
-            subtype: "code_quality" | "coverage" | "new_code_coverage" | "license" | "architecture" | "tool_execution";
+            subtype: "code_quality" | "complexity" | "sast" | "secrets" | "malware" | "dast" | "sca" | "coverage" | "new_code_coverage" | "license" | "architecture" | "tool_execution";
             source: string;
             collected_at: string;
             findings?: components["schemas"]["IngestFinding"][] | null;

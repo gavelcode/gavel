@@ -1,6 +1,7 @@
 package render_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -159,6 +160,7 @@ func TestJudgedWithGate(t *testing.T) {
 		serverURL string
 		want      string
 	}{
+		"no gate at all":        {gateFrom: "none", serverURL: "https://gavel.example", want: "judged without a quality gate"},
 		"no server":             {gateFrom: "gavel.yaml", want: "judged with the quality gate of gavel.yaml"},
 		"gate of the server":    {gateFrom: "server", serverURL: "https://gavel.example", want: "judged with the quality gate of https://gavel.example; nothing was sent"},
 		"server without a gate": {gateFrom: "gavel.yaml", serverURL: "https://gavel.example", want: "judged with the quality gate of gavel.yaml, not the server's, which has none for core; nothing was sent"},
@@ -248,4 +250,25 @@ func TestANoteIsOneLineMarkedAsAWarning(t *testing.T) {
 	got := render.Note("No baseline to compare with: every finding counts as new.")
 
 	assert.Equal(t, "  ⚠ No baseline to compare with: every finding counts as new.\n", got)
+}
+
+func TestSummaryTableAProjectThatWasNotJudgedHasNoFiguresAndSaysSo(t *testing.T) {
+	projects := []render.ProjectSummary{
+		{Name: "core", Verdict: "pass", Findings: 10, Coverage: 95.0, CoverageDisplay: render.CoverageShown},
+		{Name: "ghost", Verdict: "fail", NotJudged: true},
+	}
+
+	got := render.SummaryTable(projects, 10*time.Second)
+
+	var row string
+	for _, line := range strings.Split(got, "\n") {
+		if strings.Contains(line, "ghost") {
+			row = line
+		}
+	}
+	assert.Contains(t, row, "not judged")
+	assert.NotContains(t, row, "FAIL")
+	assert.NotContains(t, row, "0 (0 new)")
+	assert.NotContains(t, row, "%")
+	assert.Contains(t, got, "1/2 FAILED")
 }

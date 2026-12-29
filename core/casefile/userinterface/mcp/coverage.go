@@ -19,6 +19,7 @@ import (
 const (
 	verdictPass         = "PASS"
 	verdictNotEvaluated = "NOT EVALUATED"
+	verdictNotJudged    = "NOT JUDGED"
 	verdictFail         = "FAIL"
 	statusNew           = "new"
 	statusNewLabel      = "NEW"
@@ -64,55 +65,81 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 		return "", fmt.Errorf("parse judge output: %w", err)
 	}
 
-	if input.Diff {
-		return formatCoverageDiff(resp), nil
+	files, err := askedFiles(resp, input)
+	if err != nil {
+		return "", err
 	}
-
+	if input.Diff {
+		return formatCoverageDiff(resp, files), nil
+	}
 	if nothingMeasured(resp) {
 		return formatCoverage(resp, nil), nil
 	}
+	return formatCoverage(resp, files), nil
+}
 
-	files := input.Files
+func askedFiles(resp judgeResponse, input CoverageInput) ([]string, error) {
+	if nothingMeasured(resp) {
+		return nil, nil
+	}
+	unmeasured := slices.ContainsFunc(resp.Projects, func(proj judgeProject) bool { return proj.CoveragePercent == nil })
 	if len(input.Files) > 0 {
-		if err := checkFiles(resp, input.Files); err != nil {
-			return "", err
+		if err := checkFiles(resp, input.Files); err != nil && !unmeasured {
+			return nil, err
 		}
+		return input.Files, nil
 	}
 	if len(input.Packages) > 0 {
-		files, err = resolvePackages(resp, input.Packages)
-		if err != nil {
-			return "", err
+		files, err := resolvePackages(resp, input.Packages)
+		if err != nil && !unmeasured {
+			return nil, err
 		}
+		return files, nil
 	}
-
-	return formatCoverage(resp, files), nil
+	return nil, nil
 }
 
 func nothingMeasured(resp judgeResponse) bool {
 	return !slices.ContainsFunc(resp.Projects, func(proj judgeProject) bool { return proj.CoveragePercent != nil })
 }
 
-func formatCoverageDiff(resp judgeResponse) string {
+func formatCoverageDiff(resp judgeResponse, files []string) string {
 	var builder strings.Builder
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
 		writeNotes(&builder, proj.Name, proj.Notes)
+		if !proj.judged() {
+			builder.WriteString("\n")
+			continue
+		}
+		if line := judgedAgainst(proj.judgement); line != "" {
+			builder.WriteString(line + "\n")
+		}
 		builder.WriteString(coverageLine(proj))
 		if proj.Delta == nil || !proj.Delta.HasPrevious {
 			builder.WriteString("No previous baseline to diff against.\n\n")
 			continue
 		}
-		writeCoverageDiff(&builder, proj.CoverageByFile)
+		writeCoverageDiff(&builder, proj, files)
 		builder.WriteString("\n")
 	}
 	return builder.String()
 }
 
-func writeCoverageDiff(builder *strings.Builder, byFile []judgeFileCoverage) {
-	var changed, compared bool
-	for _, file := range byFile {
-		if file.IsNew || file.CoverageDelta != nil {
-			compared = true
+func writeCoverageDiff(builder *strings.Builder, proj judgeProject, files []string) {
+	if len(proj.CoverageByFile) == 0 {
+		builder.WriteString("This run has no coverage by file, so no file could be compared.\n")
+		return
+	}
+	if !proj.Delta.BaselineHasCoverageByFile {
+		builder.WriteString("The baseline has no coverage by file, so no file could be compared.\n")
+		return
+	}
+	wanted := fileFilter(files)
+	var changed bool
+	for _, file := range proj.CoverageByFile {
+		if wanted != nil && !wanted[file.FilePath] {
+			continue
 		}
 		switch {
 		case file.IsNew:
@@ -122,10 +149,6 @@ func writeCoverageDiff(builder *strings.Builder, byFile []judgeFileCoverage) {
 			fmt.Fprintf(builder, "  %s — %s (%s from baseline %s)\n", file.FilePath, figures.Figure(file.Percent).Text(), figures.Figure(*file.CoverageDelta).Signed(), figures.Figure(*file.PreviousPercent).Text())
 			changed = true
 		}
-	}
-	if !compared {
-		builder.WriteString("The baseline has no coverage by file, so no file could be compared.\n")
-		return
 	}
 	if !changed {
 		builder.WriteString("No coverage changes since baseline.\n")
@@ -197,6 +220,10 @@ func formatCoverage(resp judgeResponse, files []string) string {
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
 		writeNotes(&builder, proj.Name, proj.Notes)
+		if !proj.judged() {
+			builder.WriteString("\n")
+			continue
+		}
 		builder.WriteString(coverageLine(proj))
 		for _, ruling := range proj.Rulings {
 			if strings.Contains(ruling.Subtype, "coverage") {

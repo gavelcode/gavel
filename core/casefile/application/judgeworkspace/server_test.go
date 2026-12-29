@@ -149,8 +149,6 @@ type observed struct {
 	differences   []judgeworkspace.DefaultBranchDifference
 }
 
-func (o *observed) PullRequestWithoutServer(context.Context) {}
-
 func (o *observed) PullRequestWithoutBranch(_ context.Context, project string, number int) {
 	o.withoutBranch = append(o.withoutBranch, fmt.Sprintf("%s#%d", project, number))
 }
@@ -376,15 +374,37 @@ func TestRunServer_DoesNotFileAPleadingWithoutAPullRequest(t *testing.T) {
 	assert.Empty(t, server.filings)
 }
 
-func TestRunServer_FilePleadingWarning(t *testing.T) {
+func TestRunServer_AServerThatRefusesThePullRequestLeavesTheRunJudgedAndSaysItWasNotFiled(t *testing.T) {
 	server := newRecordingServer()
-	server.failAt["pleading"] = errServerDown
+	server.failAt["pleading"] = fmt.Errorf("file pleading: %w", refusalOfTheServerError{status: 403, reason: "this token may not file pull requests: it has only the read scope"})
 
-	result, logs, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{PRNumber: 42})
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{PRNumber: 42})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
-	assert.Contains(t, logs.String(), `level=WARN msg="failed to file pleading" project=backend error="server down"`)
+	assert.Contains(t, codes(result.Notes()), judgeworkspace.NoteNotFiled)
+	filed := texts(result.Notes())
+	require.Contains(t, filed, "The pull request was not filed: the server refused it (status 403): this token may not file pull requests: it has only the read scope.")
+}
+
+type refusalOfTheServerError struct {
+	status int
+	reason string
+}
+
+func (e refusalOfTheServerError) Error() string {
+	return fmt.Sprintf("status %d: %s", e.status, e.reason)
+}
+func (e refusalOfTheServerError) Status() int    { return e.status }
+func (e refusalOfTheServerError) Reason() string { return e.reason }
+
+func TestRunServer_ACheckoutWithoutABranchSaysThePullRequestWasNotFiled(t *testing.T) {
+	server := newRecordingServer()
+
+	result, _, err := runServerOnBranch(t, server, "HEAD", judgeworkspace.Options{PRNumber: 42, PRTitle: "fix"})
+
+	require.NoError(t, err)
+	assert.Contains(t, codes(result.Notes()), judgeworkspace.NoteNotFiled)
 }
 
 func TestRunServer_RunLocalError(t *testing.T) {
@@ -568,7 +588,25 @@ func (g *gateless) FindProject(ctx context.Context, key string) (sendtoserver.Pr
 	return project, err
 }
 
-func TestRunServer_TheRulingsOfTheServerSayWhichOnesCountWhatIsNew(t *testing.T) {
+func TestRunServer_TheRulingOfTheServerSaysItFailedForWhatIsNewWhenItSaysSo(t *testing.T) {
+	yes, no := true, false
+	server := newRecordingServer()
+	server.judgement = sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{
+		{Subtype: "code_quality", Passed: false, FailedForWhatIsNew: &no},
+		{Subtype: "code_quality", Passed: false, FailedForWhatIsNew: &yes},
+		{Subtype: "made_up", Passed: false, FailedForWhatIsNew: &yes},
+	}}}
+
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{})
+
+	require.NoError(t, err)
+	require.Len(t, result.Rulings, 3)
+	assert.False(t, result.Rulings[0].FailedForWhatIsNew, "the server said it failed for what was already there")
+	assert.True(t, result.Rulings[1].FailedForWhatIsNew)
+	assert.True(t, result.Rulings[2].FailedForWhatIsNew, "what the server says is not worked out again")
+}
+
+func TestRunServer_TheRulingsOfAServerThatDoesNotSayItAreWorkedOutFromTheirSubtype(t *testing.T) {
 	server := newRecordingServer()
 	server.judgement = sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{
 		{Subtype: "license", Passed: false}, {Subtype: "code_quality", Passed: false}, {Subtype: "made_up", Passed: false},
@@ -578,9 +616,9 @@ func TestRunServer_TheRulingsOfTheServerSayWhichOnesCountWhatIsNew(t *testing.T)
 
 	require.NoError(t, err)
 	require.Len(t, result.Rulings, 3)
-	assert.False(t, result.Rulings[0].CountsWhatIsNew, "license")
-	assert.True(t, result.Rulings[1].CountsWhatIsNew, "code_quality")
-	assert.False(t, result.Rulings[2].CountsWhatIsNew, "a subtype that is not one the gate accepts counts nothing")
+	assert.False(t, result.Rulings[0].FailedForWhatIsNew, "license")
+	assert.True(t, result.Rulings[1].FailedForWhatIsNew, "code_quality")
+	assert.False(t, result.Rulings[2].FailedForWhatIsNew, "a subtype that is not one the gate accepts counts nothing")
 }
 
 func TestRunServer_AsksTheServerForTheKeyOfTheProjectNotForItsName(t *testing.T) {

@@ -19,15 +19,17 @@ type Note struct {
 }
 
 type Project struct {
-	Name       string
-	Passed     bool
-	New        int
-	Fixed      int
-	Compared   bool
-	Absolute   bool
-	Coverage   *float64
-	Incomplete []ToolFailure
-	Notes      []Note
+	Name               string
+	Passed             bool
+	New                int
+	Fixed              int
+	Compared           bool
+	Absolute           bool
+	NotJudged          bool
+	Coverage           *float64
+	Incomplete         []ToolFailure
+	AnalysisIncomplete bool
+	Notes              []Note
 }
 
 type Violation struct {

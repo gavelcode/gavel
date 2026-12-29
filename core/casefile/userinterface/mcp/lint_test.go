@@ -56,9 +56,9 @@ func TestLintFiltering_NoMatches(t *testing.T) {
 	assert.Empty(t, matched)
 }
 
-const failedBuildProject = `{"name":"core","findings":[],"violations_count":0,"violations":[],"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build, so they were not analyzed; this is not a pass, and an absence of findings does not mean the code is clean."}]}`
+const failedBuildProject = `{"name":"core","findings":[],"violations_count":0,"violations":[],"analysis_incomplete":true,"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build, so they were not analyzed; this is not a pass, and an absence of findings does not mean the code is clean."}]}`
 
-const degradedProject = `{"name":"core","findings":[],"violations_count":0,"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}`
+const degradedProject = `{"name":"core","findings":[],"violations_count":0,"analysis_incomplete":true,"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}`
 
 func TestRunLintFile_AnIncompleteAnalysisIsNotReportedAsNoFindings(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, `{"projects":[`+failedBuildProject+`]}`, 1)
@@ -325,4 +325,45 @@ func TestRunLintFile_AFileWithFindingsAndNoBaselineOfFindingsStillSaysEveryFindi
 	require.NoError(t, err)
 	assert.Contains(t, result, "No baseline to compare with: every finding counts as new.")
 	assert.NotContains(t, result, "architecture")
+}
+
+const judgedLocally = `"judged_by":"local","gate_from":"gavel.yaml"`
+
+const sentenceOfTheLocalGate = "Judged with the quality gate of gavel.yaml and the baseline in .gavel/baseline."
+
+func TestEveryAnswerBuiltOnALintRunSaysWhatItWasJudgedAgainst(t *testing.T) {
+	document := `{"projects":[{"name":"core",` + judgedLocally + `,"findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/a.go","line":1,"message":"x","fingerprint":"f1","status":"new"}],
+		"newness":{"findings_compared":true,"violations_compared":true,"new_findings":1,"new_violations":1,"findings_comparison":"compared","violations_comparison":"compared"},
+		"violations":[{"id":"v1","rule":"layers","source_pkg":"core","target_pkg":"x","message":"core imports x","status":"new"}],"notes":[]}]}`
+	answers := map[string]func() (string, error){
+		"lint file": func() (string, error) {
+			return runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "core/a.go"})
+		},
+		"findings": func() (string, error) {
+			return runFindings(context.Background(), fakeCLI(t, document), FindingsInput{})
+		},
+		"architecture": func() (string, error) {
+			return runArch(context.Background(), fakeCLI(t, document), ArchInput{})
+		},
+	}
+	for name, answer := range answers {
+		t.Run(name, func(t *testing.T) {
+			result, err := answer()
+
+			require.NoError(t, err)
+			assert.Contains(t, result, sentenceOfTheLocalGate+"\n")
+		})
+	}
+}
+
+func TestTheSentenceOfWhatItWasJudgedAgainstComesAfterTheNotesAndNamesTheProjectWhenTheyDiffer(t *testing.T) {
+	document := `{"projects":[
+		{"name":"core",` + judgedLocally + `,"findings":[],"notes":[{"code":"no_baseline","text":"No baseline to compare with: every finding counts as new."}]},
+		{"name":"web","judged_by":"local","gate_from":"server","server_url":"https://gavel.example","findings":[],"notes":[]}]}`
+
+	result, err := runFindings(context.Background(), fakeCLI(t, document), FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Less(t, indexOf(result, "No baseline to compare with"), indexOf(result, "core: "+sentenceOfTheLocalGate))
+	assert.Contains(t, result, "web: Judged with the quality gate and the baseline of https://gavel.example, the ones CI uses. Nothing was sent.")
 }

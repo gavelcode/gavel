@@ -265,6 +265,10 @@ type stubOwners struct{}
 
 func (stubOwners) FindOwnerTarget(context.Context, string, string) (string, error) { return "", nil }
 
+func (stubOwners) ReadsFile(context.Context, string, string, string, map[string][]string, bool) (bool, error) {
+	return true, nil
+}
+
 type stubFinder struct{}
 
 func (stubFinder) Load(string, string) (loadgavelspace.Found, error) {

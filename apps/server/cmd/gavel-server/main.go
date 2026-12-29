@@ -327,7 +327,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	projectIDs := casefileprojectids.New(projectIDH)
 	gavelspaceCheck := checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(sqlGavelspaceQuery)), projectKeys)
 	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies, gavelspaceCheck, createcasefile.WithLogger(logger))
-	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery, gavelspaceProjects, projectIDs)
+	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery, gavelspaceProjects, projectIDs, projectKeys)
 	caseFileGetH := casefileget.NewHandler(sqlCaseFileQuery)
 	followedBranches := followedbranches.New(projectgetfollowedbranches.NewHandler(sqlProjectQuery))
 	findingListH := findinglist.NewHandler(sqlFindingQuery, gavelspaceProjects, projectKeys, followedBranches)

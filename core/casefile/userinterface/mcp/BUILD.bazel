@@ -37,9 +37,11 @@ go_test(
         "notes_test.go",
         "run_test.go",
         "trends_test.go",
+        "unjudged_test.go",
     ],
     embed = [":mcp"],
     deps = [
+        "//core/casefile/application/judgeworkspace",
         "//core/casefile/judgeworkspacetest",
         "//core/casefile/userinterface/cli/judge/output/json",
         "//core/platform/userinterface/mcp/executor",

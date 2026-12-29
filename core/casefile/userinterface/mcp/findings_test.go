@@ -240,7 +240,7 @@ func TestRunFindings_WithoutFindingsAFilterStillSaysNoFindings(t *testing.T) {
 }
 
 func TestRunFindings_TheIncompleteNoticeStaysInFrontOfTheNoMatchAnswer(t *testing.T) {
-	degraded := `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"a.go","line":1,"message":"x","fingerprint":"f1"}],"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`
+	degraded := `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"a.go","line":1,"message":"x","fingerprint":"f1"}],"analysis_incomplete":true,"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`
 
 	result, err := runFindings(context.Background(), fakeCLI(t, degraded), FindingsInput{Rule: "errchek"})
 

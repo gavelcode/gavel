@@ -46,11 +46,19 @@ func (e NobodyAnalysesFileError) Error() string {
 	return nobodyLooksAtFile(strings.Join(e.Projects, ", "), e.File)
 }
 
-type NothingToJudgeError struct{ Project string }
-
-func (e NothingToJudgeError) Error() string {
-	return fmt.Sprintf("no analyzer and no test produced anything for project %s, so there is nothing to judge: enable tools for it in gavel.yaml", e.Project)
+type NotJudgedError struct {
+	Project string
+	Reason  string
+	Cause   error
 }
+
+func (e NotJudgedError) Error() string {
+	return fmt.Sprintf("project %s was not judged: %s", e.Project, e.Reason)
+}
+
+func (e NotJudgedError) Unwrap() error { return e.Cause }
+
+const nothingToJudge = "no analyzer and no test produced anything, so there is nothing to judge: enable tools for it in gavel.yaml"
 
 func nobodyLooksAtFile(projects, file string) string {
 	return fmt.Sprintf("No analyzer of %s looks at %s: no finding is not a clean file.", projects, file)
@@ -134,6 +142,13 @@ func (t targetFiles) Narrow(ctx context.Context, workspace string, project decla
 			return nil, ErrTargetFileExcluded
 		}
 		return nil, errProjectOutOfScope
+	}
+	read, err := t.Resolver.ReadsFile(ctx, workspace, ownerTarget, targetFile, project.ToolSelection, len(project.Bridges) > 0)
+	if err != nil {
+		return nil, fmt.Errorf("find out whether a tool of project %s reads %s: %w", project.Name, targetFile, err)
+	}
+	if !read {
+		return nil, NobodyAnalysesFileError{File: targetFile, Projects: []string{project.Name}}
 	}
 	t.Log.DebugContext(ctx, "target-file analysis", "file", targetFile, "target", ownerTarget)
 	return scoped, nil

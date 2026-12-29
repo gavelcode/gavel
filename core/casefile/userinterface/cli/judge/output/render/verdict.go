@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
@@ -59,6 +60,10 @@ func JudgeVerdict(verdict, caseFilePath string, counts Counts, coveragePercent f
 	return "\n" + ui.Error.Render(fmt.Sprintf("\u2696  VERDICT: FAIL \u2014 %s", detail)) + ui.Dim.Render(coverageInfo+" \u2014 "+caseFilePath) + elapsedInfo + "\n"
 }
 
+func NotJudgedVerdict(project string, elapsed time.Duration) string {
+	return "\n" + ui.Error.Render("\u2696  VERDICT: FAIL \u2014 not judged") + ui.Dim.Render(" \u2014 "+project) + ui.Dim.Render(fmt.Sprintf("  (%s)", ui.Elapsed(elapsed))) + "\n"
+}
+
 func RulingLine(subtype string, passed bool, detail string, last bool) string {
 	status := ui.Success.Render("PASS")
 	if !passed {
@@ -87,6 +92,8 @@ func JudgedByServer(serverURL string) string {
 
 func JudgedWithGate(project, gateFrom, serverURL string) string {
 	switch {
+	case gateFrom == preparegate.FromNone:
+		return fmt.Sprintf("  %s\n", ui.Dim.Render("judged without a quality gate"))
 	case serverURL == "":
 		return fmt.Sprintf("  %s\n", ui.Dim.Render("judged with the quality gate of gavel.yaml"))
 	case gateFrom == "server":
@@ -117,6 +124,7 @@ type ProjectSummary struct {
 
 	NewViolations   int
 	NotCompared     string
+	NotJudged       bool
 	CoverageDisplay CoverageDisplay
 }
 
@@ -132,7 +140,7 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 		}
 	}
 
-	header := fmt.Sprintf("\n%s\n\n  %-*s  %-7s  %10s  %10s  %s\n",
+	header := fmt.Sprintf("\n%s\n\n  %-*s  %-10s  %10s  %10s  %s\n",
 		ui.Title.Render("⚖  SUMMARY"),
 		nameW, "PROJECT", "VERDICT", "FINDINGS", "COVERAGE", "ARCHITECTURE")
 
@@ -143,6 +151,10 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 		if !finalize.Approves(proj.Verdict) {
 			verdict = ui.Error.Render("FAIL")
 			failed++
+		}
+		if proj.NotJudged {
+			rows += fmt.Sprintf("  %-*s  %s  %10s  %10s  %s\n", nameW, proj.Name, ui.Error.Render("not judged"), "—", "—", "—")
+			continue
 		}
 		findingsCol := fmt.Sprintf("%d (%d new)", proj.Findings, proj.NewFindings)
 		if proj.NotCompared != "" {
@@ -156,7 +168,7 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 		if proj.Violations > 0 {
 			archCol = Counts{Violations: proj.Violations, NewViolations: proj.NewViolations, NotCompared: proj.NotCompared}.violationsText()
 		}
-		rows += fmt.Sprintf("  %-*s  %s   %10s  %10s  %s\n",
+		rows += fmt.Sprintf("  %-*s  %s      %10s  %10s  %s\n",
 			nameW, proj.Name, verdict, findingsCol, coverageCol, archCol)
 	}
 

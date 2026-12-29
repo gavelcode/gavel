@@ -70,11 +70,18 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 		return explained(err)
 	}
 
-	if _, err := fmt.Fprintf(writer, "Reported %d project(s) to %s: %s\n",
-		result.Projects, opts.To, result.URL); err != nil {
+	if _, err := fmt.Fprintf(writer, "Reported %d project(s) to %s: %s (the check %s)\n",
+		result.Projects, opts.To, result.URL, passedOrFailed(result.Passed)); err != nil {
 		return err
 	}
 	return nil
+}
+
+func passedOrFailed(passed bool) string {
+	if passed {
+		return "passed"
+	}
+	return "failed"
 }
 
 func commandOptions(opts Options) []reportchecks.CommandOption {

@@ -144,7 +144,18 @@ func TestReportReportsEveryProjectOfTheCommitOfTheNewestRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion, "a failed project of the commit must not end in a green check")
 	assert.ElementsMatch(t, []string{"core", "cli"}, projectNames(publisher.received), "the project of an earlier run must not be in the report")
-	assert.Contains(t, output, "Reported 2 project(s)")
+	assert.Equal(t, "Reported 2 project(s) to github-checks: u (the check failed)\n", output)
+}
+
+func TestReportSaysThatTheCheckPassedWhenItDid(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
+
+	output, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
+
+	require.NoError(t, err)
+	assert.Equal(t, "Reported 1 project(s) to github-checks: u (the check passed)\n", output)
 }
 
 func TestReportFailsTheCheckWhenAVerdictCannotBeRead(t *testing.T) {

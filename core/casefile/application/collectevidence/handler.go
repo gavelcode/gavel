@@ -111,7 +111,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 	buildWarning, unanalyzedTools := found.buildWarning, found.unreported
 
-	bridged := h.collectBridges(ctx, cmd, targets)
+	bridged, err := h.collectBridges(ctx, cmd, targets)
+	if err != nil {
+		return Result{}, err
+	}
 	catalogSARIF := found.rawFiles
 	findingsEvidences := append(found.evidences, bridged.Evidences...)
 	rawSARIF := append(append([]RawFile(nil), found.rawFiles...), bridged.RawFiles...)
@@ -130,9 +133,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if len(cmd.ScopedTargets()) == 0 {
-		evidences = appendUnanalyzedTools(evidences, unanalyzedTools)
-	}
 
 	var coverage coverageOutcome
 	var architecture architectureOutcome
@@ -150,15 +150,15 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, err
 	}
 	unanalyzedTools = append(unanalyzedTools, architecture.unreported...)
-	if len(cmd.ScopedTargets()) == 0 {
-		evidences = appendUnanalyzedTools(evidences, architecture.unreported)
-	}
 
 	if buildWarning == "" {
 		buildWarning = architecture.buildWarning
 	}
 	if buildWarning != "" {
+		unanalyzedTools = nil
 		evidences = append(evidences, failedBuildEvidence())
+	} else if len(cmd.ScopedTargets()) == 0 {
+		evidences = appendUnanalyzedTools(evidences, unanalyzedTools)
 	}
 
 	newCode, err := h.collectNewCode(ctx, cmd, scope, rawLCOV, &evidences)
@@ -186,6 +186,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		CoverageEmpty:     coverage.empty,
 		NewCodeMeasured:   newCode.measured,
 		Tests:             coverage.tests,
+		FailedTests:       coverage.failedTests,
 		UnanalyzedTools:   unanalyzedTools,
 		ReportedTools:     reportedTools(found, bridged),
 	}, nil
@@ -201,7 +202,10 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targets
 	if cmd.Quick() || rawLCOV == nil || h.measureNewCode == nil || h.changedLines == nil {
 		return newCodeOutcome{}, nil
 	}
-	changed, known := h.knownChangedLines(ctx, cmd)
+	changed, known, err := h.knownChangedLines(ctx, cmd)
+	if err != nil {
+		return newCodeOutcome{}, err
+	}
 	if !known {
 		return newCodeOutcome{unmeasured: true}, nil
 	}
@@ -259,12 +263,15 @@ func newCodeScope(cmd Command) (targetscope.Scope, error) {
 	return targetscope.Of(patterns, excludes, opts...), nil
 }
 
-func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (map[string][]int, bool) {
+func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (map[string][]int, bool, error) {
 	changed, err := h.changedLines.ChangedLines(ctx, cmd.Workspace(), cmd.DefaultBranch())
 	if err != nil {
-		return nil, false
+		if interrupted := interruptedBy(ctx, "looking for the lines changed since "+cmd.DefaultBranch(), err); interrupted != nil {
+			return nil, false, interrupted
+		}
+		return nil, false, nil
 	}
-	return changed, true
+	return changed, true, nil
 }
 
 func (h *Handler) appendToolExecutionEvidence(evidences []evidencedto.Evidence, rawSARIF []RawFile) ([]evidencedto.Evidence, error) {
@@ -298,6 +305,8 @@ type coverageOutcome struct {
 	reason  string
 	tests   TestOutcome
 	empty   bool
+
+	failedTests []string
 }
 
 func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope targetscope.Scope, targets []string, evidences *[]evidencedto.Evidence) (coverageOutcome, error) {
@@ -309,7 +318,7 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope target
 	if err != nil {
 		return coverageOutcome{}, fmt.Errorf("coverage: %w", err)
 	}
-	outcome := coverageOutcome{warning: collected.Warning, reason: collected.Reason, tests: collected.Tests}
+	outcome := coverageOutcome{warning: collected.Warning, reason: collected.Reason, tests: collected.Tests, failedTests: collected.FailedTests}
 	if outcome.warning == CoverageWarningNoTests && outcome.reason == "" {
 		outcome.reason = noTestsReason(options)
 	}
@@ -375,7 +384,7 @@ func failedBuildEvidence() evidencedto.Evidence {
 		CollectedAt: time.Now(),
 		ToolExecution: &evidencedto.ToolExecution{Failures: []evidencedto.ToolFailure{{
 			Tool:       "bazel",
-			Reason:     "some targets failed to build, so they were not analyzed",
+			Reason:     "the build failed, so what did not build was not analysed",
 			Provenance: evidence.ProvenanceCatalog.String(),
 		}}},
 	}

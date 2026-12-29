@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -885,7 +886,7 @@ func abandonedRunsSubject(t *testing.T) (casefiletest.CaseFileSubject, *dbpkg.DB
 
 func setCreatedAt(t *testing.T, testDB *dbpkg.DB, run casefileagg.CaseFile, createdAt string) {
 	t.Helper()
-	_, err := testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = ? WHERE id = ?", createdAt, run.ID().UUID())
+	_, err := testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = ? WHERE id = ?", strings.Replace(createdAt, "Z", ".000000Z", 1), run.ID().UUID())
 	require.NoError(t, err)
 }
 

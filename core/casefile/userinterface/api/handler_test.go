@@ -37,6 +37,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	"github.com/usegavel/gavel/core/platform/wire"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
@@ -51,7 +52,7 @@ func newQueryHandler(
 	projectIDs *fakeProjectIDs,
 ) *casefile.Handler {
 	return casefile.New(casefile.Deps{
-		ListCaseFiles: casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}, projectIDs),
+		ListCaseFiles: casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}, projectIDs, fakeProjectKeys{}),
 		GetCaseFile:   casefileget.NewHandler(getFinder),
 		ListFindings:  findinglist.NewHandler(findingFinder, fakeGavelspaceProjects{}, fakeProjectKeys{}, fakeFollowedBranches{}),
 	})
@@ -670,8 +671,8 @@ func TestIngestCaseFileEvidence_CoverageWithByFileAndByLanguage(t *testing.T) {
 			Source:      "lcov",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 			Coverage: &gen.IngestCoverage{
-				TotalLines:   1000,
-				CoveredLines: 800,
+				TotalLines:   wire.Of(int32(1000)),
+				CoveredLines: wire.Of(int32(800)),
 				ByLanguage:   &byLanguage,
 				ByFile:       &byFile,
 			},
@@ -695,7 +696,7 @@ func TestIngestCaseFileEvidence_CoverageKeepsTheFilesWithoutAnyTest(t *testing.T
 			Subtype:     gen.Coverage,
 			Source:      "bazel",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-			Coverage:    &gen.IngestCoverage{TotalLines: 10, CoveredLines: 5, UntestedFiles: &untested},
+			Coverage:    &gen.IngestCoverage{TotalLines: wire.Of(int32(10)), CoveredLines: wire.Of(int32(5)), UntestedFiles: &untested},
 		},
 	})
 
@@ -723,7 +724,7 @@ func TestIngestCaseFileEvidence_CoverageFromAnOlderClientHasNoUntestedFiles(t *t
 			Subtype:     gen.Coverage,
 			Source:      "bazel",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-			Coverage:    &gen.IngestCoverage{TotalLines: 10, CoveredLines: 5},
+			Coverage:    &gen.IngestCoverage{TotalLines: wire.Of(int32(10)), CoveredLines: wire.Of(int32(5))},
 		},
 	})
 
@@ -801,8 +802,8 @@ func TestIngestCaseFileEvidence_NewCodeCoverage(t *testing.T) {
 			Source:      "diff-cover",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 			NewCodeCoverage: &gen.IngestNewCodeCoverage{
-				CoveredLines:   45,
-				CoverableLines: 50,
+				CoveredLines:   wire.Of(int32(45)),
+				CoverableLines: wire.Of(int32(50)),
 			},
 		},
 	})
@@ -825,8 +826,8 @@ func TestIngestCaseFileEvidence_NewCodeCoverageKeepsTheFilesThatWereNotMeasured(
 			Source:      "gavel",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 			NewCodeCoverage: &gen.IngestNewCodeCoverage{
-				CoveredLines:    0,
-				CoverableLines:  8,
+				CoveredLines:    wire.Of(int32(0)),
+				CoverableLines:  wire.Of(int32(8)),
 				UnmeasuredFiles: &unmeasured,
 			},
 		},
@@ -1474,6 +1475,8 @@ func TestFinalizeCaseFile_JudgesTheRunWithTheGateOfTheProject(t *testing.T) {
 	for _, ruling := range *judged.Verdict.Rulings {
 		subtypes = append(subtypes, ruling.Subtype)
 		require.NotNil(t, ruling.State, ruling.Subtype)
+		require.NotNil(t, ruling.FailedForWhatIsNew, "the ruling says whether it failed for what is new: %s", ruling.Subtype)
+		assert.False(t, *ruling.FailedForWhatIsNew, ruling.Subtype)
 	}
 	assert.Contains(t, subtypes, "tests")
 }
@@ -1661,4 +1664,33 @@ func TestFinalizeCaseFile_AnswersNullCoverageWhenNothingWasMeasured(t *testing.T
 	body, err := json.Marshal(judged.Counters)
 	require.NoError(t, err)
 	assert.Contains(t, string(body), `"coverage_percent":null`)
+}
+
+func TestGetProjectBaseline_SaysFromWhichBranchItIs(t *testing.T) {
+	jsonResp := getBaselineResponse(t, standing.New(casefiletest.FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}}), standing.UnknownViolations(), standing.Unmeasured()))
+
+	require.NotNil(t, jsonResp.Branch)
+	assert.Equal(t, "main", *jsonResp.Branch)
+}
+
+func TestGetProjectBaseline_ABranchWithoutOneIsAnsweredFromTheReferenceBranch(t *testing.T) {
+	projRepo := memproject.NewProjectRepository()
+	project := seedProject(t, projRepo)
+	baselines := memcf.NewBaselineRepository()
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	casefiletest.SeedBaseline(t, baselines, tenantID, project.ID(), "main", casefiletest.Standing([]string{"fp"}, nil))
+	handler := casefile.New(casefile.Deps{
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
+	})
+	feature := "topic/y"
+
+	resp, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: "core", Params: gen.GetProjectBaselineParams{Branch: &feature}})
+
+	require.NoError(t, err)
+	answered, ok := resp.(gen.GetProjectBaseline200JSONResponse)
+	require.True(t, ok, "expected 200, got %T", resp)
+	require.NotNil(t, answered.Branch)
+	assert.Equal(t, "main", *answered.Branch)
+	assert.Equal(t, []string{"fp"}, answered.Fingerprints)
 }

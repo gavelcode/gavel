@@ -38,6 +38,17 @@ func (q *FindingFinder) List(ctx context.Context, tenantID tenant.TenantID, filt
 }
 
 func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, filters findinglist.Filters, limit, offset int) ([]findinglist.FindingView, int, error) {
+	if !filters.CaseFileID.IsZero() {
+		var stored bool
+		if err := transaction.QueryRowContext(ctx,
+			"SELECT EXISTS (SELECT 1 FROM casefiles WHERE id = ? AND tenant_id = ?)",
+			filters.CaseFileID.String(), tenantID.UUID()).Scan(&stored); err != nil {
+			return nil, 0, fmt.Errorf("look for the run %s of the findings: %w", filters.CaseFileID, err)
+		}
+		if !stored {
+			return nil, 0, fmt.Errorf("%w: %s", findinglist.ErrUnknownRun, filters.CaseFileID)
+		}
+	}
 	where, args := buildFindingWhere(tenantID, filters)
 	var total int
 	countQuery := "SELECT COUNT(*) FROM findings f" + where

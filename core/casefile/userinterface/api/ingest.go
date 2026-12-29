@@ -147,7 +147,8 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 
 	rulings := make([]gen.Ruling, 0, len(res.Verdict.Rulings))
 	for _, r := range res.Verdict.Rulings {
-		rulings = append(rulings, gen.Ruling{Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail, State: stateOf(r.State)})
+		failedForWhatIsNew := r.FailedForWhatIsNew
+		rulings = append(rulings, gen.Ruling{Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail, State: stateOf(r.State), FailedForWhatIsNew: &failedForWhatIsNew})
 	}
 	return gen.FinalizeCaseFile200JSONResponse{
 		CaseFileId: httpx.ParseUUIDOrZero(res.CaseFileID),
@@ -210,44 +211,33 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		}
 	}
 	if input.Coverage != nil {
-		dto.Coverage = &evidencedto.Coverage{
-			TotalLines:   int(input.Coverage.TotalLines),
-			CoveredLines: int(input.Coverage.CoveredLines),
+		stated, err := coverageToDTO(input.Coverage)
+		if err != nil {
+			return evidencedto.Evidence{}, err
 		}
-		if input.Coverage.ByLanguage != nil {
-			dto.Coverage.ByLanguage = make([]evidencedto.LanguageStats, 0, len(*input.Coverage.ByLanguage))
-			for _, l := range *input.Coverage.ByLanguage {
-				dto.Coverage.ByLanguage = append(dto.Coverage.ByLanguage, evidencedto.LanguageStats{
-					Language:     l.Language,
-					TotalLines:   int(l.TotalLines),
-					CoveredLines: int(l.CoveredLines),
-				})
-			}
-		}
-		if input.Coverage.UntestedFiles != nil {
-			dto.Coverage.UntestedFiles = *input.Coverage.UntestedFiles
-		}
-		if input.Coverage.ByFile != nil {
-			dto.Coverage.ByFile = make([]evidencedto.FileCoverage, 0, len(*input.Coverage.ByFile))
-			for _, fc := range *input.Coverage.ByFile {
-				dto.Coverage.ByFile = append(dto.Coverage.ByFile, evidencedto.FileCoverage{
-					FilePath:  fc.FilePath,
-					Covered:   toIntSlice(fc.CoveredLines),
-					Uncovered: toIntSlice(fc.UncoveredLines),
-				})
-			}
-		}
+		dto.Coverage = stated
 	}
 	if input.NewCodeCoverage != nil {
+		coveredLines, sent := input.NewCodeCoverage.CoveredLines.Get()
+		if !sent {
+			return evidencedto.Evidence{}, errMissing("new_code_coverage.covered_lines")
+		}
+		coverableLines, sent := input.NewCodeCoverage.CoverableLines.Get()
+		if !sent {
+			return evidencedto.Evidence{}, errMissing("new_code_coverage.coverable_lines")
+		}
 		dto.NewCodeCoverage = &evidencedto.NewCodeCoverage{
-			CoveredLines:   int(input.NewCodeCoverage.CoveredLines),
-			CoverableLines: int(input.NewCodeCoverage.CoverableLines),
+			CoveredLines:   int(coveredLines),
+			CoverableLines: int(coverableLines),
 		}
 		if input.NewCodeCoverage.UnmeasuredFiles != nil {
 			dto.NewCodeCoverage.UnmeasuredFiles = *input.NewCodeCoverage.UnmeasuredFiles
 		}
 	}
 	if input.License != nil {
+		if input.License.Dependencies == nil {
+			return evidencedto.Evidence{}, errMissing("license.dependencies")
+		}
 		deps := make([]evidencedto.Dependency, 0, len(input.License.Dependencies))
 		for _, d := range input.License.Dependencies {
 			deps = append(deps, evidencedto.Dependency{
@@ -259,6 +249,9 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		dto.License = &evidencedto.License{Dependencies: deps}
 	}
 	if input.Architecture != nil {
+		if input.Architecture.Violations == nil {
+			return evidencedto.Evidence{}, errMissing("architecture.violations")
+		}
 		violations := make([]evidencedto.Violation, 0, len(input.Architecture.Violations))
 		for _, stated := range input.Architecture.Violations {
 			violations = append(violations, evidencedto.Violation{
@@ -274,6 +267,9 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 	}
 
 	if input.ToolExecution != nil {
+		if input.ToolExecution.Failures == nil {
+			return evidencedto.Evidence{}, errMissing("tool_execution.failures")
+		}
 		failures := make([]evidencedto.ToolFailure, 0, len(input.ToolExecution.Failures))
 		for _, failed := range input.ToolExecution.Failures {
 			failure := evidencedto.ToolFailure{Tool: failed.Tool, Reason: failed.Reason, Degraded: failed.Degraded}
@@ -285,10 +281,11 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		dto.ToolExecution = &evidencedto.ToolExecution{Failures: failures}
 	}
 
-	if dto.Findings == nil && dto.Coverage == nil && dto.NewCodeCoverage == nil && dto.License == nil && dto.Architecture == nil && dto.ToolExecution == nil {
-		return evidencedto.Evidence{}, fmt.Errorf("evidence content missing: populate one of findings, coverage, new_code_coverage, license, architecture, tool_execution")
-	}
 	return dto, nil
+}
+
+func errMissing(field string) error {
+	return fmt.Errorf("%s is required: send it, an empty list or a zero is a valid value", field)
 }
 
 func toIntSlice(input []int32) []int {
@@ -304,4 +301,43 @@ func stringOrEmpty(text *string) string {
 		return ""
 	}
 	return *text
+}
+
+func coverageToDTO(coverage *gen.IngestCoverage) (*evidencedto.Coverage, error) {
+	totalLines, sent := coverage.TotalLines.Get()
+	if !sent {
+		return nil, errMissing("coverage.total_lines")
+	}
+	coveredLines, sent := coverage.CoveredLines.Get()
+	if !sent {
+		return nil, errMissing("coverage.covered_lines")
+	}
+	stated := &evidencedto.Coverage{
+		TotalLines:   int(totalLines),
+		CoveredLines: int(coveredLines),
+	}
+	if coverage.ByLanguage != nil {
+		stated.ByLanguage = make([]evidencedto.LanguageStats, 0, len(*coverage.ByLanguage))
+		for _, l := range *coverage.ByLanguage {
+			stated.ByLanguage = append(stated.ByLanguage, evidencedto.LanguageStats{
+				Language:     l.Language,
+				TotalLines:   int(l.TotalLines),
+				CoveredLines: int(l.CoveredLines),
+			})
+		}
+	}
+	if coverage.UntestedFiles != nil {
+		stated.UntestedFiles = *coverage.UntestedFiles
+	}
+	if coverage.ByFile != nil {
+		stated.ByFile = make([]evidencedto.FileCoverage, 0, len(*coverage.ByFile))
+		for _, fc := range *coverage.ByFile {
+			stated.ByFile = append(stated.ByFile, evidencedto.FileCoverage{
+				FilePath:  fc.FilePath,
+				Covered:   toIntSlice(fc.CoveredLines),
+				Uncovered: toIntSlice(fc.UncoveredLines),
+			})
+		}
+	}
+	return stated, nil
 }

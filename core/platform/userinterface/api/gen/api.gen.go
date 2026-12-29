@@ -138,9 +138,15 @@ func (e HealthStatus) Valid() bool {
 const (
 	Architecture    IngestEvidenceRequestSubtype = "architecture"
 	CodeQuality     IngestEvidenceRequestSubtype = "code_quality"
+	Complexity      IngestEvidenceRequestSubtype = "complexity"
 	Coverage        IngestEvidenceRequestSubtype = "coverage"
+	Dast            IngestEvidenceRequestSubtype = "dast"
 	License         IngestEvidenceRequestSubtype = "license"
+	Malware         IngestEvidenceRequestSubtype = "malware"
 	NewCodeCoverage IngestEvidenceRequestSubtype = "new_code_coverage"
+	Sast            IngestEvidenceRequestSubtype = "sast"
+	Sca             IngestEvidenceRequestSubtype = "sca"
+	Secrets         IngestEvidenceRequestSubtype = "secrets"
 	ToolExecution   IngestEvidenceRequestSubtype = "tool_execution"
 )
 
@@ -150,11 +156,23 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 		return true
 	case CodeQuality:
 		return true
+	case Complexity:
+		return true
 	case Coverage:
+		return true
+	case Dast:
 		return true
 	case License:
 		return true
+	case Malware:
+		return true
 	case NewCodeCoverage:
+		return true
+	case Sast:
+		return true
+	case Sca:
+		return true
+	case Secrets:
 		return true
 	case ToolExecution:
 		return true
@@ -397,6 +415,8 @@ type Baseline struct {
 	ArchitectureIds []string `json:"architecture_ids"`
 
 	ArchitectureKnown *bool `json:"architecture_known,omitempty"`
+
+	Branch *string `json:"branch,omitempty"`
 
 	CoveragePercent *float64 `json:"coverage_percent,omitempty"`
 
@@ -689,8 +709,8 @@ type IngestArchitecture struct {
 type IngestCoverage struct {
 	ByFile        *[]IngestFileCoverage  `json:"by_file,omitempty"`
 	ByLanguage    *[]IngestLanguageStats `json:"by_language,omitempty"`
-	CoveredLines  int32                  `json:"covered_lines"`
-	TotalLines    int32                  `json:"total_lines"`
+	CoveredLines  wire.Required[int32]   `json:"covered_lines"`
+	TotalLines    wire.Required[int32]   `json:"total_lines"`
 	UntestedFiles *[]string              `json:"untested_files,omitempty"`
 }
 
@@ -748,9 +768,9 @@ type IngestLicense struct {
 }
 
 type IngestNewCodeCoverage struct {
-	CoverableLines  int32     `json:"coverable_lines"`
-	CoveredLines    int32     `json:"covered_lines"`
-	UnmeasuredFiles *[]string `json:"unmeasured_files,omitempty"`
+	CoverableLines  wire.Required[int32] `json:"coverable_lines"`
+	CoveredLines    wire.Required[int32] `json:"covered_lines"`
+	UnmeasuredFiles *[]string            `json:"unmeasured_files,omitempty"`
 }
 
 type IngestToolExecution struct {
@@ -841,9 +861,11 @@ type PleadingList struct {
 type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
 	Instance *string `json:"instance,omitempty"`
-	Status   int32   `json:"status"`
-	Title    string  `json:"title"`
-	Type     string  `json:"type"`
+
+	MissingPermission *bool  `json:"missing_permission,omitempty"`
+	Status            int32  `json:"status"`
+	Title             string `json:"title"`
+	Type              string `json:"type"`
 }
 
 type Project struct {
@@ -920,7 +942,9 @@ type RevokedTokens struct {
 
 type Ruling struct {
 	Detail string `json:"detail"`
-	Passed bool   `json:"passed"`
+
+	FailedForWhatIsNew *bool `json:"failed_for_what_is_new,omitempty"`
+	Passed             bool  `json:"passed"`
 
 	State   *string `json:"state,omitempty"`
 	Subtype string  `json:"subtype"`

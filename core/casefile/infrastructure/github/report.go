@@ -60,6 +60,9 @@ func checkRunOf(report reportchecks.Report) checkRun {
 }
 
 func titleOf(report reportchecks.Report) string {
+	if unjudged := countNotJudged(report.Projects); unjudged > 0 {
+		return fmt.Sprintf("Gavel: %d %s could not be judged", unjudged, pluralOf(unjudged, "project"))
+	}
 	if report.Conclusion == reportchecks.ConclusionFailure {
 		if len(report.Unreadable) > 0 && !anyFailed(report.Projects) {
 			return "Gavel: a verdict could not be read"
@@ -72,12 +75,29 @@ func titleOf(report reportchecks.Report) string {
 	return "Gavel: quality gate passed"
 }
 
+func countNotJudged(projects []reportchecks.Project) int {
+	count := 0
+	for _, project := range projects {
+		if project.NotJudged {
+			count++
+		}
+	}
+	return count
+}
+
+func pluralOf(count int, noun string) string {
+	if count == 1 {
+		return noun
+	}
+	return noun + "s"
+}
+
 func anyFailed(projects []reportchecks.Project) bool {
 	return slices.ContainsFunc(projects, func(project reportchecks.Project) bool { return !project.Passed })
 }
 
 func anyIncomplete(projects []reportchecks.Project) bool {
-	return slices.ContainsFunc(projects, func(project reportchecks.Project) bool { return len(project.Incomplete) > 0 })
+	return slices.ContainsFunc(projects, func(project reportchecks.Project) bool { return project.AnalysisIncomplete })
 }
 
 func levelOf(severity string) string {
@@ -129,6 +149,7 @@ func summaryOf(report reportchecks.Report, limit int) string {
 	for _, project := range report.Projects {
 		fixed, fresh := noFigure, noFigure
 		switch {
+		case project.NotJudged:
 		case project.Absolute:
 		case project.Compared:
 			fixed = fmt.Sprintf("%d", project.Fixed)
@@ -137,7 +158,7 @@ func summaryOf(report reportchecks.Report, limit int) string {
 			fresh = fmt.Sprintf("%d", project.New)
 		}
 		fmt.Fprintf(&head, "| %s | %s | %s | %s | %s |\n",
-			truncated(project.Name, maxNameBytes), verdictMark(project.Passed), fresh, fixed, coverageCell(project.Coverage))
+			truncated(project.Name, maxNameBytes), verdictMark(project), fresh, fixed, coverageCell(project.Coverage))
 	}
 	sections := []section{notesSection(report.Projects), unreadableSection(report.Unreadable), violationsSection(report.Violations)}
 	return head.String() + fitted(sections, limit-head.Len())
@@ -258,8 +279,11 @@ func truncated(text string, limit int) string {
 	return text[:cut] + mark
 }
 
-func verdictMark(passed bool) string {
-	if passed {
+func verdictMark(project reportchecks.Project) string {
+	if project.NotJudged {
+		return "❌ not judged"
+	}
+	if project.Passed {
 		return "✅ pass"
 	}
 	return "❌ fail"

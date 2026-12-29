@@ -118,3 +118,18 @@ func TestFindDescribesTheFingerprintsBySubtype(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, map[string][]string{"code_quality": {"q1"}, "sast": {}}, found.FingerprintsBySubtype)
 }
+
+func TestFindSaysFromWhichBranchTheBaselineIs(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1"}, nil))
+
+	own, found, err := baselinefinder.New(baselines).Find(context.Background(), testTenant, testProjectID, casefiletest.Branch(t, "main"))
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "main", own.Branch)
+
+	borrowed, found, err := baselinefinder.New(baselines).Find(context.Background(), testTenant, testProjectID, casefiletest.Branch(t, "feature/x"), casefiletest.Branch(t, "main"))
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "main", borrowed.Branch, "a branch without a baseline is answered with the one of the reference branch, and says so")
+}

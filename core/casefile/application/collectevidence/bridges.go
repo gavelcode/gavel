@@ -8,14 +8,17 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
-func (h *Handler) collectBridges(ctx context.Context, cmd Command, targets []string) BridgeResult {
+func (h *Handler) collectBridges(ctx context.Context, cmd Command, targets []string) (BridgeResult, error) {
 	var result BridgeResult
 	if h.bridges == nil {
-		return result
+		return result, nil
 	}
 	for _, bridge := range cmd.Bridges() {
 		run, err := h.bridges.CollectBridge(ctx, cmd.Workspace(), targets, bridge, cmd.BazelConfigs())
 		if err != nil {
+			if interrupted := interruptedBy(ctx, "the bridge "+bridge.Name+" was running", err); interrupted != nil {
+				return BridgeResult{}, interrupted
+			}
 			result.Evidences = append(result.Evidences, bridgeFailure(bridge.Name, err.Error(), false))
 			continue
 		}
@@ -29,7 +32,7 @@ func (h *Handler) collectBridges(ctx context.Context, cmd Command, targets []str
 		result.Evidences = append(result.Evidences, judged.Evidences...)
 		result.RawFiles = append(result.RawFiles, judged.RawFiles...)
 	}
-	return result
+	return result, nil
 }
 
 func bridgeFailure(name, reason string, degraded bool) evidencedto.Evidence {

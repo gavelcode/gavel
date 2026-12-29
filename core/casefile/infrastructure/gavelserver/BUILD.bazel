@@ -16,6 +16,7 @@ go_library(
         "//core/casefile/application/listserverruns",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/preparegate",
+        "//core/casefile/application/savesource",
         "//core/casefile/application/sendtoserver",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/verdict",
@@ -29,6 +30,7 @@ go_test(
     srcs = [
         "client_test.go",
         "export_test.go",
+        "limits_test.go",
         "published_gate_test.go",
         "refusals_test.go",
         "source_batches_test.go",
@@ -42,6 +44,7 @@ go_test(
         "//core/casefile/application/preparegate",
         "//core/casefile/application/sendtoserver",
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/gavelspace/application/declare",
         "//core/project/domain/valueobjects/gatepolicy",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

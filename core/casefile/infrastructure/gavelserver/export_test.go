@@ -17,3 +17,5 @@ const (
 	MaxBatchBytes = maxBatchBytes
 	BatchOverhead = batchOverhead
 )
+
+const ProjectsPerRequest = projectsPerRequest

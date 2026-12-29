@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -55,7 +56,7 @@ func TestCommitSHAReturnsErrorOnNonGitDir(t *testing.T) {
 	_, err := sc.CommitSHA(context.Background(), t.TempDir())
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "resolve commit SHA")
+	assert.Contains(t, err.Error(), "is not a git repository")
 }
 
 func TestBranchReturnsErrorOnNonGitDir(t *testing.T) {
@@ -65,7 +66,7 @@ func TestBranchReturnsErrorOnNonGitDir(t *testing.T) {
 	_, err := sc.Branch(context.Background(), t.TempDir())
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "resolve branch")
+	assert.Contains(t, err.Error(), "is not a git repository")
 }
 
 func TestChangedLinesIntegration(t *testing.T) {
@@ -131,4 +132,51 @@ func gitRun(t *testing.T, dir string, args ...string) {
 	)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, "git %v: %s", args, out)
+}
+
+func TestWhenTheTimeRunsOutWhileGitIsAskedTheTimeIsBlamedNotTheRepository(t *testing.T) {
+	dir := initGitRepo(t)
+	gitSource := git.NewSourceContext()
+	expired, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
+	defer cancel()
+	<-expired.Done()
+
+	_, commitErr := gitSource.CommitSHA(expired, dir)
+	_, branchErr := gitSource.Branch(expired, dir)
+
+	for _, err := range []error{commitErr, branchErr} {
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Contains(t, err.Error(), "--timeout")
+		assert.NotContains(t, err.Error(), "--commit")
+		assert.NotContains(t, err.Error(), "--branch")
+	}
+}
+
+func TestWithoutARepositoryTheErrorSaysWhatIsMissingAndHowToGoOn(t *testing.T) {
+	dir := t.TempDir()
+	sc := git.NewSourceContext()
+
+	_, commitErr := sc.CommitSHA(context.Background(), dir)
+	_, branchErr := sc.Branch(context.Background(), dir)
+
+	require.Error(t, commitErr)
+	assert.Contains(t, commitErr.Error(), "is not a git repository")
+	assert.Contains(t, commitErr.Error(), "--commit")
+	assert.NotContains(t, commitErr.Error(), "exit status")
+	require.Error(t, branchErr)
+	assert.Contains(t, branchErr.Error(), "is not a git repository")
+	assert.Contains(t, branchErr.Error(), "--branch")
+}
+
+func TestARepositoryWithoutCommitsSaysSo(t *testing.T) {
+	dir := t.TempDir()
+	gitRun(t, dir, "init", "-q")
+	sc := git.NewSourceContext()
+
+	_, err := sc.CommitSHA(context.Background(), dir)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "has no commits")
+	assert.Contains(t, err.Error(), "--commit")
+	assert.NotContains(t, err.Error(), "exit status")
 }

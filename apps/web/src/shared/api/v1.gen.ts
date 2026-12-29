@@ -689,7 +689,7 @@ export interface components {
             name: string;
             default_branch: string;
             latest_verdict: string;
-            total_findings: number;
+            total_findings: number | null;
             created_at: string;
         };
         ProjectDetail: {
@@ -698,7 +698,7 @@ export interface components {
             name: string;
             default_branch: string;
             latest_verdict: string;
-            total_findings: number;
+            total_findings: number | null;
             created_at: string;
             target_pattern: string;
             languages: string[];
@@ -706,7 +706,7 @@ export interface components {
             quality_gate_decided: boolean;
             severity_counts: {
                 [key: string]: number;
-            };
+            } | null;
         };
         ProjectRuleView: {
             subtype: string;
@@ -772,7 +772,7 @@ export interface components {
             branch: string;
             started_at: string;
             verdict_outcome: string;
-            total_findings: number;
+            total_findings: number | null;
             new_findings: number;
             existing_findings: number;
             resolved_findings: number;
@@ -825,7 +825,7 @@ export interface components {
         };
         FindingsDay: {
             day: string;
-            total_findings: number;
+            total_findings: number | null;
         };
         Baseline: {
             branch?: string;

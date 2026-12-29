@@ -76,7 +76,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 func TestExecuteCompletesTheViewWithTheLatestAnalysis(t *testing.T) {
 	found := &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project", DefaultBranch: "trunk"}
 	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
-		"proj-1": {Verdict: "fail", TotalFindings: 8, SeverityCounts: map[string]int{"error": 5, "warning": 3}},
+		"proj-1": {Verdict: "fail", TotalFindings: counted(8), SeverityCounts: map[string]int{"error": 5, "warning": 3}},
 	}}
 	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: found}, analyses)
 	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
@@ -86,7 +86,8 @@ func TestExecuteCompletesTheViewWithTheLatestAnalysis(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.LatestVerdict)
-	assert.Equal(t, 8, result.TotalFindings)
+	require.NotNil(t, result.TotalFindings)
+	assert.Equal(t, 8, *result.TotalFindings)
 	assert.Equal(t, map[string]int{"error": 5, "warning": 3}, result.SeverityCounts)
 	assert.Equal(t, 1, analyses.calls)
 	assert.Equal(t, []latestanalysis.Followed{{ProjectID: "proj-1", Branch: "trunk"}}, analyses.asked)
@@ -105,10 +106,28 @@ func TestExecuteAnswersEmptyWhenTheProjectHasNoAnalysis(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Empty(t, result.LatestVerdict)
-	assert.Zero(t, result.TotalFindings)
+	require.NotNil(t, result.TotalFindings, "a project never analysed has no findings, as deliberate")
+	assert.Zero(t, *result.TotalFindings)
 	assert.NotNil(t, result.SeverityCounts)
 	assert.Empty(t, result.SeverityCounts)
 }
+
+func TestExecuteSaysNothingOfTheFindingsWhenTheLastRunDidNotLookForThem(t *testing.T) {
+	found := &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project"}
+	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{"proj-1": {Verdict: "pass"}}}
+	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: found}, analyses)
+	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
+	require.NoError(t, err)
+
+	result, err := h.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.LatestVerdict)
+	assert.Nil(t, result.TotalFindings)
+	assert.Nil(t, result.SeverityCounts)
+}
+
+func counted(count int) *int { return &count }
 
 func TestExecutePropagatesTheAnalysisError(t *testing.T) {
 	analysisErr := errors.New("analysis unavailable")

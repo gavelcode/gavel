@@ -69,7 +69,8 @@ func windowEndingToday(now time.Time, count int) []time.Time {
 func emptyWindow(days []time.Time) Result {
 	items := make([]Day, 0, len(days))
 	for _, day := range days {
-		items = append(items, Day{Date: day})
+		none := 0
+		items = append(items, Day{Date: day, TotalFindings: &none})
 	}
 	return Result{Items: items}
 }

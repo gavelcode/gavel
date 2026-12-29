@@ -102,9 +102,13 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	if err != nil {
 		return err
 	}
+	total, err := findingsOfTheRun(caseFile, len(distinct))
+	if err != nil {
+		return err
+	}
 	var result sql.Result
 	if caseFile.Version() == 0 {
-		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, len(distinct), counts, run)
+		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, total, counts, run)
 	} else {
 		result, err = transaction.ExecContext(ctx, `
 			UPDATE casefiles
@@ -113,7 +117,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 			    is_fresh_evaluation = ?, baseline_takes_what_was_seen = ?, baseline_takes_coverage = ?,
 			    covered_lines = ?, total_lines = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
-		`, verdictOutcome, verdictEvaluatedAt, len(distinct),
+		`, verdictOutcome, verdictEvaluatedAt, total,
 			counts.new, counts.existing, counts.resolved, counts.compared, caseFile.IsAbsolute(),
 			caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline(),
 			run.covered, run.total,
@@ -135,7 +139,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	return nil
 }
 
-func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any, total int, counts changeCounts, run coverageCounts) (sql.Result, error) {
+func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt, total any, counts changeCounts, run coverageCounts) (sql.Result, error) {
 	pattern, excludes, err := scopeColumns(caseFile)
 	if err != nil {
 		return nil, err
@@ -175,6 +179,17 @@ func coverageOfTheRun(caseFile casefileagg.CaseFile) (coverageCounts, error) {
 		covered: sql.NullInt64{Int64: int64(content.CoveredLines()), Valid: true},
 		total:   sql.NullInt64{Int64: int64(content.TotalLines()), Valid: true},
 	}, nil
+}
+
+func findingsOfTheRun(caseFile casefileagg.CaseFile, distinct int) (any, error) {
+	observed, err := caseFile.Observed()
+	if err != nil {
+		return nil, fmt.Errorf("observe the findings of the case file: %w", err)
+	}
+	if !observed.Findings().IsKnown() {
+		return nil, nil
+	}
+	return distinct, nil
 }
 
 type changeCounts struct {

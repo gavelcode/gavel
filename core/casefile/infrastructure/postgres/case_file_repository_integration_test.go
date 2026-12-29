@@ -758,7 +758,7 @@ func TestCaseFileRepoSaveStoresTheCountersOfTheChanges(t *testing.T) {
 	assert.Equal(t, 2, detail.NewFindings)
 	assert.Equal(t, 1, detail.ExistingFindings)
 	assert.Equal(t, 2, detail.ResolvedFindings)
-	assert.Equal(t, 3, detail.TotalFindings)
+	assert.Equal(t, 3, *detail.TotalFindings)
 }
 
 func TestCaseFileRepoSaveMarksTheFindingsThatAreNotNewAsExisting(t *testing.T) {

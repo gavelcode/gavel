@@ -81,7 +81,7 @@ func testCaseFileSummary() casefilelist.CaseFileSummary {
 		Branch:           "main",
 		StartedAt:        time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		VerdictOutcome:   "pass",
-		TotalFindings:    10,
+		TotalFindings:    countedFindings(10),
 		NewFindings:      2,
 		ExistingFindings: 8,
 		ResolvedFindings: 3,
@@ -99,7 +99,7 @@ func testCaseFileDetail() *casefileget.CaseFileDetail {
 		Branch:           "main",
 		StartedAt:        time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		VerdictOutcome:   "pass",
-		TotalFindings:    10,
+		TotalFindings:    countedFindings(10),
 		NewFindings:      2,
 		ExistingFindings: 8,
 		ResolvedFindings: 3,
@@ -166,7 +166,9 @@ func (f *fakeHistoryFinder) TotalsByDay(_ context.Context, _ tenant.TenantID, _ 
 	f.days = days
 	items := make([]findingshistory.Day, 0, len(days))
 	for index, day := range days {
-		items = append(items, findingshistory.Day{Date: day, TotalFindings: index + 1})
+		items = append(items, findingshistory.Day{Date: day, TotalFindings: countedFindings(index + 1)})
 	}
 	return items, f.err
 }
+
+func countedFindings(count int) *int { return &count }

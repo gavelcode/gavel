@@ -448,10 +448,11 @@ type CaseFile struct {
 	ProjectId        openapi_types.UUID `json:"project_id"`
 	ResolvedFindings int32              `json:"resolved_findings"`
 
-	Scope          *RunScope `json:"scope,omitempty"`
-	StartedAt      time.Time `json:"started_at"`
-	TotalFindings  int32     `json:"total_findings"`
-	VerdictOutcome string    `json:"verdict_outcome"`
+	Scope     *RunScope `json:"scope,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+
+	TotalFindings  *int32 `json:"total_findings"`
+	VerdictOutcome string `json:"verdict_outcome"`
 }
 
 type CaseFileDetail struct {
@@ -468,10 +469,11 @@ type CaseFileDetail struct {
 	ResolvedFindings int32              `json:"resolved_findings"`
 	Rulings          []Ruling           `json:"rulings"`
 
-	Scope          *RunScope `json:"scope,omitempty"`
-	StartedAt      time.Time `json:"started_at"`
-	TotalFindings  int32     `json:"total_findings"`
-	VerdictOutcome string    `json:"verdict_outcome"`
+	Scope     *RunScope `json:"scope,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+
+	TotalFindings  *int32 `json:"total_findings"`
+	VerdictOutcome string `json:"verdict_outcome"`
 }
 
 type CaseFileList struct {
@@ -653,8 +655,9 @@ type FindingOrigin struct {
 }
 
 type FindingsDay struct {
-	Day           openapi_types.Date `json:"day"`
-	TotalFindings int                `json:"total_findings"`
+	Day openapi_types.Date `json:"day"`
+
+	TotalFindings *int `json:"total_findings"`
 }
 
 type FindingsHistory struct {
@@ -885,7 +888,8 @@ type Project struct {
 	Key           string             `json:"key"`
 	LatestVerdict string             `json:"latest_verdict"`
 	Name          string             `json:"name"`
-	TotalFindings int32              `json:"total_findings"`
+
+	TotalFindings *int32 `json:"total_findings"`
 }
 
 type ProjectDetail struct {
@@ -899,9 +903,11 @@ type ProjectDetail struct {
 
 	QualityGateDecided bool              `json:"quality_gate_decided"`
 	QualityGateRules   []ProjectRuleView `json:"quality_gate_rules"`
-	SeverityCounts     map[string]int32  `json:"severity_counts"`
-	TargetPattern      string            `json:"target_pattern"`
-	TotalFindings      int32             `json:"total_findings"`
+
+	SeverityCounts *map[string]int32 `json:"severity_counts"`
+	TargetPattern  string            `json:"target_pattern"`
+
+	TotalFindings *int32 `json:"total_findings"`
 }
 
 type ProjectList struct {

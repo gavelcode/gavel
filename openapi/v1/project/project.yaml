@@ -247,6 +247,10 @@ components:
         total_findings:
           type: integer
           format: int32
+          nullable: true
+          description: |
+            Null when the last judged run did not look for findings. A project
+            never analysed answers 0.
         created_at:
           type: string
           format: date-time
@@ -281,6 +285,10 @@ components:
         total_findings:
           type: integer
           format: int32
+          nullable: true
+          description: |
+            Null when the last judged run did not look for findings. A project
+            never analysed answers 0.
         created_at:
           type: string
           format: date-time
@@ -304,9 +312,11 @@ components:
             false. It is not the same as having rules.
         severity_counts:
           type: object
+          nullable: true
           additionalProperties:
             type: integer
             format: int32
+          description: Null when the last judged run did not look for findings.
 
     ProjectRuleView:
       description: |

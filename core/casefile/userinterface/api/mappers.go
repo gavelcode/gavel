@@ -22,7 +22,7 @@ func caseFileFromSummary(summary casefilelist.CaseFileSummary) gen.CaseFile {
 		Branch:           summary.Branch,
 		StartedAt:        summary.StartedAt,
 		VerdictOutcome:   summary.VerdictOutcome,
-		TotalFindings:    int32(summary.TotalFindings),
+		TotalFindings:    findingsOf(summary.TotalFindings),
 		NewFindings:      int32(summary.NewFindings),
 		ExistingFindings: int32(summary.ExistingFindings),
 		ResolvedFindings: int32(summary.ResolvedFindings),
@@ -60,7 +60,7 @@ func caseFileDetailFrom(src *casefileget.CaseFileDetail) gen.CaseFileDetail {
 		Branch:           src.Branch,
 		StartedAt:        src.StartedAt,
 		VerdictOutcome:   src.VerdictOutcome,
-		TotalFindings:    int32(src.TotalFindings),
+		TotalFindings:    findingsOf(src.TotalFindings),
 		NewFindings:      int32(src.NewFindings),
 		ExistingFindings: int32(src.ExistingFindings),
 		ResolvedFindings: int32(src.ResolvedFindings),
@@ -126,4 +126,12 @@ func nonEmpty(value string) *string {
 		return nil
 	}
 	return &value
+}
+
+func findingsOf(count *int) *int32 {
+	if count == nil {
+		return nil
+	}
+	narrowed := int32(*count)
+	return &narrowed
 }

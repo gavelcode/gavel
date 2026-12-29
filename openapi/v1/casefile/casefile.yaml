@@ -518,8 +518,8 @@ paths:
         included. The value of a day is the state at its end: for each project
         of the gavelspace, `total_findings` of the last judged run on the
         branch the project follows whose commit was first seen before the end
-        of that day, however old that run is; a project without any adds
-        nothing. A day without
+        of that day, however old that run is, among the runs that looked for
+        findings; a project without any adds nothing. A day without
         runs keeps the value of the day before.
       operationId: getFindingsHistory
       tags: [findings]
@@ -655,6 +655,10 @@ components:
         total_findings:
           type: integer
           format: int32
+          nullable: true
+          description: |
+            Null when nobody looked for findings in the run: no findings
+            evidence was sent, which is not the same as none found.
         new_findings:
           type: integer
           format: int32
@@ -825,6 +829,11 @@ components:
           format: date
         total_findings:
           type: integer
+          nullable: true
+          description: |
+            Null when no judged run of the day, or before it, looked for
+            findings. A day without a measured run keeps the last figure that
+            was measured.
 
     Baseline:
       type: object

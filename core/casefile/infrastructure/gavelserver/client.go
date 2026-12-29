@@ -683,7 +683,7 @@ func (c *Client) listRunsPage(ctx context.Context, projectKey, branch string, li
 			CommitSHA:        caseF.CommitSha,
 			Branch:           caseF.Branch,
 			CoveragePercent:  caseF.CoveragePercent,
-			TotalFindings:    int(caseF.TotalFindings),
+			TotalFindings:    countOf(caseF.TotalFindings),
 			NewFindings:      int(caseF.NewFindings),
 			ResolvedFindings: int(caseF.ResolvedFindings),
 			VerdictOutcome:   caseF.VerdictOutcome,
@@ -774,4 +774,12 @@ func coverageScopeFrom(payload *gavelapi.Baseline) *preparebaseline.CoverageScop
 		scope.Excludes = append(scope.Excludes, *payload.CoverageScope.Excludes...)
 	}
 	return scope
+}
+
+func countOf(count *int32) *int {
+	if count == nil {
+		return nil
+	}
+	widened := int(*count)
+	return &widened
 }

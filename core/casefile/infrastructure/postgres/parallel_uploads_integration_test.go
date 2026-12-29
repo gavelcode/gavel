@@ -51,7 +51,7 @@ func TestParallelUploadsToOneCaseFileAreAllKept(t *testing.T) {
 	assert.Len(t, stored.Evidences(), uploads)
 	detail, err := casefilepostgres.NewCaseFileFinder(testDB).GetByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
-	assert.Equal(t, uploads, detail.TotalFindings)
+	assert.Equal(t, uploads, *detail.TotalFindings)
 }
 
 type failingFileCoverage struct {

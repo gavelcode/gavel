@@ -11,7 +11,7 @@ type RunView struct {
 	CommitSHA        string
 	Branch           string
 	CoveragePercent  *float64
-	TotalFindings    int
+	TotalFindings    *int
 	NewFindings      int
 	ResolvedFindings int
 	VerdictOutcome   string

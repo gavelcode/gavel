@@ -20,5 +20,5 @@ export interface GavelspaceDetail {
 
 export interface FindingsDay {
   day: string;
-  count: number;
+  count: number | null;
 }

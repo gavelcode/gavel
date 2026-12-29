@@ -40,7 +40,11 @@ func followedOn(t *testing.T, branch string, ids ...projectvo.ProjectID) []listf
 func totalsOf(items []findingshistory.Day) []int {
 	totals := make([]int, 0, len(items))
 	for _, item := range items {
-		totals = append(totals, item.TotalFindings)
+		if item.TotalFindings == nil {
+			totals = append(totals, -1)
+			continue
+		}
+		totals = append(totals, *item.TotalFindings)
 	}
 	return totals
 }
@@ -197,4 +201,30 @@ func TestFindingsHistoryFinderNeverCountsTheRunsOfAnotherTenant(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []int{2}, totalsOf(items))
+}
+
+func TestFindingsHistoryFinderKeepsTheLastMeasuredFigureAcrossARunWhereNobodyLooked(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewFindingsHistoryFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	at := time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC)
+	saveAnalysis(t, testDB, project, "measured", at, true, severities(5)...)
+	saveRunNobodyLookedAt(t, testDB, project, "unmeasured", at.Add(24*time.Hour))
+
+	items, err := finder.TotalsByDay(context.Background(), testTenantID, followedOn(t, "main", project.ID()), historyDays("2026-03-02", 2))
+
+	require.NoError(t, err)
+	assert.Equal(t, []int{5, 5}, totalsOf(items))
+}
+
+func TestFindingsHistoryFinderSaysUnknownForADayWhoseOnlyRunsDidNotLookForFindings(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewFindingsHistoryFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	saveRunNobodyLookedAt(t, testDB, project, "unmeasured", time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC))
+
+	items, err := finder.TotalsByDay(context.Background(), testTenantID, followedOn(t, "main", project.ID()), historyDays("2026-03-01", 3))
+
+	require.NoError(t, err)
+	assert.Equal(t, []int{0, -1, -1}, totalsOf(items))
 }

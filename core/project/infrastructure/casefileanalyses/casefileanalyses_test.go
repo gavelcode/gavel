@@ -41,7 +41,7 @@ func TestNewPanicsOnNil(t *testing.T) {
 func TestOfProjectsTranslatesTheAnswerOfTheCaseFileContext(t *testing.T) {
 	first, second := uuid.NewString(), uuid.NewString()
 	finder := &fakeFinder{analyses: map[string]latestanalyses.Analysis{
-		first: {Verdict: "fail", TotalFindings: 4, SeverityCounts: map[string]int{"error": 1, "warning": 3}},
+		first: {Verdict: "fail", TotalFindings: counted(4), SeverityCounts: map[string]int{"error": 1, "warning": 3}},
 	}}
 	resolver := casefileanalyses.New(latestanalyses.NewHandler(finder))
 
@@ -50,7 +50,8 @@ func TestOfProjectsTranslatesTheAnswerOfTheCaseFileContext(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, analyses, 1)
 	assert.Equal(t, "fail", analyses[first].Verdict)
-	assert.Equal(t, 4, analyses[first].TotalFindings)
+	require.NotNil(t, analyses[first].TotalFindings)
+	assert.Equal(t, 4, *analyses[first].TotalFindings)
 	assert.Equal(t, map[string]int{"error": 1, "warning": 3}, analyses[first].SeverityCounts)
 	assert.Equal(t, []string{first, second}, finder.asked)
 	assert.Equal(t, []string{"main", "trunk"}, finder.branches)
@@ -82,3 +83,5 @@ func TestOfProjectsRejectsABlankBranch(t *testing.T) {
 
 	require.ErrorIs(t, err, latestanalyses.ErrInvalidQuery)
 }
+
+func counted(count int) *int { return &count }

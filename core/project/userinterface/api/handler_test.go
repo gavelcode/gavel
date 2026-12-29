@@ -55,7 +55,8 @@ func TestListProjects_ReturnsItems(t *testing.T) {
 	assert.Equal(t, "Core Module", jsonResp.Items[0].Name)
 	assert.Equal(t, "main", jsonResp.Items[0].DefaultBranch)
 	assert.Equal(t, "pass", jsonResp.Items[0].LatestVerdict)
-	assert.Equal(t, int32(42), jsonResp.Items[0].TotalFindings)
+	require.NotNil(t, jsonResp.Items[0].TotalFindings)
+	assert.Equal(t, int32(42), *jsonResp.Items[0].TotalFindings)
 }
 
 func TestListProjects_EmptyList(t *testing.T) {
@@ -105,12 +106,13 @@ func TestGetProject_ReturnsDetail(t *testing.T) {
 	assert.Equal(t, "Core Module", jsonResp.Name)
 	assert.Equal(t, "main", jsonResp.DefaultBranch)
 	assert.Equal(t, "pass", jsonResp.LatestVerdict)
-	assert.Equal(t, int32(42), jsonResp.TotalFindings)
+	require.NotNil(t, jsonResp.TotalFindings)
+	assert.Equal(t, int32(42), *jsonResp.TotalFindings)
 	assert.Equal(t, "//core/...", jsonResp.TargetPattern)
 	assert.Equal(t, []string{"go"}, jsonResp.Languages)
 	require.Len(t, jsonResp.QualityGateRules, 1)
 	assert.Equal(t, "code_quality", jsonResp.QualityGateRules[0].Subtype)
-	assert.Equal(t, int32(10), jsonResp.SeverityCounts["error"])
+	assert.Equal(t, int32(10), (*jsonResp.SeverityCounts)["error"])
 }
 
 func TestGetProject_NotFound(t *testing.T) {

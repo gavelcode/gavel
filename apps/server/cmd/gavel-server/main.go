@@ -159,6 +159,7 @@ func serveCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		Short: "Start the HTTP server",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.SilenceUsage = true
 			cfg, err := config.Load()
 			if err != nil {
 				return err
@@ -188,6 +189,7 @@ func migrateCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		Short: "Apply pending migrations",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.SilenceUsage = true
 			cfg, err := config.Load()
 			if err != nil {
 				return err

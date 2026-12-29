@@ -1000,3 +1000,24 @@ func TestProvisioningOverAnOrganizationWithAnotherDisplayNameSaysTheStoredOneIns
 	require.Error(t, provisionErr)
 	assert.Contains(t, provisionErr.Error(), "Stored Name Ltd")
 }
+
+func TestAWrongSettingPrintsTheErrorNotTheUsage(t *testing.T) {
+	configured(t)
+	t.Setenv("GAVEL_SESSION_TTL_HOURS", "0")
+	for _, name := range []string{"serve", "migrate"} {
+		t.Run(name, func(t *testing.T) {
+			output, err := execute(name)
+
+			require.Error(t, err)
+			assert.NotContains(t, output, "Usage:")
+			assert.Contains(t, output, "GAVEL_SESSION_TTL_HOURS")
+		})
+	}
+}
+
+func TestAnArgumentTheCommandDoesNotTakeStillPrintsTheUsage(t *testing.T) {
+	output, err := execute("serve", "extra")
+
+	require.Error(t, err)
+	assert.Contains(t, output, "Usage:")
+}

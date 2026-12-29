@@ -75,6 +75,9 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 
 	stdout, stderr, runErr := cmd.Run(ctx, config.Workspace, "bazel", args...)
 	output := string(stdout) + string(stderr)
+	if runErr != nil && ctx.Err() != nil {
+		return nil, runFailure(ctx, config, args, runErr, output, buildFailures{})
+	}
 
 	reported, err := submissionFiles(bepPath)
 	if err != nil {

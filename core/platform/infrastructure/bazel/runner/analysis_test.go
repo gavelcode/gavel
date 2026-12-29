@@ -1,12 +1,15 @@
 package runner
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1065,5 +1068,48 @@ func TestRunAnalysis_ATestOfAnExternalRepositoryIsNeverReadFromTheMainRepository
 			require.Error(t, result.CoverageWarning)
 			assert.Contains(t, result.CoverageWarning.Error(), label)
 		})
+	}
+}
+
+func TestRunAnalysis_ARunCutWhenSomeTargetsHadReportedIsNeverJudged(t *testing.T) {
+	cases := map[string]struct {
+		context func(t *testing.T) (context.Context, context.CancelFunc)
+		reason  string
+	}{
+		"the time allowed ran out": {
+			context: func(t *testing.T) (context.Context, context.CancelFunc) {
+				return context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+			},
+			reason: "the time allowed for the run (--timeout) ran out while bazel was working",
+		},
+		"interrupted": {
+			context: func(t *testing.T) (context.Context, context.CancelFunc) { return context.WithCancel(t.Context()) },
+			reason:  "the run was interrupted while bazel was working",
+		},
+	}
+	for name, each := range cases {
+		for _, coverage := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s with coverage %t", name, coverage), func(t *testing.T) {
+				dir := t.TempDir()
+				writeFile(t, dir, "core/core.golangci.sarif", `{"runs":[]}`)
+				ctx, cancel := each.context(t)
+				defer cancel()
+				stream := bepHook(t, dir, []string{"core/core.golangci.sarif"}, false)
+				fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("INFO: Elapsed time"), Err: errors.New("signal: killed")}}, runHook: func(dir string, args []string) {
+					stream(dir, args)
+					cancel()
+				}}
+				config := analysisConfig("//core/...")
+				config.IncludeCoverage = coverage
+
+				result, err := runAnalysis(ctx, fake, config)
+
+				assert.Nil(t, result)
+				var failed RunFailedError
+				require.ErrorAs(t, err, &failed)
+				assert.True(t, failed.OfTheWorkspace())
+				assert.Equal(t, each.reason, failed.Reason)
+			})
+		}
 	}
 }

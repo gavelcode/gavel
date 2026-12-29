@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -99,19 +98,19 @@ func expectedOf(wrongType *json.UnmarshalTypeError) string {
 	if !isNumber {
 		return expected
 	}
-	if low, high, bounded := wholeNumberRange(wrongType.Type); bounded && !strings.ContainsAny(written, ".eE") {
+	if low, high, bounded := wholeNumberRange(wrongType.Type.Kind().String(), wrongType.Type.Bits); bounded && !strings.ContainsAny(written, ".eE") {
 		return fmt.Sprintf("%s from %d to %d", expected, low, high)
 	}
 	return expected
 }
 
-func wholeNumberRange(kind reflect.Type) (int64, uint64, bool) {
-	bits := kind.Bits()
-	switch kind.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return -1 << (bits - 1), 1<<(bits-1) - 1, true
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return 0, 1<<bits - 1, true
+func wholeNumberRange(kind string, bits func() int) (int64, uint64, bool) {
+	switch kind {
+	case "int", "int8", "int16", "int32", "int64":
+		size := bits()
+		return -1 << (size - 1), 1<<(size-1) - 1, true
+	case "uint", "uint8", "uint16", "uint32", "uint64":
+		return 0, 1<<bits() - 1, true
 	}
 	return 0, 0, false
 }

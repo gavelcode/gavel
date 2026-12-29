@@ -17,6 +17,7 @@ type outputDTO struct {
 	Gavelspace        string       `json:"gavelspace,omitempty"`
 	Server            string       `json:"server,omitempty"`
 	Unjudgeable       []string     `json:"unjudgeable_projects,omitempty"`
+	ArchitectureStops string       `json:"architecture_stops,omitempty"`
 	ArchitectureError string       `json:"architecture_error,omitempty"`
 	Projects          []projectDTO `json:"projects"`
 }
@@ -75,7 +76,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	}
 
 	view := result.View
-	out := outputDTO{ConfigPath: result.ConfigPath, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects}
+	out := outputDTO{ConfigPath: result.ConfigPath, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects, ArchitectureStops: view.ArchPolicyStops}
 	if view.GavelspaceName != "" {
 		out.Gavelspace = view.GavelspaceName
 	}

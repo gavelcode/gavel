@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
@@ -21,12 +22,25 @@ func NewGavelspaceFinder(db *database.DB) *GavelspaceFinder {
 }
 
 func (q *GavelspaceFinder) List(ctx context.Context, tenantID tenant.TenantID, limit, offset int) ([]gslist.GavelspaceSummary, int, error) {
+	var items []gslist.GavelspaceSummary
 	var total int
-	if err := q.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM gavelspaces WHERE tenant_id = ?", tenantID.UUID()).Scan(&total); err != nil {
+	err := database.ReadInOneView(ctx, q.db, "the gavelspace list", func(transaction *database.Tx) error {
+		var err error
+		items, total, err = listIn(ctx, transaction, tenantID, limit, offset)
+		return err
+	})
+	if err != nil {
+		return nil, 0, fmt.Errorf("list the gavelspaces: %w", err)
+	}
+	return items, total, nil
+}
+
+func listIn(ctx context.Context, reader database.Querier, tenantID tenant.TenantID, limit, offset int) (items []gslist.GavelspaceSummary, total int, err error) {
+	if err := reader.QueryRowContext(ctx, "SELECT COUNT(*) FROM gavelspaces WHERE tenant_id = ?", tenantID.UUID()).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count gavelspaces: %w", err)
 	}
 
-	rows, err := q.db.QueryContext(ctx, `
+	rows, err := reader.QueryContext(ctx, `
 		SELECT g.name,
 		       (SELECT COUNT(*) FROM gavelspace_projects WHERE gavelspace_name = g.name AND tenant_id = g.tenant_id) AS project_count,
 		       g.created_at
@@ -38,14 +52,17 @@ func (q *GavelspaceFinder) List(ctx context.Context, tenantID tenant.TenantID, l
 	if err != nil {
 		return nil, 0, fmt.Errorf("list gavelspaces: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			items, total, err = nil, 0, fmt.Errorf("close gavelspaces: %w", closeErr)
+		}
+	}()
 
-	var items []gslist.GavelspaceSummary
 	for rows.Next() {
 		var summary gslist.GavelspaceSummary
 		var createdAtStr string
 		if err := rows.Scan(&summary.Name, &summary.ProjectCount, &createdAtStr); err != nil {
-			return nil, 0, err
+			return nil, 0, fmt.Errorf("scan a gavelspace: %w", err)
 		}
 		summary.CreatedAt, err = database.ParseTime(createdAtStr)
 		if err != nil {
@@ -57,13 +74,26 @@ func (q *GavelspaceFinder) List(ctx context.Context, tenantID tenant.TenantID, l
 }
 
 func (q *GavelspaceFinder) GetByName(ctx context.Context, tenantID tenant.TenantID, name string) (*gsget.Record, error) {
+	var record *gsget.Record
+	err := database.ReadInOneView(ctx, q.db, "the gavelspace "+name, func(transaction *database.Tx) error {
+		var err error
+		record, err = getIn(ctx, transaction, tenantID, name)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get the gavelspace %s: %w", name, err)
+	}
+	return record, nil
+}
+
+func getIn(ctx context.Context, reader database.Querier, tenantID tenant.TenantID, name string) (*gsget.Record, error) {
 	var record gsget.Record
 	var createdAtStr string
-	err := q.db.QueryRowContext(ctx,
+	err := reader.QueryRowContext(ctx,
 		"SELECT name, created_at FROM gavelspaces WHERE name = ? AND tenant_id = ?",
 		name, tenantID.UUID()).Scan(&record.Name, &createdAtStr)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: %s", gavelspaceagg.ErrGavelspaceNotFound, name)
 		}
 		return nil, fmt.Errorf("get gavelspace: %w", err)
@@ -73,7 +103,7 @@ func (q *GavelspaceFinder) GetByName(ctx context.Context, tenantID tenant.Tenant
 		return nil, database.Unreadable("gavelspace "+record.Name, fmt.Errorf("created_at: %w", err))
 	}
 
-	record.ProjectIDs, err = q.ProjectIDsOf(ctx, tenantID, name)
+	record.ProjectIDs, err = projectIDsIn(ctx, reader, tenantID, name)
 	if err != nil {
 		return nil, err
 	}

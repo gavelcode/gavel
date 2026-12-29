@@ -733,3 +733,37 @@ func TestExecute_AUsableArchitectureFileStopsNobody(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, result.View.UnjudgeableProjects)
 }
+
+func TestExecute_SaysWhichRunsAnUnusableArchitectureStops(t *testing.T) {
+	archtest := map[string][]string{"go": {"archtest"}}
+	cases := []struct {
+		name     string
+		projects []declaredproject.Project
+		filter   string
+		want     string
+	}{
+		{"some", []declaredproject.Project{declared(t, "a", "//a/...", withSelection(archtest)), declared(t, "plain", "//plain/..."), declared(t, "b", "//b/...", withSelection(archtest))}, "",
+			"gavel judge does not run for a, b until it is fixed, nor without --project; the other projects can be judged one at a time with --project"},
+		{"all", []declaredproject.Project{declared(t, "a", "//a/...", withSelection(archtest))}, "",
+			"gavel judge does not run for any project until it is fixed"},
+	}
+	for _, scenario := range cases {
+		t.Run(scenario.name, func(t *testing.T) {
+			h := handlerOf(&fakeFinder{declaration: declaration(t, "test", scenario.projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+
+			result, err := h.Execute(context.Background(), query(t))
+
+			require.NoError(t, err)
+			assert.Equal(t, scenario.want, result.View.ArchPolicyStops)
+		})
+	}
+}
+
+func TestExecute_AnArchitectureThatCanBeUsedStopsNothing(t *testing.T) {
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "a", "//a/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Empty(t, result.View.ArchPolicyStops)
+}

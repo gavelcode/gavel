@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
+	"github.com/usegavel/gavel/core/platform/infrastructure/yamldocument"
 )
 
 func ParseFile(path string) (archpolicy.Policy, error) {
@@ -25,8 +26,14 @@ func Parse(data []byte) (archpolicy.Policy, error) {
 	var dto configDTO
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
-	if err := decoder.Decode(&dto); err != nil && !errors.Is(err, io.EOF) {
-		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, err)
+	decodeErr := decoder.Decode(&dto)
+	if decodeErr != nil && !errors.Is(decodeErr, io.EOF) {
+		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, decodeErr)
+	}
+	if decodeErr == nil {
+		if err := yamldocument.RefuseMore(decoder); err != nil {
+			return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, err)
+		}
 	}
 	policy, err := mapToDomain(dto)
 	if err != nil {

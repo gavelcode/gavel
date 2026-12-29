@@ -18,6 +18,7 @@ go_library(
         "//core/gavelspace/domain/valueobjects/archpolicy",
         "//core/gavelspace/infrastructure/workspacefolders",
         "//core/platform/domain/failure",
+        "//core/platform/infrastructure/yamldocument",
         "@in_gopkg_yaml_v3//:yaml_v3",
     ],
 )

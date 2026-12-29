@@ -25,7 +25,7 @@ func RegisterArchitecture(server *mcp.Server, cli *executor.CLI) {
 type archOutput struct {
 	Architecture      *archDetail   `json:"architecture,omitempty"`
 	ArchitectureError string        `json:"architecture_error,omitempty"`
-	Unjudgeable       []string      `json:"unjudgeable_projects,omitempty"`
+	ArchitectureStops string        `json:"architecture_stops,omitempty"`
 	Projects          []archProject `json:"projects"`
 }
 
@@ -66,7 +66,7 @@ func readArchitecture(ctx context.Context, cli *executor.CLI) (*mcp.ReadResource
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{
 				URI:  "gavel://architecture",
-				Text: architectureProblem(data.ArchitectureError, data.Unjudgeable, len(data.Projects)),
+				Text: architectureProblem(data.ArchitectureError, data.ArchitectureStops),
 			}},
 		}, nil
 	}
@@ -119,14 +119,10 @@ func libraryNote(layer archLayer) string {
 	return " (a library, outside the repository)"
 }
 
-func architectureProblem(reason string, unjudgeable []string, projects int) string {
-	prefix := ".gavel/architecture.yml cannot be used"
-	switch {
-	case len(unjudgeable) == 0:
-		return prefix + ", so gavel judge does not run until it is fixed: " + reason
-	case len(unjudgeable) >= projects:
-		return prefix + ": " + reason + ". gavel judge does not run for any project until it is fixed."
-	default:
-		return prefix + ": " + reason + ". gavel judge does not run for " + strings.Join(unjudgeable, ", ") + " until it is fixed, nor without --project; the other projects can be judged one at a time with --project."
+func architectureProblem(reason, stops string) string {
+	problem := ".gavel/architecture.yml cannot be used: " + reason + "."
+	if stops == "" {
+		return problem
 	}
+	return problem + " " + stops + "."
 }

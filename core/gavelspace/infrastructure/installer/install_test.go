@@ -261,13 +261,33 @@ func TestVerifyStructure_MissingIncludeLine(t *testing.T) {
 	assert.Contains(t, strings.Join(issues, "\n"), "MODULE.bazel missing")
 }
 
-func TestCatalog_ReturnsAspectAndBinaryNames(t *testing.T) {
+func TestCatalog_ReturnsTheAspectNames(t *testing.T) {
 	inst := installer.NewInstaller()
 
-	aspects, binaries := inst.Catalog([]string{"go"})
+	assert.NotEmpty(t, inst.Catalog([]string{"go"}))
+}
 
-	assert.NotEmpty(t, aspects)
-	assert.NotEmpty(t, binaries)
+func TestModulesFor_AreTheModulesInstallWritesInTheGavelModule(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+	inst := installer.NewInstaller()
+
+	modules, err := inst.ModulesFor(root, []string{"python", "go"})
+	require.NoError(t, err)
+	_, err = inst.Install(root, []string{"python", "go"})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"gavel_tools_go", "gavel_tools_python"}, modules)
+	assert.Equal(t, modules, moduleDepNames(t, root))
+}
+
+func TestModulesFor_LeavesOutTheModulesDeclaredOutsideTheGavelModule(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n"+
+		`bazel_dep(name = "gavel_tools_go", version = "0.9.0")`+"\n")
+
+	modules, err := installer.NewInstaller().ModulesFor(root, []string{"go", "python"})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gavel_tools_python"}, modules)
 }
 
 func TestInstall_MultipleLanguages(t *testing.T) {
@@ -882,4 +902,48 @@ func TestInstall_AModuleFileThatCannotBeReadIsAnErrorNotAnEmptyModule(t *testing
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "broken.MODULE.bazel")
+}
+
+func TestInstall_AModuleDeclaredInTheRootModuleIsNotWrittenAgain(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n"+
+		`bazel_dep(name = "gavel_tools_go", version = "0.9.0")`+"\n")
+
+	_, err := installer.NewInstaller().Install(root, []string{"go", "python"})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"gavel_tools_python"}, moduleDepNames(t, root))
+}
+
+func TestInstall_AModuleDeclaredInAnotherIncludedFileIsNotWrittenAgain(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n"+
+		`include("//:deps/tools.MODULE.bazel")`+"\n")
+	write(t, root, "deps/tools.MODULE.bazel", `bazel_dep(name = "gavel_tools_go", version = "0.9.0")`+"\n")
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+	require.NoError(t, err)
+
+	assert.Empty(t, moduleDepNames(t, root))
+}
+
+func TestInstall_GavelToolsDeclaredInAnIncludedFileIsNotDeclaredInTheRootAgain(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n"+
+		`include("//:deps/tools.MODULE.bazel")`+"\n")
+	write(t, root, "deps/tools.MODULE.bazel", gavelDepLine+"\n")
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+	require.NoError(t, err)
+
+	assert.NotContains(t, readFile(t, filepath.Join(root, "MODULE.bazel")), `name = "gavel_tools"`)
+}
+
+func TestInstall_ThenValidating_AModuleTheRootAlreadyDeclaresIsNotDeclaredTwice(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n"+
+		`bazel_dep(name = "gavel_tools_go", version = "0.9.0")`+"\n")
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+	require.NoError(t, err)
+
+	issues, err := installer.NewInstaller().VerifyStructure(root, []string{"go"})
+	require.NoError(t, err)
+	assert.Empty(t, issues)
 }

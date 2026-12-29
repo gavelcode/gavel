@@ -36,10 +36,12 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectbaselines"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -114,6 +116,7 @@ func TestVersionFlagPrintsVersion(t *testing.T) {
 
 func minimalDeps() app.Deps {
 	logLevel := new(slog.LevelVar)
+	openWorkspace := openworkspace.NewHandler(stubLoader{}, stubRegisterDeclared{})
 	return app.Deps{
 		WorkspaceResolver:   func() (string, error) { return "/tmp", nil },
 		Logger:              slog.Default(),
@@ -137,8 +140,8 @@ func minimalDeps() app.Deps {
 		RunsServers:         stubServers{},
 		Languages:           stubLanguages{},
 		LoadWsHandler:       loadgavelspace.NewHandler(stubFinder{}, stubProjectRules{}, stubLanguages{}),
-		OpenWorkspace:       openworkspace.NewHandler(stubLoader{}, stubRegisterDeclared{}),
-		GetBaselineHandler:  getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}, casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}),
+		OpenWorkspace:       openWorkspace,
+		ShowProjects:        showprojects.NewHandler(openWorkspace, projectbaselines.New(getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}, casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}))),
 	}
 }
 
@@ -221,10 +224,12 @@ func (stubInstaller) Install(string, []string, ...loadgavelspace.BridgeView) (ma
 	return nil, nil
 }
 
+func (stubInstaller) ModulesFor(string, []string) ([]string, error) { return nil, nil }
+
 type stubCatalog struct{}
 
-func (stubCatalog) Catalog([]string) ([]string, []string) { return nil, nil }
-func (stubCatalog) ToolsForLanguage(string) []string      { return nil }
+func (stubCatalog) Catalog([]string) []string        { return nil }
+func (stubCatalog) ToolsForLanguage(string) []string { return nil }
 
 func stubInitDependencies() initworkspace.Dependencies {
 	return initworkspace.Dependencies{
@@ -282,4 +287,34 @@ type stubBaselineFinder struct{}
 
 func (stubBaselineFinder) Find(context.Context, tenant.TenantID, projectvo.ProjectID, ...casefilevo.Branch) (getbaseline.Result, bool, error) {
 	return getbaseline.Result{}, false, nil
+}
+
+func TestRootHelpNamesTheLanguagesOfTheCatalog(t *testing.T) {
+	deps := minimalDeps()
+	deps.Languages = stubOffer{languages: []string{"go", "java", "rust"}}
+	root := app.NewRootCommand(deps)
+
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"--help"})
+	require.NoError(t, root.Execute())
+
+	assert.Contains(t, out.String(), "go, java, rust")
+	assert.NotContains(t, out.String(), "Kotlin")
+}
+
+type stubOffer struct{ languages []string }
+
+func (offer stubOffer) Languages() []string              { return offer.languages }
+func (offer stubOffer) ToolsForLanguage(string) []string { return nil }
+
+func TestVerboseFlagSetsTheLogLevelToDebug(t *testing.T) {
+	deps := minimalDeps()
+	root := app.NewRootCommand(deps)
+	root.SetOut(&bytes.Buffer{})
+	root.SetArgs([]string{"--verbose", "completion", "bash"})
+
+	require.NoError(t, root.Execute())
+
+	assert.Equal(t, slog.LevelDebug, deps.LogLevel.Level())
 }

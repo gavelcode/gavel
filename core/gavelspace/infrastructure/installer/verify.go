@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
 )
 
@@ -83,11 +85,15 @@ func registryIssue(registry string) string {
 }
 
 func missingModules(workspacePath string, tooling []string, toolingKnown bool) []string {
-	deps, err := moduledeps.Detect(workspacePath)
+	declarations, err := moduledeps.Declarations(workspacePath)
 	if err != nil {
 		return []string{fmt.Sprintf("the module files cannot be read, so the declared dependencies are unknown: %s", err)}
 	}
-	var issues []string
+	deps := make(catalog.Deps, len(declarations))
+	for module := range declarations {
+		deps[module] = true
+	}
+	issues := declaredTwice(declarations)
 	if !isSelfModule(workspacePath) && !deps["gavel_tools"] {
 		issues = append(issues, fmt.Sprintf("MODULE.bazel does not declare bazel_dep(name = %q)", "gavel_tools"))
 	}
@@ -100,6 +106,29 @@ func missingModules(workspacePath string, tooling []string, toolingKnown bool) [
 		}
 	}
 	return issues
+}
+
+func declaredTwice(declarations map[string][]string) []string {
+	modules := make([]string, 0, len(declarations))
+	for module, files := range declarations {
+		if len(files) > 1 {
+			modules = append(modules, module)
+		}
+	}
+	slices.Sort(modules)
+	issues := make([]string, 0, len(modules))
+	for _, module := range modules {
+		issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is declared twice in %s, and Bazel refuses a module declared twice", module, filesOf(declarations[module])))
+	}
+	return issues
+}
+
+func filesOf(files []string) string {
+	distinct := slices.Compact(slices.Clone(files))
+	if len(distinct) == 1 {
+		return distinct[0]
+	}
+	return strings.Join(distinct[:len(distinct)-1], ", ") + " and " + distinct[len(distinct)-1]
 }
 
 func verifyIncludeLine(root, filename, line string) error {

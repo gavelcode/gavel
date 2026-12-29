@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -84,4 +86,32 @@ func TestRunValidate_WithGavelspace(t *testing.T) {
 	result, err := runValidate(context.Background(), cli, ValidateInput{Gavelspace: t.TempDir()})
 	require.NoError(t, err)
 	assert.Equal(t, "all checks passed", result)
+}
+
+func echoingCLI(t *testing.T) *executor.CLI {
+	t.Helper()
+	tmpDir := t.TempDir()
+	script := filepath.Join(tmpDir, "echo-gavel")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\necho \"$@\"\n"), 0o755))
+	return executor.NewWithBinary(script, tmpDir)
+}
+
+func TestRunInit_ReappliesTheFileAskedForInPlaceWhenItIsNotTheDefaultOne(t *testing.T) {
+	result, err := runInit(context.Background(), echoingCLI(t), InitInput{From: "gavel.yaml", Config: "gavel.yaml"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "init --from gavel.yaml --force --config gavel.yaml", result)
+}
+
+func TestRunInit_WithoutAConfigWritesTheDefaultFile(t *testing.T) {
+	result, err := runInit(context.Background(), echoingCLI(t), InitInput{From: "ci/gavel.yaml"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "init --from ci/gavel.yaml --force", result)
+}
+
+func TestInitDescription_SaysWhichFileItReplacesAndWhatElseItMayCreate(t *testing.T) {
+	assert.Contains(t, initDescription, "replaces .gavel/gavel.yaml")
+	assert.Contains(t, initDescription, "config")
+	assert.Contains(t, initDescription, ".gavel/architecture.yml")
 }

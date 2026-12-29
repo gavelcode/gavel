@@ -53,6 +53,7 @@ type world struct {
 	folders       []string
 	walkErr       error
 	installErr    error
+	modulesErr    error
 	installTool   []string
 	installBridge []loadgavelspace.BridgeView
 	modified      map[string]bool
@@ -154,10 +155,14 @@ func (i installer) Install(_ string, tooling []string, bridges ...loadgavelspace
 	return i.modified, i.installErr
 }
 
+func (i installer) ModulesFor(_ string, tooling []string) ([]string, error) {
+	return []string{"module:" + strings.Join(tooling, "+")}, i.modulesErr
+}
+
 type catalog struct{ *world }
 
-func (c catalog) Catalog(tooling []string) ([]string, []string) {
-	return []string{"aspect:" + strings.Join(tooling, "+")}, []string{"binary:" + strings.Join(tooling, "+")}
+func (c catalog) Catalog(tooling []string) []string {
+	return []string{"aspect:" + strings.Join(tooling, "+")}
 }
 
 func (c catalog) ToolsForLanguage(language string) []string {
@@ -237,31 +242,52 @@ func TestStart_OverwritingReplacesADeclaredWorkspace(t *testing.T) {
 	assert.Equal(t, "write declaration", env.events[len(env.events)-1])
 }
 
-func TestIsDeclaredAsksTheFileWithTheExplicitPathAsGiven(t *testing.T) {
+func TestDeclarationAsksTheFileWithTheExplicitPathAsGiven(t *testing.T) {
 	env := newWorld()
 	env.exists = true
 
-	_, declared := env.handler().IsDeclared(workspace, "")
-	assert.True(t, declared)
-	path, declared := env.handler().IsDeclared(workspace, "ci/gavel.yaml")
-	assert.True(t, declared)
-	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", path)
+	assert.True(t, env.handler().Declaration(workspace, "").Declared)
+	placement := env.handler().Declaration(workspace, "ci/gavel.yaml")
+	assert.True(t, placement.Declared)
+	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", placement.DeclaredAt)
+	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", placement.WrittenTo)
 	assert.Equal(t, "ci/gavel.yaml", env.explicitSeen)
 
 	env.exists = false
-	_, declared = env.handler().IsDeclared(workspace, "")
-	assert.False(t, declared)
+	assert.False(t, env.handler().Declaration(workspace, "").Declared)
 }
 
-func TestIsDeclaredNamesTheFileAtTheRootWhenThatIsTheOneThatDeclares(t *testing.T) {
+func TestDeclarationNamesTheFileAtTheRootWhenThatIsTheOneThatDeclares(t *testing.T) {
 	env := newWorld()
 	env.exists = true
 	env.locatedPath = rootFile
 
-	path, declared := env.handler().IsDeclared(workspace, "")
+	placement := env.handler().Declaration(workspace, "")
 
-	assert.True(t, declared)
-	assert.Equal(t, "gavel.yaml", path)
+	assert.True(t, placement.Declared)
+	assert.Equal(t, "gavel.yaml", placement.DeclaredAt)
+	assert.Equal(t, ".gavel/gavel.yaml", placement.WrittenTo)
+}
+
+func TestDeclarationWithoutAFileSaysTheDefaultIsTheOneThatWillBeWritten(t *testing.T) {
+	env := newWorld()
+
+	placement := env.handler().Declaration(workspace, "")
+
+	assert.False(t, placement.Declared)
+	assert.Equal(t, ".gavel/gavel.yaml", placement.WrittenTo)
+}
+
+func TestStart_ADeclaredWorkspaceSaysWhichFileForceWouldOverwrite(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.locatedPath = rootFile
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.NoError(t, err)
+	assert.Equal(t, "gavel.yaml", result.ConfigPath)
+	assert.Equal(t, ".gavel/gavel.yaml", result.WrittenWithForce)
 }
 
 func TestStart_AFileAtTheRootDeclaresTheWorkspaceAndIsNamedAsSuch(t *testing.T) {
@@ -324,7 +350,7 @@ func TestStart_ResultTellsWhatTheUserInterfacePrints(t *testing.T) {
 	assert.Equal(t, "my-repo", result.Name)
 	assert.Equal(t, []initworkspace.ProjectSummary{{Name: "backend", Pattern: "//backend/...", Languages: []string{"go"}}}, result.Projects)
 	assert.Equal(t, []string{"aspect:go"}, result.Aspects)
-	assert.Equal(t, []string{"binary:go"}, result.Binaries)
+	assert.Equal(t, []string{"module:go"}, result.Modules)
 	assert.Equal(t, env.modified, result.Modified)
 }
 
@@ -872,4 +898,15 @@ func TestStart_ALanguageTheCatalogDoesNotKnowIsRefusedAsALanguageWithoutTools(t 
 
 	require.ErrorIs(t, err, initworkspace.ErrRefusedProject)
 	assert.Contains(t, err.Error(), `language "cobol" must list at least one tool`)
+}
+
+func TestStart_AnInstallerThatCannotSayWhichModulesItWroteFailsTheInit(t *testing.T) {
+	env := newWorld()
+	env.folders = goFolders
+	env.modulesErr = errors.New("module files unreadable")
+
+	_, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.ErrorIs(t, err, initworkspace.ErrInstallBazelFiles)
+	assert.Contains(t, err.Error(), "module files unreadable")
 }

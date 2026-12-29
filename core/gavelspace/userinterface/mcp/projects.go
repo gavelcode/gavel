@@ -46,7 +46,7 @@ func RegisterProjects(server *mcp.Server, cli *executor.CLI) {
 type projectsOutput struct {
 	Server            string         `json:"server,omitempty"`
 	ArchitectureError string         `json:"architecture_error,omitempty"`
-	Unjudgeable       []string       `json:"unjudgeable_projects,omitempty"`
+	ArchitectureStops string         `json:"architecture_stops,omitempty"`
 	Projects          []projectEntry `json:"projects"`
 }
 
@@ -56,6 +56,8 @@ type projectEntry struct {
 	Languages []string    `json:"languages"`
 	Gate      projectGate `json:"quality_gate"`
 	Baseline  projectBase `json:"baseline"`
+
+	BaselineError string `json:"baseline_error,omitempty"`
 }
 
 type projectGate struct {
@@ -94,7 +96,7 @@ func readProjects(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResu
 		fmt.Fprintf(&builder, "%s\n\n", serverGateNote(data.Server, "rules"))
 	}
 	if data.ArchitectureError != "" {
-		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(data.ArchitectureError, data.Unjudgeable, len(data.Projects)))
+		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(data.ArchitectureError, data.ArchitectureStops))
 	}
 	for _, proj := range data.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
@@ -155,7 +157,11 @@ func readBaseline(ctx context.Context, cli *executor.CLI, projectName, uri strin
 		if data.Server != "" {
 			fmt.Fprintf(&builder, "A server is configured (%s): a run judges against the baseline of that server, the one CI uses. The counts below are those of the local copy in .gavel/baseline, which does not judge.\n\n", data.Server)
 		}
-		builder.WriteString(baselineText(proj.Baseline, data.Server))
+		if proj.BaselineError != "" {
+			fmt.Fprintf(&builder, "The baseline cannot be read: %s\n", proj.BaselineError)
+		} else {
+			builder.WriteString(baselineText(proj.Baseline, data.Server))
+		}
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{URI: uri, Text: builder.String()}},
 		}, nil
@@ -197,6 +203,14 @@ func acceptedOf(baseline projectBase) []string {
 		architecture = fmt.Sprintf("%d architecture violations accepted", baseline.ViolationsCount)
 	}
 	return []string{findings, architecture}
+}
+
+func architectureProblem(reason, stops string) string {
+	problem := ".gavel/architecture.yml cannot be used: " + reason + "."
+	if stops == "" {
+		return problem
+	}
+	return problem + " " + stops + "."
 }
 
 func extractProjectName(uri, suffix string) string {

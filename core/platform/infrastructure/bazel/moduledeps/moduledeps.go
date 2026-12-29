@@ -19,14 +19,26 @@ var (
 )
 
 func Detect(workspace string) (map[string]bool, error) {
-	deps := make(map[string]bool)
-	if err := collect(workspace, rootModule, deps, make(map[string]bool)); err != nil {
+	declarations, err := Declarations(workspace)
+	if err != nil {
 		return nil, err
+	}
+	deps := make(map[string]bool, len(declarations))
+	for module := range declarations {
+		deps[module] = true
 	}
 	return deps, nil
 }
 
-func collect(workspace, relative string, deps, visited map[string]bool) error {
+func Declarations(workspace string) (map[string][]string, error) {
+	declarations := make(map[string][]string)
+	if err := collect(workspace, rootModule, declarations, make(map[string]bool)); err != nil {
+		return nil, err
+	}
+	return declarations, nil
+}
+
+func collect(workspace, relative string, declarations map[string][]string, visited map[string]bool) error {
 	if visited[relative] {
 		return nil
 	}
@@ -43,11 +55,11 @@ func collect(workspace, relative string, deps, visited map[string]bool) error {
 
 	for _, call := range bazelDepRe.FindAllStringSubmatch(content, -1) {
 		if match := nameRe.FindStringSubmatch(call[1]); match != nil {
-			deps[match[1]] = true
+			declarations[match[1]] = append(declarations[match[1]], filepath.ToSlash(relative))
 		}
 	}
 	for _, include := range includeRe.FindAllStringSubmatch(content, -1) {
-		if err := collect(workspace, filepath.Join(include[1], include[2]), deps, visited); err != nil {
+		if err := collect(workspace, filepath.Join(include[1], include[2]), declarations, visited); err != nil {
 			return err
 		}
 	}

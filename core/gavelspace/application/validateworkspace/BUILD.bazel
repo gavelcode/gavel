@@ -12,6 +12,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/domain/valueobjects/declaration",
         "//core/platform/domain/failure",
     ],
 )

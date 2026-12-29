@@ -10,11 +10,16 @@ import (
 
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func (q *GavelspaceFinder) ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, gavelspaceName string) (ids []string, err error) {
-	rows, err := q.db.QueryContext(ctx, `
+	return projectIDsIn(ctx, q.db, tenantID, gavelspaceName)
+}
+
+func projectIDsIn(ctx context.Context, reader database.Querier, tenantID tenant.TenantID, gavelspaceName string) (ids []string, err error) {
+	rows, err := reader.QueryContext(ctx, `
 		SELECT gp.project_id
 		FROM gavelspaces g
 		LEFT JOIN gavelspace_projects gp ON gp.tenant_id = g.tenant_id AND gp.gavelspace_name = g.name

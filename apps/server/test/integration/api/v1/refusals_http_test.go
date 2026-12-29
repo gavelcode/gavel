@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"testing"
 	"time"
 
@@ -54,4 +55,36 @@ func TestAConflictOfARunChangedAtTheSameTimeSaysThatSendingItAgainIsSafe(t *test
 	assert.NotContains(t, res.Body.String(), "work of the case file")
 	assert.NotContains(t, res.Body.String(), "judge: save")
 	assert.NotContains(t, res.Body.String(), "at version")
+}
+
+var internalSpelling = regexp.MustCompile(`\b[a-z]+[A-Z][A-Za-z]*\b`)
+
+func TestARefusalNamesTheFieldsAsTheContractDoes(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	project := seedProjectInRepo(t, fixture)
+	createProjectViaAPI(t, fixture, cookie, nil)
+	gate := func(strategy map[string]any) map[string]any {
+		return map[string]any{"rules": []map[string]any{{"subtype": "code_quality", "strategy": strategy}}}
+	}
+	scenarios := map[string]struct {
+		method, path string
+		body         any
+	}{
+		"user without a display_name":  {http.MethodPost, "/admin/users", map[string]string{"email": "x@example.com", "display_name": " ", "password": "passpass!", "role": "viewer"}},
+		"run without a commit_sha":     {http.MethodPost, "/casefiles", map[string]any{"project_id": project.ID().String(), "commit_sha": " ", "branch": "main"}},
+		"a new_password too short":     {http.MethodPost, "/me/password", map[string]string{"current_password": adminPassword, "new_password": "x"}},
+		"a count without max_warning":  {http.MethodPost, "/projects/core/quality-gate", gate(map[string]any{"type": "count_by_severity", "count_by_severity": map[string]any{"max_error": 0, "max_note": 0}})},
+		"a count that is not whole":    {http.MethodPut, "/projects/core/quality-gate", gate(map[string]any{"type": "count_by_severity", "count_by_severity": map[string]any{"max_error": 0, "max_warning": -1, "max_note": 0}})},
+		"a percentage without payload": {http.MethodPut, "/projects/core/quality-gate", gate(map[string]any{"type": "min_percentage"})},
+		"a percentage out of range":    {http.MethodPut, "/projects/core/quality-gate", gate(map[string]any{"type": "min_percentage", "min_percentage": map[string]any{"min": 400}})},
+	}
+	for name, scenario := range scenarios {
+		t.Run(name, func(t *testing.T) {
+			res := fixture.do(t, scenario.method, scenario.path, scenario.body, cookie)
+
+			require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+			assert.Empty(t, internalSpelling.FindString(res.Body.String()), res.Body.String())
+		})
+	}
 }

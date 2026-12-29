@@ -21,7 +21,7 @@ type Command struct {
 
 func NewCommand(tenantID, projectID string, number int, title, petitioner, sourceBranch, targetBranch, commitSHA, runBranch string) (Command, error) {
 	if strings.TrimSpace(projectID) == "" {
-		return Command{}, fmt.Errorf("%w: projectID must not be empty", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: project_id must not be empty", ErrInvalidCommand)
 	}
 	parsedProjectID, err := projectvo.ParseProjectID(projectID)
 	if err != nil {

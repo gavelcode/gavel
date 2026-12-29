@@ -34,13 +34,13 @@ func distinctSorted(files []string) []string {
 
 func NewPatchContent(coveredLines, coverableLines int, opts ...PatchOption) (PatchContent, error) {
 	if coveredLines < 0 {
-		return PatchContent{}, fmt.Errorf("%w: coveredLines must be >= 0", ErrInvalidPatchContent)
+		return PatchContent{}, fmt.Errorf("%w: covered_lines must be >= 0", ErrInvalidPatchContent)
 	}
 	if coverableLines < 0 {
-		return PatchContent{}, fmt.Errorf("%w: coverableLines must be >= 0", ErrInvalidPatchContent)
+		return PatchContent{}, fmt.Errorf("%w: coverable_lines must be >= 0", ErrInvalidPatchContent)
 	}
 	if coveredLines > coverableLines {
-		return PatchContent{}, fmt.Errorf("%w: coveredLines must be <= coverableLines", ErrInvalidPatchContent)
+		return PatchContent{}, fmt.Errorf("%w: covered_lines must be <= coverable_lines", ErrInvalidPatchContent)
 	}
 	content := PatchContent{
 		coveredLines:   coveredLines,

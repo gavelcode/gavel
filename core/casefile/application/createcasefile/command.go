@@ -35,20 +35,20 @@ func NewCommand(rawTenantID, rawProjectID, commitSHA, branch string, startedAt t
 		return Command{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidCommand, err)
 	}
 	if strings.TrimSpace(rawProjectID) == "" {
-		return Command{}, fmt.Errorf("%w: projectID must not be empty", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: project_id must not be empty", ErrInvalidCommand)
 	}
 	projectID, err := projectvo.ParseProjectID(rawProjectID)
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: project id: %w", ErrInvalidCommand, err)
 	}
 	if strings.TrimSpace(commitSHA) == "" {
-		return Command{}, fmt.Errorf("%w: commitSHA must not be empty", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: commit_sha must not be empty", ErrInvalidCommand)
 	}
 	if strings.TrimSpace(branch) == "" {
 		return Command{}, fmt.Errorf("%w: branch must not be empty", ErrInvalidCommand)
 	}
 	if startedAt.IsZero() {
-		return Command{}, fmt.Errorf("%w: startedAt must not be zero", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: started_at must not be zero", ErrInvalidCommand)
 	}
 	cmd := Command{
 		tenantID:  tenantID,

@@ -90,7 +90,7 @@ func NewCommand(workspace, targetPattern, projectName, defaultBranch string, lan
 		return Command{}, fmt.Errorf("%w: workspace must not be empty", ErrInvalidCommand)
 	}
 	if strings.TrimSpace(targetPattern) == "" {
-		return Command{}, fmt.Errorf("%w: targetPattern must not be empty", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: target_pattern must not be empty", ErrInvalidCommand)
 	}
 	cmd := Command{
 		workspace:     workspace,

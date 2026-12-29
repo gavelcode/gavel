@@ -136,7 +136,7 @@ func TestEnforceRefusesACountBySeverityWithALimitMissing(t *testing.T) {
 	err := world.gates.Enforce(context.Background(), testTenant, world.project.ID(), sendtoserver.Gate{Rules: []sendtoserver.GateRule{rule}})
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "maxNote")
+	assert.Contains(t, err.Error(), "max_note")
 }
 
 func TestEnforceOnAProjectThatDoesNotExistFails(t *testing.T) {

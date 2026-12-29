@@ -149,13 +149,13 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 
 func validateCaseFileFields(commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt time.Time) error {
 	if commitSHA.IsZero() {
-		return fmt.Errorf("%w: commitSHA must not be empty", casefilevo.ErrInvalidCaseFile)
+		return fmt.Errorf("%w: commit_sha must not be empty", casefilevo.ErrInvalidCaseFile)
 	}
 	if branch.IsZero() {
 		return fmt.Errorf("%w: branch must not be empty", casefilevo.ErrInvalidCaseFile)
 	}
 	if startedAt.IsZero() {
-		return fmt.Errorf("%w: startedAt must not be zero", casefilevo.ErrInvalidCaseFile)
+		return fmt.Errorf("%w: started_at must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
 	return nil
 }

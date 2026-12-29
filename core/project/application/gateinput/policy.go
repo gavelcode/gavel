@@ -59,7 +59,7 @@ func strategyOptions(input StrategyInput) ([]gatepolicy.RuleOption, error) {
 	switch input.Type {
 	case StrategyTypeCountBySeverity:
 		if input.CountBySeverity == nil {
-			return nil, fmt.Errorf("%s requires countBySeverity payload", input.Type)
+			return nil, fmt.Errorf("%s requires count_by_severity payload", input.Type)
 		}
 		return presentThresholds(
 			threshold{gatepolicy.ThresholdMaxError, wholeNumber(input.CountBySeverity.MaxError)},
@@ -68,22 +68,22 @@ func strategyOptions(input StrategyInput) ([]gatepolicy.RuleOption, error) {
 		), nil
 	case StrategyTypeMinPercentage:
 		if input.MinPercentage == nil {
-			return nil, fmt.Errorf("%s requires minPercentage payload", input.Type)
+			return nil, fmt.Errorf("%s requires min_percentage payload", input.Type)
 		}
 		return presentThresholds(threshold{gatepolicy.ThresholdMin, input.MinPercentage.Min}), nil
 	case StrategyTypeForbiddenList:
 		if input.ForbiddenList == nil {
-			return nil, fmt.Errorf("%s requires forbiddenList payload", input.Type)
+			return nil, fmt.Errorf("%s requires forbidden_list payload", input.Type)
 		}
 		return []gatepolicy.RuleOption{gatepolicy.WithForbidden(input.ForbiddenList.Forbidden)}, nil
 	case StrategyTypeMaxViolations:
 		if input.MaxViolations == nil {
-			return nil, fmt.Errorf("%s requires maxViolations payload", input.Type)
+			return nil, fmt.Errorf("%s requires max_violations payload", input.Type)
 		}
 		return presentThresholds(threshold{gatepolicy.ThresholdMax, wholeNumber(input.MaxViolations.Max)}), nil
 	case StrategyTypeMinNewCodeCoverage:
 		if input.MinNewCodeCoverage == nil {
-			return nil, fmt.Errorf("%s requires minNewCodeCoverage payload", input.Type)
+			return nil, fmt.Errorf("%s requires min_new_code_coverage payload", input.Type)
 		}
 		return presentThresholds(threshold{gatepolicy.ThresholdMin, input.MinNewCodeCoverage.Min}), nil
 	default:
@@ -117,7 +117,7 @@ func wholeNumber(value *int) *float64 {
 func CountOf(name string, value float64) (int, error) {
 	limit, err := gatepolicy.NewLimit(name, value)
 	if err != nil {
-		return 0, fmt.Errorf("limit %s: %w", name, err)
+		return 0, fmt.Errorf("limit %s: %w", gatepolicy.WireName(name), err)
 	}
 	return limit.Whole(), nil
 }

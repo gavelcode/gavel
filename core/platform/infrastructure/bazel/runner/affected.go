@@ -16,14 +16,14 @@ type Bazel struct {
 	log    *slog.Logger
 }
 
-func NewBazel(cr CommandRunner, log *slog.Logger) *Bazel {
-	if cr == nil {
+func NewBazel(commandRunner CommandRunner, log *slog.Logger) *Bazel {
+	if commandRunner == nil {
 		panic("runner: command runner must not be nil")
 	}
 	if log == nil {
 		panic("runner: logger must not be nil")
 	}
-	return &Bazel{runner: cr, log: log}
+	return &Bazel{runner: commandRunner, log: log}
 }
 
 func quoteQueryWord(word string) (string, bool) {

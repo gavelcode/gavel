@@ -1326,6 +1326,35 @@ func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T
 	}, judgement)
 }
 
+func TestFinalize_KeepsWhatTheServerSaysOfWhetherARulingFailedForWhatIsNew(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusOK, map[string]any{
+			"case_file_id": "00000000-0000-0000-0000-000000000003",
+			"verdict": map[string]any{
+				"outcome": "fail", "evaluated_at": "2026-01-01T00:00:00Z",
+				"rulings": []any{
+					map[string]any{"subtype": "code_quality", "passed": false, "detail": "d", "failed_for_what_is_new": true},
+					map[string]any{"subtype": "coverage", "passed": false, "detail": "d", "failed_for_what_is_new": false},
+					map[string]any{"subtype": "tests", "passed": false, "detail": "d"},
+				},
+			},
+			"counters": map[string]any{},
+		}
+	})
+	defer srv.Close()
+
+	judgement, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.NoError(t, err)
+	rulings := judgement.Verdict.Rulings
+	require.Len(t, rulings, 3)
+	require.NotNil(t, rulings[0].FailedForWhatIsNew)
+	assert.True(t, *rulings[0].FailedForWhatIsNew)
+	require.NotNil(t, rulings[1].FailedForWhatIsNew)
+	assert.False(t, *rulings[1].FailedForWhatIsNew)
+	assert.Nil(t, rulings[2].FailedForWhatIsNew, "an older server does not say it")
+}
+
 func TestFinalize_RefusesAnOutcomeThisVersionDoesNotKnow(t *testing.T) {
 	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
 		return http.StatusOK, map[string]any{

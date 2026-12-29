@@ -321,7 +321,7 @@ func judgementOf(finalized gavelapi.FinalizedCaseFile) (sendtoserver.Judgement, 
 	var rulings []sendtoserver.Ruling
 	if finalized.Verdict.Rulings != nil {
 		for _, ruling := range *finalized.Verdict.Rulings {
-			rulings = append(rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: stateOf(ruling)})
+			rulings = append(rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: stateOf(ruling), FailedForWhatIsNew: ruling.FailedForWhatIsNew})
 		}
 	}
 	return sendtoserver.Judgement{

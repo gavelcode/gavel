@@ -581,7 +581,25 @@ func (g *gateless) FindProject(ctx context.Context, key string) (sendtoserver.Pr
 	return project, err
 }
 
-func TestRunServer_TheRulingsOfTheServerSayWhichOnesCountWhatIsNew(t *testing.T) {
+func TestRunServer_TheRulingOfTheServerSaysItFailedForWhatIsNewWhenItSaysSo(t *testing.T) {
+	yes, no := true, false
+	server := newRecordingServer()
+	server.judgement = sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{
+		{Subtype: "code_quality", Passed: false, FailedForWhatIsNew: &no},
+		{Subtype: "code_quality", Passed: false, FailedForWhatIsNew: &yes},
+		{Subtype: "made_up", Passed: false, FailedForWhatIsNew: &yes},
+	}}}
+
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{})
+
+	require.NoError(t, err)
+	require.Len(t, result.Rulings, 3)
+	assert.False(t, result.Rulings[0].FailedForWhatIsNew, "the server said it failed for what was already there")
+	assert.True(t, result.Rulings[1].FailedForWhatIsNew)
+	assert.True(t, result.Rulings[2].FailedForWhatIsNew, "what the server says is not worked out again")
+}
+
+func TestRunServer_TheRulingsOfAServerThatDoesNotSayItAreWorkedOutFromTheirSubtype(t *testing.T) {
 	server := newRecordingServer()
 	server.judgement = sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{
 		{Subtype: "license", Passed: false}, {Subtype: "code_quality", Passed: false}, {Subtype: "made_up", Passed: false},

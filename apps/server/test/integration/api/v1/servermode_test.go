@@ -718,7 +718,13 @@ func TestServerMode_RoundTrip_DashboardSeesTheVerdictOfTheServer(t *testing.T) {
 	stored := fetchCaseFile(t, testServer, run.CaseFileID)
 	assert.Equal(t, "fail", stored.VerdictOutcome)
 	assert.Equal(t, 2, stored.TotalFindings)
-	assert.Equal(t, run.Verdict.Rulings, toRulings(stored))
+	judged := make([]sendtoserver.Ruling, 0, len(run.Verdict.Rulings))
+	for _, ruling := range run.Verdict.Rulings {
+		require.NotNil(t, ruling.FailedForWhatIsNew, "the answer of the judgement says it: %s", ruling.Subtype)
+		ruling.FailedForWhatIsNew = nil
+		judged = append(judged, ruling)
+	}
+	assert.Equal(t, judged, toRulings(stored))
 }
 
 func toRulings(stored storedCaseFile) []sendtoserver.Ruling {

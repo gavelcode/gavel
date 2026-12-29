@@ -920,7 +920,9 @@ type RevokedTokens struct {
 
 type Ruling struct {
 	Detail string `json:"detail"`
-	Passed bool   `json:"passed"`
+
+	FailedForWhatIsNew *bool `json:"failed_for_what_is_new,omitempty"`
+	Passed             bool  `json:"passed"`
 
 	State   *string `json:"state,omitempty"`
 	Subtype string  `json:"subtype"`

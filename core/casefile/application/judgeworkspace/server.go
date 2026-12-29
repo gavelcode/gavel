@@ -67,7 +67,7 @@ func judgedByServer(compared ProjectResult, judgement sendtoserver.Judgement, op
 	compared.Verdict = judgement.Verdict.Outcome
 	compared.Rulings = make([]finalize.RulingView, 0, len(judgement.Verdict.Rulings))
 	for _, ruling := range judgement.Verdict.Rulings {
-		compared.Rulings = append(compared.Rulings, finalize.RulingView{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: ruling.State, FailedForWhatIsNew: !ruling.Passed && countsWhatIsNew(ruling.Subtype)})
+		compared.Rulings = append(compared.Rulings, finalize.RulingView{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: ruling.State, FailedForWhatIsNew: failedForWhatIsNew(ruling)})
 	}
 	compared.FirstRun = false
 	compared.JudgedBy = JudgedByServer
@@ -113,6 +113,13 @@ func sendCommand(
 		return sendtoserver.Command{}, fmt.Errorf("build submission: %w", err)
 	}
 	return cmd, nil
+}
+
+func failedForWhatIsNew(ruling sendtoserver.Ruling) bool {
+	if ruling.FailedForWhatIsNew != nil {
+		return *ruling.FailedForWhatIsNew
+	}
+	return !ruling.Passed && countsWhatIsNew(ruling.Subtype)
 }
 
 func countsWhatIsNew(subtype string) bool {

@@ -795,6 +795,7 @@ export interface components {
             passed: boolean;
             detail: string;
             state?: string;
+            failed_for_what_is_new?: boolean;
         };
         CaseFileList: {
             items: components["schemas"]["CaseFile"][];

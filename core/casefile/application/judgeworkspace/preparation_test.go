@@ -241,3 +241,12 @@ func TestMarkWhereTheGateCameFrom_NoneIsReadFromTheGateNotFromTheRulingsOfTheRun
 		}
 	}
 }
+
+func TestMarkWhereTheGateCameFrom_AProjectThatWasNotJudgedHasNoGate(t *testing.T) {
+	results := []judgeworkspace.ProjectResult{{Name: "ghost", Verdict: "fail", NotJudged: "no target"}}
+
+	judgeworkspace.MarkWhereTheGateCameFrom(results, judgeworkspace.GateSources{"ghost": {From: "server", Rules: 2}}, map[string]int{"ghost": 1}, "https://gavel.example.com")
+
+	assert.Empty(t, results[0].GateFrom)
+	assert.Empty(t, results[0].ServerURL)
+}

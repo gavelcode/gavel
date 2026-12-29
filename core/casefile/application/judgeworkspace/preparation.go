@@ -106,6 +106,9 @@ func (p preparation) DeclareGavelspace(ctx context.Context, view declaredworkspa
 func markWhereTheGateCameFrom(results []ProjectResult, drafts gateSources, declared map[string]int, serverURL string) {
 	for index := range results {
 		result := &results[index]
+		if !result.Judged() {
+			continue
+		}
 		switch {
 		case result.JudgedBy == JudgedByServer && result.GateAdopted:
 			result.GateFrom = preparegate.FromGavelYaml

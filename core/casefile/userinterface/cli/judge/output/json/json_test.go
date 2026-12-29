@@ -915,3 +915,27 @@ func TestWrite_SaysWhetherTheAnalysisIsIncomplete(t *testing.T) {
 	assert.True(t, got.Projects[0].AnalysisIncomplete)
 	assert.False(t, got.Projects[1].AnalysisIncomplete)
 }
+
+func TestWrite_AProjectThatWasNotJudgedSaysSoAndHasNoFigures(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "a", Verdict: "pass", FindingsCount: 2, JudgedBy: judgeworkspace.JudgedByLocal, CoveragePercent: 50},
+		{Name: "b", Verdict: "fail", NotJudged: "no target matches //b/...", CommitSHA: "abc", GateFrom: "gavel.yaml", JudgedBy: judgeworkspace.JudgedByLocal},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got struct {
+		Projects []map[string]any `json:"projects"`
+	}
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	judged, unjudged := got.Projects[0], got.Projects[1]
+	assert.NotContains(t, judged, "not_judged")
+	assert.Contains(t, judged, "judged_by")
+	assert.Contains(t, judged, "findings_count")
+	assert.Contains(t, judged, "newness")
+	assert.Equal(t, "no target matches //b/...", unjudged["not_judged"])
+	for _, absent := range []string{"judged_by", "gate_from", "findings_count", "violations_count", "coverage_percent", "newness", "delta"} {
+		assert.NotContains(t, unjudged, absent)
+	}
+}

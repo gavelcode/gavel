@@ -119,15 +119,16 @@ type fileCoverageDTO struct {
 type projectDTO struct {
 	Name                   string             `json:"name"`
 	Verdict                string             `json:"verdict"`
-	JudgedBy               string             `json:"judged_by"`
-	GateFrom               string             `json:"gate_from"`
+	NotJudged              string             `json:"not_judged,omitempty"`
+	JudgedBy               string             `json:"judged_by,omitempty"`
+	GateFrom               string             `json:"gate_from,omitempty"`
 	ServerURL              string             `json:"server_url,omitempty"`
 	TargetFile             string             `json:"target_file,omitempty"`
 	CommitSHA              string             `json:"commit_sha,omitempty"`
 	Branch                 string             `json:"branch,omitempty"`
 	StartedAt              string             `json:"started_at,omitempty"`
-	FindingsCount          int                `json:"findings_count"`
-	ViolationsCount        int                `json:"violations_count"`
+	FindingsCount          *int               `json:"findings_count,omitempty"`
+	ViolationsCount        *int               `json:"violations_count,omitempty"`
 	CoveragePercent        *float64           `json:"coverage_percent,omitempty"`
 	NewCodeCoveragePercent *float64           `json:"new_code_coverage_percent,omitempty"`
 	CoverageByFile         []fileCoverageDTO  `json:"coverage_by_file,omitempty"`
@@ -137,7 +138,7 @@ type projectDTO struct {
 	FindingsTree           *tree.FindingsNode `json:"findings_tree,omitempty"`
 	Violations             []violationDTO     `json:"violations,omitempty"`
 	Delta                  *deltaDTO          `json:"delta,omitempty"`
-	Newness                newnessDTO         `json:"newness"`
+	Newness                *newnessDTO        `json:"newness,omitempty"`
 	BuildWarning           string             `json:"build_warning,omitempty"`
 	CoverageWarning        string             `json:"coverage_warning,omitempty"`
 	CoverageIncomplete     bool               `json:"coverage_incomplete"`
@@ -189,13 +190,12 @@ func Write(writer io.Writer, results []judgeworkspace.ProjectResult) error {
 }
 
 func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
+	if !result.Judged() {
+		return notJudgedDTO(result)
+	}
 	var covPct *float64
 	if result.CoverageMeasured() {
 		covPct = &result.CoveragePercent
-	}
-	var startedAt string
-	if !result.StartedAt.IsZero() {
-		startedAt = result.StartedAt.UTC().Format(time.RFC3339)
 	}
 	judgedBy := result.JudgedBy
 	if judgedBy == "" {
@@ -210,9 +210,9 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		TargetFile:             result.TargetFile,
 		CommitSHA:              result.CommitSHA,
 		Branch:                 result.Branch,
-		StartedAt:              startedAt,
-		FindingsCount:          result.FindingsCount,
-		ViolationsCount:        result.ViolationsCount,
+		StartedAt:              startedAtOf(result),
+		FindingsCount:          &result.FindingsCount,
+		ViolationsCount:        &result.ViolationsCount,
 		CoveragePercent:        covPct,
 		NewCodeCoveragePercent: newCodePercent(result),
 		CoverageByFile:         toFileCoverageDTOs(result),
@@ -222,7 +222,7 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		Findings:               toFindingDTOs(result),
 		Violations:             toViolationDTOs(result),
 		Delta:                  toDeltaDTO(result),
-		Newness:                toNewnessDTO(result.Newness),
+		Newness:                newness(result),
 		BuildWarning:           result.BuildWarning,
 		CoverageWarning:        result.CoverageWarning(),
 		CoverageIncomplete:     result.CoverageIncomplete(),
@@ -233,6 +233,36 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		AnalysisIncomplete:     result.AnalysisIncomplete(),
 		Notes:                  toNoteDTOs(result.Notes()),
 	}
+}
+
+func notJudgedDTO(result judgeworkspace.ProjectResult) projectDTO {
+	return projectDTO{
+		Name:               result.Name,
+		Verdict:            result.Verdict,
+		NotJudged:          result.NotJudged,
+		TargetFile:         result.TargetFile,
+		CommitSHA:          result.CommitSHA,
+		Branch:             result.Branch,
+		StartedAt:          startedAtOf(result),
+		Rulings:            []rulingDTO{},
+		Findings:           []findingDTO{},
+		ReportedTools:      []string{},
+		NobodyLooked:       result.NobodyLooked(),
+		AnalysisIncomplete: result.AnalysisIncomplete(),
+		Notes:              toNoteDTOs(result.Notes()),
+	}
+}
+
+func startedAtOf(result judgeworkspace.ProjectResult) string {
+	if result.StartedAt.IsZero() {
+		return ""
+	}
+	return result.StartedAt.UTC().Format(time.RFC3339)
+}
+
+func newness(result judgeworkspace.ProjectResult) *newnessDTO {
+	dto := toNewnessDTO(result.Newness)
+	return &dto
 }
 
 func toFileCoverageDTOs(result judgeworkspace.ProjectResult) []fileCoverageDTO {

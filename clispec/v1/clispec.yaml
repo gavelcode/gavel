@@ -194,22 +194,26 @@ commands:
                     verdict:
                       type: string
                       enum: [pass, fail]
+                    not_judged:
+                      type: string
+                      description: Present, with the reason, when the project could not be judged (no target matches its pattern, or nothing was collected); its verdict is fail. Absent when it was judged. The fields that state what a judgment found (judged_by, gate_from, findings_count, violations_count, coverage_percent, newness, delta) are then absent, not zero.
                     judged_by:
                       type: string
                       enum: [local, server]
-                      description: Where the verdict was reached.
+                      description: Where the verdict was reached. Absent when the project was not judged.
                     gate_from:
                       type: string
                       enum: [server, gavel.yaml, none]
-                      description: Where the quality gate that judged the project came from. none when the project has no quality gate (none in gavel.yaml and none on the server, or an emptied one); the verdict then demanded nothing and a pass says nothing of the quality, which the note no_quality_gate says.
+                      description: Where the quality gate that judged the project came from; absent when the project was not judged. none when the project has no quality gate (none in gavel.yaml and none on the server, or an emptied one); the verdict then demanded nothing and a pass says nothing of the quality, which the note no_quality_gate says.
                     server_url:
                       type: string
                       description: Present when the baseline or the gate came from a server.
                     findings_count:
                       type: int
+                      description: Absent when the project was not judged.
                     violations_count:
                       type: int
-                      description: Every architecture violation found, new and accepted by the baseline alike, each counted once however many files break it (newness.new_violations and newness.accepted_violations split it).
+                      description: Absent when the project was not judged. Every architecture violation found, new and accepted by the baseline alike, each counted once however many files break it (newness.new_violations and newness.accepted_violations split it).
                     coverage_percent:
                       type: float
                       nullable: true

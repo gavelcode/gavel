@@ -735,9 +735,10 @@ components:
         failed_for_what_is_new:
           type: boolean
           description: >-
-            True when the ruling failed for what the run brought (new findings, new
-            violations, a new code coverage under the minimum), not only for what was
-            already there. Absent in an answer from a server that predates it.
+            True when the ruling failed for what the run brought (new findings or
+            new violations), not only for what was already there. It is never true for the coverage of new code, and
+            the rulings of a stored run (`GET /casefiles/{id}`) do not carry it.
+            Absent in an answer from a server that predates it.
 
     CaseFileList:
       type: object

@@ -246,6 +246,9 @@ func formatCoverage(resp judgeResponse, files []string) string {
 			builder.WriteString("\n")
 			continue
 		}
+		if line := judgedAgainst(proj.judgement); line != "" {
+			builder.WriteString(line + "\n")
+		}
 		builder.WriteString(coverageLine(proj))
 		for _, ruling := range proj.Rulings {
 			if strings.Contains(ruling.Subtype, "coverage") {

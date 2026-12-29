@@ -402,3 +402,14 @@ func TestRunCoverage_AMistypedFileIsNamedEvenWhenAnotherProjectWasNotMeasured(t 
 	assert.NotContains(t, result, "core/b/y.go")
 	assert.Contains(t, result, `No coverage data for file "core/a/typo.go"`)
 }
+
+func TestRunCoverage_TheRulingsOfTheCoverageSayWhoseGateTheyAre(t *testing.T) {
+	document := `{"projects":[{"name":"core","judged_by":"local","gate_from":"gavel.yaml","verdict":"fail","coverage_percent":50.0,
+		"rulings":[{"subtype":"coverage","passed":false,"detail":"50.0% coverage (min 90.0%)"}]}]}`
+
+	result, err := runCoverageOn(t, document, CoverageInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Judged with the quality gate of gavel.yaml and the baseline in .gavel/baseline.\n")
+	assert.Less(t, indexOf(result, "Judged with"), indexOf(result, "Rule coverage"))
+}

@@ -131,7 +131,7 @@ func TestListsAsSource_AskBazelForTheSrcsOfThePackageThatHoldTheFile(t *testing.
 	require.NoError(t, err)
 	assert.True(t, listed)
 	require.Len(t, fake.calls, 1)
-	assert.Equal(t, []string{"query", `labels(srcs, "//pkg/data:all") intersect "//pkg/data:dir/main.go"`, "--output=label"}, fake.calls[0].Args)
+	assert.Equal(t, []string{"query", `labels(srcs, "//pkg/data:all") intersect "//pkg/data:dir/main.go"`, "--output=label", "--color=no", "--noshow_timestamps"}, fake.calls[0].Args)
 }
 
 func TestListsAsSource_AFileThatNoTargetTakesInSrcsIsNotListed(t *testing.T) {

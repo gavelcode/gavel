@@ -11,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/targetscope"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 )
 
 type FileKind int
@@ -154,21 +155,17 @@ func (t targetFiles) Narrow(ctx context.Context, workspace string, project decla
 	return scoped, nil
 }
 
-var languageOfExtension = map[string]string{
-	".go":   "go",
-	".rs":   "rust",
-	".py":   "python",
-	".java": "java",
-	".ts":   "typescript",
-	".tsx":  "typescript",
-}
-
 const commonTooling = "common"
 
 func toolsReadFile(project declaredworkspace.Project, file string) bool {
 	if len(project.ToolSelection) == 0 || len(project.ToolSelection[commonTooling]) > 0 {
 		return true
 	}
-	language, known := languageOfExtension[strings.ToLower(filepath.Ext(file))]
-	return known && len(project.ToolSelection[language]) > 0
+	written := coverage.NewFilePath(file).Language()
+	for language, tools := range project.ToolSelection {
+		if len(tools) > 0 && coverage.NewLanguage(language).Covers(written) {
+			return true
+		}
+	}
+	return false
 }

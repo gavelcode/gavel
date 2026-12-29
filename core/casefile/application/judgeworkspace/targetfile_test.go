@@ -190,6 +190,8 @@ func TestNarrow_AFileOfALanguageNoEnabledToolReadsIsNotRead(t *testing.T) {
 		"a go file when only rust is enabled":    {map[string][]string{"rust": {"clippy"}}, "core/a.go", false},
 		"a sql file whatever is enabled":         {map[string][]string{"go": {"golangci-lint"}}, "core/schema.sql", false},
 		"a tsx file with typescript":             {map[string][]string{"typescript": {"eslint"}}, "core/a.tsx", true},
+		"a js file with typescript":              {map[string][]string{"typescript": {"eslint"}}, "core/a.js", true},
+		"an mts file with typescript":            {map[string][]string{"typescript": {"eslint"}}, "core/a.mts", true},
 		"any file when a common tool is enabled": {map[string][]string{"common": {"nocomments"}}, "core/schema.sql", true},
 		"a project with no tooling declared":     {nil, "core/a.go", true},
 	}

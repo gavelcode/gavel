@@ -96,7 +96,7 @@ func (r *BazelTargetResolver) ListsAsSource(ctx context.Context, workspace, owne
 	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
 	defer cancel()
 
-	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", "query", fmt.Sprintf("labels(srcs, %s) intersect %s", owner, label), "--output=label")
+	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", withPlainText("query", fmt.Sprintf("labels(srcs, %s) intersect %s", owner, label), "--output=label")...)
 	if err != nil {
 		return false, fmt.Errorf("bazel query srcs of %s: %w\n%s", file, err, string(stderr))
 	}

@@ -103,13 +103,13 @@ func documentOf(findings []evidencedto.Finding) document {
 			continue
 		}
 		seen[finding] = true
-		at, known := tools[finding.Tool]
+		index, known := tools[finding.Tool]
 		if !known {
-			at = len(doc.Runs)
-			tools[finding.Tool] = at
+			index = len(doc.Runs)
+			tools[finding.Tool] = index
 			doc.Runs = append(doc.Runs, run{Tool: tool{Driver: driver{Name: finding.Tool, Rules: []rule{}}}, Results: []result{}})
 		}
-		current := &doc.Runs[at]
+		current := &doc.Runs[index]
 		if !slices.ContainsFunc(current.Tool.Driver.Rules, func(r rule) bool { return r.ID == finding.RuleID }) {
 			current.Tool.Driver.Rules = append(current.Tool.Driver.Rules, rule{ID: finding.RuleID})
 		}

@@ -96,7 +96,7 @@ func TestWriteMapsSeveritiesToLevelsAndKeepsTheFingerprint(t *testing.T) {
 		{Tool: "t", RuleID: "c", Severity: "note", FilePath: "a.go", Line: 3, Message: "m", FingerprintID: "f3"},
 	})
 
-	levels := []string{}
+	levels := make([]string, 0, len(doc.Runs[0].Results))
 	for _, result := range doc.Runs[0].Results {
 		levels = append(levels, result.Level)
 	}

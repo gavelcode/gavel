@@ -166,10 +166,10 @@ func TestScopeHasFile(t *testing.T) {
 }
 
 func TestAScopeIsTheSameAsAnotherWhenPatternAndExcludesAreTheSameInAnyOrder(t *testing.T) {
-	of := func(pattern string, excludes ...string) valueobjects.Scope {
+	scopeOf := func(pattern string, excludes ...string) valueobjects.Scope {
 		parsed, err := valueobjects.NewTargetPattern(pattern)
 		require.NoError(t, err)
-		var excluded []valueobjects.TargetPattern
+		excluded := make([]valueobjects.TargetPattern, 0, len(excludes))
 		for _, each := range excludes {
 			exclude, err := valueobjects.NewTargetPattern(each)
 			require.NoError(t, err)
@@ -180,8 +180,8 @@ func TestAScopeIsTheSameAsAnotherWhenPatternAndExcludesAreTheSameInAnyOrder(t *t
 		return scope
 	}
 
-	assert.True(t, of("//app/...", "//app/a/...", "//app/b/...").Equal(of("//app/...", "//app/b/...", "//app/a/...")))
-	assert.False(t, of("//app/...").Equal(of("//app/a/...")))
-	assert.False(t, of("//app/...").Equal(of("//app/...", "//app/a/...")))
-	assert.False(t, of("//app/...", "//app/a/...").Equal(of("//app/...", "//app/b/...")))
+	assert.True(t, scopeOf("//app/...", "//app/a/...", "//app/b/...").Equal(scopeOf("//app/...", "//app/b/...", "//app/a/...")))
+	assert.False(t, scopeOf("//app/...").Equal(scopeOf("//app/a/...")))
+	assert.False(t, scopeOf("//app/...").Equal(scopeOf("//app/...", "//app/a/...")))
+	assert.False(t, scopeOf("//app/...", "//app/a/...").Equal(scopeOf("//app/...", "//app/b/...")))
 }

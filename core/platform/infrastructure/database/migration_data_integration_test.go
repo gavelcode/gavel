@@ -602,15 +602,21 @@ func TestFindingsOfRunsStoredBeforeTheyWereComparedOneByOneAreNotCompared(t *tes
 	require.NoError(t, err)
 
 	for name, run := range runs {
-		rows, queryErr := migrated.DB.QueryContext(ctx, `SELECT status FROM findings WHERE casefile_id = $1 ORDER BY fingerprint`, run.id)
-		require.NoError(t, queryErr)
-		var got []string
-		for rows.Next() {
-			var status string
-			require.NoError(t, rows.Scan(&status))
-			got = append(got, status)
-		}
-		require.NoError(t, rows.Close())
-		assert.Equal(t, run.want, got, name)
+		assert.Equal(t, run.want, statusesOf(ctx, t, migrated.DB, run.id), name)
 	}
+}
+
+func statusesOf(ctx context.Context, t *testing.T, db *sql.DB, id uuid.UUID) []string {
+	t.Helper()
+	rows, err := db.QueryContext(ctx, `SELECT status FROM findings WHERE casefile_id = $1 ORDER BY fingerprint`, id)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, rows.Close()) }()
+	var got []string
+	for rows.Next() {
+		var status string
+		require.NoError(t, rows.Scan(&status))
+		got = append(got, status)
+	}
+	require.NoError(t, rows.Err())
+	return got
 }

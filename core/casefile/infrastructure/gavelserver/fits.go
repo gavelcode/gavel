@@ -22,28 +22,8 @@ func evidenceFits(held evidencedto.Evidence) error {
 		}
 	}
 	if held.Coverage != nil {
-		if err := fits("total lines of coverage", held.Coverage.TotalLines); err != nil {
+		if err := coverageFits(held.Coverage); err != nil {
 			return err
-		}
-		if err := fits("covered lines of coverage", held.Coverage.CoveredLines); err != nil {
-			return err
-		}
-		for _, language := range held.Coverage.ByLanguage {
-			if err := fits("total lines of "+language.Language, language.TotalLines); err != nil {
-				return err
-			}
-			if err := fits("covered lines of "+language.Language, language.CoveredLines); err != nil {
-				return err
-			}
-		}
-		for _, file := range held.Coverage.ByFile {
-			for _, lines := range [][]int{file.Covered, file.Uncovered} {
-				for _, line := range lines {
-					if err := fits("line of "+file.FilePath, line); err != nil {
-						return err
-					}
-				}
-			}
 		}
 	}
 	if held.NewCodeCoverage != nil {
@@ -52,6 +32,33 @@ func evidenceFits(held evidencedto.Evidence) error {
 		}
 		if err := fits("coverable lines of new code", held.NewCodeCoverage.CoverableLines); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func coverageFits(held *evidencedto.Coverage) error {
+	if err := fits("total lines of coverage", held.TotalLines); err != nil {
+		return err
+	}
+	if err := fits("covered lines of coverage", held.CoveredLines); err != nil {
+		return err
+	}
+	for _, language := range held.ByLanguage {
+		if err := fits("total lines of "+language.Language, language.TotalLines); err != nil {
+			return err
+		}
+		if err := fits("covered lines of "+language.Language, language.CoveredLines); err != nil {
+			return err
+		}
+	}
+	for _, file := range held.ByFile {
+		for _, lines := range [][]int{file.Covered, file.Uncovered} {
+			for _, line := range lines {
+				if err := fits("line of "+file.FilePath, line); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil

@@ -2,6 +2,9 @@ package runner_test
 
 import (
 	"context"
+	"errors"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,6 +18,8 @@ import (
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
+
+func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
 func aliveProcess(pid int) bool {
 	return syscall.Kill(pid, 0) == nil
@@ -39,7 +44,7 @@ func TestExecRunnerStopsTheWholeTreeWhenTheContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := runner.NewExecRunner(runner.WithGrace(300*time.Millisecond)).Run(ctx, dir, "sh", "-c", "sleep 60 & echo $! > child.pid; wait")
+		_, _, err := runner.NewExecRunner(quiet(), runner.WithGrace(300*time.Millisecond)).Run(ctx, dir, "sh", "-c", "sleep 60 & echo $! > child.pid; wait")
 		done <- err
 	}()
 	child := readPID(t, pidFile)
@@ -61,7 +66,8 @@ func TestExecRunnerInterruptsFirstSoThatTheProgramEndsWell(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _, _ = runner.NewExecRunner(runner.WithGrace(20*time.Second)).Run(ctx, dir, "sh", "-c", "trap 'kill $c; echo ended > ended.txt; exit 0' INT; sleep 60 & c=$!; echo ready > ready.txt; wait")
+		_, _, err := runner.NewExecRunner(quiet(), runner.WithGrace(20*time.Second)).Run(ctx, dir, "sh", "-c", "trap 'kill $c; echo ended > ended.txt; exit 0' INT; sleep 60 & c=$!; echo ready > ready.txt; wait")
+		assert.True(t, err == nil || errors.Is(err, context.Canceled), "the run ended with %v", err)
 	}()
 	require.Eventually(t, func() bool { _, err := os.Stat(filepath.Join(dir, "ready.txt")); return err == nil }, 5*time.Second, 20*time.Millisecond)
 	time.Sleep(200 * time.Millisecond)

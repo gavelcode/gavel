@@ -2,6 +2,7 @@ package lcov_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -175,7 +176,7 @@ func TestLinesRead_ACopyInTheBuildOutputIsNamedByItsPathInTheWorkspace(t *testin
 func linesRead(data []byte) (map[string]map[int]int, error) {
 	parsed, err := lcov.NewParser().Parse(context.Background(), data)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the lines: %w", err)
 	}
 	read := make(map[string]map[int]int)
 	for _, file := range parsed.Files {

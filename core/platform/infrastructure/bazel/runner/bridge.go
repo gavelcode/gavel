@@ -48,9 +48,9 @@ func runBridge(ctx context.Context, cmd CommandRunner, config BridgeConfig) (*Br
 	_, stderr, runErr := cmd.Run(ctx, config.Workspace, "bazel", args...)
 	if runErr != nil {
 		if config.Log != nil {
-			config.Log.Debug("bazel output of the bridge that did not build", "aspect", config.Aspect, "output", tailLines(string(stderr), failureOutputTailLines))
+			config.Log.DebugContext(ctx, "bazel output of the bridge that did not build", "aspect", config.Aspect, "output", tailLines(string(stderr), failureOutputTailLines))
 		}
-		return nil, fmt.Errorf("bazel build failed (%v): %s", runErr, firstErrorLineOf(string(stderr)))
+		return nil, fmt.Errorf("bazel build failed (%w): %s", runErr, firstErrorLineOf(string(stderr)))
 	}
 
 	reported, err := submissionFiles(bepPath)

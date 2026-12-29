@@ -829,14 +829,14 @@ func TestExecute_RecordsThatNewCodeWasNotMeasuredWhenChangedLinesFail(t *testing
 	assert.Zero(t, result.NCCPercent)
 }
 
-type missingBranch struct{}
+type missingBranchError struct{}
 
-func (missingBranch) Error() string { return "no common history with main" }
+func (missingBranchError) Error() string { return "no common history with main" }
 
-func (missingBranch) BranchNotFound() bool { return true }
+func (missingBranchError) BranchNotFound() bool { return true }
 
 func TestExecute_SaysWhyTheChangedLinesAreUnknownWhenTheBranchIsNotThere(t *testing.T) {
-	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{err: missingBranch{}})
+	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{err: missingBranchError{}})
 
 	require.NoError(t, err)
 	assert.True(t, result.NewCodeUnmeasured)

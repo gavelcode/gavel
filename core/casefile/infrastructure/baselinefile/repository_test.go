@@ -804,7 +804,7 @@ func scopeOver(t *testing.T, pattern string, excludes ...string) projectvo.Scope
 	t.Helper()
 	parsed, err := projectvo.NewTargetPattern(pattern)
 	require.NoError(t, err)
-	var excluded []projectvo.TargetPattern
+	excluded := make([]projectvo.TargetPattern, 0, len(excludes))
 	for _, each := range excludes {
 		exclude, err := projectvo.NewTargetPattern(each)
 		require.NoError(t, err)

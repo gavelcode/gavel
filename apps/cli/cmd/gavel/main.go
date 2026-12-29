@@ -174,7 +174,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		Installer:    inst,
 		Catalog:      inst,
 	})
-	execRunner := runner.NewExecRunner()
+	execRunner := runner.NewExecRunner(logger)
 	targetResolver := runner.NewBazelTargetResolver(execRunner)
 
 	deps := app.Deps{

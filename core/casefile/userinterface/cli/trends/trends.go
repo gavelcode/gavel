@@ -305,7 +305,7 @@ func writeSummary(writer io.Writer, trend listserverruns.Trend) error {
 		return err
 	}
 	if _, err := fmt.Fprintf(writer, "Pass rate: %d/%d\n", trend.Passed, trend.Runs); err != nil {
-		return err
+		return fmt.Errorf("write the pass rate: %w", err)
 	}
 	return nil
 }

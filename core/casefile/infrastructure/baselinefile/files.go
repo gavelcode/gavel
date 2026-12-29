@@ -66,7 +66,11 @@ func (encoded scopeJSON) scope() (projectvo.Scope, error) {
 		}
 		excludes = append(excludes, exclude)
 	}
-	return projectvo.NewScope(pattern, excludes)
+	scope, err := projectvo.NewScope(pattern, excludes)
+	if err != nil {
+		return projectvo.Scope{}, fmt.Errorf("scope of the baseline: %w", err)
+	}
+	return scope, nil
 }
 
 func baselineDir(workspace, projectName string) string {

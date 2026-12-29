@@ -27,7 +27,9 @@ func TestTheArchitectureOfTheProjectDeclaresNoException(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &document); err != nil {
 		t.Fatalf("parse the architecture: %v", err)
 	}
-	if exceptions, found := document.DDD["allow"]; found {
-		t.Fatalf("ddd.allow hides violations instead of removing them: %v", exceptions)
+	for _, key := range []string{"allow", "disable"} {
+		if exceptions, found := document.DDD[key]; found {
+			t.Errorf("ddd.%s hides violations instead of removing them: %v", key, exceptions)
+		}
 	}
 }

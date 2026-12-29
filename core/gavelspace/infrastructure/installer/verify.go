@@ -86,11 +86,14 @@ func verifyFiles(workspacePath string) []string {
 }
 
 func missingRegistries(workspacePath string) []string {
-	if !registryDeclared(workspacePath, gavelRegistryURL) {
-		return []string{registryIssue(gavelRegistryURL)}
-	}
-	if !registryDeclared(workspacePath, bcrRegistryURL) {
-		return []string{registryIssue(bcrRegistryURL)}
+	for _, registry := range []string{gavelRegistryURL, bcrRegistryURL} {
+		declared, err := registryDeclared(workspacePath, registry)
+		if err != nil {
+			return []string{fmt.Sprintf("the registries cannot be checked, because a .bazelrc cannot be read: %s", err)}
+		}
+		if !declared {
+			return []string{registryIssue(registry)}
+		}
 	}
 	return nil
 }

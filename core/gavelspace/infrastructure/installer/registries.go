@@ -1,6 +1,9 @@
 package installer
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,31 +16,46 @@ const (
 
 var registryCommands = []string{"always", "common", "build"}
 
-func registryDeclared(root, url string) bool {
+func registryDeclared(root, url string) (bool, error) {
 	return registryIn(root, filepath.Join(root, ".bazelrc"), url, map[string]bool{})
 }
 
-func registryIn(root, path, url string, visited map[string]bool) bool {
+func registryIn(root, path, url string, visited map[string]bool) (bool, error) {
 	if visited[path] {
-		return false
+		return false, nil
 	}
 	visited[path] = true
 	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
 	if err != nil {
-		return false
+		return false, fmt.Errorf("read %s: %w", relativeTo(root, path), err)
 	}
 	for _, fields := range bazelrcCommands(string(data)) {
 		if imported, found := importedFile(fields); found {
-			if registryIn(root, strings.ReplaceAll(imported, "%workspace%", root), url, visited) {
-				return true
+			declared, err := registryIn(root, strings.ReplaceAll(imported, "%workspace%", root), url, visited)
+			if err != nil {
+				return false, err
+			}
+			if declared {
+				return true, nil
 			}
 			continue
 		}
 		if len(fields) >= 2 && isRegistryCommand(fields[0]) && registryFlagIn(fields[1:], url) {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
+}
+
+func relativeTo(root, path string) string {
+	relative, err := filepath.Rel(root, path)
+	if err != nil {
+		return path
+	}
+	return filepath.ToSlash(relative)
 }
 
 func isRegistryCommand(command string) bool {

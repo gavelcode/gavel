@@ -225,10 +225,18 @@ func ensureRegistryLines(root string) (bool, error) {
 	content := string(existing)
 
 	missing := make([]string, 0, registryLineCount)
-	if !registryDeclared(root, bcrRegistryURL) {
+	bcrDeclared, err := registryDeclared(root, bcrRegistryURL)
+	if err != nil {
+		return false, fmt.Errorf("find out if the registry of bazel central is set: %w", err)
+	}
+	if !bcrDeclared {
 		missing = append(missing, bcrRegistryLine)
 	}
-	if !registryDeclared(root, gavelRegistryURL) {
+	gavelDeclared, err := registryDeclared(root, gavelRegistryURL)
+	if err != nil {
+		return false, fmt.Errorf("find out if the registry of gavel is set: %w", err)
+	}
+	if !gavelDeclared {
 		missing = append(missing, gavelRegistryLine)
 	}
 	if len(missing) == 0 {

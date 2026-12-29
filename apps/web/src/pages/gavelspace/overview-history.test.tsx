@@ -127,6 +127,23 @@ describe("OverviewTab — the branch that stands in", () => {
     expect(await screen.findByTestId("history-former-branches")).toHaveTextContent("from master: the followed branch has no run yet");
   });
 
+  it("says which days are of the former branch when the followed one has a run by now", async () => {
+    const answered = historyOf([3, 3, 3, 3, 3, 3, 1]);
+    for (const day of [0, 1, 2]) {
+      answered.items[day] = { ...answered.items[day], former_branches: ["master"] } as (typeof answered.items)[number];
+    }
+    server.use(
+      gavelspace([{ id: "p1", verdict: "pass" }]),
+      pagedHandler("/api/v1/casefiles", [run("cf-1", "p1", "pass", daysAgo(0))]),
+      http.get("/api/v1/findings/history", () => HttpResponse.json(answered)),
+    );
+    renderOverview();
+
+    const note = await screen.findByTestId("history-former-branches");
+    expect(note).toHaveTextContent("the first days are from master, the branch followed before");
+    expect(note).not.toHaveTextContent("has no run yet");
+  });
+
   it("says nothing when every day is the followed branch", async () => {
     server.use(
       gavelspace([{ id: "p1", verdict: "pass" }]),

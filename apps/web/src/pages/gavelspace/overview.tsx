@@ -69,12 +69,15 @@ function HistoryChart({ days, isLoading, isError, onRetry }: HistoryChartProps) 
     );
   }
   const former = [...new Set(days.flatMap((day) => day.formerBranches))].sort();
+  const stillFormer = (days.at(-1)?.formerBranches.length ?? 0) > 0;
   return (
     <>
       <Sparkline series={days} />
       {former.length > 0 && (
         <span data-testid="history-former-branches" className="text-2xs text-muted-foreground">
-          from {former.join(", ")}: the followed branch has no run yet
+          {stillFormer
+            ? `from ${former.join(", ")}: the followed branch has no run yet`
+            : `the first days are from ${former.join(", ")}, the branch followed before`}
         </span>
       )}
     </>

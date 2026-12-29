@@ -3,11 +3,12 @@ package gavelserver
 import (
 	"encoding/json"
 
+	"github.com/usegavel/gavel/core/casefile/application/savesource"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 )
 
 const (
-	maxFilesPerBatch = 500
+	maxFilesPerBatch = savesource.MaxFiles
 	maxBatchBytes    = 4 << 20
 	batchOverhead    = len(`{"files":[]}`)
 )

@@ -10,6 +10,7 @@ type profile struct {
 	blockComment bool
 	tripleQuoted bool
 	skipped      *regexp.Regexp
+	statement    *regexp.Regexp
 	typeBlock    *regexp.Regexp
 	function     *regexp.Regexp
 	signature    *regexp.Regexp
@@ -29,13 +30,15 @@ var (
 	pythonProfile = profile{
 		lineComment:  []string{"#"},
 		tripleQuoted: true,
-		skipped:      regexp.MustCompile(`^(import|from)\s`),
+		skipped:      regexp.MustCompile(`^(import|from)\s|^type\s+\w+(\[.*\])?\s*=|^\w+\s*:\s*TypeAlias\b`),
+		statement:    regexp.MustCompile(`^(import|from)\s|^type\s+\w+(\[.*\])?\s*=`),
 		function:     regexp.MustCompile(`^(async\s+)?def\s`),
 	}
 	scriptProfile = profile{
 		lineComment:  []string{"//"},
 		blockComment: true,
-		skipped:      regexp.MustCompile(`^import\b|^export\s+(\*|\{[^}]*\})\s+from\b|^((export|default|declare|abstract)\s+)*class\b`),
+		skipped:      regexp.MustCompile(`^import\b|^[|&]\s|^((export|declare)\s+)*type\s+\w+(<.*>)?\s*=|^export\s+(\*|\{[^}]*\})\s+from\b|^((export|default|declare|abstract)\s+)*class\b`),
+		statement:    regexp.MustCompile(`^import\b|^((export|declare)\s+)*type\s+\w+(<.*>)?\s*=|^export\s+(\*|\{[^}]*\})\s+from\b`),
 		typeBlock:    regexp.MustCompile(`^((export|declare)\s+)*(interface|enum|type\s+\w+\s*=\s*\{)`),
 		function:     regexp.MustCompile(`\bfunction\b|=>|^(async\s+|static\s+|public\s+|private\s+|protected\s+)*\w+\s*\([^)]*\)\s*(:\s*[\w<>\[\]|. ]+)?\s*\{$`),
 		signature:    regexp.MustCompile(`^(async\s+|static\s+|public\s+|private\s+|protected\s+)*\w+\s*\([^)]*\)\s*(:\s*[\w<>\[\]|. ]+)?\s*$`),
@@ -44,7 +47,8 @@ var (
 	rustProfile = profile{
 		lineComment:  []string{"//"},
 		blockComment: true,
-		skipped:      regexp.MustCompile(`^(use|extern\s+crate)\b|^#!?\[|^(pub(\([^)]*\))?\s+)?(mod|impl|use)\b`),
+		skipped:      regexp.MustCompile(`^(use|extern\s+crate)\b|^#!?\[|^(pub(\([^)]*\))?\s+)?(mod|impl|use|type)\b`),
+		statement:    regexp.MustCompile(`^(pub(\([^)]*\))?\s+)?(use|type)\b|^extern\s+crate\b`),
 		typeBlock:    regexp.MustCompile(`^(pub(\([^)]*\))?\s+)?(struct|enum|trait|union)\b`),
 		function:     regexp.MustCompile(`\bfn\s`),
 	}
@@ -61,7 +65,7 @@ func approximateExecutableLines(rules profile, content []byte) map[int]bool {
 	for index, raw := range source {
 		line := strings.TrimSpace(raw)
 		if skipDepth > 0 {
-			skipDepth += strings.Count(line, "{") - strings.Count(line, "}")
+			skipDepth += openBrackets(line)
 			continue
 		}
 		if inBlockComment {
@@ -96,7 +100,13 @@ func approximateExecutableLines(rules profile, content []byte) map[int]bool {
 		if line == "{" && rules.signature != nil && rules.signature.MatchString(previous) {
 			definesFunction = true
 		}
-		if rules.skipped.MatchString(line) || isOnlyPunctuation(line) {
+		if rules.skipped.MatchString(line) {
+			if rules.statement != nil && rules.statement.MatchString(line) {
+				skipDepth = max(openBrackets(line), 0)
+			}
+			continue
+		}
+		if isOnlyPunctuation(line) {
 			continue
 		}
 		if rules.function.MatchString(line) {
@@ -131,4 +141,9 @@ func tripleQuoteOf(line string) string {
 
 func isOnlyPunctuation(line string) bool {
 	return strings.Trim(line, "{}()[];,") == ""
+}
+
+func openBrackets(line string) int {
+	return strings.Count(line, "{") + strings.Count(line, "(") + strings.Count(line, "[") -
+		strings.Count(line, "}") - strings.Count(line, ")") - strings.Count(line, "]")
 }

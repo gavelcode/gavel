@@ -417,3 +417,26 @@ func TestHoldsFileSaysWhetherTheWorkspaceHasAFileThatIsNotAFolder(t *testing.T) 
 	assert.False(t, reader.HoldsFile(workspace, "apps/web/src"))
 	assert.False(t, reader.HoldsFile("", "apps/web/src/main.ts"))
 }
+
+func TestAnImportOfSeveralLinesAndATypeAliasAreNotCodeWithoutCoverage(t *testing.T) {
+	cases := map[string]struct {
+		name   string
+		source string
+		want   []int
+	}{
+		"typescript import of several lines":     {"a/apply.ts", "import {\n  Policy,\n  Reason,\n} from \"./policy\"\nexport function apply(amount: number): number {\n  return amount\n}\n", lines(5, 6)},
+		"typescript type alias":                  {"a/apply.ts", "export type Amount = number | string\nexport function apply(amount: Amount): number {\n  return 1\n}\n", lines(2, 3)},
+		"typescript type alias of several lines": {"a/apply.ts", "type Mode =\n  | \"a\"\n  | \"b\"\nexport function apply(mode: Mode): number {\n  return 1\n}\n", lines(4, 5)},
+		"python import of several lines":         {"a/apply.py", "from typing import (\n    List,\n    Optional,\n)\n\n\ndef apply(amount):\n    return amount\n", lines(7, 8)},
+		"python type alias":                      {"a/apply.py", "type Amount = int | str\n\n\ndef apply(amount):\n    return amount\n", lines(4, 5)},
+		"rust use of several lines":              {"a/apply.rs", "use std::collections::{\n    HashMap,\n    HashSet,\n};\n\nfn apply(amount: i32) -> i32 {\n    amount\n}\n", lines(6, 7)},
+		"rust type alias":                        {"a/apply.rs", "pub type Amount = i32;\n\nfn apply(amount: Amount) -> i32 {\n    amount\n}\n", lines(3, 4)},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := executableLinesOf(t, scenario.name, scenario.source, lines(1, 12))
+
+			assert.Equal(t, scenario.want, got)
+		})
+	}
+}

@@ -69,6 +69,15 @@ func printValid(writer io.Writer, result validateworkspace.Result) error {
 			return err
 		}
 	}
+	return writeNotes(writer, result)
+}
+
+func writeNotes(writer io.Writer, result validateworkspace.Result) error {
+	for _, note := range result.Notes {
+		if err := writef(writer, "  %s\n", ui.Dim.Render(note)); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -80,6 +89,9 @@ func printInvalid(writer io.Writer, result validateworkspace.Result) error {
 		if err := writef(writer, "  %s %s\n", ui.Dim.Render("·"), issue.Text); err != nil {
 			return err
 		}
+	}
+	if err := writeNotes(writer, result); err != nil {
+		return err
 	}
 	for _, advice := range adviceFor(result) {
 		if err := writef(writer, "\n%s\n", advice); err != nil {

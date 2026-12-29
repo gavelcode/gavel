@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
 )
 
 type StructureVerifier interface {
@@ -21,19 +23,35 @@ type Loader interface {
 	Execute(ctx context.Context, query loadgavelspace.Query) (loadgavelspace.Result, error)
 }
 
+type Projects interface {
+	Execute(ctx context.Context, query showprojects.Query) (showprojects.Result, error)
+}
+
+type BaselineFolders interface {
+	Names(workspace string) ([]string, error)
+}
+
 type Handler struct {
 	verifier StructureVerifier
 	loader   Loader
+	projects Projects
+	folders  BaselineFolders
 }
 
-func NewHandler(verifier StructureVerifier, loader Loader) *Handler {
+func NewHandler(verifier StructureVerifier, loader Loader, projects Projects, folders BaselineFolders) *Handler {
 	if verifier == nil {
 		panic("validateworkspace: structure verifier must not be nil")
 	}
 	if loader == nil {
 		panic("validateworkspace: loader must not be nil")
 	}
-	return &Handler{verifier: verifier, loader: loader}
+	if projects == nil {
+		panic("validateworkspace: projects must not be nil")
+	}
+	if folders == nil {
+		panic("validateworkspace: baseline folders must not be nil")
+	}
+	return &Handler{verifier: verifier, loader: loader, projects: projects, folders: folders}
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
@@ -75,8 +93,43 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	if loadErr == nil {
 		result.Issues = append(result.Issues, architectureIssues(loaded.View)...)
 		result.Libraries = append(result.Libraries, libraryLayers(loaded.View)...)
+		if err := h.checkBaselines(ctx, query, &result); err != nil {
+			return Result{}, err
+		}
 	}
 	return result, nil
+}
+
+func (h *Handler) checkBaselines(ctx context.Context, query Query, result *Result) error {
+	var options []showprojects.QueryOption
+	if query.ConfigPath() != "" {
+		options = append(options, showprojects.WithGivenConfigPath(query.ConfigPath()))
+	}
+	shown, err := showprojects.NewQuery(query.Workspace(), options...)
+	if err != nil {
+		return fmt.Errorf("read the baselines of the workspace: %w", err)
+	}
+	projects, err := h.projects.Execute(ctx, shown)
+	if err != nil {
+		return fmt.Errorf("read the baselines of the workspace: %w", err)
+	}
+	declared := make([]string, 0, len(projects.Projects))
+	for _, project := range projects.Projects {
+		declared = append(declared, project.Project.Name)
+		if project.Baseline.Unreadable != "" {
+			result.Issues = append(result.Issues, Issue{Kind: Baseline, Text: "the baseline of project " + project.Project.Name + " cannot be read: " + project.Baseline.Unreadable})
+		}
+	}
+	folders, err := h.folders.Names(query.Workspace())
+	if err != nil {
+		return fmt.Errorf("list the baselines of the workspace: %w", err)
+	}
+	for _, folder := range folders {
+		if !slices.Contains(declared, folder) {
+			result.Notes = append(result.Notes, fmt.Sprintf(".gavel/baseline/%s is of no declared project, so no run reads it (the declared projects are: %s): rename it to the project it is of, or delete it", folder, strings.Join(declared, ", ")))
+		}
+	}
+	return nil
 }
 
 func (h *Handler) verifyStructure(workspace string, loaded loadgavelspace.Result, loadErr error) ([]string, error) {

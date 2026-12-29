@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
@@ -49,6 +50,22 @@ func (f *fakeVerifier) VerifyStructureWithoutTooling(workspace string) ([]string
 	return f.issues, f.err
 }
 
+type fakeProjects struct {
+	result showprojects.Result
+	err    error
+}
+
+func (f *fakeProjects) Execute(context.Context, showprojects.Query) (showprojects.Result, error) {
+	return f.result, f.err
+}
+
+type fakeFolders struct {
+	names []string
+	err   error
+}
+
+func (f *fakeFolders) Names(string) ([]string, error) { return f.names, f.err }
+
 type fakeLoader struct {
 	result loadgavelspace.Result
 	err    error
@@ -66,7 +83,7 @@ func run(t *testing.T, verifier *fakeVerifier, loader *fakeLoader, opts ...valid
 	t.Helper()
 	query, err := validateworkspace.NewQuery(workspace, opts...)
 	require.NoError(t, err)
-	result, err := validateworkspace.NewHandler(verifier, loader).Execute(context.Background(), query)
+	result, err := validateworkspace.NewHandler(verifier, loader, &fakeProjects{}, &fakeFolders{}).Execute(context.Background(), query)
 	require.NoError(t, err)
 	return result
 }
@@ -193,7 +210,7 @@ func TestExecute_LibraryLayersAreReportedInTheOrderOfTheFile(t *testing.T) {
 func TestExecute_AFailureOfTheStructureCheckItselfIsAnError(t *testing.T) {
 	query, err := validateworkspace.NewQuery(workspace)
 	require.NoError(t, err)
-	handler := validateworkspace.NewHandler(&fakeVerifier{err: errors.New("disk")}, &fakeLoader{})
+	handler := validateworkspace.NewHandler(&fakeVerifier{err: errors.New("disk")}, &fakeLoader{}, &fakeProjects{}, &fakeFolders{})
 
 	_, err = handler.Execute(context.Background(), query)
 
@@ -209,8 +226,10 @@ func TestNewQuery_RefusesAnEmptyWorkspace(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
-	assert.Panics(t, func() { validateworkspace.NewHandler(nil, &fakeLoader{}) })
-	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, nil) })
+	assert.Panics(t, func() { validateworkspace.NewHandler(nil, &fakeLoader{}, &fakeProjects{}, &fakeFolders{}) })
+	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, nil, &fakeProjects{}, &fakeFolders{}) })
+	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, &fakeLoader{}, nil, &fakeFolders{}) })
+	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, &fakeLoader{}, &fakeProjects{}, nil) })
 }
 
 func TestExecute_TheReasonStartsFromTheCauseOfTheDeclarationErrorAndKeepsItsOwnWords(t *testing.T) {
@@ -311,4 +330,64 @@ func TestNewQuery_AConfigPathGivenIsCarried(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "ci/gavel.yaml", query.ConfigPath())
+}
+
+func projectsWith(unreadable map[string]string, names ...string) *fakeProjects {
+	var projects []showprojects.Project
+	for _, name := range names {
+		projects = append(projects, showprojects.Project{Project: loadgavelspace.ProjectView{Name: name}, Baseline: showprojects.Baseline{Unreadable: unreadable[name]}})
+	}
+	return &fakeProjects{result: showprojects.Result{Projects: projects}}
+}
+
+func runWith(t *testing.T, projects *fakeProjects, folders *fakeFolders) validateworkspace.Result {
+	t.Helper()
+	query, err := validateworkspace.NewQuery(workspace)
+	require.NoError(t, err)
+	loader := &fakeLoader{result: declared("/repo/.gavel/gavel.yaml")}
+	result, err := validateworkspace.NewHandler(&fakeVerifier{}, loader, projects, folders).Execute(context.Background(), query)
+	require.NoError(t, err)
+	return result
+}
+
+func TestExecute_ABaselineThatCannotBeReadIsAnIssueWithWhatTheRunWouldSay(t *testing.T) {
+	reason := ".gavel/baseline/core/findings: line 1 is a merge conflict marker; fix it or restore it from git"
+
+	result := runWith(t, projectsWith(map[string]string{"core": reason}, "core", "web"), &fakeFolders{})
+
+	require.Len(t, result.Issues, 1)
+	assert.Equal(t, validateworkspace.Baseline, result.Issues[0].Kind)
+	assert.Contains(t, result.Issues[0].Text, "core")
+	assert.Contains(t, result.Issues[0].Text, reason)
+}
+
+func TestExecute_ABaselineFolderOfNoDeclaredProjectIsToldAndTheWorkspaceStaysValid(t *testing.T) {
+	result := runWith(t, projectsWith(nil, "core", "web"), &fakeFolders{names: []string{"core", "old-name"}})
+
+	assert.Empty(t, result.Issues)
+	require.Len(t, result.Notes, 1)
+	assert.Contains(t, result.Notes[0], ".gavel/baseline/old-name")
+	assert.Contains(t, result.Notes[0], "core, web")
+}
+
+func TestExecute_BaselinesAreNotAskedWhenTheDeclarationCannotBeLoaded(t *testing.T) {
+	query, err := validateworkspace.NewQuery(workspace)
+	require.NoError(t, err)
+	projects := &fakeProjects{err: errors.New("must not be asked")}
+
+	result, err := validateworkspace.NewHandler(&fakeVerifier{}, &fakeLoader{err: missingFile("/repo/.gavel/gavel.yaml")}, projects, &fakeFolders{names: []string{"x"}}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Notes)
+}
+
+func TestExecute_AFolderListThatCannotBeReadStopsTheValidation(t *testing.T) {
+	query, err := validateworkspace.NewQuery(workspace)
+	require.NoError(t, err)
+	loader := &fakeLoader{result: declared("/repo/.gavel/gavel.yaml")}
+
+	_, err = validateworkspace.NewHandler(&fakeVerifier{}, loader, projectsWith(nil, "core"), &fakeFolders{err: errors.New("disk")}).Execute(context.Background(), query)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "baselines")
 }

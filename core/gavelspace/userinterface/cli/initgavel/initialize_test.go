@@ -43,6 +43,7 @@ type world struct {
 	changed      map[string]bool
 	selection    map[string][]string
 	askErr       error
+	byHand       []string
 }
 
 func newWorld() *world {
@@ -133,6 +134,10 @@ func (i installer) Install(string, map[string][]string, ...loadgavelspace.Bridge
 		modified[name] = true
 	}
 	return modified, i.installErr
+}
+
+func (i installer) ModulesAtAnotherVersion(string) ([]string, error) {
+	return i.byHand, nil
 }
 
 func (installer) ModulesFor(string, map[string][]string) ([]string, error) {
@@ -519,4 +524,17 @@ func TestRun_AnExistingDeclarationSaysWhichCommandRepairsTheBazelFiles(t *testin
 			assert.Contains(t, output, "To install the Bazel files again, run "+each.want)
 		})
 	}
+}
+
+func TestRun_TheModulesDeclaredByHandAtAnotherVersionAreSaidAndLeftAlone(t *testing.T) {
+	env := newWorld()
+	env.byHand = []string{"gavel_tools_go 0.8.0 in MODULE.bazel"}
+	env.folders = goFolders
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "x.yaml")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "gavel_tools_go 0.8.0 in MODULE.bazel")
+	assert.Contains(t, output, "declared by hand")
+	assert.Contains(t, output, "gavel init leaves it alone")
 }

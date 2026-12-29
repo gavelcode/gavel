@@ -156,7 +156,50 @@ func (i *Installer) VerifyByHand(workspacePath string) ([]string, error) {
 		last := where[len(where)-1]
 		issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is declared %d times, in files that gavel init does not edit: take line %d of %s out, and keep one declaration", module, len(where), last.Line, last.File))
 	}
+	reference := gavelToolsVersion
+	for _, site := range sites["gavel_tools"] {
+		if site.Version != "" {
+			reference = site.Version
+		}
+	}
+	for _, other := range declaredAtAnotherVersion(sites, reference) {
+		issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is at %s in %s, and gavel_tools is at %s: gavel init does not touch what is declared by hand, so put them at one version", other.module, other.version, other.file, reference))
+	}
 	return issues, nil
+}
+
+type atAnotherVersion struct {
+	module  string
+	version string
+	file    string
+}
+
+func declaredAtAnotherVersion(sites map[string][]moduledeps.Site, reference string) []atAnotherVersion {
+	var others []atAnotherVersion
+	for module, where := range sites {
+		if !strings.HasPrefix(module, catalog.CoreModule+"_") {
+			continue
+		}
+		for _, site := range where {
+			if site.File != GavelModule && site.Version != "" && site.Version != reference {
+				others = append(others, atAnotherVersion{module: module, version: site.Version, file: site.File})
+			}
+		}
+	}
+	slices.SortFunc(others, func(a, b atAnotherVersion) int { return strings.Compare(a.module+a.file, b.module+b.file) })
+	return others
+}
+
+func (i *Installer) ModulesAtAnotherVersion(workspacePath string) ([]string, error) {
+	sites, err := moduledeps.Sites(workspacePath)
+	if err != nil {
+		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+	}
+	var described []string
+	for _, other := range declaredAtAnotherVersion(sites, gavelToolsVersion) {
+		described = append(described, fmt.Sprintf("%s %s in %s", other.module, other.version, other.file))
+	}
+	return described, nil
 }
 
 func filesOf(files []string) string {

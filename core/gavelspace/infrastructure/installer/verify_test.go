@@ -318,3 +318,40 @@ func TestVerifyStructure_ARegistryOnALineContinuedWithABackslashIsThere(t *testi
 
 	assert.Empty(t, verify(t, root, allOf("go")))
 }
+
+func TestVerifyByHand_AGavelModuleDeclaredByHandAtAnotherVersionIsAnIssueAndInitLeavesItAlone(t *testing.T) {
+	root := setupWorkspace(t, consumerModule+`bazel_dep(name = "gavel_tools_go", version = "0.8.0")`+"\n")
+	_, err := installer.NewInstaller().Install(root, allOf("go"))
+	require.NoError(t, err)
+
+	issues := verifyByHand(t, root)
+
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], `bazel_dep(name = "gavel_tools_go")`)
+	assert.Contains(t, issues[0], "0.8.0")
+	assert.Contains(t, issues[0], "MODULE.bazel")
+	assert.Contains(t, issues[0], "gavel_tools is at 0.9.0")
+	assert.Contains(t, readRaw(t, filepath.Join(root, "MODULE.bazel")), `bazel_dep(name = "gavel_tools_go", version = "0.8.0")`)
+}
+
+func TestModulesAtAnotherVersion_ListsWhatIsDeclaredByHandAtAnotherVersionThanTheOneInitWrites(t *testing.T) {
+	root := setupWorkspace(t, consumerModule+`bazel_dep(name = "gavel_tools_go", version = "0.8.0")`+"\n")
+	_, err := installer.NewInstaller().Install(root, allOf("go"))
+	require.NoError(t, err)
+
+	others, err := installer.NewInstaller().ModulesAtAnotherVersion(root)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gavel_tools_go 0.8.0 in MODULE.bazel"}, others)
+}
+
+func TestVerifyByHand_GavelModulesAtTheSameVersionAreNotAnIssue(t *testing.T) {
+	root := setupWorkspace(t, consumerModule+`bazel_dep(name = "gavel_tools_go", version = "0.9.0")`+"\n")
+	_, err := installer.NewInstaller().Install(root, allOf("go"))
+	require.NoError(t, err)
+
+	assert.Empty(t, verifyByHand(t, root))
+	others, err := installer.NewInstaller().ModulesAtAnotherVersion(root)
+	require.NoError(t, err)
+	assert.Empty(t, others)
+}

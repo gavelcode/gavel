@@ -228,6 +228,8 @@ func (stubInstaller) Install(string, map[string][]string, ...loadgavelspace.Brid
 	return nil, nil
 }
 
+func (stubInstaller) ModulesAtAnotherVersion(string) ([]string, error) { return nil, nil }
+
 func (stubInstaller) ModulesFor(string, map[string][]string) ([]string, error) { return nil, nil }
 
 type stubCatalog struct{}

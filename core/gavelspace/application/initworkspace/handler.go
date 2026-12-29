@@ -73,7 +73,7 @@ func (h *Handler) start(command Command) (Result, error) {
 	}
 
 	selection := proposed.Selection()
-	modified, modules, err := h.install(command.workspace, selection, nil)
+	modified, modules, byHand, err := h.install(command.workspace, selection, nil)
 	if err != nil {
 		return Result{}, err
 	}
@@ -83,7 +83,7 @@ func (h *Handler) start(command Command) (Result, error) {
 	if err := h.deps.Files.Write(path, proposed); err != nil {
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, shown(command.workspace, path), err)
 	}
-	return h.report(command.workspace, path, command.name.String(), summaries, selection, modified, modules, plan, true), nil
+	return h.report(command.workspace, path, command.name.String(), summaries, selection, modified, modules, byHand, plan, true), nil
 }
 
 func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) {
@@ -104,7 +104,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 	}
 
 	selection := declared.Selection()
-	modified, modules, err := h.install(command.workspace, selection, bridgesOf(loaded.View))
+	modified, modules, byHand, err := h.install(command.workspace, selection, bridgesOf(loaded.View))
 	if err != nil {
 		return Result{}, err
 	}
@@ -114,7 +114,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 	if err := h.deps.Files.Copy(command.source, path); err != nil {
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, shown(command.workspace, path), err)
 	}
-	return h.report(command.workspace, path, loaded.View.GavelspaceName, summariesOf(loaded.View), selection, modified, modules, plan, false), nil
+	return h.report(command.workspace, path, loaded.View.GavelspaceName, summariesOf(loaded.View), selection, modified, modules, byHand, plan, false), nil
 }
 
 func (h *Handler) load(ctx context.Context, command Command) (loadgavelspace.Result, error) {
@@ -129,19 +129,23 @@ func (h *Handler) load(ctx context.Context, command Command) (loadgavelspace.Res
 	return loaded, nil
 }
 
-func (h *Handler) install(workspace string, selection map[string][]string, bridges []loadgavelspace.BridgeView) (map[string]bool, []string, error) {
+func (h *Handler) install(workspace string, selection map[string][]string, bridges []loadgavelspace.BridgeView) (map[string]bool, []string, []string, error) {
 	modified, err := h.deps.Installer.Install(workspace, selection, bridges...)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %w", ErrInstallBazelFiles, err)
+		return nil, nil, nil, fmt.Errorf("%w: %w", ErrInstallBazelFiles, err)
 	}
 	modules, err := h.deps.Installer.ModulesFor(workspace, selection)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: the modules written: %w", ErrInstallBazelFiles, err)
+		return nil, nil, nil, fmt.Errorf("%w: the modules written: %w", ErrInstallBazelFiles, err)
 	}
-	return modified, modules, nil
+	byHand, err := h.deps.Installer.ModulesAtAnotherVersion(workspace)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("%w: the modules declared by hand: %w", ErrInstallBazelFiles, err)
+	}
+	return modified, modules, byHand, nil
 }
 
-func (h *Handler) report(workspace, path, name string, projects []ProjectSummary, selection map[string][]string, modified map[string]bool, modules []string, plan architecturePlan, leavingOut bool) Result {
+func (h *Handler) report(workspace, path, name string, projects []ProjectSummary, selection map[string][]string, modified map[string]bool, modules []string, byHand []string, plan architecturePlan, leavingOut bool) Result {
 	aspects := h.deps.Catalog.Catalog(selection)
 	without, leftOut := h.unchecked(plan, leavingOut)
 	return Result{
@@ -150,6 +154,7 @@ func (h *Handler) report(workspace, path, name string, projects []ProjectSummary
 		Projects:            projects,
 		Aspects:             aspects,
 		Modules:             modules,
+		ByHand:              byHand,
 		Modified:            modified,
 		Architecture:        plan.state(),
 		WithoutArchitecture: without,

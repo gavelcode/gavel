@@ -197,6 +197,13 @@ func printResult(writer io.Writer, result initworkspace.Result) error {
 		}
 	}
 
+	for _, other := range result.ByHand {
+		line := other + " is declared by hand at another version than the one gavel_tools has: gavel init leaves it alone."
+		if err := writef(writer, "  %s\n", ui.Dim.Render(line)); err != nil {
+			return err
+		}
+	}
+
 	if err := writef(writer, "\n"); err != nil {
 		return err
 	}

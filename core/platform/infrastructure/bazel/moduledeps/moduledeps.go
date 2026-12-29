@@ -14,16 +14,18 @@ const rootModule = "MODULE.bazel"
 
 var (
 	bazelDepRe = regexp.MustCompile(`\bbazel_dep\s*\(`)
+	versionRe  = regexp.MustCompile(`\bversion\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 	nameRe     = regexp.MustCompile(`\bname\s*=\s*(?:"([^"]+)"|'([^']+)')`)
 	includeRe  = regexp.MustCompile(`\binclude\s*\(`)
 	includeArg = regexp.MustCompile(`^\s*(?:"//([^":]*):?([^"]*)"|'//([^':]*):?([^']*)')`)
 )
 
 type Dep struct {
-	Name  string
-	Start int
-	End   int
-	Code  string
+	Name    string
+	Version string
+	Start   int
+	End     int
+	Code    string
 }
 
 func Locate(source string) []Dep {
@@ -38,7 +40,8 @@ func Locate(source string) []Dep {
 		if name == nil {
 			continue
 		}
-		deps = append(deps, Dep{Name: name[1] + name[2], Start: found[0], End: end + 1, Code: code[found[0] : end+1]})
+		version := versionRe.FindStringSubmatch(code[found[1]:end])
+		deps = append(deps, Dep{Name: name[1] + name[2], Version: versionOf(version), Start: found[0], End: end + 1, Code: code[found[0] : end+1]})
 	}
 	return deps
 }
@@ -87,8 +90,16 @@ func Detect(workspace string) (map[string]bool, error) {
 }
 
 type Site struct {
-	File string
-	Line int
+	File    string
+	Line    int
+	Version string
+}
+
+func versionOf(match []string) string {
+	if match == nil {
+		return ""
+	}
+	return match[1] + match[2]
 }
 
 func Declarations(workspace string) (map[string][]string, error) {
@@ -129,7 +140,7 @@ func collect(workspace, relative string, sites map[string][]Site, visited map[st
 	source := string(data)
 
 	for _, dep := range Locate(source) {
-		sites[dep.Name] = append(sites[dep.Name], Site{File: filepath.ToSlash(relative), Line: 1 + strings.Count(source[:dep.Start], "\n")})
+		sites[dep.Name] = append(sites[dep.Name], Site{File: filepath.ToSlash(relative), Line: 1 + strings.Count(source[:dep.Start], "\n"), Version: dep.Version})
 	}
 	for _, include := range includes(source) {
 		if err := collect(workspace, filepath.Join(include[0], include[1]), sites, visited); err != nil {

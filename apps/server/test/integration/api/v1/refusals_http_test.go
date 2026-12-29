@@ -88,3 +88,13 @@ func TestARefusalNamesTheFieldsAsTheContractDoes(t *testing.T) {
 		})
 	}
 }
+
+func TestAGavelspaceNamedWithDotsIsRefusedSayingWhy(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+
+	res := fixture.do(t, http.MethodGet, "/gavelspaces/%2E%2E", nil, cookie)
+
+	assert.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+	assert.Contains(t, res.Body.String(), "gavelspace name")
+}

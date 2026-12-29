@@ -18,8 +18,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SearchResults'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
 
 components:
   schemas:

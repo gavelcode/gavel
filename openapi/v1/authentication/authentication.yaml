@@ -98,6 +98,8 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
     post:
       summary: Create a new API token for the current user
       description: |

@@ -18,6 +18,8 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
     post:
       summary: Create a gavelspace (admin only)
       description: |
@@ -66,8 +68,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GavelspaceDetail'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
     delete:
@@ -128,7 +134,11 @@ paths:
               schema:
                 $ref: '../shared/common.yaml#/components/schemas/Problem'
         "409":
-          description: The gavelspace kept changing while it was declared; try again.
+          description: |
+            The gavelspace kept changing while it was declared: try again. Or
+            a project of the declaration belongs to another gavelspace: trying
+            again does not help, the answer names that gavelspace: the project
+            has to leave it first, or be renamed in `gavel.yaml`.
           content:
             application/json:
               schema:

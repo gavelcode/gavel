@@ -25,7 +25,7 @@ func StatusOf(err error) (int, string, bool) {
 	}
 	switch kind {
 	case apperr.Validation:
-		return http.StatusBadRequest, reason, true
+		return http.StatusBadRequest, whatIsWrong(err, reason), true
 	case apperr.NotFound:
 		return http.StatusNotFound, reason, true
 	case apperr.Conflict:
@@ -36,6 +36,13 @@ func StatusOf(err error) (int, string, bool) {
 		return 0, "", false
 	}
 	return 0, "", false
+}
+
+func whatIsWrong(err error, kindText string) string {
+	if at := strings.Index(err.Error(), kindText); at >= 0 {
+		return err.Error()[at:]
+	}
+	return kindText
 }
 
 func Reason(err error) string {

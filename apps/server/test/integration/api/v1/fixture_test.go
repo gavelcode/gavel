@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -419,5 +420,8 @@ func (saves *failingCaseFileSaves) Save(ctx context.Context, caseFile casefileag
 	if saves.err != nil {
 		return saves.err
 	}
-	return saves.CaseFileRepository.Save(ctx, caseFile)
+	if err := saves.CaseFileRepository.Save(ctx, caseFile); err != nil {
+		return fmt.Errorf("save the case file of the fixture: %w", err)
+	}
+	return nil
 }

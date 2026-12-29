@@ -1,4 +1,4 @@
-package judge
+package judge_test
 
 import (
 	"bytes"
@@ -14,6 +14,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
@@ -59,7 +60,7 @@ func TestRun_CoverageLeftByEarlierRunsDoesNotSatisfyTheCoverageRuleWhenNoTestRan
 
 	err := cmd.Execute()
 
-	require.ErrorIs(t, err, ErrVerdictFail)
+	require.ErrorIs(t, err, judge.ErrVerdictFail)
 	assert.Contains(t, buf.String(), "coverage was not measured: no tests found")
 }
 
@@ -86,7 +87,7 @@ func TestRun_ACoverageRunThatFailedToBuildStillGivesAVerdictWithItsReasons(t *te
 
 	err := cmd.Execute()
 
-	require.ErrorIs(t, err, ErrVerdictFail)
+	require.ErrorIs(t, err, judge.ErrVerdictFail)
 	assert.Contains(t, buf.String(), "VERDICT: FAIL")
 	assert.Contains(t, buf.String(), "coverage was not measured")
 	assert.Contains(t, buf.String(), "tests could not be fully run")

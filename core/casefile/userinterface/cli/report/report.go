@@ -43,8 +43,10 @@ same-repo pull requests need no extra setup.`,
 type skippedWarning struct{ writer io.Writer }
 
 func (w skippedWarning) Skipped(location string) error {
-	_, err := fmt.Fprintf(w.writer, "warning: skipped unparseable %s\n", location)
-	return err
+	if _, err := fmt.Fprintf(w.writer, "warning: skipped unparseable %s\n", location); err != nil {
+		return fmt.Errorf("write the warning about %s: %w", location, err)
+	}
+	return nil
 }
 
 func run(ctx context.Context, writer io.Writer, opts Options, changed func(string) bool, resolveWorkspace WorkspaceResolver, connect ReportsConnector) error {
@@ -72,7 +74,7 @@ func run(ctx context.Context, writer io.Writer, opts Options, changed func(strin
 		return fmt.Errorf("--%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", empty.Option)
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("build the report command: %w", err)
 	}
 	result, err := handler.Execute(ctx, cmd, skippedWarning{writer: writer})
 	if err != nil {
@@ -81,7 +83,7 @@ func run(ctx context.Context, writer io.Writer, opts Options, changed func(strin
 
 	if _, err := fmt.Fprintf(writer, "Reported %d project(s) to %s: %s (the check %s)\n",
 		result.Projects, opts.To, result.URL, passedOrFailed(result.Passed)); err != nil {
-		return err
+		return fmt.Errorf("write the report summary: %w", err)
 	}
 	return nil
 }

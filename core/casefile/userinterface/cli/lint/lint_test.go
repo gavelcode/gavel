@@ -1,6 +1,7 @@
 package lint_test
 
 import (
+	"fmt"
 	"io"
 	"testing"
 	"time"
@@ -29,7 +30,10 @@ func execute(t *testing.T, runner *recordingRunner, args ...string) error {
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs(args)
-	return cmd.Execute()
+	if err := cmd.Execute(); err != nil {
+		return fmt.Errorf("execute gavel lint: %w", err)
+	}
+	return nil
 }
 
 func TestNewCommand_IsNamedLint(t *testing.T) {

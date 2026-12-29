@@ -6,23 +6,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
-	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/console"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/lcov"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -103,7 +94,8 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	if err != nil {
 		return err
 	}
-	progress := terminal{log: runner.log, writer: writer, stderr: cmd.ErrOrStderr(), opts: opts.Options, interactive: !opts.JSONOutput && ui.IsTerminal(writer)}
+	mode := console.Mode{JSON: opts.JSONOutput, Absolute: opts.Absolute, Summary: opts.Summary, SARIFPath: opts.OutputSARIF, LCOVPath: opts.OutputLCOV}
+	progress := console.NewProgress(runner.log, writer, cmd.ErrOrStderr(), mode, !opts.JSONOutput && ui.IsTerminal(writer))
 	result, err := runner.handler.Execute(ctx, command, progress)
 	if err != nil {
 		if opts.JSONOutput {
@@ -114,16 +106,8 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 		return explained(err)
 	}
 
-	if err := emitSARIF(writer, result.Projects, opts.Options); err != nil {
-		return err
-	}
-	if err := emitLCOV(writer, result.Projects, opts.Options); err != nil {
-		return err
-	}
-	if !opts.JSONOutput && len(result.Projects) > 1 {
-		if _, err := fmt.Fprint(writer, render.SummaryTable(summariesOf(result.Projects), time.Since(result.StartedAt))); err != nil {
-			return err
-		}
+	if err := console.Closing(writer, result.Projects, mode, result.StartedAt); err != nil {
+		return fmt.Errorf("write the closing of the run: %w", err)
 	}
 	if result.Unapproved() {
 		return ErrVerdictFail
@@ -228,205 +212,6 @@ func pullRequestFlagMessage(invalid judgeworkspace.PullRequestError) string {
 	return flag + " needs --pr-number: it only means something with the number of the pull request"
 }
 
-func summariesOf(results []judgeworkspace.ProjectResult) []render.ProjectSummary {
-	summaries := make([]render.ProjectSummary, 0, len(results))
-	for _, projResult := range results {
-		summaries = append(summaries, render.ProjectSummary{
-			Name:        projResult.Name,
-			Verdict:     projResult.Verdict,
-			Findings:    projResult.FindingsCount,
-			NewFindings: projResult.Newness.NewFindings,
-			Coverage:    projResult.CoveragePercent,
-			Violations:  projResult.Newness.TotalViolations,
-
-			NewViolations:        projResult.Newness.NewViolations,
-			ArchitectureMeasured: projResult.ArchitectureCollected,
-			NotCompared:          notComparedOf(projResult.Newness),
-
-			NotJudged: !projResult.Judged(),
-
-			CoverageDisplay: coverageDisplay(projResult),
-		})
-	}
-	return summaries
-}
-
-func warnGateAdopted(stderr io.Writer, results []judgeworkspace.ProjectResult) error {
-	for _, projResult := range results {
-		if !projResult.GateAdopted {
-			continue
-		}
-		if _, err := fmt.Fprintln(stderr, "warning: "+render.GateAdoptedText(projResult.Name)); err != nil {
-			return fmt.Errorf("write warning: %w", err)
-		}
-	}
-	return nil
-}
-
-func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, skipped []judgeworkspace.SkippedProject, opts Options, startedAt time.Time) error {
-	if opts.JSONOutput {
-		if err := outputjson.Write(writer, results, skipped); err != nil {
-			return fmt.Errorf("write the JSON answer: %w", err)
-		}
-		return nil
-	}
-	if len(results) == 0 && len(skipped) > 0 {
-		if _, err := fmt.Fprintln(writer, "Nothing was looked at: every project was skipped, see the warnings."); err != nil {
-			return fmt.Errorf("write the answer: %w", err)
-		}
-		return nil
-	}
-	elapsed := time.Since(startedAt)
-	for _, projResult := range results {
-		if !opts.Summary {
-			if _, err := fmt.Fprint(writer, render.Findings(projResult)); err != nil {
-				return err
-			}
-			if _, err := fmt.Fprint(writer, render.CoverageSummary(projResult)); err != nil {
-				return err
-			}
-		}
-		for _, note := range projResult.Notes() {
-			if _, err := fmt.Fprint(writer, render.Note(note.Text())); err != nil {
-				return err
-			}
-		}
-		if !projResult.Judged() {
-			if _, err := fmt.Fprint(writer, render.NotJudgedVerdict(projResult.Name, elapsed)); err != nil {
-				return err
-			}
-			continue
-		}
-		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, countsOf(projResult), projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
-			return err
-		}
-		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.MeasuredCoverage(), projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPreviousFindings, projResult.Delta.WhyFixedUnknown, archSummaryOf(projResult))); err != nil {
-			return err
-		}
-		for i, rl := range projResult.Rulings {
-			last := i == len(projResult.Rulings)-1
-			if _, err := fmt.Fprint(writer, rulingLine(rl, last)); err != nil {
-				return err
-			}
-		}
-		if _, err := fmt.Fprint(writer, judgedLine(projResult)); err != nil {
-			return err
-		}
-		if projResult.GateAdopted {
-			if _, err := fmt.Fprint(writer, render.GateAdopted(projResult.Name)); err != nil {
-				return err
-			}
-		}
-		if projResult.FirstRun {
-			if _, err := fmt.Fprint(writer, render.FirstRunHint()); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func notComparedOf(newness judgeworkspace.Newness) string {
-	if newness.Findings == judgeworkspace.AbsoluteRun {
-		return newness.Findings.String()
-	}
-	return ""
-}
-
-func countsOf(result judgeworkspace.ProjectResult) render.Counts {
-	return render.Counts{
-		Findings:      result.FindingsCount,
-		NewFindings:   result.Newness.NewFindings,
-		Violations:    result.Newness.TotalViolations,
-		NewViolations: result.Newness.NewViolations,
-		NotCompared:   notComparedOf(result.Newness),
-	}
-}
-
-func judgedLine(result judgeworkspace.ProjectResult) string {
-	if result.JudgedBy == judgeworkspace.JudgedByServer && result.GateFrom != preparegate.FromNone {
-		return render.JudgedByServer(result.ServerURL)
-	}
-	return render.JudgedWithGate(result.Name, result.GateFrom, result.ServerURL)
-}
-
-func coverageDisplay(result judgeworkspace.ProjectResult) render.CoverageDisplay {
-	switch {
-	case result.CoverageSkipped:
-		return render.CoverageOmitted
-	case result.NoCoverageData:
-		return render.CoverageMissing
-	}
-	return render.CoverageShown
-}
-
-func emitSARIF(writer io.Writer, results []judgeworkspace.ProjectResult, opts Options) error {
-	if opts.OutputSARIF == "" {
-		return nil
-	}
-	var report sarif.Report
-	for _, r := range results {
-		report.Findings = append(report.Findings, r.Findings...)
-		report.ToolFailures = append(report.ToolFailures, r.ToolFailures...)
-		for _, reported := range r.ReportedTools {
-			if !slices.Contains(report.ReportedTools, reported) {
-				report.ReportedTools = append(report.ReportedTools, reported)
-			}
-		}
-	}
-	if err := sarif.Write(opts.OutputSARIF, report); err != nil {
-		return fmt.Errorf("write SARIF output: %w", err)
-	}
-	if !opts.JSONOutput {
-		if _, err := fmt.Fprintf(writer, "\n  SARIF report written to %s\n", opts.OutputSARIF); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-const (
-	lcovDirPermission  = 0o755
-	lcovFilePermission = 0o644
-)
-
-func emitLCOV(writer io.Writer, results []judgeworkspace.ProjectResult, opts Options) error {
-	if opts.OutputLCOV == "" {
-		return nil
-	}
-	var files []evidencedto.FileCoverage
-	for _, r := range results {
-		files = append(files, r.CoverageByFile...)
-	}
-	merged := lcov.Of(files)
-	if len(merged) == 0 {
-		return nil
-	}
-	if err := writeLCOV(opts.OutputLCOV, merged); err != nil {
-		return fmt.Errorf("write LCOV output: %w", err)
-	}
-	if !opts.JSONOutput {
-		if _, err := fmt.Fprintf(writer, "\n  LCOV report written to %s\n", opts.OutputLCOV); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func writeLCOV(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), lcovDirPermission); err != nil {
-		return fmt.Errorf("create lcov directory: %w", err)
-	}
-	return os.WriteFile(path, data, lcovFilePermission)
-}
-
-func rulingLine(ruling finalize.RulingView, last bool) string {
-	if ruling.WasNotEvaluated() {
-		return render.RulingNotEvaluatedLine(ruling.Subtype, last)
-	}
-	return render.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)
-}
-
 func explained(err error) error {
 	var baseline judgeworkspace.BaselineOnServerUnreadableError
 	var gate judgeworkspace.GateOnServerUnreadableError
@@ -441,17 +226,6 @@ func explained(err error) error {
 		return fmt.Errorf("%w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml", err)
 	}
 	return err
-}
-
-func archSummaryOf(result judgeworkspace.ProjectResult) render.ArchSummary {
-	return render.ArchSummary{
-		Compared: result.Delta.HasArchPrevious,
-		Total:    result.Newness.TotalViolations,
-		Net:      result.Delta.ViolationsDelta,
-		New:      result.Delta.NewViolationsCount,
-		Fixed:    result.Delta.FixedViolationsCount,
-		Existing: result.Delta.ExistingViolationsCount,
-	}
 }
 
 func writeFileAnswer(writer io.Writer, err error) error {

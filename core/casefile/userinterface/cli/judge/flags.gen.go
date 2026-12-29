@@ -43,7 +43,7 @@ func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().StringVar(&opts.OutputSARIF, "output-sarif", "", "Write merged SARIF 2.1.0 report to the specified file path.")
 	cmd.Flags().StringVar(&opts.PRAuthor, "pr-author", "", "Pull request author.")
 	cmd.Flags().StringVar(&opts.PRBranch, "pr-branch", "", "Pull request source branch. Defaults to the branch of the run.")
-	cmd.Flags().IntVar(&opts.PRNumber, "pr-number", 0, "Pull request number, a positive number. Creates or updates PR record on server, and needs pr-title. When the server refuses or cannot be reached for that step the run stays judged and a note (pull_request_not_filed) says the pull request was not filed and why.")
+	cmd.Flags().IntVar(&opts.PRNumber, "pr-number", 0, "Pull request number, a positive number. Creates or updates PR record on server, and needs pr-title, server and token (without them the run is judged here and the pull request is not filed). When the server refuses or cannot be reached for that step the run stays judged and a note (pull_request_not_filed) says the pull request was not filed and why.")
 	cmd.Flags().StringVar(&opts.PRTarget, "pr-target", "", "Branch the pull request merges into. Defaults to the default branch of the project.")
 	cmd.Flags().StringVar(&opts.PRTitle, "pr-title", "", "Pull request title. Required with pr-number.")
 	cmd.Flags().StringVar(&opts.Project, "project", "", "Analyze only the named project. Error if not found in config, and error if given empty (a variable that is not set expands to nothing).")

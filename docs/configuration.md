@@ -328,8 +328,11 @@ b.go, c.go and 4 more` (three names at most). Tests, `testdata` and generated
 files (by name, or by the `// Code generated … DO NOT EDIT.` header of a Go file)
 never count, and neither do lines without code (types, interfaces, constants,
 imports). A language counts when the report has lines of it or the project
-declares it in `tooling`; declaring `typescript` covers JavaScript files too. `new_code_coverage`
-follows the same rule. A TypeScript
+declares it in `tooling`; declaring `typescript` covers JavaScript files too.
+`new_code_coverage` applies this only to the files that the report does not
+know (below): a file that is in the report is judged by its lines even if it is
+a test or a generated one, on purpose, because what was measured was asked to
+be measured. A TypeScript
 file that no `vitest_test` loads is counted with the lines Vitest reports for
 it when `coverage.include` in its configuration lists it, and with Gavel's
 estimate of its lines otherwise. A report with no
@@ -347,7 +350,7 @@ package with no test, for instance — counts as not covered, and the ruling
 names the files: `0.0% new code coverage (min 80.0%); not measured:
 internal/domain/refund/refund.go` (three names at most, then `and N more`).
 A file that is in the coverage report is judged by the lines of the report,
-as always. The rest applies only to files missing from the report: they count
+whatever kind of file it is. The rest applies only to files missing from the report: they count
 when they belong to the project (its target pattern, minus the excludes
 that cover a whole package (`//p/...`, `//p:all`),
 and `coverage_options.instrumentation_filter` when set) and are written in a

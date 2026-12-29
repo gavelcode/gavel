@@ -122,7 +122,7 @@ commands:
         description: Accepted for compatibility and no longer changes anything. A server that cannot judge the run always fails the command.
       pr-number:
         type: int
-        description: Pull request number, a positive number. Creates or updates PR record on server, and needs pr-title. When the server refuses or cannot be reached for that step the run stays judged and a note (pull_request_not_filed) says the pull request was not filed and why.
+        description: Pull request number, a positive number. Creates or updates PR record on server, and needs pr-title, server and token (without them the run is judged here and the pull request is not filed). When the server refuses or cannot be reached for that step the run stays judged and a note (pull_request_not_filed) says the pull request was not filed and why.
       pr-title:
         type: string
         description: Pull request title. Required with pr-number.
@@ -264,7 +264,7 @@ commands:
                             type: string
                           failed_for_what_is_new:
                             type: bool
-                            description: True when the rule failed because of what is new, that is, a count of new findings or new architecture violations is over its limit, so fixing what is new moves it toward passing. False when it passed, when it failed for something else (a minimum of resolved findings, no evidence, coverage, tests, tool execution, license) and for any rule the gate does not know. When the quality gate is the server's, the server does not say why a rule failed, and a failed rule of a kind that counts what is new is reported as true.
+                            description: True when the rule failed because of what is new, that is, a count of new findings or new architecture violations is over its limit, so fixing what is new moves it toward passing. False when it passed, when it failed for something else (a minimum of resolved findings, no evidence, coverage, tests, tool execution, license) and for any rule the gate does not know. When the quality gate is the server's, the server says it for each ruling; an answer from a server that predates it is read as true for a failed rule of a kind that counts what is new.
                     findings:
                       type: array
                       items:

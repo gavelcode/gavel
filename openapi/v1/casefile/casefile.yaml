@@ -871,6 +871,20 @@ components:
           description: |
             The coverage percentage the baseline stands for. Absent or null
             when the baseline does not know it.
+        coverage_scope:
+          type: object
+          required: [pattern]
+          properties:
+            pattern:
+              type: string
+            excludes:
+              type: array
+              items:
+                type: string
+          description: |
+            The scope the coverage of the baseline was measured over: the
+            target pattern and the excludes of the project. Absent when the
+            baseline does not know it, which is then compared as before.
         finding_origins:
           type: object
           additionalProperties:

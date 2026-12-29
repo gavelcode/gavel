@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 const (
@@ -28,10 +29,44 @@ type fileCoverageJSON struct {
 	Uncovered []int  `json:"uncovered,omitempty"`
 }
 
+type scopeJSON struct {
+	Pattern  string   `json:"pattern"`
+	Excludes []string `json:"excludes,omitempty"`
+}
+
 type coverageJSON struct {
 	Percent             float64            `json:"percent"`
 	CountsUntestedFiles bool               `json:"counts_untested_files"`
 	ByFile              []fileCoverageJSON `json:"by_file"`
+	Scope               *scopeJSON         `json:"scope,omitempty"`
+}
+
+func scopeJSONOf(coverage standing.Coverage) *scopeJSON {
+	scope, known := coverage.Scope()
+	if !known {
+		return nil
+	}
+	encoded := &scopeJSON{Pattern: scope.Pattern().String()}
+	for _, exclude := range scope.Excludes() {
+		encoded.Excludes = append(encoded.Excludes, exclude.String())
+	}
+	return encoded
+}
+
+func (encoded scopeJSON) scope() (projectvo.Scope, error) {
+	pattern, err := projectvo.NewTargetPattern(encoded.Pattern)
+	if err != nil {
+		return projectvo.Scope{}, fmt.Errorf("pattern of the scope: %w", err)
+	}
+	excludes := make([]projectvo.TargetPattern, 0, len(encoded.Excludes))
+	for _, each := range encoded.Excludes {
+		exclude, err := projectvo.NewTargetPattern(each)
+		if err != nil {
+			return projectvo.Scope{}, fmt.Errorf("exclude of the scope: %w", err)
+		}
+		excludes = append(excludes, exclude)
+	}
+	return projectvo.NewScope(pattern, excludes)
 }
 
 func baselineDir(workspace, projectName string) string {
@@ -48,7 +83,7 @@ func readFiles(workspace, projectName string) (standing.Standing, bool, error) {
 	if err != nil {
 		return standing.Standing{}, false, err
 	}
-	percent, files, hasPercent, err := readCoverageJSON(dir, projectName)
+	stored, hasPercent, err := readCoverageJSON(dir, projectName)
 	if err != nil {
 		return standing.Standing{}, false, err
 	}
@@ -61,11 +96,7 @@ func readFiles(workspace, projectName string) (standing.Standing, bool, error) {
 	}
 	coverage := standing.Unmeasured()
 	if hasPercent {
-		measured, err := standing.NewCoverage(percent, files)
-		if err != nil {
-			return standing.Standing{}, false, unreadable(projectName, "coverage.json", err)
-		}
-		coverage = measured
+		coverage = stored
 	}
 	findings := standing.UnknownFindings()
 	if hasFindings {
@@ -122,7 +153,7 @@ func writeFiles(workspace, projectName string, toWrite standing.Standing) error 
 
 func plannedFilesOf(toWrite standing.Standing) ([]plannedFile, error) {
 	percent, measured := toWrite.Coverage().Percent()
-	byFile, err := coverageByFileOf(percent, measured, toWrite.Coverage().Files())
+	byFile, err := coverageByFileOf(percent, measured, toWrite.Coverage())
 	if err != nil {
 		return nil, err
 	}
@@ -154,15 +185,15 @@ func percentOf(name string, percent float64, measured bool) plannedFile {
 	return writtenFile(name, []byte(fmt.Sprintf("%g\n", percent)))
 }
 
-func coverageByFileOf(percent float64, measured bool, files []standing.FileCoverage) (plannedFile, error) {
+func coverageByFileOf(percent float64, measured bool, coverage standing.Coverage) (plannedFile, error) {
 	if !measured {
 		return absentFile("coverage.json"), nil
 	}
-	byFile := make([]fileCoverageJSON, 0, len(files))
-	for _, file := range files {
+	byFile := make([]fileCoverageJSON, 0, len(coverage.Files()))
+	for _, file := range coverage.Files() {
 		byFile = append(byFile, fileCoverageJSON{FilePath: file.Path(), Covered: file.Covered(), Uncovered: file.Uncovered()})
 	}
-	data, err := json.Marshal(coverageJSON{Percent: percent, CountsUntestedFiles: true, ByFile: byFile})
+	data, err := json.Marshal(coverageJSON{Percent: percent, CountsUntestedFiles: true, ByFile: byFile, Scope: scopeJSONOf(coverage)})
 	if err != nil {
 		return plannedFile{}, fmt.Errorf("encode coverage by file: %w", err)
 	}
@@ -261,31 +292,42 @@ func removeIfExists(path string) error {
 	return nil
 }
 
-func readCoverageJSON(dir, projectName string) (float64, []standing.FileCoverage, bool, error) {
+func readCoverageJSON(dir, projectName string) (standing.Coverage, bool, error) {
 	const name = "coverage.json"
 	data, err := os.ReadFile(filepath.Join(dir, name))
 	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil, false, nil
+		return standing.Coverage{}, false, nil
 	}
 	if err != nil {
-		return 0, nil, false, unreadable(projectName, name, err)
+		return standing.Coverage{}, false, unreadable(projectName, name, err)
 	}
 	var parsed coverageJSON
 	if err := json.Unmarshal(data, &parsed); err != nil {
-		return 0, nil, false, unreadable(projectName, name, err)
+		return standing.Coverage{}, false, unreadable(projectName, name, err)
 	}
 	if !parsed.CountsUntestedFiles {
-		return 0, nil, false, nil
+		return standing.Coverage{}, false, nil
 	}
 	files := make([]standing.FileCoverage, 0, len(parsed.ByFile))
 	for _, entry := range parsed.ByFile {
 		file, err := standing.NewFileCoverage(entry.FilePath, entry.Covered, entry.Uncovered)
 		if err != nil {
-			return 0, nil, false, unreadable(projectName, name, fmt.Errorf("file %q: %w", entry.FilePath, err))
+			return standing.Coverage{}, false, unreadable(projectName, name, fmt.Errorf("file %q: %w", entry.FilePath, err))
 		}
 		files = append(files, file)
 	}
-	return parsed.Percent, files, true, nil
+	coverage, err := standing.NewCoverage(parsed.Percent, files)
+	if err != nil {
+		return standing.Coverage{}, false, unreadable(projectName, name, err)
+	}
+	if parsed.Scope != nil {
+		scope, err := parsed.Scope.scope()
+		if err != nil {
+			return standing.Coverage{}, false, unreadable(projectName, name, err)
+		}
+		coverage = coverage.MeasuredOver(scope)
+	}
+	return coverage, true, nil
 }
 
 const (

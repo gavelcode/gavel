@@ -526,3 +526,16 @@ func TestAFindingTwoSourcesReportedUnderTwoSubtypesIsFiledWithOneSubmissionWhate
 		})
 	}
 }
+
+func TestTheCoverageObservedSaysTheScopeItWasMeasuredOver(t *testing.T) {
+	observed, err := ofEvidences(t, coverageEvidence(t, 10, 5)).LookingAt(scopeOver(t, "//backend/...")).Standing()
+
+	require.NoError(t, err)
+	measuredOver, known := observed.Coverage().Scope()
+	require.True(t, known)
+	assert.Equal(t, "//backend/...", measuredOver.Pattern().String())
+	unscoped, err := ofEvidences(t, coverageEvidence(t, 10, 5)).Standing()
+	require.NoError(t, err)
+	_, known = unscoped.Coverage().Scope()
+	assert.False(t, known)
+}

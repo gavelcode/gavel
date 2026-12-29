@@ -192,7 +192,7 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	assert.False(t, second.percent.Valid)
 	assert.False(t, second.byFile.Valid)
 
-	_, err = provider.UpTo(ctx, 23)
+	_, err = provider.Up(ctx)
 	require.NoError(t, err)
 
 	repo := casefilepostgres.NewBaselineRepository(migrated)

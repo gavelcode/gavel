@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func findingWith(t *testing.T, fingerprint string) finding.Finding {
@@ -355,4 +356,48 @@ func TestHasPreviousFindingsIsTrueOnlyWhenTheReferenceKnewFindings(t *testing.T)
 	assert.True(t, knowsViolationsOnly.HasPrevious())
 	assert.False(t, knowsViolationsOnly.HasPreviousFindings())
 	assert.False(t, empty.HasPreviousFindings())
+}
+
+func scopedCoverage(t *testing.T, percent float64, pattern string, excludes ...string) standing.Coverage {
+	t.Helper()
+	parsed, err := projectvo.NewTargetPattern(pattern)
+	require.NoError(t, err)
+	var excluded []projectvo.TargetPattern
+	for _, each := range excludes {
+		exclude, err := projectvo.NewTargetPattern(each)
+		require.NoError(t, err)
+		excluded = append(excluded, exclude)
+	}
+	scope, err := projectvo.NewScope(parsed, excluded)
+	require.NoError(t, err)
+	return coverageOf(t, percent).MeasuredOver(scope)
+}
+
+func TestCoverageIsComparedOnlyWithThatOfTheSameScope(t *testing.T) {
+	of := func(coverage standing.Coverage) standing.Standing {
+		return standingOf(nil, standing.UnknownViolations(), coverage)
+	}
+	whole := scopedCoverage(t, 60, "//core/...")
+
+	_, comparable := comparison.Between(of(whole), of(scopedCoverage(t, 40, "//core/...", "//core/gen/..."))).CoverageChange()
+	assert.False(t, comparable, "other excludes")
+	_, comparable = comparison.Between(of(whole), of(scopedCoverage(t, 40, "//core/casefile/..."))).CoverageChange()
+	assert.False(t, comparable, "other pattern")
+	change, comparable := comparison.Between(of(whole), of(scopedCoverage(t, 40, "//core/..."))).CoverageChange()
+	assert.True(t, comparable)
+	assert.InDelta(t, -20, change, 0.001)
+	_, comparable = comparison.Between(of(coverageOf(t, 60)), of(scopedCoverage(t, 40, "//core/..."))).CoverageChange()
+	assert.True(t, comparable, "a baseline written before scopes were kept is compared as it always was")
+}
+
+func TestCoverageChangeSaysWhyItIsNotKnown(t *testing.T) {
+	of := func(coverage standing.Coverage) standing.Standing {
+		return standingOf(nil, standing.UnknownViolations(), coverage)
+	}
+
+	other := comparison.Between(of(scopedCoverage(t, 60, "//core/...")), of(scopedCoverage(t, 40, "//core/casefile/...")))
+	without := comparison.Between(of(standing.Unmeasured()), of(scopedCoverage(t, 40, "//core/...")))
+
+	assert.Equal(t, "the baseline measured another scope", other.WhyCoverageChangeIsUnknown())
+	assert.Equal(t, "the baseline has no coverage", without.WhyCoverageChangeIsUnknown())
 }

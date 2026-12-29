@@ -421,6 +421,11 @@ type Baseline struct {
 
 	CoveragePercent *float64 `json:"coverage_percent,omitempty"`
 
+	CoverageScope *struct {
+		Excludes *[]string `json:"excludes,omitempty"`
+		Pattern  string    `json:"pattern"`
+	} `json:"coverage_scope,omitempty"`
+
 	FindingOrigins *map[string]FindingOrigin `json:"finding_origins,omitempty"`
 
 	Fingerprints []string `json:"fingerprints"`

@@ -836,6 +836,10 @@ export interface components {
             architecture_ids: string[];
             architecture_known?: boolean;
             coverage_percent?: number | null;
+            coverage_scope?: {
+                pattern: string;
+                excludes?: string[];
+            };
             finding_origins?: {
                 [key: string]: components["schemas"]["FindingOrigin"];
             };

@@ -218,6 +218,17 @@ func TestFetchBaseline_ReadsTheCoverageOfTheBaseline(t *testing.T) {
 	assert.InDelta(t, 82.5, *baseline.CoveragePercent, 0.001)
 }
 
+func TestFetchBaseline_ReadsTheScopeTheCoverageWasMeasuredOver(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "coverage_percent": 82.5, "has_previous": true,
+		"coverage_scope": map[string]any{"pattern": "//core/...", "excludes": []string{"//core/gen/..."}},
+	})
+
+	require.NotNil(t, baseline.CoverageScope)
+	assert.Equal(t, "//core/...", baseline.CoverageScope.Pattern)
+	assert.Equal(t, []string{"//core/gen/..."}, baseline.CoverageScope.Excludes)
+}
+
 func TestFetchBaseline_ABaselineWithoutCoverageHasNone(t *testing.T) {
 	for name, resp := range map[string]map[string]any{
 		"absent": {"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "has_previous": true},

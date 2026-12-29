@@ -43,7 +43,7 @@ func (r *BaselineRepository) Save(ctx context.Context, toSave baseline.Baseline)
 	if err != nil {
 		return fmt.Errorf("marshal arch ids: %w", err)
 	}
-	percent, byFile, err := coverageColumns(toSave.Standing().Coverage())
+	percent, byFile, coverageScope, err := coverageColumns(toSave.Standing().Coverage())
 	if err != nil {
 		return err
 	}
@@ -59,17 +59,17 @@ func (r *BaselineRepository) Save(ctx context.Context, toSave baseline.Baseline)
 	var result sql.Result
 	if toSave.Version() == 0 {
 		result, err = r.db.ExecContext(ctx, `
-			INSERT INTO project_baselines (project_id, branch, tenant_id, fingerprints, arch_ids, coverage_percent, coverage_by_file, stands_for_run_started_at, finding_origins, violation_origins, version)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+			INSERT INTO project_baselines (project_id, branch, tenant_id, fingerprints, arch_ids, coverage_percent, coverage_by_file, coverage_scope, stands_for_run_started_at, finding_origins, violation_origins, version)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT (project_id, branch) DO NOTHING
 		`, toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(),
-			fingerprints, violations, percent, byFile, standsForColumn(toSave.StandsFor()), findingOrigins, violationOrigins)
+			fingerprints, violations, percent, byFile, coverageScope, standsForColumn(toSave.StandsFor()), findingOrigins, violationOrigins)
 	} else {
 		result, err = r.db.ExecContext(ctx, `
 			UPDATE project_baselines
-			SET fingerprints = ?, arch_ids = ?, coverage_percent = ?, coverage_by_file = ?, stands_for_run_started_at = ?, finding_origins = ?, violation_origins = ?, version = version + 1
+			SET fingerprints = ?, arch_ids = ?, coverage_percent = ?, coverage_by_file = ?, coverage_scope = ?, stands_for_run_started_at = ?, finding_origins = ?, violation_origins = ?, version = version + 1
 			WHERE project_id = ? AND branch = ? AND tenant_id = ? AND version = ?
-		`, fingerprints, violations, percent, byFile, standsForColumn(toSave.StandsFor()), findingOrigins, violationOrigins,
+		`, fingerprints, violations, percent, byFile, coverageScope, standsForColumn(toSave.StandsFor()), findingOrigins, violationOrigins,
 			toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(), toSave.Version())
 	}
 	if err != nil {
@@ -90,6 +90,7 @@ type storedBaseline struct {
 	violations       string
 	percent          *float64
 	byFile           *string
+	coverageScope    *string
 	standsForRun     sql.NullTime
 	findingOrigins   string
 	violationOrigins string
@@ -99,10 +100,10 @@ type storedBaseline struct {
 func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) (baseline.Baseline, error) {
 	var stored storedBaseline
 	err := r.db.QueryRowContext(ctx, `
-		SELECT fingerprints, arch_ids, coverage_percent, coverage_by_file, stands_for_run_started_at, finding_origins, violation_origins, version
+		SELECT fingerprints, arch_ids, coverage_percent, coverage_by_file, coverage_scope, stands_for_run_started_at, finding_origins, violation_origins, version
 		FROM project_baselines
 		WHERE project_id = ? AND branch = ? AND tenant_id = ?
-	`, projectID.UUID(), branch.String(), tenantID.UUID()).Scan(&stored.fingerprints, &stored.violations, &stored.percent, &stored.byFile,
+	`, projectID.UUID(), branch.String(), tenantID.UUID()).Scan(&stored.fingerprints, &stored.violations, &stored.percent, &stored.byFile, &stored.coverageScope,
 		&stored.standsForRun, &stored.findingOrigins, &stored.violationOrigins, &stored.version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return baseline.Baseline{}, fmt.Errorf("%w: %s on %s", baseline.ErrBaselineNotFound, projectID, branch)
@@ -138,7 +139,7 @@ func (stored storedBaseline) standing() (standing.Standing, error) {
 	if err != nil {
 		return standing.Standing{}, fmt.Errorf("violation origins: %w", err)
 	}
-	coverage, err := coverageFrom(stored.percent, stored.byFile)
+	coverage, err := coverageFrom(stored.percent, stored.byFile, stored.coverageScope)
 	if err != nil {
 		return standing.Standing{}, fmt.Errorf("coverage: %w", err)
 	}
@@ -213,14 +214,23 @@ func violationsFrom(column string) (standing.Violations, error) {
 	return standing.KnownViolations(ids), nil
 }
 
-func coverageColumns(coverage standing.Coverage) (*float64, *string, error) {
+type scopeDTO struct {
+	Pattern  string   `json:"pattern"`
+	Excludes []string `json:"excludes,omitempty"`
+}
+
+func coverageColumns(coverage standing.Coverage) (*float64, *string, *string, error) {
 	percent, measured := coverage.Percent()
 	if !measured {
-		return nil, nil, nil
+		return nil, nil, nil, nil
+	}
+	scope, err := scopeColumn(coverage)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	files := coverage.Files()
 	if len(files) == 0 {
-		return &percent, nil, nil
+		return &percent, nil, scope, nil
 	}
 	dtos := make([]fileCoverageDTO, 0, len(files))
 	for _, file := range files {
@@ -228,13 +238,54 @@ func coverageColumns(coverage standing.Coverage) (*float64, *string, error) {
 	}
 	encoded, err := json.Marshal(dtos)
 	if err != nil {
-		return nil, nil, fmt.Errorf("marshal file coverage: %w", err)
+		return nil, nil, nil, fmt.Errorf("marshal file coverage: %w", err)
 	}
 	byFile := string(encoded)
-	return &percent, &byFile, nil
+	return &percent, &byFile, scope, nil
 }
 
-func coverageFrom(percent *float64, byFileJSON *string) (standing.Coverage, error) {
+func scopeColumn(coverage standing.Coverage) (*string, error) {
+	scope, known := coverage.Scope()
+	if !known {
+		return nil, nil
+	}
+	dto := scopeDTO{Pattern: scope.Pattern().String()}
+	for _, exclude := range scope.Excludes() {
+		dto.Excludes = append(dto.Excludes, exclude.String())
+	}
+	encoded, err := json.Marshal(dto)
+	if err != nil {
+		return nil, fmt.Errorf("marshal the scope of the coverage: %w", err)
+	}
+	column := string(encoded)
+	return &column, nil
+}
+
+func coverageScopeFrom(column string) (projectvo.Scope, error) {
+	var dto scopeDTO
+	if err := json.Unmarshal([]byte(column), &dto); err != nil {
+		return projectvo.Scope{}, fmt.Errorf("unmarshal the scope of the coverage: %w", err)
+	}
+	pattern, err := projectvo.NewTargetPattern(dto.Pattern)
+	if err != nil {
+		return projectvo.Scope{}, fmt.Errorf("pattern of the scope: %w", err)
+	}
+	excludes := make([]projectvo.TargetPattern, 0, len(dto.Excludes))
+	for _, each := range dto.Excludes {
+		exclude, err := projectvo.NewTargetPattern(each)
+		if err != nil {
+			return projectvo.Scope{}, fmt.Errorf("exclude of the scope: %w", err)
+		}
+		excludes = append(excludes, exclude)
+	}
+	scope, err := projectvo.NewScope(pattern, excludes)
+	if err != nil {
+		return projectvo.Scope{}, fmt.Errorf("scope of the coverage: %w", err)
+	}
+	return scope, nil
+}
+
+func coverageFrom(percent *float64, byFileJSON, scopeJSON *string) (standing.Coverage, error) {
 	if percent == nil {
 		return standing.Unmeasured(), nil
 	}
@@ -255,6 +306,13 @@ func coverageFrom(percent *float64, byFileJSON *string) (standing.Coverage, erro
 	coverage, err := standing.NewCoverage(*percent, files)
 	if err != nil {
 		return standing.Coverage{}, fmt.Errorf("coverage: %w", err)
+	}
+	if scopeJSON != nil {
+		scope, err := coverageScopeFrom(*scopeJSON)
+		if err != nil {
+			return standing.Coverage{}, err
+		}
+		coverage = coverage.MeasuredOver(scope)
 	}
 	return coverage, nil
 }

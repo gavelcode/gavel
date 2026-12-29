@@ -434,6 +434,7 @@ func BaselineFromWire(payload *gavelapi.Baseline) (*preparebaseline.RemoteBaseli
 		ArchViolationIDs:    payload.ArchitectureIds,
 		ArchViolationsKnown: flagged || len(payload.ArchitectureIds) > 0,
 		CoveragePercent:     payload.CoveragePercent,
+		CoverageScope:       coverageScopeFrom(payload),
 		HasPrevious:         payload.HasPrevious,
 		FindingOrigins:      findingOriginsFrom(payload.FindingOrigins),
 		ViolationOrigins:    violationOriginsFrom(payload.ViolationOrigins),
@@ -762,4 +763,15 @@ func (e notAuthenticatedError) Error() string {
 
 func (e notAuthenticatedError) Is(target error) bool {
 	return target == sendtoserver.ErrNotAuthenticated || target == listserverruns.ErrNotAuthenticated
+}
+
+func coverageScopeFrom(payload *gavelapi.Baseline) *preparebaseline.CoverageScope {
+	if payload.CoverageScope == nil {
+		return nil
+	}
+	scope := &preparebaseline.CoverageScope{Pattern: payload.CoverageScope.Pattern}
+	if payload.CoverageScope.Excludes != nil {
+		scope.Excludes = append(scope.Excludes, *payload.CoverageScope.Excludes...)
+	}
+	return scope
 }

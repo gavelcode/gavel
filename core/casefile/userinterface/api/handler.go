@@ -219,6 +219,7 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 		ArchitectureIds:       res.ArchIDs,
 		ArchitectureKnown:     &res.ArchKnown,
 		CoveragePercent:       res.CoveragePercent,
+		CoverageScope:         coverageScopeOf(res.CoverageScope),
 		HasPrevious:           res.HasPrevious,
 		FindingOrigins:        findingOriginsOf(res.FindingOrigins),
 		ViolationOrigins:      violationOriginsOf(res.ViolationOrigins),
@@ -262,4 +263,18 @@ func optionalText(text string) *string {
 		return nil
 	}
 	return &text
+}
+
+func coverageScopeOf(scope *getbaseline.CoverageScope) *struct {
+	Excludes *[]string `json:"excludes,omitempty"`
+	Pattern  string    `json:"pattern"`
+} {
+	if scope == nil {
+		return nil
+	}
+	excludes := append([]string{}, scope.Excludes...)
+	return &struct {
+		Excludes *[]string `json:"excludes,omitempty"`
+		Pattern  string    `json:"pattern"`
+	}{Excludes: &excludes, Pattern: scope.Pattern}
 }

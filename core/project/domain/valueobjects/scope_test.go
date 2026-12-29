@@ -164,3 +164,24 @@ func TestScopeHasFile(t *testing.T) {
 		})
 	}
 }
+
+func TestAScopeIsTheSameAsAnotherWhenPatternAndExcludesAreTheSameInAnyOrder(t *testing.T) {
+	of := func(pattern string, excludes ...string) valueobjects.Scope {
+		parsed, err := valueobjects.NewTargetPattern(pattern)
+		require.NoError(t, err)
+		var excluded []valueobjects.TargetPattern
+		for _, each := range excludes {
+			exclude, err := valueobjects.NewTargetPattern(each)
+			require.NoError(t, err)
+			excluded = append(excluded, exclude)
+		}
+		scope, err := valueobjects.NewScope(parsed, excluded)
+		require.NoError(t, err)
+		return scope
+	}
+
+	assert.True(t, of("//app/...", "//app/a/...", "//app/b/...").Equal(of("//app/...", "//app/b/...", "//app/a/...")))
+	assert.False(t, of("//app/...").Equal(of("//app/a/...")))
+	assert.False(t, of("//app/...").Equal(of("//app/...", "//app/a/...")))
+	assert.False(t, of("//app/...", "//app/a/...").Equal(of("//app/...", "//app/b/...")))
+}

@@ -64,18 +64,20 @@ const (
 	noCoverageData = "the run produced no coverage data"
 )
 
-func (r ProjectResult) changedLinesText() string {
+func (r ProjectResult) changedLinesUnknown() string {
 	if r.ComparedBranch == "" {
-		return "The lines changed since the default branch could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml."
+		return "The lines changed since the default branch could not be determined"
 	}
-	text := fmt.Sprintf("The lines changed since the default branch (%s) could not be determined: fetch that branch (fetch-depth: 0 in CI) or ", r.ComparedBranch)
-	if r.ServerProjectKey != "" {
+	return fmt.Sprintf("The lines changed since the default branch (%s) could not be determined", r.ComparedBranch)
+}
+
+func (r ProjectResult) branchMissingText() string {
+	text := r.changedLinesUnknown() + ": fetch that branch (fetch-depth: 0 in CI) or "
+	if r.ServerProjectKey != "" && r.ComparedBranch != "" {
 		return text + fmt.Sprintf("change it on the server, which follows it and not gavel.yaml: PUT /api/v1/projects/%s/default-branch.", r.ServerProjectKey)
 	}
 	return text + "set default_branch in gavel.yaml."
 }
-
-const changedLinesUnknown = "The lines changed since the default branch could not be determined"
 
 func firstReason(reason string) string {
 	if line := firstLine(reason); line != "" {
@@ -171,9 +173,9 @@ func (r ProjectResult) coverageNotes() []Note {
 	for _, note := range r.CoverageNotes {
 		switch note.Kind {
 		case ChangedLinesBranchMissing:
-			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: r.changedLinesText()})
+			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: r.branchMissingText()})
 		case ChangedLinesUndetermined:
-			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: sentence(changedLinesUnknown + firstReason(note.Reason))})
+			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: sentence(r.changedLinesUnknown() + firstReason(note.Reason))})
 		}
 	}
 	return notes

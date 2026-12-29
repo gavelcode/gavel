@@ -286,25 +286,36 @@ func TestAStoredVerdictSaysWhetherTheRunWasComparedWithTheBaseline(t *testing.T)
 
 func TestTheChangedLinesNoteNamesTheBranchThatWasLookedForAndWhereToChangeIt(t *testing.T) {
 	cases := map[string]struct {
+		note judgeworkspace.CoverageNote
 		set  func(*judgeworkspace.ProjectResult)
 		want string
 	}{
 		"local": {
+			note: judgeworkspace.CoverageNote{Kind: judgeworkspace.ChangedLinesBranchMissing},
 			set:  func(result *judgeworkspace.ProjectResult) { result.ComparedBranch = "main" },
 			want: "The lines changed since the default branch (main) could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml.",
 		},
 		"with a server": {
+			note: judgeworkspace.CoverageNote{Kind: judgeworkspace.ChangedLinesBranchMissing},
 			set: func(result *judgeworkspace.ProjectResult) {
 				result.ComparedBranch = "trunk"
 				result.ServerProjectKey = "core"
 			},
 			want: "The lines changed since the default branch (trunk) could not be determined: fetch that branch (fetch-depth: 0 in CI) or change it on the server, which follows it and not gavel.yaml: PUT /api/v1/projects/core/default-branch.",
 		},
+		"the branch is there and git failed": {
+			note: judgeworkspace.CoverageNote{Kind: judgeworkspace.ChangedLinesUndetermined, Reason: "no common history"},
+			set: func(result *judgeworkspace.ProjectResult) {
+				result.ComparedBranch = "trunk"
+				result.ServerProjectKey = "core"
+			},
+			want: "The lines changed since the default branch (trunk) could not be determined: no common history.",
+		},
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {
 			result := lookedAt(func(result *judgeworkspace.ProjectResult) {
-				result.CoverageNotes = []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}}
+				result.CoverageNotes = []judgeworkspace.CoverageNote{each.note}
 				each.set(result)
 			})
 

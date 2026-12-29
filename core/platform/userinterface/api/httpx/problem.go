@@ -9,9 +9,12 @@ import (
 
 func NewProblem(status int, title string) gen.Problem {
 	return gen.Problem{
-		Type:   "about:blank",
-		Title:  title,
-		Status: int32(status),
+		Type:              "about:blank",
+		Title:             title,
+		Status:            int32(status),
+		Detail:            nil,
+		Instance:          nil,
+		MissingPermission: nil,
 	}
 }
 

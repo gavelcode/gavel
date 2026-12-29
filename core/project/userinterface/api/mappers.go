@@ -56,21 +56,29 @@ func ProjectDetailFromView(detail *projectgetbykey.ProjectDetail) gen.ProjectDet
 }
 
 func ruleViewOf(rule projectgetbykey.QualityGateRuleView) gen.ProjectRuleView {
-	view := gen.ProjectRuleView{
+	var minResolved *int32
+	if rule.MinResolved != nil {
+		resolved := int32(*rule.MinResolved)
+		minResolved = &resolved
+	}
+	return gen.ProjectRuleView{
 		Subtype:      rule.Subtype,
 		StrategyType: rule.StrategyType,
 		Strategy:     strategyView(rule),
 		MinDelta:     rule.MinDelta,
+		MinResolved:  minResolved,
 	}
-	if rule.MinResolved != nil {
-		resolved := int32(*rule.MinResolved)
-		view.MinResolved = &resolved
-	}
-	return view
 }
 
 func strategyView(rule projectgetbykey.QualityGateRuleView) gen.QualityGateStrategy {
-	strategy := gen.QualityGateStrategy{Type: gen.QualityGateStrategyType(rule.StrategyType)}
+	strategy := gen.QualityGateStrategy{
+		Type:               gen.QualityGateStrategyType(rule.StrategyType),
+		CountBySeverity:    nil,
+		ForbiddenList:      nil,
+		MaxViolations:      nil,
+		MinNewCodeCoverage: nil,
+		MinPercentage:      nil,
+	}
 	switch rule.StrategyType {
 	case getpolicy.StrategyCountBySeverity:
 		strategy.CountBySeverity = &gen.CountBySeverityStrategy{

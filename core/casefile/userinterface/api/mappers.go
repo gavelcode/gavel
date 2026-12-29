@@ -15,7 +15,7 @@ import (
 func stateOf(state string) *string { return nonEmpty(state) }
 
 func caseFileFromSummary(summary casefilelist.CaseFileSummary) gen.CaseFile {
-	caseF := gen.CaseFile{
+	return gen.CaseFile{
 		Id:               httpx.ParseUUIDOrZero(summary.ID),
 		ProjectId:        httpx.ParseUUIDOrZero(summary.ProjectID),
 		ProjectKey:       summary.ProjectKey,
@@ -31,13 +31,17 @@ func caseFileFromSummary(summary casefilelist.CaseFileSummary) gen.CaseFile {
 		Absolute:         summary.Absolute,
 		Incomplete:       summary.Incomplete,
 		JudgedByGate:     summary.JudgedByGate,
+		CoveragePercent:  copiedPercent(summary.CoveragePercent),
+		Scope:            runScopeOf(summary.Scope),
 	}
-	if summary.CoveragePercent != nil {
-		cp := *summary.CoveragePercent
-		caseF.CoveragePercent = &cp
+}
+
+func copiedPercent(percent *float64) *float64 {
+	if percent == nil {
+		return nil
 	}
-	caseF.Scope = runScopeOf(summary.Scope)
-	return caseF
+	copied := *percent
+	return &copied
 }
 
 func caseFileDetailFrom(src *casefileget.CaseFileDetail) gen.CaseFileDetail {
@@ -53,10 +57,10 @@ func caseFileDetailFrom(src *casefileget.CaseFileDetail) gen.CaseFileDetail {
 	rulings := make([]gen.Ruling, 0, len(src.Rulings))
 	for _, r := range src.Rulings {
 		rulings = append(rulings, gen.Ruling{
-			Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail, State: stateOf(r.State),
+			Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail, State: stateOf(r.State), FailedForWhatIsNew: nil,
 		})
 	}
-	detail := gen.CaseFileDetail{
+	return gen.CaseFileDetail{
 		Id:               httpx.ParseUUIDOrZero(src.ID),
 		ProjectId:        httpx.ParseUUIDOrZero(src.ProjectID),
 		ProjectKey:       src.ProjectKey,
@@ -74,13 +78,9 @@ func caseFileDetailFrom(src *casefileget.CaseFileDetail) gen.CaseFileDetail {
 		JudgedByGate:     src.JudgedByGate,
 		Evidences:        evidences,
 		Rulings:          rulings,
+		CoveragePercent:  copiedPercent(src.CoveragePercent),
+		Scope:            runScopeOf(src.Scope),
 	}
-	if src.CoveragePercent != nil {
-		cp := *src.CoveragePercent
-		detail.CoveragePercent = &cp
-	}
-	detail.Scope = runScopeOf(src.Scope)
-	return detail
 }
 
 func runScopeOf(scope *runscope.Scope) *gen.RunScope {

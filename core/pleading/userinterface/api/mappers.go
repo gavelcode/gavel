@@ -59,27 +59,27 @@ func gateResultFromList(gateResult *pleadinglist.GateResult) *gen.GateResult {
 	if gateResult == nil {
 		return nil
 	}
-	return &gen.GateResult{Passed: gateResult.Passed, JudgedByGate: gateResult.JudgedByGate}
+	return &gen.GateResult{Passed: gateResult.Passed, JudgedByGate: gateResult.JudgedByGate, Conditions: nil}
 }
 
 func gateResultFromGet(gateResult *pleadingget.GateResult) *gen.GateResult {
 	if gateResult == nil {
 		return nil
 	}
-	out := gen.GateResult{Passed: gateResult.Passed, JudgedByGate: gateResult.JudgedByGate}
 	conds := make([]gen.GateCondition, 0, len(gateResult.Conditions))
 	for _, cond := range gateResult.Conditions {
 		conds = append(conds, conditionFrom(cond))
 	}
+	var published *[]gen.GateCondition
 	if len(conds) > 0 {
-		out.Conditions = &conds
+		published = &conds
 	}
-	return &out
+	return &gen.GateResult{Passed: gateResult.Passed, JudgedByGate: gateResult.JudgedByGate, Conditions: published}
 }
 
 func conditionFrom(condition pleadingget.GateCondition) gen.GateCondition {
 	if condition.Name == "" {
-		return gen.GateCondition{Label: labelOf(condition.Subject), Value: condition.Detail, State: condition.State}
+		return gen.GateCondition{Label: labelOf(condition.Subject), Operator: "", Value: condition.Detail, Threshold: "", State: condition.State}
 	}
 	return gen.GateCondition{
 		Label:     labelOfCondition(condition.Subject, condition.Name),

@@ -716,6 +716,7 @@ func TestListRuns_NotFound(t *testing.T) {
 
 func TestListRuns_AForbiddenAnswerIsTheForbiddenFailure(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/problem+json")
 		writer.WriteHeader(http.StatusForbidden)
 		require.NoError(t, json.NewEncoder(writer).Encode(map[string]string{"title": "Forbidden", "detail": "missing scope: read"}))
 	}))

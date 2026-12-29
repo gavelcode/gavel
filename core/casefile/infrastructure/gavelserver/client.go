@@ -56,7 +56,7 @@ func (c *Client) gavelspaceOrNil() *string {
 
 func New(baseURL, token string, opts ...Option) (*Client, error) {
 	serverURL := strings.TrimRight(baseURL, "/") + "/api/v1"
-	api, err := gavelapi.NewClientWithResponses(serverURL, gavelapi.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
+	api, err := gavelapi.NewClientWithResponses(serverURL, gavelapi.WithHTTPClient(&http.Client{Transport: onlyTheAPI{next: http.DefaultTransport}}), gavelapi.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}

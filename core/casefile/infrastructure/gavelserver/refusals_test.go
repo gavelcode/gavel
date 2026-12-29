@@ -115,3 +115,41 @@ func TestTheCallsOfTheRunsKeepTheirOwnForbiddenFailureAndSayWhy(t *testing.T) {
 		})
 	}
 }
+
+func answeringHTML(t *testing.T, status int) *gavelserver.Client {
+	t.Helper()
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+		writer.WriteHeader(status)
+		writeBody(t, writer, "<html><body>Welcome</body></html>")
+	}))
+	t.Cleanup(testSrv.Close)
+	client, err := gavelserver.New(testSrv.URL, "tok", gavelserver.WithFinalizePause(0))
+	require.NoError(t, err)
+	return client
+}
+
+func TestEveryCallSaysThatAnAddressIsNotAGavelServerWhateverItAnswers(t *testing.T) {
+	ctx := context.Background()
+	calls := callsOfTheServer()
+	calls["DefaultBranch"] = func(client *gavelserver.Client) error {
+		_, err := client.DefaultBranch(ctx, "core")
+		return fmt.Errorf("DefaultBranch: %w", err)
+	}
+	calls["ListRuns"] = func(client *gavelserver.Client) error {
+		_, err := client.ListRuns(ctx, "core", "", 10)
+		return fmt.Errorf("ListRuns: %w", err)
+	}
+	for _, status := range []int{http.StatusOK, http.StatusNotFound, http.StatusBadGateway} {
+		for name, call := range calls {
+			t.Run(fmt.Sprintf("%s %d", name, status), func(t *testing.T) {
+				err := call(answeringHTML(t, status))
+
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "without the problem document of the API")
+				assert.Contains(t, err.Error(), "that address is not a gavel server")
+				assert.NotContains(t, err.Error(), "status 200")
+			})
+		}
+	}
+}

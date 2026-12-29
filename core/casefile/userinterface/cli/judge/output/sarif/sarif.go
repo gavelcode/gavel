@@ -137,9 +137,15 @@ func documentOf(report Report) document {
 	for _, failure := range report.ToolFailures {
 		current := runFor(nameOf(names, failure.Tool))
 		if len(current.Invocations) == 0 {
-			current.Invocations = []invocation{{ExecutionSuccessful: false, Notifications: []notification{}}}
+			current.Invocations = []invocation{{ExecutionSuccessful: true, Notifications: []notification{}}}
 		}
-		current.Invocations[0].Notifications = append(current.Invocations[0].Notifications, notification{Level: levelError, Message: message{Text: failure.Reason}})
+		level := levelError
+		if failure.Degraded {
+			level = levelWarning
+		} else {
+			current.Invocations[0].ExecutionSuccessful = false
+		}
+		current.Invocations[0].Notifications = append(current.Invocations[0].Notifications, notification{Level: level, Message: message{Text: failure.Reason}})
 	}
 	slices.SortStableFunc(doc.Runs, func(a, b run) int { return compare(a.Tool.Driver.Name, b.Tool.Driver.Name) })
 	return doc

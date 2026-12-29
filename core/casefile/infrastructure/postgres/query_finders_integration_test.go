@@ -83,10 +83,10 @@ func TestCaseFileQueryGetByID(t *testing.T) {
 }
 
 func TestCaseFileQueryListSaysWhichRunsWereIncomplete(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	cfRepo := casefilepostgres.NewRepository(db)
-	query := casefilepostgres.NewCaseFileFinder(db)
+	conn := setupDB(t)
+	project := insertTestProject(t, conn)
+	cfRepo := casefilepostgres.NewRepository(conn)
+	query := casefilepostgres.NewCaseFileFinder(conn)
 	ctx := context.Background()
 
 	whole := newTestCaseFile(t, project.ID(), "whole", "main")
@@ -94,7 +94,7 @@ func TestCaseFileQueryListSaysWhichRunsWereIncomplete(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, cfRepo.Save(ctx, whole))
 	require.NoError(t, cfRepo.Save(ctx, partial))
-	_, err = db.ExecContext(ctx, "UPDATE rulings SET state = 'incomplete' WHERE casefile_id = $1", partial.ID().String())
+	_, err = conn.ExecContext(ctx, "UPDATE rulings SET state = 'incomplete' WHERE casefile_id = $1", partial.ID().String())
 	require.NoError(t, err)
 
 	items, _, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)

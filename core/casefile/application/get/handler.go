@@ -26,7 +26,7 @@ func (h *Handler) Execute(ctx context.Context, q Query) (*CaseFileDetail, error)
 	tenantID := q.TenantID()
 	detail, err := h.getter.GetByID(ctx, tenantID, q.ID())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("find case file %s: %w", q.ID(), err)
 	}
 	projectID, err := projectvo.ParseProjectID(detail.ProjectID)
 	if err != nil {

@@ -130,7 +130,7 @@ func TestExecuteFailsWhenTheKeysOfTheProjectsOfTheRunsCannotBeRead(t *testing.T)
 
 	_, err = list.NewHandler(fake, gavelspaces, &fakeProjects{}, &fakeProjectKeys{err: boom}).Execute(context.Background(), query)
 
-	assert.ErrorIs(t, err, boom)
+	require.ErrorIs(t, err, boom)
 	assert.ErrorContains(t, err, "project keys of the runs")
 }
 

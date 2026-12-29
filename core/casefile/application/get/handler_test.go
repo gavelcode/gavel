@@ -120,7 +120,7 @@ func TestExecuteFailsWhenTheKeyOfTheProjectCannotBeRead(t *testing.T) {
 
 	_, err = get.NewHandler(fake, &fakeKeys{err: cause}).Execute(context.Background(), query)
 
-	assert.ErrorIs(t, err, cause)
+	require.ErrorIs(t, err, cause)
 	assert.ErrorContains(t, err, "project key of the case file")
 }
 

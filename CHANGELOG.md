@@ -187,6 +187,18 @@
 
 ### CLI
 
+- **Fixed: the CLI reads Bazel and git the same on every machine.** Bazel is
+  asked for plain text (`--color=no`, `--noshow_timestamps`) wherever its text
+  is read, an aspect with parameters keeps its files, the changed lines do not
+  depend on `diff.interHunkContext` or `diff.renames`, a local default branch
+  that is behind no longer makes the work of others new code, a branch named
+  like a tag is named by its name, and `--timeout` running out while git is
+  asked says so instead of advising `--commit`.
+- **Fixed: an address that is not a gavel server says so whatever it answers,
+  and a 401 says what to do** (give a token with `GAVEL_TOKEN` or `--token`,
+  or the one given is not accepted) instead of advising to go on without the
+  server.
+
 - **Fixed: `gavel lint --target-file` of a file that no analyzer looks at says
   so** (`nobody_analyses` in the JSON, which `gavel_lint_file` prints) instead
   of failing with "at least one evidence is required"; a project without
@@ -456,6 +468,17 @@
   nor digit is refused with that rule.
 
 ### Server
+
+- **Fixed: an evidence without the field its subtype needs, or with more than
+  one content, is refused (400).** `{"architecture":{"violation":[]}}` and an
+  empty `license`, `tool_execution`, `coverage` or `new_code_coverage` object
+  stored a run that found nothing and the gate passed. An empty list or a zero
+  that is sent is still valid.
+- **Fixed: the runs of one commit are told apart by their start.** Moments
+  are stored with microseconds (migration 00037) so six runs that start in the
+  same second no longer leave a random one; when the start is equal the run
+  opened last stays. A run stored before the report that stands was marked
+  shows its findings once it is judged.
 
 - **Fixed: the coverage of a run, the report that stands for a repeated
   finding and the files of an evidence are worked out and stored once.** The
@@ -774,6 +797,8 @@
 
 ### Web
 
+- **A run that is no longer there says so** instead of "0 findings".
+
 - **Giving a temporary password says the person's tokens wait** until they
   change it.
 - **The pull request pages show what was judged.** The list drops the state
@@ -898,6 +923,11 @@
   the git configuration.
 
 ### API
+
+- **Fixed: `GET /findings` of a run that was replaced, and `GET /findings` or
+  `GET /casefiles` of a project that does not exist, answer 404, not an empty
+  list.** `GET /projects/{key}/baseline` says in `branch` which branch the
+  baseline is from (the reference branch when the one asked has none).
 
 - **Breaking: a token never does more than its owner's current role allows.**
   A token keeps only the scopes that can be granted to its owner today:

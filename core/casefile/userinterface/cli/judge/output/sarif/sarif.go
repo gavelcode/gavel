@@ -3,9 +3,11 @@ package sarif
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 )
@@ -29,8 +31,25 @@ type document struct {
 }
 
 type run struct {
-	Tool    tool     `json:"tool"`
-	Results []result `json:"results"`
+	Tool        tool         `json:"tool"`
+	Invocations []invocation `json:"invocations,omitempty"`
+	Results     []result     `json:"results"`
+}
+
+type invocation struct {
+	ExecutionSuccessful bool           `json:"executionSuccessful"`
+	Notifications       []notification `json:"toolExecutionNotifications"`
+}
+
+type notification struct {
+	Level   string  `json:"level"`
+	Message message `json:"message"`
+}
+
+type Report struct {
+	Findings      []evidencedto.Finding
+	ReportedTools []string
+	ToolFailures  []evidencedto.ToolFailure
 }
 
 type tool struct {
@@ -75,8 +94,8 @@ type region struct {
 	StartLine int `json:"startLine"`
 }
 
-func Write(path string, findings []evidencedto.Finding) error {
-	data, err := json.MarshalIndent(documentOf(findings), "", "  ")
+func Write(path string, report Report) error {
+	data, err := json.MarshalIndent(documentOf(report), "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode SARIF: %w", err)
 	}
@@ -87,35 +106,62 @@ func Write(path string, findings []evidencedto.Finding) error {
 	return os.WriteFile(path, data, filePermission)
 }
 
-func documentOf(findings []evidencedto.Finding) document {
+func documentOf(report Report) document {
 	doc := document{Schema: schema, Version: version, Runs: []run{}}
+	names := namesOf(report)
 	tools := make(map[string]int)
-	seen := make(map[evidencedto.Finding]bool)
-	ordered := slices.Clone(findings)
-	slices.SortStableFunc(ordered, func(a, b evidencedto.Finding) int {
-		if a.Tool != b.Tool {
-			return compare(a.Tool, b.Tool)
+	runFor := func(name string) *run {
+		index, known := tools[name]
+		if !known {
+			index = len(doc.Runs)
+			tools[name] = index
+			doc.Runs = append(doc.Runs, run{Tool: tool{Driver: driver{Name: name, Rules: []rule{}}}, Results: []result{}})
 		}
-		return 0
-	})
-	for _, finding := range ordered {
+		return &doc.Runs[index]
+	}
+	for _, name := range names {
+		runFor(name)
+	}
+	seen := make(map[evidencedto.Finding]bool)
+	for _, finding := range report.Findings {
 		if seen[finding] {
 			continue
 		}
 		seen[finding] = true
-		index, known := tools[finding.Tool]
-		if !known {
-			index = len(doc.Runs)
-			tools[finding.Tool] = index
-			doc.Runs = append(doc.Runs, run{Tool: tool{Driver: driver{Name: finding.Tool, Rules: []rule{}}}, Results: []result{}})
-		}
-		current := &doc.Runs[index]
+		current := runFor(nameOf(names, finding.Tool))
 		if !slices.ContainsFunc(current.Tool.Driver.Rules, func(r rule) bool { return r.ID == finding.RuleID }) {
 			current.Tool.Driver.Rules = append(current.Tool.Driver.Rules, rule{ID: finding.RuleID})
 		}
 		current.Results = append(current.Results, resultOf(finding))
 	}
+	for _, failure := range report.ToolFailures {
+		current := runFor(nameOf(names, failure.Tool))
+		if len(current.Invocations) == 0 {
+			current.Invocations = []invocation{{ExecutionSuccessful: false, Notifications: []notification{}}}
+		}
+		current.Invocations[0].Notifications = append(current.Invocations[0].Notifications, notification{Level: levelError, Message: message{Text: failure.Reason}})
+	}
+	slices.SortStableFunc(doc.Runs, func(a, b run) int { return compare(a.Tool.Driver.Name, b.Tool.Driver.Name) })
 	return doc
+}
+
+func namesOf(report Report) []string {
+	names := slices.Clone(report.ReportedTools)
+	for _, failure := range report.ToolFailures {
+		if nameOf(names, failure.Tool) == failure.Tool && !slices.Contains(names, failure.Tool) {
+			names = append(names, failure.Tool)
+		}
+	}
+	return names
+}
+
+func nameOf(names []string, tool string) string {
+	for _, name := range names {
+		if strings.EqualFold(name, tool) {
+			return name
+		}
+	}
+	return tool
 }
 
 func compare(a, b string) int {
@@ -129,7 +175,7 @@ func compare(a, b string) int {
 }
 
 func resultOf(finding evidencedto.Finding) result {
-	physical := physicalLocation{ArtifactLocation: artifactLocation{URI: filepath.ToSlash(finding.FilePath)}}
+	physical := physicalLocation{ArtifactLocation: artifactLocation{URI: uriOf(finding.FilePath)}}
 	if finding.Line > 0 {
 		physical.Region = &region{StartLine: finding.Line}
 	}
@@ -153,4 +199,9 @@ func levelOf(severity string) string {
 		return levelWarning
 	}
 	return levelNote
+}
+
+func uriOf(path string) string {
+	relative := strings.TrimLeft(filepath.ToSlash(path), "/")
+	return (&url.URL{Path: relative}).String()
 }

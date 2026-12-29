@@ -25,6 +25,15 @@ type document struct {
 				} `json:"rules"`
 			} `json:"driver"`
 		} `json:"tool"`
+		Invocations []struct {
+			ExecutionSuccessful bool `json:"executionSuccessful"`
+			Notifications       []struct {
+				Level   string `json:"level"`
+				Message struct {
+					Text string `json:"text"`
+				} `json:"message"`
+			} `json:"toolExecutionNotifications"`
+		} `json:"invocations"`
 		Results []struct {
 			RuleID  string `json:"ruleId"`
 			Level   string `json:"level"`
@@ -48,8 +57,13 @@ type document struct {
 
 func written(t *testing.T, findings []evidencedto.Finding) document {
 	t.Helper()
+	return writtenReport(t, sarif.Report{Findings: findings})
+}
+
+func writtenReport(t *testing.T, report sarif.Report) document {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "nested", "report.sarif")
-	require.NoError(t, sarif.Write(path, findings))
+	require.NoError(t, sarif.Write(path, report))
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
 	var doc document
@@ -113,8 +127,64 @@ func TestWriteWithoutFindingsWritesADocumentWithoutRuns(t *testing.T) {
 }
 
 func TestWriteCreatesTheDirectoryAndSaysWhyItCannot(t *testing.T) {
-	err := sarif.Write("/dev/null/bad/report.sarif", nil)
+	err := sarif.Write("/dev/null/bad/report.sarif", sarif.Report{})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "create directory")
+}
+
+func TestWriteHasARunForAToolThatLookedAndFoundNothing(t *testing.T) {
+	doc := writtenReport(t, sarif.Report{
+		ReportedTools: []string{"pmd", "revive"},
+		Findings:      []evidencedto.Finding{{Tool: "revive", RuleID: "r1", Severity: "warning", FilePath: "a.go", Line: 3, Message: "m"}},
+	})
+
+	require.Len(t, doc.Runs, 2)
+	assert.Equal(t, "pmd", doc.Runs[0].Tool.Driver.Name)
+	assert.NotNil(t, doc.Runs[0].Results)
+	assert.Empty(t, doc.Runs[0].Results)
+	assert.Equal(t, "revive", doc.Runs[1].Tool.Driver.Name)
+	assert.Len(t, doc.Runs[1].Results, 1)
+}
+
+func TestWriteHasARunForEachToolOfACleanProject(t *testing.T) {
+	doc := writtenReport(t, sarif.Report{ReportedTools: []string{"pmd"}})
+
+	require.Len(t, doc.Runs, 1)
+	assert.Equal(t, "pmd", doc.Runs[0].Tool.Driver.Name)
+	assert.Empty(t, doc.Runs[0].Results)
+}
+
+func TestWriteNamesARunOfATheToolTheSameWithAndWithoutFindings(t *testing.T) {
+	doc := writtenReport(t, sarif.Report{
+		ReportedTools: []string{"spotbugs"},
+		Findings:      []evidencedto.Finding{{Tool: "SpotBugs", RuleID: "r1", Severity: "warning", FilePath: "A.java", Line: 3, Message: "m"}},
+	})
+
+	require.Len(t, doc.Runs, 1)
+	assert.Equal(t, "spotbugs", doc.Runs[0].Tool.Driver.Name)
+	assert.Len(t, doc.Runs[0].Results, 1)
+}
+
+func TestWriteSaysThatAToolThatFailedDidNotLookAtEverything(t *testing.T) {
+	doc := writtenReport(t, sarif.Report{
+		ReportedTools: []string{"pmd"},
+		ToolFailures:  []evidencedto.ToolFailure{{Tool: "pmd", Reason: "analysis incomplete"}, {Tool: "eslint", Reason: "no SARIF produced"}},
+	})
+
+	require.Len(t, doc.Runs, 2)
+	for _, each := range doc.Runs {
+		require.Len(t, each.Invocations, 1, each.Tool.Driver.Name)
+		assert.False(t, each.Invocations[0].ExecutionSuccessful)
+		require.Len(t, each.Invocations[0].Notifications, 1)
+		assert.Equal(t, "error", each.Invocations[0].Notifications[0].Level)
+	}
+	assert.Equal(t, "eslint", doc.Runs[0].Tool.Driver.Name)
+	assert.Equal(t, "no SARIF produced", doc.Runs[0].Invocations[0].Notifications[0].Message.Text)
+}
+
+func TestWriteGivesAPathAsARelativeURI(t *testing.T) {
+	doc := written(t, []evidencedto.Finding{{Tool: "t", RuleID: "a", Severity: "error", FilePath: "/apps/my app/a#b.go", Line: 1, Message: "m"}})
+
+	assert.Equal(t, "apps/my%20app/a%23b.go", doc.Runs[0].Results[0].Locations[0].PhysicalLocation.ArtifactLocation.URI)
 }

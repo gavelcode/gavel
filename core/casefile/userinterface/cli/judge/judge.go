@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -325,11 +326,17 @@ func emitSARIF(writer io.Writer, results []judgeworkspace.ProjectResult, opts Op
 	if opts.OutputSARIF == "" {
 		return nil
 	}
-	var findings []evidencedto.Finding
+	var report sarif.Report
 	for _, r := range results {
-		findings = append(findings, r.Findings...)
+		report.Findings = append(report.Findings, r.Findings...)
+		report.ToolFailures = append(report.ToolFailures, r.ToolFailures...)
+		for _, reported := range r.ReportedTools {
+			if !slices.Contains(report.ReportedTools, reported) {
+				report.ReportedTools = append(report.ReportedTools, reported)
+			}
+		}
 	}
-	if err := sarif.Write(opts.OutputSARIF, findings); err != nil {
+	if err := sarif.Write(opts.OutputSARIF, report); err != nil {
 		return fmt.Errorf("write SARIF output: %w", err)
 	}
 	if !opts.JSONOutput {

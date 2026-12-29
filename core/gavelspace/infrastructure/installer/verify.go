@@ -29,6 +29,17 @@ func (s StructureOnly) VerifyStructure(workspacePath string) ([]string, error) {
 	return verifyFiles(workspacePath), nil
 }
 
+func (s StructureOnly) VerifyTooling(workspacePath string, selection map[string][]string) ([]string, error) {
+	if _, err := os.Stat(filepath.Join(workspacePath, "MODULE.bazel")); err != nil {
+		return nil, nil
+	}
+	deps, err := moduledeps.Detect(workspacePath)
+	if err != nil {
+		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+	}
+	return undeclaredToolModules(selection, catalog.Deps(deps)), nil
+}
+
 func verifyStructure(workspacePath string, selection map[string][]string, toolingKnown bool) []string {
 	issues := verifyFiles(workspacePath)
 	if !hasIssue(issues, ".bazelrc") {
@@ -104,6 +115,11 @@ func missingModules(workspacePath string, selection map[string][]string, tooling
 	if !toolingKnown {
 		return issues
 	}
+	return append(issues, undeclaredToolModules(selection, deps)...)
+}
+
+func undeclaredToolModules(selection map[string][]string, deps catalog.Deps) []string {
+	var issues []string
 	for _, module := range toModuleData(selection, deps).Modules {
 		if !deps[module] {
 			issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is declared neither in MODULE.bazel nor in %s, and the tooling needs it", module, GavelModule))

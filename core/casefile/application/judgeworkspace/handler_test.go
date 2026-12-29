@@ -54,11 +54,20 @@ func (f *fakeSource) Branch(_ context.Context, workspace string) (string, error)
 }
 
 type fakeVerifier struct {
-	issues []string
-	err    error
+	issues  []string
+	err     error
+	tooling []string
+	asked   *map[string][]string
 }
 
 func (f fakeVerifier) VerifyStructure(string) ([]string, error) { return f.issues, f.err }
+
+func (f fakeVerifier) VerifyTooling(_ string, selection map[string][]string) ([]string, error) {
+	if f.asked != nil {
+		*f.asked = selection
+	}
+	return f.tooling, f.err
+}
 
 type fakeRegistrar struct {
 	view declaredworkspace.Workspace
@@ -257,6 +266,22 @@ func TestExecute_AWorkspaceWithStructureIssuesTellsEachOneAndStops(t *testing.T)
 	require.ErrorIs(t, err, judgeworkspace.ErrStructureInvalid)
 	assert.Equal(t, []string{"missing .bazelrc", "bad MODULE.bazel"}, setup.progress.issues)
 	assert.Empty(t, setup.registrar.got.Workspace, "the config is not read when the structure is invalid")
+}
+
+func TestExecute_AToolWhoseModuleIsMissingStopsTheRunBeforeBazelSeesIt(t *testing.T) {
+	setup := newFixture(t)
+	var asked map[string][]string
+	setup.deps.Verifier = fakeVerifier{tooling: []string{"bazel_dep(name = \"gavel_tools_java\") is declared neither in MODULE.bazel nor in .gavel/gavel.MODULE.bazel, and the tooling needs it"}, asked: &asked}
+	setup.registrar.view = declaredworkspace.Workspace{TenantID: localTenantID, Projects: []declaredworkspace.Project{
+		{Name: "a", ToolSelection: map[string][]string{"go": {"golangci-lint"}}},
+		{Name: "b", ToolSelection: map[string][]string{"java": {"pmd"}, "go": {"archtest"}}},
+	}}
+
+	_, err := setup.execute(t, "/ws")
+
+	require.ErrorIs(t, err, judgeworkspace.ErrStructureInvalid)
+	assert.Contains(t, setup.progress.issues[0], "gavel_tools_java")
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint", "archtest"}, "java": {"pmd"}}, asked)
 }
 
 func TestExecute_AVerifierThatFailsStopsTheRun(t *testing.T) {

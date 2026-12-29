@@ -444,3 +444,22 @@ func TestInstall_AnImportOrATryImportOfTheGavelBazelrcWithAnySpacesIsNotAddedAga
 		assert.False(t, modified[".bazelrc"], spelling)
 	}
 }
+
+func TestVerifyTooling_NamesTheModuleAToolNeedsAndIsNotDeclared(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+
+	issues, err := installer.NewInstaller().WithoutTooling().VerifyTooling(root, map[string][]string{"java": {"pmd"}})
+
+	require.NoError(t, err)
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], "gavel_tools_java")
+}
+
+func TestVerifyTooling_AToolWhoseModuleIsThereHasNoIssue(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+
+	issues, err := installer.NewInstaller().WithoutTooling().VerifyTooling(root, allOf("go"))
+
+	require.NoError(t, err)
+	assert.Empty(t, issues)
+}

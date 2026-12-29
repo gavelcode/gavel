@@ -177,6 +177,8 @@ type stubVerifier struct{}
 
 func (stubVerifier) VerifyStructure(string) ([]string, error) { return nil, nil }
 
+func (stubVerifier) VerifyTooling(string, map[string][]string) ([]string, error) { return nil, nil }
+
 type stubWorkspaceVerifier struct{}
 
 func (stubWorkspaceVerifier) VerifyStructure(string, map[string][]string) ([]string, error) {

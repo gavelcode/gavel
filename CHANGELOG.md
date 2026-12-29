@@ -899,6 +899,15 @@
 
 ### API
 
+- **Fixed: a cursor that is not a `next_cursor` is refused, and a refusal
+  says its reason.** `cursor=zzz`, or a cursor the client re-padded, answered
+  the first page and a client that paged that way never ended; every list now
+  answers 400. A 4xx says the reason and not the path inside the program
+  ("judge: save case file: ... upsert casefile: ..."), in the API and in the
+  `gavel-server` commands, which keep the whole chain in their log. The 409
+  of a run changed at the same time says that sending it again is safe. The
+  400s name the fields as the contract does (`display_name`, `commit_sha`,
+  `max_warning`), and the contract declares the 403 and the 400 of the reads.
 - **Breaking: a token never does more than its owner's current role allows.**
   A token keeps only the scopes that can be granted to its owner today:
   `read` to anybody, `ingest` to maintainers and administrators,

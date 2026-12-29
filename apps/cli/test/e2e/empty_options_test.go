@@ -16,6 +16,11 @@ import (
 
 func runGavelWithoutTheEnvironmentOfCI(t *testing.T, dir string, args ...string) gavelResult {
 	t.Helper()
+	return runGavelWithEnvironment(t, dir, nil, args...)
+}
+
+func runGavelWithEnvironment(t *testing.T, dir string, extra []string, args ...string) gavelResult {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, gavelBinary(t), args...)
@@ -26,6 +31,7 @@ func runGavelWithoutTheEnvironmentOfCI(t *testing.T, dir string, args ...string)
 		}
 		cmd.Env = append(cmd.Env, entry)
 	}
+	cmd.Env = append(cmd.Env, extra...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

@@ -53,6 +53,7 @@ func summariesOf(results []judgeworkspace.ProjectResult) []render.ProjectSummary
 	}
 	return summaries
 }
+
 func warnGateAdopted(stderr io.Writer, results []judgeworkspace.ProjectResult) error {
 	for _, projResult := range results {
 		if !projResult.GateAdopted {
@@ -64,6 +65,7 @@ func warnGateAdopted(stderr io.Writer, results []judgeworkspace.ProjectResult) e
 	}
 	return nil
 }
+
 func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, skipped []judgeworkspace.SkippedProject, mode Mode, startedAt time.Time) error {
 	if mode.JSON {
 		if err := outputjson.Write(writer, results, skipped); err != nil {
@@ -126,12 +128,14 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, skipp
 	}
 	return nil
 }
+
 func notComparedOf(newness judgeworkspace.Newness) string {
 	if newness.Findings == judgeworkspace.AbsoluteRun {
 		return newness.Findings.String()
 	}
 	return ""
 }
+
 func countsOf(result judgeworkspace.ProjectResult) render.Counts {
 	return render.Counts{
 		Findings:      result.FindingsCount,
@@ -141,12 +145,14 @@ func countsOf(result judgeworkspace.ProjectResult) render.Counts {
 		NotCompared:   notComparedOf(result.Newness),
 	}
 }
+
 func judgedLine(result judgeworkspace.ProjectResult) string {
 	if result.JudgedBy == judgeworkspace.JudgedByServer && result.GateFrom != preparegate.FromNone {
 		return render.JudgedByServer(result.ServerURL)
 	}
 	return render.JudgedWithGate(result.Name, result.GateFrom, result.ServerURL)
 }
+
 func coverageDisplay(result judgeworkspace.ProjectResult) render.CoverageDisplay {
 	switch {
 	case result.CoverageSkipped:
@@ -156,6 +162,7 @@ func coverageDisplay(result judgeworkspace.ProjectResult) render.CoverageDisplay
 	}
 	return render.CoverageShown
 }
+
 func emitSARIF(writer io.Writer, results []judgeworkspace.ProjectResult, mode Mode) error {
 	if mode.SARIFPath == "" {
 		return nil
@@ -180,6 +187,7 @@ func emitSARIF(writer io.Writer, results []judgeworkspace.ProjectResult, mode Mo
 	}
 	return nil
 }
+
 func emitLCOV(writer io.Writer, results []judgeworkspace.ProjectResult, mode Mode) error {
 	if mode.LCOVPath == "" {
 		return nil
@@ -202,6 +210,7 @@ func emitLCOV(writer io.Writer, results []judgeworkspace.ProjectResult, mode Mod
 	}
 	return nil
 }
+
 func writeLCOV(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), lcovDirPermission); err != nil {
 		return fmt.Errorf("create lcov directory: %w", err)
@@ -211,12 +220,14 @@ func writeLCOV(path string, data []byte) error {
 	}
 	return nil
 }
+
 func rulingLine(ruling finalize.RulingView, last bool) string {
 	if ruling.WasNotEvaluated() {
 		return render.RulingNotEvaluatedLine(ruling.Subtype, last)
 	}
 	return render.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)
 }
+
 func archSummaryOf(result judgeworkspace.ProjectResult) render.ArchSummary {
 	return render.ArchSummary{
 		Compared: result.Delta.HasArchPrevious,

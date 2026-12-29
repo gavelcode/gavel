@@ -57,6 +57,10 @@ func changeEmailCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("change the email: %w", err)
 			}
+			if !result.Changed {
+				logger.Info("email not changed: the person already has it", "tenant", tenantSlug, "user_id", result.UserID, "email", result.Email)
+				return nil
+			}
 			logger.Info("email changed", "tenant", tenantSlug, "user_id", result.UserID, "email", result.Email)
 			return nil
 		},

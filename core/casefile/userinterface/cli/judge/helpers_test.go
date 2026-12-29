@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 )
 
 func TestPrintBaselineStatus_WithPreviousBaseline(t *testing.T) {
@@ -187,11 +189,9 @@ func TestTerminal_TheNoticesAreLoggedAsWarningsWithTheirAttributes(t *testing.T)
 	var logs bytes.Buffer
 	progress := terminal{log: slog.New(slog.NewTextHandler(&logs, nil))}
 
-	progress.PullRequestWithoutServer(context.Background())
 	progress.PullRequestWithoutBranch(context.Background(), "backend", 42)
 	progress.DefaultBranchDiffers(context.Background(), "backend", judgeworkspace.DefaultBranchDifference{ProjectKey: "my-service", Server: "master", Declared: "main"})
 
-	assert.Contains(t, logs.String(), `level=WARN msg="--pr-number only files the pull request on a server: pass --server (or declare one) to keep it; this run files nothing"`)
 	assert.Contains(t, logs.String(), `project=backend "pull request"=42`)
 	assert.Contains(t, logs.String(), "pass --pr-branch")
 	assert.Contains(t, logs.String(), `project=backend server=master gavel.yaml=main "change it with"="PUT /api/v1/projects/my-service/default-branch"`)
@@ -199,6 +199,7 @@ func TestTerminal_TheNoticesAreLoggedAsWarningsWithTheirAttributes(t *testing.T)
 
 func TestExplained_TheAdviceOfTheCommandIsAddedAtTheEnd(t *testing.T) {
 	cause := errors.New("status 503")
+	notKnown := fmt.Errorf("fetch baseline: status 401: no token was given: give one with GAVEL_TOKEN or --token: %w", sendtoserver.ErrNotAuthenticated)
 	cases := map[string]struct {
 		err  error
 		want string
@@ -209,6 +210,10 @@ func TestExplained_TheAdviceOfTheCommandIsAddedAtTheEnd(t *testing.T) {
 		"gate": {err: judgeworkspace.GateOnServerUnreadableError{Cause: cause},
 			want: "the quality gate on the server could not be read: status 503; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml"},
 		"anything else": {err: cause, want: "status 503"},
+		"baseline of a server that does not know who asks": {err: judgeworkspace.BaselineOnServerUnreadableError{Server: "https://gavel.example.com", Cause: notKnown},
+			want: "the baseline on the server https://gavel.example.com could not be read: " + notKnown.Error()},
+		"gate of a server that does not know who asks": {err: judgeworkspace.GateOnServerUnreadableError{Cause: notKnown},
+			want: "the quality gate on the server could not be read: " + notKnown.Error()},
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {

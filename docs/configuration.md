@@ -323,7 +323,7 @@ on, so a package without tests is in the report; what it lists follows
 `instrumentation_filter`. The failing
 ruling names every file with executable lines and none covered, whether the
 report listed it without lines or with all of them at zero hits, in alphabetical
-order: `46.9% coverage (min 90.0%); not run by any test: cmd/main.go,
+order: `46.9% coverage (min 90.0%); no coverage was recorded for: cmd/main.go,
 b.go, c.go and 4 more` (three names at most). Tests, `testdata` and generated
 files (by name, or by the `// Code generated … DO NOT EDIT.` header of a Go file)
 never count, and neither do lines without code (types, interfaces, constants,
@@ -336,7 +336,9 @@ estimate of its lines otherwise. A report with no
 measured line at all is `coverage was not measured`, as before.
 
 **`new_code_coverage`** — minimum coverage percentage of the lines changed
-since the merge base with the project's default branch, in the working tree:
+since the merge base with the project's default branch (the local branch or
+`origin/<branch>`, whichever is nearer to `HEAD`, so a local branch that is behind
+does not make the work of others new code), in the working tree:
 committed or not, and every line of a new text file that git does not ignore.
 The `min` field is
 required when this rule is present. A change with no executable lines passes.

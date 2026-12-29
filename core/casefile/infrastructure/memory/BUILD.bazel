@@ -30,6 +30,7 @@ go_test(
         "baseline_repository_test.go",
         "case_file_repository_test.go",
         "local_registry_test.go",
+        "runs_started_together_test.go",
     ],
     deps = [
         ":memory",
@@ -42,6 +43,7 @@ go_test(
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/offer",
         "//core/casefile/domain/valueobjects/standing",
+        "//core/casefile/domain/valueobjects/verdict",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",

@@ -64,9 +64,10 @@ func TestNewQuery(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { list.NewHandler(nil, &fakeGavelspaces{}, &fakeProjects{}) })
-	assert.Panics(t, func() { list.NewHandler(&fakeCaseFileLister{}, nil, &fakeProjects{}) })
-	assert.Panics(t, func() { list.NewHandler(&fakeCaseFileLister{}, &fakeGavelspaces{}, nil) })
+	assert.Panics(t, func() { list.NewHandler(nil, &fakeGavelspaces{}, &fakeProjects{}, everyProjectIsKnown()) })
+	assert.Panics(t, func() { list.NewHandler(&fakeCaseFileLister{}, nil, &fakeProjects{}, everyProjectIsKnown()) })
+	assert.Panics(t, func() { list.NewHandler(&fakeCaseFileLister{}, &fakeGavelspaces{}, nil, everyProjectIsKnown()) })
+	assert.Panics(t, func() { list.NewHandler(&fakeCaseFileLister{}, &fakeGavelspaces{}, &fakeProjects{}, nil) })
 }
 
 func TestExecuteReturnsResult(t *testing.T) {
@@ -89,7 +90,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 		},
 	}
 	fake := &fakeCaseFileLister{items: expected, total: 42}
-	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeProjects{})
+	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeProjects{}, everyProjectIsKnown())
 
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectID, Gavelspace: ""}, 10, 0)
 	require.NoError(t, err)
@@ -104,7 +105,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 func TestExecutePropagatesError(t *testing.T) {
 	queryErr := errors.New("connection failed")
 	fake := &fakeCaseFileLister{err: queryErr}
-	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeProjects{})
+	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeProjects{}, everyProjectIsKnown())
 
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectID, Gavelspace: ""}, 10, 0)
 	require.NoError(t, err)
@@ -126,7 +127,7 @@ func TestExecuteFiltersByTheProjectsOfTheGavelspace(t *testing.T) {
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: "", Gavelspace: "gavel"}, 10, 0)
 	require.NoError(t, err)
 
-	_, err = list.NewHandler(fake, gavelspaces, &fakeProjects{}).Execute(context.Background(), query)
+	_, err = list.NewHandler(fake, gavelspaces, &fakeProjects{}, everyProjectIsKnown()).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"gavel"}, gavelspaces.asked)
@@ -138,7 +139,7 @@ func TestExecuteAnswersEmptyForAGavelspaceWithoutProjectsWithoutAskingTheFinder(
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: "", Gavelspace: "unknown"}, 10, 0)
 	require.NoError(t, err)
 
-	result, err := list.NewHandler(fake, &fakeGavelspaces{}, &fakeProjects{}).Execute(context.Background(), query)
+	result, err := list.NewHandler(fake, &fakeGavelspaces{}, &fakeProjects{}, everyProjectIsKnown()).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Empty(t, result.Items)
@@ -152,7 +153,7 @@ func TestExecuteDoesNotAskForGavelspaceProjectsWithoutAGavelspace(t *testing.T) 
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectID, Gavelspace: ""}, 10, 0)
 	require.NoError(t, err)
 
-	_, err = list.NewHandler(fake, gavelspaces, &fakeProjects{}).Execute(context.Background(), query)
+	_, err = list.NewHandler(fake, gavelspaces, &fakeProjects{}, everyProjectIsKnown()).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Empty(t, gavelspaces.asked)
@@ -165,7 +166,7 @@ func TestExecutePropagatesAGavelspaceFailure(t *testing.T) {
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: "", Gavelspace: "gavel"}, 10, 0)
 	require.NoError(t, err)
 
-	_, err = list.NewHandler(&fakeCaseFileLister{}, &fakeGavelspaces{err: boom}, &fakeProjects{}).Execute(context.Background(), query)
+	_, err = list.NewHandler(&fakeCaseFileLister{}, &fakeGavelspaces{err: boom}, &fakeProjects{}, everyProjectIsKnown()).Execute(context.Background(), query)
 
 	assert.ErrorIs(t, err, boom)
 }
@@ -175,7 +176,7 @@ func TestExecuteAsksTheFinderForTheBranch(t *testing.T) {
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectID, Branch: "trunk"}, 10, 0)
 	require.NoError(t, err)
 
-	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeProjects{}).Execute(context.Background(), query)
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeProjects{}, everyProjectIsKnown()).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Equal(t, "trunk", fake.branch)
@@ -187,7 +188,7 @@ func TestExecuteResolvesTheKeyOfTheProjectThroughTheContextThatOwnsIt(t *testing
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectKey: "core"}, 10, 0)
 	require.NoError(t, err)
 
-	_, err = list.NewHandler(fake, &fakeGavelspaces{}, projects).Execute(context.Background(), query)
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, projects, everyProjectIsKnown()).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"core"}, projects.asked)
@@ -200,7 +201,7 @@ func TestExecuteOfAKeyThatDoesNotExistIsNotFoundAndAsksNothing(t *testing.T) {
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectKey: "ghost"}, 10, 0)
 	require.NoError(t, err)
 
-	_, err = list.NewHandler(fake, &fakeGavelspaces{}, projects).Execute(context.Background(), query)
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, projects, everyProjectIsKnown()).Execute(context.Background(), query)
 
 	require.Error(t, err)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
@@ -212,7 +213,7 @@ func TestExecuteOfAProjectIdDoesNotResolveAnyKey(t *testing.T) {
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectID}, 10, 0)
 	require.NoError(t, err)
 
-	_, err = list.NewHandler(&fakeCaseFileLister{}, &fakeGavelspaces{}, projects).Execute(context.Background(), query)
+	_, err = list.NewHandler(&fakeCaseFileLister{}, &fakeGavelspaces{}, projects, everyProjectIsKnown()).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Empty(t, projects.asked)
@@ -229,4 +230,39 @@ func TestNewQueryOfAKeyThatCannotExistIsAProjectThatIsNotFound(t *testing.T) {
 
 	require.ErrorIs(t, err, list.ErrUnknownProject)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestExecuteOfAProjectIdThatDoesNotExistIsNotFoundAndListsNothing(t *testing.T) {
+	fake := &fakeCaseFileLister{items: []list.CaseFileSummary{{ID: "cf-1"}}, total: 1}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: firstProject}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeProjects{}, &fakeProjectKeys{known: map[string]string{secondProject: "web"}}).Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, list.ErrUnknownProject)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+	assert.Zero(t, fake.calls)
+}
+
+func TestExecuteOfAProjectIdThatExistsListsItsCaseFiles(t *testing.T) {
+	fake := &fakeCaseFileLister{total: 1}
+	keys := &fakeProjectKeys{known: map[string]string{firstProject: "core"}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: firstProject}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeProjects{}, keys).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, fake.calls)
+	assert.Equal(t, []string{firstProject}, idsAsText(keys.asked[0]))
+}
+
+func TestExecutePropagatesAFailureToKnowTheProject(t *testing.T) {
+	boom := errors.New("projects down")
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: firstProject}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(&fakeCaseFileLister{}, &fakeGavelspaces{}, &fakeProjects{}, &fakeProjectKeys{err: boom}).Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, boom)
 }

@@ -43,6 +43,8 @@ type fakeVerdicts struct {
 	asked  string
 }
 
+func (f *fakeVerdicts) Forget(context.Context, string, []string) error { return nil }
+
 func (f *fakeVerdicts) Save(context.Context, string, []storedverdicts.Verdict) error { return nil }
 
 func (f *fakeVerdicts) Load(_ context.Context, workspace string) (storedverdicts.Loaded, error) {
@@ -314,6 +316,24 @@ func TestHandler_SummarisesEachProjectAndTheViolationsOfTheArchitecture(t *testi
 	assert.Equal(t, []reportchecks.Violation{{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "forbidden import"}}, setup.publisher.published.Violations)
 }
 
+func TestHandler_AViolationTheBaselineAlreadyAcceptsIsNotReported(t *testing.T) {
+	web := failed("web", "c1")
+	web.Violations = []storedverdicts.Violation{
+		{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "accepted", Status: storedverdicts.StatusExisting},
+		{Rule: "deny", SourcePkg: "web/c", TargetPkg: "web/d", Message: "forbidden import", Status: storedverdicts.StatusNew},
+		{Rule: "deny", SourcePkg: "web/e", TargetPkg: "web/f", Message: "no baseline to compare with"},
+	}
+	setup := newFixture(web)
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	assert.Equal(t, []reportchecks.Violation{
+		{Rule: "deny", SourcePkg: "web/c", TargetPkg: "web/d", Message: "forbidden import"},
+		{Rule: "deny", SourcePkg: "web/e", TargetPkg: "web/f", Message: "no baseline to compare with"},
+	}, setup.publisher.published.Violations)
+}
+
 func TestHandler_WithoutABaselineEveryFindingCountsAsNewAndTheReportSaysThereWasNothingToCompare(t *testing.T) {
 	first := failed("web", "c1")
 	first.Findings = []storedverdicts.Finding{
@@ -386,6 +406,7 @@ func TestHandler_ProjectCarriesWhetherTheRunWasAbsoluteAndWhatDidNotRunInFull(t 
 	verdict.Delta = &storedverdicts.Delta{HasPrevious: true, NewCount: 1}
 	verdict.Findings = []storedverdicts.Finding{{Tool: "revive"}, {Tool: "revive"}}
 	verdict.ToolFailures = []storedverdicts.ToolFailure{{Tool: "gosec", Reason: "timed out", Degraded: true}}
+	verdict.AnalysisIncomplete = true
 	setup := newFixture(verdict)
 
 	_, err := setup.run(t)
@@ -395,5 +416,19 @@ func TestHandler_ProjectCarriesWhetherTheRunWasAbsoluteAndWhatDidNotRunInFull(t 
 	assert.True(t, project.Absolute)
 	assert.False(t, project.Compared)
 	assert.Equal(t, []reportchecks.ToolFailure{{Tool: "gosec", Reason: "timed out", Degraded: true}}, project.Incomplete)
+	assert.True(t, project.AnalysisIncomplete)
 	assert.Equal(t, reportchecks.ConclusionSuccess, setup.publisher.published.Conclusion)
+}
+
+func TestHandler_AProjectThatWasNotJudgedIsReportedAsSuch(t *testing.T) {
+	ghost := failed("ghost", "c1")
+	ghost.Notes = []storedverdicts.Note{{Code: storedverdicts.NoteNotJudged, Text: "Project ghost was not judged: no target."}}
+	setup := newFixture(passed("core", "c1"), ghost)
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	require.Len(t, setup.publisher.published.Projects, 2)
+	assert.False(t, setup.publisher.published.Projects[0].NotJudged)
+	assert.True(t, setup.publisher.published.Projects[1].NotJudged)
 }

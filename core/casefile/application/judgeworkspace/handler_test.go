@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -72,8 +70,14 @@ func (f *fakeRegistrar) Register(_ context.Context, request declaredworkspace.Re
 }
 
 type fakeVerdicts struct {
-	saved [][]storedverdicts.Verdict
-	err   error
+	saved     [][]storedverdicts.Verdict
+	forgotten [][]string
+	err       error
+}
+
+func (f *fakeVerdicts) Forget(_ context.Context, _ string, projects []string) error {
+	f.forgotten = append(f.forgotten, projects)
+	return nil
 }
 
 func (f *fakeVerdicts) Save(_ context.Context, _ string, verdicts []storedverdicts.Verdict) error {
@@ -95,6 +99,10 @@ type nobodyOwns struct{}
 
 func (nobodyOwns) FindOwnerTarget(context.Context, string, string) (string, error) {
 	return "//core:core", nil
+}
+
+func (nobodyOwns) ReadsFile(context.Context, string, string, string, map[string][]string, bool) (bool, error) {
+	return true, nil
 }
 
 type nobodySources struct{}
@@ -138,10 +146,6 @@ func (r *recordingProgress) Working(judgeworkspace.Step) func() {
 
 func (r *recordingProgress) CheckoutWithoutBranch() error {
 	return r.record("checkout without branch")
-}
-
-func (r *recordingProgress) PullRequestWithoutServer(context.Context) {
-	r.calls = append(r.calls, "pull request without server")
 }
 
 func (r *recordingProgress) PullRequestWithoutBranch(context.Context, string, int) {}
@@ -347,16 +351,6 @@ func TestExecute_ATargetFileOutsideTheWorkspaceStopsTheRunBeforeAnyProject(t *te
 	assert.NotContains(t, setup.progress.calls, "project started")
 }
 
-func TestExecute_ABlankTargetFileIsRefused(t *testing.T) {
-	setup := newFixture(t)
-	workspace := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a\n"), 0o600))
-
-	_, err := setup.execute(t, workspace, judgeworkspace.WithTargetFile("  "))
-
-	require.EqualError(t, err, "execute: target file must not be empty")
-}
-
 func TestExecute_TheProgressIsToldInOrderAndTheVerdictIsStored(t *testing.T) {
 	setup := newFixture(t)
 
@@ -410,22 +404,4 @@ func TestExecute_ProgressThatFailsStopsTheRunWhereItFails(t *testing.T) {
 			assert.Empty(t, setup.verdicts.saved, "a verdict that could not be shown is not stored")
 		})
 	}
-}
-
-func TestExecute_APullRequestWithoutAServerIsToldAndFilesNothing(t *testing.T) {
-	setup := newFixture(t)
-
-	_, err := setup.execute(t, "/ws", judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{Number: 7}))
-
-	require.NoError(t, err)
-	assert.Contains(t, setup.progress.calls, "pull request without server")
-}
-
-func TestExecute_ARunWithoutAPullRequestSaysNothingAboutIt(t *testing.T) {
-	setup := newFixture(t)
-
-	_, err := setup.execute(t, "/ws")
-
-	require.NoError(t, err)
-	assert.NotContains(t, setup.progress.calls, "pull request without server")
 }

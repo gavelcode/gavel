@@ -59,23 +59,22 @@ type judgeResponse struct {
 }
 
 type judgeProject struct {
-	Name            string              `json:"name"`
-	Verdict         string              `json:"verdict"`
-	JudgedBy        string              `json:"judged_by,omitempty"`
-	GateFrom        string              `json:"gate_from,omitempty"`
-	ServerURL       string              `json:"server_url,omitempty"`
-	TargetFile      string              `json:"target_file,omitempty"`
-	FindingsCount   int                 `json:"findings_count"`
-	ViolationsCount int                 `json:"violations_count"`
-	Newness         judgeNewness        `json:"newness"`
-	CoveragePercent *float64            `json:"coverage_percent,omitempty"`
-	CoverageByFile  []judgeFileCoverage `json:"coverage_by_file,omitempty"`
-	CoverageTree    *judgeCoverageNode  `json:"coverage_tree,omitempty"`
-	Rulings         []judgeRuling       `json:"rulings"`
-	Findings        []lintFinding       `json:"findings,omitempty"`
-	Violations      []judgeViolation    `json:"violations,omitempty"`
-	Delta           *judgeDelta         `json:"delta,omitempty"`
-	Notes           []judgeNote         `json:"notes"`
+	Name    string `json:"name"`
+	Verdict string `json:"verdict"`
+	judgement
+	TargetFile         string              `json:"target_file,omitempty"`
+	FindingsCount      int                 `json:"findings_count"`
+	ViolationsCount    int                 `json:"violations_count"`
+	Newness            judgeNewness        `json:"newness"`
+	CoveragePercent    *float64            `json:"coverage_percent,omitempty"`
+	CoverageByFile     []judgeFileCoverage `json:"coverage_by_file,omitempty"`
+	CoverageTree       *judgeCoverageNode  `json:"coverage_tree,omitempty"`
+	Rulings            []judgeRuling       `json:"rulings"`
+	Findings           []lintFinding       `json:"findings,omitempty"`
+	Violations         []judgeViolation    `json:"violations,omitempty"`
+	Delta              *judgeDelta         `json:"delta,omitempty"`
+	Notes              []judgeNote         `json:"notes"`
+	AnalysisIncomplete bool                `json:"analysis_incomplete"`
 }
 
 type judgeCoverageNode struct {
@@ -121,7 +120,7 @@ type judgeRuling struct {
 	Detail  string `json:"detail"`
 	State   string `json:"state"`
 
-	CountsWhatIsNew bool `json:"counts_what_is_new"`
+	FailedForWhatIsNew bool `json:"failed_for_what_is_new"`
 }
 
 func (ruling judgeRuling) notEvaluated() bool { return ruling.State == "not_evaluated" }
@@ -137,11 +136,12 @@ func (ruling judgeRuling) status() string {
 }
 
 type judgeDelta struct {
-	HasPrevious        bool `json:"has_previous"`
-	NewCount           int  `json:"new_count"`
-	FixedCount         int  `json:"fixed_count"`
-	NewViolations      int  `json:"new_violations_count"`
-	ExistingViolations int  `json:"existing_violations_count"`
+	HasPrevious               bool `json:"has_previous"`
+	BaselineHasCoverageByFile bool `json:"baseline_has_coverage_by_file"`
+	NewCount                  int  `json:"new_count"`
+	FixedCount                int  `json:"fixed_count"`
+	NewViolations             int  `json:"new_violations_count"`
+	ExistingViolations        int  `json:"existing_violations_count"`
 }
 
 const maxNewListed = 50
@@ -161,15 +161,22 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 	var builder strings.Builder
 	anythingNew := false
 	incomplete := false
-	var failedRules []judgeRuling
+	var failedRules []failedRule
+	var notJudged []string
 	for _, proj := range resp.Projects {
+		if !proj.judged() {
+			fmt.Fprintf(&builder, "## %s — %s\n\n", proj.Name, verdictNotJudged)
+			writeNotes(&builder, proj.Name, proj.Notes)
+			notJudged = append(notJudged, proj.Name)
+			continue
+		}
 		icon := verdictPass
 		if !finalize.Approves(proj.Verdict) {
 			icon = verdictFail
 		}
 		fmt.Fprintf(&builder, "## %s — %s\n\n", proj.Name, icon)
 		writeNotes(&builder, proj.Name, proj.Notes)
-		if line := judgedAgainst(proj); line != "" {
+		if line := judgedAgainst(proj.judgement); line != "" {
 			builder.WriteString(line + "\n")
 		}
 		if proj.Newness.absolute() {
@@ -204,20 +211,23 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 				}
 				builder.WriteString("\n")
 				if ruling.status() == verdictFail {
-					failedRules = append(failedRules, ruling)
+					failedRules = append(failedRules, failedRule{project: proj.Name, ruling: ruling})
 				}
 			}
 		}
 
-		incomplete = incomplete || anyAnalysisIncomplete(proj.Notes)
+		incomplete = incomplete || proj.AnalysisIncomplete
 
 		news.writeList(&builder)
 		builder.WriteString("\n")
 	}
 
-	failed := anyUnapproved(resp.Projects)
+	if len(notJudged) > 0 {
+		fmt.Fprintf(&builder, "%s %s not judged: solve that first (the notes above say why); until then there is no verdict on %s and the work is not finished.\n", strings.Join(notJudged, ", "), wasOrWere(len(notJudged)), pronounFor(len(notJudged)))
+	}
+	failed := anyUnapproved(judgedOnly(resp.Projects))
 	if failed {
-		builder.WriteString(failedGateAdvice(anythingNew, failedRules))
+		builder.WriteString(failedGateAdvice(anythingNew, failedRules, len(resp.Projects) > 1))
 	}
 	if incomplete && !failed {
 		builder.WriteString("The verdict above comes from an incomplete analysis: do not report the work as finished until it is complete.\n")
@@ -226,12 +236,41 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 	return builder.String(), nil
 }
 
+func wasOrWere(count int) string {
+	if count > 1 {
+		return "were"
+	}
+	return "was"
+}
+
+func pronounFor(count int) string {
+	if count > 1 {
+		return "them"
+	}
+	return "it"
+}
+
+func judgedOnly(projects []judgeProject) []judgeProject {
+	return slices.DeleteFunc(slices.Clone(projects), func(proj judgeProject) bool { return !proj.judged() })
+}
+
 func anyUnapproved(projects []judgeProject) bool {
 	return slices.ContainsFunc(projects, func(proj judgeProject) bool { return !finalize.Approves(proj.Verdict) })
 }
 
-func judgedAgainst(proj judgeProject) string {
+type judgement struct {
+	NotJudged string `json:"not_judged,omitempty"`
+	JudgedBy  string `json:"judged_by,omitempty"`
+	GateFrom  string `json:"gate_from,omitempty"`
+	ServerURL string `json:"server_url,omitempty"`
+}
+
+func (proj judgement) judged() bool { return proj.NotJudged == "" }
+
+func judgedAgainst(proj judgement) string {
 	switch {
+	case proj.GateFrom == "none":
+		return "Judged without a quality gate: nothing was demanded."
 	case proj.GateFrom == "server":
 		sent := " Nothing was sent."
 		if proj.JudgedBy == "server" {
@@ -246,15 +285,27 @@ func judgedAgainst(proj judgeProject) string {
 	return ""
 }
 
-func failedGateAdvice(anythingNew bool, failedRules []judgeRuling) string {
+type failedRule struct {
+	project string
+	ruling  judgeRuling
+}
+
+func (rule failedRule) named(severalProjects bool) string {
+	if severalProjects {
+		return rule.ruling.Subtype + " of " + rule.project
+	}
+	return rule.ruling.Subtype
+}
+
+func failedGateAdvice(anythingNew bool, failedRules []failedRule, severalProjects bool) string {
 	names := make([]string, 0, len(failedRules))
 	var fromNew, fromElsewhere []string
 	for _, rule := range failedRules {
-		names = append(names, rule.Subtype)
-		if rule.CountsWhatIsNew {
-			fromNew = append(fromNew, rule.Subtype)
+		names = append(names, rule.named(severalProjects))
+		if rule.ruling.FailedForWhatIsNew {
+			fromNew = append(fromNew, rule.named(severalProjects))
 		} else {
-			fromElsewhere = append(fromElsewhere, rule.Subtype)
+			fromElsewhere = append(fromElsewhere, rule.named(severalProjects))
 		}
 	}
 	var builder strings.Builder

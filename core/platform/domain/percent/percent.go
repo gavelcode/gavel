@@ -45,6 +45,16 @@ const (
 	Losing
 )
 
+func (d Direction) Arrow() string {
+	switch d {
+	case Gaining:
+		return "↑"
+	case Losing:
+		return "↓"
+	}
+	return "="
+}
+
 func (p Percent) floored() float64 {
 	floored := math.Floor(p.value*tenth+tolerance) / tenth
 	if floored == 0 {

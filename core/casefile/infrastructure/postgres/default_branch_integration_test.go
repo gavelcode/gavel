@@ -185,7 +185,7 @@ func TestCaseFilesCanBeListedByBranchThroughTheHandler(t *testing.T) {
 	project := insertProjectKeyed(t, database, "service")
 	saveRunOn(t, database, project.ID(), "main", "on-main", branchEpoch, true)
 	saveRunOn(t, database, project.ID(), "feature/x", "on-feature", branchEpoch.Add(time.Hour), true)
-	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database))), memory.LocalRegistry{})
+	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database))), memory.LocalRegistry{}, projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database))))
 
 	query, err := casefilelist.NewQuery(testTenantID.String(), casefilelist.Criteria{ProjectID: project.ID().String(), Branch: "feature/x"}, 10, 0)
 	require.NoError(t, err)

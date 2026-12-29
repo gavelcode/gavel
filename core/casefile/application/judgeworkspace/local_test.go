@@ -356,6 +356,14 @@ func TestMapSubmitResult_CoverageWarningsAreTheirOwnNotes(t *testing.T) {
 	}
 }
 
+func TestMapSubmitResult_TestsThatFailedAndLeftNoCoverageMakeTheCoverageIncomplete(t *testing.T) {
+	lost := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningTestsFailed, NoCoverageData: true}, "web", judgeworkspace.Options{})
+	noTests := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningNone, NoCoverageData: true}, "web", judgeworkspace.Options{})
+
+	assert.True(t, lost.CoverageIncomplete())
+	assert.False(t, noTests.CoverageIncomplete())
+}
+
 func TestMapSubmitResult_AReportWithNoLineToCountIsNotedBecauseNoRulingSaysIt(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageEmpty: true}, "web", judgeworkspace.Options{})
 
@@ -672,17 +680,30 @@ func TestRunLocal_AWholeProjectRunStillCountsWhatItFixed(t *testing.T) {
 	assert.Equal(t, -2, result.Delta.FindingsDelta)
 }
 
-func TestAnAbsoluteRunCountsAViolationOnceWhateverTheFilesThatBreakIt(t *testing.T) {
+func TestMapSubmitResult_EveryViolationIsKeptAndCountedOnceWhateverTheFilesAndTheBaseline(t *testing.T) {
 	collected := collectevidence.Result{Violations: []evidencedto.Violation{
 		{Rule: "r", SourcePkg: "ui/a", TargetPkg: "infra/x", SourceLayer: "ui", TargetLayer: "infra", Message: "a.go imports infra/x"},
 		{Rule: "r", SourcePkg: "ui/a", TargetPkg: "infra/x", SourceLayer: "ui", TargetLayer: "infra", Message: "b.go imports infra/x"},
 		{Rule: "r", SourcePkg: "ui/b", TargetPkg: "infra/x", SourceLayer: "ui", TargetLayer: "infra", Message: "c.go imports infra/x"},
 	}}
+	newOne := collected.Violations[2].ID()
+	cases := map[string]struct {
+		delta    finalize.Delta
+		absolute bool
+	}{
+		"absolute":                 {absolute: true},
+		"compared with a baseline": {delta: finalize.Delta{HasArchPrevious: true, NewViolationIDs: map[string]bool{newOne: true}, NewViolationsCount: 1, ExistingViolationsCount: 1}},
+		"nothing of it is new":     {delta: finalize.Delta{HasArchPrevious: true, ExistingViolationsCount: 2}},
+		"no baseline to compare":   {delta: finalize.Delta{}},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := judgeworkspace.MapSubmitResult(submit.Result{Delta: each.delta}, collected, "web", judgeworkspace.Options{Absolute: each.absolute})
 
-	listed, count := judgeworkspace.NewViolationsOf(collected, finalize.Delta{}, true)
-
-	assert.Equal(t, 2, count)
-	assert.Len(t, listed, 3)
+			assert.Equal(t, 2, got.ViolationsCount)
+			assert.Len(t, got.Violations, 3)
+		})
+	}
 }
 
 func runLookingAt(t *testing.T, deps judgeworkspace.Deps, project aggregates.Project, commit string, pattern string, evidences ...evidencedto.Evidence) judgeworkspace.ProjectResult {

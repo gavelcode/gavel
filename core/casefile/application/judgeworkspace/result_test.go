@@ -110,19 +110,56 @@ func TestWhatMakesTheCoverageOfAProjectIncomplete(t *testing.T) {
 		result judgeworkspace.ProjectResult
 		want   bool
 	}{
-		"nothing noted":           {judgeworkspace.ProjectResult{}, false},
-		"tests failed":            {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed}}}, true},
-		"no tests":                {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNoTests}}}, true},
-		"coverage run partial":    {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial}}}, true},
-		"test run incomplete":     {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.TestRunIncomplete}}}, true},
-		"build with failures":     {judgeworkspace.ProjectResult{BuildWarning: "//core:lib failed to build"}, true},
-		"nothing to count":        {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNothingToCount}}}, false},
-		"changed lines unknown":   {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}}}, false},
-		"a tool failed to report": {judgeworkspace.ProjectResult{ToolFailures: []evidencedto.ToolFailure{{Tool: "semgrep", Reason: "crashed"}}}, false},
+		"nothing noted":                     {judgeworkspace.ProjectResult{}, false},
+		"tests failed":                      {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed}}}, true},
+		"no tests":                          {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNoTests}}}, true},
+		"coverage run partial":              {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial}}}, true},
+		"test run incomplete":               {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.TestRunIncomplete}}}, true},
+		"build with failures":               {judgeworkspace.ProjectResult{BuildWarning: "//core:lib failed to build"}, true},
+		"tests failed and left no coverage": {judgeworkspace.ProjectResult{NoCoverageData: true, CoverageLostToFailedTests: true}, true},
+		"nothing to count":                  {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNothingToCount}}}, false},
+		"changed lines unknown":             {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}}}, false},
+		"a tool failed to report":           {judgeworkspace.ProjectResult{ToolFailures: []evidencedto.ToolFailure{{Tool: "semgrep", Reason: "crashed"}}}, false},
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, each.want, each.result.CoverageIncomplete())
+		})
+	}
+}
+
+func TestAProjectSaysOnceWhetherItsAnalysisIsIncomplete(t *testing.T) {
+	failed := judgeworkspace.ProjectResult{Name: "core", ToolFailures: []evidencedto.ToolFailure{{Tool: "semgrep", Reason: "crashed"}}}
+	partial := judgeworkspace.ProjectResult{Name: "core", ToolFailures: []evidencedto.ToolFailure{{Tool: "revive", Reason: "timed out", Degraded: true}}}
+	complete := judgeworkspace.ProjectResult{Name: "core"}
+
+	assert.True(t, failed.AnalysisIncomplete())
+	assert.True(t, partial.AnalysisIncomplete())
+	assert.False(t, complete.AnalysisIncomplete())
+	assert.True(t, failed.Stored().AnalysisIncomplete)
+	assert.False(t, complete.Stored().AnalysisIncomplete)
+}
+
+func TestAProjectThatWasNotJudgedHasNoCoverageMeasured(t *testing.T) {
+	cases := map[string]struct {
+		result   judgeworkspace.ProjectResult
+		judged   bool
+		measured bool
+	}{
+		"judged with data":      {result: judgeworkspace.ProjectResult{CoveragePercent: 80}, judged: true, measured: true},
+		"judged with a zero":    {result: judgeworkspace.ProjectResult{}, judged: true, measured: true},
+		"quick":                 {result: judgeworkspace.ProjectResult{CoverageSkipped: true}, judged: true},
+		"judged without data":   {result: judgeworkspace.ProjectResult{NoCoverageData: true}, judged: true},
+		"not judged":            {result: judgeworkspace.ProjectResult{NotJudged: "no target"}},
+		"not judged, with data": {result: judgeworkspace.ProjectResult{NotJudged: "no target", CoveragePercent: 80}},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, each.judged, each.result.Judged())
+			assert.Equal(t, each.measured, each.result.CoverageMeasured())
+			if !each.measured {
+				assert.Nil(t, each.result.Stored().CoveragePercent)
+			}
 		})
 	}
 }

@@ -14,13 +14,15 @@ import (
 type ArchInput struct {
 	Gavelspace string `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
 	Project    string `json:"project,omitempty"    jsonschema:"Analyze only this project (omit for all projects)"`
+
+	IncludeAccepted bool `json:"include_accepted,omitempty" jsonschema:"Also list the violations already accepted by the baseline (default: only what is new, plus how many are accepted)"`
 }
 
 func RegisterArch(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Name:        "gavel_arch",
-		Description: "Check architecture layer violations (DDD layer rules). Returns the new violations per project, with rule, source and target packages, and how many are already accepted by the baseline. Runs gavel lint, so it does not run the tests.",
+		Description: "Check architecture layer violations (DDD layer rules). Returns the new violations per project, with rule, source and target packages, and how many are already accepted by the baseline (include_accepted: true lists those too). Runs gavel lint, so it does not run the tests.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input ArchInput) (*mcp.CallToolResult, any, error) {
 		return executor.Answer(runArch(ctx, cli, input)), nil, nil
 	})
@@ -39,7 +41,7 @@ func runArch(ctx context.Context, cli *executor.CLI, input ArchInput) (string, e
 
 	output := []byte(outcome.Stdout)
 
-	return formatArchOutput(output)
+	return formatArchOutput(output, input.IncludeAccepted)
 }
 
 const archSubtype = "architecture"
@@ -63,7 +65,7 @@ func architectureUnanswered(proj judgeProject) (string, bool) {
 	return "architecture was not evaluated: its gate has no architecture rule", true
 }
 
-func formatArchOutput(output []byte) (string, error) {
+func formatArchOutput(output []byte, includeAccepted bool) (string, error) {
 	var resp judgeResponse
 	if err := json.Unmarshal(output, &resp); err != nil {
 		return "", fmt.Errorf("parse lint output: %w", err)
@@ -72,7 +74,12 @@ func formatArchOutput(output []byte) (string, error) {
 	totalNew, totalAccepted := 0, 0
 	var skipped strings.Builder
 	var evaluated []string
+	notJudged := false
 	for _, proj := range resp.Projects {
+		if !proj.judged() {
+			notJudged = true
+			continue
+		}
 		totalNew += proj.Newness.NewViolations
 		totalAccepted += proj.Newness.AcceptedViolations
 		if unanswered, skippedProject := architectureUnanswered(proj); skippedProject {
@@ -85,7 +92,7 @@ func formatArchOutput(output []byte) (string, error) {
 		skipped.WriteString("\n")
 	}
 
-	notice := notesBlock(notesOfJudge(resp)) + skipped.String()
+	notice := notesAndAgainst(notesOfJudge(resp)) + skipped.String()
 	incomplete := incompleteIn(notesOfJudge(resp))
 	if totalNew == 0 {
 		clean := "No architecture violations found."
@@ -94,13 +101,16 @@ func formatArchOutput(output []byte) (string, error) {
 			clean = fmt.Sprintf("No new architecture violations (%d already accepted).", totalAccepted)
 			reported = "No new architecture violation was reported by "
 		}
+		left := skipped.Len() > 0 || notJudged
 		switch {
-		case skipped.Len() == 0 && incomplete:
-			return notice + reported + "the part of the analysis that ran.\n", nil
-		case skipped.Len() == 0:
-			return notice + clean, nil
-		case len(evaluated) == 0:
+		case left && len(evaluated) == 0:
 			return notice, nil
+		case !left && incomplete:
+			return notice + reported + "the part of the analysis that ran.\n", nil
+		case !left && includeAccepted && totalAccepted > 0:
+			return notice + strings.TrimSuffix(clean, ".") + ":\n\n" + acceptedViolationsBlock(resp), nil
+		case !left:
+			return notice + clean, nil
 		}
 		return notice + reported + strings.Join(evaluated, ", ") + ".\n", nil
 	}
@@ -122,6 +132,29 @@ func formatArchOutput(output []byte) (string, error) {
 		}
 		builder.WriteString("\n")
 	}
+	switch {
+	case includeAccepted:
+		builder.WriteString(acceptedViolationsBlock(resp))
+	case totalAccepted > 0:
+		fmt.Fprintf(&builder, "%d already accepted; include_accepted: true lists them.\n", totalAccepted)
+	}
 
 	return builder.String(), nil
+}
+
+func acceptedViolationsBlock(resp judgeResponse) string {
+	var builder strings.Builder
+	for _, proj := range resp.Projects {
+		groups := groupAcceptedViolations(proj.Violations)
+		if len(groups) == 0 {
+			continue
+		}
+		fmt.Fprintf(&builder, "## %s — %s already accepted\n\n", proj.Name, plural(len(groups), "violation"))
+		for _, group := range groups {
+			writeViolation(&builder, group)
+			builder.WriteString("    [already accepted]\n")
+		}
+		builder.WriteString("\n")
+	}
+	return builder.String()
 }

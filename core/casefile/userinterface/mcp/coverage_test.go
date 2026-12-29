@@ -144,7 +144,7 @@ func TestResolvePackages_NoMatch_Errors(t *testing.T) {
 }
 
 const coverageDiffJSON = `{"projects":[{"name":"core","verdict":"pass","coverage_percent":80.0,
-	"delta":{"has_previous":true,"new_count":0,"fixed_count":0},
+	"delta":{"has_previous":true,"new_count":0,"fixed_count":0,"baseline_has_coverage_by_file":true},
 	"coverage_by_file":[
 		{"file_path":"a.go","covered_lines":4,"total_lines":4,"percent":100.0,"covered":[1,2,3,4],"uncovered":[],"previous_percent":50.0,"coverage_delta":50.0},
 		{"file_path":"b.go","covered_lines":1,"total_lines":2,"percent":50.0,"covered":[1],"uncovered":[2],"is_new":true},
@@ -155,7 +155,7 @@ func TestFormatCoverageDiff_ShowsChangedAndNewOnly(t *testing.T) {
 	var resp judgeResponse
 	require.NoError(t, json.Unmarshal([]byte(coverageDiffJSON), &resp))
 
-	out := formatCoverageDiff(resp)
+	out := formatCoverageDiff(resp, nil)
 
 	assert.Contains(t, out, "a.go")
 	assert.Contains(t, out, "+50.0%")
@@ -171,22 +171,84 @@ func TestFormatCoverageDiff_NoPreviousBaseline(t *testing.T) {
 	var resp judgeResponse
 	require.NoError(t, json.Unmarshal([]byte(firstRunJSON), &resp))
 
-	out := formatCoverageDiff(resp)
+	out := formatCoverageDiff(resp, nil)
 
 	assert.Contains(t, out, "No previous baseline")
 }
 
 func TestFormatCoverageDiff_WhenNoFileCouldBeComparedItSaysSo(t *testing.T) {
 	const serverBaselineJSON = `{"projects":[{"name":"core","verdict":"pass","coverage_percent":80.0,
-		"delta":{"has_previous":true,"new_count":0,"fixed_count":0},
+		"delta":{"has_previous":true,"new_count":0,"fixed_count":0,"baseline_has_coverage_by_file":false},
 		"coverage_by_file":[{"file_path":"a.go","covered_lines":2,"total_lines":2,"percent":100.0,"covered":[1,2],"uncovered":[]}]}]}`
 	var resp judgeResponse
 	require.NoError(t, json.Unmarshal([]byte(serverBaselineJSON), &resp))
 
-	out := formatCoverageDiff(resp)
+	out := formatCoverageDiff(resp, nil)
 
 	assert.NotContains(t, out, "No coverage changes since baseline.")
-	assert.Contains(t, out, "no coverage by file")
+	assert.Contains(t, out, "The baseline has no coverage by file")
+}
+
+func TestFormatCoverageDiff_WhenTheRunHasNoCoverageByFileItIsNotTheBaselineThatLacksIt(t *testing.T) {
+	const noRunCoverageJSON = `{"projects":[{"name":"core","verdict":"fail","coverage_percent":80.0,
+		"delta":{"has_previous":true,"baseline_has_coverage_by_file":true}}]}`
+	var resp judgeResponse
+	require.NoError(t, json.Unmarshal([]byte(noRunCoverageJSON), &resp))
+
+	out := formatCoverageDiff(resp, nil)
+
+	assert.Contains(t, out, "This run has no coverage by file")
+	assert.NotContains(t, out, "The baseline has no coverage by file")
+}
+
+func TestFormatCoverageDiff_FilesAreTheOnlyOnesCompared(t *testing.T) {
+	var resp judgeResponse
+	require.NoError(t, json.Unmarshal([]byte(coverageDiffJSON), &resp))
+
+	out := formatCoverageDiff(resp, []string{"b.go"})
+
+	assert.Contains(t, out, "b.go")
+	assert.NotContains(t, out, "a.go")
+}
+
+func TestRunCoverage_DiffWithFilesAppliesThem(t *testing.T) {
+	result, err := runCoverageOn(t, coverageDiffJSON, CoverageInput{Diff: true, Files: []string{"b.go"}})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "b.go")
+	assert.NotContains(t, result, "a.go")
+}
+
+func TestRunCoverage_DiffWithAPackageAppliesIt(t *testing.T) {
+	document := `{"projects":[{"name":"core","verdict":"pass","coverage_percent":80.0,
+		"delta":{"has_previous":true,"baseline_has_coverage_by_file":true},
+		"coverage_by_file":[
+			{"file_path":"x/a.go","covered_lines":1,"total_lines":2,"percent":50.0,"covered":[1],"uncovered":[2],"previous_percent":0.0,"coverage_delta":50.0},
+			{"file_path":"y/b.go","covered_lines":1,"total_lines":2,"percent":50.0,"covered":[1],"uncovered":[2],"previous_percent":0.0,"coverage_delta":50.0}]}]}`
+
+	result, err := runCoverageOn(t, document, CoverageInput{Diff: true, Packages: []string{"x"}})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "x/a.go")
+	assert.NotContains(t, result, "y/b.go")
+}
+
+func TestRunCoverage_AFileOfAProjectThatWasNotMeasuredIsItsNotesNotATypo(t *testing.T) {
+	document := `{"projects":[
+		{"name":"core","verdict":"pass","coverage_percent":50.0,"coverage_by_file":[{"file_path":"a.go","covered_lines":2,"total_lines":4,"percent":50.0,"covered":[1,2],"uncovered":[3,4]}]},
+		{"name":"web","verdict":"fail","notes":[{"code":"coverage_not_measured","text":"Coverage was not measured: 3 tests failed."}]}]}`
+	for name, input := range map[string]CoverageInput{
+		"files":    {Files: []string{"web/app.ts"}},
+		"packages": {Packages: []string{"web/..."}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result, err := runCoverageOn(t, document, input)
+
+			require.NoError(t, err)
+			assert.Contains(t, result, "Notes on web:\n  - Coverage was not measured: 3 tests failed.\n")
+			assert.Contains(t, result, "Coverage: not measured")
+		})
+	}
 }
 
 func TestResolvePackages_Deduplicates(t *testing.T) {
@@ -295,4 +357,15 @@ func TestRunCoverage_FilesThatHaveCoverageAreAnswered(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "uncovered: 3-4")
+}
+
+func TestRunCoverage_TheDiffSaysWhatItWasJudgedAgainst(t *testing.T) {
+	document := `{"projects":[{"name":"core","judged_by":"local","gate_from":"gavel.yaml","verdict":"pass","coverage_percent":80.0,
+		"delta":{"has_previous":true,"baseline_has_coverage_by_file":true},
+		"coverage_by_file":[{"file_path":"a.go","covered_lines":1,"total_lines":2,"percent":50.0,"covered":[1],"uncovered":[2],"previous_percent":0.0,"coverage_delta":50.0}]}]}`
+
+	result, err := runCoverageOn(t, document, CoverageInput{Diff: true})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Judged with the quality gate of gavel.yaml and the baseline in .gavel/baseline.\n")
 }

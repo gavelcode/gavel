@@ -142,8 +142,9 @@ func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, conne
 		if errors.As(err, &urlErr) {
 			return fmt.Errorf("could not reach Gavel server at %s (is it running?): %w", server.Address, err)
 		}
-		if errors.Is(err, listserverruns.ErrForbidden) {
-			return fmt.Errorf("the token needs the read scope to fetch trends: create a token with the read scope (an administrator token also reads) and set it in GAVEL_TOKEN: %w", err)
+		var refused listserverruns.RefusedError
+		if errors.As(err, &refused) {
+			return refusalExplained(refused, err)
 		}
 		var noBranch listserverruns.NoDefaultBranchError
 		if errors.As(err, &noBranch) {
@@ -159,6 +160,13 @@ func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, conne
 		return writeJSON(writer, answerDTO{Runs: entries, Summary: summaryOf(result.Trend)})
 	}
 	return writeTable(writer, entries, opts.Project, result)
+}
+
+func refusalExplained(refused listserverruns.RefusedError, err error) error {
+	if refused.LacksPermission() {
+		return fmt.Errorf("the server refused to give the trends (%s): create a token with the read scope (an administrator token also reads) and set it in GAVEL_TOKEN: %w", refused.Reason(), err)
+	}
+	return fmt.Errorf("the server refused to give the trends: %s: %w", refused.Reason(), err)
 }
 
 func entriesOf(runs []listserverruns.RunView) []entry {
@@ -281,29 +289,19 @@ func (c columns) row(sha string, entry entry, cov string) string {
 
 func writeSummary(writer io.Writer, trend listserverruns.Trend) error {
 	if summary := summaryOf(trend); summary != nil && summary.Coverage != nil {
-		if _, err := fmt.Fprintf(writer, "Coverage: %s (%s %s over %d runs)\n",
-			figures.Figure(summary.Coverage.Latest).Text(), arrowOf(summary.Coverage.Direction), figures.Figure(summary.Coverage.Change).Signed(), trend.Runs); err != nil {
+		if _, err := fmt.Fprintf(writer, "Coverage: %s (%s %s over %d runs, %s)\n",
+			figures.Figure(summary.Coverage.Latest).Text(), figures.Figure(summary.Coverage.Change).Direction().Arrow(), figures.Figure(summary.Coverage.Change).Signed(), trend.Runs, summary.Coverage.Direction); err != nil {
 			return err
 		}
 	}
-	if _, err := fmt.Fprintf(writer, "Findings: %d (%s %+d over %d runs)\n",
-		trend.LatestFindings, arrowOf(string(trend.FindingsDirection)), trend.FindingsChange, trend.Runs); err != nil {
+	if _, err := fmt.Fprintf(writer, "Findings: %d (%s %+d over %d runs, %s)\n",
+		trend.LatestFindings, figures.Figure(float64(trend.FindingsChange)).Direction().Arrow(), trend.FindingsChange, trend.Runs, trend.FindingsDirection); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintf(writer, "Pass rate: %d/%d\n", trend.Passed, trend.Runs); err != nil {
 		return err
 	}
 	return nil
-}
-
-func arrowOf(direction string) string {
-	switch listserverruns.Direction(direction) {
-	case listserverruns.Improving:
-		return "▲"
-	case listserverruns.Worsening:
-		return "▼"
-	}
-	return "→"
 }
 
 func timeAgo(t time.Time) string {

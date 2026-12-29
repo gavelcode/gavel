@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"testing"
 	"time"
@@ -268,3 +269,40 @@ func TestNewQuery_RefusesALimitThatAsksForNothing(t *testing.T) {
 		assert.Contains(t, err.Error(), "limit must be at least 1")
 	}
 }
+
+func TestHandler_ARefusalCarriesTheReasonOfTheServerAndSaysWhetherItIsAMissingPermission(t *testing.T) {
+	cases := map[string]struct {
+		reason     string
+		permission bool
+	}{
+		"the token lacks the scope": {reason: "this token may not read the casefiles of a project: it has only the project_sync scope", permission: true},
+		"the user lacks the right":  {reason: "you may not read the casefiles of a project", permission: true},
+		"the password is to change": {reason: "the password must be changed before anything else", permission: false},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			finder := &fakeFinder{runs: nil, err: fmt.Errorf("list: %w", refusedWithError{reason: each.reason, missing: each.permission})}
+			query, err := listserverruns.NewQuery("core", 5, listserverruns.WithBranch("main"))
+			require.NoError(t, err)
+
+			_, err = listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+			var refused listserverruns.RefusedError
+			require.ErrorAs(t, err, &refused)
+			assert.Equal(t, each.reason, refused.Reason())
+			assert.Equal(t, each.permission, refused.LacksPermission())
+			require.ErrorIs(t, err, listserverruns.ErrForbidden)
+		})
+	}
+}
+
+type refusedWithError struct {
+	reason  string
+	missing bool
+}
+
+func (e refusedWithError) Error() string           { return "status 403: " + e.reason }
+func (e refusedWithError) Is(target error) bool    { return target == listserverruns.ErrForbidden }
+func (e refusedWithError) Status() int             { return 403 }
+func (e refusedWithError) Reason() string          { return e.reason }
+func (e refusedWithError) MissingPermission() bool { return e.missing }

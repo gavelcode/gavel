@@ -28,7 +28,7 @@ func (kind CoverageNoteKind) makesCoverageIncomplete() bool {
 }
 
 func (r ProjectResult) CoverageIncomplete() bool {
-	if r.BuildWarning != "" {
+	if r.BuildWarning != "" || r.CoverageLostToFailedTests {
 		return true
 	}
 	for _, note := range r.CoverageNotes {

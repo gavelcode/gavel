@@ -95,6 +95,15 @@ func TestBazelCoverageCollector_CarriesTheTestOutcome(t *testing.T) {
 	}
 }
 
+func TestBazelCoverageCollector_CarriesTheTestsThatFailed(t *testing.T) {
+	c := collector.NewBazelCoverageCollector(&fakeAnalysisRunner{tests: runner.TestsFailed, failedTests: []string{"//pkg:a_test", "//pkg:b_test"}})
+
+	res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"//pkg:a_test", "//pkg:b_test"}, res.FailedTests)
+}
+
 func TestBazelCoverageCollector_HandsTheOptionsToTheRunner(t *testing.T) {
 	analysisRunner := &fakeAnalysisRunner{}
 	c := collector.NewBazelCoverageCollector(analysisRunner)

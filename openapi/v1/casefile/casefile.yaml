@@ -52,14 +52,18 @@ paths:
     parameters:
       - $ref: '../project/project.yaml#/components/parameters/ProjectKey'
     get:
-      summary: Get the baseline (last casefile on a branch)
+      summary: Get the baseline of a branch
       description: |
         Returns what the baseline of the branch accepts: the fingerprints and
         architecture-violation IDs it holds, and the coverage it stands for.
         The baseline is its own record, moved by the runs judged on the
         branch that may give it what they saw, not the last case file of the
         branch. The CLI uses it to mark a finding as `new` versus `existing`
-        when judging a new commit. An API token needs the `read` or the
+        when judging a new commit.
+
+        A branch that has no baseline of its own is answered with the baseline
+        of the reference branch of the project, and `branch` says which
+        branch the answer is from. An API token needs the `read` or the
         `ingest` scope.
       operationId: getProjectBaseline
       tags: [casefiles]
@@ -205,7 +209,7 @@ paths:
         "403":
           $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
-          description: The gavelspace does not exist.
+          description: The gavelspace or the project does not exist.
           content:
             application/json:
               schema:
@@ -508,7 +512,7 @@ paths:
         "403":
           $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
-          description: The gavelspace does not exist.
+          description: The gavelspace, the project or the run does not exist.
           content:
             application/json:
               schema:
@@ -521,8 +525,9 @@ paths:
         One item for each UTC day of the window, oldest first, today
         included. The value of a day is the state at its end: for each project
         of the gavelspace, `total_findings` of the last judged run on the
-        branch the project follows started before the end of that day, however
-        old that run is; a project without any adds nothing. A day without
+        branch the project follows whose commit was first seen before the end
+        of that day, however old that run is; a project without any adds
+        nothing. A day without
         runs keeps the value of the day before.
       operationId: getFindingsHistory
       tags: [findings]
@@ -731,6 +736,12 @@ components:
             true for readers that predate state). incomplete: it passed over an
             analysis that did not cover everything. Absent in an answer from a
             server that predates it; read passed then.
+        failed_for_what_is_new:
+          type: boolean
+          description: >-
+            True when the ruling failed for what the run brought (new findings, new
+            violations, a new code coverage under the minimum), not only for what was
+            already there. Absent in an answer from a server that predates it.
 
     CaseFileList:
       type: object
@@ -827,6 +838,12 @@ components:
       type: object
       required: [fingerprints, architecture_ids, has_previous]
       properties:
+        branch:
+          type: string
+          description: |
+            The branch this baseline belongs to. It is the branch asked for
+            when that branch has a baseline, and the reference branch when it
+            has none. Absent when there is no baseline at all.
         fingerprints:
           type: array
           items:
@@ -985,7 +1002,7 @@ components:
             source or content answers 409 and stores nothing.
         subtype:
           type: string
-          enum: [code_quality, coverage, new_code_coverage, license, architecture, tool_execution]
+          enum: [code_quality, complexity, sast, secrets, malware, dast, sca, coverage, new_code_coverage, license, architecture, tool_execution]
         source:
           type: string
           description: Tool or origin that produced the evidence (e.g. `golangci-lint`).
@@ -1055,9 +1072,15 @@ components:
         total_lines:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
         covered_lines:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
         by_language:
           type: array
           items:
@@ -1109,9 +1132,15 @@ components:
         covered_lines:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
         coverable_lines:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
         unmeasured_files:
           type: array
           items:

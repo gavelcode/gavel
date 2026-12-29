@@ -40,6 +40,7 @@ func (f *Finder) Find(ctx context.Context, tenantID tenant.TenantID, projectID p
 		coveragePercent = &percent
 	}
 	return getbaseline.Result{
+		Branch:                reference.Branch().String(),
 		Fingerprints:          nonNilStrings(known.Fingerprints()),
 		FingerprintsBySubtype: bySubtypeName(known.Findings()),
 		ArchIDs:               nonNilStrings(known.ViolationIDs()),

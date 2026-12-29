@@ -393,12 +393,6 @@ func (noPleadingGavelspaceProjects) ProjectIDsOf(context.Context, tenant.TenantI
 	return nil, nil
 }
 
-type noProjectKeys struct{}
-
-func (noProjectKeys) KeysOf(context.Context, tenant.TenantID, []projectvo.ProjectID) (map[string]string, error) {
-	return map[string]string{}, nil
-}
-
 type limitRecorder struct {
 	mu     sync.Mutex
 	limits []int
@@ -631,6 +625,16 @@ func readContract(t *testing.T, path string) []byte {
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
 	return raw
+}
+
+type everyProjectKnown struct{}
+
+func (everyProjectKnown) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
+	keys := make(map[string]string, len(projectIDs))
+	for _, id := range projectIDs {
+		keys[id.String()] = "known"
+	}
+	return keys, nil
 }
 
 func TestEveryListRefusesACursorThatIsNotANextCursor(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
@@ -65,24 +66,35 @@ type noteFile struct {
 }
 
 type verdictContent struct {
-	Name            string            `json:"name"`
-	Verdict         string            `json:"verdict"`
-	CommitSHA       string            `json:"commit_sha,omitempty"`
-	Branch          string            `json:"branch,omitempty"`
-	StartedAt       string            `json:"started_at,omitempty"`
-	CoveragePercent *float64          `json:"coverage_percent,omitempty"`
-	Findings        []findingFile     `json:"findings"`
-	Violations      []violationFile   `json:"violations,omitempty"`
-	Delta           *deltaFile        `json:"delta,omitempty"`
-	Absolute        bool              `json:"absolute,omitempty"`
-	ToolFailures    []toolFailureFile `json:"tool_failures,omitempty"`
-	Notes           []noteFile        `json:"notes,omitempty"`
+	Name               string            `json:"name"`
+	Verdict            string            `json:"verdict"`
+	CommitSHA          string            `json:"commit_sha,omitempty"`
+	Branch             string            `json:"branch,omitempty"`
+	StartedAt          string            `json:"started_at,omitempty"`
+	CoveragePercent    *float64          `json:"coverage_percent,omitempty"`
+	Findings           []findingFile     `json:"findings"`
+	Violations         []violationFile   `json:"violations,omitempty"`
+	Delta              *deltaFile        `json:"delta,omitempty"`
+	Absolute           bool              `json:"absolute,omitempty"`
+	ToolFailures       []toolFailureFile `json:"tool_failures,omitempty"`
+	AnalysisIncomplete bool              `json:"analysis_incomplete,omitempty"`
+	Notes              []noteFile        `json:"notes,omitempty"`
 }
 
 func (Store) Save(_ context.Context, workspace string, verdicts []storedverdicts.Verdict) error {
 	for _, verdict := range verdicts {
 		if err := save(workspace, verdict); err != nil {
 			return fmt.Errorf("cache %s: %w", verdict.Name, err)
+		}
+	}
+	return nil
+}
+
+func (Store) Forget(_ context.Context, workspace string, projects []string) error {
+	for _, project := range projects {
+		path := filepath.Join(workspace, gavelDir, resultsDir, project, verdictFile)
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+			return fmt.Errorf("forget the stored verdict of %s: %w", project, err)
 		}
 	}
 	return nil
@@ -105,13 +117,14 @@ func save(workspace string, verdict storedverdicts.Verdict) error {
 
 func contentOf(verdict storedverdicts.Verdict) verdictContent {
 	content := verdictContent{
-		Name:            verdict.Name,
-		Verdict:         verdict.Outcome,
-		CommitSHA:       verdict.CommitSHA,
-		Branch:          verdict.Branch,
-		CoveragePercent: verdict.CoveragePercent,
-		Absolute:        verdict.Absolute,
-		Findings:        make([]findingFile, 0, len(verdict.Findings)),
+		Name:               verdict.Name,
+		Verdict:            verdict.Outcome,
+		CommitSHA:          verdict.CommitSHA,
+		Branch:             verdict.Branch,
+		CoveragePercent:    verdict.CoveragePercent,
+		Absolute:           verdict.Absolute,
+		AnalysisIncomplete: verdict.AnalysisIncomplete,
+		Findings:           make([]findingFile, 0, len(verdict.Findings)),
 	}
 	for _, failed := range verdict.ToolFailures {
 		content.ToolFailures = append(content.ToolFailures, toolFailureFile(failed))
@@ -200,12 +213,13 @@ func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
 		return storedverdicts.Verdict{}, fmt.Errorf("read the outcome of %s: %w", content.Name, err)
 	}
 	stored := storedverdicts.Verdict{
-		Name:            content.Name,
-		Outcome:         content.Verdict,
-		CommitSHA:       content.CommitSHA,
-		Branch:          content.Branch,
-		CoveragePercent: content.CoveragePercent,
-		Absolute:        content.Absolute,
+		Name:               content.Name,
+		Outcome:            content.Verdict,
+		CommitSHA:          content.CommitSHA,
+		Branch:             content.Branch,
+		CoveragePercent:    content.CoveragePercent,
+		Absolute:           content.Absolute,
+		AnalysisIncomplete: content.AnalysisIncomplete,
 	}
 	for _, failed := range content.ToolFailures {
 		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure(failed))

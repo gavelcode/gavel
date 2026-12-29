@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 )
 
 const bazelQueryTimeout = 2 * time.Minute
@@ -68,7 +70,7 @@ func (r *BazelTargetResolver) FindOwnerTarget(ctx context.Context, workspace, fi
 	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
 	defer cancel()
 
-	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", "query", word, "--output=package")
+	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", withPlainText("query", word, "--output=package")...)
 	if err != nil {
 		failure := fmt.Errorf("bazel query owner: %w\n%s", err, string(stderr))
 		if buildsNothing(string(stderr)) {
@@ -82,4 +84,41 @@ func (r *BazelTargetResolver) FindOwnerTarget(ctx context.Context, workspace, fi
 
 func buildOwnerTarget(pkg string) string {
 	return "//" + pkg + ":all"
+}
+
+func (r *BazelTargetResolver) ReadsFile(ctx context.Context, workspace, ownerTarget, file string, selection map[string][]string, bridged bool) (bool, error) {
+	if bridged {
+		return true, nil
+	}
+	attributes := catalog.AttributesReading(selection, file)
+	if len(attributes) == 0 {
+		return false, nil
+	}
+	pkg := strings.TrimSuffix(strings.TrimPrefix(ownerTarget, "//"), ":all")
+	relative := strings.TrimPrefix(strings.TrimPrefix(file, pkg), "/")
+	owner, okOwner := quoteQueryWord(ownerTarget)
+	label, okLabel := quoteQueryWord("//" + pkg + ":" + relative)
+	if !okOwner || !okLabel {
+		return false, fmt.Errorf("bazel query srcs: %s contains both quote characters and cannot be written in a Bazel query", file)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
+	defer cancel()
+
+	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", withPlainText("query", fmt.Sprintf("%s intersect %s", listedIn(attributes, owner), label), "--output=label")...)
+	if err != nil {
+		return false, fmt.Errorf("bazel query %s of %s: %w\n%s", strings.Join(attributes, ", "), file, err, string(stderr))
+	}
+	return strings.TrimSpace(string(stdout)) != "", nil
+}
+
+func listedIn(attributes []string, owner string) string {
+	listed := make([]string, 0, len(attributes))
+	for _, attribute := range attributes {
+		listed = append(listed, fmt.Sprintf("labels(%s, %s)", attribute, owner))
+	}
+	if len(listed) == 1 {
+		return listed[0]
+	}
+	return "(" + strings.Join(listed, " union ") + ")"
 }

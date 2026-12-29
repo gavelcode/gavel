@@ -2,6 +2,32 @@
 
 ### Breaking
 
+- **An empty flag or input is an error, and a file nobody reads has no "no
+  findings".** `--target-file ""`, `--project ""`, `--commit ""`, `--branch ""`
+  and the same inputs of the MCP tools are refused (a variable that is not set
+  expands to nothing and used to judge everything). `gavel lint --target-file`
+  says "no findings" only for a file that an enabled tool reads: `.go`, `.py`,
+  `.java`, `.rs`, `.ts` and `.tsx` in `srcs` for its language, any file in
+  `srcs`, `data` or `compile_data` for a `common` tool, and any file when the
+  project declares a bridge; otherwise it answers that nobody analyses it. A run
+  cut by `--timeout` or Ctrl-C is never judged.
+- **A project that cannot be judged is a failed result, not the end of the
+  run.** It is `fail`, with no rulings and the note `not_judged` and its
+  reason; the other projects are judged, printed and stored, and the exit code
+  is a failure. In `--json` it has `not_judged` and none of `judged_by`,
+  `gate_from`, the counts, `coverage_percent` and `newness`; the table, the MCP
+  tools and the GitHub check say it was not judged and `gavel report` fails.
+  What belongs to no project (no git, no server, a declaration
+  that cannot be read) still stops the run before anything is written.
+- **`failed_for_what_is_new` is the server's.** `Ruling` of the finalize answer
+  carries it, and `Problem` carries `missing_permission` on a 403. Update the
+  CLI and the server together.
+- **The violations of `gavel judge --json` and `gavel lint --json` are all of
+  them, each with its `status`.** `violations_count` is the total (new and
+  accepted, one per identity) and `violations` lists new and `existing` ones,
+  as `findings` does; before, only the new ones were counted and listed.
+  `gavel_arch` answers the new ones and lists the accepted ones with
+  `include_accepted: true`.
 - **One list of notes for every interface, and `gavel trends --json` is an
   object.** Each project of `gavel judge --json` carries `notes` (`code`,
   `text`), and the CLI, the MCP tools and the GitHub check print all of them
@@ -186,6 +212,43 @@
   change.
 
 ### CLI
+
+- A build that fails says which target and why: the note `build_failed` names
+  the targets and the first lines of the compiler error (a BUILD file that
+  cannot be read, with its file and line), the ruling of `tests` names the
+  tests that failed, and no note says that nobody looks at the code.
+- "Not run by any test" is now "no coverage was recorded for", which is true of
+  a file whose test ran and failed, and the ruling of `new_code_coverage` names
+  the files whose new lines no test covered.
+- Git and Bazel failures say what is missing (no repository, no commits, no
+  `bazel` in the PATH, a pattern that matches nothing, `--timeout` reached, the
+  run interrupted) instead of printing the `bazel build --aspects=…` line.
+- With several projects, the advice of `gavel_judge` names the project of each
+  failed rule.
+- **A judgment says why it stops, and what it was judged with.** A run that
+  stops forgets the earlier `verdict.json` of its projects, so `gavel report`
+  never publishes another commit's. A project with no quality gate is
+  `gate_from: none` with the note `no_quality_gate`; a rule that failed by
+  `min_resolved` or for lack of evidence is not `failed_for_what_is_new`;
+  `violations_comparison` is `not_collected` when no architecture was
+  collected; `coverage_incomplete` is true when failed tests left no coverage;
+  `analysis_incomplete` says it once. `--pr-number` needs `--pr-title`, and the
+  other `--pr-*` flags need the number; a pull request the server did not
+  take is the note `pull_request_not_filed`. `gavel trends` says why the
+  server refused and writes the same arrows as `judge` (`↑`, `↓`, `=`) with
+  `improving`, `worsening` or `steady`; `gavel report` prints whether the check
+  passed.
+- **Fixed: the CLI reads Bazel and git the same on every machine.** Bazel is
+  asked for plain text (`--color=no`, `--noshow_timestamps`) wherever its text
+  is read, an aspect with parameters keeps its files, the changed lines do not
+  depend on `diff.interHunkContext` or `diff.renames`, a local default branch
+  that is behind no longer makes the work of others new code, a branch named
+  like a tag is named by its name, and `--timeout` running out while git is
+  asked says so instead of advising `--commit`.
+- **Fixed: an address that is not a gavel server says so whatever it answers,
+  and a 401 says what to do** (give a token with `GAVEL_TOKEN` or `--token`,
+  or the one given is not accepted) instead of advising to go on without the
+  server.
 
 - **Fixed: the CLI says what it does not understand, and init and validate
   agree about the Bazel files.** A word that no command takes (`gavel lint
@@ -500,6 +563,16 @@
   `"tenant": ""` are 400s that name the field; the default is for what was not
   sent.
 
+- **Fixed: an evidence without the field its subtype needs, or with more than
+  one content, is refused (400).** `{"architecture":{"violation":[]}}` and an
+  empty `license`, `tool_execution`, `coverage` or `new_code_coverage` object
+  stored a run that found nothing and the gate passed. An empty list or a zero
+  that is sent is still valid.
+- **Fixed: the runs of one commit are told apart by their start.** Moments
+  are stored with microseconds (migration 00037) so six runs that start in the
+  same second no longer leave a random one; when the start is equal the run
+  opened last stays. A run stored before the report that stands was marked
+  shows its findings once it is judged.
 - **Fixed: a session that lasts too long stops the server at start.**
   `GAVEL_SESSION_TTL_HOURS` accepts 1 to 8760 (one year); a larger value
   overflowed and every login answered 400. The error names the variable, the
@@ -836,6 +909,8 @@
 
 ### Web
 
+- **A run that is no longer there says so** instead of "0 findings".
+
 - **Giving a temporary password says the person's tokens wait** until they
   change it.
 - **The pull request pages show what was judged.** The list drops the state
@@ -961,6 +1036,11 @@
 
 ### API
 
+- **Fixed: `GET /findings` of a run that was replaced, and `GET /findings` or
+  `GET /casefiles` of a project that does not exist, answer 404, not an empty
+  list.** `GET /projects/{key}/baseline` says in `branch` which branch the
+  baseline is from (the reference branch when the one asked has none).
+
 - **Fixed: a cursor that is not a `next_cursor` is refused, and a refusal
   says its reason.** `cursor=zzz`, or a cursor the client re-padded, answered
   the first page and a client that paged that way never ended; every list now
@@ -1031,6 +1111,12 @@
 
 ### MCP
 
+- **Every tool says what it was judged against, and `gavel_coverage` answers
+  what it was asked.** `gavel_lint_file`, `gavel_findings`, `gavel_arch` and
+  `gavel_coverage` with `diff` print the same sentence as `gavel_judge`;
+  `files` and `packages` of a project that was not measured answer with its
+  notes, and `diff` applies them and says whether the baseline or the run lacks
+  the coverage by file.
 - **`gavel_init` says what it replaces and takes a `config`.** A workspace
   declared by the root `gavel.yaml` is re-applied in place with `from` and
   `config` both set to it.

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -45,6 +46,9 @@ func RegisterTrends(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runTrends(ctx context.Context, cli *executor.CLI, input TrendsInput) (string, error) {
+	if strings.TrimSpace(input.Project) == "" {
+		return "", errors.New("project must not be empty: name the project to show")
+	}
 	args := []string{"trends", "--project", input.Project}
 	limit := input.Limit
 	if limit == 0 {
@@ -172,22 +176,12 @@ func writeTrendSummary(builder *strings.Builder, summary *trendSummary) {
 		return
 	}
 	if summary.Coverage != nil {
-		fmt.Fprintf(builder, "Coverage: %s (%s %s over %d runs)\n",
-			figures.Figure(summary.Coverage.Latest).Text(), trendArrow(summary.Coverage.Direction), figures.Figure(summary.Coverage.Change).Signed(), summary.Runs)
+		fmt.Fprintf(builder, "Coverage: %s (%s %s over %d runs, %s)\n",
+			figures.Figure(summary.Coverage.Latest).Text(), figures.Figure(summary.Coverage.Change).Direction().Arrow(), figures.Figure(summary.Coverage.Change).Signed(), summary.Runs, summary.Coverage.Direction)
 	}
-	fmt.Fprintf(builder, "Findings: %d (%s %+d over %d runs)\n",
-		summary.Findings.Latest, trendArrow(summary.Findings.Direction), summary.Findings.Change, summary.Runs)
+	fmt.Fprintf(builder, "Findings: %d (%s %+d over %d runs, %s)\n",
+		summary.Findings.Latest, figures.Figure(float64(summary.Findings.Change)).Direction().Arrow(), summary.Findings.Change, summary.Runs, summary.Findings.Direction)
 	fmt.Fprintf(builder, "Pass rate: %d/%d\n", summary.Passed, summary.Runs)
-}
-
-func trendArrow(direction string) string {
-	switch direction {
-	case "improving":
-		return "▲"
-	case "worsening":
-		return "▼"
-	}
-	return "→"
 }
 
 func trendTimeAgo(iso string) string {

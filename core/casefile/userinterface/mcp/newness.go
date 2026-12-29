@@ -55,10 +55,18 @@ type violationGroup struct {
 }
 
 func groupViolations(violations []judgeViolation) []violationGroup {
+	return groupViolationsWhere(violations, false)
+}
+
+func groupAcceptedViolations(violations []judgeViolation) []violationGroup {
+	return groupViolationsWhere(violations, true)
+}
+
+func groupViolationsWhere(violations []judgeViolation, accepted bool) []violationGroup {
 	var groups []violationGroup
 	index := map[string]int{}
 	for _, violation := range violations {
-		if violation.accepted() {
+		if violation.accepted() != accepted {
 			continue
 		}
 		key := violation.ID

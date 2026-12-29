@@ -11,19 +11,21 @@ type NewCodeCoverage struct {
 	CoverableLines int
 
 	UnmeasuredFiles []string
+	UncoveredFiles  []string
 }
 
-func fromDomainNewCodeCoverage(c coverage.PatchContent) NewCodeCoverage {
+func fromDomainNewCodeCoverage(content coverage.PatchContent) NewCodeCoverage {
 	return NewCodeCoverage{
-		CoveredLines:   c.CoveredLines(),
-		CoverableLines: c.CoverableLines(),
+		CoveredLines:   content.CoveredLines(),
+		CoverableLines: content.CoverableLines(),
 
-		UnmeasuredFiles: c.UnmeasuredFiles(),
+		UnmeasuredFiles: content.UnmeasuredFiles(),
+		UncoveredFiles:  content.UncoveredFiles(),
 	}
 }
 
 func toDomainNewCodeCoverage(in NewCodeCoverage) (coverage.PatchContent, error) {
-	content, err := coverage.NewPatchContent(in.CoveredLines, in.CoverableLines, coverage.NotMeasured(in.UnmeasuredFiles...))
+	content, err := coverage.NewPatchContent(in.CoveredLines, in.CoverableLines, coverage.NotMeasured(in.UnmeasuredFiles...), coverage.Uncovered(in.UncoveredFiles...))
 	if err != nil {
 		return coverage.PatchContent{}, fmt.Errorf("new code coverage evidence: %w", err)
 	}

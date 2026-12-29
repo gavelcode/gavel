@@ -96,7 +96,7 @@ func (m *Middleware) Require(permission Permission) func(http.Handler) http.Hand
 				return
 			}
 			if !slices.Contains(principal.Permissions, permission.String()) {
-				httpx.WriteProblem(writer, http.StatusForbidden, refusal(principal, permission))
+				httpx.WriteMissingPermission(writer, refusal(principal, permission))
 				return
 			}
 			next.ServeHTTP(writer, request)

@@ -72,10 +72,6 @@ func (t terminal) CheckoutWithoutBranch() error {
 	return nil
 }
 
-func (t terminal) PullRequestWithoutServer(ctx context.Context) {
-	t.log.WarnContext(ctx, "--pr-number only files the pull request on a server: pass --server (or declare one) to keep it; this run files nothing")
-}
-
 func (t terminal) PullRequestWithoutBranch(ctx context.Context, project string, number int) {
 	t.log.With("project", project).WarnContext(ctx, "this checkout has no branch, so the source branch of the pull request is unknown and it is not filed: pass --pr-branch with the branch of the pull request", "pull request", number)
 }

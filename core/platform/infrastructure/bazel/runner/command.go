@@ -6,6 +6,13 @@ import (
 	"os/exec"
 )
 
+var plainText = []string{"--color=no", "--noshow_timestamps"}
+
+func withPlainText(verb string, rest ...string) []string {
+	args := append([]string{verb}, rest...)
+	return append(args, plainText...)
+}
+
 type CommandRunner interface {
 	Run(ctx context.Context, dir, name string, args ...string) (stdout, stderr []byte, err error)
 }

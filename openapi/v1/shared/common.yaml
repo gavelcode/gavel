@@ -90,3 +90,9 @@ components:
         instance:
           type: string
           format: uri-reference
+        missing_permission:
+          type: boolean
+          description: >-
+            True on a 403 when the caller lacks a permission (a token without
+            the scope, a user without the right), so a client can tell it from
+            a refusal for another reason.

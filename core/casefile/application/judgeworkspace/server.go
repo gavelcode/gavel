@@ -2,7 +2,9 @@ package judgeworkspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
@@ -30,9 +32,11 @@ func runServer(
 		return ProjectResult{}, err
 	}
 
+	notFiled := ""
 	if opts.PRNumber > 0 && opts.PRBranch == "" && branch == detachedBranch {
 		deps.Notices.PullRequestWithoutBranch(ctx, projectName, opts.PRNumber)
 		opts.PRNumber = 0
+		notFiled = "the checkout has no branch, so the source branch of the pull request is unknown"
 	}
 
 	cmd, err := sendCommand(projectName, commitSHA, branch, startedAt, collected, compared, opts)
@@ -43,15 +47,17 @@ func runServer(
 	if err != nil {
 		return ProjectResult{}, fmt.Errorf("the quality gate of %s could not judge the run: %w", opts.ServerURL, err)
 	}
-	if sent.PleadingFailure != nil {
-		log.WarnContext(ctx, "failed to file pleading", "error", sent.PleadingFailure)
-	}
 	if sent.ServerDefaultBranch != "" {
 		deps.Notices.DefaultBranchDiffers(ctx, projectName, DefaultBranchDifference{ProjectKey: opts.ProjectKey, Server: sent.ServerDefaultBranch, Declared: opts.DefaultBranch})
 	}
 
 	log.DebugContext(ctx, "run judged by the server", "outcome", sent.Judgement.Verdict.Outcome)
 	delegated := judgedByServer(compared, sent.Judgement, opts)
+	if sent.PleadingFailure != nil {
+		delegated.PullRequestNotFiled = whyNotFiled(sent.PleadingFailure)
+	} else {
+		delegated.PullRequestNotFiled = notFiled
+	}
 	delegated.GateAdopted = sent.GateAdopted
 	return delegated, nil
 }
@@ -62,7 +68,7 @@ func judgedByServer(compared ProjectResult, judgement sendtoserver.Judgement, op
 	compared.Verdict = judgement.Verdict.Outcome
 	compared.Rulings = make([]finalize.RulingView, 0, len(judgement.Verdict.Rulings))
 	for _, ruling := range judgement.Verdict.Rulings {
-		compared.Rulings = append(compared.Rulings, finalize.RulingView{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: ruling.State, CountsWhatIsNew: countsWhatIsNew(ruling.Subtype)})
+		compared.Rulings = append(compared.Rulings, finalize.RulingView{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: ruling.State, FailedForWhatIsNew: failedForWhatIsNew(ruling)})
 	}
 	compared.FirstRun = false
 	compared.JudgedBy = JudgedByServer
@@ -110,7 +116,25 @@ func sendCommand(
 	return cmd, nil
 }
 
+func failedForWhatIsNew(ruling sendtoserver.Ruling) bool {
+	if ruling.FailedForWhatIsNew != nil {
+		return *ruling.FailedForWhatIsNew
+	}
+	return !ruling.Passed && countsWhatIsNew(ruling.Subtype)
+}
+
 func countsWhatIsNew(subtype string) bool {
 	known, err := evidence.NewSubtype(subtype)
 	return err == nil && known.CountsWhatIsNew()
+}
+
+func whyNotFiled(failure error) string {
+	var refused interface {
+		Status() int
+		Reason() string
+	}
+	if errors.As(failure, &refused) {
+		return fmt.Sprintf("the server refused it (status %d): %s", refused.Status(), refused.Reason())
+	}
+	return strings.TrimPrefix(failure.Error(), "file pleading: ")
 }

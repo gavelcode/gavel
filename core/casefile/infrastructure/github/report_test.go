@@ -95,7 +95,7 @@ func TestAPassThatCameFromAnIncompleteAnalysisSaysItInTheTitleAndTheNotesSayWhat
 	report := reportchecks.Report{
 		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionSuccess,
 		Projects: []reportchecks.Project{
-			{Name: "core", Passed: true, Compared: true, Incomplete: []reportchecks.ToolFailure{
+			{Name: "core", Passed: true, Compared: true, AnalysisIncomplete: true, Incomplete: []reportchecks.ToolFailure{
 				{Tool: "revive", Reason: "timed out after 5m"},
 				{Tool: "gosec", Reason: "could not read the config", Degraded: true},
 			}, Notes: []reportchecks.Note{
@@ -419,6 +419,8 @@ func TestAnAnnotationMessageAndTitleAreCutToWhatGitHubAccepts(t *testing.T) {
 
 type storedAsItWasJudged struct{ loaded []storedverdicts.Verdict }
 
+func (storedAsItWasJudged) Forget(context.Context, string, []string) error { return nil }
+
 func (storedAsItWasJudged) Save(context.Context, string, []storedverdicts.Verdict) error { return nil }
 
 func (stored storedAsItWasJudged) Load(context.Context, string) (storedverdicts.Loaded, error) {
@@ -477,4 +479,23 @@ func mustCommand(t *testing.T, options ...reportchecks.CommandOption) reportchec
 	command, err := reportchecks.NewCommand("/repo", options...)
 	require.NoError(t, err)
 	return command
+}
+
+func TestAProjectThatWasNotJudgedIsNamedInTheTitleAndHasNoFigures(t *testing.T) {
+	one := reportchecks.Report{
+		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,
+		Projects: []reportchecks.Project{
+			{Name: "core", Passed: true, Compared: true},
+			{Name: "ghost", Passed: false, NotJudged: true, Notes: []reportchecks.Note{{Code: "not_judged", Text: "Project ghost was not judged: no target."}}},
+		},
+	}
+	two := one
+	two.Projects = append(append([]reportchecks.Project{}, one.Projects...), reportchecks.Project{Name: "phantom", NotJudged: true})
+
+	sent := sentFor(t, one)
+
+	assert.Equal(t, "Gavel: 1 project could not be judged", sent.Output.Title)
+	assert.Equal(t, "Gavel: 2 projects could not be judged", sentFor(t, two).Output.Title)
+	assert.Contains(t, sent.Output.Summary, "| ghost | ❌ not judged | — | — | — |")
+	assert.Contains(t, sent.Output.Summary, "- `ghost`: Project ghost was not judged: no target.")
 }

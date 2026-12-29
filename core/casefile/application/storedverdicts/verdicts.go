@@ -52,18 +52,30 @@ type Note struct {
 }
 
 type Verdict struct {
-	Name            string
-	Outcome         string
-	CommitSHA       string
-	Branch          string
-	StartedAt       time.Time
-	CoveragePercent *float64
-	Findings        []Finding
-	Violations      []Violation
-	Delta           *Delta
-	Absolute        bool
-	ToolFailures    []ToolFailure
-	Notes           []Note
+	Name               string
+	Outcome            string
+	CommitSHA          string
+	Branch             string
+	StartedAt          time.Time
+	CoveragePercent    *float64
+	Findings           []Finding
+	Violations         []Violation
+	Delta              *Delta
+	Absolute           bool
+	ToolFailures       []ToolFailure
+	AnalysisIncomplete bool
+	Notes              []Note
+}
+
+const NoteNotJudged = "not_judged"
+
+func (v Verdict) NotJudged() bool {
+	for _, note := range v.Notes {
+		if note.Code == NoteNotJudged {
+			return true
+		}
+	}
+	return false
 }
 
 type Unreadable struct {
@@ -77,6 +89,7 @@ type Loaded struct {
 }
 
 type Verdicts interface {
+	Forget(ctx context.Context, workspace string, projects []string) error
 	Save(ctx context.Context, workspace string, verdicts []Verdict) error
 	Load(ctx context.Context, workspace string) (Loaded, error)
 }

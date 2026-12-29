@@ -150,20 +150,20 @@ func TestFormatTrendsOutput_ALossThatReadsAsALossHasNoArrowOfNoChange(t *testing
 	result, err := formatTrendsOutput([]byte(input), "core", trendScope{})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "▼ -0.1%")
-	assert.NotContains(t, result, "→ -")
+	assert.Contains(t, result, "↓ -0.1%")
+	assert.NotContains(t, result, "= -")
 }
 
 func TestFormatTrendsOutput_PrintsTheSummaryTheCLIWorkedOutAndNeverItsOwn(t *testing.T) {
 	input := `{"runs":[
 		{"commit_sha":"a","branch":"main","coverage_percent":70.0,"total_findings":20,"verdict_outcome":"fail","created_at":"2026-06-14T10:00:00Z"},
 		{"commit_sha":"b","branch":"main","coverage_percent":90.0,"total_findings":5,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-13T10:00:00Z"}
-	],"summary":{"runs":2,"passed":1,"coverage":{"latest":70,"change":-20,"direction":"steady"},"findings":{"latest":20,"change":15,"direction":"improving"}}}`
+	],"summary":{"runs":2,"passed":1,"coverage":{"latest":70,"change":-20,"direction":"worsening"},"findings":{"latest":20,"change":15,"direction":"worsening"}}}`
 
 	result, err := formatTrendsOutput([]byte(input), "core", trendScope{})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "Coverage: 70.0% (→ -20.0% over 2 runs)")
-	assert.Contains(t, result, "Findings: 20 (▲ +15 over 2 runs)")
+	assert.Contains(t, result, "Coverage: 70.0% (↓ -20.0% over 2 runs, worsening)")
+	assert.Contains(t, result, "Findings: 20 (↑ +15 over 2 runs, worsening)")
 	assert.Contains(t, result, "Pass rate: 1/2")
 }

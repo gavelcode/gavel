@@ -113,3 +113,31 @@ func TestIngestCaseFileEvidenceRefusesMoreThanTheContentOfItsSubtype(t *testing.
 		})
 	}
 }
+
+func TestIngestCaseFileEvidenceAcceptsEverySubtypeThatReportsFindings(t *testing.T) {
+	for _, subtype := range []string{"code_quality", "complexity", "sast", "secrets", "malware", "dast", "sca"} {
+		t.Run(subtype, func(t *testing.T) {
+			handler, _, projRepo := newMutationHandler(t)
+			cfID := createCaseFileViaHandler(t, handler, seedProject(t, projRepo).ID().String())
+			var body gen.IngestEvidenceRequest
+			require.NoError(t, json.Unmarshal([]byte(sentEvidence(subtype, `,"findings":[]`)), &body))
+
+			resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{Id: httpx.ParseUUIDOrZero(cfID), Body: &body})
+
+			require.NoError(t, err)
+			assert.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+		})
+	}
+}
+
+func TestIngestCaseFileEvidenceRefusesASubtypeThatCarriesNoReport(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	cfID := createCaseFileViaHandler(t, handler, seedProject(t, projRepo).ID().String())
+	var body gen.IngestEvidenceRequest
+	require.NoError(t, json.Unmarshal([]byte(sentEvidence("tests", `,"findings":[]`)), &body))
+
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{Id: httpx.ParseUUIDOrZero(cfID), Body: &body})
+
+	require.NoError(t, err)
+	assert.IsType(t, gen.IngestCaseFileEvidence400JSONResponse{}, resp)
+}

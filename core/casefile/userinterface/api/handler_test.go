@@ -1663,3 +1663,32 @@ func TestFinalizeCaseFile_AnswersNullCoverageWhenNothingWasMeasured(t *testing.T
 	require.NoError(t, err)
 	assert.Contains(t, string(body), `"coverage_percent":null`)
 }
+
+func TestGetProjectBaseline_SaysFromWhichBranchItIs(t *testing.T) {
+	jsonResp := getBaselineResponse(t, standing.New(casefiletest.FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}}), standing.UnknownViolations(), standing.Unmeasured()))
+
+	require.NotNil(t, jsonResp.Branch)
+	assert.Equal(t, "main", *jsonResp.Branch)
+}
+
+func TestGetProjectBaseline_ABranchWithoutOneIsAnsweredFromTheReferenceBranch(t *testing.T) {
+	projRepo := memproject.NewProjectRepository()
+	project := seedProject(t, projRepo)
+	baselines := memcf.NewBaselineRepository()
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	casefiletest.SeedBaseline(t, baselines, tenantID, project.ID(), "main", casefiletest.Standing([]string{"fp"}, nil))
+	handler := casefile.New(casefile.Deps{
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
+	})
+	feature := "feature/x"
+
+	resp, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: "core", Params: gen.GetProjectBaselineParams{Branch: &feature}})
+
+	require.NoError(t, err)
+	answered, ok := resp.(gen.GetProjectBaseline200JSONResponse)
+	require.True(t, ok, "expected 200, got %T", resp)
+	require.NotNil(t, answered.Branch)
+	assert.Equal(t, "main", *answered.Branch)
+	assert.Equal(t, []string{"fp"}, answered.Fingerprints)
+}

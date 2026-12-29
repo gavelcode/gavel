@@ -139,9 +139,15 @@ func (e HealthStatus) Valid() bool {
 const (
 	Architecture    IngestEvidenceRequestSubtype = "architecture"
 	CodeQuality     IngestEvidenceRequestSubtype = "code_quality"
+	Complexity      IngestEvidenceRequestSubtype = "complexity"
 	Coverage        IngestEvidenceRequestSubtype = "coverage"
+	Dast            IngestEvidenceRequestSubtype = "dast"
 	License         IngestEvidenceRequestSubtype = "license"
+	Malware         IngestEvidenceRequestSubtype = "malware"
 	NewCodeCoverage IngestEvidenceRequestSubtype = "new_code_coverage"
+	Sast            IngestEvidenceRequestSubtype = "sast"
+	Sca             IngestEvidenceRequestSubtype = "sca"
+	Secrets         IngestEvidenceRequestSubtype = "secrets"
 	ToolExecution   IngestEvidenceRequestSubtype = "tool_execution"
 )
 
@@ -151,11 +157,23 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 		return true
 	case CodeQuality:
 		return true
+	case Complexity:
+		return true
 	case Coverage:
+		return true
+	case Dast:
 		return true
 	case License:
 		return true
+	case Malware:
+		return true
 	case NewCodeCoverage:
+		return true
+	case Sast:
+		return true
+	case Sca:
+		return true
+	case Secrets:
 		return true
 	case ToolExecution:
 		return true
@@ -398,6 +416,8 @@ type Baseline struct {
 	ArchitectureIds []string `json:"architecture_ids"`
 
 	ArchitectureKnown *bool `json:"architecture_known,omitempty"`
+
+	Branch *string `json:"branch,omitempty"`
 
 	CoveragePercent *float64 `json:"coverage_percent,omitempty"`
 
@@ -4751,6 +4771,7 @@ type ListCaseFilesResponse struct {
 	JSON200      *CaseFileList
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *Problem
 }
 
@@ -4811,7 +4832,9 @@ type GetCaseFileResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *CaseFileDetail
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 }
 
@@ -4906,6 +4929,7 @@ type GetCaseFileSourceResponse struct {
 	JSON200      *CaseFileSource
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 }
 
@@ -4966,6 +4990,7 @@ type ListFindingsResponse struct {
 	JSON200      *FindingList
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *Problem
 }
 
@@ -4996,6 +5021,7 @@ type GetFindingsHistoryResponse struct {
 	JSON200      *FindingsHistory
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *Problem
 }
 
@@ -5553,7 +5579,9 @@ type GetProjectBaselineResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *Baseline
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 	JSON409      *Problem
 }
@@ -5583,7 +5611,9 @@ type ListProjectCaseFilesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *CaseFileList
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 }
 
@@ -6734,6 +6764,13 @@ func ParseListCaseFilesResponse(rsp *http.Response) (*ListCaseFilesResponse, err
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -6826,12 +6863,26 @@ func ParseGetCaseFileResponse(rsp *http.Response) (*GetCaseFileResponse, error) 
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -6999,6 +7050,13 @@ func ParseGetCaseFileSourceResponse(rsp *http.Response) (*GetCaseFileSourceRespo
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -7091,6 +7149,13 @@ func ParseListFindingsResponse(rsp *http.Response) (*ListFindingsResponse, error
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -7136,6 +7201,13 @@ func ParseGetFindingsHistoryResponse(rsp *http.Response) (*GetFindingsHistoryRes
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
@@ -7920,12 +7992,26 @@ func ParseGetProjectBaselineResponse(rsp *http.Response) (*GetProjectBaselineRes
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -7966,12 +8052,26 @@ func ParseListProjectCaseFilesResponse(rsp *http.Response) (*ListProjectCaseFile
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound

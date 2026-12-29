@@ -826,6 +826,7 @@ export interface components {
             total_findings: number;
         };
         Baseline: {
+            branch?: string;
             fingerprints: string[];
             fingerprints_by_subtype?: {
                 [key: string]: string[];
@@ -928,7 +929,7 @@ export interface components {
         };
         IngestEvidenceRequest: {
             id?: string;
-            subtype: "code_quality" | "coverage" | "new_code_coverage" | "license" | "architecture" | "tool_execution";
+            subtype: "code_quality" | "complexity" | "sast" | "secrets" | "malware" | "dast" | "sca" | "coverage" | "new_code_coverage" | "license" | "architecture" | "tool_execution";
             source: string;
             collected_at: string;
             findings?: components["schemas"]["IngestFinding"][] | null;
@@ -1780,7 +1781,9 @@ export interface operations {
                     "application/json": components["schemas"]["CaseFileList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -1880,7 +1883,9 @@ export interface operations {
                     "application/json": components["schemas"]["Baseline"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: {
                 headers: {
@@ -1974,6 +1979,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2123,6 +2129,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -2179,7 +2186,9 @@ export interface operations {
                     "application/json": components["schemas"]["CaseFileDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -2213,6 +2222,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2245,6 +2255,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: {
                 headers: {
                     [name: string]: unknown;

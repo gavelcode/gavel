@@ -1,6 +1,7 @@
 package getbaseline
 
 type Result struct {
+	Branch                string
 	Fingerprints          []string
 	FingerprintsBySubtype map[string][]string
 	ArchIDs               []string

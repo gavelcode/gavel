@@ -138,9 +138,15 @@ func (e HealthStatus) Valid() bool {
 const (
 	Architecture    IngestEvidenceRequestSubtype = "architecture"
 	CodeQuality     IngestEvidenceRequestSubtype = "code_quality"
+	Complexity      IngestEvidenceRequestSubtype = "complexity"
 	Coverage        IngestEvidenceRequestSubtype = "coverage"
+	Dast            IngestEvidenceRequestSubtype = "dast"
 	License         IngestEvidenceRequestSubtype = "license"
+	Malware         IngestEvidenceRequestSubtype = "malware"
 	NewCodeCoverage IngestEvidenceRequestSubtype = "new_code_coverage"
+	Sast            IngestEvidenceRequestSubtype = "sast"
+	Sca             IngestEvidenceRequestSubtype = "sca"
+	Secrets         IngestEvidenceRequestSubtype = "secrets"
 	ToolExecution   IngestEvidenceRequestSubtype = "tool_execution"
 )
 
@@ -150,11 +156,23 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 		return true
 	case CodeQuality:
 		return true
+	case Complexity:
+		return true
 	case Coverage:
+		return true
+	case Dast:
 		return true
 	case License:
 		return true
+	case Malware:
+		return true
 	case NewCodeCoverage:
+		return true
+	case Sast:
+		return true
+	case Sca:
+		return true
+	case Secrets:
 		return true
 	case ToolExecution:
 		return true
@@ -397,6 +415,8 @@ type Baseline struct {
 	ArchitectureIds []string `json:"architecture_ids"`
 
 	ArchitectureKnown *bool `json:"architecture_known,omitempty"`
+
+	Branch *string `json:"branch,omitempty"`
 
 	CoveragePercent *float64 `json:"coverage_percent,omitempty"`
 
@@ -3987,6 +4007,20 @@ func (response ListCaseFiles401JSONResponse) VisitListCaseFilesResponse(w http.R
 	return err
 }
 
+type ListCaseFiles403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListCaseFiles403JSONResponse) VisitListCaseFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListCaseFiles404JSONResponse Problem
 
 func (response ListCaseFiles404JSONResponse) VisitListCaseFilesResponse(w http.ResponseWriter) error {
@@ -4115,6 +4149,20 @@ func (response GetCaseFile200JSONResponse) VisitGetCaseFileResponse(w http.Respo
 	return err
 }
 
+type GetCaseFile400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetCaseFile400JSONResponse) VisitGetCaseFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCaseFile401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response GetCaseFile401JSONResponse) VisitGetCaseFileResponse(w http.ResponseWriter) error {
@@ -4125,6 +4173,20 @@ func (response GetCaseFile401JSONResponse) VisitGetCaseFileResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseFile403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetCaseFile403JSONResponse) VisitGetCaseFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4380,6 +4442,20 @@ func (response GetCaseFileSource401JSONResponse) VisitGetCaseFileSourceResponse(
 	return err
 }
 
+type GetCaseFileSource403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetCaseFileSource403JSONResponse) VisitGetCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCaseFileSource404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response GetCaseFileSource404JSONResponse) VisitGetCaseFileSourceResponse(w http.ResponseWriter) error {
@@ -4517,6 +4593,20 @@ func (response ListFindings401JSONResponse) VisitListFindingsResponse(w http.Res
 	return err
 }
 
+type ListFindings403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListFindings403JSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListFindings404JSONResponse Problem
 
 func (response ListFindings404JSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
@@ -4577,6 +4667,20 @@ func (response GetFindingsHistory401JSONResponse) VisitGetFindingsHistoryRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFindingsHistory403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetFindingsHistory403JSONResponse) VisitGetFindingsHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5659,6 +5763,20 @@ func (response GetProjectBaseline200JSONResponse) VisitGetProjectBaselineRespons
 	return err
 }
 
+type GetProjectBaseline400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetProjectBaseline400JSONResponse) VisitGetProjectBaselineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetProjectBaseline401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response GetProjectBaseline401JSONResponse) VisitGetProjectBaselineResponse(w http.ResponseWriter) error {
@@ -5669,6 +5787,20 @@ func (response GetProjectBaseline401JSONResponse) VisitGetProjectBaselineRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectBaseline403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetProjectBaseline403JSONResponse) VisitGetProjectBaselineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5724,6 +5856,20 @@ func (response ListProjectCaseFiles200JSONResponse) VisitListProjectCaseFilesRes
 	return err
 }
 
+type ListProjectCaseFiles400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListProjectCaseFiles400JSONResponse) VisitListProjectCaseFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectCaseFiles401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListProjectCaseFiles401JSONResponse) VisitListProjectCaseFilesResponse(w http.ResponseWriter) error {
@@ -5734,6 +5880,20 @@ func (response ListProjectCaseFiles401JSONResponse) VisitListProjectCaseFilesRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProjectCaseFiles403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListProjectCaseFiles403JSONResponse) VisitListProjectCaseFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }

@@ -204,6 +204,7 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 		return nil, fmt.Errorf("get the baseline of the project: %w", err)
 	}
 	return gen.GetProjectBaseline200JSONResponse{
+		Branch:                optionalText(res.Branch),
 		Fingerprints:          res.Fingerprints,
 		FingerprintsBySubtype: &res.FingerprintsBySubtype,
 		ArchitectureIds:       res.ArchIDs,
@@ -245,4 +246,11 @@ func (h *Handler) GetFindingsHistory(ctx context.Context, req gen.GetFindingsHis
 func conflictOf(err error) (string, bool) {
 	kind, reason, classified := apperr.ReasonOf(err)
 	return reason, classified && kind == apperr.Conflict
+}
+
+func optionalText(text string) *string {
+	if text == "" {
+		return nil
+	}
+	return &text
 }

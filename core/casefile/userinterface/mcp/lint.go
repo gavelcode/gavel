@@ -132,6 +132,9 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 		violations.add(project, path.Dir(target), target)
 		for _, finding := range project.Findings {
 			if finding.FilePath != target {
+				if !finding.accepted() {
+					found.elsewhere = append(found.elsewhere, finding)
+				}
 				continue
 			}
 			if !project.compared() && !slices.Contains(found.uncompared, project.Name) {
@@ -211,6 +214,10 @@ func renderFileFindings(file string, found sortedFindings, violations packageVio
 		startBlock(&builder)
 		fmt.Fprintf(&builder, "%s of its target already accepted.\n", plural(violations.accepted, "architecture violation"))
 	}
+	if len(found.elsewhere) > 0 {
+		startBlock(&builder)
+		fmt.Fprintf(&builder, "%s in other files of the same target: %s.\n", plural(len(found.elsewhere), "new finding"), strings.Join(filesOf(found.elsewhere), ", "))
+	}
 	return builder.String()
 }
 
@@ -273,4 +280,15 @@ func linePrefix(line int) string {
 		return ""
 	}
 	return fmt.Sprintf("Line %d: ", line)
+}
+
+func filesOf(findings []lintFinding) []string {
+	var files []string
+	for _, finding := range findings {
+		if !slices.Contains(files, finding.FilePath) {
+			files = append(files, finding.FilePath)
+		}
+	}
+	slices.Sort(files)
+	return files
 }

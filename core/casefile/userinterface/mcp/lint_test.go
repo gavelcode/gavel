@@ -367,3 +367,28 @@ func TestTheSentenceOfWhatItWasJudgedAgainstComesAfterTheNotesAndNamesTheProject
 	assert.Less(t, indexOf(result, "No baseline to compare with"), indexOf(result, "core: "+sentenceOfTheLocalGate))
 	assert.Contains(t, result, "web: Judged with the quality gate and the baseline of https://gavel.example, the ones CI uses. Nothing was sent.")
 }
+
+func TestRunLintFile_NewFindingsOfOtherFilesOfTheSameTargetAreCountedAndNamed(t *testing.T) {
+	project := `{"name":"core","target_file":"core/a.go","verdict":"fail","delta":{"has_previous":true},"newness":{"findings_compared":true,"violations_compared":true,"new_findings":3},"findings":[
+		{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":1,"message":"mine","fingerprint":"f1","status":"new"},
+		{"tool":"t","rule_id":"r","severity":"error","file_path":"core/b.go","line":2,"message":"other","fingerprint":"f2","status":"new"},
+		{"tool":"t","rule_id":"r","severity":"error","file_path":"core/c.go","line":3,"message":"another","fingerprint":"f3","status":"new"},
+		{"tool":"t","rule_id":"r","severity":"error","file_path":"core/d.go","line":4,"message":"accepted","fingerprint":"f4","status":"existing"}]}`
+
+	result, err := runLintFile(context.Background(), fakeCLI(t, `{"projects":[`+project+`]}`), LintFileInput{File: "core/a.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "mine")
+	assert.NotContains(t, result, "another")
+	assert.Contains(t, result, "2 new findings in other files of the same target: core/b.go, core/c.go")
+}
+
+func TestRunLintFile_WhenTheFileHasNoFindingsTheOthersOfItsTargetAreStillSaid(t *testing.T) {
+	project := `{"name":"core","target_file":"core/a.go","verdict":"fail","delta":{"has_previous":true},"newness":{"findings_compared":true,"violations_compared":true,"new_findings":1},"findings":[
+		{"tool":"t","rule_id":"r","severity":"error","file_path":"core/b.go","line":2,"message":"other","fingerprint":"f2","status":"new"}]}`
+
+	result, err := runLintFile(context.Background(), fakeCLI(t, `{"projects":[`+project+`]}`), LintFileInput{File: "core/a.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "1 new finding in other files of the same target: core/b.go")
+}

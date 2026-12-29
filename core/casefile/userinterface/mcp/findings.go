@@ -157,6 +157,7 @@ type sortedFindings struct {
 	fresh      []lintFinding
 	accepted   []lintFinding
 	uncompared []string
+	elsewhere  []lintFinding
 }
 
 func (found sortedFindings) all() []lintFinding {

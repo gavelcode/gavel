@@ -22,7 +22,7 @@ var _ members.Members = (*FakeMembers)(nil)
 type fakeOrganization struct {
 	id          tenantvo.TenantID
 	slug        tenantvo.Slug
-	displayName string
+	displayName tenantvo.DisplayName
 	status      tenantvo.Status
 	activeSince time.Time
 }
@@ -31,7 +31,7 @@ type fakePerson struct {
 	id          uservo.UserID
 	tenantID    tenantvo.TenantID
 	email       uservo.Email
-	displayName string
+	displayName uservo.DisplayName
 	role        uservo.Role
 	active      bool
 	pending     bool
@@ -58,7 +58,7 @@ func (f *FakeMembers) Add(_ context.Context, member members.NewMember) (members.
 	if !home.status.IsActive() {
 		return members.Addition{}, fmt.Errorf("%w: cannot create user under a suspended tenant", uservo.ErrInvalidUser)
 	}
-	added, err := f.addPerson(home, member.Email, member.DisplayName.String(), member.Role, member.OccurredAt)
+	added, err := f.addPerson(home, member.Email, member.DisplayName, member.Role, member.OccurredAt)
 	if err != nil {
 		return members.Addition{}, err
 	}
@@ -74,11 +74,11 @@ func (f *FakeMembers) Provision(_ context.Context, organization members.NewOrgan
 		}
 	}
 	home := &fakeOrganization{
-		id: tenantvo.NewTenantID(newID()), slug: organization.Slug, displayName: organization.DisplayName.String(),
+		id: tenantvo.NewTenantID(newID()), slug: organization.Slug, displayName: organization.DisplayName,
 		status: tenantvo.StatusActive, activeSince: organization.OccurredAt,
 	}
 	f.organizations[home.id.String()] = home
-	admin, err := f.addPerson(home, organization.AdminEmail, organization.AdminDisplayName.String(), uservo.RoleAdmin, organization.OccurredAt)
+	admin, err := f.addPerson(home, organization.AdminEmail, organization.AdminDisplayName, uservo.RoleAdmin, organization.OccurredAt)
 	if err != nil {
 		return members.Organization{}, err
 	}
@@ -147,7 +147,7 @@ func (f *FakeMembers) Population(_ context.Context, slug tenantvo.Slug) (members
 	return members.Population{}, fmt.Errorf("%w: %s", members.ErrTenantNotFound, slug)
 }
 
-func (f *FakeMembers) addPerson(home *fakeOrganization, email uservo.Email, displayName string, role uservo.Role, occurredAt time.Time) (*fakePerson, error) {
+func (f *FakeMembers) addPerson(home *fakeOrganization, email uservo.Email, displayName uservo.DisplayName, role uservo.Role, occurredAt time.Time) (*fakePerson, error) {
 	for _, existing := range f.people {
 		if existing.tenantID.Equal(home.id) && existing.email.Equal(email) {
 			return nil, fmt.Errorf("%w: %s", members.ErrEmailTaken, email)
@@ -184,7 +184,7 @@ func (f *FakeMembers) Organization(tb testing.TB, slug tenantvo.Slug, displayNam
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	home := &fakeOrganization{
-		id: tenantvo.NewTenantID(newID()), slug: slug, displayName: displayName.String(),
+		id: tenantvo.NewTenantID(newID()), slug: slug, displayName: displayName,
 		status: tenantvo.StatusActive, activeSince: occurredAt,
 	}
 	f.organizations[home.id.String()] = home

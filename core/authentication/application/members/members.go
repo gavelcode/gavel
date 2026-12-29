@@ -13,12 +13,12 @@ type Member struct {
 	UserID             uservo.UserID
 	TenantID           tenantvo.TenantID
 	Email              uservo.Email
-	DisplayName        string
+	DisplayName        uservo.DisplayName
 	Role               uservo.Role
 	Admitted           bool
 	PersonActive       bool
 	OrganizationActive bool
-	OrganizationName   string
+	OrganizationName   tenantvo.DisplayName
 	Pending            bool
 	ActiveSince        time.Time
 }

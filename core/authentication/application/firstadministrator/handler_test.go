@@ -123,7 +123,7 @@ func TestExecuteCompletesAnAdministratorLeftWithoutAPasswordWhateverTheirName(t 
 	assert.True(t, result.Seeded)
 	admin := scene.administrator(t)
 	assert.True(t, admin.Admitted)
-	assert.Equal(t, "Renamed Boss", admin.DisplayName)
+	assert.Equal(t, "Renamed Boss", admin.DisplayName.String())
 	_, err = scene.credentials.ByUserID(context.Background(), admin.UserID)
 	require.NoError(t, err)
 }

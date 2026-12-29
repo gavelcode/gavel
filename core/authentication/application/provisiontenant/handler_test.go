@@ -232,5 +232,5 @@ func TestExecuteRefusesToCompleteAnOrganizationUnderAnotherDisplayNameSayingTheS
 	require.ErrorIs(t, err, provisiontenant.ErrOrganizationNamed)
 	assert.Contains(t, err.Error(), "exists without the password of its administrator")
 	assert.Contains(t, err.Error(), "named Acme:")
-	assert.Equal(t, "Acme", world.member(t, "acme", "admin@acme.com").OrganizationName)
+	assert.Equal(t, "Acme", world.member(t, "acme", "admin@acme.com").OrganizationName.String())
 }

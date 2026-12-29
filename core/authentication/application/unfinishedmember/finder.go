@@ -46,9 +46,9 @@ func judge(existing members.Member, asked Asked) (members.Member, error) {
 	if !existing.Pending {
 		return members.Member{}, ErrNotUnfinished
 	}
-	otherName := !asked.DisplayName.IsZero() && existing.DisplayName != asked.DisplayName.String()
+	otherName := !asked.DisplayName.IsZero() && !existing.DisplayName.Equal(asked.DisplayName)
 	if !existing.Role.Equal(asked.Role) || otherName {
-		return members.Member{}, &memberWithoutPasswordError{role: existing.Role.String(), name: existing.DisplayName}
+		return members.Member{}, &memberWithoutPasswordError{role: existing.Role.String(), name: existing.DisplayName.String()}
 	}
 	return existing, nil
 }

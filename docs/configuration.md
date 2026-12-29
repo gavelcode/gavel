@@ -36,7 +36,7 @@ projects:                                    # list of projects (required, at le
     pattern: <string>                        # Bazel target pattern (required, e.g. "//..." or "//payments/...")
     exclude:                                 # paths to drop from the whole gate (optional)
       - <pattern>                            # Bazel pattern within `pattern`, e.g. "//payments/gen/..."
-    tooling:                                 # language → tools to run (required, at least one language)
+    tooling:                                 # language → tools to run (optional)
       <language>: [<tool>, ...]              # e.g. go: [golangci-lint, archtest]
       common: [<tool>, ...]                  # language-independent tools, e.g. [nocomments] (optional)
 
@@ -146,7 +146,7 @@ The reports of an excluded package are left out even when a package of the
 project depends on it. A report is told by the package that holds it, so the
 exclude of one target (`//p:name`) leaves the reports of its package in.
 
-**`projects[].tooling`** (map, required)
+**`projects[].tooling`** (map, optional)
 Maps each language to the list of tools to run for it — e.g.
 `go: [golangci-lint, archtest]`. The available languages and their tools are the
 gavel-tools catalog, the single source of truth (summarized in
@@ -158,6 +158,10 @@ language is likewise an error: `tooling: language "go": unknown tool
 written in lowercase. Besides languages, the reserved key `common`
 selects language-independent tools from the catalog's `common` list (e.g.
 `common: [nocomments]`); each runs once per project, not once per language.
+A project without `tooling` is judged by its tests and coverage only: no analyzer
+runs, so its gate cannot pass a `findings` or `architecture_violations` rule
+(`no code_quality evidence was submitted`), and the run warns that no analyzer
+looked for findings.
 
 **`projects[].coverage_options`** (object, optional)
 Filters of the `bazel coverage` run that `gavel judge` makes (`gavel lint` runs no

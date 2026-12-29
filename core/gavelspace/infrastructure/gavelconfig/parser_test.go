@@ -615,3 +615,12 @@ func TestParse_AnEmptyFileIsAnEmptyFile(t *testing.T) {
 		assert.NotContains(t, err.Error(), "EOF")
 	}
 }
+
+func TestParse_AProjectWithoutToolingIsDeclaredAndHasNoTools(t *testing.T) {
+	declared, err := gavelconfig.Parse([]byte("name: repo\nprojects:\n  - name: api\n    pattern: //api/...\n"))
+
+	require.NoError(t, err)
+	projects := declared.Projects().List()
+	require.Len(t, projects, 1)
+	assert.Empty(t, projects[0].Plan().Selection())
+}

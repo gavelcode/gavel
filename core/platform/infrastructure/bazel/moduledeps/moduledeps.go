@@ -13,9 +13,9 @@ const rootModule = "MODULE.bazel"
 
 var (
 	bazelDepRe = regexp.MustCompile(`\bbazel_dep\s*\(`)
-	nameRe     = regexp.MustCompile(`\bname\s*=\s*"([^"]+)"`)
+	nameRe     = regexp.MustCompile(`\bname\s*=\s*(?:"([^"]+)"|'([^']+)')`)
 	includeRe  = regexp.MustCompile(`\binclude\s*\(`)
-	includeArg = regexp.MustCompile(`^\s*"//([^":]*):?([^"]*)"`)
+	includeArg = regexp.MustCompile(`^\s*(?:"//([^":]*):?([^"]*)"|'//([^':]*):?([^']*)')`)
 )
 
 type Dep struct {
@@ -37,7 +37,7 @@ func Locate(source string) []Dep {
 		if name == nil {
 			continue
 		}
-		deps = append(deps, Dep{Name: name[1], Start: found[0], End: end + 1, Code: code[found[0] : end+1]})
+		deps = append(deps, Dep{Name: name[1] + name[2], Start: found[0], End: end + 1, Code: code[found[0] : end+1]})
 	}
 	return deps
 }
@@ -51,7 +51,7 @@ func includes(source string) [][2]string {
 			continue
 		}
 		if match := includeArg.FindStringSubmatch(code[call[1]:end]); match != nil {
-			found = append(found, [2]string{match[1], match[2]})
+			found = append(found, [2]string{match[1] + match[3], match[2] + match[4]})
 		}
 	}
 	return found
@@ -122,7 +122,7 @@ func collect(workspace, relative string, declarations map[string][]string, visit
 func scan(source string) (string, string) {
 	code := []byte(source)
 	structure := []byte(source)
-	inString := false
+	var quote byte
 	inComment := false
 	for index := 0; index < len(source); index++ {
 		char := source[index]
@@ -134,16 +134,18 @@ func scan(source string) (string, string) {
 			}
 			code[index] = ' '
 			structure[index] = ' '
-		case inString && char == '\\':
+		case quote != 0 && char == '\\':
 			structure[index] = ' '
 			if index+1 < len(source) {
 				index++
 				structure[index] = ' '
 			}
-		case char == '"':
-			inString = !inString
-		case inString:
+		case quote != 0 && char == quote:
+			quote = 0
+		case quote != 0:
 			structure[index] = ' '
+		case char == '"' || char == '\'':
+			quote = char
 		case char == '#':
 			inComment = true
 			code[index] = ' '

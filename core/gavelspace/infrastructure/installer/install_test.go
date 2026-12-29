@@ -688,6 +688,11 @@ func TestInstall_GavelToolsDeclaration(t *testing.T) {
 			want:     header + gavelDepLine + "\n",
 		},
 		{
+			name:     "SingleQuotes_AreReplaced",
+			existing: header + `bazel_dep(name = 'gavel_tools', version = '0.3.6')` + "\n",
+			want:     header + `bazel_dep(name = 'gavel_tools', version = '0.9.0')` + "\n",
+		},
+		{
 			name:     "DevDependency_KeepsOtherArguments",
 			existing: header + `bazel_dep(name = "gavel_tools", version = "0.3.6", dev_dependency = True)` + "\n",
 			want:     header + `bazel_dep(name = "gavel_tools", version = "0.9.0", dev_dependency = True)` + "\n",
@@ -959,4 +964,23 @@ func TestInstall_ThenValidating_AModuleTheRootAlreadyDeclaresIsNotDeclaredTwice(
 	issues, err := installer.NewInstaller().VerifyStructure(root, []string{"go"})
 	require.NoError(t, err)
 	assert.Empty(t, issues)
+}
+
+func TestInstall_ASingleQuotedModuleIncludeIsThere(t *testing.T) {
+	module := `module(name = "consumer-app", version = "1.0.0")` + "\ninclude('//:.gavel/gavel.MODULE.bazel')\n"
+	root := setupWorkspace(t, module)
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(readFile(t, filepath.Join(root, "MODULE.bazel")), "gavel.MODULE.bazel"))
+}
+
+func TestInstall_ASingleQuotedGavelModuleIsNotInjectedWithTheDependency(t *testing.T) {
+	root := setupWorkspace(t, "module(name = 'gavel', version = '1.0.0')\n")
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	assert.NotContains(t, readFile(t, filepath.Join(root, "MODULE.bazel")), "bazel_dep(name = \"gavel_tools\"")
 }

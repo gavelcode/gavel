@@ -153,3 +153,36 @@ func TestDeclarations_AModuleFileThatCannotBeReadIsAnError(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, declarations)
 }
+
+func TestDetect_SingleQuotedNames(t *testing.T) {
+	root := workspaceWith(t, map[string]string{"MODULE.bazel": "bazel_dep(name = 'rules_rs', version = '1')\n"})
+
+	assert.True(t, detected(t, root)["rules_rs"])
+}
+
+func TestDetect_SingleQuotedInclude(t *testing.T) {
+	root := workspaceWith(t, map[string]string{
+		"MODULE.bazel":              "include('//:.gavel/gavel.MODULE.bazel')\n",
+		".gavel/gavel.MODULE.bazel": "bazel_dep(name = 'gavel_tools_go', version = '1')\n",
+	})
+
+	assert.True(t, detected(t, root)["gavel_tools_go"])
+}
+
+func TestDetect_ACommentMarkInsideSingleQuotesIsNotAComment(t *testing.T) {
+	root := workspaceWith(t, map[string]string{"MODULE.bazel": "bazel_dep(name = 'rules_a', version = '1', repo_name = '#x')\nbazel_dep(name = 'rules_b', version = '1')\n"})
+
+	deps := detected(t, root)
+
+	assert.True(t, deps["rules_a"])
+	assert.True(t, deps["rules_b"])
+}
+
+func TestDetect_ADoubleQuoteInsideSingleQuotesDoesNotOpenAString(t *testing.T) {
+	root := workspaceWith(t, map[string]string{"MODULE.bazel": "bazel_dep(name = 'rules_a', version = '1', repo_name = 'a\"b')\n# bazel_dep(name = 'rules_c', version = '1')\nbazel_dep(name = 'rules_b', version = '1')\n"})
+
+	deps := detected(t, root)
+
+	assert.True(t, deps["rules_b"])
+	assert.False(t, deps["rules_c"])
+}

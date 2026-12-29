@@ -19,8 +19,8 @@ const (
 )
 
 var (
-	selfModuleRe      = regexp.MustCompile(`module\s*\(\s*name\s*=\s*"gavel(_tools)?"`)
-	depVersionValueRe = regexp.MustCompile(`(\bversion\s*=\s*")[^"]*(")`)
+	selfModuleRe      = regexp.MustCompile(`module\s*\(\s*name\s*=\s*["']gavel(_tools)?["']`)
+	depVersionValueRe = regexp.MustCompile(`(\bversion\s*=\s*["'])[^"']*(["'])`)
 )
 
 func (i *Installer) Install(workspace string, tooling []string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {

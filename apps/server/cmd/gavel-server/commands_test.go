@@ -8,8 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +47,6 @@ func configured(t *testing.T) serverEnv {
 	address := freeAddress(t)
 	t.Setenv("GAVEL_DATABASE_URL", testkit.TestDSN(t))
 	t.Setenv("GAVEL_ADDR", address)
-	t.Setenv("GAVEL_DATA_DIR", t.TempDir())
 	t.Setenv("GAVEL_ADMIN_PASSWORD", "")
 	return serverEnv{url: "http://" + address, dsn: testkit.TestDSN(t), database: pool}
 }
@@ -256,17 +253,6 @@ func TestServeFailsWhenItCannotListenOnItsAddress(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestServeFailsWhenTheDataDirectoryCannotBeCreated(t *testing.T) {
-	configured(t)
-	blocker := filepath.Join(t.TempDir(), "file")
-	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o600))
-	t.Setenv("GAVEL_DATA_DIR", filepath.Join(blocker, "data"))
-
-	_, err := execute("serve")
-
-	require.Error(t, err)
-}
-
 func scratchDatabase(t *testing.T, env serverEnv, purpose string) *database.DB {
 	t.Helper()
 	ctx := context.Background()
@@ -442,15 +428,6 @@ func TestSuspendingASuspendedTenantOrActivatingAnActiveOneFails(t *testing.T) {
 	require.Error(t, activateActive)
 	require.NoError(t, suspend)
 	require.Error(t, suspendAgain)
-}
-
-func TestTenantCommandsFailWhenTheDataDirectoryCannotBeCreated(t *testing.T) {
-	configured(t)
-	blocker := filepath.Join(t.TempDir(), "file")
-	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o600))
-	t.Setenv("GAVEL_DATA_DIR", filepath.Join(blocker, "data"))
-
-	require.Error(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
 }
 
 func TestProvisioningAnExistingSlugFails(t *testing.T) {

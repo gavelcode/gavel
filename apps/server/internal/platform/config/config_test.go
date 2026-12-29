@@ -1,7 +1,7 @@
 package config_test
 
 import (
-	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,7 +12,6 @@ import (
 )
 
 func TestLoadDefaults(t *testing.T) {
-	t.Setenv("GAVEL_DATA_DIR", t.TempDir())
 	cfg, err := config.Load()
 	require.NoError(t, err)
 
@@ -24,7 +23,6 @@ func TestLoadDefaults(t *testing.T) {
 }
 
 func TestLoadCustomEnvVars(t *testing.T) {
-	t.Setenv("GAVEL_DATA_DIR", t.TempDir())
 	t.Setenv("GAVEL_ADDR", ":9090")
 	t.Setenv("GAVEL_DATABASE_URL", "postgres://custom:5432/db")
 	t.Setenv("GAVEL_SESSION_TTL_HOURS", "24")
@@ -38,23 +36,14 @@ func TestLoadCustomEnvVars(t *testing.T) {
 	assert.True(t, cfg.SecureCookies)
 }
 
-func TestLoadFailsWhenDataDirNotCreatable(t *testing.T) {
-	t.Setenv("GAVEL_DATA_DIR", "/dev/null/invalid")
+func TestLoadStartsAsIfTheRetiredDataDirWereNotSet(t *testing.T) {
+	retired := filepath.Join(t.TempDir(), "data")
+	t.Setenv("GAVEL_DATA_DIR", retired)
 
 	_, err := config.Load()
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "create data dir")
-}
 
-func TestLoadFailsWhenSarifDirNotCreatable(t *testing.T) {
-	tmp := t.TempDir()
-	t.Setenv("GAVEL_DATA_DIR", tmp)
-
-	require.NoError(t, os.WriteFile(tmp+"/analyses", []byte("block"), 0o644))
-
-	_, err := config.Load()
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "create sarif dir")
+	require.NoError(t, err)
+	assert.NoDirExists(t, retired)
 }
 
 func TestLoadRefusesASettingItCannotReadAndNamesIt(t *testing.T) {
@@ -70,7 +59,6 @@ func TestLoadRefusesASettingItCannotReadAndNamesIt(t *testing.T) {
 	}
 	for _, setting := range tests {
 		t.Run(setting.name, func(t *testing.T) {
-			t.Setenv("GAVEL_DATA_DIR", t.TempDir())
 			t.Setenv(setting.variable, setting.value)
 
 			_, err := config.Load()
@@ -83,7 +71,6 @@ func TestLoadRefusesASettingItCannotReadAndNamesIt(t *testing.T) {
 }
 
 func TestLoadNamesTheBoundOfTheSessionTTL(t *testing.T) {
-	t.Setenv("GAVEL_DATA_DIR", t.TempDir())
 	t.Setenv("GAVEL_SESSION_TTL_HOURS", "8761")
 
 	_, err := config.Load()
@@ -93,7 +80,6 @@ func TestLoadNamesTheBoundOfTheSessionTTL(t *testing.T) {
 }
 
 func TestLoadAcceptsASessionOfOneYear(t *testing.T) {
-	t.Setenv("GAVEL_DATA_DIR", t.TempDir())
 	t.Setenv("GAVEL_SESSION_TTL_HOURS", "8760")
 
 	cfg, err := config.Load()
@@ -104,7 +90,6 @@ func TestLoadAcceptsASessionOfOneYear(t *testing.T) {
 
 func TestLoadAcceptsTheUsualWaysToWriteABoolean(t *testing.T) {
 	for _, value := range []string{"1", "t", "TRUE", "true", "0", "false"} {
-		t.Setenv("GAVEL_DATA_DIR", t.TempDir())
 		t.Setenv("GAVEL_SECURE_COOKIES", value)
 
 		_, err := config.Load()

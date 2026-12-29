@@ -35,7 +35,6 @@ createdb gavel
 | `GAVEL_ADMIN_PASSWORD` | *(generated)* | Initial admin password, used only on first boot. If unset, a strong random one is generated and logged once. |
 | `GAVEL_SESSION_TTL_HOURS` | `168` (7 days) | Session expiration, a whole number of hours from 1 to 8760 (one year) |
 | `GAVEL_SECURE_COOKIES` | `false` | Set to `true` in production (requires HTTPS) |
-| `GAVEL_DATA_DIR` | `./data` | Data directory for file storage |
 
 A setting that cannot be read stops the server at start, with a message that
 names the variable and the value; nothing falls back to a default silently.

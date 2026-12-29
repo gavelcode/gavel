@@ -29,6 +29,7 @@ go_test(
         "loader_test.go",
         "parser_test.go",
         "writer_test.go",
+        "wrong_kind_test.go",
     ],
     deps = [
         ":archconfig",

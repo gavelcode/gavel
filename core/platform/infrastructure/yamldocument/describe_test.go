@@ -83,3 +83,20 @@ func TestDescribe_ASyntaxErrorLosesTheLibraryPrefix(t *testing.T) {
 	require.Error(t, err)
 	assert.False(t, strings.HasPrefix(yamldocument.Describe(err).Error(), "yaml:"))
 }
+
+func TestDescribe_AListWhereAMappingGoesAndAMappingWhereAListGoesSaySoWithoutGoTypes(t *testing.T) {
+	type holder struct {
+		Tooling map[string][]string `yaml:"tooling"`
+		Rules   []string            `yaml:"rules"`
+	}
+	decodeInto := func(text string) error {
+		decoder := yaml.NewDecoder(strings.NewReader(text))
+		decoder.KnownFields(true)
+		var into holder
+		return decoder.Decode(&into)
+	}
+
+	assert.Equal(t, "line 1: a list cannot be read as a mapping", yamldocument.Describe(decodeInto("tooling: [go, java]\n")).Error())
+	assert.Equal(t, "line 1: a mapping cannot be read as a list", yamldocument.Describe(decodeInto("rules: {a: b}\n")).Error())
+	assert.Equal(t, `line 1: "go" cannot be read as a mapping`, yamldocument.Describe(decodeInto("tooling: go\n")).Error())
+}

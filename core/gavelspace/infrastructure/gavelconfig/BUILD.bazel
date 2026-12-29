@@ -47,6 +47,7 @@ go_test(
         "plan_helpers_test.go",
         "workspace_finder_test.go",
         "writer_test.go",
+        "wrong_kind_test.go",
     ],
     data = ["//:.gavel/gavel.yaml"],
     deps = [

@@ -382,6 +382,14 @@ func TestMapSubmitResult_NotesWhenTheChangedLinesCouldNotBeDetermined(t *testing
 	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}}, got.CoverageNotes)
 }
 
+func TestMapSubmitResult_NotesThatTheBranchOfTheChangedLinesIsNotThere(t *testing.T) {
+	collected := collectevidence.Result{NewCodeUnmeasured: true, NewCodeBranchMissing: true, NewCodeReason: "no common history"}
+
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collected, "web", judgeworkspace.Options{})
+
+	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesBranchMissing, Reason: "no common history"}}, got.CoverageNotes)
+}
+
 func TestMapSubmitResult_NotesThatTheTestRunDidNotComplete(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{Tests: collectevidence.TestsIncomplete}, "web", judgeworkspace.Options{})
 

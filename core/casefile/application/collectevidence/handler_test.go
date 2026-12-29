@@ -833,6 +833,30 @@ func TestExecute_RecordsThatNewCodeWasNotMeasuredWhenChangedLinesFail(t *testing
 	assert.Zero(t, result.NCCPercent)
 }
 
+type missingBranch struct{}
+
+func (missingBranch) Error() string { return "no common history with main" }
+
+func (missingBranch) BranchNotFound() bool { return true }
+
+func TestExecute_SaysWhyTheChangedLinesAreUnknownWhenTheBranchIsNotThere(t *testing.T) {
+	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{err: missingBranch{}})
+
+	require.NoError(t, err)
+	assert.True(t, result.NewCodeUnmeasured)
+	assert.True(t, result.NewCodeBranchMissing)
+	assert.Equal(t, "no common history with main", result.NewCodeReason)
+}
+
+func TestExecute_SaysWhyTheChangedLinesAreUnknownWhenGitOrTheDiskRefuse(t *testing.T) {
+	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{err: errors.New("git show-ref: fatal: detected dubious ownership")})
+
+	require.NoError(t, err)
+	assert.True(t, result.NewCodeUnmeasured)
+	assert.False(t, result.NewCodeBranchMissing)
+	assert.Equal(t, "git show-ref: fatal: detected dubious ownership", result.NewCodeReason)
+}
+
 func TestExecute_NewCodeIsMeasuredWhenChangedLinesAreKnown(t *testing.T) {
 	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{lines: map[string][]int{"main.go": {1, 2, 3}}})
 

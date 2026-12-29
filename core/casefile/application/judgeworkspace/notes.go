@@ -64,6 +64,15 @@ const (
 	noCoverageData = "the run produced no coverage data"
 )
 
+const changedLinesUnknown = "The lines changed since the default branch could not be determined"
+
+func firstReason(reason string) string {
+	if line := firstLine(reason); line != "" {
+		return ": " + line
+	}
+	return ""
+}
+
 const (
 	changedLinesText = "The lines changed since the default branch could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml."
 )
@@ -153,8 +162,11 @@ func (r ProjectResult) coverageNotes() []Note {
 		}
 	}
 	for _, note := range r.CoverageNotes {
-		if note.Kind == ChangedLinesUndetermined {
+		switch note.Kind {
+		case ChangedLinesBranchMissing:
 			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: changedLinesText})
+		case ChangedLinesUndetermined:
+			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: sentence(changedLinesUnknown + firstReason(note.Reason))})
 		}
 	}
 	return notes
@@ -163,7 +175,7 @@ func (r ProjectResult) coverageNotes() []Note {
 func (r ProjectResult) whyCoverageWasNotMeasured() string {
 	var reasons []string
 	for _, note := range r.CoverageNotes {
-		if note.Kind != ChangedLinesUndetermined {
+		if note.Kind != ChangedLinesUndetermined && note.Kind != ChangedLinesBranchMissing {
 			reasons = append(reasons, lowerFirst(note.text()))
 		}
 	}

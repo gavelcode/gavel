@@ -2,6 +2,7 @@ package collectevidence
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -167,48 +168,59 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	return Result{
-		Evidences:         evidences,
-		FindingsCount:     findingsCount,
-		ViolationsCount:   len(architecture.violations),
-		CovPercent:        coverage.percent,
-		NCCPercent:        newCode.percent,
-		NewCodeUnmeasured: newCode.unmeasured,
-		CoverageByFile:    coverage.byFile,
-		RawSARIF:          rawSARIF,
-		RawLCOV:           rawLCOV,
-		SARIFDocs:         sarifDocs,
-		Findings:          allFindings,
-		Violations:        architecture.violations,
-		BuildWarning:      buildWarning,
-		CoverageWarning:   coverage.warning,
-		CoverageReason:    coverage.reason,
-		NoCoverageData:    !cmd.Quick() && rawLCOV == nil,
-		CoverageEmpty:     coverage.empty,
-		NewCodeMeasured:   newCode.measured,
-		Tests:             coverage.tests,
-		FailedTests:       coverage.failedTests,
-		UnanalyzedTools:   unanalyzedTools,
-		ReportedTools:     reportedTools(found, bridged),
+		Evidences:            evidences,
+		FindingsCount:        findingsCount,
+		ViolationsCount:      len(architecture.violations),
+		CovPercent:           coverage.percent,
+		NCCPercent:           newCode.percent,
+		NewCodeUnmeasured:    newCode.unmeasured,
+		NewCodeReason:        newCode.reason,
+		NewCodeBranchMissing: newCode.branchMissing,
+		CoverageByFile:       coverage.byFile,
+		RawSARIF:             rawSARIF,
+		RawLCOV:              rawLCOV,
+		SARIFDocs:            sarifDocs,
+		Findings:             allFindings,
+		Violations:           architecture.violations,
+		BuildWarning:         buildWarning,
+		CoverageWarning:      coverage.warning,
+		CoverageReason:       coverage.reason,
+		NoCoverageData:       !cmd.Quick() && rawLCOV == nil,
+		CoverageEmpty:        coverage.empty,
+		NewCodeMeasured:      newCode.measured,
+		Tests:                coverage.tests,
+		FailedTests:          coverage.failedTests,
+		UnanalyzedTools:      unanalyzedTools,
+		ReportedTools:        reportedTools(found, bridged),
 	}, nil
 }
 
 type newCodeOutcome struct {
-	percent    float64
-	unmeasured bool
-	measured   bool
+	percent       float64
+	unmeasured    bool
+	measured      bool
+	reason        string
+	branchMissing bool
+}
+
+type branchNotFound interface {
+	error
+	BranchNotFound() bool
 }
 
 func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targetscope.Scope, rawLCOV []byte, evidences *[]evidencedto.Evidence) (newCodeOutcome, error) {
 	if cmd.Quick() || rawLCOV == nil || h.measureNewCode == nil || h.changedLines == nil {
 		return newCodeOutcome{}, nil
 	}
-	changed, known, err := h.knownChangedLines(ctx, cmd)
+	answer, err := h.knownChangedLines(ctx, cmd)
 	if err != nil {
 		return newCodeOutcome{}, err
 	}
-	if !known {
-		return newCodeOutcome{unmeasured: true}, nil
+	if answer.unknown != nil {
+		var missing branchNotFound
+		return newCodeOutcome{unmeasured: true, reason: answer.unknown.Error(), branchMissing: errors.As(answer.unknown, &missing) && missing.BranchNotFound()}, nil
 	}
+	changed := answer.lines
 	if len(changed) == 0 {
 		*evidences = append(*evidences, evidencedto.Evidence{
 			Subtype:         evidence.SubtypeNewCodeCoverage.String(),
@@ -263,15 +275,20 @@ func newCodeScope(cmd Command) (targetscope.Scope, error) {
 	return targetscope.Of(patterns, excludes, opts...), nil
 }
 
-func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (map[string][]int, bool, error) {
+type changedLinesAnswer struct {
+	lines   map[string][]int
+	unknown error
+}
+
+func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (changedLinesAnswer, error) {
 	changed, err := h.changedLines.ChangedLines(ctx, cmd.Workspace(), cmd.DefaultBranch())
 	if err != nil {
 		if interrupted := interruptedBy(ctx, "looking for the lines changed since "+cmd.DefaultBranch(), err); interrupted != nil {
-			return nil, false, interrupted
+			return changedLinesAnswer{}, interrupted
 		}
-		return nil, false, nil
+		return changedLinesAnswer{unknown: err}, nil
 	}
-	return changed, true, nil
+	return changedLinesAnswer{lines: changed}, nil
 }
 
 func (h *Handler) appendToolExecutionEvidence(evidences []evidencedto.Evidence, rawSARIF []RawFile) ([]evidencedto.Evidence, error) {

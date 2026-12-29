@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -119,7 +120,7 @@ func newTestFixtureBuilt(
 	handler := authapi.New(authapi.Deps{
 		Login:          login.NewHandler(context.Background(), authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher, secretGen, time.Now),
 		Logout:         logout.NewHandler(sessionRepo),
-		ChangePassword: changepassword.NewHandler(credentials, sessionRepo, hasher, time.Now),
+		ChangePassword: changepassword.NewHandler(credentials, sessionRepo, hasher, time.Now, slog.New(slog.DiscardHandler)),
 		IssueToken:     issuetoken.NewHandler(authenticationtest.Members(tenantRepo, userRepo), credentials, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
@@ -193,6 +194,24 @@ func TestCreateSession_InvalidCredentials(t *testing.T) {
 	require.NoError(t, err)
 	_, ok := resp.(gen.CreateSession401JSONResponse)
 	assert.True(t, ok, "expected 401, got %T", resp)
+}
+
+func TestCreateSession_AnEmptyTenantIsRefusedNamingTheField(t *testing.T) {
+	fix := newTestFixture(t)
+	empty := ""
+
+	resp, err := fix.handler.CreateSession(context.Background(), gen.CreateSessionRequestObject{
+		Body: &gen.LoginRequest{
+			Email:    openapi_types.Email("test@example.com"),
+			Password: "password123",
+			Tenant:   &empty,
+		},
+	})
+
+	require.NoError(t, err)
+	refused, ok := resp.(gen.CreateSession400JSONResponse)
+	require.True(t, ok, "expected 400, got %T", resp)
+	assert.Contains(t, refused.Title, "tenant")
 }
 
 func TestCreateSession_ValidCredentialsReturnsSuccess(t *testing.T) {
@@ -614,6 +633,26 @@ func TestCreateUser_InvalidEmailReturns400(t *testing.T) {
 	require.NoError(t, err)
 	_, ok := resp.(gen.CreateUser400JSONResponse)
 	assert.True(t, ok, "expected 400 for invalid email, got %T", resp)
+}
+
+func TestCreateUser_AnEmptyRoleIsRefusedNamingTheField(t *testing.T) {
+	fix := newTestFixture(t)
+	ctx := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
+	role := gen.CreateUserRequestRole("")
+
+	resp, err := fix.handler.CreateUser(ctx, gen.CreateUserRequestObject{
+		Body: &gen.CreateUserRequest{
+			Email:       openapi_types.Email("empty-role@example.com"),
+			DisplayName: "Empty Role",
+			Password:    "securepass123",
+			Role:        &role,
+		},
+	})
+
+	require.NoError(t, err)
+	refused, ok := resp.(gen.CreateUser400JSONResponse)
+	require.True(t, ok, "expected 400, got %T", resp)
+	assert.Contains(t, refused.Title, "role")
 }
 
 func TestCreateUser_WithExplicitRole(t *testing.T) {

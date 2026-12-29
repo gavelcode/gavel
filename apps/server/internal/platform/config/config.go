@@ -8,9 +8,8 @@ import (
 )
 
 const (
-	defaultSessionCookie  = "gavel_session"
-	defaultAPITokenPrefix = "gav_"
-	maxSessionTTLHours    = 24 * 365
+	defaultSessionCookie = "gavel_session"
+	maxSessionTTLHours   = 24 * 365
 )
 
 type Config struct {
@@ -23,8 +22,6 @@ type Config struct {
 	SessionTTL    time.Duration
 	SessionCookie string
 	SecureCookies bool
-
-	APITokenPrefix string
 }
 
 func Load() (*Config, error) {
@@ -40,13 +37,12 @@ func Load() (*Config, error) {
 	}
 
 	return &Config{
-		Addr:           getenv("GAVEL_ADDR", ":8080"),
-		DatabaseURL:    getenv("GAVEL_DATABASE_URL", "postgres://localhost:5432/gavel?sslmode=disable"),
-		AdminPassword:  getenv("GAVEL_ADMIN_PASSWORD", ""),
-		SessionTTL:     time.Duration(ttlHours) * time.Hour,
-		SessionCookie:  defaultSessionCookie,
-		SecureCookies:  secure,
-		APITokenPrefix: defaultAPITokenPrefix,
+		Addr:          getenv("GAVEL_ADDR", ":8080"),
+		DatabaseURL:   getenv("GAVEL_DATABASE_URL", "postgres://localhost:5432/gavel?sslmode=disable"),
+		AdminPassword: getenv("GAVEL_ADMIN_PASSWORD", ""),
+		SessionTTL:    time.Duration(ttlHours) * time.Hour,
+		SessionCookie: defaultSessionCookie,
+		SecureCookies: secure,
 	}, nil
 }
 

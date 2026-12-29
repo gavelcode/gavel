@@ -988,3 +988,36 @@ func TestServeCompletesTheDefaultAdministratorWhoHasOtherNamesInsteadOfRefusingT
 
 	assert.Equal(t, http.StatusOK, answer.status, answer.body)
 }
+
+func TestProvisioningOverAnOrganizationWithAnotherDisplayNameSaysTheStoredOneInsteadOfIgnoringIt(t *testing.T) {
+	env := configured(t)
+	defaultAdminWithoutCredential(t, env, "admin")
+	_, err := env.database.ExecContext(context.Background(), "UPDATE iam_tenants SET display_name = 'Stored Name Ltd'")
+	require.NoError(t, err)
+
+	provisionErr := provision(t, bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, "completed-secret-1")
+
+	require.Error(t, provisionErr)
+	assert.Contains(t, provisionErr.Error(), "Stored Name Ltd")
+}
+
+func TestAWrongSettingPrintsTheErrorNotTheUsage(t *testing.T) {
+	configured(t)
+	t.Setenv("GAVEL_SESSION_TTL_HOURS", "0")
+	for _, name := range []string{"serve", "migrate"} {
+		t.Run(name, func(t *testing.T) {
+			output, err := execute(name)
+
+			require.Error(t, err)
+			assert.NotContains(t, output, "Usage:")
+			assert.Contains(t, output, "GAVEL_SESSION_TTL_HOURS")
+		})
+	}
+}
+
+func TestAnArgumentTheCommandDoesNotTakeStillPrintsTheUsage(t *testing.T) {
+	output, err := execute("serve", "extra")
+
+	require.Error(t, err)
+	assert.Contains(t, output, "Usage:")
+}

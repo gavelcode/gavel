@@ -195,7 +195,29 @@ func TestSites_SayTheLineAndTheVersionOfEachDeclaration(t *testing.T) {
 	sites, err := moduledeps.Sites(root)
 
 	require.NoError(t, err)
-	assert.Equal(t, []moduledeps.Site{{File: "MODULE.bazel", Line: 2, Version: "0.50.0"}}, sites["rules_go"])
-	assert.Equal(t, []moduledeps.Site{{File: "MODULE.bazel", Line: 3, Version: "0.2.4"}}, sites["rules_rs"])
-	assert.Equal(t, []moduledeps.Site{{File: "MODULE.bazel", Line: 7, Version: ""}}, sites["no_version"])
+	assert.Equal(t, []moduledeps.Site{{Module: "rules_go", RepoName: "rules_go", File: "MODULE.bazel", Line: 2, Version: "0.50.0"}}, sites["rules_go"])
+	assert.Equal(t, []moduledeps.Site{{Module: "rules_rs", RepoName: "rules_rs", File: "MODULE.bazel", Line: 3, Version: "0.2.4"}}, sites["rules_rs"])
+	assert.Equal(t, []moduledeps.Site{{Module: "no_version", RepoName: "no_version", File: "MODULE.bazel", Line: 7, Version: ""}}, sites["no_version"])
+}
+
+func TestRepos_GroupTheDeclarationsByTheRepoNameBazelSees(t *testing.T) {
+	root := workspaceWith(t, map[string]string{
+		"MODULE.bazel": `bazel_dep(name = "rules_cc", version = "0.0.9", repo_name = "cc1")` + "\n" +
+			`bazel_dep(name = "rules_cc", version = "0.0.17", repo_name = 'cc2')` + "\n" +
+			`bazel_dep(name = "rules_go", version = "1")` + "\n" +
+			`bazel_dep(name = "rules_proto", version = "1", repo_name = "rules_go")` + "\n" +
+			`bazel_dep(name = "rules_none", version = "1", repo_name = None)` + "\n",
+	})
+
+	repos, err := moduledeps.Repos(root)
+
+	require.NoError(t, err)
+	assert.Len(t, repos["cc1"], 1)
+	assert.Len(t, repos["cc2"], 1)
+	assert.Empty(t, repos["rules_cc"])
+	require.Len(t, repos["rules_go"], 2)
+	assert.Equal(t, "rules_go", repos["rules_go"][0].Module)
+	assert.Equal(t, "rules_proto", repos["rules_go"][1].Module)
+	assert.Empty(t, repos[""], "a bazel_dep with no repo name defines none")
+	assert.Empty(t, repos["None"])
 }

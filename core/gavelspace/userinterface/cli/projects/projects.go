@@ -96,7 +96,11 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, s
 		return err
 	}
 
-	query, err := showprojects.NewQuery(workspace, showprojects.WithConfigPath(opts.Config), showprojects.WithServer(opts.ServerURL, opts.ServerToken))
+	queryOptions := []showprojects.QueryOption{showprojects.WithServer(opts.ServerURL, opts.ServerToken)}
+	if cmd.Flags().Changed("config") {
+		queryOptions = append(queryOptions, showprojects.WithGivenConfigPath(opts.Config))
+	}
+	query, err := showprojects.NewQuery(workspace, queryOptions...)
 	if err != nil {
 		return err
 	}
@@ -117,7 +121,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, s
 			rules = append(rules, ruleDTO{
 				Subtype:     gate.Subtype,
 				Strategy:    gate.Strategy,
-				Thresholds:  gate.Thresholds,
+				Thresholds:  gate.PublishedThresholds(),
 				Forbidden:   gate.Forbidden,
 				MinResolved: gate.MinResolved,
 				MinDelta:    gate.MinDelta,

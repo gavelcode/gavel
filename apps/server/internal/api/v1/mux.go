@@ -137,7 +137,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 }
 
 func badRequestProblem(writer http.ResponseWriter, _ *http.Request, err error) {
-	httpx.WriteProblem(writer, http.StatusBadRequest, err.Error())
+	httpx.WriteProblem(writer, http.StatusBadRequest, httpx.Unreadable(err))
 }
 
 func requestErrorHandler(writer http.ResponseWriter, _ *http.Request, err error) {
@@ -146,5 +146,5 @@ func requestErrorHandler(writer http.ResponseWriter, _ *http.Request, err error)
 		httpx.WriteProblem(writer, http.StatusRequestEntityTooLarge, "request body too large")
 		return
 	}
-	httpx.WriteProblem(writer, http.StatusBadRequest, err.Error())
+	httpx.WriteProblem(writer, http.StatusBadRequest, httpx.Unreadable(err))
 }

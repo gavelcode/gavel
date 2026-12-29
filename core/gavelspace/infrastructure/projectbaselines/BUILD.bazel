@@ -2,12 +2,16 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "projectbaselines",
-    srcs = ["projectbaselines.go"],
+    srcs = [
+        "folders.go",
+        "projectbaselines.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/projectbaselines",
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/getbaseline",
         "//core/gavelspace/application/showprojects",
+        "//core/gavelspace/application/validateworkspace",
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
     ],

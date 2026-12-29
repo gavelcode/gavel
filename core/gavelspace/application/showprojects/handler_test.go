@@ -154,3 +154,19 @@ func TestNewHandler_RefusesMissingCollaborators(t *testing.T) {
 	assert.Panics(t, func() { showprojects.NewHandler(nil, &fakeBaselines{}) })
 	assert.Panics(t, func() { showprojects.NewHandler(&fakeOpener{}, nil) })
 }
+
+func TestNewQuery_RefusesAConfigPathGivenEmpty(t *testing.T) {
+	for _, path := range []string{"", "  "} {
+		_, err := showprojects.NewQuery("/repo", showprojects.WithGivenConfigPath(path))
+
+		require.ErrorIs(t, err, showprojects.ErrInvalidQuery)
+		assert.Contains(t, err.Error(), "config")
+	}
+}
+
+func TestNewQuery_AConfigPathGivenIsCarried(t *testing.T) {
+	query, err := showprojects.NewQuery("/repo", showprojects.WithGivenConfigPath("ci/gavel.yaml"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "ci/gavel.yaml", query.ConfigPath())
+}

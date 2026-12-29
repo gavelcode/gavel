@@ -159,6 +159,7 @@ func serveCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		Short: "Start the HTTP server",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.SilenceUsage = true
 			cfg, err := config.Load()
 			if err != nil {
 				return err
@@ -188,6 +189,7 @@ func migrateCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		Short: "Apply pending migrations",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.SilenceUsage = true
 			cfg, err := config.Load()
 			if err != nil {
 				return err
@@ -273,7 +275,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 
 	loginH := authlogin.NewHandler(context.Background(), members, credentialRepo, sessionRepo, hasher, secrets, time.Now)
 	logoutH := authlogout.NewHandler(sessionRepo)
-	changePwH := authchangepw.NewHandler(credentialRepo, sessionRepo, hasher, time.Now)
+	changePwH := authchangepw.NewHandler(credentialRepo, sessionRepo, hasher, time.Now, logger)
 	createUserH := newCreateUser(dbConn)
 	issueTokenH := authissuetoken.NewHandler(members, credentialRepo, tokenRepo, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokenRepo)

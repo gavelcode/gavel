@@ -122,6 +122,9 @@ func newTestDeps() deps {
 type stubStructureVerifier struct{}
 
 func (s stubStructureVerifier) VerifyStructure(_ string) ([]string, error) { return nil, nil }
+func (s stubStructureVerifier) VerifyTooling(string, map[string][]string) ([]string, error) {
+	return nil, nil
+}
 
 var _ judgeworkspace.SourceContext = stubSourceContext{}
 var _ parsefind.Parser = stubFindingsParser{}

@@ -5,6 +5,7 @@ go_library(
     srcs = ["spa.go"],
     importpath = "github.com/usegavel/gavel/apps/server/internal/platform/spa",
     visibility = ["//apps/server:__subpackages__"],
+    deps = ["//core/platform/userinterface/api/httpx"],
 )
 
 go_test(

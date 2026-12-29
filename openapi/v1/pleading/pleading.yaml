@@ -60,6 +60,8 @@ paths:
                 $ref: '#/components/schemas/FiledPleading'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":

@@ -157,6 +157,40 @@ func TestAuthenticateWithValidBearerSetsAPITokenPrincipal(t *testing.T) {
 	assert.Equal(t, []string{"submit_results"}, captured.Permissions)
 }
 
+func TestAuthenticateTakesTheBearerSchemeInAnyCase(t *testing.T) {
+	for _, header := range []string{"bearer valid-token", "BEARER valid-token", "Bearer  valid-token"} {
+		middleware, _ := newAuthFixture(t)
+		var captured *auth.Principal
+		handler := middleware.Authenticate(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+			captured, _ = auth.PrincipalFromContext(req.Context())
+		}))
+		req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
+		req.Header.Set("Authorization", header)
+		rec := httptest.NewRecorder()
+
+		handler.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusOK, rec.Code, header)
+		require.NotNil(t, captured, header)
+		assert.True(t, captured.ViaAPIToken, header)
+	}
+}
+
+func TestAuthenticateTakesAnotherSchemeOrNoTokenAsNoCredential(t *testing.T) {
+	for _, header := range []string{"Basic valid-token", "Bearer", "Bearer  ", "Bearervalid-token", "valid-token", ""} {
+		middleware, _ := newAuthFixture(t)
+		req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
+		if header != "" {
+			req.Header.Set("Authorization", header)
+		}
+		rec := httptest.NewRecorder()
+
+		middleware.Authenticate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusUnauthorized, rec.Code, header)
+	}
+}
+
 func TestAuthenticateAsksTheResolverWithTheClockOfTheMiddleware(t *testing.T) {
 	resolver := &fakeResolver{cookies: map[string]auth.Principal{"c": {Role: "admin"}}}
 	mw := auth.NewMiddleware(resolver, auth.SessionCookie{Name: "session"}, func() time.Time { return fixedNow }, discardLogger(), permitNothing{})

@@ -355,3 +355,111 @@ func TestVerifyByHand_GavelModulesAtTheSameVersionAreNotAnIssue(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, others)
 }
+
+func TestVerifyStructure_AModuleAtTwoVersionsUnderTwoRepoNamesIsDeclaredOnce(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
+	write(t, root, "MODULE.bazel", module+
+		`bazel_dep(name = "rules_cc", version = "0.0.9", repo_name = "cc1")`+"\n"+
+		`bazel_dep(name = "rules_cc", version = "0.0.17", repo_name = "cc2")`+"\n"+
+		`multiple_version_override(module_name = "rules_cc", versions = ["0.0.9", "0.0.17"])`+"\n")
+
+	assert.Empty(t, verify(t, root, allOf("go")))
+	assert.Empty(t, verifyByHand(t, root))
+}
+
+func TestVerifyByHand_TwoModulesUnderOneRepoNameAreRefusedAsBazelDoes(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
+	write(t, root, "MODULE.bazel", module+
+		`bazel_dep(name = "rules_cc", version = "0.0.9", repo_name = "x")`+"\n"+
+		`bazel_dep(name = "rules_proto", version = "7.0.2", repo_name = "x")`+"\n")
+
+	issues := verifyByHand(t, root)
+
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], `repo name "x"`)
+	assert.Contains(t, issues[0], "of MODULE.bazel")
+}
+
+func TestModulesAtAnotherVersion_TakesTheVersionOfTheGavelToolsDeclaredByHandAsTheReference(t *testing.T) {
+	root := setupWorkspace(t, consumerModule+`include("//:deps.MODULE.bazel")`+"\n")
+	write(t, root, "deps.MODULE.bazel", `bazel_dep(name = "gavel_tools", version = "0.8.0")`+"\n"+`bazel_dep(name = "gavel_tools_go", version = "0.8.0")`+"\n")
+	_, err := installer.NewInstaller().Install(root, allOf("go"))
+	require.NoError(t, err)
+
+	others, err := installer.NewInstaller().ModulesAtAnotherVersion(root)
+
+	require.NoError(t, err)
+	assert.Empty(t, others)
+	assert.Empty(t, verifyByHand(t, root))
+}
+
+func TestModulesAtAnotherVersion_AndVerifyByHandAgreeOnWhatIsAtAnotherVersion(t *testing.T) {
+	root := setupWorkspace(t, consumerModule+`include("//:deps.MODULE.bazel")`+"\n")
+	write(t, root, "deps.MODULE.bazel", `bazel_dep(name = "gavel_tools", version = "0.8.0")`+"\n"+`bazel_dep(name = "gavel_tools_go", version = "0.7.0")`+"\n")
+	_, err := installer.NewInstaller().Install(root, allOf("go"))
+	require.NoError(t, err)
+
+	others, err := installer.NewInstaller().ModulesAtAnotherVersion(root)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gavel_tools_go 0.7.0 in deps.MODULE.bazel"}, others)
+	issues := verifyByHand(t, root)
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], "gavel_tools is at 0.8.0")
+}
+
+var bazelrcSpellings = []string{
+	"try-import %workspace%/.gavel/gavel.bazelrc",
+	"import %workspace%/.gavel/gavel.bazelrc",
+	"try-import   %workspace%/.gavel/gavel.bazelrc",
+	"import\t%workspace%/.gavel/gavel.bazelrc",
+	"  import %workspace%/.gavel/gavel.bazelrc  # gavel",
+}
+
+func bazelrcWithRegistries(importLine string) string {
+	return "common --registry=https://bcr.bazel.build\ncommon --registry=https://raw.githubusercontent.com/gavelcode/registry/main/\n" + importLine + "\n"
+}
+
+func TestVerifyStructure_AnImportOrATryImportOfTheGavelBazelrcWithAnySpacesIsThere(t *testing.T) {
+	for _, spelling := range bazelrcSpellings {
+		root := installedWorkspace(t, consumerModule, "go")
+		write(t, root, ".bazelrc", bazelrcWithRegistries(spelling))
+
+		assert.Empty(t, verify(t, root, allOf("go")), spelling)
+	}
+}
+
+func TestInstall_AnImportOrATryImportOfTheGavelBazelrcWithAnySpacesIsNotAddedAgain(t *testing.T) {
+	for _, spelling := range bazelrcSpellings {
+		root := installedWorkspace(t, consumerModule, "go")
+		original := bazelrcWithRegistries(spelling)
+		write(t, root, ".bazelrc", original)
+
+		modified, err := installer.NewInstaller().Install(root, allOf("go"))
+
+		require.NoError(t, err)
+		assert.Equal(t, original, readRaw(t, filepath.Join(root, ".bazelrc")), spelling)
+		assert.False(t, modified[".bazelrc"], spelling)
+	}
+}
+
+func TestVerifyTooling_NamesTheModuleAToolNeedsAndIsNotDeclared(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+
+	issues, err := installer.NewInstaller().WithoutTooling().VerifyTooling(root, map[string][]string{"java": {"pmd"}})
+
+	require.NoError(t, err)
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], "gavel_tools_java")
+}
+
+func TestVerifyTooling_AToolWhoseModuleIsThereHasNoIssue(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+
+	issues, err := installer.NewInstaller().WithoutTooling().VerifyTooling(root, allOf("go"))
+
+	require.NoError(t, err)
+	assert.Empty(t, issues)
+}

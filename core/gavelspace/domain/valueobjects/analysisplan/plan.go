@@ -37,7 +37,7 @@ func NewPlan(scope valueobjects.Scope, selection map[string][]string, bridges []
 		listed := make(map[string]bool, len(selection[language]))
 		for _, tool := range selection[language] {
 			if listed[tool] {
-				return Plan{}, fmt.Errorf("%w: language %q lists the tool %q more than once, and Bazel refuses an aspect added more than once", ErrInvalidPlan, language, tool)
+				return Plan{}, ToolListedTwiceError{language: language, tool: tool}
 			}
 			listed[tool] = true
 		}

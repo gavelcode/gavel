@@ -55,3 +55,12 @@ func TestExplain_AnythingElseIsNotExplained(t *testing.T) {
 		assert.False(t, ok, err)
 	}
 }
+
+func TestExplain_AProjectNotDeclaredIsSaidWithoutTheNamesOfTheQuery(t *testing.T) {
+	err := fmt.Errorf("open the workspace: %w: project %q is not declared; the declared projects are: core", loadgavelspace.ErrInvalidQuery, "nope")
+
+	explained, ok := loadgavelspace.Explain("/repo", "", err)
+
+	require.True(t, ok)
+	assert.Equal(t, `project "nope" is not declared; the declared projects are: core`, explained)
+}

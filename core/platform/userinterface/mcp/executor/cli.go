@@ -121,6 +121,10 @@ func (c *CLI) run(ctx context.Context, dir string, args ...string) (Outcome, err
 	runCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
+	if dir == "" {
+		dir = os.Getenv("BUILD_WORKSPACE_DIRECTORY")
+	}
+
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(runCtx, c.binaryPath, args...)
 	if dir != "" {

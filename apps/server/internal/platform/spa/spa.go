@@ -5,7 +5,11 @@ import (
 	"net/http"
 	"path"
 	"strings"
+
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 )
+
+const assetsFolder = "assets/"
 
 var contentTypes = map[string]string{
 	".html":        "text/html; charset=utf-8",
@@ -33,6 +37,15 @@ func setContentType(writer http.ResponseWriter, file string) {
 func Handler(frontend fs.FS) http.Handler {
 	fileServer := http.FileServer(http.FS(frontend))
 	return http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodGet && req.Method != http.MethodHead {
+			writer.Header().Set("Allow", "GET, HEAD")
+			httpx.WriteProblem(writer, http.StatusMethodNotAllowed, "this address answers GET and HEAD only")
+			return
+		}
+		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {
+			httpx.WriteProblem(writer, http.StatusNotFound, "no such route")
+			return
+		}
 		name := strings.TrimPrefix(req.URL.Path, "/")
 		if name == "" {
 			name = "index.html"
@@ -41,6 +54,11 @@ func Handler(frontend fs.FS) http.Handler {
 		if _, err := fs.Stat(frontend, name); err == nil {
 			setContentType(writer, name)
 			fileServer.ServeHTTP(writer, req)
+			return
+		}
+
+		if strings.HasPrefix(name, assetsFolder) {
+			httpx.WriteProblem(writer, http.StatusNotFound, "no such file")
 			return
 		}
 

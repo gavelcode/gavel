@@ -12,6 +12,9 @@ import (
 func Explain(workspace, configPath string, err error) (string, bool) {
 	var declared *DeclarationError
 	if !errors.As(err, &declared) {
+		if errors.Is(err, ErrInvalidQuery) {
+			return queryReason(err), true
+		}
 		return "", false
 	}
 	shown := DeclarationPath(workspace, configPath, err)
@@ -63,6 +66,15 @@ func Reason(err error) string {
 	sentinel := ErrInvalidDeclaration.Error() + ": "
 	for strings.HasPrefix(reason, sentinel) {
 		reason = strings.TrimPrefix(reason, sentinel)
+	}
+	return reason
+}
+
+func queryReason(err error) string {
+	reason := err.Error()
+	sentinel := ErrInvalidQuery.Error() + ": "
+	if index := strings.Index(reason, sentinel); index >= 0 {
+		return reason[index+len(sentinel):]
 	}
 	return reason
 }

@@ -60,11 +60,14 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("find the member whose password is set: %w", err)
 	}
-	events, err := h.giver.Give(ctx, member, cmd.Temporary(), cmd.OccurredAt())
-	if err != nil {
-		return Result{}, fmt.Errorf("give the temporary password: %w", err)
+	given, giveErr := h.giver.Give(ctx, member, cmd.Temporary(), cmd.OccurredAt())
+	if giveErr != nil && !given.Stored {
+		return Result{}, fmt.Errorf("give the temporary password: %w", giveErr)
 	}
-	result := Result{UserID: member.UserID.String(), TenantID: member.TenantID.String(), Events: events}
+	result := Result{UserID: member.UserID.String(), TenantID: member.TenantID.String(), Events: given.Events, PasswordStored: true}
+	if giveErr != nil {
+		giveErr = fmt.Errorf("finish giving the temporary password: %w", giveErr)
+	}
 	var revokeErr error
 	if cmd.RevokeTokens() {
 		revoked, err := h.revokeTokens(ctx, member, cmd)
@@ -72,11 +75,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 	standing, err := h.tokenStanding(ctx, member, cmd)
 	if err != nil {
-		return result, errors.Join(revokeErr, err)
+		return result, errors.Join(giveErr, revokeErr, err)
 	}
 	result.Standing = standing
 	result.StandingKnown = true
-	return result, revokeErr
+	return result, errors.Join(giveErr, revokeErr)
 }
 
 func (h *Handler) revokeTokens(ctx context.Context, member members.Member, cmd Command) (revokealltokens.Result, error) {

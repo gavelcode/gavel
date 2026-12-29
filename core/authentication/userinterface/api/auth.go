@@ -57,7 +57,7 @@ func (h *Handler) CreateSession(ctx context.Context, req gen.CreateSessionReques
 	}
 
 	tenant := h.deps.DefaultTenant
-	if req.Body.Tenant != nil && *req.Body.Tenant != "" {
+	if req.Body.Tenant != nil {
 		tenant = *req.Body.Tenant
 	}
 	now := h.deps.Now()

@@ -43,6 +43,8 @@ paths:
                 $ref: '#/components/schemas/CreatedGavelspace'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -123,6 +125,8 @@ paths:
                 $ref: '#/components/schemas/DeclaredGavelspace'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -164,6 +168,8 @@ paths:
           description: Project registered.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -176,8 +182,8 @@ paths:
                 $ref: '../shared/common.yaml#/components/schemas/Problem'
         "409":
           description: |
-            The project is already in the gavelspace, or the gavelspace kept
-            changing while it was registered.
+            The project is already in the gavelspace or belongs to another
+            one, or the gavelspace kept changing while it was registered.
           content:
             application/json:
               schema:

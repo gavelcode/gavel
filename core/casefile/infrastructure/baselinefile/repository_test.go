@@ -801,3 +801,22 @@ func TestAFindingsFileThatHadFindingsIsNeverEmptiedBeforeTheNewOnesAreWritten(t 
 	assert.False(t, os.SameFile(before, after), "the file is replaced, not truncated in place")
 	assert.Empty(t, env.read(t, "findings"))
 }
+
+func TestProjectsWithBaselineListsTheFoldersOfTheBaselineDirectory(t *testing.T) {
+	workspace := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel", "baseline", "core"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel", "baseline", "web"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "baseline", "stray.txt"), []byte("x"), 0o644))
+
+	names, err := baselinefile.ProjectsWithBaseline(workspace)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"core", "web"}, names)
+}
+
+func TestProjectsWithBaselineIsEmptyWhenThereIsNoBaselineDirectory(t *testing.T) {
+	names, err := baselinefile.ProjectsWithBaseline(t.TempDir())
+
+	require.NoError(t, err)
+	assert.Empty(t, names)
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -170,6 +171,19 @@ func (h *Handler) begin(ctx context.Context, current *run, progress Progress) er
 	h.deps.Log.DebugContext(ctx, "loaded projects", "count", len(view.Projects))
 	current.view = view
 
+	toolingIssues, err := h.deps.Verifier.VerifyTooling(cmd.workspace, selectionOf(view.Projects))
+	if err != nil {
+		return asItIs(err)
+	}
+	if len(toolingIssues) > 0 {
+		for _, issue := range toolingIssues {
+			if err := progress.StructureIssue(issue); err != nil {
+				return asItIs(err)
+			}
+		}
+		return ErrStructureInvalid
+	}
+
 	if current.targetFile != "" {
 		files := targetFiles{Files: h.deps.Files, Resolver: h.deps.TargetResolver, Log: h.deps.Log}
 		current.targetFile, err = files.InWorkspace(cmd.workspace, current.targetFile)
@@ -323,6 +337,20 @@ func preparedBaselinesOf(prepared preparebaseline.Result) []PreparedBaseline {
 		})
 	}
 	return baselines
+}
+
+func selectionOf(projects []declaredworkspace.Project) map[string][]string {
+	selection := make(map[string][]string)
+	for _, project := range projects {
+		for language, tools := range project.ToolSelection {
+			for _, tool := range tools {
+				if !slices.Contains(selection[language], tool) {
+					selection[language] = append(selection[language], tool)
+				}
+			}
+		}
+	}
+	return selection
 }
 
 func notJudgedResult(current *run, name, reason string) ProjectResult {

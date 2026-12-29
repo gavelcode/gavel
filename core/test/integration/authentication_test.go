@@ -63,7 +63,7 @@ func newAuthenticationFixture(t *testing.T) authenticationFixture {
 		issueToken:  issuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets),
 		revokeToken: revoketoken.NewHandler(tokens),
 		listTokens:  listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)),
-		changePw:    changepassword.NewHandler(credentials, sessions, hasher, time.Now),
+		changePw:    changepassword.NewHandler(credentials, sessions, hasher, time.Now, slog.New(slog.DiscardHandler)),
 		deactivate:  changemember.NewHandler(users),
 		resolve:     resolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)),
 		suspend:     tenantsuspend.NewHandler(tenants),

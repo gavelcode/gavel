@@ -497,3 +497,39 @@ func TestLanguagesAreTheOnesOfTheCatalogWithoutCommonSorted(t *testing.T) {
 	assert.NotContains(t, languages, catalog.CommonTooling)
 	assert.IsIncreasing(t, languages)
 }
+
+func TestTheArchitectureToolIsTheOneNamedArchtestWhateverItsAspectIsCalled(t *testing.T) {
+	custom, err := catalog.ParseCatalog([]byte(`version: 1
+aspects_bzl: //lint/aspects:defs.bzl
+languages:
+  go:
+    - name: archtest
+      aspect: go_layers_gate
+      sarif_suffix: .archtest.sarif
+    - name: other
+      aspect: go_other_archtest_submission_aspect
+      sarif_suffix: .other.sarif
+      variants:
+        - when_bazel_dep: rules_x
+          module: gavel_tools_x
+          aspect: go_other_variant
+`))
+	require.NoError(t, err)
+	catalog.SetCatalog(custom)
+	t.Cleanup(func() { catalog.SetCatalog(nil) })
+
+	assert.True(t, catalog.IsArchtestAspect("go_layers_gate"))
+	assert.False(t, catalog.IsArchtestAspect("go_other_archtest_submission_aspect"))
+	assert.False(t, catalog.IsArchtestAspect("go_other_variant"))
+	assert.False(t, catalog.IsArchtestAspect("unknown_archtest_submission_aspect"))
+	archtests := catalog.ArchtestAspectsForLanguages([]string{"go"}, nil)
+	require.Len(t, archtests, 1)
+	assert.Equal(t, "go_layers_gate", archtests[0].Name)
+	lint := catalog.LintAspectsForLanguages([]string{"go"}, nil)
+	require.Len(t, lint, 1)
+	assert.Equal(t, "go_other_archtest_submission_aspect", lint[0].Name)
+}
+
+func TestArchitectureToolIsNamedArchtest(t *testing.T) {
+	assert.Equal(t, "archtest", catalog.ArchitectureTool)
+}

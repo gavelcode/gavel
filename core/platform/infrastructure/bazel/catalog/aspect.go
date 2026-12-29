@@ -2,7 +2,7 @@ package catalog
 
 import "strings"
 
-const archtestAspectSuffix = "_archtest_submission_aspect"
+const ArchitectureTool = "archtest"
 
 type Aspect struct {
 	Name        string
@@ -13,7 +13,7 @@ type Aspect struct {
 }
 
 func IsArchtestAspect(name string) bool {
-	return strings.HasSuffix(name, archtestAspectSuffix)
+	return active().isArchitectureAspect(name)
 }
 
 func AllAspectsForLanguages(languages []string, deps Deps) []Aspect {
@@ -21,11 +21,11 @@ func AllAspectsForLanguages(languages []string, deps Deps) []Aspect {
 }
 
 func LintAspectsForLanguages(languages []string, deps Deps) []Aspect {
-	return active().aspects(languages, deps, func(tool Tool) bool { return !IsArchtestAspect(tool.Aspect) })
+	return active().aspects(languages, deps, func(tool Tool) bool { return tool.Name != ArchitectureTool })
 }
 
 func ArchtestAspectsForLanguages(languages []string, deps Deps) []Aspect {
-	return active().aspects(languages, deps, func(tool Tool) bool { return IsArchtestAspect(tool.Aspect) })
+	return active().aspects(languages, deps, func(tool Tool) bool { return tool.Name == ArchitectureTool })
 }
 
 func AspectPaths(aspects []Aspect) string {

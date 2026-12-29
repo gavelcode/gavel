@@ -441,7 +441,7 @@ func TestGavelspaceHandlersRejectUnauthenticated(t *testing.T) {
 	assert.IsType(t, gen.RemoveGavelspaceProject401JSONResponse{}, rmResp)
 }
 
-func TestDeclareGavelspace_AProjectOfAnotherGavelspaceIs409AdvisingToTakeItOutOrRenameIt(t *testing.T) {
+func TestDeclareGavelspace_AProjectOfAnotherGavelspaceIs409NamingItByItsKey(t *testing.T) {
 	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
 	core := world.knownProject("core")
 	world.repo.Seed(t, testTenantID, "shop", core)
@@ -452,10 +452,10 @@ func TestDeclareGavelspace_AProjectOfAnotherGavelspaceIs409AdvisingToTakeItOutOr
 	require.NoError(t, err)
 	status, title := problemTitle(t, resp)
 	assert.Equal(t, int32(http.StatusConflict), status)
-	assert.Equal(t, "the project core belongs to the gavelspace shop: take it out of there first, or rename this one in gavel.yaml", title)
+	assert.Equal(t, "the project core belongs to the gavelspace shop", title)
 }
 
-func TestRegisterGavelspaceProject_AProjectOfAnotherGavelspaceIs409AdvisingToTakeItOutOrRenameIt(t *testing.T) {
+func TestRegisterGavelspaceProject_AProjectOfAnotherGavelspaceIs409WithoutItsId(t *testing.T) {
 	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
 	core := world.knownProject("core")
 	world.repo.Seed(t, testTenantID, "shop", core)
@@ -467,7 +467,7 @@ func TestRegisterGavelspaceProject_AProjectOfAnotherGavelspaceIs409AdvisingToTak
 	require.NoError(t, err)
 	status, title := problemTitle(t, resp)
 	assert.Equal(t, int32(http.StatusConflict), status)
-	assert.Equal(t, "the project "+core.String()+" belongs to the gavelspace shop: take it out of there first, or rename this one in gavel.yaml", title)
+	assert.Equal(t, "that project belongs to the gavelspace shop", title)
 }
 
 func TestNewPanicsWhenAHandlerIsMissing(t *testing.T) {

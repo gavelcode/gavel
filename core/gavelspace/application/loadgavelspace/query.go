@@ -8,6 +8,7 @@ import (
 type Query struct {
 	workspace     string
 	configPath    string
+	configGiven   bool
 	projectFilter string
 	serverAddress string
 	serverToken   string
@@ -17,17 +18,24 @@ func NewQuery(workspace string, opts ...QueryOption) (Query, error) {
 	if strings.TrimSpace(workspace) == "" {
 		return Query{}, fmt.Errorf("%w: workspace must not be empty", ErrInvalidQuery)
 	}
-	q := Query{workspace: workspace}
+	query := Query{workspace: workspace}
 	for _, opt := range opts {
-		opt(&q)
+		opt(&query)
 	}
-	return q, nil
+	if query.configGiven && strings.TrimSpace(query.configPath) == "" {
+		return Query{}, fmt.Errorf("%w: the config path was given empty: give the path of the gavel.yaml, or leave --config out", ErrInvalidQuery)
+	}
+	return query, nil
 }
 
 type QueryOption func(*Query)
 
 func WithConfigPath(path string) QueryOption {
 	return func(q *Query) { q.configPath = path }
+}
+
+func WithGivenConfigPath(path string) QueryOption {
+	return func(q *Query) { q.configPath, q.configGiven = path, true }
 }
 
 func WithProjectFilter(name string) QueryOption {

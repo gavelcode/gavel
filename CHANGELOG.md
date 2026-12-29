@@ -2,6 +2,8 @@
 
 ### Breaking
 
+- **The thresholds of `gavel config` and `gavel projects` have the names of
+  `gavel.yaml`**: `max_error`, `max_warning`, not `maxError`, `maxWarning`.
 - **An empty flag or input is an error, and a file nobody reads has no "no
   findings".** `--target-file ""`, `--project ""`, `--commit ""`, `--branch ""`
   and the same inputs of the MCP tools are refused (a variable that is not set
@@ -547,8 +549,60 @@
 - **`gavel init` says why it proposed no layers** when only one of the
   folders it knows is there, and a project name with no letter from a to z
   nor digit is refused with that rule.
+- **Fixed: `validate` and `init` judge the Bazel files as Bazel does.** A
+  repeated repo name is what Bazel refuses, not a repeated module: the same
+  module at two versions under two `repo_name` is valid, and two modules under
+  one `repo_name` are not. An `import` of `.gavel/gavel.bazelrc`, or a
+  `try-import` with other spaces, is the line `init` wants, and `init` no
+  longer adds a second one. The gavel modules declared by hand are compared
+  with the version of the `gavel_tools` the workspace declares, in both. A list
+  where a mapping goes in `gavel.yaml` or `architecture.yml` is said without Go
+  types.
+- **Fixed: an empty `--config` is refused, not taken as "not given".** `gavel
+  init --from=x --config="$OUT"` with `OUT` unset replaced `.gavel/gavel.yaml`;
+  `init`, `validate`, `config` and `projects` now stop, and `gavel_init` passes
+  an empty `config` on so that it is refused too.
+- **Fixed: `validate` no longer calls valid what a run refuses.** A baseline
+  that cannot be read (merge conflict markers, say) is an issue with the file,
+  the line and what to do; two layers with one pattern in `architecture.yml`
+  are refused; and `judge` and `lint` stop, as `validate` does, when a tool
+  selected has no Bazel module. A baseline folder of a project that is not
+  declared (a renamed one) is told as a note, without making the workspace
+  invalid. The examples `python-repo` and `rust-fullstack-repo` had such folders.
+- **Fixed: a limit that is not a whole number is refused.** `max_error: 1.5` or
+  `min_resolved: 2.7` were cut in silence. A tool listed twice is said under
+  `tooling`, and a `--project` that is not declared loses the names of the query
+  in `judge` and `lint`.
 
 ### Server
+
+- **A request that cannot be read is told in the words of the contract.**
+  A body or a parameter of the wrong kind says the field and what was
+  expected (`key must be text`, `limit must be a whole number`, `email is not
+  a valid email`), not a Go type. The contract declares the 413 of a body over
+  1 MiB (10 MiB for casefiles, evidence, sources and pleadings of a project)
+  and the 409 of a project that belongs to another gavelspace; that text no
+  longer tells to rename the project in `gavel.yaml`.
+
+- **A name is one readable line.** The name of a project has at most 200
+  characters, and neither it nor the name of a person may hold the
+  characters that change the direction of the text. Names already stored
+  still load. `gavel-server serve` and `migrate` print the error of a wrong
+  setting, not their usage.
+
+- **The dashboard no longer answers a write or a missing file with the page.**
+  Only `GET` and `HEAD` of a page fall back to `index.html`; another method is
+  405 with `Allow`, a path under `/api` that no route takes is 404 with the
+  problem document, and so is a file under `/assets/` that the build does not
+  have.
+
+- **`Authorization: bearer …` is the same scheme as `Bearer …`** (RFC 9110,
+  11.1). Another scheme, or none, is still no credential.
+
+- **An empty `role` or `tenant` that was sent is refused, not replaced by the
+  default.** `POST /admin/users` with `"role": ""` and `POST /sessions` with
+  `"tenant": ""` are 400s that name the field; the default is for what was not
+  sent.
 
 - **Fixed: an evidence without the field its subtype needs, or with more than
   one content, is refused (400).** `{"architecture":{"violation":[]}}` and an
@@ -1164,6 +1218,9 @@
   a baseline that does not know the findings or the architecture says so; a
   rule with no limits reads "no new finding allowed"; a broken
   `architecture.yml` names the projects it stops.
+- **Fixed: the MCP server runs gavel in the workspace it works on** also when
+  it was started with `bazel run` and no `GAVEL_WORKSPACE`, so that the path
+  `gavel_validate` advises for `gavel_init` is found.
 
 ### Performance
 

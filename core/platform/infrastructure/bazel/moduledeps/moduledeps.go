@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -15,17 +16,19 @@ const rootModule = "MODULE.bazel"
 var (
 	bazelDepRe = regexp.MustCompile(`\bbazel_dep\s*\(`)
 	versionRe  = regexp.MustCompile(`\bversion\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+	repoNameRe = regexp.MustCompile(`\brepo_name\s*=\s*(?:"([^"]*)"|'([^']*)'|(None))`)
 	nameRe     = regexp.MustCompile(`\bname\s*=\s*(?:"([^"]+)"|'([^']+)')`)
 	includeRe  = regexp.MustCompile(`\binclude\s*\(`)
 	includeArg = regexp.MustCompile(`^\s*(?:"//([^":]*):?([^"]*)"|'//([^':]*):?([^']*)')`)
 )
 
 type Dep struct {
-	Name    string
-	Version string
-	Start   int
-	End     int
-	Code    string
+	Name     string
+	RepoName string
+	Version  string
+	Start    int
+	End      int
+	Code     string
 }
 
 func Locate(source string) []Dep {
@@ -41,7 +44,8 @@ func Locate(source string) []Dep {
 			continue
 		}
 		version := versionRe.FindStringSubmatch(code[found[1]:end])
-		deps = append(deps, Dep{Name: name[1] + name[2], Version: versionOf(version), Start: found[0], End: end + 1, Code: code[found[0] : end+1]})
+		module := name[1] + name[2]
+		deps = append(deps, Dep{Name: module, RepoName: repoNameOf(module, repoNameRe.FindStringSubmatch(code[found[1]:end])), Version: versionOf(version), Start: found[0], End: end + 1, Code: code[found[0] : end+1]})
 	}
 	return deps
 }
@@ -90,9 +94,11 @@ func Detect(workspace string) (map[string]bool, error) {
 }
 
 type Site struct {
-	File    string
-	Line    int
-	Version string
+	Module   string
+	RepoName string
+	File     string
+	Line     int
+	Version  string
 }
 
 func versionOf(match []string) string {
@@ -100,6 +106,37 @@ func versionOf(match []string) string {
 		return ""
 	}
 	return match[1] + match[2]
+}
+
+func repoNameOf(module string, match []string) string {
+	if match == nil {
+		return module
+	}
+	return match[1] + match[2]
+}
+
+func Repos(workspace string) (map[string][]Site, error) {
+	sites, err := Sites(workspace)
+	if err != nil {
+		return nil, err
+	}
+	repos := make(map[string][]Site)
+	for _, where := range sites {
+		for _, site := range where {
+			if site.RepoName != "" {
+				repos[site.RepoName] = append(repos[site.RepoName], site)
+			}
+		}
+	}
+	for _, where := range repos {
+		slices.SortStableFunc(where, func(a, b Site) int {
+			if a.File != b.File {
+				return strings.Compare(a.File, b.File)
+			}
+			return a.Line - b.Line
+		})
+	}
+	return repos, nil
 }
 
 func Declarations(workspace string) (map[string][]string, error) {
@@ -140,7 +177,7 @@ func collect(workspace, relative string, sites map[string][]Site, visited map[st
 	source := string(data)
 
 	for _, dep := range Locate(source) {
-		sites[dep.Name] = append(sites[dep.Name], Site{File: filepath.ToSlash(relative), Line: 1 + strings.Count(source[:dep.Start], "\n"), Version: dep.Version})
+		sites[dep.Name] = append(sites[dep.Name], Site{Module: dep.Name, RepoName: dep.RepoName, File: filepath.ToSlash(relative), Line: 1 + strings.Count(source[:dep.Start], "\n"), Version: dep.Version})
 	}
 	for _, include := range includes(source) {
 		if err := collect(workspace, filepath.Join(include[0], include[1]), sites, visited); err != nil {

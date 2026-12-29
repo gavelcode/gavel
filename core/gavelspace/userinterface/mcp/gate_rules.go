@@ -5,7 +5,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
 )
 
 type gateRule struct {
@@ -26,9 +25,9 @@ func describeRule(rule gateRule) string {
 	for name := range rule.Thresholds {
 		names = append(names, name)
 	}
-	sort.Slice(names, func(a, b int) bool { return snakeCase(names[a]) < snakeCase(names[b]) })
+	sort.Slice(names, func(a, b int) bool { return names[a] < names[b] })
 	for _, name := range names {
-		asks = append(asks, snakeCase(name)+" "+number(rule.Thresholds[name]))
+		asks = append(asks, name+" "+number(rule.Thresholds[name]))
 	}
 	if len(rule.Forbidden) > 0 {
 		asks = append(asks, "forbidden: "+strings.Join(rule.Forbidden, ", "))
@@ -47,18 +46,4 @@ func describeRule(rule gateRule) string {
 
 func number(value float64) string {
 	return strconv.FormatFloat(value, 'f', -1, 64)
-}
-
-func snakeCase(name string) string {
-	var out strings.Builder
-	for index, character := range name {
-		if unicode.IsUpper(character) {
-			if index > 0 {
-				out.WriteByte('_')
-			}
-			character = unicode.ToLower(character)
-		}
-		out.WriteRune(character)
-	}
-	return out.String()
 }

@@ -43,26 +43,33 @@ func NewGiver(
 	return &Giver{members: organization, credentials: credentials, sessions: sessions, hasher: hasher}
 }
 
-func (g *Giver) Give(ctx context.Context, member members.Member, chosen password.Password, changedAt time.Time) ([]event.Event, error) {
+type Given struct {
+	Events []event.Event
+	Stored bool
+}
+
+func (g *Giver) Give(ctx context.Context, member members.Member, chosen password.Password, changedAt time.Time) (Given, error) {
 	hash, err := g.hasher.Hash(ctx, chosen)
 	if err != nil {
-		return nil, fmt.Errorf("hash the password: %w", err)
+		return Given{}, fmt.Errorf("hash the password: %w", err)
 	}
 	events, err := g.replace(ctx, member.UserID, hash, changedAt)
 	if err != nil {
-		return nil, err
+		return Given{}, err
 	}
+	given := Given{Events: events, Stored: true}
 	if err := g.sessions.DeleteAllForUser(ctx, member.UserID); err != nil {
-		return nil, fmt.Errorf("end the sessions of the person: %w", err)
+		return given, fmt.Errorf("end the sessions of the person: %w", err)
 	}
 	if !member.Pending {
-		return events, nil
+		return given, nil
 	}
 	admitted, err := g.members.Admit(ctx, member, changedAt)
 	if err != nil {
-		return nil, fmt.Errorf("admit the person who now has a password: %w", err)
+		return given, fmt.Errorf("admit the person who now has a password: %w", err)
 	}
-	return append(events, admitted...), nil
+	given.Events = append(given.Events, admitted...)
+	return given, nil
 }
 
 func (g *Giver) replace(ctx context.Context, userID user.UserID, hash password.PasswordHash, changedAt time.Time) ([]event.Event, error) {
@@ -97,14 +104,14 @@ func (g *Giver) replace(ctx context.Context, userID user.UserID, hash password.P
 	return nil, fmt.Errorf("save password credential: %w", lastConflict)
 }
 
-func (g *Giver) Claim(ctx context.Context, member members.Member, chosen password.Password, changedAt time.Time) ([]event.Event, error) {
+func (g *Giver) Claim(ctx context.Context, member members.Member, chosen password.Password, changedAt time.Time) (Given, error) {
 	hash, err := g.hasher.Hash(ctx, chosen)
 	if err != nil {
-		return nil, fmt.Errorf("hash the password: %w", err)
+		return Given{}, fmt.Errorf("hash the password: %w", err)
 	}
 	credential, err := passwordcredential.NewTemporaryPasswordCredential(member.UserID, hash, changedAt)
 	if err != nil {
-		return nil, fmt.Errorf("new password credential: %w", err)
+		return Given{}, fmt.Errorf("new password credential: %w", err)
 	}
 	events := credential.Events()
 	credential.ClearEvents()
@@ -112,21 +119,22 @@ func (g *Giver) Claim(ctx context.Context, member members.Member, chosen passwor
 	if errors.Is(err, passwordcredential.ErrConcurrentUpdate) {
 		if member.Pending {
 			if _, admitErr := g.members.Admit(ctx, member, changedAt); admitErr != nil {
-				return nil, fmt.Errorf("admit the person whose password another request stored: %w", admitErr)
+				return Given{}, fmt.Errorf("admit the person whose password another request stored: %w", admitErr)
 			}
 		}
-		return nil, fmt.Errorf("%w: another request stored the password first", members.ErrEmailTaken)
+		return Given{}, fmt.Errorf("%w: another request stored the password first", members.ErrEmailTaken)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("save password credential: %w", err)
+		return Given{}, fmt.Errorf("save password credential: %w", err)
 	}
-	stored := event.EventsFromDomain(events)
+	given := Given{Events: event.EventsFromDomain(events), Stored: true}
 	if !member.Pending {
-		return stored, nil
+		return given, nil
 	}
 	admitted, err := g.members.Admit(ctx, member, changedAt)
 	if err != nil {
-		return nil, fmt.Errorf("admit the person who now has a password: %w", err)
+		return given, fmt.Errorf("admit the person who now has a password: %w", err)
 	}
-	return append(stored, admitted...), nil
+	given.Events = append(given.Events, admitted...)
+	return given, nil
 }

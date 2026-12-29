@@ -381,3 +381,31 @@ func TestVerifyByHand_TwoModulesUnderOneRepoNameAreRefusedAsBazelDoes(t *testing
 	assert.Contains(t, issues[0], `repo name "x"`)
 	assert.Contains(t, issues[0], "of MODULE.bazel")
 }
+
+func TestModulesAtAnotherVersion_TakesTheVersionOfTheGavelToolsDeclaredByHandAsTheReference(t *testing.T) {
+	root := setupWorkspace(t, consumerModule+`include("//:deps.MODULE.bazel")`+"\n")
+	write(t, root, "deps.MODULE.bazel", `bazel_dep(name = "gavel_tools", version = "0.8.0")`+"\n"+`bazel_dep(name = "gavel_tools_go", version = "0.8.0")`+"\n")
+	_, err := installer.NewInstaller().Install(root, allOf("go"))
+	require.NoError(t, err)
+
+	others, err := installer.NewInstaller().ModulesAtAnotherVersion(root)
+
+	require.NoError(t, err)
+	assert.Empty(t, others)
+	assert.Empty(t, verifyByHand(t, root))
+}
+
+func TestModulesAtAnotherVersion_AndVerifyByHandAgreeOnWhatIsAtAnotherVersion(t *testing.T) {
+	root := setupWorkspace(t, consumerModule+`include("//:deps.MODULE.bazel")`+"\n")
+	write(t, root, "deps.MODULE.bazel", `bazel_dep(name = "gavel_tools", version = "0.8.0")`+"\n"+`bazel_dep(name = "gavel_tools_go", version = "0.7.0")`+"\n")
+	_, err := installer.NewInstaller().Install(root, allOf("go"))
+	require.NoError(t, err)
+
+	others, err := installer.NewInstaller().ModulesAtAnotherVersion(root)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gavel_tools_go 0.7.0 in deps.MODULE.bazel"}, others)
+	issues := verifyByHand(t, root)
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], "gavel_tools is at 0.8.0")
+}

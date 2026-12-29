@@ -183,16 +183,21 @@ func (i *Installer) VerifyByHand(workspacePath string) ([]string, error) {
 		last := where[len(where)-1]
 		issues = append(issues, fmt.Sprintf("%s is declared %d times under the repo name %q, in files that gavel init does not edit: take line %d of %s out, and keep one declaration", declarationsOf(where), len(where), repo, last.Line, last.File))
 	}
+	reference := referenceVersion(sites)
+	for _, other := range declaredAtAnotherVersion(sites, reference) {
+		issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is at %s in %s, and gavel_tools is at %s: gavel init does not touch what is declared by hand, so put them at one version", other.module, other.version, other.file, reference))
+	}
+	return issues, nil
+}
+
+func referenceVersion(sites map[string][]moduledeps.Site) string {
 	reference := gavelToolsVersion
 	for _, site := range sites["gavel_tools"] {
 		if site.Version != "" {
 			reference = site.Version
 		}
 	}
-	for _, other := range declaredAtAnotherVersion(sites, reference) {
-		issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is at %s in %s, and gavel_tools is at %s: gavel init does not touch what is declared by hand, so put them at one version", other.module, other.version, other.file, reference))
-	}
-	return issues, nil
+	return reference
 }
 
 type atAnotherVersion struct {
@@ -223,7 +228,7 @@ func (i *Installer) ModulesAtAnotherVersion(workspacePath string) ([]string, err
 		return nil, fmt.Errorf("read the declared dependencies: %w", err)
 	}
 	var described []string
-	for _, other := range declaredAtAnotherVersion(sites, gavelToolsVersion) {
+	for _, other := range declaredAtAnotherVersion(sites, referenceVersion(sites)) {
 		described = append(described, fmt.Sprintf("%s %s in %s", other.module, other.version, other.file))
 	}
 	return described, nil

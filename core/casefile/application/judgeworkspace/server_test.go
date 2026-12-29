@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -376,15 +377,29 @@ func TestRunServer_DoesNotFileAPleadingWithoutAPullRequest(t *testing.T) {
 	assert.Empty(t, server.filings)
 }
 
-func TestRunServer_FilePleadingWarning(t *testing.T) {
+func TestRunServer_AServerThatRefusesThePullRequestLeavesTheRunJudgedAndSaysItWasNotFiled(t *testing.T) {
 	server := newRecordingServer()
-	server.failAt["pleading"] = errServerDown
+	server.failAt["pleading"] = fmt.Errorf("file pleading: status 403: Forbidden: this token may not file pleadings: %w", errServerDown)
 
-	result, logs, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{PRNumber: 42})
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{PRNumber: 42})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
-	assert.Contains(t, logs.String(), `level=WARN msg="failed to file pleading" project=backend error="server down"`)
+	assert.Contains(t, codes(result.Notes()), judgeworkspace.NoteNotFiled)
+	filed := texts(result.Notes())
+	require.Contains(t, filed, "The pull request was not filed: status 403: Forbidden: this token may not file pull requests: server down.")
+	for _, text := range filed {
+		assert.NotContains(t, strings.ToLower(text), "pleading")
+	}
+}
+
+func TestRunServer_ACheckoutWithoutABranchSaysThePullRequestWasNotFiled(t *testing.T) {
+	server := newRecordingServer()
+
+	result, _, err := runServerOnBranch(t, server, "HEAD", judgeworkspace.Options{PRNumber: 42, PRTitle: "fix"})
+
+	require.NoError(t, err)
+	assert.Contains(t, codes(result.Notes()), judgeworkspace.NoteNotFiled)
 }
 
 func TestRunServer_RunLocalError(t *testing.T) {

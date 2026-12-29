@@ -40,6 +40,7 @@ type ProjectResult struct {
 	JudgedBy                  string
 	ServerURL                 string
 	GateFrom                  string
+	PullRequestNotFiled       string
 	TargetFile                string
 	GateAdopted               bool
 	BuildWarning              string

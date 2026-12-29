@@ -2421,7 +2421,7 @@ func TestRun_APullRequestNumberWithoutAServerIsAWarningAndChangesNothingElse(t *
 	proj := newProject(t, "web", "//apps/web/...")
 	var withNumber, without bytes.Buffer
 
-	numberErr := runLocalLogging(t, proj, &withNumber, "--absolute", "--no-baseline-update", "--pr-number", "7")
+	numberErr := runLocalLogging(t, proj, &withNumber, "--absolute", "--no-baseline-update", "--pr-number", "7", "--pr-title", "fix")
 	plainErr := runLocalLogging(t, proj, &without, "--absolute", "--no-baseline-update")
 
 	require.NoError(t, numberErr)
@@ -2431,12 +2431,37 @@ func TestRun_APullRequestNumberWithoutAServerIsAWarningAndChangesNothingElse(t *
 	assert.Empty(t, without.String())
 }
 
+func TestRun_AnIncompletePullRequestIsRefusedBeforeJudgingAndNamesTheFlag(t *testing.T) {
+	cases := map[string]struct {
+		args []string
+		flag string
+	}{
+		"a number without a title":  {args: []string{"--pr-number", "7"}, flag: "--pr-title"},
+		"a number that is zero":     {args: []string{"--pr-number", "0", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a number that is negative": {args: []string{"--pr-number", "-2", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a title without a number":  {args: []string{"--pr-title", "fix"}, flag: "--pr-title"},
+		"an author without number":  {args: []string{"--pr-author", "me"}, flag: "--pr-author"},
+		"a branch without a number": {args: []string{"--pr-branch", "feat"}, flag: "--pr-branch"},
+		"a target without a number": {args: []string{"--pr-target", "main"}, flag: "--pr-target"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			proj := newProject(t, "web", "//apps/web/...")
+
+			err := runLocalLogging(t, proj, &bytes.Buffer{}, append([]string{"--absolute", "--no-baseline-update"}, each.args...)...)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), each.flag)
+		})
+	}
+}
+
 func TestRun_APullRequestNumberWithAServerDoesNotWarnAboutIt(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
 	proj := newProjectWithGate(t, "core", "//core/...")
 	var logged bytes.Buffer
 
-	_, err := runDelegatedSeeded(t, server, proj, loggingAt(slog.LevelWarn, &logged), &bytes.Buffer{}, &bytes.Buffer{}, "--pr-number", "7")
+	_, err := runDelegatedSeeded(t, server, proj, loggingAt(slog.LevelWarn, &logged), &bytes.Buffer{}, &bytes.Buffer{}, "--pr-number", "7", "--pr-title", "fix")
 
 	require.NoError(t, err)
 	assert.NotContains(t, logged.String(), "--pr-number")

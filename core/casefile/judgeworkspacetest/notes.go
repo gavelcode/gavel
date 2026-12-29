@@ -32,12 +32,13 @@ func ProjectsWithEveryNote(tb testing.TB) []judgeworkspace.ProjectResult {
 		},
 	}
 	absolute := judgeworkspace.ProjectResult{
-		Name:          "web",
-		Verdict:       "pass",
-		CommitSHA:     "c0ffee",
-		ReportedTools: []string{"eslint"},
-		Newness:       judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun},
-		CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed, Reason: "//web:test failed"}},
+		Name:                "web",
+		Verdict:             "pass",
+		CommitSHA:           "c0ffee",
+		ReportedTools:       []string{"eslint"},
+		PullRequestNotFiled: "the server is down",
+		Newness:             judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun},
+		CoverageNotes:       []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed, Reason: "//web:test failed"}},
 	}
 	projects := []judgeworkspace.ProjectResult{unmeasured, absolute}
 

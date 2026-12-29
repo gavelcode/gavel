@@ -2,6 +2,7 @@ package judgeworkspace
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
@@ -14,6 +15,56 @@ type PullRequest struct {
 	Author string
 	Branch string
 	Target string
+}
+
+type PullRequestField string
+
+const (
+	PullRequestNumber PullRequestField = "number"
+	PullRequestTitle  PullRequestField = "title"
+	PullRequestAuthor PullRequestField = "author"
+	PullRequestBranch PullRequestField = "branch"
+	PullRequestTarget PullRequestField = "target"
+)
+
+type PullRequestProblem string
+
+const (
+	NumberNotPositive PullRequestProblem = "the number must be positive"
+	NeedsTheTitle     PullRequestProblem = "a pull request is filed with a title"
+	NeedsTheNumber    PullRequestProblem = "it only means something with the number of the pull request"
+)
+
+type PullRequestError struct {
+	Field   PullRequestField
+	Problem PullRequestProblem
+}
+
+func (e PullRequestError) Error() string {
+	return fmt.Sprintf("%s: pull request %s: %s", ErrInvalidCommand.Error(), e.Field, e.Problem)
+}
+
+func (e PullRequestError) Unwrap() error { return ErrInvalidCommand }
+
+func (p PullRequest) check() error {
+	if p.Number < 0 {
+		return PullRequestError{Field: PullRequestNumber, Problem: NumberNotPositive}
+	}
+	if p.Number > 0 {
+		if strings.TrimSpace(p.Title) == "" {
+			return PullRequestError{Field: PullRequestTitle, Problem: NeedsTheTitle}
+		}
+		return nil
+	}
+	for _, given := range []struct {
+		field PullRequestField
+		value string
+	}{{PullRequestTitle, p.Title}, {PullRequestAuthor, p.Author}, {PullRequestBranch, p.Branch}, {PullRequestTarget, p.Target}} {
+		if given.value != "" {
+			return PullRequestError{Field: given.field, Problem: NeedsTheNumber}
+		}
+	}
+	return nil
 }
 
 type Command struct {
@@ -92,8 +143,8 @@ func NewCommand(workspace string, opts ...CommandOption) (Command, error) {
 	for _, opt := range opts {
 		opt(&command)
 	}
-	if command.pullRequest.Number < 0 {
-		return Command{}, fmt.Errorf("%w: pull request number must not be negative", ErrInvalidCommand)
+	if err := command.pullRequest.check(); err != nil {
+		return Command{}, err
 	}
 	return command, nil
 }

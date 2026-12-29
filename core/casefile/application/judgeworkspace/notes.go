@@ -24,6 +24,7 @@ const (
 	NoteNoBaselineForArchitecture NoteCode = "no_architecture_baseline"
 	NoteAbsoluteRun               NoteCode = "absolute_run"
 	NoteNoQualityGate             NoteCode = "no_quality_gate"
+	NoteNotFiled                  NoteCode = "pull_request_not_filed"
 )
 
 func AllNoteCodes() []NoteCode {
@@ -40,6 +41,7 @@ func AllNoteCodes() []NoteCode {
 		NoteNoBaselineForArchitecture,
 		NoteAbsoluteRun,
 		NoteNoQualityGate,
+		NoteNotFiled,
 	}
 }
 
@@ -74,6 +76,7 @@ func (r ProjectResult) Notes() []Note {
 	notes = append(notes, r.coverageNotes()...)
 	notes = append(notes, r.comparisonNotes()...)
 	notes = append(notes, r.gateNotes()...)
+	notes = append(notes, r.filingNotes()...)
 	return notes
 }
 
@@ -176,6 +179,13 @@ func (r ProjectResult) gateNotes() []Note {
 		return nil
 	}
 	return []Note{{code: NoteNoQualityGate, text: fmt.Sprintf("No quality gate is set for %s: nothing was demanded, so PASS says nothing of its quality.", r.Name)}}
+}
+
+func (r ProjectResult) filingNotes() []Note {
+	if r.PullRequestNotFiled == "" {
+		return nil
+	}
+	return []Note{{code: NoteNotFiled, text: sentence("The pull request was not filed: " + r.PullRequestNotFiled)}}
 }
 
 func (r ProjectResult) comparisonNotes() []Note {

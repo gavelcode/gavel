@@ -122,10 +122,10 @@ commands:
         description: Accepted for compatibility and no longer changes anything. A server that cannot judge the run always fails the command.
       pr-number:
         type: int
-        description: Pull request number. Creates or updates PR record on server.
+        description: Pull request number, a positive number. Creates or updates PR record on server, and needs pr-title. When the server refuses or cannot be reached for that step the run stays judged and a note (pull_request_not_filed) says the pull request was not filed and why.
       pr-title:
         type: string
-        description: Pull request title.
+        description: Pull request title. Required with pr-number.
       pr-author:
         type: string
         description: Pull request author.
@@ -146,7 +146,7 @@ commands:
       - type: group
         name: pr-metadata
         flags: [pr-title, pr-author, pr-branch, pr-target]
-        description: PR metadata flags; only meaningful when pr-number is set.
+        description: PR metadata flags; only meaningful when pr-number is set, and refused without it.
 
     exit_codes: &judge_exit_codes
       0: All projects passed quality gate
@@ -224,7 +224,7 @@ commands:
                         properties:
                           code:
                             type: string
-                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run, no_quality_gate. Stable; read it and not the text.
+                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run, no_quality_gate, pull_request_not_filed. Stable; read it and not the text.
                           text:
                             type: string
                             description: The sentence to show, word for word.

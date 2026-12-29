@@ -421,7 +421,7 @@ func TestExecute_ProgressThatFailsStopsTheRunWhereItFails(t *testing.T) {
 func TestExecute_APullRequestWithoutAServerIsToldAndFilesNothing(t *testing.T) {
 	setup := newFixture(t)
 
-	_, err := setup.execute(t, "/ws", judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{Number: 7}))
+	_, err := setup.execute(t, "/ws", judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{Number: 7, Title: "fix"}))
 
 	require.NoError(t, err)
 	assert.Contains(t, setup.progress.calls, "pull request without server")

@@ -3,6 +3,7 @@ package judgeworkspace
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
@@ -30,9 +31,11 @@ func runServer(
 		return ProjectResult{}, err
 	}
 
+	notFiled := ""
 	if opts.PRNumber > 0 && opts.PRBranch == "" && branch == detachedBranch {
 		deps.Notices.PullRequestWithoutBranch(ctx, projectName, opts.PRNumber)
 		opts.PRNumber = 0
+		notFiled = "the checkout has no branch, so the source branch of the pull request is unknown"
 	}
 
 	cmd, err := sendCommand(projectName, commitSHA, branch, startedAt, collected, compared, opts)
@@ -43,15 +46,17 @@ func runServer(
 	if err != nil {
 		return ProjectResult{}, fmt.Errorf("the quality gate of %s could not judge the run: %w", opts.ServerURL, err)
 	}
-	if sent.PleadingFailure != nil {
-		log.WarnContext(ctx, "failed to file pleading", "error", sent.PleadingFailure)
-	}
 	if sent.ServerDefaultBranch != "" {
 		deps.Notices.DefaultBranchDiffers(ctx, projectName, DefaultBranchDifference{ProjectKey: opts.ProjectKey, Server: sent.ServerDefaultBranch, Declared: opts.DefaultBranch})
 	}
 
 	log.DebugContext(ctx, "run judged by the server", "outcome", sent.Judgement.Verdict.Outcome)
 	delegated := judgedByServer(compared, sent.Judgement, opts)
+	if sent.PleadingFailure != nil {
+		delegated.PullRequestNotFiled = whyNotFiled(sent.PleadingFailure)
+	} else {
+		delegated.PullRequestNotFiled = notFiled
+	}
 	delegated.GateAdopted = sent.GateAdopted
 	return delegated, nil
 }
@@ -113,4 +118,10 @@ func sendCommand(
 func countsWhatIsNew(subtype string) bool {
 	known, err := evidence.NewSubtype(subtype)
 	return err == nil && known.CountsWhatIsNew()
+}
+
+func whyNotFiled(failure error) string {
+	reason := strings.TrimPrefix(failure.Error(), "file pleading: ")
+	reason = strings.ReplaceAll(reason, "pleadings", "pull requests")
+	return strings.ReplaceAll(reason, "pleading", "pull request")
 }

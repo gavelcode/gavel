@@ -91,7 +91,7 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	}
 	runner.log.Debug("resolved workspace", "path", workspace)
 
-	command, err := commandOf(workspace, opts)
+	command, err := commandOf(workspace, opts, cmd.Flags().Changed("pr-number"))
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,10 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	return nil
 }
 
-func commandOf(workspace string, opts RunOptions) (judgeworkspace.Command, error) {
+func commandOf(workspace string, opts RunOptions, numberGiven bool) (judgeworkspace.Command, error) {
+	if numberGiven && opts.PRNumber == 0 {
+		return judgeworkspace.Command{}, errors.New("--pr-number must be a positive number")
+	}
 	options := []judgeworkspace.CommandOption{
 		judgeworkspace.WithConfig(opts.Config),
 		judgeworkspace.WithProject(opts.Project),
@@ -132,7 +135,7 @@ func commandOf(workspace string, opts RunOptions) (judgeworkspace.Command, error
 		judgeworkspace.WithCommit(opts.CommitSHA),
 		judgeworkspace.WithBranch(opts.Branch),
 		judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{
-			Number: max(opts.PRNumber, 0),
+			Number: opts.PRNumber,
 			Title:  opts.PRTitle,
 			Author: opts.PRAuthor,
 			Branch: opts.PRBranch,
@@ -152,10 +155,25 @@ func commandOf(workspace string, opts RunOptions) (judgeworkspace.Command, error
 		options = append(options, judgeworkspace.DryRun())
 	}
 	command, err := judgeworkspace.NewCommand(workspace, options...)
+	var invalid judgeworkspace.PullRequestError
+	if errors.As(err, &invalid) {
+		return judgeworkspace.Command{}, errors.New(pullRequestFlagMessage(invalid))
+	}
 	if err != nil {
 		return judgeworkspace.Command{}, fmt.Errorf("build the judge command: %w", err)
 	}
 	return command, nil
+}
+
+func pullRequestFlagMessage(invalid judgeworkspace.PullRequestError) string {
+	flag := "--pr-" + string(invalid.Field)
+	switch invalid.Problem {
+	case judgeworkspace.NumberNotPositive:
+		return flag + " must be a positive number"
+	case judgeworkspace.NeedsTheTitle:
+		return flag + " is required with --pr-number: a pull request is filed with a title"
+	}
+	return flag + " needs --pr-number: it only means something with the number of the pull request"
 }
 
 func summariesOf(results []judgeworkspace.ProjectResult) []render.ProjectSummary {

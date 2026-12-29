@@ -74,14 +74,6 @@ func (r *SessionRepo) ByTokenHash(ctx context.Context, hash sessionvo.TokenHash)
 	return sess, nil
 }
 
-func (r *SessionRepo) DeleteAllForUser(ctx context.Context, userID user.UserID) error {
-	_, err := r.db.ExecContext(ctx, `DELETE FROM iam_sessions WHERE user_id = ?`, userID.UUID())
-	if err != nil {
-		return fmt.Errorf("delete sessions for user: %w", err)
-	}
-	return nil
-}
-
 func (r *SessionRepo) DeleteExpired(ctx context.Context, before time.Time) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `DELETE FROM iam_sessions WHERE is_revoked = true OR expires_at <= ?`, before)
 	if err != nil {

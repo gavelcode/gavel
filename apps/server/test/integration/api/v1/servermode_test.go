@@ -209,11 +209,11 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 	authenticationtest.Credential(t, credentials, hasher, admin.ID(), adminPassword, false, testNow)
 
 	loginH := authlogin.NewHandler(context.Background(), servertest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now)
-	changePwH := authchangepw.NewHandler(credentials, sessions, hasher, time.Now, slog.New(slog.DiscardHandler))
+	changePwH := authchangepw.NewHandler(credentials, hasher, time.Now)
 	issueTokenH := authissuetoken.NewHandler(servertest.Members(tenants, users), credentials, tokens, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	listTokensH := authlistmytokens.NewHandler(memauth.NewAPITokenFinder(tokens))
-	createUserH := authcreateuser.NewHandler(servertest.Members(tenants, users), unfinishedmember.NewFinder(servertest.Members(tenants, users)), temporarypassword.NewGiver(servertest.Members(tenants, users), credentials, sessions, hasher))
+	createUserH := authcreateuser.NewHandler(servertest.Members(tenants, users), unfinishedmember.NewFinder(servertest.Members(tenants, users)), temporarypassword.NewGiver(servertest.Members(tenants, users), credentials, hasher))
 	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(servertest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 
 	clock := func() time.Time { return testNow }

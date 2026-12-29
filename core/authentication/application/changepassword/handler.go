@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/usegavel/gavel/core/authentication/application/passwordcheck"
@@ -20,26 +19,18 @@ const maxWriteTries = 20
 
 type Handler struct {
 	credentials repositories.PasswordCredentialRepository
-	sessions    repositories.SessionRepository
 	hasher      services.PasswordHasher
 	checker     *passwordcheck.Checker
-	logger      *slog.Logger
 }
 
-func NewHandler(credentials repositories.PasswordCredentialRepository, sessions repositories.SessionRepository, hasher services.PasswordHasher, now func() time.Time, logger *slog.Logger) *Handler {
+func NewHandler(credentials repositories.PasswordCredentialRepository, hasher services.PasswordHasher, now func() time.Time) *Handler {
 	if credentials == nil {
 		panic("authentication/changepassword: password credentials repository must not be nil")
-	}
-	if sessions == nil {
-		panic("authentication/changepassword: sessions repository must not be nil")
 	}
 	if hasher == nil {
 		panic("authentication/changepassword: password hasher must not be nil")
 	}
-	if logger == nil {
-		panic("authentication/changepassword: logger must not be nil")
-	}
-	return &Handler{credentials: credentials, sessions: sessions, hasher: hasher, checker: passwordcheck.NewChecker(credentials, hasher, now), logger: logger}
+	return &Handler{credentials: credentials, hasher: hasher, checker: passwordcheck.NewChecker(credentials, hasher, now)}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -61,9 +52,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	events, err := h.apply(ctx, cmd, verifiedHash, newHash)
 	if err != nil {
 		return Result{}, err
-	}
-	if err := h.sessions.DeleteAllForUser(ctx, cmd.UserID()); err != nil {
-		h.logger.WarnContext(ctx, "end the sessions of the person after the password changed; the sessions opened before the change are refused anyway", "user_id", cmd.UserID().String(), "err", err)
 	}
 
 	return Result{

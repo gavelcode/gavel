@@ -275,13 +275,13 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 
 	loginH := authlogin.NewHandler(context.Background(), members, credentialRepo, sessionRepo, hasher, secrets, time.Now)
 	logoutH := authlogout.NewHandler(sessionRepo)
-	changePwH := authchangepw.NewHandler(credentialRepo, sessionRepo, hasher, time.Now, logger)
+	changePwH := authchangepw.NewHandler(credentialRepo, hasher, time.Now)
 	createUserH := newCreateUser(dbConn)
 	issueTokenH := authissuetoken.NewHandler(members, credentialRepo, tokenRepo, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokenRepo)
 	listTokensH := authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
 	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(members, credentialRepo, sessionRepo, tokenRepo, logger))
-	people := newPeopleUseCases(dbConn, members, credentialRepo, sessionRepo, tokenRepo, hasher, listTokensH)
+	people := newPeopleUseCases(dbConn, members, credentialRepo, tokenRepo, hasher, listTokensH)
 
 	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies}
 	authMw := auth.NewMiddleware(resolveH, cookie, time.Now, logger, authenticationv1.PasswordChangeGate{})

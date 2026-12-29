@@ -372,6 +372,7 @@ func TestAnAdministratorGivesATemporaryPasswordThatEndsTheSessionsAndMustBeChang
 	viewer := fixture.loginCookie(t, viewerEmail, viewerPassword)
 	asViewer := func(req *http.Request) { req.AddCookie(viewer) }
 	path := "/admin/users/" + fixture.viewer.ID().String() + "/password"
+	fixture.clock.advance(time.Minute)
 
 	res := fixture.mounted(t, http.MethodPost, path, map[string]string{"password": "Temporary-pass-9"}, admin)
 

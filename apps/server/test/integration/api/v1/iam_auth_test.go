@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bazelbuild/rules_go/go/runfiles"
 	"github.com/go-chi/chi/v5"
@@ -707,6 +708,7 @@ func TestWhoMustChangeThePasswordCanDoItAndThenWorkNormallyThroughTheMountedServ
 	assert.Equal(t, http.StatusForbidden, refused.Code)
 	assert.Contains(t, refused.Body.String(), mustChangeTitle)
 
+	fixture.clock.advance(time.Minute)
 	changed := callMounted(t, fixture.router, http.MethodPost, "/me/password", map[string]string{"current_password": "replacedpw!", "new_password": "brandnewpw1!"}, asCookie(cookie))
 	require.Less(t, changed.Code, 300, changed.Body.String())
 	assert.Equal(t, http.StatusUnauthorized, callMounted(t, fixture.router, http.MethodGet, "/me", nil, asCookie(cookie)).Code, "the old session is refused")

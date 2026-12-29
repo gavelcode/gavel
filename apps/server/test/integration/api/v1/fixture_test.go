@@ -157,16 +157,16 @@ func newTestFixture(t *testing.T) *testFixture {
 
 	loginH := authlogin.NewHandler(context.Background(), servertest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now)
 	logoutH := authlogout.NewHandler(sessions)
-	changePwH := authchangepw.NewHandler(credentials, sessions, hasher, time.Now, slog.New(slog.DiscardHandler))
+	changePwH := authchangepw.NewHandler(credentials, hasher, time.Now)
 	issueTokenH := authissuetoken.NewHandler(servertest.Members(tenants, users), credentials, tokens, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	limits := &limitRecorder{}
 	listTokensH := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
-	createUserH := authcreateuser.NewHandler(servertest.Members(tenants, users), unfinishedmember.NewFinder(servertest.Members(tenants, users)), temporarypassword.NewGiver(servertest.Members(tenants, users), credentials, sessions, hasher))
+	createUserH := authcreateuser.NewHandler(servertest.Members(tenants, users), unfinishedmember.NewFinder(servertest.Members(tenants, users)), temporarypassword.NewGiver(servertest.Members(tenants, users), credentials, hasher))
 	tokenLister := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
 	listUserTokensH := authlisttokens.NewHandler(servertest.Members(tenants, users), tokenLister)
 	revokeUserTokensH := authrevokealltokens.NewHandler(servertest.Members(tenants, users), tokenLister, revokeTokenH)
-	resetPasswordH := authresetpassword.NewHandler(servertest.Members(tenants, users), credentials, sessions, hasher)
+	resetPasswordH := authresetpassword.NewHandler(servertest.Members(tenants, users), credentials, hasher)
 	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(servertest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 
 	ticking := &movingClock{now: testNow}

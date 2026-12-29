@@ -2,7 +2,6 @@ package resetpassword_test
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -16,7 +15,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
@@ -49,7 +47,7 @@ func newOffice(t *testing.T) *office {
 		sessions: sessions,
 		admin:    world.Member(t, "admin@acme.com", uservo.RoleAdmin, false),
 		member:   world.Member(t, "member@acme.com", uservo.RoleViewer, false),
-		handler:  resetpassword.NewHandler(world.Members, world.Credentials, sessions, world.Hasher),
+		handler:  resetpassword.NewHandler(world.Members, world.Credentials, world.Hasher),
 	}
 }
 
@@ -86,40 +84,19 @@ func TestExecuteGivesAPersonOfTheOrganizationATemporaryPasswordThatMustBeChanged
 	assert.Equal(t, passwordcredential.EventNamePasswordReplaced, result.Events[0].Name)
 }
 
-func TestExecuteEndsTheSessionsOfThePerson(t *testing.T) {
+func TestExecuteLeavesTheSessionsOfThePersonRefusedByTheNewPassword(t *testing.T) {
 	office := newOffice(t)
 	opened := office.openSession(t, office.member)
-	credential, err := office.world.Credentials.ByUserID(context.Background(), office.member.ID())
+	before, err := office.world.Credentials.ByUserID(context.Background(), office.member.ID())
 	require.NoError(t, err)
-	require.Equal(t, services.Admitted, services.AdmitSession(true, office.member.ActiveSince(), credential, opened, testTime.Add(time.Minute)))
+	require.Equal(t, services.Admitted, services.AdmitSession(true, office.member.ActiveSince(), before, opened, testTime.Add(time.Minute)))
 
 	_, err = office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.member.ID(), office.admin, temporary))
 
 	require.NoError(t, err)
-	_, err = office.sessions.ByTokenHash(context.Background(), opened.TokenHash())
-	assert.Error(t, err, "the session opened with the old password is gone")
-}
-
-type brokenSessions struct {
-	repositories.SessionRepository
-}
-
-func (brokenSessions) DeleteAllForUser(context.Context, uservo.UserID) error {
-	return errors.New("the store went down")
-}
-
-func TestASessionLeftBehindWhenTheProcessDiesHalfWayStillIsRefused(t *testing.T) {
-	office := newOffice(t)
-	opened := office.openSession(t, office.member)
-	handler := resetpassword.NewHandler(office.world.Members, office.world.Credentials, brokenSessions{SessionRepository: office.sessions}, office.world.Hasher)
-
-	_, err := handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.member.ID(), office.admin, temporary))
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "end the sessions")
-	credential, err := office.world.Credentials.ByUserID(context.Background(), office.member.ID())
+	after, err := office.world.Credentials.ByUserID(context.Background(), office.member.ID())
 	require.NoError(t, err)
-	assert.Equal(t, services.Refused, services.AdmitSession(true, office.member.ActiveSince(), credential, opened, testTime.Add(2*time.Hour)))
+	assert.Equal(t, services.Refused, services.AdmitSession(true, office.member.ActiveSince(), after, opened, testTime.Add(2*time.Hour)))
 }
 
 func TestExecuteGivesAMemberWithoutACredentialOne(t *testing.T) {
@@ -213,10 +190,7 @@ func TestNewCommandRefusesWhatCannotBePasswordOrIdentify(t *testing.T) {
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	office := newOffice(t)
-	assert.Panics(t, func() { resetpassword.NewHandler(nil, office.world.Credentials, office.sessions, office.world.Hasher) })
-	assert.Panics(t, func() { resetpassword.NewHandler(office.world.Members, nil, office.sessions, office.world.Hasher) })
-	assert.Panics(t, func() {
-		resetpassword.NewHandler(office.world.Members, office.world.Credentials, nil, office.world.Hasher)
-	})
-	assert.Panics(t, func() { resetpassword.NewHandler(office.world.Members, office.world.Credentials, office.sessions, nil) })
+	assert.Panics(t, func() { resetpassword.NewHandler(nil, office.world.Credentials, office.world.Hasher) })
+	assert.Panics(t, func() { resetpassword.NewHandler(office.world.Members, nil, office.world.Hasher) })
+	assert.Panics(t, func() { resetpassword.NewHandler(office.world.Members, office.world.Credentials, nil) })
 }

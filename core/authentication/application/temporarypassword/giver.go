@@ -20,13 +20,11 @@ const maxWriteTries = 20
 type Giver struct {
 	members     members.Members
 	credentials repositories.PasswordCredentialRepository
-	sessions    repositories.SessionRepository
 	hasher      services.PasswordHasher
 }
 
 func NewGiver(
-	organization members.Members, credentials repositories.PasswordCredentialRepository,
-	sessions repositories.SessionRepository, hasher services.PasswordHasher,
+	organization members.Members, credentials repositories.PasswordCredentialRepository, hasher services.PasswordHasher,
 ) *Giver {
 	if organization == nil {
 		panic("authentication/temporarypassword: members must not be nil")
@@ -34,13 +32,10 @@ func NewGiver(
 	if credentials == nil {
 		panic("authentication/temporarypassword: password credentials repository must not be nil")
 	}
-	if sessions == nil {
-		panic("authentication/temporarypassword: sessions repository must not be nil")
-	}
 	if hasher == nil {
 		panic("authentication/temporarypassword: password hasher must not be nil")
 	}
-	return &Giver{members: organization, credentials: credentials, sessions: sessions, hasher: hasher}
+	return &Giver{members: organization, credentials: credentials, hasher: hasher}
 }
 
 type Given struct {
@@ -58,9 +53,6 @@ func (g *Giver) Give(ctx context.Context, member members.Member, chosen password
 		return Given{}, err
 	}
 	given := Given{Events: events, Stored: true}
-	if err := g.sessions.DeleteAllForUser(ctx, member.UserID); err != nil {
-		return given, fmt.Errorf("end the sessions of the person: %w", err)
-	}
 	if !member.Pending {
 		return given, nil
 	}

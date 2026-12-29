@@ -37,7 +37,7 @@ func newProvisioningFixture() provisioningFixture {
 	users := memorg.NewUserRepository()
 	credentials := memauth.NewPasswordCredentialRepository()
 	organization := organizationMembers(tenants, users)
-	giver := temporarypassword.NewGiver(organization, credentials, memauth.NewSessionRepository(), memauth.NewFakeHasher())
+	giver := temporarypassword.NewGiver(organization, credentials, memauth.NewFakeHasher())
 	provision := provisiontenant.NewHandler(organization, unfinishedmember.NewFinder(organization), giver)
 	return provisioningFixture{
 		tenants: tenants, users: users, credentials: credentials, provision: provision,
@@ -145,7 +145,6 @@ func TestSetPasswordGivingACredentialToAMemberWithoutOneSaysThatThePersonWasActi
 	tenants := memorg.NewTenantRepository()
 	users := memorg.NewUserRepository()
 	credentials := memauth.NewPasswordCredentialRepository()
-	sessions := memauth.NewSessionRepository()
 	tokens := memauth.NewAPITokenRepository()
 	organization := organizationMembers(tenants, users)
 	slug, err := tenantvo.NewSlug("acme")
@@ -168,7 +167,7 @@ func TestSetPasswordGivingACredentialToAMemberWithoutOneSaysThatThePersonWasActi
 		TenantID: created.TenantID, Email: email, DisplayName: otherName, Role: uservo.RoleViewer, OccurredAt: testTime,
 	})
 	require.NoError(t, err)
-	handler := setpassword.NewHandler(organization, credentials, sessions, memauth.NewFakeHasher(), tokens, memauth.NewAPITokenFinder(tokens), memauth.NewPasswordOriginFinder(credentials))
+	handler := setpassword.NewHandler(organization, credentials, memauth.NewFakeHasher(), tokens, memauth.NewAPITokenFinder(tokens), memauth.NewPasswordOriginFinder(credentials))
 	cmd, err := setpassword.NewCommand("acme", "other@acme.com", "Temporary-1", false, testTime.Add(time.Hour))
 	require.NoError(t, err)
 

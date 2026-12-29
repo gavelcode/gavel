@@ -25,7 +25,7 @@ type peopleUseCases struct {
 
 func newPeopleUseCases(
 	dbConn *database.DB, organization members.Members, credentials repositories.PasswordCredentialRepository,
-	sessions repositories.SessionRepository, tokens repositories.APITokenRepository, hasher services.PasswordHasher,
+	tokens repositories.APITokenRepository, hasher services.PasswordHasher,
 	lister *listmytokens.Handler,
 ) peopleUseCases {
 	users := pgorg.NewUserRepo(dbConn)
@@ -34,7 +34,7 @@ func newPeopleUseCases(
 			ListMembers:  listmembers.NewHandler(pgorg.NewMemberFinder(dbConn)),
 			ChangeMember: changemember.NewHandler(users),
 		}),
-		reset:        resetpassword.NewHandler(organization, credentials, sessions, hasher),
+		reset:        resetpassword.NewHandler(organization, credentials, hasher),
 		listTokens:   listtokens.NewHandler(organization, lister),
 		revokeTokens: revokealltokens.NewHandler(organization, lister, revoketoken.NewHandler(tokens)),
 	}

@@ -34,7 +34,7 @@ func newScene(t *testing.T) scene {
 	t.Helper()
 	fake := authenticationtest.NewFakeMembers()
 	credentials := memauth.NewPasswordCredentialRepository()
-	giver := temporarypassword.NewGiver(fake, credentials, memauth.NewSessionRepository(), memauth.NewFakeHasher())
+	giver := temporarypassword.NewGiver(fake, credentials, memauth.NewFakeHasher())
 	return scene{
 		fake: fake, credentials: credentials,
 		handler: firstadministrator.NewHandler(

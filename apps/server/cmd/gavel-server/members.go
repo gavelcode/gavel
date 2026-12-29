@@ -40,7 +40,7 @@ func newMembers(dbConn *database.DB) *organizationmembers.Members {
 
 func newPasswordGiver(dbConn *database.DB, organization members.Members) *temporarypassword.Giver {
 	return temporarypassword.NewGiver(
-		organization, pgauth.NewPasswordCredentialRepo(dbConn), pgauth.NewSessionRepo(dbConn), argon2.New(rand.Reader))
+		organization, pgauth.NewPasswordCredentialRepo(dbConn), argon2.New(rand.Reader))
 }
 
 func newProvisioning(dbConn *database.DB) *tenantprovision.Handler {

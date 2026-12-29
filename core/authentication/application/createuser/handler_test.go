@@ -52,7 +52,7 @@ func (h *countingHasher) Hash(ctx context.Context, plain password.Password) (pas
 }
 
 func handlerOver(organization members.Members, credentials repositories.PasswordCredentialRepository, hasher services.PasswordHasher) *createuser.Handler {
-	giver := temporarypassword.NewGiver(organization, credentials, memauth.NewSessionRepository(), hasher)
+	giver := temporarypassword.NewGiver(organization, credentials, hasher)
 	return createuser.NewHandler(organization, unfinishedmember.NewFinder(organization), giver)
 }
 
@@ -274,7 +274,7 @@ func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	world := newSetup(t)
 	organization := members.Members(world.fake)
 	finder := unfinishedmember.NewFinder(organization)
-	giver := temporarypassword.NewGiver(organization, world.credentials, memauth.NewSessionRepository(), world.hasher)
+	giver := temporarypassword.NewGiver(organization, world.credentials, world.hasher)
 	assert.Panics(t, func() { createuser.NewHandler(nil, finder, giver) })
 	assert.Panics(t, func() { createuser.NewHandler(organization, nil, giver) })
 	assert.Panics(t, func() { createuser.NewHandler(organization, finder, nil) })

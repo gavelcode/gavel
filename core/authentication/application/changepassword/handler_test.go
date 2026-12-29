@@ -1,10 +1,8 @@
 package changepassword_test
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
@@ -79,7 +78,7 @@ func newSetup(t *testing.T, mustChange bool) *setup {
 		sessions:    sessions,
 		hasher:      hasher,
 		userID:      userID,
-		handler:     changepassword.NewHandler(credentials, sessions, hasher, clock.Now, slog.New(slog.DiscardHandler)),
+		handler:     changepassword.NewHandler(credentials, hasher, clock.Now),
 	}
 }
 
@@ -107,8 +106,8 @@ func TestExecuteChangesPassword(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ok)
 
-	_, err = setup.sessions.ByTokenHash(context.Background(), sess.TokenHash())
-	require.Error(t, err, "sessions must be wiped on password change")
+	assert.Equal(t, services.Refused, services.AdmitSession(true, testTime.Add(-time.Hour), got, sess, testTime.Add(2*time.Minute)),
+		"a session opened before the change is refused by the new password")
 }
 
 func TestExecuteRejectsWrongCurrentPassword(t *testing.T) {
@@ -209,7 +208,7 @@ func (r *rivalOnSave) Save(ctx context.Context, credential passwordcredential.Pa
 }
 
 func (s *setup) withRival(rival func(), times int) *changepassword.Handler {
-	return changepassword.NewHandler(&rivalOnSave{PasswordCredentialRepository: s.credentials, rival: rival, times: times}, s.sessions, s.hasher, clock.Now, slog.New(slog.DiscardHandler))
+	return changepassword.NewHandler(&rivalOnSave{PasswordCredentialRepository: s.credentials, rival: rival, times: times}, s.hasher, clock.Now)
 }
 
 func (s *setup) stored(t *testing.T) passwordcredential.PasswordCredential {
@@ -258,33 +257,4 @@ func TestAChangeOfPasswordIsRefusedWhenAnotherPasswordWasSetMeanwhile(t *testing
 	ok, err := setup.hasher.Verify(context.Background(), "somebody-elses-one", stored.Hash())
 	require.NoError(t, err)
 	assert.True(t, ok)
-}
-
-type sessionsThatCannotBeEnded struct {
-	repositories.SessionRepository
-}
-
-func (sessionsThatCannotBeEnded) DeleteAllForUser(context.Context, uservo.UserID) error {
-	return fmt.Errorf("the database went away")
-}
-
-func TestExecuteAnswersThePasswordChangedWhenOnlyTheCleanupOfTheSessionsFails(t *testing.T) {
-	setup := newSetup(t, true)
-	var logged bytes.Buffer
-	handler := changepassword.NewHandler(setup.credentials, sessionsThatCannotBeEnded{setup.sessions}, setup.hasher, clock.Now, slog.New(slog.NewTextHandler(&logged, nil)))
-	cmd, err := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", testTime.Add(time.Minute))
-	require.NoError(t, err)
-
-	result, err := handler.Execute(context.Background(), cmd)
-
-	require.NoError(t, err)
-	assert.Equal(t, setup.userID.String(), result.UserID)
-	require.Len(t, result.Events, 1)
-	got, err := setup.credentials.ByUserID(context.Background(), setup.userID)
-	require.NoError(t, err)
-	ok, err := setup.hasher.Verify(context.Background(), "newPassword!", got.Hash())
-	require.NoError(t, err)
-	assert.True(t, ok)
-	assert.Contains(t, logged.String(), "the database went away")
-	assert.Contains(t, logged.String(), "end the sessions")
 }

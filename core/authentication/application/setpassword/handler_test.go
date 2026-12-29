@@ -15,13 +15,14 @@ import (
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/authentication/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/platform/application/event"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -48,7 +49,7 @@ func newSetup(t *testing.T) *setup {
 	return &setup{
 		world: world, person: person, credentials: world.Credentials, tokens: tokens, sessions: sessions, hasher: world.Hasher,
 		userID: person.ID(), organization: world.Members, tenantID: world.Tenant.ID(),
-		handler: setpassword.NewHandler(world.Members, world.Credentials, sessions, world.Hasher, tokens, memauth.NewAPITokenFinder(tokens), memauth.NewPasswordOriginFinder(world.Credentials)),
+		handler: setpassword.NewHandler(world.Members, world.Credentials, world.Hasher, tokens, memauth.NewAPITokenFinder(tokens), memauth.NewPasswordOriginFinder(world.Credentials)),
 	}
 }
 
@@ -73,21 +74,24 @@ func TestExecuteReplacesThePasswordWithATemporaryOneThatMustBeChanged(t *testing
 	assert.False(t, old)
 }
 
-func TestExecuteEndsTheSessionsOfThePerson(t *testing.T) {
+func TestExecuteLeavesTheSessionsOfThePersonRefusedByTheNewPassword(t *testing.T) {
 	world := newSetup(t)
 	token, err := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.NoError(t, err)
 	open, err := session.NewSession(token, world.userID, testTime, testTime.Add(time.Hour*24), testTime)
 	require.NoError(t, err)
-	require.NoError(t, world.sessions.Save(context.Background(), open))
+	before, err := world.credentials.ByUserID(context.Background(), world.userID)
+	require.NoError(t, err)
+	require.Equal(t, services.Admitted, services.AdmitSession(true, testTime.Add(-time.Hour), before, open, testTime))
 	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", false, testTime.Add(time.Hour))
 	require.NoError(t, err)
 
 	_, err = world.handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
-	_, err = world.sessions.ByTokenHash(context.Background(), sessionvo.HashToken(token))
-	assert.Error(t, err, "the sessions opened with the old password are gone")
+	after, err := world.credentials.ByUserID(context.Background(), world.userID)
+	require.NoError(t, err)
+	assert.Equal(t, services.Refused, services.AdmitSession(true, testTime.Add(-time.Hour), after, open, testTime.Add(2*time.Hour)))
 }
 
 func TestExecuteGivesAMemberWithoutACredentialOne(t *testing.T) {
@@ -148,25 +152,22 @@ func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	finder := memauth.NewAPITokenFinder(world.tokens)
 	origins := memauth.NewPasswordOriginFinder(world.credentials)
 	assert.Panics(t, func() {
-		setpassword.NewHandler(nil, world.credentials, world.sessions, world.hasher, world.tokens, finder, origins)
+		setpassword.NewHandler(nil, world.credentials, world.hasher, world.tokens, finder, origins)
 	})
 	assert.Panics(t, func() {
-		setpassword.NewHandler(organization, nil, world.sessions, world.hasher, world.tokens, finder, origins)
+		setpassword.NewHandler(organization, nil, world.hasher, world.tokens, finder, origins)
 	})
 	assert.Panics(t, func() {
-		setpassword.NewHandler(organization, world.credentials, nil, world.hasher, world.tokens, finder, origins)
+		setpassword.NewHandler(organization, world.credentials, nil, world.tokens, finder, origins)
 	})
 	assert.Panics(t, func() {
-		setpassword.NewHandler(organization, world.credentials, world.sessions, nil, world.tokens, finder, origins)
+		setpassword.NewHandler(organization, world.credentials, world.hasher, nil, finder, origins)
 	})
 	assert.Panics(t, func() {
-		setpassword.NewHandler(organization, world.credentials, world.sessions, world.hasher, nil, finder, origins)
+		setpassword.NewHandler(organization, world.credentials, world.hasher, world.tokens, nil, origins)
 	})
 	assert.Panics(t, func() {
-		setpassword.NewHandler(organization, world.credentials, world.sessions, world.hasher, world.tokens, nil, origins)
-	})
-	assert.Panics(t, func() {
-		setpassword.NewHandler(organization, world.credentials, world.sessions, world.hasher, world.tokens, finder, nil)
+		setpassword.NewHandler(organization, world.credentials, world.hasher, world.tokens, finder, nil)
 	})
 }
 
@@ -272,7 +273,7 @@ func TestExecuteSaysWhetherTheStandingOfTheTokensIsKnown(t *testing.T) {
 	counted, err := world.handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	blind := setpassword.NewHandler(world.organization, world.credentials, world.sessions, world.hasher, world.tokens, failingFinder{}, memauth.NewPasswordOriginFinder(world.credentials))
+	blind := setpassword.NewHandler(world.organization, world.credentials, world.hasher, world.tokens, failingFinder{}, memauth.NewPasswordOriginFinder(world.credentials))
 	uncounted, err := blind.Execute(context.Background(), cmd)
 
 	require.Error(t, err)
@@ -282,27 +283,28 @@ func TestExecuteSaysWhetherTheStandingOfTheTokensIsKnown(t *testing.T) {
 	assert.NotEmpty(t, uncounted.UserID)
 }
 
-type sessionsThatCannotBeEnded struct {
-	repositories.SessionRepository
+type membersThatCannotAdmit struct {
+	members.Members
 }
 
-func (sessionsThatCannotBeEnded) DeleteAllForUser(context.Context, uservo.UserID) error {
-	return errors.New("the database went away")
+func (membersThatCannotAdmit) Admit(context.Context, members.Member, time.Time) ([]event.Event, error) {
+	return nil, errors.New("the database went away")
 }
 
 func TestExecuteSaysThePasswordWasStoredWhenSomethingAfterwardsFails(t *testing.T) {
 	world := newSetup(t)
-	handler := setpassword.NewHandler(world.organization, world.credentials, sessionsThatCannotBeEnded{world.sessions}, world.hasher, world.tokens, memauth.NewAPITokenFinder(world.tokens), memauth.NewPasswordOriginFinder(world.credentials))
-	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", false, testTime.Add(time.Hour))
+	other := world.memberWithoutCredential(t)
+	handler := setpassword.NewHandler(membersThatCannotAdmit{world.organization}, world.credentials, world.hasher, world.tokens, memauth.NewAPITokenFinder(world.tokens), memauth.NewPasswordOriginFinder(world.credentials))
+	cmd, err := setpassword.NewCommand("acme", "other@acme.com", "Temporary-1", false, testTime.Add(time.Hour))
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "the database went away")
-	assert.Equal(t, world.userID.String(), result.UserID)
+	assert.Equal(t, other.String(), result.UserID)
 	assert.True(t, result.PasswordStored)
-	credential, stored := world.credentials.ByUserID(context.Background(), world.userID)
+	credential, stored := world.credentials.ByUserID(context.Background(), other)
 	require.NoError(t, stored)
 	ok, verifyErr := world.hasher.Verify(context.Background(), "Temporary-1", credential.Hash())
 	require.NoError(t, verifyErr)

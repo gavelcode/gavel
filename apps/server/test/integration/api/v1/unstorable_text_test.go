@@ -134,7 +134,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	first := signIn(servertest.SeedAdminPassword)
 	change, err := authchangepw.NewCommand(first.UserID, servertest.SeedAdminPassword, "settled-password-1", now())
 	require.NoError(t, err)
-	_, err = authchangepw.NewHandler(credentials, sessions, hasher, time.Now, slog.New(slog.DiscardHandler)).Execute(ctx, change)
+	_, err = authchangepw.NewHandler(credentials, hasher, time.Now).Execute(ctx, change)
 	require.NoError(t, err)
 	session := signIn("settled-password-1")
 	cookie := auth.SessionCookie{Name: "gavel_session"}
@@ -154,7 +154,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	recordBaseline := recordbaseline.NewHandler(caseFiles, policies, baselines)
 	sourceStore := casefilepostgres.NewSourceStore(dbConn)
 	members := newMembersFor(dbConn, tenants, users)
-	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, sessions, hasher))
+	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, hasher))
 	myTokens := authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
 	latestVerdicts := latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(dbConn))
 	pleadingFinder := pleadingpostgres.NewPleadingFinder(dbConn)
@@ -318,8 +318,8 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	middleware := auth.NewMiddleware(resolver, cookie, now, logger, authenticationv1.PasswordChangeGate{})
 	home, err := tenants.BySlug(context.Background(), tenantSlugOf(t, bootstrap.DefaultTenantSlug))
 	require.NoError(t, err)
-	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, sessions, hasher))
-	changePw := authchangepw.NewHandler(credentials, sessions, hasher, now, slog.New(slog.DiscardHandler))
+	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, hasher))
+	changePw := authchangepw.NewHandler(credentials, hasher, now)
 	server := &apiv1.Server{AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
 		Login:          authlogin.NewHandler(context.Background(), members, credentials, sessions, hasher, secrets, now),
 		Logout:         authlogout.NewHandler(sessions),

@@ -45,7 +45,7 @@ func (s *setup) member(t *testing.T, slug, email string) members.Member {
 
 func (s *setup) handler(credentials *failingCredentials) *provisiontenant.Handler {
 	credentials.PasswordCredentialRepository = s.credentials
-	giver := temporarypassword.NewGiver(s.organization, credentials, memauth.NewSessionRepository(), memauth.NewFakeHasher())
+	giver := temporarypassword.NewGiver(s.organization, credentials, memauth.NewFakeHasher())
 	return provisiontenant.NewHandler(s.organization, unfinishedmember.NewFinder(s.organization), giver)
 }
 
@@ -169,7 +169,7 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	world := newSetup()
 	finder := unfinishedmember.NewFinder(world.organization)
-	giver := temporarypassword.NewGiver(world.organization, world.credentials, memauth.NewSessionRepository(), memauth.NewFakeHasher())
+	giver := temporarypassword.NewGiver(world.organization, world.credentials, memauth.NewFakeHasher())
 	assert.Panics(t, func() { provisiontenant.NewHandler(nil, finder, giver) })
 	assert.Panics(t, func() { provisiontenant.NewHandler(world.organization, nil, giver) })
 	assert.Panics(t, func() { provisiontenant.NewHandler(world.organization, finder, nil) })

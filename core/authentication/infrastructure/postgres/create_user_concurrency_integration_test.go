@@ -41,7 +41,7 @@ func creatingOverPostgres(t *testing.T) (create func(email, plain string) error,
 	)
 	hasher := memauth.NewFakeHasher()
 	credentials, sessions := pgauth.NewPasswordCredentialRepo(database), pgauth.NewSessionRepo(database)
-	giver := temporarypassword.NewGiver(organization, credentials, sessions, hasher)
+	giver := temporarypassword.NewGiver(organization, credentials, hasher)
 	creator := createuser.NewHandler(organization, unfinishedmember.NewFinder(organization), giver)
 	signer := login.NewHandler(context.Background(), organization, credentials, sessions, hasher, memauth.NewFakeSecretGenerator(), time.Now)
 	create = func(email, plain string) error {

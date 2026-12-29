@@ -179,7 +179,6 @@ func (r *stubSessionRepo) ByTokenHash(_ context.Context, _ sessionvo.TokenHash) 
 	}
 	return r.session, nil
 }
-func (r *stubSessionRepo) DeleteAllForUser(_ context.Context, _ uservo.UserID) error { return nil }
 func (r *stubSessionRepo) DeleteExpired(_ context.Context, _ time.Time) (int64, error) {
 	return 0, nil
 }

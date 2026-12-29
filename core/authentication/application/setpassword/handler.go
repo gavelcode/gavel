@@ -26,7 +26,7 @@ type Handler struct {
 
 func NewHandler(
 	organization members.Members, credentials repositories.PasswordCredentialRepository,
-	sessions repositories.SessionRepository, hasher services.PasswordHasher,
+	hasher services.PasswordHasher,
 	tokens repositories.APITokenRepository, finder listmytokens.Finder, origins tokenstanding.Finder,
 ) *Handler {
 	if organization == nil {
@@ -44,7 +44,7 @@ func NewHandler(
 	lister := listmytokens.NewHandler(finder)
 	return &Handler{
 		members:  organization,
-		giver:    temporarypassword.NewGiver(organization, credentials, sessions, hasher),
+		giver:    temporarypassword.NewGiver(organization, credentials, hasher),
 		revoker:  revokealltokens.NewHandler(organization, lister, revoketoken.NewHandler(tokens)),
 		standing: tokenstanding.NewHandler(organization, origins, lister),
 	}

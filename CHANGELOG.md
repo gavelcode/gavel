@@ -264,6 +264,24 @@
 - The trends and the MCP tools show "—" or "Findings: not measured" for a run
   where nobody looked, not 0.
 - The coverage of a run is compared only with a baseline of the same scope.
+  That held only for a baseline read from the server: the coverage that a run
+  left in the baseline lost its scope on the way, so a pattern that narrowed and
+  widened again was compared with other lines. The scope is kept now, the JSON
+  says `coverage_delta` once (null, with `coverage_not_compared`, when the scopes
+  differ), and a cycle between layers is not reported resolved by a run that
+  looked at less.
+- `delta.baseline_has_coverage_by_file` is what the baseline has, not an
+  assumption: the published baseline says whether it keeps the coverage by file
+  (`coverage_has_files`). The baseline of a server keeps only the percentage
+  today, so a run judged with a server says false.
+- A number that does not fit in the field is answered with its range, not only
+  "must be a whole number".
+- `gavel judge`, `gavel lint`, `gavel report` and `gavel init` refuse an empty
+  `--output-sarif`, `--output-lcov`, `--pr-title`, `--pr-author`, `--pr-branch`,
+  `--pr-target`, `--check-name` and `--config`.
+- `gavel report` sends the checks to `GITHUB_API_URL` when it is set (GitHub
+  Actions sets it, GitHub Enterprise included); only `https`, or `http` on this
+  machine, since the token travels there.
 - A build that fails says which target and why: the note `build_failed` names
   the targets and the first lines of the compiler error (a BUILD file that
   cannot be read, with its file and line), the ruling of `tests` names the

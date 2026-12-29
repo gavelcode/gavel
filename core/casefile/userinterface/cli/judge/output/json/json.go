@@ -98,6 +98,7 @@ type deltaDTO struct {
 	ExistingCount             int      `json:"existing_count"`
 	FindingsDelta             int      `json:"findings_delta"`
 	CoverageDelta             *float64 `json:"coverage_delta,omitempty"`
+	CoverageNotCompared       string   `json:"coverage_not_compared,omitempty"`
 	ViolationsDelta           int      `json:"violations_delta"`
 	NewViolationsCount        int      `json:"new_violations_count,omitempty"`
 	FixedViolationsCount      int      `json:"fixed_violations_count,omitempty"`
@@ -407,12 +408,13 @@ func toDeltaDTO(result judgeworkspace.ProjectResult) *deltaDTO {
 	}
 	return &deltaDTO{
 		HasPrevious:               result.Delta.HasPrevious,
-		BaselineHasCoverageByFile: len(result.PreviousCoverageByFile) > 0,
+		BaselineHasCoverageByFile: result.BaselineHasCoverageByFile,
 		NewCount:                  result.Delta.NewCount,
 		FixedCount:                result.Delta.FixedCount,
 		ExistingCount:             result.Delta.ExistingCount,
 		FindingsDelta:             result.Delta.FindingsDelta,
 		CoverageDelta:             result.Delta.CoverageDelta,
+		CoverageNotCompared:       result.Delta.CoverageNotCompared,
 		ViolationsDelta:           result.Delta.ViolationsDelta,
 		NewViolationsCount:        result.Delta.NewViolationsCount,
 		FixedViolationsCount:      result.Delta.FixedViolationsCount,

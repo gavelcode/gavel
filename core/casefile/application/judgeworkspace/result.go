@@ -28,6 +28,7 @@ type ProjectResult struct {
 	NewCodeMeasured           bool
 	CoverageByFile            []evidencedto.FileCoverage
 	PreviousCoverageByFile    []evidencedto.FileCoverage
+	BaselineHasCoverageByFile bool
 	Rulings                   []finalize.RulingView
 	Findings                  []evidencedto.Finding
 	Violations                []evidencedto.Violation

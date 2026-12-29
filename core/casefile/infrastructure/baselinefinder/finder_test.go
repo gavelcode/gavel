@@ -153,3 +153,17 @@ func TestFindPublishesTheScopeTheCoverageWasMeasuredOver(t *testing.T) {
 	assert.Equal(t, "//core/...", found.CoverageScope.Pattern)
 	assert.Equal(t, []string{"//core/gen/..."}, found.CoverageScope.Excludes)
 }
+
+func TestFindPublishesWhetherTheCoverageOfTheBaselineHasItsFiles(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), casefiletest.Measured(t, 82.5, casefiletest.File(t, "a.go", []int{1}, []int{2}))))
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "bare", standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), casefiletest.Measured(t, 82.5)))
+
+	detailed, _, err := baselinefinder.New(baselines).Find(context.Background(), testTenant, testProjectID, casefiletest.Branch(t, "main"))
+	require.NoError(t, err)
+	bare, _, err := baselinefinder.New(baselines).Find(context.Background(), testTenant, testProjectID, casefiletest.Branch(t, "bare"))
+	require.NoError(t, err)
+
+	assert.True(t, detailed.CoverageHasFiles)
+	assert.False(t, bare.CoverageHasFiles)
+}

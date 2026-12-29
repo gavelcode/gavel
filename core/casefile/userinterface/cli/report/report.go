@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -49,6 +50,10 @@ func (w skippedWarning) Skipped(location string) error {
 func run(ctx context.Context, writer io.Writer, opts Options, changed func(string) bool, resolveWorkspace WorkspaceResolver, connect ReportsConnector) error {
 	if opts.To != sinkGitHubChecks {
 		return fmt.Errorf("unsupported sink %q (only %q is supported)", opts.To, sinkGitHubChecks)
+	}
+
+	if changed("check-name") && strings.TrimSpace(opts.CheckName) == "" {
+		return errors.New("--check-name was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)")
 	}
 
 	handler, err := connect(opts.GithubToken, opts.Repo)

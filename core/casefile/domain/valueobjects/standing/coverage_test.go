@@ -80,3 +80,38 @@ func TestCoverageWithoutFilesReturnsNil(t *testing.T) {
 
 	assert.Nil(t, coverage.Files())
 }
+
+func TestWithFilesAddsTheDetailAndKeepsWhatTheCoverageMeasuredOver(t *testing.T) {
+	scope := scopeOf(t, "//backend/...")
+	coverage, err := standing.NewCoverage(80, nil)
+	require.NoError(t, err)
+
+	detailed, err := coverage.MeasuredOver(scope).WithFiles([]standing.FileCoverage{mustFile(t, "f.go", []int{1}, []int{2})})
+
+	require.NoError(t, err)
+	percent, measured := detailed.Percent()
+	assert.True(t, measured)
+	assert.InDelta(t, 80.0, percent, 0.001)
+	require.Len(t, detailed.Files(), 1)
+	kept, scoped := detailed.Scope()
+	require.True(t, scoped)
+	assert.True(t, scope.Equal(kept))
+}
+
+func TestWithFilesOfACoverageNobodyMeasuredIsRefused(t *testing.T) {
+	_, err := standing.Unmeasured().WithFiles([]standing.FileCoverage{mustFile(t, "f.go", []int{1}, nil)})
+
+	require.ErrorIs(t, err, standing.ErrInvalidStanding)
+}
+
+func TestACoverageSaysWhetherItHasTheDetailByFile(t *testing.T) {
+	plain, err := standing.NewCoverage(80, nil)
+	require.NoError(t, err)
+	detailed, err := plain.WithFiles([]standing.FileCoverage{mustFile(t, "f.go", []int{1}, nil)})
+	require.NoError(t, err)
+
+	assert.False(t, plain.HasFiles())
+	assert.True(t, detailed.HasFiles())
+	assert.True(t, plain.KnownToHaveFiles().HasFiles(), "a coverage that was told to have its files elsewhere says so")
+	assert.False(t, standing.Unmeasured().KnownToHaveFiles().HasFiles(), "nobody measured it, so there is no detail")
+}

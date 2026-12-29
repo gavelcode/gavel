@@ -99,3 +99,18 @@ func TestACaseFileWhoseCoverageMayNotBecomeTheBaselineOffersTheRestWithoutIt(t *
 	_, measured := given.Standing().Coverage().Percent()
 	assert.False(t, measured)
 }
+
+func TestACaseFileThatMeasuredCoverageOverAScopeOffersItWithTheScope(t *testing.T) {
+	caseF := caseFileLookingAt(t, scopeOf(t, "//backend/..."))
+	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 80, testTime), testTime))
+	_, _, err := caseF.Judge(gateOf(t), circumstances.New().WithTests(casefilevo.TestsPassed), testTime)
+	require.NoError(t, err)
+
+	given, offered, err := caseF.OfferToTheBaseline([]standing.FileCoverage{})
+
+	require.NoError(t, err)
+	require.True(t, offered)
+	scope, scoped := given.Standing().Coverage().Scope()
+	require.True(t, scoped, "the coverage that becomes the baseline must say what it measured")
+	assert.Equal(t, "//backend/...", scope.Pattern().String())
+}

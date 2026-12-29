@@ -41,6 +41,7 @@ func (f *Finder) Find(ctx context.Context, tenantID tenant.TenantID, projectID p
 	}
 	return getbaseline.Result{
 		CoverageScope:         coverageScopeOf(known.Coverage()),
+		CoverageHasFiles:      known.Coverage().HasFiles(),
 		Branch:                reference.Branch().String(),
 		Fingerprints:          nonNilStrings(known.Fingerprints()),
 		FingerprintsBySubtype: bySubtypeName(known.Findings()),

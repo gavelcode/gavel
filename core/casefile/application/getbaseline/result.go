@@ -9,6 +9,7 @@ type Result struct {
 	FindingsKnown         bool
 	CoveragePercent       *float64
 	CoverageScope         *CoverageScope
+	CoverageHasFiles      bool
 	HasPrevious           bool
 	FindingOrigins        map[string]Origin
 	ViolationOrigins      map[string]Origin

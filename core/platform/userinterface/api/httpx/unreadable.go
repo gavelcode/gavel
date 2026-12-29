@@ -49,7 +49,7 @@ func unreadableBodyText(err error) string {
 	case errors.Is(err, io.ErrUnexpectedEOF), errors.As(err, &syntax):
 		return notJSON
 	case errors.As(err, &wrongType) && wrongType.Type != nil:
-		return fieldOf(wrongType.Field) + " must be " + kindExpected(wrongType.Type.Kind())
+		return fieldOf(wrongType.Field) + " must be " + expectedOf(wrongType)
 	}
 	if name, found := strings.CutSuffix(innermost(err).Error(), invalidEmailEnd); found {
 		return fieldOf(name) + " is not a valid email"
@@ -90,6 +90,29 @@ func expectedBy(err error) string {
 		return "an id"
 	}
 	return notValid
+}
+
+func expectedOf(wrongType *json.UnmarshalTypeError) string {
+	expected := kindExpected(wrongType.Type.Kind())
+	written, isNumber := strings.CutPrefix(wrongType.Value, "number ")
+	if !isNumber {
+		return expected
+	}
+	if low, high, bounded := wholeNumberRange(wrongType.Type.Kind().String(), wrongType.Type.Bits); bounded && !strings.ContainsAny(written, ".eE") {
+		return fmt.Sprintf("%s from %d to %d", expected, low, high)
+	}
+	return expected
+}
+
+func wholeNumberRange(kind string, bits func() int) (int64, uint64, bool) {
+	switch kind {
+	case "int", "int8", "int16", "int32", "int64":
+		size := bits()
+		return -1 << (size - 1), 1<<(size-1) - 1, true
+	case "uint", "uint8", "uint16", "uint32", "uint64":
+		return 0, 1<<bits() - 1, true
+	}
+	return 0, 0, false
 }
 
 func kindExpected(kind fmt.Stringer) string {

@@ -52,6 +52,7 @@ type RemoteBaseline struct {
 	ArchViolationsKnown bool
 	CoveragePercent     *float64
 	CoverageScope       *CoverageScope
+	CoverageHasFiles    bool
 	HasPrevious         bool
 	FindingOrigins      map[string]Origin
 	ViolationOrigins    map[string]Origin
@@ -64,6 +65,9 @@ func (remote RemoteBaseline) coverage() (standing.Coverage, error) {
 	measured, err := standing.NewCoverage(*remote.CoveragePercent, nil)
 	if err != nil {
 		return standing.Coverage{}, fmt.Errorf("coverage %v is not a percentage: %w", *remote.CoveragePercent, err)
+	}
+	if remote.CoverageHasFiles {
+		measured = measured.KnownToHaveFiles()
 	}
 	if remote.CoverageScope == nil {
 		return measured, nil

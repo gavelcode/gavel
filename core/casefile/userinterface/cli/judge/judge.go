@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -130,7 +131,24 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	return nil
 }
 
+type flagValue struct{ flag, value string }
+
+func refusedWhenEmpty(changed func(string) bool, given []flagValue) error {
+	for _, each := range given {
+		if changed(each.flag) && strings.TrimSpace(each.value) == "" {
+			return fmt.Errorf("--%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", each.flag)
+		}
+	}
+	return nil
+}
+
 func commandOf(workspace string, opts RunOptions, changed func(string) bool) (judgeworkspace.Command, error) {
+	if err := refusedWhenEmpty(changed, []flagValue{
+		{"output-sarif", opts.OutputSARIF}, {"output-lcov", opts.OutputLCOV},
+		{"pr-title", opts.PRTitle}, {"pr-author", opts.PRAuthor}, {"pr-branch", opts.PRBranch}, {"pr-target", opts.PRTarget},
+	}); err != nil {
+		return judgeworkspace.Command{}, err
+	}
 	if changed("pr-number") && opts.PRNumber == 0 {
 		return judgeworkspace.Command{}, errors.New("--pr-number must be a positive number")
 	}

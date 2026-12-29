@@ -58,8 +58,8 @@ func TestServer_WhatCannotBeAnsweredIsRefusedWithItsStatusAndItsReason(t *testin
 		{"cursor of the pull requests of a project", "GET", "/projects/known/pleadings?cursor=zzz", "", 400, notOneOfTheCursors},
 		{"cursor of the gavelspaces", "GET", "/gavelspaces?cursor=zzz", "", 400, notOneOfTheCursors},
 
-		{"pull request number past the biggest", "POST", "/projects/known/pleadings", pullRequest("2147483648"), 400, "number must be a whole number"},
-		{"pull request number far past the biggest", "POST", "/projects/known/pleadings", pullRequest("9999999999999999999"), 400, "number must be a whole number"},
+		{"pull request number past the biggest", "POST", "/projects/known/pleadings", pullRequest("2147483648"), 400, "number must be a whole number from -2147483648 to 2147483647"},
+		{"pull request number far past the biggest", "POST", "/projects/known/pleadings", pullRequest("9999999999999999999"), 400, "number must be a whole number from -2147483648 to 2147483647"},
 		{"pull request number with a fraction", "POST", "/projects/known/pleadings", pullRequest("1.5"), 400, "number must be a whole number"},
 		{"pull request number zero", "POST", "/projects/known/pleadings", pullRequest("0"), 400, "number must be from 1 to 2147483647, got 0"},
 		{"pull request number below zero", "POST", "/projects/known/pleadings", pullRequest("-1"), 400, "number must be from 1 to 2147483647, got -1"},

@@ -91,6 +91,7 @@ func TestExecuteSurfacesPreviousCoverageFromBaseline(t *testing.T) {
 
 	require.NotNil(t, result.Delta.PreviousCoveragePercent)
 	assert.InDelta(t, 80.0, *result.Delta.PreviousCoveragePercent, 0.001)
+	assert.True(t, result.Delta.BaselineHasFiles)
 	require.Len(t, result.Delta.PreviousFileCoverage, 1)
 	assert.Equal(t, "a.go", result.Delta.PreviousFileCoverage[0].FilePath)
 	assert.Equal(t, []int{1, 2}, result.Delta.PreviousFileCoverage[0].Covered)
@@ -265,14 +266,14 @@ func mustCaseFileWithFindings(t *testing.T, projectID projectvo.ProjectID, branc
 	return caseF
 }
 
-func mustCaseFileWithCoverage(t *testing.T, projectID projectvo.ProjectID, branch string, fingerprints []string, coveragePct float64) casefileagg.CaseFile {
+func mustCaseFileWithCoverage(t *testing.T, projectID projectvo.ProjectID, branch string, fingerprints []string, coveragePct float64, opts ...casefileagg.Option) casefileagg.CaseFile {
 	t.Helper()
 	now := time.Now().UTC()
 	commitSHA3, err := casefilevo.NewCommitSHA("abc123")
 	require.NoError(t, err)
 	branch3, err := casefilevo.NewBranch(branch)
 	require.NoError(t, err)
-	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA3, branch3, now, now)
+	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA3, branch3, now, now, opts...)
 	require.NoError(t, err)
 
 	if len(fingerprints) > 0 {
@@ -910,4 +911,54 @@ func TestExecuteDoesNotCountCoverageThatWasNotMeasuredAsZero(t *testing.T) {
 	result := executeUnmeasured(t, project, env)
 
 	assert.Nil(t, result.Counters.CoveragePercent)
+}
+
+func scopeOver(t *testing.T, pattern string) projectvo.Scope {
+	t.Helper()
+	parsed, err := projectvo.NewTargetPattern(pattern)
+	require.NoError(t, err)
+	scope, err := projectvo.NewScope(parsed, nil)
+	require.NoError(t, err)
+	return scope
+}
+
+func TestExecuteSaysNoChangeOfCoverageWhenTheBaselineMeasuredAnotherScope(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	narrow := casefiletest.Measured(t, 66.0).MeasuredOver(scopeOver(t, "//test/a/..."))
+	casefiletest.SeedBaseline(t, env.baselines, testTenant, project.ID(), "main", standing.New(casefiletest.Findings([]string{"fp-1"}), casefiletest.Violations(nil), narrow))
+	env.seed(t, project)
+	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1"}, 40, casefileagg.LookingAt(scopeOver(t, "//test/...")))
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
+
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.Delta.CoverageChange, "a baseline over another scope has no lines to compare")
+	assert.Equal(t, "the baseline measured another scope", result.Delta.WhyNoCoverageChange)
+	assert.Empty(t, result.Delta.PreviousFileCoverage, "the files of another scope are not the files of this run")
+	assert.False(t, result.Delta.BaselineHasFiles)
+}
+
+func TestExecuteSaysTheChangeOfCoverageWhenBothMeasuredTheSameScope(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	same := casefiletest.Measured(t, 66.0).MeasuredOver(scopeOver(t, "//test/..."))
+	casefiletest.SeedBaseline(t, env.baselines, testTenant, project.ID(), "main", standing.New(casefiletest.Findings([]string{"fp-1"}), casefiletest.Violations(nil), same))
+	env.seed(t, project)
+	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1"}, 40, casefileagg.LookingAt(scopeOver(t, "//test/...")))
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
+
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	require.NotNil(t, result.Delta.CoverageChange)
+	assert.InDelta(t, -26.0, *result.Delta.CoverageChange, 0.001)
+	assert.Empty(t, result.Delta.WhyNoCoverageChange)
 }

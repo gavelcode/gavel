@@ -88,7 +88,7 @@ func connectRuns(keys listserverruns.ProjectKeys, logger *slog.Logger) func(serv
 
 func connectReports(verdicts storedverdicts.Verdicts) func(token, repo string) (*reportchecks.Handler, error) {
 	return func(token, repo string) (*reportchecks.Handler, error) {
-		publisher, err := github.NewChecksPublisher(token, repo)
+		publisher, err := github.NewChecksPublisherAt(token, repo, os.Getenv("GITHUB_API_URL"))
 		if err != nil {
 			return nil, fmt.Errorf("connect to GitHub checks: %w", err)
 		}

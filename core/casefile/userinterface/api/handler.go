@@ -220,6 +220,7 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 		ArchitectureKnown:     &res.ArchKnown,
 		CoveragePercent:       res.CoveragePercent,
 		CoverageScope:         coverageScopeOf(res.CoverageScope),
+		CoverageHasFiles:      &res.CoverageHasFiles,
 		HasPrevious:           res.HasPrevious,
 		FindingOrigins:        findingOriginsOf(res.FindingOrigins),
 		ViolationOrigins:      violationOriginsOf(res.ViolationOrigins),

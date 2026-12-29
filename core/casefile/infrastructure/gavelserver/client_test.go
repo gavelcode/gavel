@@ -2093,3 +2093,16 @@ func TestEvidenceToWire_EmptyContentIsSentAsTheFieldsTheServerRequires(t *testin
 		})
 	}
 }
+
+func TestFetchBaseline_ReadsWhetherTheCoverageHasItsFiles(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "coverage_percent": 82.5, "has_previous": true,
+		"coverage_has_files": true,
+	})
+	bare := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "coverage_percent": 82.5, "has_previous": true,
+	})
+
+	assert.True(t, baseline.CoverageHasFiles)
+	assert.False(t, bare.CoverageHasFiles)
+}

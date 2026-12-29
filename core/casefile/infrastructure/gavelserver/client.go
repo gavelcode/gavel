@@ -435,6 +435,7 @@ func BaselineFromWire(payload *gavelapi.Baseline) (*preparebaseline.RemoteBaseli
 		ArchViolationsKnown: flagged || len(payload.ArchitectureIds) > 0,
 		CoveragePercent:     payload.CoveragePercent,
 		CoverageScope:       coverageScopeFrom(payload),
+		CoverageHasFiles:    payload.CoverageHasFiles != nil && *payload.CoverageHasFiles,
 		HasPrevious:         payload.HasPrevious,
 		FindingOrigins:      findingOriginsFrom(payload.FindingOrigins),
 		ViolationOrigins:    violationOriginsFrom(payload.ViolationOrigins),

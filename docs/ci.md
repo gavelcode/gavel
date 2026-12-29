@@ -155,7 +155,9 @@ jobs:
 
 `gavel report` reads `GITHUB_TOKEN` and `GITHUB_REPOSITORY` from the Actions
 environment by default, and attaches the check to the commit `gavel judge`
-recorded (pass `--commit` to override). `if: always()` runs it even when
+recorded (pass `--commit` to override). It sends the checks to `GITHUB_API_URL`
+when the environment sets it (GitHub Enterprise does), and refuses an address
+that is not `https` or on this machine, because the token travels there. `if: always()` runs it even when
 `judge` failed the gate — which is exactly when you want the red check.
 `judge` writes the verdict cache before it exits, so the failing verdict
 is available to report. Report's own exit code reflects **delivery**, not

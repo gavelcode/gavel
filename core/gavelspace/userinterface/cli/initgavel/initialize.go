@@ -57,6 +57,9 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	if cmd.Flags().Changed("from") && strings.TrimSpace(opts.From) == "" {
 		return errors.New("--from needs the path of the gavel.yaml to re-apply; run gavel init without it to answer the questions")
 	}
+	if cmd.Flags().Changed("config") && strings.TrimSpace(opts.Config) == "" {
+		return errors.New("the config path was given empty: give the path of the gavel.yaml, or leave --config out")
+	}
 	writer := cmd.OutOrStdout()
 	if err := write(writer, ui.Header("INIT")); err != nil {
 		return err

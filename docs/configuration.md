@@ -161,7 +161,8 @@ selects language-independent tools from the catalog's `common` list (e.g.
 A project without `tooling` is judged by its tests and coverage only: no analyzer
 runs, so its gate cannot pass a `findings` or `architecture_violations` rule
 (`no code_quality evidence was submitted`), and the run warns that no analyzer
-looked for findings.
+looked for findings. `gavel lint` runs no tests, so it skips such a project and says so; it does
+not fail the run.
 
 **`projects[].coverage_options`** (object, optional)
 Filters of the `bazel coverage` run that `gavel judge` makes (`gavel lint` runs no

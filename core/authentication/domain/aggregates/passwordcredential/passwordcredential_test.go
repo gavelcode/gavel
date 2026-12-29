@@ -259,3 +259,7 @@ func TestReconstitutePasswordCredentialRecordsNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, credential.Events())
 }
+
+func TestLockAdviceSaysHowLongTheLockLasts(t *testing.T) {
+	assert.Equal(t, "try again in 15 minutes", passwordcredential.LockAdvice())
+}

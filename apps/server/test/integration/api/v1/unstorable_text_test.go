@@ -133,7 +133,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	first := signIn(testkit.SeedAdminPassword)
 	change, err := authchangepw.NewCommand(first.UserID, testkit.SeedAdminPassword, "settled-password-1", now())
 	require.NoError(t, err)
-	_, err = authchangepw.NewHandler(credentials, sessions, hasher, time.Now).Execute(ctx, change)
+	_, err = authchangepw.NewHandler(credentials, sessions, hasher, time.Now, slog.New(slog.DiscardHandler)).Execute(ctx, change)
 	require.NoError(t, err)
 	session := signIn("settled-password-1")
 	cookie := auth.SessionCookie{Name: "gavel_session"}
@@ -317,7 +317,7 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	home, err := tenants.BySlug(context.Background(), tenantSlugOf(t, bootstrap.DefaultTenantSlug))
 	require.NoError(t, err)
 	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, sessions, hasher))
-	changePw := authchangepw.NewHandler(credentials, sessions, hasher, now)
+	changePw := authchangepw.NewHandler(credentials, sessions, hasher, now, slog.New(slog.DiscardHandler))
 	server := &apiv1.Server{AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
 		Login:          authlogin.NewHandler(context.Background(), members, credentials, sessions, hasher, secrets, now),
 		Logout:         authlogout.NewHandler(sessions),

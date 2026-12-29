@@ -57,7 +57,7 @@ func newAdmission(t *testing.T, pool *database.DB) admission {
 	return admission{
 		store: pool, hasher: hasher, sessions: sessions, tokens: tokens, credentials: credentials,
 		login:   login.NewHandler(context.Background(), members, credentials, sessions, hasher, memauth.NewFakeSecretGenerator(), time.Now),
-		change:  changepassword.NewHandler(credentials, sessions, hasher, time.Now),
+		change:  changepassword.NewHandler(credentials, sessions, hasher, time.Now, slog.New(slog.DiscardHandler)),
 		resolve: resolveprincipal.NewHandler(members, credentials, sessions, tokens, slog.New(slog.DiscardHandler)),
 	}
 }

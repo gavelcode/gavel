@@ -28,6 +28,8 @@ func TestNewDisplayName(t *testing.T) {
 		{name: "invalid UTF-8 rejected", input: "Ana\xffBob", wantErr: true},
 		{name: "a hundred characters kept", input: strings.Repeat("é", 100), want: strings.Repeat("é", 100)},
 		{name: "more than a hundred characters rejected", input: strings.Repeat("é", 101), wantErr: true},
+		{name: "right to left override rejected", input: "Ana\u202Eslim", wantErr: true},
+		{name: "isolate rejected", input: "Ana\u2067Bob", wantErr: true},
 		{name: "a megabyte rejected", input: strings.Repeat("x", 900000), wantErr: true},
 	}
 
@@ -59,4 +61,13 @@ func TestDisplayNameEqual(t *testing.T) {
 	assert.True(t, first.Equal(same))
 	assert.False(t, first.Equal(other))
 	assert.True(t, user.DisplayName{}.IsZero())
+}
+
+func TestReconstituteDisplayNameKeepsWhatWasStoredBeforeTheDirectionRule(t *testing.T) {
+	got, err := user.ReconstituteDisplayName("Ana\u202Eslim")
+
+	require.NoError(t, err)
+	assert.Equal(t, "Ana\u202Eslim", got.String())
+	_, err = user.ReconstituteDisplayName("Ana\nBob")
+	require.ErrorIs(t, err, user.ErrInvalidUser)
 }

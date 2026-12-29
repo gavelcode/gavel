@@ -25,7 +25,7 @@ func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObjec
 	}
 
 	role := createuser.DefaultRole
-	if req.Body.Role != nil && *req.Body.Role != "" {
+	if req.Body.Role != nil {
 		role = string(*req.Body.Role)
 	}
 

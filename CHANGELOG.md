@@ -561,6 +561,34 @@
 
 ### Server
 
+- **A request that cannot be read is told in the words of the contract.**
+  A body or a parameter of the wrong kind says the field and what was
+  expected (`key must be text`, `limit must be a whole number`, `email is not
+  a valid email`), not a Go type. The contract declares the 413 of a body over
+  1 MiB (10 MiB for casefiles, evidence, sources and pleadings of a project)
+  and the 409 of a project that belongs to another gavelspace; that text no
+  longer tells to rename the project in `gavel.yaml`.
+
+- **A name is one readable line.** The name of a project has at most 200
+  characters, and neither it nor the name of a person may hold the
+  characters that change the direction of the text. Names already stored
+  still load. `gavel-server serve` and `migrate` print the error of a wrong
+  setting, not their usage.
+
+- **The dashboard no longer answers a write or a missing file with the page.**
+  Only `GET` and `HEAD` of a page fall back to `index.html`; another method is
+  405 with `Allow`, a path under `/api` that no route takes is 404 with the
+  problem document, and so is a file under `/assets/` that the build does not
+  have.
+
+- **`Authorization: bearer …` is the same scheme as `Bearer …`** (RFC 9110,
+  11.1). Another scheme, or none, is still no credential.
+
+- **An empty `role` or `tenant` that was sent is refused, not replaced by the
+  default.** `POST /admin/users` with `"role": ""` and `POST /sessions` with
+  `"tenant": ""` are 400s that name the field; the default is for what was not
+  sent.
+
 - **Fixed: an evidence without the field its subtype needs, or with more than
   one content, is refused (400).** `{"architecture":{"violation":[]}}` and an
   empty `license`, `tool_execution`, `coverage` or `new_code_coverage` object

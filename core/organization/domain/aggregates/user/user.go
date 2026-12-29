@@ -86,7 +86,7 @@ func ReconstituteUser(
 	activeSince time.Time,
 	version int,
 ) (User, error) {
-	displayNameVO, err := uservo.NewDisplayName(displayName)
+	displayNameVO, err := uservo.ReconstituteDisplayName(displayName)
 	if err != nil {
 		return User{}, fmt.Errorf("parse display name: %w", err)
 	}

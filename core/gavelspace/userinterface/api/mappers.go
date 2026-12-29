@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"regexp"
 
 	gsdeclare "github.com/usegavel/gavel/core/gavelspace/application/declare"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
@@ -28,11 +29,11 @@ func projectRefFromView(view gsget.ProjectRefView) gen.GavelspaceProject {
 	}
 }
 
-const takenAdvice = ": take it out of there first, or rename this one in gavel.yaml"
+var projectIDInText = regexp.MustCompile(`the project [0-9a-fA-F-]{36}`)
 
 func adviseOnTaken(err error, reason string) string {
 	if errors.Is(err, gsdeclare.ErrProjectInAnotherGavelspace) {
-		return reason + takenAdvice
+		return projectIDInText.ReplaceAllString(reason, "that project")
 	}
 	return reason
 }

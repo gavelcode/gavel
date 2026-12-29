@@ -121,3 +121,14 @@ func TestNewCommandSaysTheTenantIsNotAUuid(t *testing.T) {
 	assert.Contains(t, err.Error(), "tenant id")
 	assert.Equal(t, failure.Validation, failure.Of(err))
 }
+
+func TestABlankFieldIsCalledAsInTheContract(t *testing.T) {
+	for want, option := range map[string]create.Option{
+		"target_pattern must": create.WithTargetPattern(" "),
+		"default_branch must": create.WithDefaultBranch(" "),
+	} {
+		_, err := create.NewCommand(testTenant.String(), "svc", "svc", option)
+
+		assert.ErrorContains(t, err, want)
+	}
+}

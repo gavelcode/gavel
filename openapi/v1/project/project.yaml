@@ -41,6 +41,8 @@ paths:
                 $ref: '#/components/schemas/CreatedProject'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -103,6 +105,8 @@ paths:
           description: Quality gate set.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -134,6 +138,8 @@ paths:
           description: Quality gate updated.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -170,6 +176,8 @@ paths:
           description: Default branch updated.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -204,6 +212,8 @@ paths:
           description: Languages updated.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":

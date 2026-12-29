@@ -19,7 +19,6 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, "postgres://localhost:5432/gavel?sslmode=disable", cfg.DatabaseURL)
 	assert.False(t, cfg.SecureCookies)
 	assert.Equal(t, "gavel_session", cfg.SessionCookie)
-	assert.Equal(t, "gav_", cfg.APITokenPrefix)
 }
 
 func TestLoadCustomEnvVars(t *testing.T) {

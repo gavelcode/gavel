@@ -3,11 +3,11 @@ package create
 type Field string
 
 const (
-	FieldTenantID      Field = "tenantID"
+	FieldTenantID      Field = "tenant_id"
 	FieldKey           Field = "key"
 	FieldName          Field = "name"
-	FieldTargetPattern Field = "targetPattern"
-	FieldDefaultBranch Field = "defaultBranch"
+	FieldTargetPattern Field = "target_pattern"
+	FieldDefaultBranch Field = "default_branch"
 	FieldLanguages     Field = "languages"
 	FieldGate          Field = "gate"
 )

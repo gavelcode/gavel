@@ -51,27 +51,27 @@ func WithTargetPattern(pattern string) Option {
 
 func NewCommand(rawTenantID, key, name string, opts ...Option) (Command, error) {
 	if strings.TrimSpace(rawTenantID) == "" {
-		return Command{}, blank(FieldTenantID, "tenantID")
+		return Command{}, blank(FieldTenantID)
 	}
 	tenantID, err := tenant.ParseTenantID(rawTenantID)
 	if err != nil {
 		return Command{}, fieldError(FieldTenantID, -1, err, fmt.Sprintf("%s: tenant id: %s", ErrInvalidCommand, err))
 	}
 	if strings.TrimSpace(key) == "" {
-		return Command{}, blank(FieldKey, "key")
+		return Command{}, blank(FieldKey)
 	}
 	if strings.TrimSpace(name) == "" {
-		return Command{}, blank(FieldName, "name")
+		return Command{}, blank(FieldName)
 	}
 	cmd := Command{tenantID: tenantID, key: key, name: name}
 	for _, opt := range opts {
 		opt(&cmd)
 	}
 	if cmd.targetPatternSet && strings.TrimSpace(cmd.targetPattern) == "" {
-		return Command{}, blank(FieldTargetPattern, "targetPattern")
+		return Command{}, blank(FieldTargetPattern)
 	}
 	if cmd.defaultBranchSet && strings.TrimSpace(cmd.defaultBranch) == "" {
-		return Command{}, blank(FieldDefaultBranch, "defaultBranch")
+		return Command{}, blank(FieldDefaultBranch)
 	}
 	for i, name := range cmd.languageNames {
 		parsed, err := language.NewLanguage(name)
@@ -90,8 +90,8 @@ func NewCommand(rawTenantID, key, name string, opts ...Option) (Command, error) 
 	return cmd, nil
 }
 
-func blank(field Field, label string) *FieldError {
-	return fieldError(field, -1, ErrBlank, fmt.Sprintf("%s: %s %s", ErrInvalidCommand, label, ErrBlank))
+func blank(field Field) *FieldError {
+	return fieldError(field, -1, ErrBlank, fmt.Sprintf("%s: %s %s", ErrInvalidCommand, field, ErrBlank))
 }
 
 func gateError(err error) *FieldError {

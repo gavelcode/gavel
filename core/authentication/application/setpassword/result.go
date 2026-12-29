@@ -7,11 +7,12 @@ import (
 )
 
 type Result struct {
-	UserID        string
-	TenantID      string
-	Events        []event.Event
-	Revoked       int
-	NotRevoked    []revokealltokens.NotRevoked
-	Standing      tokenstanding.Result
-	StandingKnown bool
+	UserID         string
+	TenantID       string
+	PasswordStored bool
+	Events         []event.Event
+	Revoked        int
+	NotRevoked     []revokealltokens.NotRevoked
+	Standing       tokenstanding.Result
+	StandingKnown  bool
 }

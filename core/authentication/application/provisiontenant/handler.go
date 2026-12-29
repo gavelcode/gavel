@@ -59,18 +59,24 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		if errors.Is(err, unfinishedmember.ErrNotUnfinished) || errors.Is(err, members.ErrMemberNotFound) {
 			err = taken
 		}
+		if err == nil && admin.OrganizationName != displayName.String() {
+			err = &organizationNamedError{name: admin.OrganizationName}
+		}
 	}
 	if err != nil {
 		return Result{}, err
 	}
+	return h.giveThePassword(ctx, cmd, organization, admin)
+}
 
-	events, err := h.giver.Give(ctx, admin, cmd.AdminPassword(), cmd.OccurredAt())
+func (h *Handler) giveThePassword(ctx context.Context, cmd Command, organization members.Organization, admin members.Member) (Result, error) {
+	given, err := h.giver.Give(ctx, admin, cmd.AdminPassword(), cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("give the password to the administrator: %w", err)
 	}
 	return Result{
 		TenantID:    admin.TenantID.String(),
 		AdminUserID: admin.UserID.String(),
-		Events:      append(organization.Events, events...),
+		Events:      append(organization.Events, given.Events...),
 	}, nil
 }

@@ -95,6 +95,8 @@ func TestNewCommandRefusesABranchThatIsNotOneAndSaysWhich(t *testing.T) {
 		assert.Equal(t, failure.Validation, failure.Of(err), field)
 		assert.Contains(t, err.Error(), fmt.Sprintf("%s: ", field))
 		assert.Contains(t, err.Error(), `"HEAD" is not a valid branch name`)
+		assert.NotContains(t, err.Error(), "invalid project")
+		assert.Equal(t, fmt.Sprintf(`%s: "HEAD" is not a valid branch name`, field), err.Error())
 	}
 
 	_, err := file.NewCommand(tenantText, projectText, 1, "t", "", "feature", "main", "x", "fea\nture")

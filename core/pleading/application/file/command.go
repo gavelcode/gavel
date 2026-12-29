@@ -95,11 +95,11 @@ func proposalOf(title, petitioner, sourceBranch, targetBranch string) (pleadingv
 	}
 	source, err := projectvo.NewBranch(sourceBranch)
 	if err != nil {
-		return pleadingvo.Proposal{}, fmt.Errorf("source branch: %w", err)
+		return pleadingvo.Proposal{}, refusedBranch("source branch", err)
 	}
 	target, err := projectvo.NewBranch(targetBranch)
 	if err != nil {
-		return pleadingvo.Proposal{}, fmt.Errorf("target branch: %w", err)
+		return pleadingvo.Proposal{}, refusedBranch("target branch", err)
 	}
 	proposal, err := pleadingvo.NewProposal(parsedTitle, parsedPetitioner, source, target)
 	if err != nil {

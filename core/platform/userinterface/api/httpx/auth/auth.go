@@ -126,9 +126,9 @@ func (m *Middleware) resolve(request *http.Request) (*Principal, error) {
 }
 
 func extractBearer(authz string) string {
-	const prefix = "Bearer "
-	if !strings.HasPrefix(authz, prefix) {
+	scheme, token, found := strings.Cut(authz, " ")
+	if !found || !strings.EqualFold(scheme, "Bearer") {
 		return ""
 	}
-	return strings.TrimSpace(authz[len(prefix):])
+	return strings.TrimSpace(token)
 }

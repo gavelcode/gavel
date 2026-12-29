@@ -94,3 +94,49 @@ func TestHandlerFallbackIsHTML(t *testing.T) {
 
 	assert.Equal(t, "text/html; charset=utf-8", rec.Header().Get("Content-Type"))
 }
+
+func TestHandlerRefusesAWriteInsteadOfAnsweringThePage(t *testing.T) {
+	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}})
+
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		for _, target := range []string{"/projects", "/gavelspaces/x", "/"} {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), method, target, nil))
+
+			assert.Equal(t, http.StatusMethodNotAllowed, rec.Code, method+" "+target)
+			assert.Equal(t, "GET, HEAD", rec.Header().Get("Allow"), method+" "+target)
+		}
+	}
+}
+
+func TestHandlerAnswersHeadOfAPage(t *testing.T) {
+	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}})
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodHead, "/some/route", nil))
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestHandlerDoesNotAnswerTheApiWithThePage(t *testing.T) {
+	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}})
+
+	for _, target := range []string{"/api", "/api/", "/api/v1/nothing", "/api/v9/projects"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, nil))
+
+		assert.Equal(t, http.StatusNotFound, rec.Code, target)
+		assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"), target)
+		assert.NotContains(t, rec.Body.String(), "<html>", target)
+	}
+}
+
+func TestHandlerDoesNotAnswerAMissingAssetWithThePage(t *testing.T) {
+	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}})
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/assets/old-hash.js", nil))
+
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "<html>")
+}

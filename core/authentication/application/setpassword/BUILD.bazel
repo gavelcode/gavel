@@ -38,6 +38,7 @@ go_test(
         "//core/authentication/domain/aggregates/apitoken",
         "//core/authentication/domain/aggregates/passwordcredential",
         "//core/authentication/domain/aggregates/session",
+        "//core/authentication/domain/repositories",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/password",
         "//core/authentication/domain/valueobjects/session",

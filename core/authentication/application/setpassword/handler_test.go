@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
@@ -303,5 +304,33 @@ func TestExecuteSaysWhetherTheStandingOfTheTokensIsKnown(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, counted.StandingKnown)
 	assert.False(t, uncounted.StandingKnown)
+	assert.True(t, uncounted.PasswordStored)
 	assert.NotEmpty(t, uncounted.UserID)
+}
+
+type sessionsThatCannotBeEnded struct {
+	repositories.SessionRepository
+}
+
+func (sessionsThatCannotBeEnded) DeleteAllForUser(context.Context, uservo.UserID) error {
+	return errors.New("the database went away")
+}
+
+func TestExecuteSaysThePasswordWasStoredWhenSomethingAfterwardsFails(t *testing.T) {
+	world := newSetup(t)
+	handler := setpassword.NewHandler(world.organization, world.credentials, sessionsThatCannotBeEnded{world.sessions}, world.hasher, world.tokens, memauth.NewAPITokenFinder(world.tokens))
+	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", false, testTime.Add(time.Hour))
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the database went away")
+	assert.Equal(t, world.userID.String(), result.UserID)
+	assert.True(t, result.PasswordStored)
+	credential, stored := world.credentials.ByUserID(context.Background(), world.userID)
+	require.NoError(t, stored)
+	ok, verifyErr := world.hasher.Verify(context.Background(), "Temporary-1", credential.Hash())
+	require.NoError(t, verifyErr)
+	assert.True(t, ok)
 }

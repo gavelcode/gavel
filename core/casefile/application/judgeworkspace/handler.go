@@ -96,7 +96,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 	if err != nil {
 		return Result{}, err
 	}
-	markWhereTheGateCameFrom(results, current.drafts, current.view.ServerURL)
+	markWhereTheGateCameFrom(results, current.drafts, declaredGateRules(current.view.Projects), current.view.ServerURL)
 	for index := range results {
 		results[index].TargetFile = current.targetFile
 	}

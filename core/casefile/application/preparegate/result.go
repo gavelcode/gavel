@@ -9,6 +9,7 @@ const (
 type ProjectGate struct {
 	ProjectName string
 	From        string
+	Rules       int
 }
 
 type Result struct {

@@ -194,8 +194,9 @@ func TestMarkWhereTheGateCameFrom(t *testing.T) {
 		{Name: "draft", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: gated},
 		{Name: "plain", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: gated},
 	}
+	declared := map[string]int{"adopted": 1, "plain": 1}
 
-	judgeworkspace.MarkWhereTheGateCameFrom(results, judgeworkspace.GateSources{"draft": "server"}, "https://gavel.example.com")
+	judgeworkspace.MarkWhereTheGateCameFrom(results, judgeworkspace.GateSources{"draft": {From: "server", Rules: 2}}, declared, "https://gavel.example.com")
 
 	assert.Equal(t, "server", results[0].GateFrom, "the server judged it with the gate it has")
 	assert.Empty(t, results[0].ServerURL)
@@ -206,19 +207,37 @@ func TestMarkWhereTheGateCameFrom(t *testing.T) {
 	assert.Empty(t, results[3].ServerURL)
 }
 
-func TestMarkWhereTheGateCameFrom_AProjectWhoseRulingsAreNoRuleOfAGateHasNone(t *testing.T) {
-	executionOnly := []finalize.RulingView{{Subtype: "tool_execution", Passed: true, State: "passed"}, {Subtype: "tests", Passed: true, State: "passed"}}
+func TestMarkWhereTheGateCameFrom_NoneIsReadFromTheGateNotFromTheRulingsOfTheRun(t *testing.T) {
+	lintRulings := []finalize.RulingView{{Subtype: "tool_execution", Passed: true, State: "passed"}}
+	judgeRulings := []finalize.RulingView{{Subtype: "tool_execution", Passed: true, State: "passed"}, {Subtype: "tests", Passed: true, State: "passed"}}
 	results := []judgeworkspace.ProjectResult{
-		{Name: "local", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: executionOnly},
-		{Name: "served", JudgedBy: judgeworkspace.JudgedByServer, Rulings: executionOnly},
-		{Name: "draft", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: executionOnly},
+		{Name: "only-coverage-lint", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: lintRulings},
+		{Name: "no-gate-lint", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: lintRulings},
+		{Name: "no-gate-judge", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: judgeRulings},
+		{Name: "emptied-on-server", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: judgeRulings},
+		{Name: "only-on-server", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: lintRulings},
+		{Name: "judged-by-server-without-gate", JudgedBy: judgeworkspace.JudgedByServer, Rulings: judgeRulings},
 	}
+	declared := map[string]int{"only-coverage-lint": 1, "emptied-on-server": 3}
+	drafts := judgeworkspace.GateSources{"emptied-on-server": {From: "server", Rules: 0}, "only-on-server": {From: "server", Rules: 2}}
 
-	judgeworkspace.MarkWhereTheGateCameFrom(results, judgeworkspace.GateSources{"draft": "server"}, "https://gavel.example.com")
+	judgeworkspace.MarkWhereTheGateCameFrom(results, drafts, declared, "https://gavel.example.com")
 
+	want := map[string]string{
+		"only-coverage-lint":            "gavel.yaml",
+		"no-gate-lint":                  "none",
+		"no-gate-judge":                 "none",
+		"emptied-on-server":             "none",
+		"only-on-server":                "server",
+		"judged-by-server-without-gate": "none",
+	}
 	for _, result := range results {
-		assert.Equal(t, "none", result.GateFrom, result.Name)
-		assert.Contains(t, codes(result.Notes()), judgeworkspace.NoteNoQualityGate, result.Name)
-		assert.Contains(t, texts(result.Notes()), "No quality gate is set for "+result.Name+": nothing was demanded, so PASS says nothing of its quality.")
+		assert.Equal(t, want[result.Name], result.GateFrom, result.Name)
+		if want[result.Name] == "none" {
+			assert.Contains(t, codes(result.Notes()), judgeworkspace.NoteNoQualityGate, result.Name)
+			assert.Contains(t, texts(result.Notes()), "No quality gate is set for "+result.Name+": nothing was demanded, so PASS says nothing of its quality.")
+		} else {
+			assert.NotContains(t, codes(result.Notes()), judgeworkspace.NoteNoQualityGate, result.Name)
+		}
 	}
 }

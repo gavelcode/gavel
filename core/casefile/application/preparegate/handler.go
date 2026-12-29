@@ -37,28 +37,28 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	projects := cmd.Projects()
 	gates := make([]ProjectGate, 0, len(projects))
 	for _, project := range projects {
-		from, err := h.prepareProject(ctx, cmd.TenantID(), project)
+		from, rules, err := h.prepareProject(ctx, cmd.TenantID(), project)
 		if err != nil {
 			return Result{}, err
 		}
-		gates = append(gates, ProjectGate{ProjectName: project.Name, From: from})
+		gates = append(gates, ProjectGate{ProjectName: project.Name, From: from, Rules: rules})
 	}
 	return Result{Gates: gates}, nil
 }
 
-func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, project Project) (string, error) {
+func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, project Project) (string, int, error) {
 	gate, err := h.source.PublishedGate(ctx, project.Key)
 	if errors.Is(err, ErrProjectNotOnServer) {
-		return FromGavelYaml, nil
+		return FromGavelYaml, 0, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("project %s: %w", project.Name, err)
+		return "", 0, fmt.Errorf("project %s: %w", project.Name, err)
 	}
 	if len(gate.Rules) == 0 && !gate.Decided {
-		return FromGavelYaml, nil
+		return FromGavelYaml, 0, nil
 	}
 	if err := h.projects.Enforce(ctx, tenantID, project.ID, gate); err != nil {
-		return "", fmt.Errorf("judge project %s with the quality gate of the server: %w", project.Name, err)
+		return "", 0, fmt.Errorf("judge project %s with the quality gate of the server: %w", project.Name, err)
 	}
-	return FromServer, nil
+	return FromServer, len(gate.Rules), nil
 }

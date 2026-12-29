@@ -103,7 +103,7 @@ func formatArchOutput(output []byte, includeAccepted bool) (string, error) {
 		}
 		left := skipped.Len() > 0 || notJudged
 		switch {
-		case len(evaluated) == 0:
+		case left && len(evaluated) == 0:
 			return notice, nil
 		case !left && incomplete:
 			return notice + reported + "the part of the analysis that ran.\n", nil

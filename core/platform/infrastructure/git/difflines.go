@@ -31,7 +31,7 @@ func (sc *SourceContext) ChangedLines(ctx context.Context, workspace, baseRef st
 	diffOut, err := exec.CommandContext(ctx, "git", "-C", workspace,
 		"-c", "core.quotePath=false",
 		"diff", "--no-ext-diff", "--no-textconv", "--no-color",
-		"--src-prefix=a/", "--dst-prefix=b/", "--relative", "--unified=0",
+		"--src-prefix=a/", "--dst-prefix=b/", "--relative", "--unified=0", "--inter-hunk-context=0", "--find-renames",
 		mergeBase).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git diff: %w", err)

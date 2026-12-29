@@ -13,7 +13,6 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge",
     deps = [
-        "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/judgeworkspace",
         "//core/casefile/userinterface/cli/judge/output/json",
@@ -63,6 +62,7 @@ go_test(
         "//core/casefile/infrastructure/projectpolicy",
         "//core/casefile/infrastructure/verdictfile",
         "//core/casefile/infrastructure/workspacefiles",
+        "//core/casefile/judgeworkspacetest",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/openworkspace",
         "//core/gavelspace/application/registerdeclared",

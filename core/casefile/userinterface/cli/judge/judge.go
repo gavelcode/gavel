@@ -12,7 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
@@ -98,10 +97,9 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	progress := terminal{log: runner.log, writer: writer, stderr: cmd.ErrOrStderr(), opts: opts.Options, interactive: !opts.JSONOutput && ui.IsTerminal(writer)}
 	result, err := runner.handler.Execute(ctx, command, progress)
 	if err != nil {
-		var unbuilt judgeworkspace.NoTargetBuildsFileError
-		if opts.JSONOutput && errors.As(err, &unbuilt) {
-			if written := outputjson.WriteNoTargetBuilds(writer, unbuilt.File, err.Error()); written != nil {
-				return fmt.Errorf("write the answer for %s: %w", unbuilt.File, written)
+		if opts.JSONOutput {
+			if written := writeFileAnswer(writer, err); written != nil {
+				return written
 			}
 		}
 		return explained(err)
@@ -205,10 +203,15 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 				return err
 			}
 		}
+		for _, note := range projResult.Notes() {
+			if _, err := fmt.Fprint(writer, render.Note(note.Text())); err != nil {
+				return err
+			}
+		}
 		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, countsOf(projResult), projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPreviousFindings, projResult.Delta.NewViolationsCount, projResult.Delta.FixedViolationsCount, projResult.Delta.ExistingViolationsCount, projResult.Delta.HasArchPrevious)); err != nil {
+		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPreviousFindings, archSummaryOf(projResult))); err != nil {
 			return err
 		}
 		for i, rl := range projResult.Rulings {
@@ -227,26 +230,6 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 		}
 		if projResult.FirstRun {
 			if _, err := fmt.Fprint(writer, render.FirstRunHint()); err != nil {
-				return err
-			}
-		}
-		if projResult.BuildWarning != "" {
-			if _, err := fmt.Fprint(writer, render.BuildWarning()); err != nil {
-				return err
-			}
-		}
-		if warning := render.CoverageNotes(projResult.CoverageNotes); warning != "" {
-			if _, err := fmt.Fprint(writer, render.CoverageWarning(warning)); err != nil {
-				return err
-			}
-		}
-		if projResult.NobodyLooked() {
-			if _, err := fmt.Fprint(writer, render.NoAnalyzerLooked(projResult.Name, projResult.TargetFile)); err != nil {
-				return err
-			}
-		}
-		if unsaid := toolsNotYetSaid(projResult.UnanalyzedTools, projResult.ToolFailures); len(unsaid) > 0 {
-			if _, err := fmt.Fprint(writer, render.MissingTargetsWarning(projResult.Name, unsaid)); err != nil {
 				return err
 			}
 		}
@@ -276,20 +259,6 @@ func judgedLine(result judgeworkspace.ProjectResult) string {
 		return render.JudgedByServer(result.ServerURL)
 	}
 	return render.JudgedWithGate(result.Name, result.GateFrom, result.ServerURL)
-}
-
-func toolsNotYetSaid(unanalyzed []string, failures []evidencedto.ToolFailure) []string {
-	said := make(map[string]bool, len(failures))
-	for _, failed := range failures {
-		said[failed.Tool] = true
-	}
-	var unsaid []string
-	for _, tool := range unanalyzed {
-		if !said[tool] {
-			unsaid = append(unsaid, tool)
-		}
-	}
-	return unsaid
 }
 
 func coverageDisplay(result judgeworkspace.ProjectResult) render.CoverageDisplay {
@@ -380,4 +349,31 @@ func explained(err error) error {
 		return fmt.Errorf("%w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml", err)
 	}
 	return err
+}
+
+func archSummaryOf(result judgeworkspace.ProjectResult) render.ArchSummary {
+	return render.ArchSummary{
+		Compared: result.Delta.HasArchPrevious,
+		Total:    result.Newness.TotalViolations,
+		Net:      result.Delta.ViolationsDelta,
+		New:      result.Delta.NewViolationsCount,
+		Fixed:    result.Delta.FixedViolationsCount,
+		Existing: result.Delta.ExistingViolationsCount,
+	}
+}
+
+func writeFileAnswer(writer io.Writer, err error) error {
+	var unbuilt judgeworkspace.NoTargetBuildsFileError
+	if errors.As(err, &unbuilt) {
+		if written := outputjson.WriteNoTargetBuilds(writer, unbuilt.File, err.Error()); written != nil {
+			return fmt.Errorf("write the answer for %s: %w", unbuilt.File, written)
+		}
+	}
+	var nobody judgeworkspace.NobodyAnalysesFileError
+	if errors.As(err, &nobody) {
+		if written := outputjson.WriteNobodyAnalyses(writer, nobody.File, err.Error()); written != nil {
+			return fmt.Errorf("write the answer for %s: %w", nobody.File, written)
+		}
+	}
+	return nil
 }

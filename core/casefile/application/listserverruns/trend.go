@@ -1,0 +1,59 @@
+package listserverruns
+
+import "github.com/usegavel/gavel/core/platform/application/figures"
+
+type Direction string
+
+const (
+	Improving Direction = "improving"
+	Worsening Direction = "worsening"
+	Steady    Direction = "steady"
+)
+
+type Trend struct {
+	Runs              int
+	Passed            int
+	LatestCoverage    *float64
+	CoverageChange    *float64
+	CoverageDirection Direction
+	LatestFindings    int
+	FindingsChange    int
+	FindingsDirection Direction
+}
+
+func trendOf(runs []RunView) Trend {
+	if len(runs) == 0 {
+		return Trend{}
+	}
+	newest := runs[0]
+	oldest := runs[len(runs)-1]
+	trend := Trend{
+		Runs:              len(runs),
+		LatestCoverage:    newest.CoveragePercent,
+		LatestFindings:    newest.TotalFindings,
+		FindingsChange:    newest.TotalFindings - oldest.TotalFindings,
+		FindingsDirection: directionOf(float64(oldest.TotalFindings - newest.TotalFindings)),
+		CoverageDirection: Steady,
+	}
+	for _, run := range runs {
+		if run.Approved() {
+			trend.Passed++
+		}
+	}
+	if newest.CoveragePercent != nil && oldest.CoveragePercent != nil {
+		change := *newest.CoveragePercent - *oldest.CoveragePercent
+		trend.CoverageChange = &change
+		trend.CoverageDirection = directionOf(change)
+	}
+	return trend
+}
+
+func directionOf(change float64) Direction {
+	switch figures.Figure(change).Direction() {
+	case figures.Gaining:
+		return Improving
+	case figures.Losing:
+		return Worsening
+	}
+	return Steady
+}

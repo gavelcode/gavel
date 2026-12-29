@@ -55,6 +55,7 @@ func TestParallelUploadsToOneCaseFileAreAllKept(t *testing.T) {
 }
 
 type failingFileCoverage struct {
+	stored   *casefilepostgres.FileCoverageStore
 	failures int
 	saved    int
 }
@@ -68,8 +69,11 @@ func (f *failingFileCoverage) Save(context.Context, casefilevo.CaseFileID, []ing
 	return nil
 }
 
-func (f *failingFileCoverage) SaveMissing(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
-	return f.Save(ctx, caseFileID, entries)
+func (f *failingFileCoverage) Within(ctx context.Context, work func(ctx context.Context) error) error {
+	if err := f.stored.Within(ctx, work); err != nil {
+		return fmt.Errorf("within the stored file coverage: %w", err)
+	}
+	return nil
 }
 
 func TestSendingTheSameIdAgainAfterItsFileCoverageFailedKeepsOneEvidence(t *testing.T) {
@@ -79,7 +83,7 @@ func TestSendingTheSameIdAgainAfterItsFileCoverageFailedKeepsOneEvidence(t *test
 	ctx := context.Background()
 	caseFile := newTestCaseFile(t, project.ID(), "failing", "main")
 	require.NoError(t, repo.Save(ctx, caseFile))
-	files := &failingFileCoverage{failures: 1}
+	files := &failingFileCoverage{stored: casefilepostgres.NewFileCoverageStore(testDB), failures: 1}
 	handler := ingestevidence.NewHandler(repo, files)
 	sent := evidencedto.Evidence{
 		ID: uuid.NewString(), Subtype: "coverage", Source: "lcov", CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),

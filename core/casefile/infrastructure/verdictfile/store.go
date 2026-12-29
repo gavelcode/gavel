@@ -3,13 +3,16 @@ package verdictfile
 import (
 	"context"
 	encjson "encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
+	verdictvo "github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 const (
@@ -56,6 +59,11 @@ type toolFailureFile struct {
 	Degraded bool   `json:"degraded,omitempty"`
 }
 
+type noteFile struct {
+	Code string `json:"code"`
+	Text string `json:"text"`
+}
+
 type verdictContent struct {
 	Name            string            `json:"name"`
 	Verdict         string            `json:"verdict"`
@@ -68,6 +76,7 @@ type verdictContent struct {
 	Delta           *deltaFile        `json:"delta,omitempty"`
 	Absolute        bool              `json:"absolute,omitempty"`
 	ToolFailures    []toolFailureFile `json:"tool_failures,omitempty"`
+	Notes           []noteFile        `json:"notes,omitempty"`
 }
 
 func (Store) Save(_ context.Context, workspace string, verdicts []storedverdicts.Verdict) error {
@@ -106,6 +115,9 @@ func contentOf(verdict storedverdicts.Verdict) verdictContent {
 	}
 	for _, failed := range verdict.ToolFailures {
 		content.ToolFailures = append(content.ToolFailures, toolFailureFile(failed))
+	}
+	for _, note := range verdict.Notes {
+		content.Notes = append(content.Notes, noteFile(note))
 	}
 	if !verdict.StartedAt.IsZero() {
 		content.StartedAt = verdict.StartedAt.UTC().Format(time.RFC3339)
@@ -178,8 +190,16 @@ func projectOf(results, verdictPath string) string {
 	return filepath.ToSlash(name)
 }
 
+var errNotAVerdict = errors.New("the file is not a verdict")
+
 func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
-	verdict := storedverdicts.Verdict{
+	if strings.TrimSpace(content.Name) == "" {
+		return storedverdicts.Verdict{}, fmt.Errorf("%w: it names no project", errNotAVerdict)
+	}
+	if _, err := verdictvo.NewOutcome(content.Verdict); err != nil {
+		return storedverdicts.Verdict{}, fmt.Errorf("read the outcome of %s: %w", content.Name, err)
+	}
+	stored := storedverdicts.Verdict{
 		Name:            content.Name,
 		Outcome:         content.Verdict,
 		CommitSHA:       content.CommitSHA,
@@ -188,24 +208,27 @@ func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
 		Absolute:        content.Absolute,
 	}
 	for _, failed := range content.ToolFailures {
-		verdict.ToolFailures = append(verdict.ToolFailures, storedverdicts.ToolFailure(failed))
+		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure(failed))
+	}
+	for _, note := range content.Notes {
+		stored.Notes = append(stored.Notes, storedverdicts.Note(note))
 	}
 	if content.StartedAt != "" {
 		startedAt, err := time.Parse(time.RFC3339, content.StartedAt)
 		if err != nil {
 			return storedverdicts.Verdict{}, fmt.Errorf("started_at of %s: %w", content.Name, err)
 		}
-		verdict.StartedAt = startedAt
+		stored.StartedAt = startedAt
 	}
 	for _, finding := range content.Findings {
-		verdict.Findings = append(verdict.Findings, storedverdicts.Finding(finding))
+		stored.Findings = append(stored.Findings, storedverdicts.Finding(finding))
 	}
 	for _, violation := range content.Violations {
-		verdict.Violations = append(verdict.Violations, storedverdicts.Violation(violation))
+		stored.Violations = append(stored.Violations, storedverdicts.Violation(violation))
 	}
 	if content.Delta != nil {
 		delta := storedverdicts.Delta(*content.Delta)
-		verdict.Delta = &delta
+		stored.Delta = &delta
 	}
-	return verdict, nil
+	return stored, nil
 }

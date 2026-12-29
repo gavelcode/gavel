@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -23,6 +24,7 @@ const (
 	jsonContentType   = "application/json"
 	requestTimeout    = 30 * time.Second
 	commentMarker     = "<!-- gavel-report -->"
+	defaultCheckName  = "gavel"
 
 	maxAnnotationsPerRequest = 50
 	commentsPerPage          = 100
@@ -196,8 +198,9 @@ func (p *Publisher) request(ctx context.Context, method, endpoint string, payloa
 }
 
 func (p *Publisher) UpsertComment(ctx context.Context, prNumber int, report reportchecks.Report) error {
-	fullBody := commentMarker + "\n" + summaryOf(report, maxCommentBytes-len(commentMarker)-1)
-	existing, err := p.findComment(ctx, prNumber)
+	marker := markerOf(report.Name)
+	fullBody := marker + "\n" + summaryOf(report, maxCommentBytes-len(marker)-1)
+	existing, err := p.findComment(ctx, prNumber, marker)
 	if err != nil {
 		return err
 	}
@@ -211,7 +214,7 @@ func (p *Publisher) UpsertComment(ctx context.Context, prNumber int, report repo
 	return err
 }
 
-func (p *Publisher) findComment(ctx context.Context, prNumber int) (int64, error) {
+func (p *Publisher) findComment(ctx context.Context, prNumber int, marker string) (int64, error) {
 	for page := 1; ; page++ {
 		endpoint := fmt.Sprintf("%s/repos/%s/%s/issues/%d/comments?per_page=%d&page=%d", p.baseURL, p.owner, p.repo, prNumber, commentsPerPage, page)
 		bodyBytes, err := p.request(ctx, http.MethodGet, endpoint, nil)
@@ -223,7 +226,7 @@ func (p *Publisher) findComment(ctx context.Context, prNumber int) (int64, error
 			return 0, fmt.Errorf("decode comments: %w", err)
 		}
 		for _, comment := range comments {
-			if strings.Contains(comment.Body, commentMarker) {
+			if strings.Contains(comment.Body, marker) {
 				return comment.ID, nil
 			}
 		}
@@ -286,4 +289,11 @@ type commentPayload struct {
 type commentResponse struct {
 	ID   int64  `json:"id"`
 	Body string `json:"body"`
+}
+
+func markerOf(checkName string) string {
+	if checkName == "" || checkName == defaultCheckName {
+		return commentMarker
+	}
+	return "<!-- gavel-report:" + url.PathEscape(checkName) + " -->"
 }

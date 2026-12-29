@@ -34,6 +34,12 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 	if err != nil {
 		return ProjectResult{}, asItIs(err)
 	}
+	if len(collected.Evidences) == 0 {
+		if current.targetFile != "" {
+			return ProjectResult{}, NobodyAnalysesFileError{File: current.targetFile, Projects: []string{project.Name}}
+		}
+		return ProjectResult{}, NothingToJudgeError{Project: project.Name}
+	}
 	if collected.BuildWarning != "" {
 		h.deps.Log.WarnContext(ctx, "bazel build had partial failures", "detail", collected.BuildWarning)
 	}

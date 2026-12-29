@@ -47,7 +47,7 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 		)
 		SELECT l.project_id, l.verdict_outcome, l.total_findings, f.severity, COUNT(f.id)
 		FROM latest l
-		LEFT JOIN findings f ON f.casefile_id = l.id AND `+worstReportOfEachFingerprint+`
+		LEFT JOIN findings f ON f.casefile_id = l.id AND `+reportThatStands+`
 		WHERE l.recency = 1
 		GROUP BY l.project_id, l.verdict_outcome, l.total_findings, f.severity
 	`, args...)

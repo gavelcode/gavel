@@ -4,6 +4,7 @@ go_library(
     name = "evidencedto",
     srcs = [
         "architecture.go",
+        "bridge.go",
         "coverage.go",
         "dependency.go",
         "errors.go",
@@ -38,6 +39,7 @@ go_library(
 go_test(
     name = "evidencedto_test",
     srcs = [
+        "bridge_test.go",
         "evidence_test.go",
         "filecoverage_test.go",
         "helpers_test.go",

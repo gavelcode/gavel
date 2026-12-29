@@ -1,6 +1,7 @@
 package render
 
 import (
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
 )
@@ -16,7 +17,7 @@ func Findings(projResult judgeworkspace.ProjectResult) string {
 			Tool:     finding.Tool,
 			RuleID:   finding.RuleID,
 			IsNew:    projResult.Delta.NewFingerprints[finding.FingerprintID],
-			IsBridge: finding.Provenance == "bridge",
+			IsBridge: evidencedto.IsBridge(finding.Provenance),
 		})
 	}
 	vItems := make([]ViolationItem, 0, len(projResult.Violations))

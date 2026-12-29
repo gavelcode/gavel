@@ -46,6 +46,11 @@ type ToolFailure struct {
 	Degraded bool
 }
 
+type Note struct {
+	Code string
+	Text string
+}
+
 type Verdict struct {
 	Name            string
 	Outcome         string
@@ -58,6 +63,7 @@ type Verdict struct {
 	Delta           *Delta
 	Absolute        bool
 	ToolFailures    []ToolFailure
+	Notes           []Note
 }
 
 type Unreadable struct {

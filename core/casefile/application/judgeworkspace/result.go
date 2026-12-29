@@ -46,6 +46,7 @@ type ProjectResult struct {
 	UnanalyzedTools        []string
 	ReportedTools          []string
 	ToolFailures           []evidencedto.ToolFailure
+	ArchitectureCollected  bool
 }
 
 func (r ProjectResult) NobodyLooked() bool { return len(r.ReportedTools) == 0 }
@@ -83,6 +84,9 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 	}
 	for _, failed := range r.ToolFailures {
 		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure{Tool: failed.Tool, Reason: failed.Reason, Degraded: failed.Degraded})
+	}
+	for _, note := range r.Notes() {
+		stored.Notes = append(stored.Notes, storedverdicts.Note{Code: string(note.Code()), Text: note.Text()})
 	}
 	if !r.CoverageSkipped && !r.NoCoverageData {
 		coverage := r.CoveragePercent

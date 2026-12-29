@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,6 +68,10 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 		return formatCoverageDiff(resp), nil
 	}
 
+	if nothingMeasured(resp) {
+		return formatCoverage(resp, nil), nil
+	}
+
 	files := input.Files
 	if len(input.Files) > 0 {
 		if err := checkFiles(resp, input.Files); err != nil {
@@ -83,11 +88,15 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 	return formatCoverage(resp, files), nil
 }
 
+func nothingMeasured(resp judgeResponse) bool {
+	return !slices.ContainsFunc(resp.Projects, func(proj judgeProject) bool { return proj.CoveragePercent != nil })
+}
+
 func formatCoverageDiff(resp judgeResponse) string {
 	var builder strings.Builder
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
-		builder.WriteString(coverageIncompleteNotice(proj))
+		writeNotes(&builder, proj.Name, proj.Notes)
 		builder.WriteString(coverageLine(proj))
 		if proj.Delta == nil || !proj.Delta.HasPrevious {
 			builder.WriteString("No previous baseline to diff against.\n\n")
@@ -187,7 +196,7 @@ func formatCoverage(resp judgeResponse, files []string) string {
 	var builder strings.Builder
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
-		builder.WriteString(coverageIncompleteNotice(proj))
+		writeNotes(&builder, proj.Name, proj.Notes)
 		builder.WriteString(coverageLine(proj))
 		for _, ruling := range proj.Rulings {
 			if strings.Contains(ruling.Subtype, "coverage") {
@@ -206,57 +215,11 @@ func formatCoverage(resp judgeResponse, files []string) string {
 	return builder.String()
 }
 
-const noCoverageDataReason = "the run produced no coverage data"
-
 func coverageLine(proj judgeProject) string {
 	if proj.CoveragePercent != nil {
 		return "Coverage: " + figures.Figure(*proj.CoveragePercent).Text() + "\n"
 	}
-	return "Coverage: not measured — " + whyNoCoverage(proj) + "\n"
-}
-
-func whyNoCoverage(proj judgeProject) string {
-	if proj.CoverageWarning != "" {
-		return proj.CoverageWarning
-	}
-	for _, subtype := range []string{"tests", "coverage"} {
-		for _, ruling := range proj.Rulings {
-			if ruling.Subtype == subtype && !ruling.Passed && ruling.Detail != "" {
-				return ruling.Detail
-			}
-		}
-	}
-	return noCoverageDataReason
-}
-
-func coverageIncompleteNotice(proj judgeProject) string {
-	if !proj.CoverageIncomplete {
-		return ""
-	}
-	var said []string
-	if proj.CoverageWarning != "" && proj.CoveragePercent != nil {
-		said = append(said, proj.CoverageWarning)
-	}
-	if proj.BuildWarning != "" {
-		said = append(said, "the build had failures: "+proj.BuildWarning)
-	}
-	for _, ruling := range proj.Rulings {
-		if ruling.Subtype == "tests" && !ruling.Passed && ruling.Detail != "" && proj.CoveragePercent != nil {
-			said = append(said, "the tests did not pass: "+ruling.Detail)
-		}
-	}
-	var builder strings.Builder
-	if proj.CoverageIncomplete {
-		builder.WriteString("Coverage may be incomplete — do not read the figures below as the coverage of the whole project:\n")
-		for _, text := range said {
-			fmt.Fprintf(&builder, "  %s\n", text)
-		}
-		for _, failed := range proj.ToolFailures {
-			builder.WriteString("  ")
-			writeToolFailure(&builder, failed)
-		}
-	}
-	return builder.String()
+	return "Coverage: not measured\n"
 }
 
 func writeCoverageTree(builder *strings.Builder, node *judgeCoverageNode, depth int) {

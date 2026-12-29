@@ -93,11 +93,32 @@ func (scope trendScope) heading(entries []trendEntry) string {
 	}
 }
 
+type trendSummary struct {
+	Runs     int `json:"runs"`
+	Passed   int `json:"passed"`
+	Coverage *struct {
+		Latest    float64 `json:"latest"`
+		Change    float64 `json:"change"`
+		Direction string  `json:"direction"`
+	} `json:"coverage"`
+	Findings struct {
+		Latest    int    `json:"latest"`
+		Change    int    `json:"change"`
+		Direction string `json:"direction"`
+	} `json:"findings"`
+}
+
+type trendsResponse struct {
+	Runs    []trendEntry  `json:"runs"`
+	Summary *trendSummary `json:"summary"`
+}
+
 func formatTrendsOutput(data []byte, project string, scope trendScope) (string, error) {
-	var entries []trendEntry
-	if err := json.Unmarshal(data, &entries); err != nil {
+	var resp trendsResponse
+	if err := json.Unmarshal(data, &resp); err != nil {
 		return "", fmt.Errorf("parse trends output: %w", err)
 	}
+	entries := resp.Runs
 
 	if len(entries) == 0 {
 		hint := "Run `gavel judge --server` to start collecting data."
@@ -142,40 +163,28 @@ func formatTrendsOutput(data []byte, project string, scope trendScope) (string, 
 	}
 
 	builder.WriteString("\n")
-	writeTrendSummary(&builder, entries)
+	writeTrendSummary(&builder, resp.Summary)
 	return builder.String(), nil
 }
 
-func writeTrendSummary(builder *strings.Builder, entries []trendEntry) {
-	newest := entries[0]
-	oldest := entries[len(entries)-1]
-
-	if newest.CoveragePercent != nil && oldest.CoveragePercent != nil {
-		delta := *newest.CoveragePercent - *oldest.CoveragePercent
-		arrow := trendArrow(delta)
+func writeTrendSummary(builder *strings.Builder, summary *trendSummary) {
+	if summary == nil {
+		return
+	}
+	if summary.Coverage != nil {
 		fmt.Fprintf(builder, "Coverage: %s (%s %s over %d runs)\n",
-			figures.Figure(*newest.CoveragePercent).Text(), arrow, figures.Figure(delta).Signed(), len(entries))
+			figures.Figure(summary.Coverage.Latest).Text(), trendArrow(summary.Coverage.Direction), figures.Figure(summary.Coverage.Change).Signed(), summary.Runs)
 	}
-
-	findingsDelta := float64(newest.TotalFindings - oldest.TotalFindings)
-	arrow := trendArrow(-findingsDelta)
 	fmt.Fprintf(builder, "Findings: %d (%s %+d over %d runs)\n",
-		newest.TotalFindings, arrow, newest.TotalFindings-oldest.TotalFindings, len(entries))
-
-	passCount := 0
-	for _, entry := range entries {
-		if entry.Approved {
-			passCount++
-		}
-	}
-	fmt.Fprintf(builder, "Pass rate: %d/%d\n", passCount, len(entries))
+		summary.Findings.Latest, trendArrow(summary.Findings.Direction), summary.Findings.Change, summary.Runs)
+	fmt.Fprintf(builder, "Pass rate: %d/%d\n", summary.Passed, summary.Runs)
 }
 
-func trendArrow(delta float64) string {
-	switch figures.Figure(delta).Direction() {
-	case figures.Gaining:
+func trendArrow(direction string) string {
+	switch direction {
+	case "improving":
 		return "▲"
-	case figures.Losing:
+	case "worsening":
 		return "▼"
 	}
 	return "→"

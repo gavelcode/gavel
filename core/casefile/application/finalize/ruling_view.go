@@ -7,6 +7,8 @@ type RulingView struct {
 	Passed  bool
 	Detail  string
 	State   string
+
+	CountsWhatIsNew bool
 }
 
 func (view RulingView) WasNotEvaluated() bool {

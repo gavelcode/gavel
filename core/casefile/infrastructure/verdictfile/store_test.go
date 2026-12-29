@@ -190,6 +190,33 @@ func TestLoadSkipsUnparseableFilesAndReportsThem(t *testing.T) {
 	assert.Contains(t, loaded.Unreadable[0].Location, "web")
 }
 
+func TestLoadAFileThatIsNotAVerdictIsUnreadable(t *testing.T) {
+	cases := map[string]string{
+		"empty object":    `{}`,
+		"null":            `null`,
+		"no name":         `{"verdict":"pass"}`,
+		"blank name":      `{"name":"  ","verdict":"pass"}`,
+		"no outcome":      `{"name":"core"}`,
+		"unknown outcome": `{"name":"core","verdict":"warning"}`,
+		"another case":    `{"name":"core","verdict":"PASS"}`,
+	}
+	for name, content := range cases {
+		t.Run(name, func(t *testing.T) {
+			workspace := t.TempDir()
+			writeVerdictFixture(t, workspace, "core", content)
+			writeVerdictFixture(t, workspace, "web", `{"name":"web","verdict":"pass"}`)
+
+			loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+			require.NoError(t, err)
+			require.Len(t, loaded.Verdicts, 1)
+			assert.Equal(t, "web", loaded.Verdicts[0].Name)
+			require.Len(t, loaded.Unreadable, 1)
+			assert.Equal(t, "core", loaded.Unreadable[0].Project)
+		})
+	}
+}
+
 func TestLoadReadsTheVerdictOfAProjectWhoseNameHasASlash(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"pass"}`)
@@ -364,6 +391,21 @@ func TestAnAbsoluteRunAndTheToolsThatDidNotRunInFullSurviveTheFile(t *testing.T)
 	assert.Equal(t, saved.ToolFailures, loaded.Verdicts[0].ToolFailures)
 }
 
+func TestTheNotesOfARunSurviveTheFile(t *testing.T) {
+	workspace := t.TempDir()
+	saved := storedverdicts.Verdict{
+		Name: "core", Outcome: "pass",
+		Notes: []storedverdicts.Note{{Code: "no_baseline", Text: "No baseline to compare with: every finding counts as new."}},
+	}
+	require.NoError(t, verdictfile.Store{}.Save(context.Background(), workspace, []storedverdicts.Verdict{saved}))
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.Equal(t, saved.Notes, loaded.Verdicts[0].Notes)
+}
+
 func TestAVerdictFileWithoutTheseFieldsReadsAsAnOrdinaryCompleteRun(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"pass"}`)
@@ -373,6 +415,7 @@ func TestAVerdictFileWithoutTheseFieldsReadsAsAnOrdinaryCompleteRun(t *testing.T
 	require.NoError(t, err)
 	assert.False(t, loaded.Verdicts[0].Absolute)
 	assert.Empty(t, loaded.Verdicts[0].ToolFailures)
+	assert.Empty(t, loaded.Verdicts[0].Notes, "a file written before the notes has none")
 }
 
 func writeVerdictFixture(t *testing.T, workspace, project, body string) {

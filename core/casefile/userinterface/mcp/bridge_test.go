@@ -28,17 +28,15 @@ func TestRunLintFile_MarksBridgeFindingsAsNotGuaranteed(t *testing.T) {
 	assert.Contains(t, result, "(shellcheck:SC2086) [bridge — not guaranteed by gavel]")
 }
 
-func TestRunJudge_ListsToolFailuresAndMarksBridgeOnes(t *testing.T) {
+func TestRunJudge_ThePrintedNotesOfAToolFailureCarryTheBridgeMarkAsTheJSONSaidIt(t *testing.T) {
 	judgeJSON := `{"projects":[{"name":"payments","verdict":"fail","findings_count":0,"violations_count":0,"rulings":[],
-		"tool_failures":[
-			{"tool":"shellcheck","reason":"the build produced no SARIF files","degraded":false,"provenance":"bridge"},
-			{"tool":"ErrorProne","reason":"partial","degraded":true,"provenance":"catalog"}]}]}`
+		"notes":[
+			{"code":"tool_failed","text":"Analysis incomplete — shellcheck [bridge — not guaranteed by gavel] did not report: the build produced no SARIF files; this is not a pass, and an absence of findings does not mean the code is clean."},
+			{"code":"tool_incomplete","text":"Analysis incomplete — ErrorProne analysed only part of the project: partial; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`
 
 	result, err := runJudge(context.Background(), fakeCLIWithExitCode(t, judgeJSON, 1), JudgeInput{})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "Tool failures:")
-	assert.Contains(t, result, "shellcheck [bridge — not guaranteed by gavel]: the build produced no SARIF files")
-	assert.Contains(t, result, "ErrorProne (incomplete): partial")
-	assert.NotContains(t, result, "ErrorProne [bridge")
+	assert.Contains(t, result, "  - Analysis incomplete — shellcheck [bridge — not guaranteed by gavel] did not report: the build produced no SARIF files; this is not a pass, and an absence of findings does not mean the code is clean.\n")
+	assert.Contains(t, result, "  - Analysis incomplete — ErrorProne analysed only part of the project: partial; this is not a pass")
 }

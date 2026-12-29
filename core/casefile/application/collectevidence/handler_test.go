@@ -71,6 +71,8 @@ type fakeSourceCode struct {
 	executable map[string][]int
 }
 
+func (fakeSourceCode) HoldsFile(string, string) bool { return false }
+
 func (fakeSourceCode) DeclaresItselfGenerated(_, file string) bool {
 	return strings.HasSuffix(file, ".gen.go")
 }
@@ -709,6 +711,31 @@ func TestExecute_CarriesTheReasonWhyCoverageCouldNotBeRead(t *testing.T) {
 	result := executeFull(t, &fakeCoverageCollector{warning: collectevidence.CoverageWarningPartial, reason: "//pkg:lib did not build"}, false)
 
 	assert.Equal(t, "//pkg:lib did not build", result.CoverageReason)
+}
+
+func TestExecute_WhenNoTestWasFoundTheReasonNamesTheSizesInForce(t *testing.T) {
+	result := executeFull(t, &fakeCoverageCollector{warning: collectevidence.CoverageWarningNoTests}, false)
+
+	assert.Equal(t, `no test of the sizes "small,medium" was found; change them with coverage_options.test_size_filters in gavel.yaml`, result.CoverageReason)
+}
+
+func TestExecute_WhenNoTestWasFoundTheReasonNamesTheSizesAndTheTagsInForce(t *testing.T) {
+	coverage := &fakeCoverageCollector{warning: collectevidence.CoverageWarningNoTests}
+	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false,
+		collectevidence.WithCoverageOptions(collectevidence.CoverageOptions{TestSizeFilters: "large", TestTagFilters: "-slow"}))
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, `no test of the sizes "large" with the tags "-slow" was found; change them with coverage_options.test_size_filters and coverage_options.test_tag_filters in gavel.yaml`, result.CoverageReason)
+}
+
+func TestExecute_TheReasonTheCollectorGaveIsNotReplacedWhenNoTestWasFound(t *testing.T) {
+	result := executeFull(t, &fakeCoverageCollector{warning: collectevidence.CoverageWarningNoTests, reason: "from the adapter"}, false)
+
+	assert.Equal(t, "from the adapter", result.CoverageReason)
 }
 
 func TestExecute_ACoverageReportWithNoLineToCountIsNotAMeasure(t *testing.T) {

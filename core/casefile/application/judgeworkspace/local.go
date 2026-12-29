@@ -3,6 +3,7 @@ package judgeworkspace
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
@@ -53,6 +54,7 @@ func runLocal(
 	result.Branch = branch
 	result.StartedAt = startedAt
 	result.JudgedBy = JudgedByLocal
+	result.FirstRun = result.FirstRun && deps.Server == nil
 	return result, nil
 }
 
@@ -128,5 +130,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		UnanalyzedTools: collected.UnanalyzedTools,
 		ReportedTools:   collected.ReportedTools,
 		ToolFailures:    evidencedto.ExtractToolFailures(collected.Evidences),
+
+		ArchitectureCollected: slices.ContainsFunc(collected.Evidences, func(evidence evidencedto.Evidence) bool { return evidence.Architecture != nil }),
 	}
 }

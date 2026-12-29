@@ -2,6 +2,13 @@
 
 ### Breaking
 
+- **One list of notes for every interface, and `gavel trends --json` is an
+  object.** Each project of `gavel judge --json` carries `notes` (`code`,
+  `text`), and the CLI, the MCP tools and the GitHub check print all of them
+  and decide none of their own; what a baseline does not know prints as
+  unknown, not 0, and "first run — baseline saved" is said only when it was
+  saved. The trends JSON is `{"runs": [...], "summary": {...}}`, not an array.
+  A GitHub comment is one per check name.
 - **What gavel.yaml and architecture.yml say must be true when they are read.**
   A layer that matches no folder of the repository, a tool that the catalog
   does not publish, a server address that is not `http(s)` and `archtest` or
@@ -180,6 +187,17 @@
 
 ### CLI
 
+- **Fixed: `gavel lint --target-file` of a file that no analyzer looks at says
+  so** (`nobody_analyses` in the JSON, which `gavel_lint_file` prints) instead
+  of failing with "at least one evidence is required"; a project without
+  analyzers or tests says to enable tools for it in `gavel.yaml`.
+- **Fixed: a bridge with nothing to analyse in a `--target-file` run no longer
+  fails the verdict**; in a whole run it still does, with the reason it gave.
+  A file of the root package has the target `//:all`, so `gavel lint
+  --target-file` works on it. The commit and the branch of a run come from the
+  judged workspace, not from where `gavel` was started. "No test ran" names the
+  size and tag filters in force. A `verdict.json` that is not a verdict is
+  unreadable, not a pass.
 - **A module is declared once.** `gavel init` writes in
   `.gavel/gavel.MODULE.bazel` only the `bazel_dep` that no other module file
   declares, and no longer adds `gavel_tools` when an included file has it;
@@ -438,6 +456,14 @@
   nor digit is refused with that rule.
 
 ### Server
+
+- **Fixed: the coverage of a run, the report that stands for a repeated
+  finding and the files of an evidence are worked out and stored once.** The
+  coverage of a run and the report kept for a finding two tools both report
+  are stored when the run is saved (migration 00036, forward only, fills the
+  existing runs with what the lists showed); an evidence and its covered
+  lines are stored in one transaction, so a retry cannot answer 201 without
+  them. Stored lines that cannot be read answer 500.
 
 - **Fixed: a baseline that was not recorded answers 500**, whatever the cause,
   and the GitHub check says what was not compared nor analysed, and tells a
@@ -1009,6 +1035,13 @@
   unchanged.
 
 ### Findings
+
+- **Fixed: a SARIF result of kind `pass` or `notApplicable` is not a finding,
+  and a configuration notification of level `error` makes the analysis
+  incomplete** even when the tool says it ended well. A path of the build
+  output (`execroot/`, `bazel-out/`) is the same file in SARIF and LCOV: a copy
+  of a source of the workspace counts under the workspace name, and a file the
+  workspace does not hold is generated and does not count.
 
 - **Fixed: findings under `bazel-out/<config>/bin/` are reported at their
   workspace path.** ESLint findings carried the Bazel output prefix, so

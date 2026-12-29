@@ -132,10 +132,23 @@ func TestPublishedGate_RulesOfAServerThatDoesNotSayItDecidedStillCount(t *testin
 	assert.True(t, read.Decided)
 }
 
+func TestPublishedGate_ANotFoundThatIsNotTheAPIsIsAServerThatCouldNotBeRead(t *testing.T) {
+	for name, answer := range notTheAPIsNotFound {
+		t.Run(name, func(t *testing.T) {
+			srv := answeringWith(t, http.StatusNotFound, answer.contentType, answer.body)
+			defer srv.Close()
+
+			_, err := clientOf(t, srv).PublishedGate(context.Background(), "core")
+
+			require.Error(t, err)
+			require.NotErrorIs(t, err, preparegate.ErrProjectNotOnServer)
+			assert.Contains(t, err.Error(), srv.URL+"/api/v1/projects/core")
+		})
+	}
+}
+
 func TestPublishedGate_AMissingProjectIsNotOnTheServer(t *testing.T) {
-	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
-		return http.StatusNotFound, map[string]any{"title": "not found"}
-	})
+	srv := theAPIsNotFound(t)
 	defer srv.Close()
 
 	_, err := clientOf(t, srv).PublishedGate(context.Background(), "core")

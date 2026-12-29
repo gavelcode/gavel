@@ -9,6 +9,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/github",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/casefile/application/evidencedto",
         "//core/casefile/application/reportchecks",
         "//core/platform/domain/percent",
     ],
@@ -23,6 +24,8 @@ go_test(
     deps = [
         ":github",
         "//core/casefile/application/reportchecks",
+        "//core/casefile/application/storedverdicts",
+        "//core/casefile/judgeworkspacetest",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

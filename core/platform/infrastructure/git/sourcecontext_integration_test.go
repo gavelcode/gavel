@@ -16,9 +16,9 @@ import (
 
 func TestCommitSHAReturnsValidHex(t *testing.T) {
 	dir := initGitRepo(t)
-	sc := git.NewSourceContextInDir(dir)
+	sc := git.NewSourceContext()
 
-	sha, err := sc.CommitSHA(context.Background())
+	sha, err := sc.CommitSHA(context.Background(), dir)
 
 	require.NoError(t, err)
 	assert.Regexp(t, regexp.MustCompile(`^[0-9a-f]{40}$`), sha)
@@ -26,19 +26,33 @@ func TestCommitSHAReturnsValidHex(t *testing.T) {
 
 func TestBranchReturnsNonEmpty(t *testing.T) {
 	dir := initGitRepo(t)
-	sc := git.NewSourceContextInDir(dir)
+	sc := git.NewSourceContext()
 
-	branch, err := sc.Branch(context.Background())
+	branch, err := sc.Branch(context.Background(), dir)
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, branch)
 }
 
+func TestCommitAndBranchAreThoseOfTheWorkspaceNotOfTheCurrentDirectory(t *testing.T) {
+	dir := initGitRepo(t)
+	gitRun(t, dir, "checkout", "-b", "feature/other")
+	sc := git.NewSourceContext()
+
+	branch, err := sc.Branch(context.Background(), dir)
+	require.NoError(t, err)
+	sha, err := sc.CommitSHA(context.Background(), dir)
+	require.NoError(t, err)
+
+	assert.Equal(t, "feature/other", branch)
+	assert.Regexp(t, regexp.MustCompile(`^[0-9a-f]{40}$`), sha)
+}
+
 func TestCommitSHAReturnsErrorOnNonGitDir(t *testing.T) {
 	skipIfNoGit(t)
-	sc := git.NewSourceContextInDir(t.TempDir())
+	sc := git.NewSourceContext()
 
-	_, err := sc.CommitSHA(context.Background())
+	_, err := sc.CommitSHA(context.Background(), t.TempDir())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "resolve commit SHA")
@@ -46,9 +60,9 @@ func TestCommitSHAReturnsErrorOnNonGitDir(t *testing.T) {
 
 func TestBranchReturnsErrorOnNonGitDir(t *testing.T) {
 	skipIfNoGit(t)
-	sc := git.NewSourceContextInDir(t.TempDir())
+	sc := git.NewSourceContext()
 
-	_, err := sc.Branch(context.Background())
+	_, err := sc.Branch(context.Background(), t.TempDir())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "resolve branch")

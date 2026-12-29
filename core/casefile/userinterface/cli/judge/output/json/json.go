@@ -10,7 +10,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
 	"github.com/usegavel/gavel/core/platform/application/figures"
 )
@@ -22,6 +21,8 @@ type rulingDTO struct {
 
 	Evaluated bool   `json:"evaluated"`
 	State     string `json:"state"`
+
+	CountsWhatIsNew bool `json:"counts_what_is_new"`
 }
 
 type findingDTO struct {
@@ -41,6 +42,19 @@ type toolFailureDTO struct {
 	Reason     string `json:"reason"`
 	Degraded   bool   `json:"degraded"`
 	Provenance string `json:"provenance"`
+}
+
+type noteDTO struct {
+	Code string `json:"code"`
+	Text string `json:"text"`
+}
+
+func toNoteDTOs(notes []judgeworkspace.Note) []noteDTO {
+	out := make([]noteDTO, 0, len(notes))
+	for _, note := range notes {
+		out = append(out, noteDTO{Code: string(note.Code()), Text: note.Text()})
+	}
+	return out
 }
 
 type newnessDTO struct {
@@ -130,22 +144,32 @@ type projectDTO struct {
 	ReportedTools          []string           `json:"reported_tools"`
 	NobodyLooked           bool               `json:"nobody_looked"`
 	ToolFailures           []toolFailureDTO   `json:"tool_failures,omitempty"`
+	Notes                  []noteDTO          `json:"notes"`
 }
 
 type responseDTO struct {
-	Projects       []projectDTO       `json:"projects"`
-	NoTargetBuilds *noTargetBuildsDTO `json:"no_target_builds,omitempty"`
+	Projects       []projectDTO   `json:"projects"`
+	NoTargetBuilds *fileAnswerDTO `json:"no_target_builds,omitempty"`
+	NobodyAnalyses *fileAnswerDTO `json:"nobody_analyses,omitempty"`
 }
 
-type noTargetBuildsDTO struct {
+type fileAnswerDTO struct {
 	File    string `json:"file"`
 	Message string `json:"message"`
 }
 
 func WriteNoTargetBuilds(writer io.Writer, file, message string) error {
+	return writeFileAnswer(writer, file, responseDTO{Projects: []projectDTO{}, NoTargetBuilds: &fileAnswerDTO{File: file, Message: message}})
+}
+
+func WriteNobodyAnalyses(writer io.Writer, file, message string) error {
+	return writeFileAnswer(writer, file, responseDTO{Projects: []projectDTO{}, NobodyAnalyses: &fileAnswerDTO{File: file, Message: message}})
+}
+
+func writeFileAnswer(writer io.Writer, file string, answer responseDTO) error {
 	enc := encjson.NewEncoder(writer)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(responseDTO{Projects: []projectDTO{}, NoTargetBuilds: &noTargetBuildsDTO{File: file, Message: message}}); err != nil {
+	if err := enc.Encode(answer); err != nil {
 		return fmt.Errorf("write the answer for %s: %w", file, err)
 	}
 	return nil
@@ -198,12 +222,13 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		Delta:                  toDeltaDTO(result),
 		Newness:                toNewnessDTO(result.Newness),
 		BuildWarning:           result.BuildWarning,
-		CoverageWarning:        render.CoverageNotes(result.CoverageNotes),
+		CoverageWarning:        result.CoverageWarning(),
 		CoverageIncomplete:     result.CoverageIncomplete(),
 		UnanalyzedTools:        result.UnanalyzedTools,
 		ReportedTools:          reportedToolsOf(result),
 		NobodyLooked:           result.NobodyLooked(),
 		ToolFailures:           toToolFailureDTOs(result.ToolFailures),
+		Notes:                  toNoteDTOs(result.Notes()),
 	}
 }
 
@@ -260,6 +285,8 @@ func toRulingDTOs(rulings []finalize.RulingView) []rulingDTO {
 
 			Evaluated: !ruling.WasNotEvaluated(),
 			State:     ruling.State,
+
+			CountsWhatIsNew: ruling.CountsWhatIsNew,
 		})
 	}
 	return out

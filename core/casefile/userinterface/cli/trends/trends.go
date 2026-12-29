@@ -20,6 +20,45 @@ const (
 	hoursPerDay    = 24
 )
 
+type summaryDTO struct {
+	Runs     int          `json:"runs"`
+	Passed   int          `json:"passed"`
+	Coverage *coverageDTO `json:"coverage,omitempty"`
+	Findings findingsDTO  `json:"findings"`
+}
+
+type coverageDTO struct {
+	Latest    float64 `json:"latest"`
+	Change    float64 `json:"change"`
+	Direction string  `json:"direction"`
+}
+
+type findingsDTO struct {
+	Latest    int    `json:"latest"`
+	Change    int    `json:"change"`
+	Direction string `json:"direction"`
+}
+
+type answerDTO struct {
+	Runs    []entry     `json:"runs"`
+	Summary *summaryDTO `json:"summary,omitempty"`
+}
+
+func summaryOf(trend listserverruns.Trend) *summaryDTO {
+	if trend.Runs == 0 {
+		return nil
+	}
+	summary := &summaryDTO{
+		Runs:     trend.Runs,
+		Passed:   trend.Passed,
+		Findings: findingsDTO{Latest: trend.LatestFindings, Change: trend.FindingsChange, Direction: string(trend.FindingsDirection)},
+	}
+	if trend.CoverageChange != nil && trend.LatestCoverage != nil {
+		summary.Coverage = &coverageDTO{Latest: *trend.LatestCoverage, Change: *trend.CoverageChange, Direction: string(trend.CoverageDirection)}
+	}
+	return summary
+}
+
 type RunsConnector func(serverURL, token string) (*listserverruns.Handler, error)
 
 type entry struct {
@@ -117,7 +156,7 @@ func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, conne
 
 	writer := cmd.OutOrStdout()
 	if opts.JSONOutput {
-		return writeJSON(writer, entries)
+		return writeJSON(writer, answerDTO{Runs: entries, Summary: summaryOf(result.Trend)})
 	}
 	return writeTable(writer, entries, opts.Project, result)
 }
@@ -140,10 +179,13 @@ func entriesOf(runs []listserverruns.RunView) []entry {
 	return entries
 }
 
-func writeJSON(writer io.Writer, entries []entry) error {
+func writeJSON(writer io.Writer, answer answerDTO) error {
 	enc := json.NewEncoder(writer)
 	enc.SetIndent("", "  ")
-	return enc.Encode(entries)
+	if err := enc.Encode(answer); err != nil {
+		return fmt.Errorf("write the trends as JSON: %w", err)
+	}
+	return nil
 }
 
 func scopeOf(result listserverruns.Result) string {
@@ -198,7 +240,7 @@ func writeTable(writer io.Writer, entries []entry, project string, result listse
 	if _, err := fmt.Fprintln(writer); err != nil {
 		return err
 	}
-	return writeSummary(writer, entries)
+	return writeSummary(writer, result.Trend)
 }
 
 type columns struct {
@@ -237,43 +279,28 @@ func (c columns) row(sha string, entry entry, cov string) string {
 	return fmt.Sprintf("%-8s | %s", sha, rest)
 }
 
-func writeSummary(writer io.Writer, entries []entry) error {
-	newest := entries[0]
-	oldest := entries[len(entries)-1]
-
-	if newest.CoveragePercent != nil && oldest.CoveragePercent != nil {
-		delta := *newest.CoveragePercent - *oldest.CoveragePercent
-		arrow := directionArrow(delta)
+func writeSummary(writer io.Writer, trend listserverruns.Trend) error {
+	if summary := summaryOf(trend); summary != nil && summary.Coverage != nil {
 		if _, err := fmt.Fprintf(writer, "Coverage: %s (%s %s over %d runs)\n",
-			figures.Figure(*newest.CoveragePercent).Text(), arrow, figures.Figure(delta).Signed(), len(entries)); err != nil {
+			figures.Figure(summary.Coverage.Latest).Text(), arrowOf(summary.Coverage.Direction), figures.Figure(summary.Coverage.Change).Signed(), trend.Runs); err != nil {
 			return err
 		}
 	}
-
-	findingsDelta := float64(newest.TotalFindings - oldest.TotalFindings)
-	arrow := directionArrow(-findingsDelta)
 	if _, err := fmt.Fprintf(writer, "Findings: %d (%s %+d over %d runs)\n",
-		newest.TotalFindings, arrow, newest.TotalFindings-oldest.TotalFindings, len(entries)); err != nil {
+		trend.LatestFindings, arrowOf(string(trend.FindingsDirection)), trend.FindingsChange, trend.Runs); err != nil {
 		return err
 	}
-
-	passCount := 0
-	for _, entry := range entries {
-		if entry.Approved {
-			passCount++
-		}
-	}
-	if _, err := fmt.Fprintf(writer, "Pass rate: %d/%d\n", passCount, len(entries)); err != nil {
+	if _, err := fmt.Fprintf(writer, "Pass rate: %d/%d\n", trend.Passed, trend.Runs); err != nil {
 		return err
 	}
 	return nil
 }
 
-func directionArrow(delta float64) string {
-	switch figures.Figure(delta).Direction() {
-	case figures.Gaining:
+func arrowOf(direction string) string {
+	switch listserverruns.Direction(direction) {
+	case listserverruns.Improving:
 		return "▲"
-	case figures.Losing:
+	case listserverruns.Worsening:
 		return "▼"
 	}
 	return "→"

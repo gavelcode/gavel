@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
@@ -108,8 +109,6 @@ func ViolationsBlock(violations []ViolationItem) string {
 	return builder.String()
 }
 
-const BridgeLabel = "bridge — not guaranteed by gavel"
-
 func formatFinding(finding FindingItem) string {
 	sevStyle := severityStyle(finding.Severity)
 	ruleRef := ui.Dim.Render(fmt.Sprintf("%s:%s", finding.Tool, finding.RuleID))
@@ -119,7 +118,7 @@ func formatFinding(finding FindingItem) string {
 	}
 	bridgeBadge := ""
 	if finding.IsBridge {
-		bridgeBadge = "  " + ui.GoldBar.Render(BridgeLabel)
+		bridgeBadge = "  " + ui.GoldBar.Render(evidencedto.BridgeLabel)
 	}
 	return fmt.Sprintf("    %6d  %-7s  %s  %s%s%s\n",
 		finding.Line,
@@ -131,8 +130,17 @@ func formatFinding(finding FindingItem) string {
 	)
 }
 
-func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64, coverageDelta *float64, newCount, fixedCount, existingCount int, hasPrevious bool, archNew, archFixed, archExisting int, hasArchPrevious bool) string {
-	if !hasPrevious && !hasArchPrevious {
+type ArchSummary struct {
+	Compared bool
+	Total    int
+	Net      int
+	New      int
+	Fixed    int
+	Existing int
+}
+
+func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64, coverageDelta *float64, newCount, fixedCount, existingCount int, hasPrevious bool, arch ArchSummary) string {
+	if !hasPrevious && !arch.Compared {
 		return ""
 	}
 
@@ -151,12 +159,10 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64,
 		)
 	}
 
-	if hasArchPrevious {
-		totalArch := archNew + archExisting
-		archDelta := archNew - archFixed
-		fmt.Fprintf(&builder, "  %s\n", deltaLine("violations", totalArch, archDelta))
+	if arch.Compared {
+		fmt.Fprintf(&builder, "  %s\n", deltaLine("violations", arch.Total, arch.Net))
 		fmt.Fprintf(&builder, "  %s\n",
-			ui.Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing (arch)", archNew, archFixed, archExisting)),
+			ui.Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing (arch)", arch.New, arch.Fixed, arch.Existing)),
 		)
 	}
 	return builder.String()

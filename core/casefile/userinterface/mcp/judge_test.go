@@ -124,7 +124,7 @@ func judgeJSON(project string) []byte {
 
 func TestFormatJudgeOutput_ListsWhatIsNewWithFileAndLineAndCountsWhatIsAccepted(t *testing.T) {
 	input := judgeJSON(`{"name":"core","verdict":"fail",` + judgedWithServerGate + `,"findings_count":3,"violations_count":1,"newness":{"findings_compared":true,"violations_compared":true,"new_findings":2,"accepted_findings":1,"new_violations":1,"accepted_violations":2},
-		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"2 errors (max 0)"}],
+		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"2 errors (max 0)","counts_what_is_new":true}],
 		"delta":{"has_previous":true,"new_count":2,"fixed_count":0,"existing_count":1,"new_violations_count":1,"existing_violations_count":2},
 		"findings":[
 			{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/b.go","line":9,"message":"unchecked error","status":"new"},
@@ -177,13 +177,14 @@ func TestFormatJudgeOutput_SaysAgainstWhatItWasJudged(t *testing.T) {
 
 func TestFormatJudgeOutput_WithoutABaselineEverythingCountsAsNewAndItSaysSo(t *testing.T) {
 	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","findings_count":1,"violations_count":0,
+		"notes":[{"code":"no_baseline","text":"No baseline to compare with: every finding counts as new."}],
 		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 errors (max 0)"}],
 		"findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/a.go","line":3,"message":"unchecked error"}]}`)
 
 	result, err := formatJudgeOutput(judged(input, 1))
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "No baseline to compare with: every finding counts as new")
+	assert.Contains(t, result, "Notes on core:\n  - No baseline to compare with: every finding counts as new.\n")
 	assert.Contains(t, result, "core/a.go:3 [error] unchecked error")
 	assert.NotContains(t, result, "already accepted:")
 }
@@ -191,6 +192,7 @@ func TestFormatJudgeOutput_WithoutABaselineEverythingCountsAsNewAndItSaysSo(t *t
 func TestFormatJudgeOutput_AnAbsoluteRunSaysNothingWasComparedAndListsNothingAsNew(t *testing.T) {
 	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","findings_count":1,"violations_count":2,
 		"newness":{"findings_compared":false,"findings_comparison":"absolute","new_findings":0,"accepted_findings":0,"violations_compared":false,"violations_comparison":"absolute","new_violations":0,"accepted_violations":0},
+		"notes":[{"code":"absolute_run","text":"Not compared: absolute run, so nothing counts as new or accepted."}],
 		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 errors (max 0)"}],
 		"findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/a.go","line":3,"message":"unchecked error"}],
 		"violations":[{"rule":"layer","source_pkg":"api","target_pkg":"domain","message":"api imports domain"}]}`)
@@ -253,6 +255,46 @@ func TestFormatJudgeOutput_NoTreesOfFindingsNorOfCoverage(t *testing.T) {
 	assert.Contains(t, result, "Coverage: 80.0%")
 }
 
+func TestFormatJudgeOutput_TheAdviceNamesEveryRuleThatFailedAndSaysToFixWhatIsNewOnlyForTheOnesThatCountIt(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","coverage_percent":70.0,
+		"rulings":[{"subtype":"coverage","passed":false,"state":"failed","detail":"70.0% (min 80.0%)"},{"subtype":"license","passed":false,"state":"failed","detail":"1 denied"},{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 new","counts_what_is_new":true}],
+		"newness":{"findings_compared":true,"findings_comparison":"compared","new_findings":1},
+		"findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":1,"message":"fresh","status":"new"}]}`)
+
+	result, err := formatJudgeOutput(judged(input, 1))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Quality gate FAILED by coverage, license, code_quality.")
+	assert.Contains(t, result, "Fix everything listed as new above, which is what code_quality failed for")
+	assert.Contains(t, result, "coverage, license do not fail because of new findings: see their rulings above.")
+}
+
+func TestFormatJudgeOutput_ARuleThatDoesNotSayItCountsWhatIsNewIsNotAskedToBeFixedWithIt(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml",
+		"rulings":[{"subtype":"license","passed":false,"state":"failed","detail":"1 denied"}],
+		"newness":{"findings_compared":true,"findings_comparison":"compared","new_findings":1},
+		"findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":1,"message":"fresh","status":"new"}]}`)
+
+	result, err := formatJudgeOutput(judged(input, 1))
+
+	require.NoError(t, err)
+	assert.NotContains(t, result, "Fix everything listed as new")
+	assert.Contains(t, result, "license does not fail because of new findings: see its ruling above.")
+}
+
+func TestFormatJudgeOutput_ARuleThatCountsWhatIsNewIsTheOneToFixItWith(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml",
+		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 new","counts_what_is_new":true}],
+		"newness":{"findings_compared":true,"findings_comparison":"compared","new_findings":1},
+		"findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":1,"message":"fresh","status":"new"}]}`)
+
+	result, err := formatJudgeOutput(judged(input, 1))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Quality gate FAILED by code_quality.")
+	assert.NotContains(t, result, "does not fail because of new findings")
+}
+
 func TestFormatJudgeOutput_AFailureWithNothingNewPointsAtTheRuleThatFailed(t *testing.T) {
 	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","coverage_percent":70.0,
 		"rulings":[{"subtype":"coverage","passed":false,"state":"failed","detail":"70.0% (min 80.0%)"}],
@@ -263,14 +305,14 @@ func TestFormatJudgeOutput_AFailureWithNothingNewPointsAtTheRuleThatFailed(t *te
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Quality gate FAILED")
-	assert.Contains(t, result, "no finding or violation is new")
+	assert.Contains(t, result, "No finding or violation is new")
 	assert.Contains(t, result, "coverage")
 	assert.NotContains(t, result, "Fix everything listed as new")
 }
 
 func TestFormatJudgeOutput_AnIncompleteAnalysisIsNotAPass(t *testing.T) {
 	input := judgeJSON(`{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","rulings":[],
-		"tool_failures":[{"tool":"golangci-lint","reason":"timed out after 300s","degraded":true,"provenance":"catalog"}]}`)
+		"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}`)
 
 	result, err := formatJudgeOutput(judged(input, 0))
 
@@ -290,6 +332,17 @@ func TestFormatJudgeOutput_AcceptedViolationsAreCountedFromTheDeltaBecauseTheRun
 	require.NoError(t, err)
 	assert.Contains(t, result, "already accepted: 0 findings, 3 violations")
 	assert.Contains(t, result, "Architecture violations: 3 (0 new)")
+}
+
+func TestFormatJudgeOutput_AKindTheBaselineDoesNotKnowIsNotCountedAsZeroAccepted(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[],
+		"newness":{"findings_compared":true,"findings_comparison":"compared","violations_comparison":"no_baseline","accepted_findings":12}}`)
+
+	result, err := formatJudgeOutput(judged(input, 0))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "already accepted: 12 findings, violations unknown")
+	assert.NotContains(t, result, "0 violations")
 }
 
 const twoFilesOneViolation = `"violations":[

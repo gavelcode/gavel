@@ -251,7 +251,7 @@ func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[s
 func ownersOfReport(file reportedFile, aspects []catalog.Aspect) []catalog.Aspect {
 	var named []catalog.Aspect
 	for _, asp := range aspects {
-		if slices.Contains(file.aspects, reportingName(asp)) {
+		if file.belongsTo(reportingName(asp), sarifSuffix(asp)) {
 			named = append(named, asp)
 		}
 	}
@@ -259,6 +259,13 @@ func ownersOfReport(file reportedFile, aspects []catalog.Aspect) []catalog.Aspec
 		return named
 	}
 	return longestSuffixOwners(file.name, aspects)
+}
+
+func (f reportedFile) belongsTo(aspectName, suffix string) bool {
+	if !strings.HasSuffix(f.name, suffix) {
+		return false
+	}
+	return len(f.aspects) == 0 || slices.Contains(f.aspects, aspectName)
 }
 
 func reportingName(asp catalog.Aspect) string {

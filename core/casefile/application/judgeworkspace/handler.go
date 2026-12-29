@@ -211,7 +211,7 @@ func (h *Handler) prepare(ctx context.Context, current *run, progress Progress) 
 func (h *Handler) gitInfo(ctx context.Context, cmd Command) (string, string, error) {
 	commit := cmd.commit
 	if commit == "" {
-		sha, err := h.deps.SourceContext.CommitSHA(ctx)
+		sha, err := h.deps.SourceContext.CommitSHA(ctx, cmd.workspace)
 		if err != nil {
 			return "", "", asItIs(err)
 		}
@@ -219,7 +219,7 @@ func (h *Handler) gitInfo(ctx context.Context, cmd Command) (string, string, err
 	}
 	branch := cmd.branch
 	if branch == "" {
-		name, err := h.deps.SourceContext.Branch(ctx)
+		name, err := h.deps.SourceContext.Branch(ctx, cmd.workspace)
 		if err != nil {
 			return "", "", asItIs(err)
 		}
@@ -232,7 +232,7 @@ func (h *Handler) gitInfo(ctx context.Context, cmd Command) (string, string, err
 func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Progress) ([]ProjectResult, error) {
 	projects := current.view.Projects
 	results := make([]ProjectResult, 0, len(projects))
-	var excludedBy []string
+	var excludedBy, nobodyLooks []string
 	for position, project := range projects {
 		if err := progress.ProjectStarted(project.Name, position+1, len(projects)); err != nil {
 			return nil, asItIs(err)
@@ -246,6 +246,11 @@ func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Prog
 				excludedBy = append(excludedBy, project.Name)
 				continue
 			}
+			var nobody NobodyAnalysesFileError
+			if errors.As(err, &nobody) {
+				nobodyLooks = append(nobodyLooks, nobody.Projects...)
+				continue
+			}
 			var unbuilt NoTargetBuildsFileError
 			if errors.As(err, &unbuilt) {
 				return nil, unbuilt
@@ -255,6 +260,9 @@ func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Prog
 		results = append(results, result)
 	}
 	if current.targetFile != "" && len(results) == 0 {
+		if len(nobodyLooks) > 0 {
+			return nil, NobodyAnalysesFileError{File: current.targetFile, Projects: nobodyLooks}
+		}
 		if len(excludedBy) > 0 {
 			return nil, fmt.Errorf("%w: %s is excluded by project %s", ErrTargetFileExcluded, current.targetFile, strings.Join(excludedBy, ", "))
 		}
@@ -267,11 +275,13 @@ func preparedBaselinesOf(prepared preparebaseline.Result) []PreparedBaseline {
 	baselines := make([]PreparedBaseline, 0, len(prepared.Baselines))
 	for _, baseline := range prepared.Baselines {
 		baselines = append(baselines, PreparedBaseline{
-			Project:        baseline.ProjectName,
-			Source:         baseline.Source,
-			HasPrevious:    baseline.HasPrevious,
-			Fingerprints:   baseline.FingerprintCount,
-			ArchViolations: len(baseline.ArchIDs),
+			Project:             baseline.ProjectName,
+			Source:              baseline.Source,
+			HasPrevious:         baseline.HasPrevious,
+			Fingerprints:        baseline.FingerprintCount,
+			FingerprintsKnown:   baseline.FindingsKnown,
+			ArchViolations:      len(baseline.ArchIDs),
+			ArchViolationsKnown: baseline.ViolationsKnown,
 		})
 	}
 	return baselines

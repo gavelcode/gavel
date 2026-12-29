@@ -38,15 +38,18 @@ type fakeSource struct {
 	commit, branch       string
 	commitErr, branchErr error
 	asked                []string
+	workspaces           []string
 }
 
-func (f *fakeSource) CommitSHA(context.Context) (string, error) {
+func (f *fakeSource) CommitSHA(_ context.Context, workspace string) (string, error) {
 	f.asked = append(f.asked, "commit")
+	f.workspaces = append(f.workspaces, workspace)
 	return f.commit, f.commitErr
 }
 
-func (f *fakeSource) Branch(context.Context) (string, error) {
+func (f *fakeSource) Branch(_ context.Context, workspace string) (string, error) {
 	f.asked = append(f.asked, "branch")
+	f.workspaces = append(f.workspaces, workspace)
 	return f.branch, f.branchErr
 }
 
@@ -159,6 +162,7 @@ type fixture struct {
 	registrar *fakeRegistrar
 	verdicts  *fakeVerdicts
 	progress  *recordingProgress
+	projects  *projectmemory.ProjectRepository
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -195,6 +199,7 @@ func newFixture(t *testing.T) *fixture {
 		registrar: registrar,
 		verdicts:  verdicts,
 		progress:  &recordingProgress{},
+		projects:  projects,
 	}
 }
 
@@ -301,6 +306,15 @@ func TestExecute_ASourceThatCannotSayTheCommitOrTheBranchStopsTheRun(t *testing.
 			require.ErrorIs(t, err, errBoom)
 		})
 	}
+}
+
+func TestExecute_TheCommitAndTheBranchAreThoseOfTheWorkspaceThatIsJudged(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.execute(t, "/ws")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/ws", "/ws"}, setup.source.workspaces)
 }
 
 func TestExecute_WhatWasGivenByHandIsNotAskedOfTheSource(t *testing.T) {

@@ -59,33 +59,23 @@ type judgeResponse struct {
 }
 
 type judgeProject struct {
-	Name               string              `json:"name"`
-	Verdict            string              `json:"verdict"`
-	JudgedBy           string              `json:"judged_by,omitempty"`
-	GateFrom           string              `json:"gate_from,omitempty"`
-	ServerURL          string              `json:"server_url,omitempty"`
-	TargetFile         string              `json:"target_file,omitempty"`
-	FindingsCount      int                 `json:"findings_count"`
-	ViolationsCount    int                 `json:"violations_count"`
-	Newness            judgeNewness        `json:"newness"`
-	CoveragePercent    *float64            `json:"coverage_percent,omitempty"`
-	CoverageByFile     []judgeFileCoverage `json:"coverage_by_file,omitempty"`
-	CoverageTree       *judgeCoverageNode  `json:"coverage_tree,omitempty"`
-	Rulings            []judgeRuling       `json:"rulings"`
-	Findings           []lintFinding       `json:"findings,omitempty"`
-	Violations         []judgeViolation    `json:"violations,omitempty"`
-	Delta              *judgeDelta         `json:"delta,omitempty"`
-	ToolFailures       []judgeToolFailure  `json:"tool_failures,omitempty"`
-	CoverageWarning    string              `json:"coverage_warning,omitempty"`
-	CoverageIncomplete bool                `json:"coverage_incomplete,omitempty"`
-	BuildWarning       string              `json:"build_warning,omitempty"`
-}
-
-type judgeToolFailure struct {
-	Tool       string `json:"tool"`
-	Reason     string `json:"reason"`
-	Degraded   bool   `json:"degraded"`
-	Provenance string `json:"provenance"`
+	Name            string              `json:"name"`
+	Verdict         string              `json:"verdict"`
+	JudgedBy        string              `json:"judged_by,omitempty"`
+	GateFrom        string              `json:"gate_from,omitempty"`
+	ServerURL       string              `json:"server_url,omitempty"`
+	TargetFile      string              `json:"target_file,omitempty"`
+	FindingsCount   int                 `json:"findings_count"`
+	ViolationsCount int                 `json:"violations_count"`
+	Newness         judgeNewness        `json:"newness"`
+	CoveragePercent *float64            `json:"coverage_percent,omitempty"`
+	CoverageByFile  []judgeFileCoverage `json:"coverage_by_file,omitempty"`
+	CoverageTree    *judgeCoverageNode  `json:"coverage_tree,omitempty"`
+	Rulings         []judgeRuling       `json:"rulings"`
+	Findings        []lintFinding       `json:"findings,omitempty"`
+	Violations      []judgeViolation    `json:"violations,omitempty"`
+	Delta           *judgeDelta         `json:"delta,omitempty"`
+	Notes           []judgeNote         `json:"notes"`
 }
 
 type judgeCoverageNode struct {
@@ -130,6 +120,8 @@ type judgeRuling struct {
 	Passed  bool   `json:"passed"`
 	Detail  string `json:"detail"`
 	State   string `json:"state"`
+
+	CountsWhatIsNew bool `json:"counts_what_is_new"`
 }
 
 func (ruling judgeRuling) notEvaluated() bool { return ruling.State == "not_evaluated" }
@@ -169,13 +161,14 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 	var builder strings.Builder
 	anythingNew := false
 	incomplete := false
-	var failedRules []string
+	var failedRules []judgeRuling
 	for _, proj := range resp.Projects {
 		icon := verdictPass
 		if !finalize.Approves(proj.Verdict) {
 			icon = verdictFail
 		}
 		fmt.Fprintf(&builder, "## %s — %s\n\n", proj.Name, icon)
+		writeNotes(&builder, proj.Name, proj.Notes)
 		if line := judgedAgainst(proj); line != "" {
 			builder.WriteString(line + "\n")
 		}
@@ -197,7 +190,9 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 		}
 
 		news := whatIsNew(proj)
-		builder.WriteString(news.summary() + "\n")
+		if summary := news.summary(); summary != "" {
+			builder.WriteString(summary + "\n")
+		}
 		anythingNew = anythingNew || news.counts.anyNew()
 
 		if len(proj.Rulings) > 0 {
@@ -209,18 +204,12 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 				}
 				builder.WriteString("\n")
 				if ruling.status() == verdictFail {
-					failedRules = append(failedRules, ruling.Subtype)
+					failedRules = append(failedRules, ruling)
 				}
 			}
 		}
 
-		if len(proj.ToolFailures) > 0 {
-			incomplete = true
-			builder.WriteString("\nAnalysis incomplete — this is not a pass, and an absence of findings does not mean the code is clean.\nTool failures:\n")
-			for _, failed := range proj.ToolFailures {
-				writeToolFailure(&builder, failed)
-			}
-		}
+		incomplete = incomplete || anyAnalysisIncomplete(proj.Notes)
 
 		news.writeList(&builder)
 		builder.WriteString("\n")
@@ -257,22 +246,38 @@ func judgedAgainst(proj judgeProject) string {
 	return ""
 }
 
-func failedGateAdvice(anythingNew bool, failedRules []string) string {
-	if anythingNew {
-		return "Quality gate FAILED. Fix everything listed as new above before saying that the work is finished; findings that are already accepted stay as they are unless you are asked to fix them.\n"
+func failedGateAdvice(anythingNew bool, failedRules []judgeRuling) string {
+	names := make([]string, 0, len(failedRules))
+	var fromNew, fromElsewhere []string
+	for _, rule := range failedRules {
+		names = append(names, rule.Subtype)
+		if rule.CountsWhatIsNew {
+			fromNew = append(fromNew, rule.Subtype)
+		} else {
+			fromElsewhere = append(fromElsewhere, rule.Subtype)
+		}
 	}
-	return "Quality gate FAILED, and no finding or violation is new: see the rules marked FAIL above (" + strings.Join(failedRules, ", ") + ").\n"
-}
-
-func writeToolFailure(builder *strings.Builder, failed judgeToolFailure) {
-	label := ""
+	var builder strings.Builder
+	builder.WriteString("Quality gate FAILED")
+	if len(names) > 0 {
+		builder.WriteString(" by " + strings.Join(names, ", "))
+	}
+	builder.WriteString(".")
 	switch {
-	case isBridge(failed.Provenance):
-		label = " " + bridgeLabel
-	case failed.Degraded:
-		label = " (incomplete)"
+	case len(fromNew) > 0 && anythingNew:
+		fmt.Fprintf(&builder, " Fix everything listed as new above, which is what %s failed for, before saying that the work is finished; findings that are already accepted stay as they are unless you are asked to fix them.", strings.Join(fromNew, ", "))
+	case !anythingNew:
+		builder.WriteString(" No finding or violation is new: see the rules marked FAIL above.")
 	}
-	fmt.Fprintf(builder, "  %s%s: %s\n", failed.Tool, label, failed.Reason)
+	if len(fromElsewhere) > 0 {
+		verb, rulings := "does", "its ruling"
+		if len(fromElsewhere) > 1 {
+			verb, rulings = "do", "their rulings"
+		}
+		fmt.Fprintf(&builder, " %s %s not fail because of new findings: see %s above.", strings.Join(fromElsewhere, ", "), verb, rulings)
+	}
+	builder.WriteString("\n")
+	return builder.String()
 }
 
 func reasonSuffix(outcome executor.Outcome) string {

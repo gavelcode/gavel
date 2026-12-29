@@ -68,6 +68,12 @@ baseline, and nothing is sent. Every answer says which it was judged against.
 What is already accepted by the baseline is counted and not listed unless
 `include_accepted` is asked for. See [Baseline with server mode](baseline.md#baseline-with-server-mode).
 
+Every answer that speaks about a project starts with the notes of that
+project: what the reader must know before trusting it (an analysis that was
+incomplete, no baseline to compare with, coverage that was not measured). They
+are the `notes` of `gavel judge --json` word for word, the same list the CLI
+and the GitHub check print; the codes are in `clispec/v1/clispec.yaml`.
+
 ## Exposed tools
 
 | Tool | Description |

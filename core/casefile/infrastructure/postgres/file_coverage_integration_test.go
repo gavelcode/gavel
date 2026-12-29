@@ -123,35 +123,6 @@ func TestFileCoverageStore_SaveEmptySlice(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestFileCoverageStore_SaveMissingKeepsTheFilesThatAreStoredAndAddsTheOthers(t *testing.T) {
-	database := setupDB(t)
-	project := insertTestProject(t, database)
-	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
-	require.NoError(t, postgres.NewRepository(database).Save(context.Background(), caseFile))
-	store := postgres.NewFileCoverageStore(database)
-	ctx := context.Background()
-	require.NoError(t, store.Save(ctx, caseFile.ID(), []ingestevidence.CoveredFile{{Path: sourcePath(t, "a.go"), Lines: fileLines(t, []int{1}, []int{2})}}))
-
-	require.NoError(t, store.SaveMissing(ctx, caseFile.ID(), []ingestevidence.CoveredFile{
-		{Path: sourcePath(t, "a.go"), Lines: fileLines(t, []int{2}, nil)},
-		{Path: sourcePath(t, "b.go"), Lines: fileLines(t, []int{5}, nil)},
-	}))
-
-	kept, err := storedCoverageOf(t, database, caseFile.ID(), "a.go")
-	require.NoError(t, err)
-	assert.Equal(t, []int{1}, kept.Covered)
-	assert.Equal(t, []int{2}, kept.Uncovered)
-	added, err := storedCoverageOf(t, database, caseFile.ID(), "b.go")
-	require.NoError(t, err)
-	assert.Equal(t, []int{5}, added.Covered)
-}
-
-func TestFileCoverageStore_SaveMissingWithoutEntriesDoesNothing(t *testing.T) {
-	store := postgres.NewFileCoverageStore(setupDB(t))
-
-	require.NoError(t, store.SaveMissing(context.Background(), casefilevo.NewCaseFileID(uuid.New()), nil))
-}
-
 func fileLines(t *testing.T, covered, uncovered []int) coverage.FileLines {
 	t.Helper()
 	lines, err := coverage.NewFileLines(covered, uncovered)

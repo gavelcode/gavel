@@ -263,10 +263,7 @@ func TestFetchBaseline_AFalseFlagWithAnEmptyListDoesNotKnowTheViolations(t *test
 }
 
 func TestFetchBaseline_NotFound(t *testing.T) {
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusNotFound)
-		writeBody(t, writer, `{"detail":"not found"}`)
-	}))
+	testSrv := theAPIsNotFound(t)
 	defer testSrv.Close()
 
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
@@ -274,6 +271,21 @@ func TestFetchBaseline_NotFound(t *testing.T) {
 
 	_, err = apiClient.FetchBaseline(context.Background(), "core")
 	require.ErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
+}
+
+func TestFetchBaseline_ANotFoundThatIsNotTheAPIsIsAServerThatCouldNotBeRead(t *testing.T) {
+	for name, answer := range notTheAPIsNotFound {
+		t.Run(name, func(t *testing.T) {
+			testSrv := answeringWith(t, http.StatusNotFound, answer.contentType, answer.body)
+			defer testSrv.Close()
+
+			_, err := clientOf(t, testSrv).FetchBaseline(context.Background(), "core")
+
+			require.Error(t, err)
+			require.NotErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
+			assert.Contains(t, err.Error(), testSrv.URL+"/api/v1/projects/core/baseline")
+		})
+	}
 }
 
 func TestFetchBaseline_AnythingElseIsNotAMissingBaseline(t *testing.T) {
@@ -806,9 +818,7 @@ func TestDefaultBranch_AForbiddenAnswerIsTheForbiddenFailure(t *testing.T) {
 }
 
 func TestDefaultBranch_AMissingProjectIsAFailureNamingIt(t *testing.T) {
-	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
-		return http.StatusNotFound, map[string]any{"title": "not found"}
-	})
+	srv := theAPIsNotFound(t)
 	defer srv.Close()
 
 	_, err := clientOf(t, srv).DefaultBranch(context.Background(), "missing")
@@ -819,14 +829,27 @@ func TestDefaultBranch_AMissingProjectIsAFailureNamingIt(t *testing.T) {
 }
 
 func TestDefaultBranch_AMissingProjectIsTheProjectTheServerDoesNotKnow(t *testing.T) {
-	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
-		return http.StatusNotFound, map[string]any{"title": "not found"}
-	})
+	srv := theAPIsNotFound(t)
 	defer srv.Close()
 
 	_, err := clientOf(t, srv).DefaultBranch(context.Background(), "missing")
 
 	require.ErrorIs(t, err, preparebaseline.ErrRemoteProjectNotFound)
+}
+
+func TestDefaultBranch_ANotFoundThatIsNotTheAPIsIsAServerThatCouldNotBeRead(t *testing.T) {
+	for name, answer := range notTheAPIsNotFound {
+		t.Run(name, func(t *testing.T) {
+			srv := answeringWith(t, http.StatusNotFound, answer.contentType, answer.body)
+			defer srv.Close()
+
+			_, err := clientOf(t, srv).DefaultBranch(context.Background(), "core")
+
+			require.Error(t, err)
+			require.NotErrorIs(t, err, preparebaseline.ErrRemoteProjectNotFound)
+			assert.Contains(t, err.Error(), srv.URL+"/api/v1/projects/core")
+		})
+	}
 }
 
 func TestDefaultBranch_AnythingElseIsNotAMissingProject(t *testing.T) {
@@ -890,6 +913,40 @@ func jsonServer(t *testing.T, handle func(req *http.Request, body map[string]any
 	}))
 }
 
+const problemJSON = "application/problem+json"
+
+func answeringWith(t *testing.T, status int, contentType, body string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		if contentType != "" {
+			writer.Header().Set("Content-Type", contentType)
+		}
+		writer.WriteHeader(status)
+		writeBody(t, writer, body)
+	}))
+}
+
+func theAPIsNotFound(t *testing.T) *httptest.Server {
+	t.Helper()
+	return answeringWith(t, http.StatusNotFound, problemJSON, `{"type":"about:blank","title":"not found","status":404}`)
+}
+
+var notTheAPIsNotFound = map[string]struct{ contentType, body string }{
+	"an ingress page":         {"text/html", "<html>404 page not found</html>"},
+	"plain text":              {"text/plain", "404 page not found"},
+	"json that is no problem": {"application/json", `{"message":"no route"}`},
+	"no content type":         {"", `{"title":"not found","status":404}`},
+}
+
+func TestFindProject_TheProblemTheServerGeneratesForAMissingProjectMeansNotThere(t *testing.T) {
+	srv := answeringWith(t, http.StatusNotFound, "application/json", `{"type":"about:blank","title":"Not Found","status":404,"detail":"project not found"}`)
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).FindProject(context.Background(), "nonexistent")
+
+	require.ErrorIs(t, err, sendtoserver.ErrProjectNotFound)
+}
+
 func clientOf(t *testing.T, srv *httptest.Server) *gavelserver.Client {
 	t.Helper()
 	apiClient, err := gavelserver.New(srv.URL, "tok")
@@ -944,10 +1001,23 @@ func TestFindProject_ReportsAProjectWithoutRulesAsWithoutGate(t *testing.T) {
 	assert.False(t, project.HasGate)
 }
 
+func TestFindProject_ANotFoundThatIsNotTheAPIsIsAServerThatCouldNotBeRead(t *testing.T) {
+	for name, answer := range notTheAPIsNotFound {
+		t.Run(name, func(t *testing.T) {
+			srv := answeringWith(t, http.StatusNotFound, answer.contentType, answer.body)
+			defer srv.Close()
+
+			_, err := clientOf(t, srv).FindProject(context.Background(), "core")
+
+			require.Error(t, err)
+			require.NotErrorIs(t, err, sendtoserver.ErrProjectNotFound)
+			assert.Contains(t, err.Error(), srv.URL+"/api/v1/projects/core")
+		})
+	}
+}
+
 func TestFindProject_ASingle404MeansTheProjectDoesNotExist(t *testing.T) {
-	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
-		return http.StatusNotFound, map[string]any{"title": "not found"}
-	})
+	srv := theAPIsNotFound(t)
 	defer srv.Close()
 
 	_, err := clientOf(t, srv).FindProject(context.Background(), "missing")

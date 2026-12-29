@@ -133,7 +133,7 @@ func TestRunLintFile_NewFindingsAreListed(t *testing.T) {
 }
 
 func TestRunTrends_WithData(t *testing.T) {
-	trendsJSON := `[{"commit_sha":"abc1234567","branch":"main","coverage_percent":92.0,"total_findings":10,"new_findings":0,"resolved_findings":2,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"}]`
+	trendsJSON := `{"runs":[{"commit_sha":"abc1234567","branch":"main","coverage_percent":92.0,"total_findings":10,"new_findings":0,"resolved_findings":2,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"}]}`
 	cli := fakeCLI(t, trendsJSON)
 
 	result, err := runTrends(context.Background(), cli, TrendsInput{Project: "core"})
@@ -145,7 +145,7 @@ func TestRunTrends_WithData(t *testing.T) {
 }
 
 func TestRunTrends_EmptyHistory(t *testing.T) {
-	cli := fakeCLI(t, `[]`)
+	cli := fakeCLI(t, `{"runs":[]}`)
 
 	result, err := runTrends(context.Background(), cli, TrendsInput{Project: "core"})
 
@@ -154,7 +154,7 @@ func TestRunTrends_EmptyHistory(t *testing.T) {
 }
 
 func TestRunTrends_WithBranchFilter(t *testing.T) {
-	trendsJSON := `[{"commit_sha":"abc","branch":"feat","total_findings":5,"new_findings":1,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"}]`
+	trendsJSON := `{"runs":[{"commit_sha":"abc","branch":"feat","total_findings":5,"new_findings":1,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"}]}`
 	cli := fakeCLI(t, trendsJSON)
 
 	result, err := runTrends(context.Background(), cli, TrendsInput{Project: "core", Branch: "feat"})
@@ -164,7 +164,7 @@ func TestRunTrends_WithBranchFilter(t *testing.T) {
 }
 
 func TestRunTrends_AnOmittedLimitIsTenAndANegativeOneReachesTheCLIToBeRefused(t *testing.T) {
-	cli, args := fakeCLICapturingArgs(t, `[]`)
+	cli, args := fakeCLICapturingArgs(t, `{"runs":[]}`)
 
 	_, err := runTrends(context.Background(), cli, TrendsInput{Project: "core"})
 	require.NoError(t, err)
@@ -173,19 +173,6 @@ func TestRunTrends_AnOmittedLimitIsTenAndANegativeOneReachesTheCLIToBeRefused(t 
 	_, err = runTrends(context.Background(), cli, TrendsInput{Project: "core", Limit: -2})
 	require.NoError(t, err)
 	assert.Contains(t, args(), "--limit=-2")
-}
-
-func TestTrendArrow_PositiveDelta(t *testing.T) {
-	assert.Equal(t, "▲", trendArrow(5.0))
-}
-
-func TestTrendArrow_NegativeDelta(t *testing.T) {
-	assert.Equal(t, "▼", trendArrow(-3.0))
-}
-
-func TestTrendArrow_NearZero(t *testing.T) {
-	assert.Equal(t, "→", trendArrow(0.005))
-	assert.Equal(t, "▼", trendArrow(-0.005), "a loss of 0.1% is written, so it is shown as a loss")
 }
 
 func TestTrendTimeAgo_JustNow(t *testing.T) {
@@ -230,10 +217,10 @@ func TestCompressRanges_MixedRangesAndSingles(t *testing.T) {
 func TestFormatTrendsOutput_WithMultipleEntries(t *testing.T) {
 	cov1 := 95.0
 	cov2 := 90.0
-	data := fmt.Sprintf(`[
+	data := fmt.Sprintf(`{"runs":[
 		{"commit_sha":"aaabbb1234567","branch":"main","coverage_percent":%f,"total_findings":3,"new_findings":0,"resolved_findings":1,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-15T10:00:00Z"},
 		{"commit_sha":"cccdddd1234567","branch":"main","coverage_percent":%f,"total_findings":5,"new_findings":2,"resolved_findings":0,"verdict_outcome":"fail","created_at":"2026-06-14T08:00:00Z"}
-	]`, cov1, cov2)
+	],"summary":{"runs":2,"passed":1,"coverage":{"latest":%f,"change":5,"direction":"improving"},"findings":{"latest":3,"change":-2,"direction":"improving"}}}`, cov1, cov2, cov1)
 
 	result, err := formatTrendsOutput([]byte(data), "core", trendScope{})
 
@@ -360,7 +347,7 @@ func TestRunArch_NoViolations(t *testing.T) {
 }
 
 func TestRunArch_WithViolations(t *testing.T) {
-	archJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":2,"newness":{"new_violations":2},"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/foo","target_pkg":"infra/bar","message":"forbidden import"},{"rule":"no_ui_in_app","source_pkg":"application/baz","target_pkg":"userinterface/qux","message":"layer violation","status":"new"}]}]}`
+	archJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":2,"newness":{"new_violations":2},"notes":[{"code":"no_architecture_baseline","text":"No baseline of the architecture to compare with: every violation counts as new."}],"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations"}],"violations":[{"rule":"no_infra_in_domain","source_pkg":"domain/foo","target_pkg":"infra/bar","message":"forbidden import"},{"rule":"no_ui_in_app","source_pkg":"application/baz","target_pkg":"userinterface/qux","message":"layer violation","status":"new"}]}]}`
 	cli := fakeCLIWithExitCode(t, archJSON, 1)
 
 	result, err := runArch(context.Background(), cli, ArchInput{})
@@ -369,7 +356,7 @@ func TestRunArch_WithViolations(t *testing.T) {
 	assert.Contains(t, result, "core")
 	assert.Contains(t, result, "no_infra_in_domain: domain/foo → infra/bar")
 	assert.Contains(t, result, "no_ui_in_app: application/baz → userinterface/qux")
-	assert.Contains(t, result, "No baseline to compare with")
+	assert.Contains(t, result, "No baseline of the architecture to compare with: every violation counts as new.")
 	assert.Contains(t, result, "forbidden import")
 	assert.Contains(t, result, "layer violation")
 }
@@ -392,7 +379,7 @@ func TestRunArch_CLIError(t *testing.T) {
 }
 
 func TestFormatTrendsOutput_NoCoverage(t *testing.T) {
-	data := `[{"commit_sha":"abc","branch":"main","total_findings":0,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-15T10:00:00Z"}]`
+	data := `{"runs":[{"commit_sha":"abc","branch":"main","total_findings":0,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-15T10:00:00Z"}],"summary":{"runs":1,"passed":1,"findings":{"latest":0,"change":0,"direction":"steady"}}}`
 
 	result, err := formatTrendsOutput([]byte(data), "core", trendScope{})
 
@@ -507,7 +494,7 @@ const allAcceptedProject = `{"name":"core","delta":{"has_previous":true,"new_cou
 	{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"core/b.go","line":7,"message":"old elsewhere","fingerprint":"f4","status":"existing"}
 ]}`
 
-const uncomparedProject = `{"name":"core","findings":[
+const uncomparedProject = `{"name":"core","notes":[{"code":"no_baseline","text":"No baseline to compare with: every finding counts as new."}],"findings":[
 	{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/a.go","line":5,"message":"first","fingerprint":"f1"},
 	{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"core/a.go","line":9,"message":"second","fingerprint":"f2"}
 ]}`
@@ -566,16 +553,22 @@ func TestRunFindings_WithoutABaselineEverythingCountsAsNewAndItSaysSo(t *testing
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "# Findings (2)")
-	assert.Contains(t, result, "No baseline to compare with")
-	assert.Contains(t, result, "core")
-	assert.Contains(t, result, "counts as new")
+	assert.Contains(t, result, "Notes on core:\n  - No baseline to compare with: every finding counts as new.\n")
 }
 
 func TestRunFindings_FiltersApplyToTheAcceptedOnesToo(t *testing.T) {
 	result, err := runFindings(context.Background(), fakeCLI(t, lintJSON(comparedProject)), FindingsInput{Rule: "unused"})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "No new findings (3 already accepted)")
+	assert.Contains(t, result, `No new finding matches rule "unused" (3 already accepted; 2 new without the filter).`)
+	assert.NotContains(t, result, "No new findings (")
+}
+
+func TestRunFindings_WithoutAFilterNothingNewIsStillNoNewFindings(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, lintJSON(allAcceptedProject)), FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No new findings (2 already accepted).")
 }
 
 func TestRunLintFile_ReportsOnlyWhatIsNewInTheFileAndCountsTheAcceptedOnes(t *testing.T) {
@@ -611,7 +604,7 @@ func TestRunLintFile_WithoutABaselineEverythingCountsAsNewAndItSaysSo(t *testing
 	result, err := runLintFile(context.Background(), fakeCLI(t, lintJSON(uncomparedProject)), LintFileInput{File: "core/a.go"})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "No baseline to compare with")
+	assert.Contains(t, result, "No baseline to compare with: every finding counts as new.")
 	assert.Contains(t, result, "first")
 	assert.Contains(t, result, "second")
 }
@@ -666,6 +659,16 @@ func TestRunLintFile_AFileNoBazelTargetBuildsIsAnAnswerNotAnError(t *testing.T) 
 	document := `{"projects":[],"no_target_builds":{"file":"README.md","message":"` + message + `"}}`
 
 	result, err := runLintFile(context.Background(), fakeCLIWithExitCode(t, document, 1), LintFileInput{File: "README.md"})
+
+	require.NoError(t, err)
+	assert.Equal(t, message, result)
+}
+
+func TestRunLintFile_AFileNobodyAnalysesIsAnAnswerNotAnError(t *testing.T) {
+	message := "No analyzer of api-gateway looks at plain/x.txt: no finding is not a clean file."
+	document := `{"projects":[],"nobody_analyses":{"file":"plain/x.txt","message":"` + message + `"}}`
+
+	result, err := runLintFile(context.Background(), fakeCLIWithExitCode(t, document, 1), LintFileInput{File: "plain/x.txt"})
 
 	require.NoError(t, err)
 	assert.Equal(t, message, result)

@@ -21,8 +21,9 @@ const validBridgeDoc = `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"to
 const brokenContractDoc = `{"runs":[{"tool":{"driver":{"name":"todo"}},"results":[{"ruleId":"","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.sh"},"region":{"startLine":1}}}]}]}]}`
 
 type fakeBridgeCollector struct {
-	files map[string][]collectevidence.BridgeFile
-	errs  map[string]error
+	files   map[string][]collectevidence.BridgeFile
+	errs    map[string]error
+	nothing map[string]string
 
 	called    []string
 	workspace string
@@ -31,14 +32,14 @@ type fakeBridgeCollector struct {
 	configs   []string
 }
 
-func (f *fakeBridgeCollector) CollectBridge(_ context.Context, workspace string, targets []string, bridge collectevidence.BridgeSpec, bazelConfigs []string) ([]collectevidence.BridgeFile, error) {
+func (f *fakeBridgeCollector) CollectBridge(_ context.Context, workspace string, targets []string, bridge collectevidence.BridgeSpec, bazelConfigs []string) (collectevidence.BridgeRun, error) {
 	f.called = append(f.called, bridge.Name)
 	f.workspace, f.targets, f.configs = workspace, targets, bazelConfigs
 	f.specs = append(f.specs, bridge)
 	if err := f.errs[bridge.Name]; err != nil {
-		return nil, err
+		return collectevidence.BridgeRun{}, err
 	}
-	return f.files[bridge.Name], nil
+	return collectevidence.BridgeRun{Files: f.files[bridge.Name], NothingHere: f.nothing[bridge.Name]}, nil
 }
 
 type countingToolExecParser struct{ calls int }
@@ -79,6 +80,36 @@ func executeBridges(t *testing.T, handler *collectevidence.Handler, specs ...col
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 	return result
+}
+
+func executeWholeProject(t *testing.T, handler *collectevidence.Handler, specs ...collectevidence.BridgeSpec) collectevidence.Result {
+	t.Helper()
+	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true, collectevidence.WithBridges(specs))
+	require.NoError(t, err)
+	result, err := handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return result
+}
+
+func TestExecute_ABridgeThatHadNothingToDoInARunOverPartOfTheProjectBlamesNobody(t *testing.T) {
+	bridges := &fakeBridgeCollector{nothing: map[string]string{"todo": "the bridge reported nothing in these packages"}}
+
+	result := executeBridges(t, bridgeHandler(bridges), bridgeSpec())
+
+	assert.Empty(t, evidencedto.ExtractToolFailures(result.Evidences))
+	assert.Empty(t, result.RawSARIF)
+}
+
+func TestExecute_ABridgeThatReportedNothingInAWholeRunIsAFailureWithTheReasonItGave(t *testing.T) {
+	bridges := &fakeBridgeCollector{nothing: map[string]string{"todo": "the bridge reported nothing in these packages"}}
+
+	result := executeWholeProject(t, bridgeHandler(bridges), bridgeSpec())
+
+	failures := evidencedto.ExtractToolFailures(result.Evidences)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "todo", failures[0].Tool)
+	assert.Equal(t, "bridge", failures[0].Provenance)
+	assert.Equal(t, "the bridge reported nothing in these packages", failures[0].Reason)
 }
 
 func TestExecute_RunsEachBridgeOverTheProjectTargetsAndCountsTheirFindings(t *testing.T) {

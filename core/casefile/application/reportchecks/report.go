@@ -13,6 +13,11 @@ type ToolFailure struct {
 	Degraded bool
 }
 
+type Note struct {
+	Code string
+	Text string
+}
+
 type Project struct {
 	Name       string
 	Passed     bool
@@ -22,6 +27,7 @@ type Project struct {
 	Absolute   bool
 	Coverage   *float64
 	Incomplete []ToolFailure
+	Notes      []Note
 }
 
 type Violation struct {

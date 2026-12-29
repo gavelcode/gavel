@@ -118,7 +118,7 @@ func TestRunFindings_NoFindings(t *testing.T) {
 }
 
 func TestRunFindings_NoFindingsIsNotSaidWhenNoAnalyzerReported(t *testing.T) {
-	cli := fakeCLI(t, `{"projects":[{"name":"core","nobody_looked":true,"findings":[]}]}`)
+	cli := fakeCLI(t, `{"projects":[{"name":"core","nobody_looked":true,"findings":[],"notes":[{"code":"nobody_looked","text":"No analyzer looked for findings in core: 0 findings does not mean that the code is clean."}]}]}`)
 
 	result, err := runFindings(context.Background(), cli, FindingsInput{})
 
@@ -128,7 +128,7 @@ func TestRunFindings_NoFindingsIsNotSaidWhenNoAnalyzerReported(t *testing.T) {
 }
 
 func TestRunFindings_NoFindingsIsSaidWhenSomeProjectWasAnalysed(t *testing.T) {
-	cli := fakeCLI(t, `{"projects":[{"name":"core","nobody_looked":true,"findings":[]},{"name":"cli","nobody_looked":false,"findings":[]}]}`)
+	cli := fakeCLI(t, `{"projects":[{"name":"core","nobody_looked":true,"findings":[],"notes":[{"code":"nobody_looked","text":"No analyzer looked for findings in core: 0 findings does not mean that the code is clean."}]},{"name":"cli","nobody_looked":false,"findings":[],"notes":[]}]}`)
 
 	result, err := runFindings(context.Background(), cli, FindingsInput{})
 
@@ -167,6 +167,32 @@ const twoFindings = `{"projects":[{"name":"core","findings":[
 	{"tool":"golangci-lint","rule_id":"varnamelen","severity":"warning","file_path":"b.go","line":2,"message":"y","fingerprint":"f2"}
 ]}]}`
 
+const sameFindingInTwoProjects = `{"projects":[
+	{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"shared/a.go","line":1,"message":"x","fingerprint":"f1"},{"tool":"golangci-lint","rule_id":"govet","severity":"error","file_path":"core/b.go","line":2,"message":"y","fingerprint":"f2"}]},
+	{"name":"web","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"shared/a.go","line":1,"message":"x","fingerprint":"f1"}]}]}`
+
+func TestRunFindings_AFindingCoveredByTwoProjectsIsListedOnceAndSaysWhichProjects(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, sameFindingInTwoProjects), FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "# Findings (2)")
+	assert.Equal(t, 1, strings.Count(result, "shared/a.go:1"), result)
+	assert.Contains(t, result, "shared/a.go:1 [error] x (golangci-lint:errcheck) [in core, web]")
+	assert.NotContains(t, result, "core/b.go:2 [error] y (golangci-lint:govet) [in")
+}
+
+func TestRunLintFile_AFindingCoveredByTwoProjectsIsListedOnce(t *testing.T) {
+	document := `{"projects":[
+	{"name":"core","target_file":"shared/a.go","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"shared/a.go","line":1,"message":"x","fingerprint":"f1"}]},
+	{"name":"web","target_file":"shared/a.go","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"shared/a.go","line":1,"message":"x","fingerprint":"f1"}]}]}`
+
+	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "shared/a.go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(result, "Line 1:"), result)
+	assert.Contains(t, result, "[in core, web]")
+}
+
 func TestRunFindings_ASeverityThatDoesNotExistIsRefusedBeforeTheCLIRuns(t *testing.T) {
 	_, err := runFindings(context.Background(), failingCLI(t), FindingsInput{Severity: "critical"})
 
@@ -187,14 +213,14 @@ func TestRunFindings_AFilterThatMatchesNothingSaysSoInsteadOfNoFindings(t *testi
 	result, err := runFindings(context.Background(), fakeCLI(t, twoFindings), FindingsInput{Rule: "errchek"})
 
 	require.NoError(t, err)
-	assert.Equal(t, "No finding matches rule \"errchek\" (2 findings without the filter).", strings.TrimSpace(result))
+	assert.Equal(t, "No new finding matches rule \"errchek\" (0 already accepted; 2 new without the filter).", strings.TrimSpace(result))
 }
 
 func TestRunFindings_BothFiltersAreNamed(t *testing.T) {
 	result, err := runFindings(context.Background(), fakeCLI(t, twoFindings), FindingsInput{Rule: "varnamelen", Severity: "error"})
 
 	require.NoError(t, err)
-	assert.Equal(t, "No finding matches rule \"varnamelen\" and severity \"error\" (2 findings without the filters).", strings.TrimSpace(result))
+	assert.Equal(t, "No new finding matches rule \"varnamelen\" and severity \"error\" (0 already accepted; 2 new without the filters).", strings.TrimSpace(result))
 }
 
 func TestRunFindings_OneFindingWithoutTheFilterIsCountedInTheSingular(t *testing.T) {
@@ -203,7 +229,7 @@ func TestRunFindings_OneFindingWithoutTheFilterIsCountedInTheSingular(t *testing
 	result, err := runFindings(context.Background(), fakeCLI(t, one), FindingsInput{Severity: "note"})
 
 	require.NoError(t, err)
-	assert.Equal(t, "No finding matches severity \"note\" (1 finding without the filter).", strings.TrimSpace(result))
+	assert.Equal(t, "No new finding matches severity \"note\" (0 already accepted; 1 new without the filter).", strings.TrimSpace(result))
 }
 
 func TestRunFindings_WithoutFindingsAFilterStillSaysNoFindings(t *testing.T) {
@@ -214,12 +240,12 @@ func TestRunFindings_WithoutFindingsAFilterStillSaysNoFindings(t *testing.T) {
 }
 
 func TestRunFindings_TheIncompleteNoticeStaysInFrontOfTheNoMatchAnswer(t *testing.T) {
-	degraded := `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"a.go","line":1,"message":"x","fingerprint":"f1"}],"tool_failures":[{"tool":"golangci-lint","reason":"timed out after 300s","degraded":true,"provenance":"catalog"}]}]}`
+	degraded := `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"a.go","line":1,"message":"x","fingerprint":"f1"}],"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`
 
 	result, err := runFindings(context.Background(), fakeCLI(t, degraded), FindingsInput{Rule: "errchek"})
 
 	require.NoError(t, err)
-	assert.Less(t, indexOf(result, "Analysis incomplete"), indexOf(result, "No finding matches"))
+	assert.Less(t, indexOf(result, "Analysis incomplete"), indexOf(result, "No new finding matches"))
 }
 
 func TestFindingsInputTellsTheAcceptedSeverities(t *testing.T) {

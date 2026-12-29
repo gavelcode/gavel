@@ -226,6 +226,13 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targets
 	return newCodeOutcome{percent: nccRes.Percent, measured: nccRes.Measured}, nil
 }
 
+func noTestsReason(options CoverageOptions) string {
+	if options.TestTagFilters == "" {
+		return fmt.Sprintf("no test of the sizes %q was found; change them with coverage_options.test_size_filters in gavel.yaml", options.TestSizeFilters)
+	}
+	return fmt.Sprintf("no test of the sizes %q with the tags %q was found; change them with coverage_options.test_size_filters and coverage_options.test_tag_filters in gavel.yaml", options.TestSizeFilters, options.TestTagFilters)
+}
+
 func coverageOptionsOf(cmd Command, scope targetscope.Scope) CoverageOptions {
 	options := cmd.CoverageOptions()
 	if options.TestSizeFilters == "" {
@@ -297,11 +304,15 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope target
 	if h.coverage == nil {
 		return coverageOutcome{}, nil
 	}
-	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.BazelConfigs(), coverageOptionsOf(cmd, scope))
+	options := coverageOptionsOf(cmd, scope)
+	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.BazelConfigs(), options)
 	if err != nil {
 		return coverageOutcome{}, fmt.Errorf("coverage: %w", err)
 	}
 	outcome := coverageOutcome{warning: collected.Warning, reason: collected.Reason, tests: collected.Tests}
+	if outcome.warning == CoverageWarningNoTests && outcome.reason == "" {
+		outcome.reason = noTestsReason(options)
+	}
 	data := collected.Data
 	if data == nil {
 		return outcome, nil

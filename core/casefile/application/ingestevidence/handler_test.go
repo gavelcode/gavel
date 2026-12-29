@@ -245,9 +245,9 @@ func loadCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, id
 }
 
 type fakeFileCoverage struct {
-	saved   []savedFileCoverage
-	missing []savedFileCoverage
-	err     error
+	saved  []savedFileCoverage
+	within int
+	err    error
 }
 
 type savedFileCoverage struct {
@@ -260,9 +260,9 @@ func (f *fakeFileCoverage) Save(_ context.Context, caseFileID casefilevo.CaseFil
 	return f.err
 }
 
-func (f *fakeFileCoverage) SaveMissing(_ context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
-	f.missing = append(f.missing, savedFileCoverage{caseFileID: caseFileID, entries: entries})
-	return f.err
+func (f *fakeFileCoverage) Within(ctx context.Context, work func(ctx context.Context) error) error {
+	f.within++
+	return work(ctx)
 }
 
 func newCoverage(byFile ...evidencedto.FileCoverage) evidencedto.Evidence {

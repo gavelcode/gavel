@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/buildoutput"
 )
 
 type Parser struct{}
@@ -28,6 +29,7 @@ type fileRecords struct {
 	total         int
 	covered       int
 	summaryRecord int
+	direct        bool
 }
 
 func (p *Parser) Parse(_ context.Context, data []byte) (parsecoverage.Parsed, error) {
@@ -48,11 +50,15 @@ func (p *Parser) Parse(_ context.Context, data []byte) (parsecoverage.Parsed, er
 		switch {
 		case strings.HasPrefix(line, "SF:"):
 			record++
-			currentPath = strings.TrimPrefix(line, "SF:")
+			name, fromOutput := buildoutput.WorkspaceName(strings.TrimPrefix(line, "SF:"))
+			currentPath = name
 			current = files[currentPath]
 			if current == nil {
 				current = &fileRecords{}
 				files[currentPath] = current
+			}
+			if !fromOutput {
+				current.direct = true
 			}
 		case strings.HasPrefix(line, "DA:"):
 			if current == nil {
@@ -116,6 +122,8 @@ func (p *Parser) Parse(_ context.Context, data []byte) (parsecoverage.Parsed, er
 			Lines:        records.lines,
 			TotalLines:   records.total,
 			CoveredLines: records.covered,
+
+			FromBuildOutput: !records.direct,
 		})
 	}
 	return parsed, nil

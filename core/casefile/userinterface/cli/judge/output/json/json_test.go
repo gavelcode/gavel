@@ -612,7 +612,7 @@ func TestWrite_CarriesTheCoverageWarningAndNoCoveragePercentWhenNotMeasured(t *t
 	var decoded map[string][]map[string]any
 	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &decoded))
 	project := decoded["projects"][0]
-	assert.Equal(t, "coverage is incomplete — some tests failed", project["coverage_warning"])
+	assert.Equal(t, "Coverage was not measured: coverage is incomplete — some tests failed.", project["coverage_warning"])
 	assert.NotContains(t, project, "coverage_percent")
 	assert.NotContains(t, project, "coverage_tree")
 }
@@ -836,4 +836,43 @@ func TestWrite_SaysWhichToolsReportedAndAlwaysWritesTheList(t *testing.T) {
 	assert.Equal(t, []any{}, projects[1].(map[string]any)["reported_tools"])
 	assert.Equal(t, false, projects[0].(map[string]any)["nobody_looked"])
 	assert.Equal(t, true, projects[1].(map[string]any)["nobody_looked"])
+}
+
+func TestWrite_PrintsTheNotesOfEachProjectWithTheirCodeAndTheirSentence(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "quiet", ReportedTools: []string{"revive"}, Newness: judgeworkspace.Newness{Findings: judgeworkspace.Compared}},
+		{Name: "loud", Newness: judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline}, BuildWarning: "bazel build had failures", ReportedTools: []string{"revive"}},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string][]map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, []any{}, got["projects"][0]["notes"], "the key is always there")
+	assert.Equal(t, []any{
+		map[string]any{"code": "build_failed", "text": "The bazel build had failures, so results may be incomplete and the verdict is unreliable: bazel build had failures."},
+		map[string]any{"code": "no_baseline", "text": "No baseline to compare with: every finding counts as new."},
+	}, got["projects"][1]["notes"])
+}
+
+func TestWrite_ARulingSaysWhetherItCountsWhatIsNew(t *testing.T) {
+	var buf bytes.Buffer
+	result := judgeworkspace.ProjectResult{Name: "core", Rulings: []finalize.RulingView{
+		{Subtype: "license", State: "failed"},
+		{Subtype: "architecture", State: "failed", CountsWhatIsNew: true},
+	}}
+
+	require.NoError(t, json.Write(&buf, []judgeworkspace.ProjectResult{result}))
+
+	var decoded struct {
+		Projects []struct {
+			Rulings []struct {
+				CountsWhatIsNew bool `json:"counts_what_is_new"`
+			} `json:"rulings"`
+		} `json:"projects"`
+	}
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &decoded))
+	assert.False(t, decoded.Projects[0].Rulings[0].CountsWhatIsNew)
+	assert.True(t, decoded.Projects[0].Rulings[1].CountsWhatIsNew)
 }

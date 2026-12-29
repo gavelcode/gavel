@@ -1,6 +1,7 @@
 package sarif
 
 type result struct {
+	Kind                string            `json:"kind"`
 	RuleID              string            `json:"ruleId"`
 	Level               string            `json:"level"`
 	Message             message           `json:"message"`

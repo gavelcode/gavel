@@ -17,13 +17,6 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
-const coverageJoin = `LEFT JOIN LATERAL (
-			SELECT SUM(cd.total_lines) AS total_lines, SUM(cd.covered_lines) AS covered_lines
-			FROM evidences e
-			JOIN coverage_data cd ON cd.evidence_id = e.id
-			WHERE e.casefile_id = c.id AND e.subtype = 'coverage'
-		) cov ON true`
-
 type CaseFileFinder struct {
 	db *database.DB
 }
@@ -59,10 +52,10 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 		SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at,
 		       c.verdict_outcome, c.total_findings, c.new_findings, c.existing_findings,
 		       c.resolved_findings,
-		       cov.covered_lines, cov.total_lines,
+		       c.covered_lines, c.total_lines,
 		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes
 		FROM casefiles c
-		`+coverageJoin+where+`
+		`+where+`
 		ORDER BY `+listOrder(filters)+`
 		LIMIT ? OFFSET ?
 	`, append(args, limit, offset)...)
@@ -136,10 +129,9 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 		SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at,
 		       c.verdict_outcome, c.total_findings, c.new_findings, c.existing_findings,
 		       c.resolved_findings,
-		       cov.covered_lines, cov.total_lines,
+		       c.covered_lines, c.total_lines,
 		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes
 		FROM casefiles c
-		`+coverageJoin+`
 		WHERE c.id = ? AND c.tenant_id = ?
 	`, caseFileID.String(), tenantID.UUID()).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
 		&verdictOutcome, &detail.TotalFindings, &detail.NewFindings, &detail.ExistingFindings,

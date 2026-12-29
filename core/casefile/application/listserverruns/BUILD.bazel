@@ -9,11 +9,13 @@ go_library(
         "query.go",
         "result.go",
         "servers.go",
+        "trend.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/application/listserverruns",
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/valueobjects/verdict",
+        "//core/platform/application/figures",
         "//core/platform/domain/failure",
     ],
 )

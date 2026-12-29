@@ -6,29 +6,11 @@ import (
 	"strings"
 
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
-var worstReportOfEachFingerprint = `f.id = (
-	SELECT first.id FROM findings first
-	WHERE first.casefile_id = f.casefile_id AND first.fingerprint = f.fingerprint
-	ORDER BY ` + severityRank("first.severity") + `, first.file_path COLLATE "C", first.line, first.tool COLLATE "C",
-	         first.rule_id COLLATE "C", first.message COLLATE "C", first.id
-	LIMIT 1
-)`
-
-func severityRank(column string) string {
-	worstFirst := finding.SeveritiesWorstFirst()
-	var rank strings.Builder
-	rank.WriteString("CASE " + column)
-	for position, severity := range worstFirst {
-		fmt.Fprintf(&rank, " WHEN '%s' THEN %d", severity.String(), position)
-	}
-	fmt.Fprintf(&rank, " ELSE %d END", len(worstFirst))
-	return rank.String()
-}
+const reportThatStands = "f.stands"
 
 type FindingFinder struct {
 	db *database.DB
@@ -116,7 +98,7 @@ func latestRunsOf(tenantID tenant.TenantID, followed []findinglist.ProjectBranch
 }
 
 func buildFindingWhere(tenantID tenant.TenantID, filters findinglist.Filters) (string, []any) {
-	conditions := []string{"f.casefile_id IN (SELECT id FROM casefiles WHERE tenant_id = ?)", worstReportOfEachFingerprint}
+	conditions := []string{"f.casefile_id IN (SELECT id FROM casefiles WHERE tenant_id = ?)", reportThatStands}
 	args := []any{tenantID.UUID()}
 
 	if !filters.ProjectID.IsZero() {

@@ -60,23 +60,28 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		return "", fmt.Errorf("parse lint output: %w", err)
 	}
 
-	notice := incompleteAnalysisNotice(lintToolFailures(resp))
+	notes := notesBlock(notesOfLint(resp))
+	incomplete := incompleteIn(notesOfLint(resp))
 	unlooked := projectsNobodyLooked(resp)
 	found := filterFindings(resp, input.Rule, input.Severity)
+	filtered := input.Rule != "" || input.Severity != ""
 	if len(found.all()) == 0 {
-		if reported := countFindings(resp); reported > 0 && (input.Rule != "" || input.Severity != "") {
-			return notice + noMatchAnswer(input, reported) + "\n", nil
+		if countFindings(resp) > 0 && filtered {
+			return notes + noNewMatchAnswer(input, 0, len(filterFindings(resp, "", "").fresh)) + "\n", nil
 		}
-		if notice != "" {
-			return notice + "No finding was reported by the part of the analysis that ran.\n", nil
+		if incomplete {
+			return notes + "No finding was reported by the part of the analysis that ran.\n", nil
 		}
-		if len(unlooked) == len(resp.Projects) {
-			return notice + noAnalyzerReported(unlooked), nil
+		if len(unlooked) == len(resp.Projects) && notes != "" {
+			return notes, nil
 		}
-		return notice + noAnalyzerReported(unlooked) + "No findings.", nil
+		return notes + "No findings.", nil
 	}
 	if len(found.fresh) == 0 && !input.IncludeAccepted {
-		return notice + fmt.Sprintf("No new findings (%d already accepted).\n", len(found.accepted)), nil
+		if filtered {
+			return notes + noNewMatchAnswer(input, len(found.accepted), len(filterFindings(resp, "", "").fresh)) + "\n", nil
+		}
+		return notes + fmt.Sprintf("No new findings (%d already accepted).\n", len(found.accepted)), nil
 	}
 
 	sortFindingsByPlace(found.fresh)
@@ -86,7 +91,7 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 	if limit <= 0 {
 		limit = defaultFindingsLimit
 	}
-	return notice + renderFindings(found, input.IncludeAccepted, limit), nil
+	return notes + renderFindings(found, input.IncludeAccepted, limit), nil
 }
 
 func projectsNobodyLooked(resp lintResponse) []string {
@@ -99,13 +104,6 @@ func projectsNobodyLooked(resp lintResponse) []string {
 	return names
 }
 
-func noAnalyzerReported(projects []string) string {
-	if len(projects) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("No analyzer looked for findings in %s: 0 findings does not mean that the code is clean.\n\n", strings.Join(projects, ", "))
-}
-
 func countFindings(resp lintResponse) int {
 	total := 0
 	for _, project := range resp.Projects {
@@ -114,7 +112,7 @@ func countFindings(resp lintResponse) int {
 	return total
 }
 
-func noMatchAnswer(input FindingsInput, reported int) string {
+func noNewMatchAnswer(input FindingsInput, accepted, freshWithoutFilter int) string {
 	var filters []string
 	if input.Rule != "" {
 		filters = append(filters, fmt.Sprintf("rule %q", input.Rule))
@@ -122,14 +120,11 @@ func noMatchAnswer(input FindingsInput, reported int) string {
 	if input.Severity != "" {
 		filters = append(filters, fmt.Sprintf("severity %q", input.Severity))
 	}
-	noun, filter := "findings", "filters"
-	if reported == 1 {
-		noun = "finding"
-	}
+	filter := "filters"
 	if len(filters) == 1 {
 		filter = "filter"
 	}
-	return fmt.Sprintf("No finding matches %s (%d %s without the %s).", strings.Join(filters, " and "), reported, noun, filter)
+	return fmt.Sprintf("No new finding matches %s (%d already accepted; %d new without the %s).", strings.Join(filters, " and "), accepted, freshWithoutFilter, filter)
 }
 
 type sortedFindings struct {
@@ -156,29 +151,31 @@ func filterFindings(resp lintResponse, rule, severity string) sortedFindings {
 			if uncompared && !slices.Contains(found.uncompared, project.Name) {
 				found.uncompared = append(found.uncompared, project.Name)
 			}
-			if finding.accepted() {
-				found.accepted = append(found.accepted, finding)
-				continue
-			}
-			found.fresh = append(found.fresh, finding)
+			found.keep(project.Name, finding)
 		}
 	}
 	return found
 }
 
-func noBaselineNote(projects []string) string {
-	return fmt.Sprintf("No baseline to compare with for %s: every finding there counts as new.\n", strings.Join(projects, ", "))
-}
-
-func noArchitectureBaselineNote(projects []string) string {
-	return fmt.Sprintf("No baseline of the architecture to compare with for %s: every violation there counts as new.\n", strings.Join(projects, ", "))
+func (found *sortedFindings) keep(project string, finding lintFinding) {
+	bucket := &found.fresh
+	if finding.accepted() {
+		bucket = &found.accepted
+	}
+	if finding.Fingerprint != "" {
+		if position := slices.IndexFunc(*bucket, func(seen lintFinding) bool { return seen.Fingerprint == finding.Fingerprint }); position >= 0 {
+			if !slices.Contains((*bucket)[position].projects, project) {
+				(*bucket)[position].projects = append((*bucket)[position].projects, project)
+			}
+			return
+		}
+	}
+	finding.projects = []string{project}
+	*bucket = append(*bucket, finding)
 }
 
 func renderFindings(found sortedFindings, includeAccepted bool, limit int) string {
 	var builder strings.Builder
-	if len(found.uncompared) > 0 {
-		builder.WriteString(noBaselineNote(found.uncompared) + "\n")
-	}
 	title := "New findings"
 	if len(found.uncompared) > 0 && len(found.accepted) == 0 {
 		title = "Findings"
@@ -217,7 +214,9 @@ func renderFindings(found sortedFindings, includeAccepted bool, limit int) strin
 }
 
 func writeAcceptedLine(builder *strings.Builder, found lintFinding) {
-	fmt.Fprintf(builder, "  %s [%s] %s (%s:%s) [already accepted]\n", found.place(), found.Severity, found.Message, found.Tool, found.RuleID)
+	fmt.Fprintf(builder, "  %s [%s] %s (%s:%s)", found.place(), found.Severity, found.Message, found.Tool, found.RuleID)
+	writeProjects(builder, found)
+	builder.WriteString(" [already accepted]\n")
 }
 
 func summarizeByRule(findings []lintFinding) string {

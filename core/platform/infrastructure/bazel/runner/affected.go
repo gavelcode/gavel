@@ -77,11 +77,7 @@ func (r *BazelTargetResolver) FindOwnerTarget(ctx context.Context, workspace, fi
 		return "", failure
 	}
 
-	pkg := strings.TrimSpace(string(stdout))
-	if pkg == "" {
-		return "", fmt.Errorf("no package found for file %s", file)
-	}
-	return buildOwnerTarget(pkg), nil
+	return buildOwnerTarget(strings.TrimSpace(string(stdout))), nil
 }
 
 func buildOwnerTarget(pkg string) string {

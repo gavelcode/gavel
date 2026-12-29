@@ -12,6 +12,7 @@ go_library(
         "tx.go",
         "unique_violation.go",
         "unreadable.go",
+        "within.go",
     ],
     embedsrcs = [
         "migrations/00001_bootstrap.sql",
@@ -49,6 +50,7 @@ go_library(
         "migrations/00033_quality_gate_decided.sql",
         "migrations/00034_a_project_belongs_to_one_gavelspace.sql",
         "migrations/00035_pleading_commit_first_seen.sql",
+        "migrations/00036_coverage_and_standing_report_kept_by_the_run.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -77,11 +79,13 @@ go_test(
         "pleading_commit_seen_migration_integration_test.go",
         "pleading_migration_integration_test.go",
         "quality_gate_decided_migration_integration_test.go",
+        "run_totals_migration_integration_test.go",
         "seed_integration_test.go",
         "source_migration_integration_test.go",
         "tenant_active_since_migration_integration_test.go",
         "unique_violation_test.go",
         "unreadable_test.go",
+        "within_integration_test.go",
     ],
     embedsrcs = [
         "migrations/00001_bootstrap.sql",
@@ -119,6 +123,7 @@ go_test(
         "migrations/00033_quality_gate_decided.sql",
         "migrations/00034_a_project_belongs_to_one_gavelspace.sql",
         "migrations/00035_pleading_commit_first_seen.sql",
+        "migrations/00036_coverage_and_standing_report_kept_by_the_run.sql",
     ],
     deps = [
         ":database",

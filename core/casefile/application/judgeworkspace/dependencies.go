@@ -9,8 +9,8 @@ import (
 )
 
 type SourceContext interface {
-	CommitSHA(ctx context.Context) (string, error)
-	Branch(ctx context.Context) (string, error)
+	CommitSHA(ctx context.Context, workspace string) (string, error)
+	Branch(ctx context.Context, workspace string) (string, error)
 }
 
 type TargetResolver interface {

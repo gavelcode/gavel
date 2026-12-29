@@ -219,6 +219,8 @@ Gavel's side of the arrangement:
   with the suffix; a file is not valid JSON or breaks the contract (missing or
   blank `ruleId`, missing location, ...); or a run reports an unsuccessful
   invocation. Bridges are independent: one failing does not hide the others.
+  In a run over part of the project (`--target-file`), a bridge that reports
+  nothing for those packages blames nobody; in a whole run it stays a failure.
 - **A contract violation fails the whole bridge**, not just the offending file:
   none of that bridge's findings are used, and the message lists the first three
   offending files. Partial findings from a tool that breaks its contract would

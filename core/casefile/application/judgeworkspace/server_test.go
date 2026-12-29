@@ -545,12 +545,42 @@ func TestRunServer_SendsTheGateOfTheConfigurationToAProjectWithout(t *testing.T)
 	assert.Equal(t, []sendtoserver.Gate{gate}, server.adopted)
 }
 
+func TestRunProject_ALintAgainstAServerSavesNoBaselineToDiskSoItDoesNotSayItDid(t *testing.T) {
+	server := newRecordingServer()
+	deps, projectRepo, _, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+
+	result, err := judgeworkspace.RunProject(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "main",
+		analysisStart, withKey(judgeworkspace.Options{Quick: true}),
+	)
+
+	require.NoError(t, err)
+	assert.False(t, result.FirstRun, "the baseline of a run with a server is the server's: nothing is written on this disk")
+}
+
 type gateless struct{ *recordingServer }
 
 func (g *gateless) FindProject(ctx context.Context, key string) (sendtoserver.ProjectInfo, error) {
 	project, err := g.recordingServer.FindProject(ctx, key)
 	project.HasGate = false
 	return project, err
+}
+
+func TestRunServer_TheRulingsOfTheServerSayWhichOnesCountWhatIsNew(t *testing.T) {
+	server := newRecordingServer()
+	server.judgement = sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{
+		{Subtype: "license", Passed: false}, {Subtype: "code_quality", Passed: false}, {Subtype: "made_up", Passed: false},
+	}}}
+
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{})
+
+	require.NoError(t, err)
+	require.Len(t, result.Rulings, 3)
+	assert.False(t, result.Rulings[0].CountsWhatIsNew, "license")
+	assert.True(t, result.Rulings[1].CountsWhatIsNew, "code_quality")
+	assert.False(t, result.Rulings[2].CountsWhatIsNew, "a subtype that is not one the gate accepts counts nothing")
 }
 
 func TestRunServer_AsksTheServerForTheKeyOfTheProjectNotForItsName(t *testing.T) {

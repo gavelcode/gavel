@@ -65,11 +65,11 @@ func (h *Handler) ListGavelspaces(ctx context.Context, req gen.ListGavelspacesRe
 
 	q, err := gslist.NewQuery(principal.TenantID, limit, offset)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("build the query of the gavelspaces: %w", err)
 	}
 	res, err := h.deps.ListGavelspaces.Execute(ctx, q)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the gavelspaces: %w", err)
 	}
 
 	items := make([]gen.Gavelspace, 0, len(res.Items))
@@ -104,7 +104,7 @@ func (h *Handler) CreateGavelspace(ctx context.Context, req gen.CreateGavelspace
 		case classified && kind == apperr.Validation:
 			return gen.CreateGavelspace400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(reason)}, nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("create the gavelspace: %w", err)
 		}
 	}
 	return gen.CreateGavelspace201JSONResponse{Name: res.Name}, nil
@@ -118,14 +118,14 @@ func (h *Handler) GetGavelspace(ctx context.Context, req gen.GetGavelspaceReques
 
 	q, err := gsget.NewQuery(principal.TenantID, req.Name)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("build the query of the gavelspace: %w", err)
 	}
 	detail, err := h.deps.GetGavelspace.Execute(ctx, q)
 	if err != nil {
 		if kind, reason, classified := apperr.ReasonOf(err); classified && kind == apperr.NotFound {
 			return gen.GetGavelspace404JSONResponse{NotFoundJSONResponse: httpx.NotFound(reason)}, nil
 		}
-		return nil, err
+		return nil, fmt.Errorf("get the gavelspace: %w", err)
 	}
 
 	projects := make([]gen.GavelspaceProject, 0, len(detail.Projects))
@@ -153,7 +153,7 @@ func (h *Handler) DeleteGavelspace(ctx context.Context, req gen.DeleteGavelspace
 		if kind, reason, classified := apperr.ReasonOf(err); classified && kind == apperr.NotFound {
 			return gen.DeleteGavelspace404JSONResponse{NotFoundJSONResponse: httpx.NotFound(reason)}, nil
 		}
-		return nil, err
+		return nil, fmt.Errorf("delete the gavelspace: %w", err)
 	}
 	return gen.DeleteGavelspace204Response{}, nil
 }
@@ -182,7 +182,7 @@ func (h *Handler) DeclareGavelspace(ctx context.Context, req gen.DeclareGavelspa
 		case classified && kind == apperr.Validation:
 			return gen.DeclareGavelspace400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(reason)}, nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("declare the gavelspace: %w", err)
 		}
 	}
 	added := res.Added

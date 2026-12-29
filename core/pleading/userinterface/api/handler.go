@@ -47,11 +47,11 @@ func (h *Handler) ListPleadings(ctx context.Context, req gen.ListPleadingsReques
 	}
 	q, err := pleadinglist.NewQuery(principal.TenantID, projectID, gavelspace, limit, offset)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("build the query of the pleadings: %w", err)
 	}
 	res, err := h.deps.ListPleadings.Execute(ctx, q)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the pleadings: %w", err)
 	}
 	items := make([]gen.Pleading, 0, len(res.Items))
 	for _, p := range res.Items {
@@ -67,14 +67,14 @@ func (h *Handler) GetPleading(ctx context.Context, req gen.GetPleadingRequestObj
 	}
 	q, err := pleadingget.NewQuery(principal.TenantID, req.Id.String())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("build the query of the pleading: %w", err)
 	}
 	detail, err := h.deps.GetPleading.Execute(ctx, q)
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.GetPleading404JSONResponse{NotFoundJSONResponse: httpx.NotFound("pleading not found")}, nil
 		}
-		return nil, err
+		return nil, fmt.Errorf("get the pleading: %w", err)
 	}
 	return gen.GetPleading200JSONResponse(pleadingFromDetail(detail)), nil
 }
@@ -93,14 +93,14 @@ func (h *Handler) ListProjectPleadings(ctx context.Context, req gen.ListProjectP
 		return gen.ListProjectPleadings404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("build the query of the pleadings of the project: %w", err)
 	}
 	res, err := h.deps.ListPleadings.Execute(ctx, query)
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.ListProjectPleadings404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		}
-		return nil, err
+		return nil, fmt.Errorf("list the pleadings of the project: %w", err)
 	}
 	items := make([]gen.Pleading, 0, len(res.Items))
 	for _, p := range res.Items {

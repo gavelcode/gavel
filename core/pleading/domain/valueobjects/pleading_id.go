@@ -17,7 +17,7 @@ func NewPleadingID(value uuid.UUID) PleadingID {
 func ParsePleadingID(s string) (PleadingID, error) {
 	parsedUUID, err := uuid.Parse(s)
 	if err != nil {
-		return PleadingID{}, fmt.Errorf("%w: %v", ErrInvalidPleading, err)
+		return PleadingID{}, fmt.Errorf("%w: %w", ErrInvalidPleading, err)
 	}
 	if parsedUUID == uuid.Nil {
 		return PleadingID{}, fmt.Errorf("%w: id must not be nil uuid", ErrInvalidPleading)

@@ -29,7 +29,7 @@ func TestNewQuery(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			query, err := getbykey.NewQuery(testTenant.String(), testCase.key)
 			if testCase.wantErr {
-				assert.Error(t, err)
+				require.Error(t, err)
 				assert.ErrorIs(t, err, getbykey.ErrInvalidQuery)
 				return
 			}

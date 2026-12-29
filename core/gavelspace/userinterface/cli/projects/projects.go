@@ -102,7 +102,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, s
 	}
 	query, err := showprojects.NewQuery(workspace, queryOptions...)
 	if err != nil {
-		return err
+		return fmt.Errorf("build the query to show the projects of %s: %w", workspace, err)
 	}
 	shown, err := show.Execute(cmd.Context(), query)
 	if err != nil {

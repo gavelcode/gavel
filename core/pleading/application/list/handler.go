@@ -66,7 +66,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 	items, total, err := h.lister.ListByProject(ctx, tenantID, projectID, inProjects, query.Limit(), query.Offset())
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("list the pleadings of project %s: %w", projectID, err)
 	}
 	if len(items) == 0 {
 		return Result{Items: items, Total: total}, nil

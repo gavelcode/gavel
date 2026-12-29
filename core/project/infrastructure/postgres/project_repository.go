@@ -25,12 +25,16 @@ func NewRepository(db *database.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) Save(ctx context.Context, project aggregates.Project) error {
+func (r *Repository) Save(ctx context.Context, project aggregates.Project) (err error) {
 	transaction, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
-	defer func() { _ = transaction.Rollback() }()
+	defer func() {
+		if rollbackErr := transaction.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			err = errors.Join(err, fmt.Errorf("roll back the save of project %s: %w", project.ID(), rollbackErr))
+		}
+	}()
 
 	if err := r.writeProject(ctx, transaction, project); err != nil {
 		return err
@@ -44,7 +48,10 @@ func (r *Repository) Save(ctx context.Context, project aggregates.Project) error
 		return fmt.Errorf("replace quality gate rules: %w", err)
 	}
 
-	return transaction.Commit()
+	if err := transaction.Commit(); err != nil {
+		return fmt.Errorf("commit the save of project %s: %w", project.ID(), err)
+	}
+	return nil
 }
 
 func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
@@ -87,7 +94,7 @@ func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx,
 func (r *Repository) replaceLanguages(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
 	_, err := transaction.ExecContext(ctx, "DELETE FROM project_languages WHERE project_id = ?", project.ID().UUID())
 	if err != nil {
-		return err
+		return fmt.Errorf("delete the languages of project %s: %w", project.ID(), err)
 	}
 
 	for _, lang := range project.Languages() {
@@ -95,7 +102,7 @@ func (r *Repository) replaceLanguages(ctx context.Context, transaction *database
 			INSERT INTO project_languages (project_id, language) VALUES (?, ?)
 		`, project.ID().UUID(), lang.String())
 		if err != nil {
-			return err
+			return fmt.Errorf("insert language %s of project %s: %w", lang, project.ID(), err)
 		}
 	}
 	return nil
@@ -104,13 +111,13 @@ func (r *Repository) replaceLanguages(ctx context.Context, transaction *database
 func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
 	_, err := transaction.ExecContext(ctx, "DELETE FROM project_quality_gate_rules WHERE project_id = ?", project.ID().UUID())
 	if err != nil {
-		return err
+		return fmt.Errorf("delete the quality gate rules of project %s: %w", project.ID(), err)
 	}
 
 	for sortOrder, rule := range project.GatePolicy().Rules() {
 		strategyType, strategyParams, err := serializeRule(rule)
 		if err != nil {
-			return err
+			return fmt.Errorf("serialize the %s rule of project %s: %w", rule.Subtype(), project.ID(), err)
 		}
 		_, err = transaction.ExecContext(ctx, `
 			INSERT INTO project_quality_gate_rules
@@ -119,7 +126,7 @@ func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *d
 		`, project.ID().UUID(), rule.Subtype(),
 			strategyType, strategyParams, sortOrder, rule.MinResolved(), rule.MinDelta())
 		if err != nil {
-			return err
+			return fmt.Errorf("insert the %s rule of project %s: %w", rule.Subtype(), project.ID(), err)
 		}
 	}
 	return nil
@@ -173,7 +180,7 @@ func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectI
 		"SELECT id, key, name, target_pattern, default_branch, former_default_branches, quality_gate_decided, version FROM projects WHERE id = ? AND tenant_id = ?",
 		projectID.UUID(), tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &formerColumn, &gateDecided, &version)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return aggregates.Project{}, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, projectID.String())
 		}
 		return aggregates.Project{}, fmt.Errorf("query project: %w", err)
@@ -216,20 +223,23 @@ func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectI
 	return project, nil
 }
 
-func (r reading) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]language.Language, error) {
+func (r reading) loadLanguages(ctx context.Context, projectID uuid.UUID) (languages []language.Language, err error) {
 	rows, err := r.transaction.QueryContext(ctx, `
 		SELECT language FROM project_languages WHERE project_id = ?
 	`, projectID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query the languages: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			languages, err = nil, fmt.Errorf("close the languages: %w", closeErr)
+		}
+	}()
 
-	var languages []language.Language
 	for rows.Next() {
 		var langStr string
 		if err := rows.Scan(&langStr); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("scan a language: %w", err)
 		}
 		lang, err := language.NewLanguage(langStr)
 		if err != nil {
@@ -237,19 +247,26 @@ func (r reading) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]lang
 		}
 		languages = append(languages, lang)
 	}
-	return languages, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the languages: %w", err)
+	}
+	return languages, nil
 }
 
-func (r reading) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (gatepolicy.Policy, error) {
+func (r reading) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (policy gatepolicy.Policy, err error) {
 	rows, err := r.transaction.QueryContext(ctx, `
 		SELECT subtype, strategy_type, strategy_params, min_resolved, min_delta
 		FROM project_quality_gate_rules
 		WHERE project_id = ? ORDER BY sort_order
 	`, projectID)
 	if err != nil {
-		return gatepolicy.Policy{}, err
+		return gatepolicy.Policy{}, fmt.Errorf("query the quality gate rules: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			policy, err = gatepolicy.Policy{}, fmt.Errorf("close the quality gate rules: %w", closeErr)
+		}
+	}()
 
 	var rules []gatepolicy.Rule
 	for rows.Next() {
@@ -257,7 +274,7 @@ func (r reading) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (gatep
 		var minResolved sql.NullInt64
 		var minDelta sql.NullFloat64
 		if err := rows.Scan(&subtype, &strategyType, &strategyParams, &minResolved, &minDelta); err != nil {
-			return gatepolicy.Policy{}, err
+			return gatepolicy.Policy{}, fmt.Errorf("scan a quality gate rule: %w", err)
 		}
 		var conditions []gatepolicy.RuleOption
 		if minResolved.Valid {
@@ -273,14 +290,14 @@ func (r reading) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (gatep
 		rules = append(rules, rule)
 	}
 	if err := rows.Err(); err != nil {
-		return gatepolicy.Policy{}, err
+		return gatepolicy.Policy{}, fmt.Errorf("read the quality gate rules: %w", err)
 	}
 
-	policy, err := gatepolicy.NewPolicy(rules)
+	built, err := gatepolicy.NewPolicy(rules)
 	if err != nil {
 		return gatepolicy.Policy{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("build gate policy: %w", err))
 	}
-	return policy, nil
+	return built, nil
 }
 
 func formerBranchesColumn(project aggregates.Project) (string, error) {

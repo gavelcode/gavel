@@ -95,7 +95,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		if wErr := write(writer, ui.PhaseItem(placement.WrittenTo, "FAILED", false)); wErr != nil {
 			return wErr
 		}
-		return err
+		return fmt.Errorf("write %s: %w", placement.WrittenTo, err)
 	}
 	if result.AlreadyDeclared {
 		return write(writer, existingConfig(result.ConfigPath, result.WrittenWithForce)+repairAdvice(loadgavelspace.ReapplyCommand(result.ConfigPath)))

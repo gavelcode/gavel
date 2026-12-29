@@ -50,11 +50,14 @@ func TestNewGavelspaceName(t *testing.T) {
 }
 
 func TestGavelspaceNameEqualAndZero(t *testing.T) {
-	a, _ := valueobjects.NewGavelspaceID("ns")
-	b, _ := valueobjects.NewGavelspaceID("ns")
-	c, _ := valueobjects.NewGavelspaceID("other")
-	assert.True(t, a.Equal(b))
-	assert.False(t, a.Equal(c))
-	assert.False(t, a.IsZero())
+	first, err := valueobjects.NewGavelspaceID("ns")
+	require.NoError(t, err)
+	second, err := valueobjects.NewGavelspaceID("ns")
+	require.NoError(t, err)
+	other, err := valueobjects.NewGavelspaceID("other")
+	require.NoError(t, err)
+	assert.True(t, first.Equal(second))
+	assert.False(t, first.Equal(other))
+	assert.False(t, first.IsZero())
 	assert.True(t, valueobjects.GavelspaceID{}.IsZero())
 }

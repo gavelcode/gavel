@@ -32,7 +32,7 @@ func TestNewQuery(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			query, err := list.NewQuery(testTenant.String(), testCase.limit, testCase.offset)
 			if testCase.wantErr {
-				assert.Error(t, err)
+				require.Error(t, err)
 				assert.ErrorIs(t, err, list.ErrInvalidQuery)
 				return
 			}

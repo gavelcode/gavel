@@ -47,11 +47,11 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	}
 	query, err := validateworkspace.NewQuery(workspace, queryOptions...)
 	if err != nil {
-		return err
+		return fmt.Errorf("build the query to validate %s: %w", workspace, err)
 	}
 	result, err := handler.Execute(cmd.Context(), query)
 	if err != nil {
-		return err
+		return fmt.Errorf("validate %s: %w", workspace, err)
 	}
 
 	if len(result.Issues) == 0 {

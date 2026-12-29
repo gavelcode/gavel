@@ -70,7 +70,10 @@ func listIn(ctx context.Context, reader database.Querier, tenantID tenant.Tenant
 		}
 		items = append(items, summary)
 	}
-	return items, total, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read gavelspaces: %w", err)
+	}
+	return items, total, nil
 }
 
 func (q *GavelspaceFinder) GetByName(ctx context.Context, tenantID tenant.TenantID, name string) (*gsget.Record, error) {

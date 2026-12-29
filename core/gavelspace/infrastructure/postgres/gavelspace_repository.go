@@ -23,12 +23,16 @@ func NewRepository(db *database.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) Save(ctx context.Context, gavelspace gavelspaceagg.Gavelspace) error {
+func (r *Repository) Save(ctx context.Context, gavelspace gavelspaceagg.Gavelspace) (err error) {
 	transaction, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
-	defer func() { _ = transaction.Rollback() }()
+	defer func() {
+		if rollbackErr := transaction.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			err = errors.Join(err, fmt.Errorf("roll back the save of gavelspace %s: %w", gavelspace.ID(), rollbackErr))
+		}
+	}()
 
 	if err := lockGavelspacesOf(ctx, transaction, gavelspace.TenantID()); err != nil {
 		return err
@@ -123,7 +127,7 @@ func (r *Repository) replaceProjects(ctx context.Context, transaction *database.
 		"DELETE FROM gavelspace_projects WHERE gavelspace_name = ? AND tenant_id = ?",
 		gavelspace.ID().String(), gavelspace.TenantID().UUID())
 	if err != nil {
-		return err
+		return fmt.Errorf("delete the projects of gavelspace %s: %w", gavelspace.ID(), err)
 	}
 	for _, project := range gavelspace.Projects() {
 		_, err = transaction.ExecContext(ctx, `
@@ -134,13 +138,13 @@ func (r *Repository) replaceProjects(ctx context.Context, transaction *database.
 			return &contestedProjectError{project: project}
 		}
 		if err != nil {
-			return err
+			return fmt.Errorf("insert project %s of gavelspace %s: %w", project, gavelspace.ID(), err)
 		}
 	}
 	return nil
 }
 
-func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, name gavelspacevo.GavelspaceID) (gavelspaceagg.Gavelspace, error) {
+func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, name gavelspacevo.GavelspaceID) (_ gavelspaceagg.Gavelspace, err error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT g.version, gp.project_id
 		FROM gavelspaces g
@@ -151,7 +155,11 @@ func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, n
 	if err != nil {
 		return gavelspaceagg.Gavelspace{}, fmt.Errorf("query gavelspace: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("close gavelspace %s: %w", name, closeErr)
+		}
+	}()
 
 	var version int
 	var projects []projectvo.ProjectID

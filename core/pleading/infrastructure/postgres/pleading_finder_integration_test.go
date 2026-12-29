@@ -151,9 +151,9 @@ func TestFinderReturnsErrorOnCancelledContext(t *testing.T) {
 	cancel()
 
 	_, _, err := finder.ListByProject(ctx, testTenantID, projectvo.ProjectID{}, nil, 10, 0)
-	assert.Error(t, err)
+	require.Error(t, err)
 	_, err = finder.GetByID(ctx, testTenantID, pleadingvo.NewPleadingID(uuid.New()))
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.NotErrorIs(t, err, pleadingagg.ErrPleadingNotFound)
 }
 

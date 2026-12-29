@@ -279,7 +279,7 @@ func TestCoreProjectRepoSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	cancel()
 
 	err = repo.Save(ctx, project)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "begin tx")
 }
 
@@ -296,7 +296,7 @@ func TestCoreProjectRepoFindByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	cancel()
 
 	_, err = repo.FindByID(cancelledCtx, testTenantID, project.ID())
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "begin read of project")
 }
 
@@ -318,7 +318,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedStrategyType(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = repo.FindByID(ctx, testTenantID, project.ID())
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load quality gate")
 }
 
@@ -362,7 +362,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedStrategyParams(t *testing.T) 
 			require.NoError(t, err)
 
 			_, err = repo.FindByID(ctx, testTenantID, project.ID())
-			assert.Error(t, err)
+			require.Error(t, err)
 			assert.Contains(t, err.Error(), "load quality gate")
 		})
 	}
@@ -386,7 +386,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedSubtype(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = repo.FindByID(ctx, testTenantID, project.ID())
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load quality gate")
 }
 
@@ -409,7 +409,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedLanguage(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = repo.FindByID(ctx, testTenantID, project.ID())
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load languages")
 }
 
@@ -553,12 +553,13 @@ func TestCoreProjectRepoSaveReturnsErrorOnLanguageInsertFailure(t *testing.T) {
 		"ALTER TABLE project_languages ADD COLUMN extra TEXT NOT NULL")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, cleanupErr := testDB.ExecContext(context.Background(),
 			"ALTER TABLE project_languages DROP COLUMN extra")
+		require.NoError(t, cleanupErr)
 	})
 
 	err = repo.Save(ctx, project)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "replace languages")
 }
 
@@ -576,12 +577,13 @@ func TestCoreProjectRepoSaveReturnsErrorOnQualityGateInsertFailure(t *testing.T)
 		"ALTER TABLE project_quality_gate_rules ADD COLUMN extra TEXT NOT NULL")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, cleanupErr := testDB.ExecContext(context.Background(),
 			"ALTER TABLE project_quality_gate_rules DROP COLUMN extra")
+		require.NoError(t, cleanupErr)
 	})
 
 	err = repo.Save(ctx, project)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "replace quality gate rules")
 }
 
@@ -598,12 +600,13 @@ func TestCoreProjectRepoFindReturnsErrorOnLanguagesQueryFailure(t *testing.T) {
 		"ALTER TABLE project_languages RENAME TO project_languages_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, cleanupErr := testDB.ExecContext(context.Background(),
 			"ALTER TABLE project_languages_corrupted RENAME TO project_languages")
+		require.NoError(t, cleanupErr)
 	})
 
 	_, err = repo.FindByID(ctx, testTenantID, project.ID())
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load languages")
 }
 
@@ -620,12 +623,13 @@ func TestCoreProjectRepoFindReturnsErrorOnQualityGateQueryFailure(t *testing.T) 
 		"ALTER TABLE project_quality_gate_rules RENAME TO project_quality_gate_rules_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, cleanupErr := testDB.ExecContext(context.Background(),
 			"ALTER TABLE project_quality_gate_rules_corrupted RENAME TO project_quality_gate_rules")
+		require.NoError(t, cleanupErr)
 	})
 
 	_, err = repo.FindByID(ctx, testTenantID, project.ID())
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load quality gate")
 }
 

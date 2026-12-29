@@ -188,7 +188,7 @@ func TestTrends_ServerUnreachableGivesActionableError(t *testing.T) {
 }
 
 func TestTrends_AForbiddenAnswerSaysTheTokenNeedsTheReadScope(t *testing.T) {
-	connect := connectorOver(&fakeFinder{defaultBranch: "main", err: fmt.Errorf("list project casefiles: status 403: %w", listserverruns.ErrForbidden)})
+	connect := connectorOver(&fakeFinder{defaultBranch: "main", err: fmt.Errorf("list project casefiles: %w", refusedWithError{reason: "this token may not read the casefiles of a project: it has no read scope", missing: true})})
 	cmd := trends.NewCommand(echoServers{}, connect)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
@@ -197,7 +197,22 @@ func TestTrends_AForbiddenAnswerSaysTheTokenNeedsTheReadScope(t *testing.T) {
 	err := cmd.Execute()
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "the token needs the read scope")
+	assert.Contains(t, err.Error(), "create a token with the read scope")
+	assert.ErrorIs(t, err, listserverruns.ErrForbidden)
+}
+
+func TestTrends_ARefusalThatIsNotAMissingScopeSaysWhatTheServerSaidAndNotTheScope(t *testing.T) {
+	connect := connectorOver(&fakeFinder{defaultBranch: "main", err: fmt.Errorf("list project casefiles: %w", refusedWithError{reason: "the password must be changed before anything else"})})
+	cmd := trends.NewCommand(echoServers{}, connect)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the password must be changed before anything else")
+	assert.NotContains(t, err.Error(), "read scope")
 	assert.ErrorIs(t, err, listserverruns.ErrForbidden)
 }
 
@@ -766,7 +781,8 @@ func TestTrendsDownwardArrow(t *testing.T) {
 	err := cmd.Execute()
 
 	require.NoError(t, err)
-	assert.Contains(t, buf.String(), "▼")
+	assert.Contains(t, buf.String(), "Coverage: 80.0% (↓ -10.0% over 2 runs, worsening)")
+	assert.Contains(t, buf.String(), "Findings: 10 (↑ +7 over 2 runs, worsening)")
 }
 
 func TestTrendsTimeAgoMinutes(t *testing.T) {
@@ -887,6 +903,16 @@ func TestTrendsAnArrowOfNoChangeNeverSitsNextToALoss(t *testing.T) {
 
 	require.NoError(t, cmd.Execute())
 
-	assert.Contains(t, buf.String(), "▼ -0.1%")
-	assert.NotContains(t, buf.String(), "→ -")
+	assert.Contains(t, buf.String(), "↓ -0.1%")
+	assert.NotContains(t, buf.String(), "= -")
 }
+
+type refusedWithError struct {
+	reason  string
+	missing bool
+}
+
+func (e refusedWithError) Error() string           { return "status 403: " + e.reason }
+func (e refusedWithError) Is(target error) bool    { return target == listserverruns.ErrForbidden }
+func (e refusedWithError) Reason() string          { return e.reason }
+func (e refusedWithError) MissingPermission() bool { return e.missing }

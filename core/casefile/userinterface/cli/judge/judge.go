@@ -14,6 +14,8 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
@@ -90,7 +92,7 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	}
 	runner.log.Debug("resolved workspace", "path", workspace)
 
-	command, err := commandOf(workspace, opts)
+	command, err := commandOf(workspace, opts, cmd.Flags().Changed)
 	if err != nil {
 		return err
 	}
@@ -122,22 +124,22 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	return nil
 }
 
-func commandOf(workspace string, opts RunOptions) (judgeworkspace.Command, error) {
+func commandOf(workspace string, opts RunOptions, changed func(string) bool) (judgeworkspace.Command, error) {
+	if changed("pr-number") && opts.PRNumber == 0 {
+		return judgeworkspace.Command{}, errors.New("--pr-number must be a positive number")
+	}
 	options := []judgeworkspace.CommandOption{
 		judgeworkspace.WithConfig(opts.Config),
-		judgeworkspace.WithProject(opts.Project),
-		judgeworkspace.WithTargetFile(opts.TargetFile),
 		judgeworkspace.WithServer(opts.ServerURL, opts.ServerToken),
-		judgeworkspace.WithCommit(opts.CommitSHA),
-		judgeworkspace.WithBranch(opts.Branch),
 		judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{
-			Number: max(opts.PRNumber, 0),
+			Number: opts.PRNumber,
 			Title:  opts.PRTitle,
 			Author: opts.PRAuthor,
 			Branch: opts.PRBranch,
 			Target: opts.PRTarget,
 		}),
 	}
+	options = append(options, givenOptions(opts, changed)...)
 	if opts.Absolute {
 		options = append(options, judgeworkspace.Absolute())
 	}
@@ -151,10 +153,46 @@ func commandOf(workspace string, opts RunOptions) (judgeworkspace.Command, error
 		options = append(options, judgeworkspace.DryRun())
 	}
 	command, err := judgeworkspace.NewCommand(workspace, options...)
+	var empty judgeworkspace.EmptyOptionError
+	if errors.As(err, &empty) {
+		return judgeworkspace.Command{}, fmt.Errorf("--%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", empty.Option)
+	}
+	var invalid judgeworkspace.PullRequestError
+	if errors.As(err, &invalid) {
+		return judgeworkspace.Command{}, errors.New(pullRequestFlagMessage(invalid))
+	}
 	if err != nil {
 		return judgeworkspace.Command{}, fmt.Errorf("build the judge command: %w", err)
 	}
 	return command, nil
+}
+
+func givenOptions(opts RunOptions, changed func(string) bool) []judgeworkspace.CommandOption {
+	var given []judgeworkspace.CommandOption
+	if changed("project") || opts.Project != "" {
+		given = append(given, judgeworkspace.WithProject(opts.Project))
+	}
+	if changed("target-file") || opts.TargetFile != "" {
+		given = append(given, judgeworkspace.WithTargetFile(opts.TargetFile))
+	}
+	if changed("commit") || opts.CommitSHA != "" {
+		given = append(given, judgeworkspace.WithCommit(opts.CommitSHA))
+	}
+	if changed("branch") || opts.Branch != "" {
+		given = append(given, judgeworkspace.WithBranch(opts.Branch))
+	}
+	return given
+}
+
+func pullRequestFlagMessage(invalid judgeworkspace.PullRequestError) string {
+	flag := "--pr-" + string(invalid.Field)
+	switch invalid.Problem {
+	case judgeworkspace.NumberNotPositive:
+		return flag + " must be a positive number"
+	case judgeworkspace.NeedsTheTitle:
+		return flag + " is required with --pr-number: a pull request is filed with a title"
+	}
+	return flag + " needs --pr-number: it only means something with the number of the pull request"
 }
 
 func summariesOf(results []judgeworkspace.ProjectResult) []render.ProjectSummary {
@@ -170,6 +208,8 @@ func summariesOf(results []judgeworkspace.ProjectResult) []render.ProjectSummary
 
 			NewViolations: projResult.Newness.NewViolations,
 			NotCompared:   notComparedOf(projResult.Newness),
+
+			NotJudged: !projResult.Judged(),
 
 			CoverageDisplay: coverageDisplay(projResult),
 		})
@@ -207,6 +247,12 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 			if _, err := fmt.Fprint(writer, render.Note(note.Text())); err != nil {
 				return err
 			}
+		}
+		if !projResult.Judged() {
+			if _, err := fmt.Fprint(writer, render.NotJudgedVerdict(projResult.Name, elapsed)); err != nil {
+				return err
+			}
+			continue
 		}
 		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, countsOf(projResult), projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
 			return err
@@ -255,7 +301,7 @@ func countsOf(result judgeworkspace.ProjectResult) render.Counts {
 }
 
 func judgedLine(result judgeworkspace.ProjectResult) string {
-	if result.JudgedBy == judgeworkspace.JudgedByServer {
+	if result.JudgedBy == judgeworkspace.JudgedByServer && result.GateFrom != preparegate.FromNone {
 		return render.JudgedByServer(result.ServerURL)
 	}
 	return render.JudgedWithGate(result.Name, result.GateFrom, result.ServerURL)
@@ -341,6 +387,8 @@ func explained(err error) error {
 	var baseline judgeworkspace.BaselineOnServerUnreadableError
 	var gate judgeworkspace.GateOnServerUnreadableError
 	switch {
+	case errors.Is(err, sendtoserver.ErrNotAuthenticated):
+		return err
 	case errors.Is(err, judgeworkspace.ErrStructureInvalid):
 		return errors.New("gavel structure invalid — run `gavel validate` to see what is missing and the command that repairs it")
 	case errors.As(err, &baseline):

@@ -41,6 +41,8 @@ var validUnits = map[string]Unit{
 
 func (u Unit) String() string { return u.value }
 
+const ConditionResolved = "resolved"
+
 type Condition struct {
 	name     string
 	operator Operator

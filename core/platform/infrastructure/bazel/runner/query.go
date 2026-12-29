@@ -17,7 +17,7 @@ func queryTargetsOfKind(ctx context.Context, cmd CommandRunner, workspace, patte
 	}
 
 	expr := fmt.Sprintf(`kind("^(%s)$", %s)`, strings.Join(kinds, "|"), pattern)
-	stdout, stderr, err := cmd.Run(ctx, workspace, "bazel", "query", expr, "--output=label", "--keep_going")
+	stdout, stderr, err := cmd.Run(ctx, workspace, "bazel", withPlainText("query", expr, "--output=label", "--keep_going")...)
 	if err != nil {
 		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 3 && len(stdout) > 0 {
 			return parseQueryLabels(stdout), nil

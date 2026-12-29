@@ -48,7 +48,7 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 
 	resolver := gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database)))
 	keys := projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database)))
-	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), resolver, memory.LocalRegistry{})
+	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), resolver, memory.LocalRegistry{}, keys)
 	listFindings := findinglist.NewHandler(casefilepostgres.NewFindingFinder(database), resolver, keys, followedbranches.New(getfollowedbranches.NewHandler(projectpostgres.NewProjectFinder(database))))
 	tenantID := testTenantID.String()
 

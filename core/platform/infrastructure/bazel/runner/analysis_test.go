@@ -1,12 +1,15 @@
 package runner
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -205,6 +208,8 @@ func TestBuildBazelArgs_CoverageWithoutOptionsIsTheCommandLineItAlwaysWas(t *tes
 	assert.Equal(t, []string{
 		"coverage",
 		"--config=ci",
+		"--color=no",
+		"--noshow_timestamps",
 		"--ui_event_filters=+info",
 		"--aspects=@gavel//a:defs.bzl%lint_a",
 		"--output_groups=gavel_submissions",
@@ -451,10 +456,11 @@ func TestRunAnalysis_BuildFailedWithoutAnEventFileReturnsTheBazelOutput(t *testi
 
 	_, err := runAnalysis(t.Context(), fake, analysisConfig("//core/..."))
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "analysis: bazel build")
-	assert.Contains(t, err.Error(), "build error")
-	assert.Contains(t, err.Error(), "no such package")
+	var failed RunFailedError
+	require.ErrorAs(t, err, &failed)
+	assert.Equal(t, "bazel failed: no such package", err.Error())
+	assert.Contains(t, failed.Detail(), "bazel build")
+	assert.ErrorContains(t, failed.Cause, "build error")
 }
 
 func TestRunAnalysis_SuccessfulBuildWithoutAnEventFileIsAnError(t *testing.T) {
@@ -598,9 +604,11 @@ func TestRunAnalysis_AnyOtherFailureOfTheCoverageRunWithoutResultsStaysAnError(t
 		t.Run(fmt.Sprintf("exit %d", code), func(t *testing.T) {
 			_, err := coverageRunWithExit(t, code, true)
 
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), "analysis: bazel")
-			assert.Contains(t, err.Error(), "Executed 2 out of 2 tests")
+			var failed RunFailedError
+			require.ErrorAs(t, err, &failed)
+			assert.Equal(t, fmt.Sprintf("bazel failed: exit status %d", code), err.Error())
+			assert.Contains(t, failed.Detail(), "bazel coverage")
+			assert.Contains(t, failed.Detail(), "Executed 2 out of 2 tests")
 		})
 	}
 }
@@ -620,14 +628,14 @@ func TestRunAnalysis_ACoverageRunWithAnUnreadableStreamStaysAnErrorEvenOnABuildF
 	_, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "analysis: bazel")
+	assert.Contains(t, err.Error(), "bazel failed")
 }
 
 func TestRunAnalysis_AnAspectRunThatCollectedNothingAndFailedStaysAnError(t *testing.T) {
 	_, err := coverageRunWithExit(t, 1, false)
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "analysis: bazel")
+	assert.Contains(t, err.Error(), "bazel failed")
 }
 
 func TestRunAnalysis_NonCoverageRunKeepsAbortingOnFailureWithNothingCollected(t *testing.T) {
@@ -1060,5 +1068,44 @@ func TestRunAnalysis_ATestOfAnExternalRepositoryIsNeverReadFromTheMainRepository
 			require.Error(t, result.CoverageWarning)
 			assert.Contains(t, result.CoverageWarning.Error(), label)
 		})
+	}
+}
+
+func TestRunAnalysis_ARunCutWhenSomeTargetsHadReportedIsNeverJudged(t *testing.T) {
+	cases := map[string]struct {
+		timedOut bool
+		reason   string
+	}{
+		"the time allowed ran out": {timedOut: true, reason: "the time allowed for the run (--timeout) ran out while bazel was working"},
+		"interrupted":              {reason: "the run was interrupted while bazel was working"},
+	}
+	for name, each := range cases {
+		for _, coverage := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s with coverage %t", name, coverage), func(t *testing.T) {
+				dir := t.TempDir()
+				writeFile(t, dir, "core/core.golangci.sarif", `{"runs":[]}`)
+				ctx, cancel := context.WithCancel(t.Context())
+				if each.timedOut {
+					cancel()
+					ctx, cancel = context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+				}
+				defer cancel()
+				stream := bepHook(t, dir, []string{"core/core.golangci.sarif"}, false)
+				fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("INFO: Elapsed time"), Err: errors.New("signal: killed")}}, runHook: func(dir string, args []string) {
+					stream(dir, args)
+					cancel()
+				}}
+				config := analysisConfig("//core/...")
+				config.IncludeCoverage = coverage
+
+				result, err := runAnalysis(ctx, fake, config)
+
+				assert.Nil(t, result)
+				var failed RunFailedError
+				require.ErrorAs(t, err, &failed)
+				assert.True(t, failed.OfTheWorkspace())
+				assert.Equal(t, each.reason, failed.Reason)
+			})
+		}
 	}
 }

@@ -267,3 +267,21 @@ func TestCommandBridgesAreDefensivelyCopied(t *testing.T) {
 
 	assert.Equal(t, "todo", cmd.Bridges()[0].Name)
 }
+
+type ofTheWorkspace interface{ OfTheWorkspace() bool }
+
+func TestExecute_ABridgeCutByTheEndOfTheRunStopsTheWorkspaceInsteadOfNotReporting(t *testing.T) {
+	expired, cancel := context.WithCancel(context.Background())
+	cancel()
+	bridges := &fakeBridgeCollector{errs: map[string]error{"todo": errors.New("signal: killed")}}
+	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true, collectevidence.WithBridges([]collectevidence.BridgeSpec{bridgeSpec()}))
+	require.NoError(t, err)
+
+	_, err = bridgeHandler(bridges).Execute(expired, cmd)
+
+	var stops ofTheWorkspace
+	require.ErrorAs(t, err, &stops)
+	assert.True(t, stops.OfTheWorkspace())
+	assert.Contains(t, err.Error(), "interrupted")
+	assert.Contains(t, err.Error(), "todo")
+}

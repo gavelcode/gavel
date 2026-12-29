@@ -92,6 +92,7 @@ func (b *BatchRunner) RunAnalysis(ctx context.Context, config runner.AnalysisCon
 		served.CoverageData = coverage.CoverageData
 		served.CoverageWarning = coverage.CoverageWarning
 		served.Tests = coverage.Tests
+		served.FailedTests = coverage.FailedTests
 	}
 	return served, nil
 }

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -63,14 +64,16 @@ type noTargetBuilds struct {
 }
 
 type lintProject struct {
-	Name         string           `json:"name"`
-	TargetFile   string           `json:"target_file,omitempty"`
-	Delta        *judgeDelta      `json:"delta,omitempty"`
-	Newness      judgeNewness     `json:"newness"`
-	NobodyLooked bool             `json:"nobody_looked,omitempty"`
-	Findings     []lintFinding    `json:"findings"`
-	Violations   []judgeViolation `json:"violations,omitempty"`
-	Notes        []judgeNote      `json:"notes"`
+	judgement
+	Name               string           `json:"name"`
+	TargetFile         string           `json:"target_file,omitempty"`
+	Delta              *judgeDelta      `json:"delta,omitempty"`
+	Newness            judgeNewness     `json:"newness"`
+	NobodyLooked       bool             `json:"nobody_looked,omitempty"`
+	Findings           []lintFinding    `json:"findings"`
+	Violations         []judgeViolation `json:"violations,omitempty"`
+	Notes              []judgeNote      `json:"notes"`
+	AnalysisIncomplete bool             `json:"analysis_incomplete"`
 }
 
 func (project lintProject) nobodyLooked() bool {
@@ -88,6 +91,9 @@ func lintFileArgs(input LintFileInput) []string {
 }
 
 func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (string, error) {
+	if strings.TrimSpace(input.File) == "" {
+		return "", errors.New("file must not be empty: name the file that changed, relative to the workspace root")
+	}
 	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, lintFileArgs(input)...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel lint: %w", err)
@@ -110,6 +116,9 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 	var found sortedFindings
 	var violations packageViolations
 	for _, project := range resp.Projects {
+		if !project.judged() {
+			continue
+		}
 		target := project.TargetFile
 		if target == "" {
 			target = path.Clean(filepath.ToSlash(input.File))
@@ -127,7 +136,7 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			found.keep(project.Name, finding)
 		}
 	}
-	return renderFileFindings(file, found, violations, input.IncludeAccepted, notesBlock(notesOfLint(resp)), incompleteIn(notesOfLint(resp)), unlooked), nil
+	return renderFileFindings(file, found, violations, input.IncludeAccepted, notesAndAgainst(notesOfLint(resp)), incompleteIn(notesOfLint(resp)), unlooked), nil
 }
 
 type packageViolations struct {

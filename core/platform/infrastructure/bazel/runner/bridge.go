@@ -91,6 +91,7 @@ func buildBridgeArgs(config BridgeConfig, bepPath string) ([]string, error) {
 		return nil, err
 	}
 	args = append(args, configArgs...)
+	args = append(args, plainText...)
 	args = append(args,
 		"--aspects="+config.Aspect,
 		"--output_groups="+submissionsOutputGroup,

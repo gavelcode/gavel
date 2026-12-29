@@ -62,6 +62,20 @@ func TestMapSubmitResult_InAnAbsoluteRunNothingIsNewNorAccepted(t *testing.T) {
 	assert.Equal(t, 1, got.Newness.TotalViolations)
 }
 
+func TestMapSubmitResult_ARunThatCollectedNoArchitectureIsNotAViolationsRunWithoutABaseline(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPreviousFindings: true}}
+	withArchitecture := collectevidence.Result{Evidences: []evidencedto.Evidence{{Architecture: &evidencedto.Architecture{}}}}
+
+	without := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
+	with := judgeworkspace.MapSubmitResult(submitted, withArchitecture, "web", judgeworkspace.Options{})
+	absolute := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{Absolute: true})
+
+	assert.Equal(t, judgeworkspace.NotCollected, without.Newness.Violations)
+	assert.Equal(t, judgeworkspace.NoBaseline, with.Newness.Violations)
+	assert.Equal(t, judgeworkspace.AbsoluteRun, absolute.Newness.Violations)
+	assert.Equal(t, "not_collected", judgeworkspace.NotCollected.Key())
+}
+
 func TestAComparisonSaysInWordsWhyAnAnswerWasNotCompared(t *testing.T) {
 	assert.Equal(t, "compared", judgeworkspace.Compared.String())
 	assert.Equal(t, "no baseline", judgeworkspace.NoBaseline.String())

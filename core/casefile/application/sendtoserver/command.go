@@ -14,6 +14,8 @@ type Ruling struct {
 	Passed  bool
 	Detail  string
 	State   string
+
+	FailedForWhatIsNew *bool
 }
 
 type Verdict struct {

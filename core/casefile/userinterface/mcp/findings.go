@@ -60,7 +60,8 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		return "", fmt.Errorf("parse lint output: %w", err)
 	}
 
-	notes := notesBlock(notesOfLint(resp))
+	notes := notesAndAgainst(notesOfLint(resp))
+	hasNotes := notesBlock(notesOfLint(resp)) != ""
 	incomplete := incompleteIn(notesOfLint(resp))
 	unlooked := projectsNobodyLooked(resp)
 	found := filterFindings(resp, input.Rule, input.Severity)
@@ -72,10 +73,10 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		if incomplete {
 			return notes + "No finding was reported by the part of the analysis that ran.\n", nil
 		}
-		if len(unlooked) == len(resp.Projects) && notes != "" {
+		if len(unlooked) == len(resp.Projects) && hasNotes {
 			return notes, nil
 		}
-		return notes + "No findings.", nil
+		return notes + noFindingsAnswer(resp), nil
 	}
 	if len(found.fresh) == 0 && !input.IncludeAccepted {
 		if filtered {
@@ -98,6 +99,27 @@ func projectsNobodyLooked(resp lintResponse) []string {
 	var names []string
 	for _, project := range resp.Projects {
 		if project.nobodyLooked() {
+			names = append(names, project.Name)
+		}
+	}
+	return names
+}
+
+func noFindingsAnswer(resp lintResponse) string {
+	judged := judgedNames(resp)
+	switch {
+	case len(judged) == len(resp.Projects):
+		return "No findings."
+	case len(judged) == 0:
+		return ""
+	}
+	return "No findings in " + strings.Join(judged, ", ") + ".\n"
+}
+
+func judgedNames(resp lintResponse) []string {
+	var names []string
+	for _, project := range resp.Projects {
+		if project.judged() {
 			names = append(names, project.Name)
 		}
 	}

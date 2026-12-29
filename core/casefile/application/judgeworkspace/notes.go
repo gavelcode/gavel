@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 )
 
 type NoteCode string
@@ -22,6 +24,9 @@ const (
 	NoteNoBaselineForFindings     NoteCode = "no_baseline"
 	NoteNoBaselineForArchitecture NoteCode = "no_architecture_baseline"
 	NoteAbsoluteRun               NoteCode = "absolute_run"
+	NoteNoQualityGate             NoteCode = "no_quality_gate"
+	NoteNotFiled                  NoteCode = "pull_request_not_filed"
+	NoteNotJudged                 NoteCode = storedverdicts.NoteNotJudged
 )
 
 func AllNoteCodes() []NoteCode {
@@ -37,6 +42,9 @@ func AllNoteCodes() []NoteCode {
 		NoteNoBaselineForFindings,
 		NoteNoBaselineForArchitecture,
 		NoteAbsoluteRun,
+		NoteNoQualityGate,
+		NoteNotFiled,
+		NoteNotJudged,
 	}
 }
 
@@ -61,6 +69,9 @@ const (
 )
 
 func (r ProjectResult) Notes() []Note {
+	if !r.Judged() {
+		return []Note{{code: NoteNotJudged, text: sentence(fmt.Sprintf("Project %s was not judged: %s", r.Name, firstLine(r.NotJudged)))}}
+	}
 	var notes []Note
 	notes = append(notes, r.lookingNotes()...)
 	notes = append(notes, r.toolNotes()...)
@@ -70,6 +81,8 @@ func (r ProjectResult) Notes() []Note {
 	notes = append(notes, r.unanalysedNote()...)
 	notes = append(notes, r.coverageNotes()...)
 	notes = append(notes, r.comparisonNotes()...)
+	notes = append(notes, r.gateNotes()...)
+	notes = append(notes, r.filingNotes()...)
 	return notes
 }
 
@@ -85,7 +98,7 @@ func (r ProjectResult) CoverageWarning() string {
 }
 
 func (r ProjectResult) lookingNotes() []Note {
-	if !r.NobodyLooked() {
+	if !r.NobodyLooked() || r.BuildWarning != "" {
 		return nil
 	}
 	if r.TargetFile != "" {
@@ -111,6 +124,9 @@ func (r ProjectResult) toolNotes() []Note {
 }
 
 func (r ProjectResult) unanalysedNote() []Note {
+	if r.TargetFile != "" || r.BuildWarning != "" {
+		return nil
+	}
 	var tools []string
 	for _, tool := range r.UnanalyzedTools {
 		if !slices.ContainsFunc(r.ToolFailures, func(failed evidencedto.ToolFailure) bool { return failed.Tool == tool }) {
@@ -162,6 +178,20 @@ func (r ProjectResult) whyCoverageWasNotMeasured() string {
 		}
 	}
 	return noCoverageData
+}
+
+func (r ProjectResult) gateNotes() []Note {
+	if r.GateFrom != preparegate.FromNone {
+		return nil
+	}
+	return []Note{{code: NoteNoQualityGate, text: fmt.Sprintf("No quality gate is set for %s: nothing was demanded, so PASS says nothing of its quality.", r.Name)}}
+}
+
+func (r ProjectResult) filingNotes() []Note {
+	if r.PullRequestNotFiled == "" {
+		return nil
+	}
+	return []Note{{code: NoteNotFiled, text: sentence("The pull request was not filed: " + r.PullRequestNotFiled)}}
 }
 
 func (r ProjectResult) comparisonNotes() []Note {

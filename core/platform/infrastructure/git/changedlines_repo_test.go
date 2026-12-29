@@ -376,3 +376,77 @@ func TestChangedLinesOfACleanCheckoutAreThoseOfTheCommits(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string][]int{"a.go": {2}, "new.go": {1}}, got)
 }
+
+func TestChangedLinesIgnoresTheInterHunkContextOfTheConfig(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "1\n2\n3\n4\n5\n6\n7\n"})
+	runGit(t, dir, "config", "diff.interHunkContext", "10")
+	writeFile(t, dir, "a.go", "1\nX\n3\n4\n5\nY\n7\n")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"a.go": {2, 6}}, got)
+}
+
+func TestChangedLinesIgnoresTheRenameSettingOfTheConfig(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"old.go": "1\n2\n3\n4\n5\n6\n7\n8\n"})
+	runGit(t, dir, "config", "diff.renames", "false")
+	runGit(t, dir, "mv", "old.go", "new.go")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestChangedLinesDoNotCountWhatTheRemoteBranchBroughtWhenTheLocalOneIsBehind(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	runGit(t, dir, "checkout", "main")
+	runGit(t, dir, "checkout", "-b", "ahead")
+	writeFile(t, dir, "others.go", "theirs\n")
+	commitAll(t, dir, "the work of others")
+	runGit(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+	runGit(t, dir, "checkout", "-b", "mine")
+	writeFile(t, dir, "mine.go", "mine\n")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"mine.go": {1}}, got)
+}
+
+func TestChangedLinesAreTakenFromTheLocalBranchWhenItIsTheNearer(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	runGit(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+	runGit(t, dir, "checkout", "main")
+	writeFile(t, dir, "local.go", "local\n")
+	commitAll(t, dir, "local main moved on")
+	runGit(t, dir, "checkout", "-b", "mine")
+	writeFile(t, dir, "mine.go", "mine\n")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"mine.go": {1}}, got)
+}
+
+func TestBranchIsCalledByItsNameWhenATagHasTheSameOne(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	runGit(t, dir, "tag", "v1.2")
+	runGit(t, dir, "checkout", "-b", "v1.2")
+
+	branch, err := git.NewSourceContext().Branch(context.Background(), dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, "v1.2", branch)
+}
+
+func TestBranchOfADetachedHeadStaysAsItWas(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	runGit(t, dir, "checkout", "--detach")
+
+	branch, err := git.NewSourceContext().Branch(context.Background(), dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, "HEAD", branch)
+}

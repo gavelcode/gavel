@@ -122,3 +122,15 @@ func TestMinNewCodeCoverageNeverReadsAFailedMinimumAsReached(t *testing.T) {
 	assert.False(t, outcome.Passed())
 	assert.Equal(t, "79.9% new code coverage (min 80.0%)", outcome.Detail())
 }
+
+func TestMinNewCodeCoverageNamesTheFilesWhoseNewLinesNoTestCovered(t *testing.T) {
+	strategy, err := qualitygate.NewMinNewCodeCoverage(80)
+	require.NoError(t, err)
+	content, err := coverage.NewPatchContent(7, 10, coverage.Uncovered("b.go", "a.go"))
+	require.NoError(t, err)
+
+	outcome := strategy.Evaluate(content)
+
+	assert.False(t, outcome.Passed())
+	assert.Contains(t, outcome.Detail(), "new lines not covered in: a.go, b.go")
+}

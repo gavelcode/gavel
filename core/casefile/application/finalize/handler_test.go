@@ -198,8 +198,8 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	assert.Equal(t, "failed", bySubtype[evidence.SubtypeArchitecture.String()].State)
 	assert.True(t, bySubtype[evidence.SubtypeCoverage.String()].WasNotEvaluated(), "the coverage rule is not evaluated by a run that collected no coverage")
 	assert.Equal(t, "not_evaluated", bySubtype[evidence.SubtypeCoverage.String()].State)
-	assert.True(t, bySubtype[evidence.SubtypeArchitecture.String()].CountsWhatIsNew, "new violations are what the architecture rule counts")
-	assert.False(t, bySubtype[evidence.SubtypeCoverage.String()].CountsWhatIsNew)
+	assert.True(t, bySubtype[evidence.SubtypeArchitecture.String()].FailedForWhatIsNew, "new violations are what the architecture rule counts")
+	assert.False(t, bySubtype[evidence.SubtypeCoverage.String()].FailedForWhatIsNew)
 	assert.True(t, bySubtype[evidence.SubtypeCoverage.String()].Passed, "a ruling not evaluated keeps passed for older readers")
 }
 

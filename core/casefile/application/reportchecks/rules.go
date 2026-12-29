@@ -71,7 +71,7 @@ func findingsOf(verdicts []storedverdicts.Verdict, newOnly bool) []Finding {
 func projectsOf(verdicts []storedverdicts.Verdict) []Project {
 	projects := make([]Project, 0, len(verdicts))
 	for _, each := range verdicts {
-		project := Project{Name: each.Name, Passed: finalize.Approves(each.Outcome), Coverage: each.CoveragePercent, New: len(each.Findings), Absolute: each.Absolute}
+		project := Project{Name: each.Name, Passed: finalize.Approves(each.Outcome), Coverage: each.CoveragePercent, New: len(each.Findings), Absolute: each.Absolute, NotJudged: each.NotJudged(), AnalysisIncomplete: each.AnalysisIncomplete}
 		for _, failed := range each.ToolFailures {
 			project.Incomplete = append(project.Incomplete, ToolFailure(failed))
 		}
@@ -92,6 +92,9 @@ func violationsOf(verdicts []storedverdicts.Verdict) []Violation {
 	var found []Violation
 	for _, each := range verdicts {
 		for _, stated := range each.Violations {
+			if stated.Status == storedverdicts.StatusExisting {
+				continue
+			}
 			found = append(found, Violation{Rule: stated.Rule, SourcePkg: stated.SourcePkg, TargetPkg: stated.TargetPkg, Message: stated.Message})
 		}
 	}

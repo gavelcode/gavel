@@ -20,7 +20,7 @@ func (g Gate) Evaluate(held dossier.Dossier, compared *comparison.Comparison, ci
 	rulings := g.evaluateRules(held, compared, circumstance)
 	rulings = append(rulings, toolExecutionRuling(held))
 	if result, known := circumstance.Tests(); known {
-		rulings = append(rulings, testsRuling(result))
+		rulings = append(rulings, testsRuling(result, circumstance.FailedTests()))
 	}
 	return rulings
 }
@@ -92,7 +92,7 @@ func evaluateComparison(rule Rule, compared *comparison.Comparison) (bool, strin
 			notCompared = "resolved count not compared: the baseline has no " + rule.Subtype().String()
 		} else {
 			resolved := compared.Resolved(rule.Subtype())
-			condition := verdict.AtLeast("resolved", float64(resolved), float64(*minimum), verdict.UnitCount)
+			condition := verdict.AtLeast(verdict.ConditionResolved, float64(resolved), float64(*minimum), verdict.UnitCount)
 			conditions = append(conditions, condition)
 			if !condition.Passed() {
 				passed = false
@@ -160,10 +160,14 @@ func toolExecutionReasons(failures []toolexecution.Failure) string {
 	return namedlist.New(reasons).Distinct().Summary(maxNamedFailures, "; ")
 }
 
-func testsRuling(result casefilevo.TestResult) verdict.Ruling {
+func testsRuling(result casefilevo.TestResult, failed []string) verdict.Ruling {
 	switch result {
 	case casefilevo.TestsFailed:
-		return verdict.NewRuling(evidence.SubtypeTests, false, "tests failed")
+		detail := "tests failed"
+		if len(failed) > 0 {
+			detail += ": " + namedlist.New(failed).Distinct().Summary(maxNamedFailures, ", ")
+		}
+		return verdict.NewRuling(evidence.SubtypeTests, false, detail)
 	case casefilevo.TestsIncomplete:
 		return verdict.NewRuling(evidence.SubtypeTests, false, "tests could not be fully run")
 	case casefilevo.TestsPassed:

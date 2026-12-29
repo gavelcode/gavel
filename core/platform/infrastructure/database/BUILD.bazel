@@ -51,6 +51,7 @@ go_library(
         "migrations/00034_a_project_belongs_to_one_gavelspace.sql",
         "migrations/00035_pleading_commit_first_seen.sql",
         "migrations/00036_coverage_and_standing_report_kept_by_the_run.sql",
+        "migrations/00037_run_moments_at_one_width.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -79,6 +80,7 @@ go_test(
         "pleading_commit_seen_migration_integration_test.go",
         "pleading_migration_integration_test.go",
         "quality_gate_decided_migration_integration_test.go",
+        "run_moments_migration_integration_test.go",
         "run_totals_migration_integration_test.go",
         "seed_integration_test.go",
         "source_migration_integration_test.go",
@@ -124,6 +126,7 @@ go_test(
         "migrations/00034_a_project_belongs_to_one_gavelspace.sql",
         "migrations/00035_pleading_commit_first_seen.sql",
         "migrations/00036_coverage_and_standing_report_kept_by_the_run.sql",
+        "migrations/00037_run_moments_at_one_width.sql",
     ],
     deps = [
         ":database",

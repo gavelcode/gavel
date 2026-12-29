@@ -734,3 +734,25 @@ func TestRunJudge_ACircleBetweenLayersIsNotAnArrowToNowhere(t *testing.T) {
 	assert.NotContains(t, result, "→ \n")
 	assert.Contains(t, result, "depend on one another in a circle")
 }
+
+func TestRunLintFile_AnEmptyFileIsRefusedAndTheCLIIsNotRun(t *testing.T) {
+	for _, file := range []string{"", "  "} {
+		cli := fakeCLI(t, `{"projects":[]}`)
+
+		result, err := runLintFile(context.Background(), cli, LintFileInput{File: file})
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "file must not be empty")
+		assert.Empty(t, result)
+	}
+}
+
+func TestRunTrends_AnEmptyProjectIsRefusedAndTheCLIIsNotRun(t *testing.T) {
+	cli := fakeCLI(t, `{"entries":[]}`)
+
+	result, err := runTrends(context.Background(), cli, TrendsInput{Project: " "})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "project must not be empty")
+	assert.Empty(t, result)
+}

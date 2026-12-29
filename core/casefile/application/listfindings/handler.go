@@ -35,6 +35,15 @@ func NewHandler(lister Finder, gavelspaces GavelspaceProjects, keys ProjectKeys,
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	tenantID := query.TenantID()
 	filters := query.Filters()
+	if !filters.ProjectID.IsZero() {
+		known, err := h.keys.KeysOf(ctx, tenantID, []projectvo.ProjectID{filters.ProjectID})
+		if err != nil {
+			return Result{}, fmt.Errorf("project %s of the findings: %w", filters.ProjectID, err)
+		}
+		if _, ok := known[filters.ProjectID.String()]; !ok {
+			return Result{}, fmt.Errorf("%w: %s", ErrUnknownProject, filters.ProjectID)
+		}
+	}
 	if filters.Gavelspace != "" {
 		var err error
 		filters.ProjectIDs, err = h.gavelspaces.ProjectIDsOf(ctx, tenantID, filters.Gavelspace)

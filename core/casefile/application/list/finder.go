@@ -14,3 +14,7 @@ type Finder interface {
 type GavelspaceProjects interface {
 	ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, gavelspace string) ([]projectvo.ProjectID, error)
 }
+
+type ProjectKeys interface {
+	KeysOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error)
+}

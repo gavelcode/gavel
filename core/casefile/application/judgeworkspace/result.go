@@ -1,11 +1,13 @@
 package judgeworkspace
 
 import (
+	"slices"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
 const (
@@ -14,40 +16,57 @@ const (
 )
 
 type ProjectResult struct {
-	Name                   string
-	Verdict                string
-	CommitSHA              string
-	Branch                 string
-	StartedAt              time.Time
-	FindingsCount          int
-	ViolationsCount        int
-	CoveragePercent        float64
-	CoverageSkipped        bool
-	NewCodeCoveragePercent float64
-	NewCodeMeasured        bool
-	CoverageByFile         []evidencedto.FileCoverage
-	PreviousCoverageByFile []evidencedto.FileCoverage
-	Rulings                []finalize.RulingView
-	Findings               []evidencedto.Finding
-	Violations             []evidencedto.Violation
-	Delta                  Delta
-	Newness                Newness
-	FirstRun               bool
-	RawSARIFDocs           [][]byte
-	RawLCOV                []byte
-	JudgedBy               string
-	ServerURL              string
-	GateFrom               string
-	TargetFile             string
-	GateAdopted            bool
-	BuildWarning           string
-	CoverageNotes          []CoverageNote
-	NoCoverageData         bool
-	UnanalyzedTools        []string
-	ReportedTools          []string
-	ToolFailures           []evidencedto.ToolFailure
-	ArchitectureCollected  bool
+	Name                      string
+	Verdict                   string
+	CommitSHA                 string
+	Branch                    string
+	StartedAt                 time.Time
+	FindingsCount             int
+	ViolationsCount           int
+	CoveragePercent           float64
+	CoverageSkipped           bool
+	NewCodeCoveragePercent    float64
+	NewCodeMeasured           bool
+	CoverageByFile            []evidencedto.FileCoverage
+	PreviousCoverageByFile    []evidencedto.FileCoverage
+	Rulings                   []finalize.RulingView
+	Findings                  []evidencedto.Finding
+	Violations                []evidencedto.Violation
+	Delta                     Delta
+	Newness                   Newness
+	FirstRun                  bool
+	RawSARIFDocs              [][]byte
+	RawLCOV                   []byte
+	JudgedBy                  string
+	ServerURL                 string
+	GateFrom                  string
+	PullRequestNotFiled       string
+	TargetFile                string
+	GateAdopted               bool
+	BuildWarning              string
+	CoverageNotes             []CoverageNote
+	NoCoverageData            bool
+	CoverageLostToFailedTests bool
+	UnanalyzedTools           []string
+	ReportedTools             []string
+	ToolFailures              []evidencedto.ToolFailure
+	ArchitectureCollected     bool
+	NotJudged                 string
 }
+
+func (r ProjectResult) Judged() bool { return r.NotJudged == "" }
+
+func (r ProjectResult) CoverageMeasured() bool {
+	return r.Judged() && !r.CoverageSkipped && !r.NoCoverageData
+}
+
+func (r ProjectResult) WithoutQualityGate() bool {
+	return !slices.ContainsFunc(r.Rulings, func(ruling finalize.RulingView) bool {
+		return ruling.Subtype != evidence.SubtypeToolExecution.String() && ruling.Subtype != evidence.SubtypeTests.String()
+	})
+}
+
+func (r ProjectResult) AnalysisIncomplete() bool { return len(r.ToolFailures) > 0 }
 
 func (r ProjectResult) NobodyLooked() bool { return len(r.ReportedTools) == 0 }
 
@@ -75,12 +94,13 @@ func (r ProjectResult) ViolationStatus(violation evidencedto.Violation) string {
 
 func (r ProjectResult) Stored() storedverdicts.Verdict {
 	stored := storedverdicts.Verdict{
-		Name:      r.Name,
-		Outcome:   r.Verdict,
-		CommitSHA: r.CommitSHA,
-		Branch:    r.Branch,
-		StartedAt: r.StartedAt,
-		Absolute:  r.Newness.Findings == AbsoluteRun,
+		Name:               r.Name,
+		Outcome:            r.Verdict,
+		CommitSHA:          r.CommitSHA,
+		Branch:             r.Branch,
+		StartedAt:          r.StartedAt,
+		Absolute:           r.Newness.Findings == AbsoluteRun,
+		AnalysisIncomplete: r.AnalysisIncomplete(),
 	}
 	for _, failed := range r.ToolFailures {
 		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure{Tool: failed.Tool, Reason: failed.Reason, Degraded: failed.Degraded})
@@ -88,7 +108,7 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 	for _, note := range r.Notes() {
 		stored.Notes = append(stored.Notes, storedverdicts.Note{Code: string(note.Code()), Text: note.Text()})
 	}
-	if !r.CoverageSkipped && !r.NoCoverageData {
+	if r.CoverageMeasured() {
 		coverage := r.CoveragePercent
 		stored.CoveragePercent = &coverage
 	}

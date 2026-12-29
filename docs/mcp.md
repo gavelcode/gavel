@@ -72,7 +72,11 @@ Every answer that speaks about a project starts with the notes of that
 project: what the reader must know before trusting it (an analysis that was
 incomplete, no baseline to compare with, coverage that was not measured). They
 are the `notes` of `gavel judge --json` word for word, the same list the CLI
-and the GitHub check print; the codes are in `clispec/v1/clispec.yaml`.
+and the GitHub check print; the codes are in `clispec/v1/clispec.yaml`. A
+project that could not be judged (a pattern that matches no target, a Bazel
+that is not installed for it) is a `fail` with the note `not_judged` and its
+reason; the other projects are judged as always. An empty `project`, `file` or
+other input is refused, not read as "everything".
 
 ## Exposed tools
 
@@ -81,10 +85,10 @@ and the GitHub check print; the codes are in `clispec/v1/clispec.yaml`.
 | `gavel_judge` | Run static analyzers and evaluate the quality gate |
 | `gavel_findings` | Discover all findings across a project, with by-rule summary and rule/severity filters |
 | `gavel_lint_file` | Findings of a specific file and architecture violations of its package; circles between layers are only looked for by `gavel_judge` and `gavel_arch` |
-| `gavel_coverage` | Extract coverage percentages, with per-file or per-package (`pkg/...`) uncovered-line breakdown, plus `diff` mode (change since last green baseline) |
+| `gavel_coverage` | Extract coverage percentages, with per-file or per-package (`pkg/...`) uncovered-line breakdown, plus `diff` mode (change since last green baseline, for the `files` or `packages` asked); a project that was not measured answers with its notes |
 | `gavel_validate` | Check that `gavel.yaml`, the Bazel files and `architecture.yml` can be used, with what to do for each problem |
-| `gavel_trends` | Show analysis history (coverage and findings over time); the server token needs the `read` scope |
-| `gavel_arch` | Report architecture (layer) violations for a project |
+| `gavel_trends` | Show analysis history (coverage and findings over time); when the server refuses, the answer says why (a token without the `read` scope is one reason) |
+| `gavel_arch` | Report the new architecture (layer) violations for a project; `include_accepted: true` lists the accepted ones too |
 | `gavel_init` | Initialize Gavel from an existing `gavel.yaml`: replaces `.gavel/gavel.yaml` (or the file named by `config`) and may create `.gavel/architecture.yml`; `from` and `config` both set to the root `gavel.yaml` re-apply it in place |
 
 ## Exposed resources

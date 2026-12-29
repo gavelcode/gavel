@@ -16,10 +16,10 @@ func ProjectsWithEveryNote(tb testing.TB) []judgeworkspace.ProjectResult {
 		Name:                  "core",
 		Verdict:               "fail",
 		CommitSHA:             "c0ffee",
+		GateFrom:              "none",
 		ArchitectureCollected: true,
 		NoCoverageData:        true,
 		Newness:               judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline, Violations: judgeworkspace.NoBaseline},
-		BuildWarning:          "//core:lib did not build",
 		UnanalyzedTools:       []string{"pmd"},
 		ToolFailures: []evidencedto.ToolFailure{
 			{Tool: "golangci-lint", Reason: "the linter crashed", Provenance: "catalog"},
@@ -31,14 +31,31 @@ func ProjectsWithEveryNote(tb testing.TB) []judgeworkspace.ProjectResult {
 		},
 	}
 	absolute := judgeworkspace.ProjectResult{
-		Name:          "web",
-		Verdict:       "pass",
-		CommitSHA:     "c0ffee",
-		ReportedTools: []string{"eslint"},
-		Newness:       judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun},
-		CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed, Reason: "//web:test failed"}},
+		Name:                "web",
+		Verdict:             "pass",
+		CommitSHA:           "c0ffee",
+		ReportedTools:       []string{"eslint"},
+		PullRequestNotFiled: "the server is down",
+		Newness:             judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun},
+		CoverageNotes:       []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed, Reason: "//web:test failed"}},
 	}
-	projects := []judgeworkspace.ProjectResult{unmeasured, absolute}
+	broken := judgeworkspace.ProjectResult{
+		Name:         "api",
+		Verdict:      "fail",
+		CommitSHA:    "c0ffee",
+		BuildWarning: "the build failed for //api:lib: api/lib.go:3:14: syntax error: unexpected {, expected )",
+		Newness:      judgeworkspace.Newness{Findings: judgeworkspace.Compared, Violations: judgeworkspace.Compared},
+		CoverageNotes: []judgeworkspace.CoverageNote{
+			{Kind: judgeworkspace.TestRunIncomplete},
+		},
+	}
+	unjudged := judgeworkspace.ProjectResult{
+		Name:      "ghost",
+		Verdict:   "fail",
+		CommitSHA: "c0ffee",
+		NotJudged: "no target matches //ghost/...: check the pattern of the project in gavel.yaml",
+	}
+	projects := []judgeworkspace.ProjectResult{unmeasured, absolute, broken, unjudged}
 
 	var seen []judgeworkspace.NoteCode
 	for _, project := range projects {

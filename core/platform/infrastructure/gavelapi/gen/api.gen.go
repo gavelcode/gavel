@@ -419,6 +419,8 @@ type Baseline struct {
 
 	Branch *string `json:"branch,omitempty"`
 
+	CoverageHasFiles *bool `json:"coverage_has_files,omitempty"`
+
 	CoveragePercent *float64 `json:"coverage_percent,omitempty"`
 
 	CoverageScope *struct {

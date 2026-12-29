@@ -923,6 +923,12 @@ components:
             The scope the coverage of the baseline was measured over: the
             target pattern and the excludes of the project. Absent when the
             baseline does not know it, which is then compared as before.
+        coverage_has_files:
+          type: boolean
+          description: |
+            True when the baseline keeps the coverage by file, so that a run
+            can say what changed in each file. False or absent when it
+            keeps only the percentage.
         finding_origins:
           type: object
           additionalProperties:

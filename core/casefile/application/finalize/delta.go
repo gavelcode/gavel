@@ -14,6 +14,7 @@ type Delta struct {
 	CoverageChange          *float64
 	WhyNoCoverageChange     string
 	PreviousFileCoverage    []evidencedto.FileCoverage
+	BaselineHasFiles        bool
 
 	NewViolationsCount      int
 	FixedViolationsCount    int

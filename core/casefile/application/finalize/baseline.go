@@ -46,6 +46,7 @@ func deltaOf(compared comparison.Comparison, reference standing.Standing) Delta 
 	}
 	if !compared.MeasuredOverAnotherScope() {
 		delta.PreviousFileCoverage = toEvidenceFileCoverage(previous.Files())
+		delta.BaselineHasFiles = previous.HasFiles()
 	}
 	if change, known := compared.CoverageChange(); known {
 		delta.CoverageChange = &change

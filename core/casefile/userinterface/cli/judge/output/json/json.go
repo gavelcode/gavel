@@ -408,7 +408,7 @@ func toDeltaDTO(result judgeworkspace.ProjectResult) *deltaDTO {
 	}
 	return &deltaDTO{
 		HasPrevious:               result.Delta.HasPrevious,
-		BaselineHasCoverageByFile: len(result.PreviousCoverageByFile) > 0,
+		BaselineHasCoverageByFile: result.BaselineHasCoverageByFile,
 		NewCount:                  result.Delta.NewCount,
 		FixedCount:                result.Delta.FixedCount,
 		ExistingCount:             result.Delta.ExistingCount,

@@ -716,3 +716,19 @@ func TestExecuteAdoptsABaselineWhoseFindingsTheServerDoesNotKnowAsUnknown(t *tes
 	assert.False(t, stored.Findings().IsKnown())
 	assert.Equal(t, []string{"arch-server"}, stored.ViolationIDs())
 }
+
+func TestExecuteAdoptingAServerBaselineKnowsWhetherItsCoverageHasFiles(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	percent := 82.5
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core": {Fingerprints: filedAsQuality("fp-server"), CoveragePercent: &percent, CoverageHasFiles: true, HasPrevious: true},
+		},
+	}
+
+	_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	assert.True(t, stored.Standing().Coverage().HasFiles())
+}

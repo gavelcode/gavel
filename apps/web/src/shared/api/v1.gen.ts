@@ -846,6 +846,7 @@ export interface components {
                 pattern: string;
                 excludes?: string[];
             };
+            coverage_has_files?: boolean;
             finding_origins?: {
                 [key: string]: components["schemas"]["FindingOrigin"];
             };

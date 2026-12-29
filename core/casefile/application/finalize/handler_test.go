@@ -91,6 +91,7 @@ func TestExecuteSurfacesPreviousCoverageFromBaseline(t *testing.T) {
 
 	require.NotNil(t, result.Delta.PreviousCoveragePercent)
 	assert.InDelta(t, 80.0, *result.Delta.PreviousCoveragePercent, 0.001)
+	assert.True(t, result.Delta.BaselineHasFiles)
 	require.Len(t, result.Delta.PreviousFileCoverage, 1)
 	assert.Equal(t, "a.go", result.Delta.PreviousFileCoverage[0].FilePath)
 	assert.Equal(t, []int{1, 2}, result.Delta.PreviousFileCoverage[0].Covered)
@@ -939,6 +940,7 @@ func TestExecuteSaysNoChangeOfCoverageWhenTheBaselineMeasuredAnotherScope(t *tes
 	assert.Nil(t, result.Delta.CoverageChange, "a baseline over another scope has no lines to compare")
 	assert.Equal(t, "the baseline measured another scope", result.Delta.WhyNoCoverageChange)
 	assert.Empty(t, result.Delta.PreviousFileCoverage, "the files of another scope are not the files of this run")
+	assert.False(t, result.Delta.BaselineHasFiles)
 }
 
 func TestExecuteSaysTheChangeOfCoverageWhenBothMeasuredTheSameScope(t *testing.T) {

@@ -13,6 +13,7 @@ type Coverage struct {
 	percent  float64
 	measured bool
 	files    []FileCoverage
+	detailed bool
 	scope    projectvo.Scope
 }
 
@@ -43,6 +44,13 @@ func (coverage Coverage) WithFiles(files []FileCoverage) (Coverage, error) {
 	}
 	coverage.files = copyFiles(files)
 	return coverage, nil
+}
+
+func (coverage Coverage) HasFiles() bool { return coverage.detailed || len(coverage.files) > 0 }
+
+func (coverage Coverage) KnownToHaveFiles() Coverage {
+	coverage.detailed = coverage.measured
+	return coverage
 }
 
 func (coverage Coverage) Scope() (projectvo.Scope, bool) {

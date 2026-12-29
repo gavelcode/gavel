@@ -103,3 +103,15 @@ func TestWithFilesOfACoverageNobodyMeasuredIsRefused(t *testing.T) {
 
 	require.ErrorIs(t, err, standing.ErrInvalidStanding)
 }
+
+func TestACoverageSaysWhetherItHasTheDetailByFile(t *testing.T) {
+	plain, err := standing.NewCoverage(80, nil)
+	require.NoError(t, err)
+	detailed, err := plain.WithFiles([]standing.FileCoverage{mustFile(t, "f.go", []int{1}, nil)})
+	require.NoError(t, err)
+
+	assert.False(t, plain.HasFiles())
+	assert.True(t, detailed.HasFiles())
+	assert.True(t, plain.KnownToHaveFiles().HasFiles(), "a coverage that was told to have its files elsewhere says so")
+	assert.False(t, standing.Unmeasured().KnownToHaveFiles().HasFiles(), "nobody measured it, so there is no detail")
+}

@@ -878,8 +878,7 @@ func TestWrite_ARulingSaysWhetherItFailedForWhatIsNew(t *testing.T) {
 }
 
 func TestWrite_TheDeltaSaysWhetherTheBaselineHasCoverageByFile(t *testing.T) {
-	previous := []evidencedto.FileCoverage{{FilePath: "a.go"}}
-	with := judgeworkspace.ProjectResult{Name: "with", Delta: judgeworkspace.Delta{HasPrevious: true}, PreviousCoverageByFile: previous}
+	with := judgeworkspace.ProjectResult{Name: "with", Delta: judgeworkspace.Delta{HasPrevious: true}, BaselineHasCoverageByFile: true}
 	without := judgeworkspace.ProjectResult{Name: "without", Delta: judgeworkspace.Delta{HasPrevious: true}}
 
 	var buf bytes.Buffer

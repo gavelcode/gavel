@@ -11,26 +11,19 @@ import (
 )
 
 type Handler struct {
-	parser PerLineParser
-	code   SourceCode
-	now    func() time.Time
+	code SourceCode
+	now  func() time.Time
 }
 
-func NewHandler(parser PerLineParser, code SourceCode) *Handler {
-	if parser == nil {
-		panic("measurenewcode: parser must not be nil")
-	}
+func NewHandler(code SourceCode) *Handler {
 	if code == nil {
 		panic("measurenewcode: source code must not be nil")
 	}
-	return &Handler{parser: parser, code: code, now: func() time.Time { return time.Now().UTC() }}
+	return &Handler{code: code, now: func() time.Time { return time.Now().UTC() }}
 }
 
 func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
-	perLine, err := h.parser.ParsePerLine(query.RawLCOV())
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: %w", ErrParseFailed, err)
-	}
+	perLine := query.Lines()
 
 	patch, err := coverage.NewPatchContentFromChanges(h.executableChanges(query, perLine), perLine)
 	if err != nil {

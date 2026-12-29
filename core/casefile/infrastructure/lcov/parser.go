@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/parsecoverage"
@@ -18,10 +19,6 @@ var _ parsecoverage.Parser = (*Parser)(nil)
 
 func NewParser() *Parser {
 	return &Parser{}
-}
-
-func (p *Parser) ParsePerLine(data []byte) (map[string]map[int]int, error) {
-	return ParsePerLine(data)
 }
 
 type fileRecords struct {
@@ -127,4 +124,25 @@ func (p *Parser) Parse(_ context.Context, data []byte) (parsecoverage.Parsed, er
 		})
 	}
 	return parsed, nil
+}
+
+const (
+	daSplitLimit = 3
+	daMinParts   = 2
+)
+
+func parseDARecord(line string) (int, int, error) {
+	parts := strings.SplitN(strings.TrimPrefix(line, "DA:"), ",", daSplitLimit)
+	if len(parts) < daMinParts {
+		return 0, 0, fmt.Errorf("%w: DA: expected line,count", ErrInvalidLine)
+	}
+	lineNum, err := strconv.Atoi(parts[0])
+	if err != nil {
+		return 0, 0, fmt.Errorf("%w: DA line number: %w", ErrInvalidLine, err)
+	}
+	hitCount, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return 0, 0, fmt.Errorf("%w: DA hit count: %w", ErrInvalidLine, err)
+	}
+	return lineNum, hitCount, nil
 }

@@ -137,7 +137,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	recordBaselineHandler := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineHandler, finalize.WithLogger(logger))
-	nccHandler := measurenewcode.NewHandler(lcovParser, sourceReader)
+	nccHandler := measurenewcode.NewHandler(sourceReader)
 
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner(logger))
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner)

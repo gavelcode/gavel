@@ -26,10 +26,6 @@ func (lcovOfNothing) CollectCoverage(context.Context, string, []string, []string
 	return collectevidence.CoverageResult{Data: []byte("SF:a.go\n"), Tests: collectevidence.TestsPassed}, nil
 }
 
-type noPerLine struct{}
-
-func (noPerLine) ParsePerLine([]byte) (map[string]map[int]int, error) { return nil, nil }
-
 type noSourceCode struct{}
 
 func (noSourceCode) PackageOf(_, _ string) (string, bool)       { return "", false }
@@ -41,7 +37,7 @@ func TestRun_ADelegatedRunFindsTheNewCodeAgainstTheDefaultBranchOfTheServer(t *t
 	seed := func(dependencies *deps) {
 		dependencies.collectEvH = collectevidence.NewHandler(
 			stubFindingsCollector{}, lcovOfNothing{}, nil,
-			testFindingsHandler(), testCoverageHandler(), measurenewcode.NewHandler(noPerLine{}, noSourceCode{}),
+			testFindingsHandler(), testCoverageHandler(), measurenewcode.NewHandler(noSourceCode{}),
 			collectevidence.WithChangedLinesSource(recorded),
 		)
 	}
@@ -58,7 +54,7 @@ func TestRun_ADelegatedRunFindsTheNewCodeAgainstTheDeclaredBranchWhenTheServerDo
 	seed := func(dependencies *deps) {
 		dependencies.collectEvH = collectevidence.NewHandler(
 			stubFindingsCollector{}, lcovOfNothing{}, nil,
-			testFindingsHandler(), testCoverageHandler(), measurenewcode.NewHandler(noPerLine{}, noSourceCode{}),
+			testFindingsHandler(), testCoverageHandler(), measurenewcode.NewHandler(noSourceCode{}),
 			collectevidence.WithChangedLinesSource(recorded),
 		)
 	}
@@ -75,7 +71,7 @@ func TestRun_AnAbsoluteDelegatedRunFindsTheNewCodeAgainstTheDefaultBranchOfTheSe
 	seed := func(dependencies *deps) {
 		dependencies.collectEvH = collectevidence.NewHandler(
 			stubFindingsCollector{}, lcovOfNothing{}, nil,
-			testFindingsHandler(), testCoverageHandler(), measurenewcode.NewHandler(noPerLine{}, noSourceCode{}),
+			testFindingsHandler(), testCoverageHandler(), measurenewcode.NewHandler(noSourceCode{}),
 			collectevidence.WithChangedLinesSource(recorded),
 		)
 	}

@@ -165,7 +165,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		evidences = appendUnanalyzedTools(evidences, unanalyzedTools)
 	}
 
-	newCode, err := h.collectNewCode(ctx, cmd, scope, rawLCOV, &evidences)
+	newCode, err := h.collectNewCode(ctx, cmd, scope, coverage.lines, &evidences)
 	if err != nil {
 		return Result{}, err
 	}
@@ -211,8 +211,8 @@ type branchNotFound interface {
 	BranchNotFound() bool
 }
 
-func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targetscope.Scope, rawLCOV []byte, evidences *[]evidencedto.Evidence) (newCodeOutcome, error) {
-	if cmd.Quick() || rawLCOV == nil || h.measureNewCode == nil || h.changedLines == nil {
+func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targetscope.Scope, lines map[string]map[int]int, evidences *[]evidencedto.Evidence) (newCodeOutcome, error) {
+	if cmd.Quick() || lines == nil || h.measureNewCode == nil || h.changedLines == nil {
 		return newCodeOutcome{}, nil
 	}
 	answer, err := h.knownChangedLines(ctx, cmd)
@@ -233,7 +233,7 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targets
 		})
 		return newCodeOutcome{}, nil
 	}
-	nccCmd, err := measurenewcode.NewQuery(rawLCOV, changed, scope, cmd.Workspace(), cmd.Languages())
+	nccCmd, err := measurenewcode.NewQuery(lines, changed, scope, cmd.Workspace(), cmd.Languages())
 	if err != nil {
 		return newCodeOutcome{}, fmt.Errorf("new code coverage: %w", err)
 	}
@@ -321,6 +321,7 @@ type coverageOutcome struct {
 	percent float64
 	byFile  []evidencedto.FileCoverage
 	raw     []byte
+	lines   map[string]map[int]int
 	warning CoverageWarning
 	reason  string
 	tests   TestOutcome
@@ -362,6 +363,7 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope target
 	outcome.empty = !covRes.Measured
 	outcome.byFile = covRes.Evidence.Coverage.ByFile
 	outcome.raw = data
+	outcome.lines = covRes.Lines
 	return outcome, nil
 }
 

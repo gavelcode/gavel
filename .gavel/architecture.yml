@@ -103,9 +103,6 @@ ddd:
     - rule: D11-query-loads-aggregates
       path: core/authentication/application/tokenstanding
       reason: whether a token works is what AdmitToken says of the token, the person and the password, and a view would copy it
-    - rule: D11-query-loads-aggregates
-      path: core/project/application/getpolicy
-      reason: the gate that judges is the one the project holds, and a finder would build it a second way
     - rule: D13-context-in-shared-code
       path: core/platform/infrastructure/database/testkit
       reason: test code that creates the tenant and the administrator the tests of every context start from

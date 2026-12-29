@@ -51,7 +51,7 @@ func newWorld(t *testing.T) world {
 
 func (w world) policy(t *testing.T) []getpolicy.GateRule {
 	t.Helper()
-	published, err := getpolicy.NewHandler(w.repo).Execute(context.Background(), mustQuery(t, w.project.ID().String()))
+	published, err := getpolicy.NewHandler(projectmemory.NewPolicyFinder(w.repo)).Execute(context.Background(), mustQuery(t, w.project.ID().String()))
 	require.NoError(t, err)
 	return published.GateRules
 }

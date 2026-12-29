@@ -35,7 +35,7 @@ type world struct {
 
 func newWorld() world {
 	repo := projectmemory.NewProjectRepository()
-	return world{repo: repo, translator: projectpolicy.NewTranslator(getpolicy.NewHandler(repo))}
+	return world{repo: repo, translator: projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(repo)))}
 }
 
 func (w world) seed(t *testing.T, policy gatepolicy.Policy) aggregates.Project {

@@ -2,7 +2,7 @@ package getpolicy
 
 import "github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 
-func gateRulesOf(policy gatepolicy.Policy) []GateRule {
+func GateRulesOf(policy gatepolicy.Policy) []GateRule {
 	rules := policy.Rules()
 	gateRules := make([]GateRule, 0, len(rules))
 	for _, rule := range rules {

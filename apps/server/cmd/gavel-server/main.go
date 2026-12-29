@@ -304,7 +304,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	sqlGavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
 
 	baselineRepo := casefilepostgres.NewBaselineRepository(dbConn)
-	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(coreProjectRepo))
+	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(dbConn)))
 	ingestEvH := ingestevidence.NewHandler(caseFileRepo, fileCoverageStore)
 	recordBaselineH := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineH, finalize.WithLogger(logger))

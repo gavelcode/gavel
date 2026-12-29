@@ -18,6 +18,7 @@ go_test(
         "//core/project/application/getpolicy",
         "//core/project/domain/aggregates",
         "//core/project/domain/repositories",
+        "//core/project/infrastructure/memory",
         "//core/project/infrastructure/postgres",
         "//core/project/projecttest",
         "@com_github_stretchr_testify//assert",

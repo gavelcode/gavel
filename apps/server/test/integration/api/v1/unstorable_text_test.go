@@ -146,7 +146,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	findingQuery := casefilepostgres.NewFindingFinder(dbConn)
 	analyses := projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn)))
 	baselines := casefilepostgres.NewBaselineRepository(dbConn)
-	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(dbConn)))
 	projectIDs := projectgetid.NewHandler(projectQuery)
 	gavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
 	spaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(gavelspaceQuery))

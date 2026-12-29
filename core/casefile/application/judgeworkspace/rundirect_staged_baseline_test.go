@@ -48,7 +48,7 @@ func newFileFixture(t *testing.T) fileFixture {
 	workspace := t.TempDir()
 	cfRepo := memcasefile.NewCaseFileRepository()
 	projRepo := memproject.NewProjectRepository()
-	baselines := baselinefile.NewRepository(workspace, getpolicy.NewHandler(projRepo))
+	baselines := baselinefile.NewRepository(workspace, getpolicy.NewHandler(memproject.NewPolicyFinder(projRepo)))
 
 	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), memcasefile.LocalRegistry{})
 	ingestEv := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})

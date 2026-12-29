@@ -52,7 +52,7 @@ func newServerJudging(t *testing.T, defaultBranch string, rule gatepolicy.Rule) 
 	require.NoError(t, projects.Save(context.Background(), project))
 	caseFiles := casefilepostgres.NewRepository(testDB)
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
-	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(testDB)))
 	handler := finalize.NewHandler(caseFiles, policies, baselines, recordbaseline.NewHandler(caseFiles, policies, baselines))
 	recorder := recordbaseline.NewHandler(caseFiles, policies, baselines)
 	return serverJudging{db: testDB, project: project, caseFiles: caseFiles, baselines: baselines, finalize: handler, recorder: recorder}

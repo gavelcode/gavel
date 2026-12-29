@@ -21,7 +21,7 @@ func TestAbandonedRunDisappearsFromTheListWhenTheProjectOpensAnother(t *testing.
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	caseFiles := casefilepostgres.NewRepository(testDB)
-	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewRepository(testDB)))
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(testDB)))
 	open := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	finder := casefilepostgres.NewCaseFileFinder(testDB)
 	ctx := context.Background()

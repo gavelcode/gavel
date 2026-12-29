@@ -251,7 +251,7 @@ func stubSubmit() *submit.Handler {
 	projects := projectmemory.NewProjectRepository()
 	caseFiles := casefilememory.NewCaseFileRepository()
 	baselines := casefiletest.NewBaselines()
-	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 	return submit.NewHandler(
 		createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{}),
 		ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{}),

@@ -42,7 +42,7 @@ func newFixture(t *testing.T) fixture {
 	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//server/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projects.Save(context.Background(), project))
-	return fixture{workspace: t.TempDir(), project: project.ID(), policies: getpolicy.NewHandler(projects)}
+	return fixture{workspace: t.TempDir(), project: project.ID(), policies: getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects))}
 }
 
 func (env fixture) repository() *baselinefile.Repository {
@@ -728,7 +728,7 @@ func TestTheFilesHoldOneBaselinePerProjectAlsoForAProjectThatChangedItsDefaultBr
 	_, err = project.FollowDefaultBranch(trunk, projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projects.Save(ctx, project))
-	env := fixture{workspace: t.TempDir(), project: project.ID(), policies: getpolicy.NewHandler(projects)}
+	env := fixture{workspace: t.TempDir(), project: project.ID(), policies: getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects))}
 	env.write(t, "findings", "fp1\n")
 	env.write(t, "architecture", "")
 

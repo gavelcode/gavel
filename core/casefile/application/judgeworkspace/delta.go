@@ -1,5 +1,19 @@
 package judgeworkspace
 
+func (d Delta) FindingsChange() *int {
+	if d.WhyFixedUnknown != "" {
+		return nil
+	}
+	return &d.FindingsDelta
+}
+
+func (d Delta) ViolationsChange() *int {
+	if d.WhyFixedUnknown != "" {
+		return nil
+	}
+	return &d.ViolationsDelta
+}
+
 type Delta struct {
 	NewCount            int
 	FixedCount          int

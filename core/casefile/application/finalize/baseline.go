@@ -79,7 +79,7 @@ func toEvidenceFileCoverage(files []standing.FileCoverage) []evidencedto.FileCov
 	return out
 }
 
-func deltaFromChanges(found changes.Changes, compared bool) Delta {
+func deltaFromChanges(found changes.Changes, compared bool, whyFixedUnknown string) Delta {
 	if !compared {
 		return Delta{}
 	}
@@ -90,6 +90,7 @@ func deltaFromChanges(found changes.Changes, compared bool) Delta {
 	return Delta{
 		NewCount:        found.NewCount(),
 		FixedCount:      found.ResolvedCount(),
+		WhyFixedUnknown: whyFixedUnknown,
 		ExistingCount:   found.ExistingCount(),
 		NewFingerprints: fingerprints,
 	}

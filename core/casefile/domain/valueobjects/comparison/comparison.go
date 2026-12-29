@@ -92,13 +92,20 @@ func (comparison Comparison) ReferenceKnew(subtype evidence.Subtype) bool {
 func (comparison Comparison) ResolvedAreKnown() bool { return !comparison.doubted }
 
 func (comparison Comparison) WhyResolvedAreUnknown() string {
-	switch {
-	case !comparison.doubted:
+	if !comparison.doubted {
 		return ""
-	case !comparison.current.IsComplete():
-		return "the analysis is incomplete"
 	}
-	return "the run is over part of the project"
+	return WhyResolvedAreUnknownOf(!comparison.current.IsComplete(), true)
+}
+
+func WhyResolvedAreUnknownOf(analysisIncomplete, overPartOfTheProject bool) string {
+	switch {
+	case analysisIncomplete:
+		return "the analysis is incomplete"
+	case overPartOfTheProject:
+		return "the run is over part of the project"
+	}
+	return ""
 }
 
 func (comparison Comparison) JudgesResolution() bool { return !comparison.partial }

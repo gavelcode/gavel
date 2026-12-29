@@ -640,6 +640,27 @@ func TestMapSubmitResult_FindingsDeltaIsZeroWithoutABaseline(t *testing.T) {
 	assert.Zero(t, got.Delta.FindingsDelta)
 }
 
+func TestMapSubmitResult_TheNetChangeIsNotKnownWhenWhatWasFixedIsNot(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{
+		HasPrevious: true, HasPreviousFindings: true, HasArchPrevious: true,
+		NewCount: 5, NewViolationsCount: 2, WhyFixedUnknown: "the analysis is incomplete",
+	}}
+
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
+
+	assert.Nil(t, got.Delta.FindingsChange())
+	assert.Nil(t, got.Delta.ViolationsChange())
+}
+
+func TestMapSubmitResult_TheNetChangeIsKnownWhenWhatWasFixedIs(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, HasPreviousFindings: true, NewCount: 5, FixedCount: 2}}
+
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
+
+	require.NotNil(t, got.Delta.FindingsChange())
+	assert.Equal(t, 3, *got.Delta.FindingsChange())
+}
+
 func TestMapSubmitResult_ViolationsDeltaIsNewMinusFixedWhenThereWereViolationsToCompareWith(t *testing.T) {
 	submitted := submit.Result{Delta: finalize.Delta{HasArchPrevious: true, NewViolationsCount: 2, FixedViolationsCount: 5}}
 

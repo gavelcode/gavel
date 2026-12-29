@@ -22,6 +22,7 @@ import (
 type resolutionRun struct {
 	result finalize.Result
 	saved  casefileagg.CaseFile
+	again  func(t *testing.T) finalize.Result
 }
 
 func (run resolutionRun) resolvedInTheSavedCaseFile(t *testing.T) int {
@@ -77,7 +78,13 @@ func runWithToolFailure(t *testing.T, partial, failedTool, degraded bool, minRes
 	require.NoError(t, err)
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
-	return resolutionRun{result: result, saved: cfRepo.store[caseF.ID().String()]}
+	again := func(t *testing.T) finalize.Result {
+		t.Helper()
+		answered, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+		require.NoError(t, err)
+		return answered
+	}
+	return resolutionRun{result: result, saved: cfRepo.store[caseF.ID().String()], again: again}
 }
 
 func TestExecuteCountsWhatAWholeCompleteRunResolved(t *testing.T) {
@@ -108,6 +115,35 @@ func TestExecuteSaysNothingWasFixedByARunWhoseAnalysisDidNotComplete(t *testing.
 	assert.Zero(t, run.result.Delta.FixedViolationsCount)
 	assert.Zero(t, run.result.Counters.ResolvedCount)
 	assert.Zero(t, run.resolvedInTheSavedCaseFile(t))
+}
+
+func TestExecuteSaysAgainWhyWhatWasFixedIsNotKnownWhenARunIsFinalizedAgain(t *testing.T) {
+	cases := map[string]struct {
+		partial, failedTool bool
+		why                 string
+	}{
+		"over part of the project": {partial: true, why: "the run is over part of the project"},
+		"incomplete analysis":      {failedTool: true, why: "the analysis is incomplete"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			run := runWithEverythingOldGone(t, each.partial, each.failedTool, 0)
+
+			again := run.again(t)
+
+			assert.Equal(t, each.why, again.Delta.WhyFixedUnknown)
+			assert.Zero(t, again.Delta.FixedCount)
+		})
+	}
+}
+
+func TestExecuteDoesNotSayWhyWhenAWholeCompleteRunIsFinalizedAgain(t *testing.T) {
+	run := runWithEverythingOldGone(t, false, false, 0)
+
+	again := run.again(t)
+
+	assert.Empty(t, again.Delta.WhyFixedUnknown)
+	assert.Equal(t, 2, again.Delta.FixedCount)
 }
 
 func TestExecuteDoesNotEvaluateMinResolvedOverPartOfTheProject(t *testing.T) {

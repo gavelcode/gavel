@@ -350,7 +350,8 @@ commands:
                           description: Findings present in both current and previous.
                         findings_delta:
                           type: int
-                          description: Net change in total findings (positive = regression).
+                          nullable: true
+                          description: Net change in total findings (positive = regression). Omitted when what was fixed is not known.
                         coverage_delta:
                           type: float
                           nullable: true
@@ -359,7 +360,8 @@ commands:
                             Omitted when there was nothing to compare with.
                         violations_delta:
                           type: int
-                          description: Net change in architecture violations.
+                          nullable: true
+                          description: Net change in architecture violations. Omitted when what was fixed is not known.
                         new_violations_count:
                           type: int
                           nullable: true

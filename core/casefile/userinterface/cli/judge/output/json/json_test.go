@@ -316,6 +316,8 @@ func TestWrite_DoesNotSayHowManyWereFixedWhenItIsNotKnown(t *testing.T) {
 	delta := got["projects"].([]any)[0].(map[string]any)["delta"].(map[string]any)
 	assert.NotContains(t, delta, "fixed_count")
 	assert.NotContains(t, delta, "fixed_violations_count")
+	assert.NotContains(t, delta, "findings_delta", "new minus fixed is not known when what was fixed is not")
+	assert.NotContains(t, delta, "violations_delta")
 	assert.Equal(t, "the run is over part of the project", delta["fixed_unknown_because"])
 	assert.Equal(t, float64(3), delta["new_count"])
 }

@@ -97,10 +97,10 @@ type deltaDTO struct {
 	FixedCount                *int     `json:"fixed_count,omitempty"`
 	WhyFixedUnknown           string   `json:"fixed_unknown_because,omitempty"`
 	ExistingCount             int      `json:"existing_count"`
-	FindingsDelta             int      `json:"findings_delta"`
+	FindingsDelta             *int     `json:"findings_delta,omitempty"`
 	CoverageDelta             *float64 `json:"coverage_delta,omitempty"`
 	CoverageNotCompared       string   `json:"coverage_not_compared,omitempty"`
-	ViolationsDelta           int      `json:"violations_delta"`
+	ViolationsDelta           *int     `json:"violations_delta,omitempty"`
 	NewViolationsCount        int      `json:"new_violations_count,omitempty"`
 	FixedViolationsCount      int      `json:"fixed_violations_count,omitempty"`
 	ExistingViolationsCount   int      `json:"existing_violations_count,omitempty"`
@@ -418,10 +418,10 @@ func toDeltaDTO(result judgeworkspace.ProjectResult) *deltaDTO {
 		FixedCount:                fixed,
 		WhyFixedUnknown:           result.Delta.WhyFixedUnknown,
 		ExistingCount:             result.Delta.ExistingCount,
-		FindingsDelta:             result.Delta.FindingsDelta,
+		FindingsDelta:             result.Delta.FindingsChange(),
 		CoverageDelta:             result.Delta.CoverageDelta,
 		CoverageNotCompared:       result.Delta.CoverageNotCompared,
-		ViolationsDelta:           result.Delta.ViolationsDelta,
+		ViolationsDelta:           result.Delta.ViolationsChange(),
 		NewViolationsCount:        result.Delta.NewViolationsCount,
 		FixedViolationsCount:      result.Delta.FixedViolationsCount,
 		ExistingViolationsCount:   result.Delta.ExistingViolationsCount,

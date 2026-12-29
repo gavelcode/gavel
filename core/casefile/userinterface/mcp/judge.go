@@ -141,12 +141,13 @@ func (ruling judgeRuling) status() string {
 }
 
 type judgeDelta struct {
-	HasPrevious               bool `json:"has_previous"`
-	BaselineHasCoverageByFile bool `json:"baseline_has_coverage_by_file"`
-	NewCount                  int  `json:"new_count"`
-	FixedCount                int  `json:"fixed_count"`
-	NewViolations             int  `json:"new_violations_count"`
-	ExistingViolations        int  `json:"existing_violations_count"`
+	HasPrevious               bool   `json:"has_previous"`
+	BaselineHasCoverageByFile bool   `json:"baseline_has_coverage_by_file"`
+	NewCount                  int    `json:"new_count"`
+	FixedCount                *int   `json:"fixed_count"`
+	WhyFixedUnknown           string `json:"fixed_unknown_because"`
+	NewViolations             int    `json:"new_violations_count"`
+	ExistingViolations        int    `json:"existing_violations_count"`
 }
 
 const maxNewListed = 50

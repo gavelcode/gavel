@@ -83,7 +83,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 	var result Result
 	if stored, judged := run.caseFile.Verdict(); judged {
-		result, err = h.answerAgain(ctx, run, stored)
+		result, err = h.answerAgain(ctx, run, stored, cmd)
 	} else {
 		result, err = h.judge(ctx, &run, cmd)
 	}
@@ -135,7 +135,7 @@ func (h *Handler) judge(ctx context.Context, run *finalization, cmd Command) (Re
 	}, nil
 }
 
-func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verdict.Result) (Result, error) {
+func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verdict.Result, cmd Command) (Result, error) {
 	observed, err := run.caseFile.Observed()
 	if err != nil {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
@@ -146,7 +146,7 @@ func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verd
 		CaseFileID: run.caseFile.ID().String(),
 		Verdict:    toVerdictView(stored, &run.caseFile),
 		Counters:   buildCounters(percent, measured, observed, found, compared),
-		Delta:      deltaFromChanges(found, compared),
+		Delta:      deltaFromChanges(found, compared, comparison.WhyResolvedAreUnknownOf(!stored.AnalysisCompleted(), cmd.circumstances().PartOfTheProject())),
 	}, nil
 }
 

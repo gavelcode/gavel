@@ -54,9 +54,6 @@ func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tena
 		if err != nil {
 			return nil, 0, err
 		}
-		if len(shownOnes) == 0 {
-			return nil, 0, nil
-		}
 		filters.Followed = shownOnes
 	}
 	where, args := buildFindingWhere(tenantID, filters)
@@ -158,6 +155,8 @@ func buildFindingWhere(tenantID tenant.TenantID, filters findinglist.Filters) (s
 	if !filters.CaseFileID.IsZero() {
 		conditions = append(conditions, "f.casefile_id = ?")
 		args = append(args, filters.CaseFileID.String())
+	} else if len(filters.Followed) == 0 {
+		conditions = append(conditions, "1 = 0")
 	} else {
 		latestRuns, latestArgs := latestRunsOf(tenantID, filters.Followed)
 		conditions = append(conditions, "f.casefile_id IN ("+latestRuns+")")

@@ -95,14 +95,23 @@ func (comparison Comparison) WhyResolvedAreUnknown() string {
 	if !comparison.doubted {
 		return ""
 	}
-	return WhyResolvedAreUnknownOf(!comparison.current.IsComplete(), true)
+	return DoubtOf(!comparison.current.IsComplete(), true).Why()
 }
 
-func WhyResolvedAreUnknownOf(analysisIncomplete, overPartOfTheProject bool) string {
+type Doubt struct {
+	analysisIncomplete   bool
+	overPartOfTheProject bool
+}
+
+func DoubtOf(analysisIncomplete, overPartOfTheProject bool) Doubt {
+	return Doubt{analysisIncomplete: analysisIncomplete, overPartOfTheProject: overPartOfTheProject}
+}
+
+func (doubt Doubt) Why() string {
 	switch {
-	case analysisIncomplete:
+	case doubt.analysisIncomplete:
 		return "the analysis is incomplete"
-	case overPartOfTheProject:
+	case doubt.overPartOfTheProject:
 		return "the run is over part of the project"
 	}
 	return ""

@@ -146,7 +146,7 @@ func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verd
 		CaseFileID: run.caseFile.ID().String(),
 		Verdict:    toVerdictView(stored, &run.caseFile),
 		Counters:   buildCounters(percent, measured, observed, found, compared),
-		Delta:      deltaFromChanges(found, compared, comparison.WhyResolvedAreUnknownOf(!stored.AnalysisCompleted(), cmd.circumstances().PartOfTheProject())),
+		Delta:      deltaFromChanges(found, compared, comparison.DoubtOf(!stored.AnalysisCompleted(), cmd.circumstances().PartOfTheProject()).Why()),
 	}, nil
 }
 

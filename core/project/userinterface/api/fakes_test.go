@@ -70,7 +70,7 @@ func (uniformAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, followed
 	return analyses, nil
 }
 
-type formerBranchAnalyses struct{ uniformAnalyses }
+type formerBranchAnalyses struct{}
 
 func (formerBranchAnalyses) OfProjects(ctx context.Context, tenantID tenant.TenantID, followed []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
 	analyses, err := uniformAnalyses{}.OfProjects(ctx, tenantID, followed)

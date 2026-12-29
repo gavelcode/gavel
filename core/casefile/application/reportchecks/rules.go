@@ -82,6 +82,7 @@ func projectsOf(verdicts []storedverdicts.Verdict) []Project {
 			project.Compared = true
 			project.New = each.Delta.NewCount
 			project.Fixed = each.Delta.FixedCount
+			project.WhyFixedUnknown = each.Delta.WhyFixedUnknown
 		}
 		projects = append(projects, project)
 	}

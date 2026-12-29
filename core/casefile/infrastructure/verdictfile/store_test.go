@@ -90,6 +90,21 @@ func TestSave_WritesOnlyWhatAReportNeeds(t *testing.T) {
 	}, got["delta"])
 }
 
+func TestTheReasonWhatWasFixedIsNotKnownSurvivesTheFile(t *testing.T) {
+	workspace := t.TempDir()
+	store := verdictfile.Store{}
+	require.NoError(t, store.Save(context.Background(), workspace, []storedverdicts.Verdict{{
+		Name: "core", Outcome: "pass", Delta: &storedverdicts.Delta{HasPrevious: true, NewCount: 1, WhyFixedUnknown: "the analysis is incomplete"},
+	}}))
+
+	loaded, err := store.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	require.NotNil(t, loaded.Verdicts[0].Delta)
+	assert.Equal(t, "the analysis is incomplete", loaded.Verdicts[0].Delta.WhyFixedUnknown)
+}
+
 func TestSave_WritesMultipleProjects(t *testing.T) {
 	workspace := t.TempDir()
 	verdicts := []storedverdicts.Verdict{

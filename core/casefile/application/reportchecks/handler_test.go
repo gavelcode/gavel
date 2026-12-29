@@ -435,6 +435,19 @@ func TestHandler_AProjectThatWasNotJudgedIsReportedAsSuch(t *testing.T) {
 	assert.True(t, setup.publisher.published.Projects[1].NotJudged)
 }
 
+func TestHandler_AProjectWhoseFixedAreUnknownSaysWhy(t *testing.T) {
+	verdict := passed("core", "c1")
+	verdict.Compared = true
+	verdict.Delta = &storedverdicts.Delta{HasPrevious: true, NewCount: 1, WhyFixedUnknown: "the analysis is incomplete"}
+	setup := newFixture(verdict)
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	require.Len(t, setup.publisher.published.Projects, 1)
+	assert.Equal(t, "the analysis is incomplete", setup.publisher.published.Projects[0].WhyFixedUnknown)
+}
+
 func TestHandler_WhetherTheRunWasComparedIsWhatTheStoredVerdictSaysNotWhatItsDeltaImplies(t *testing.T) {
 	verdict := passed("core", "abc123")
 	verdict.Delta = &storedverdicts.Delta{HasPrevious: true, NewCount: 1, FixedCount: 4}

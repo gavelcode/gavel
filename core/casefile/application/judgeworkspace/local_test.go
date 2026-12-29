@@ -673,9 +673,18 @@ func TestRunLocal_ARunOverPartOfTheProjectFixesNothingWhateverTheBaselineHad(t *
 	require.NoError(t, err)
 	assert.True(t, result.Delta.HasPrevious)
 	assert.Zero(t, result.Delta.FixedCount)
+	assert.Equal(t, "the run is over part of the project", result.Delta.WhyFixedUnknown)
 	assert.Zero(t, result.Delta.NewCount)
 	assert.Zero(t, result.Delta.FindingsDelta)
 	assert.Equal(t, 1, result.Delta.ExistingCount)
+}
+
+func TestMapSubmitResult_CarriesWhyWhatWasFixedIsNotKnown(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, HasPreviousFindings: true, WhyFixedUnknown: "the analysis is incomplete"}}
+
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
+
+	assert.Equal(t, "the analysis is incomplete", got.Delta.WhyFixedUnknown)
 }
 
 func TestRunLocal_AWholeProjectRunStillCountsWhatItFixed(t *testing.T) {

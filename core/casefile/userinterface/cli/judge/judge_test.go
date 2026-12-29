@@ -1397,6 +1397,19 @@ func TestEmitResults_JudgeVerdictWriteError(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestEmitResults_SaysWhyWhatWasFixedIsNotKnown(t *testing.T) {
+	for reason, project := range map[string]judgeworkspace.ProjectResult{
+		"the run is over part of the project": {Name: "core", Verdict: "pass", Delta: judgeworkspace.Delta{HasPrevious: true, HasPreviousFindings: true, NewCount: 1, WhyFixedUnknown: "the run is over part of the project"}},
+		"the analysis is incomplete":          {Name: "core", Verdict: "pass", Delta: judgeworkspace.Delta{HasPrevious: true, HasPreviousFindings: true, NewCount: 1, WhyFixedUnknown: "the analysis is incomplete"}},
+	} {
+		var out bytes.Buffer
+
+		require.NoError(t, emitResults(&out, []judgeworkspace.ProjectResult{project}, nil, Options{}, time.Now()))
+
+		assert.Contains(t, out.String(), "("+reason+", so what was fixed is not known)")
+	}
+}
+
 func TestEmitResults_DeltaSummaryWriteError(t *testing.T) {
 	results := []judgeworkspace.ProjectResult{
 		{Name: "core", Verdict: "pass"},

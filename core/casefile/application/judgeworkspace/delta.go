@@ -3,6 +3,7 @@ package judgeworkspace
 type Delta struct {
 	NewCount            int
 	FixedCount          int
+	WhyFixedUnknown     string
 	ExistingCount       int
 	NewFingerprints     map[string]bool
 	FindingsDelta       int

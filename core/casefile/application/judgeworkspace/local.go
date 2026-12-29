@@ -103,6 +103,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		Delta: Delta{
 			NewCount:                res.Delta.NewCount,
 			FixedCount:              res.Delta.FixedCount,
+			WhyFixedUnknown:         res.Delta.WhyFixedUnknown,
 			ExistingCount:           res.Delta.ExistingCount,
 			NewFingerprints:         res.Delta.NewFingerprints,
 			HasPrevious:             res.Delta.HasPrevious,

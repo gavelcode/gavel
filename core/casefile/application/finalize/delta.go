@@ -5,6 +5,7 @@ import "github.com/usegavel/gavel/core/casefile/application/evidencedto"
 type Delta struct {
 	NewCount            int
 	FixedCount          int
+	WhyFixedUnknown     string
 	ExistingCount       int
 	NewFingerprints     map[string]bool
 	HasPrevious         bool

@@ -144,10 +144,11 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 	}
 	if r.Delta.HasPrevious || r.Delta.HasArchPrevious {
 		stored.Delta = &storedverdicts.Delta{
-			HasPrevious:   r.Delta.HasPreviousFindings,
-			NewCount:      r.Delta.NewCount,
-			FixedCount:    r.Delta.FixedCount,
-			ExistingCount: r.Delta.ExistingCount,
+			HasPrevious:     r.Delta.HasPreviousFindings,
+			NewCount:        r.Delta.NewCount,
+			FixedCount:      r.Delta.FixedCount,
+			WhyFixedUnknown: r.Delta.WhyFixedUnknown,
+			ExistingCount:   r.Delta.ExistingCount,
 		}
 	}
 	return stored

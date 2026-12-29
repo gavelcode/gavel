@@ -212,6 +212,15 @@ func TestSummaryListsProjectsCoverageAndViolations(t *testing.T) {
 		"- `web/a` → `web/b` (deny): forbidden import\n", sent.Output.Summary)
 }
 
+func TestSummaryDoesNotSayHowManyWereFixedWhenItIsNotKnown(t *testing.T) {
+	sent := sentFor(t, reportchecks.Report{
+		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionSuccess,
+		Projects: []reportchecks.Project{{Name: "core", Passed: true, New: 1, Compared: true, WhyFixedUnknown: "the run is over part of the project"}},
+	})
+
+	assert.Contains(t, sent.Output.Summary, "| core | ✅ pass | 1 | — | — |\n")
+}
+
 func TestSummaryOfAFirstRunCountsEverythingAsNewAndTheNoteSaysThereWasNothingToCompareWith(t *testing.T) {
 	sent := sentFor(t, reportchecks.Report{
 		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionFailure,

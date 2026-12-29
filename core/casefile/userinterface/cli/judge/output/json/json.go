@@ -94,7 +94,8 @@ type deltaDTO struct {
 	HasPrevious               bool     `json:"has_previous"`
 	BaselineHasCoverageByFile bool     `json:"baseline_has_coverage_by_file"`
 	NewCount                  int      `json:"new_count"`
-	FixedCount                int      `json:"fixed_count"`
+	FixedCount                *int     `json:"fixed_count,omitempty"`
+	WhyFixedUnknown           string   `json:"fixed_unknown_because,omitempty"`
 	ExistingCount             int      `json:"existing_count"`
 	FindingsDelta             int      `json:"findings_delta"`
 	CoverageDelta             *float64 `json:"coverage_delta,omitempty"`
@@ -406,11 +407,16 @@ func toDeltaDTO(result judgeworkspace.ProjectResult) *deltaDTO {
 	if !result.Delta.HasPrevious && !result.Delta.HasArchPrevious {
 		return nil
 	}
+	fixed := &result.Delta.FixedCount
+	if result.Delta.WhyFixedUnknown != "" {
+		fixed = nil
+	}
 	return &deltaDTO{
 		HasPrevious:               result.Delta.HasPrevious,
 		BaselineHasCoverageByFile: result.BaselineHasCoverageByFile,
 		NewCount:                  result.Delta.NewCount,
-		FixedCount:                result.Delta.FixedCount,
+		FixedCount:                fixed,
+		WhyFixedUnknown:           result.Delta.WhyFixedUnknown,
 		ExistingCount:             result.Delta.ExistingCount,
 		FindingsDelta:             result.Delta.FindingsDelta,
 		CoverageDelta:             result.Delta.CoverageDelta,

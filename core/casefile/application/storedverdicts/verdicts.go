@@ -34,10 +34,11 @@ type Violation struct {
 }
 
 type Delta struct {
-	HasPrevious   bool
-	NewCount      int
-	FixedCount    int
-	ExistingCount int
+	HasPrevious     bool
+	NewCount        int
+	FixedCount      int
+	WhyFixedUnknown string
+	ExistingCount   int
 }
 
 type ToolFailure struct {

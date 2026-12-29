@@ -37,6 +37,7 @@ func deltaOf(compared comparison.Comparison, reference standing.Standing) Delta 
 	delta := Delta{
 		NewCount:            fingerprints.NewCount(),
 		FixedCount:          fingerprints.ResolvedCount(),
+		WhyFixedUnknown:     compared.WhyResolvedAreUnknown(),
 		ExistingCount:       fingerprints.ExistingCount(),
 		NewFingerprints:     fingerprints.NewIdentifiers(),
 		HasPrevious:         compared.HasPrevious(),

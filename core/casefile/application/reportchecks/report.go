@@ -23,6 +23,7 @@ type Project struct {
 	Passed             bool
 	New                int
 	Fixed              int
+	WhyFixedUnknown    string
 	Compared           bool
 	Absolute           bool
 	NotJudged          bool

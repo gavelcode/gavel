@@ -87,11 +87,13 @@ func TestExecuteCountsWhatAWholeCompleteRunResolved(t *testing.T) {
 	assert.Equal(t, 1, run.result.Delta.FixedViolationsCount)
 	assert.Equal(t, 2, run.result.Counters.ResolvedCount)
 	assert.Equal(t, 2, run.resolvedInTheSavedCaseFile(t))
+	assert.Empty(t, run.result.Delta.WhyFixedUnknown)
 }
 
 func TestExecuteSaysNothingWasFixedByARunOverPartOfTheProject(t *testing.T) {
 	run := runWithEverythingOldGone(t, true, false, 0)
 
+	assert.Equal(t, "the run is over part of the project", run.result.Delta.WhyFixedUnknown)
 	assert.Zero(t, run.result.Delta.FixedCount)
 	assert.Zero(t, run.result.Delta.FixedViolationsCount)
 	assert.Zero(t, run.result.Counters.ResolvedCount)
@@ -101,6 +103,7 @@ func TestExecuteSaysNothingWasFixedByARunOverPartOfTheProject(t *testing.T) {
 func TestExecuteSaysNothingWasFixedByARunWhoseAnalysisDidNotComplete(t *testing.T) {
 	run := runWithEverythingOldGone(t, false, true, 0)
 
+	assert.Equal(t, "the analysis is incomplete", run.result.Delta.WhyFixedUnknown)
 	assert.Zero(t, run.result.Delta.FixedCount)
 	assert.Zero(t, run.result.Delta.FixedViolationsCount)
 	assert.Zero(t, run.result.Counters.ResolvedCount)

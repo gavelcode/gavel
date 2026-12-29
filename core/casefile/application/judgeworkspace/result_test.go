@@ -43,7 +43,7 @@ func TestTheStoredVerdictKeepsWhatAReportNeeds(t *testing.T) {
 		},
 		Violations: []evidencedto.Violation{violation},
 		Delta: judgeworkspace.Delta{
-			HasPrevious: true, HasPreviousFindings: true, NewCount: 1, FixedCount: 2, ExistingCount: 1, NewFingerprints: map[string]bool{"fresh": true},
+			HasPrevious: true, HasPreviousFindings: true, NewCount: 1, FixedCount: 2, WhyFixedUnknown: "the analysis is incomplete", ExistingCount: 1, NewFingerprints: map[string]bool{"fresh": true},
 			HasArchPrevious: true, NewViolationIDs: map[string]bool{violation.ID(): true},
 		},
 	}
@@ -62,7 +62,7 @@ func TestTheStoredVerdictKeepsWhatAReportNeeds(t *testing.T) {
 		{Tool: "revive", RuleID: "r", Severity: "warning", FilePath: "b.go", Line: 4, Message: "n", Fingerprint: "old", Status: "existing", Provenance: "bridge"},
 	}, stored.Findings)
 	assert.Equal(t, []storedverdicts.Violation{{Rule: "deny", SourcePkg: "a", TargetPkg: "b", Message: "forbidden", Status: "new"}}, stored.Violations)
-	assert.Equal(t, &storedverdicts.Delta{HasPrevious: true, NewCount: 1, FixedCount: 2, ExistingCount: 1}, stored.Delta)
+	assert.Equal(t, &storedverdicts.Delta{HasPrevious: true, NewCount: 1, FixedCount: 2, WhyFixedUnknown: "the analysis is incomplete", ExistingCount: 1}, stored.Delta)
 }
 
 func TestTheStoredVerdictHasNoCoverageWhenNoneWasMeasured(t *testing.T) {

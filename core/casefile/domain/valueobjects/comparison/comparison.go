@@ -90,6 +90,18 @@ func (comparison Comparison) ReferenceKnew(subtype evidence.Subtype) bool {
 	return comparison.reference.Findings().Knows(subtype)
 }
 
+func (comparison Comparison) ResolvedAreKnown() bool { return !comparison.doubted }
+
+func (comparison Comparison) WhyResolvedAreUnknown() string {
+	switch {
+	case !comparison.doubted:
+		return ""
+	case !comparison.current.IsComplete():
+		return "the analysis is incomplete"
+	}
+	return "the run is over part of the project"
+}
+
 func (comparison Comparison) JudgesResolution() bool { return !comparison.partial }
 
 func (comparison Comparison) Fingerprints() tracking.IdentifierResult { return comparison.fingerprints }

@@ -285,3 +285,12 @@ func TestValidateDoesNotAdviseInitForWhatInitDoesNotRepair(t *testing.T) {
 	assert.NotContains(t, out, "Run gavel init")
 	assert.Contains(t, out, "by hand")
 }
+
+func TestRun_AnEmptyConfigIsRefusedInsteadOfLookingForTheDefaultFile(t *testing.T) {
+	loader := goodLoader()
+
+	_, err := execute(t, stubVerifier{}, loader, "--config", "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "config path was given empty")
+}

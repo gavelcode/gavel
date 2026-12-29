@@ -538,3 +538,15 @@ func TestRun_TheModulesDeclaredByHandAtAnotherVersionAreSaidAndLeftAlone(t *test
 	assert.Contains(t, output, "declared by hand")
 	assert.Contains(t, output, "gavel init leaves it alone")
 }
+
+func TestRun_AnEmptyConfigIsRefusedAndNothingIsWritten(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml", "--config", "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "config path was given empty")
+	assert.False(t, env.declared)
+	assert.Zero(t, env.installCalls)
+}

@@ -296,3 +296,19 @@ func TestExecute_WhatInitCannotRepairIsAnIssueOfItsOwnKind(t *testing.T) {
 	assert.Equal(t, validateworkspace.ByHand, result.Issues[0].Kind)
 	assert.Equal(t, "bazel_dep rules_go: take out line 4 of MODULE.bazel", result.Issues[0].Text)
 }
+
+func TestNewQuery_RefusesAConfigPathGivenEmpty(t *testing.T) {
+	for _, path := range []string{"", "  "} {
+		_, err := validateworkspace.NewQuery("/repo", validateworkspace.WithGivenConfigPath(path))
+
+		require.ErrorIs(t, err, validateworkspace.ErrInvalidQuery)
+		assert.Contains(t, err.Error(), "config")
+	}
+}
+
+func TestNewQuery_AConfigPathGivenIsCarried(t *testing.T) {
+	query, err := validateworkspace.NewQuery("/repo", validateworkspace.WithGivenConfigPath("ci/gavel.yaml"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "ci/gavel.yaml", query.ConfigPath())
+}

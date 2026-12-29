@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -97,7 +98,8 @@ func echoingCLI(t *testing.T) *executor.CLI {
 }
 
 func TestRunInit_ReappliesTheFileAskedForInPlaceWhenItIsNotTheDefaultOne(t *testing.T) {
-	result, err := runInit(context.Background(), echoingCLI(t), InitInput{From: "gavel.yaml", Config: "gavel.yaml"})
+	given := "gavel.yaml"
+	result, err := runInit(context.Background(), echoingCLI(t), InitInput{From: "gavel.yaml", Config: &given})
 
 	require.NoError(t, err)
 	assert.Equal(t, "init --from gavel.yaml --force --config gavel.yaml", result)
@@ -114,4 +116,56 @@ func TestInitDescription_SaysWhichFileItReplacesAndWhatElseItMayCreate(t *testin
 	assert.Contains(t, initDescription, "replaces .gavel/gavel.yaml")
 	assert.Contains(t, initDescription, "config")
 	assert.Contains(t, initDescription, ".gavel/architecture.yml")
+}
+
+func argumentsOf(t *testing.T, input InitInput) []string {
+	t.Helper()
+	dir := t.TempDir()
+	record := filepath.Join(dir, "arguments")
+	script := filepath.Join(dir, "fake-gavel")
+	body := "#!/bin/sh\nfor argument in \"$@\"; do printf '[%s]\\n' \"$argument\" >> " + record + "; done\n"
+	require.NoError(t, os.WriteFile(script, []byte(body), 0o755))
+
+	_, err := runInit(context.Background(), executor.NewWithBinary(script, dir), input)
+
+	require.NoError(t, err)
+	data, err := os.ReadFile(record)
+	require.NoError(t, err)
+	return strings.Split(strings.TrimSpace(string(data)), "\n")
+}
+
+func TestRunInit_AConfigGivenEmptyReachesTheCLIAsGivenSoItIsRefused(t *testing.T) {
+	empty := ""
+
+	assert.Equal(t, []string{"[init]", "[--from]", "[gavel.yaml]", "[--force]", "[--config]", "[]"}, argumentsOf(t, InitInput{From: "gavel.yaml", Config: &empty}))
+}
+
+func TestRunInit_WithoutConfigNoConfigFlagIsPassed(t *testing.T) {
+	assert.Equal(t, []string{"[init]", "[--from]", "[gavel.yaml]", "[--force]"}, argumentsOf(t, InitInput{From: "gavel.yaml"}))
+}
+
+func TestInitTool_AConfigGivenEmptyInTheCallIsKeptAndPassedToTheCLI(t *testing.T) {
+	dir := t.TempDir()
+	record := filepath.Join(dir, "arguments")
+	script := filepath.Join(dir, "fake-gavel")
+	body := "#!/bin/sh\nfor argument in \"$@\"; do printf '[%s]\\n' \"$argument\" >> " + record + "; done\n"
+	require.NoError(t, os.WriteFile(script, []byte(body), 0o755))
+	server := mcp.NewServer(&mcp.Implementation{Name: "gavel", Version: "test"}, nil)
+	RegisterInit(server, executor.NewWithBinary(script, dir))
+	serverSide, clientSide := mcp.NewInMemoryTransports()
+	ctx := context.Background()
+	connected, err := server.Connect(ctx, serverSide, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, connected.Close()) })
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "client", Version: "test"}, nil).Connect(ctx, clientSide, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, session.Close()) })
+
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "gavel_init", Arguments: map[string]any{"from": "x.yaml", "config": ""}})
+
+	require.NoError(t, err)
+	require.False(t, result.IsError)
+	data, err := os.ReadFile(record)
+	require.NoError(t, err)
+	assert.Equal(t, "[init]\n[--from]\n[x.yaml]\n[--force]\n[--config]\n[]\n", string(data))
 }

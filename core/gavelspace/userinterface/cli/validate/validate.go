@@ -42,8 +42,8 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		return err
 	}
 	var queryOptions []validateworkspace.QueryOption
-	if opts.Config != "" {
-		queryOptions = append(queryOptions, validateworkspace.WithConfigPath(opts.Config))
+	if cmd.Flags().Changed("config") {
+		queryOptions = append(queryOptions, validateworkspace.WithGivenConfigPath(opts.Config))
 	}
 	query, err := validateworkspace.NewQuery(workspace, queryOptions...)
 	if err != nil {

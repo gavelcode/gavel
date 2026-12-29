@@ -356,3 +356,18 @@ func TestConfigOfAWorkspaceWithoutADeclarationSaysItIsNotDeclared(t *testing.T) 
 	require.Error(t, err)
 	assert.Equal(t, ".gavel/gavel.yaml not found: this workspace is not declared; run gavel init to create it", err.Error())
 }
+
+func TestConfigRefusesAnEmptyConfigPath(t *testing.T) {
+	gs := newGavelspace(t, "myrepo")
+	proj := newProject(t, "core", "//core/...")
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
+	handler := loadgavelspace.NewHandler(finder, fakeRules{gate: codeQualityGate}, gavelspacetest.Tools{})
+	cmd := config.NewCommand(workspaceOK, handler)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--config", ""})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "config path was given empty")
+}

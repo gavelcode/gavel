@@ -104,7 +104,7 @@ func setPasswordCmd() *cobra.Command {
 			handler := setpassword.NewHandler(
 				newMembers(dbConn), pgauth.NewPasswordCredentialRepo(dbConn),
 				pgauth.NewSessionRepo(dbConn), argon2.New(rand.Reader),
-				pgauth.NewAPITokenRepo(dbConn), pgauth.NewAPITokenFinder(dbConn))
+				pgauth.NewAPITokenRepo(dbConn), pgauth.NewAPITokenFinder(dbConn), pgauth.NewPasswordOriginFinder(dbConn))
 			result, err := handler.Execute(cmd.Context(), setCmd)
 			if !result.PasswordStored {
 				return refusal(logger, fmt.Errorf("set the password: %w", err))

@@ -64,7 +64,7 @@ func newSetup(t *testing.T) *setup {
 	return &setup{
 		credentials: credentials, tokens: tokens, users: users, sessions: sessions, hasher: hasher, userID: userID, organization: organization,
 		tenantID: tenantID,
-		handler:  setpassword.NewHandler(organization, credentials, sessions, hasher, tokens, memauth.NewAPITokenFinder(tokens)),
+		handler:  setpassword.NewHandler(organization, credentials, sessions, hasher, tokens, memauth.NewAPITokenFinder(tokens), memauth.NewPasswordOriginFinder(credentials)),
 	}
 }
 
@@ -169,23 +169,27 @@ func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	world := newSetup(t)
 	organization := authenticationtest.Members(memorg.NewTenantRepository(), memorg.NewUserRepository())
 	finder := memauth.NewAPITokenFinder(world.tokens)
+	origins := memauth.NewPasswordOriginFinder(world.credentials)
 	assert.Panics(t, func() {
-		setpassword.NewHandler(nil, world.credentials, world.sessions, world.hasher, world.tokens, finder)
+		setpassword.NewHandler(nil, world.credentials, world.sessions, world.hasher, world.tokens, finder, origins)
 	})
 	assert.Panics(t, func() {
-		setpassword.NewHandler(organization, nil, world.sessions, world.hasher, world.tokens, finder)
+		setpassword.NewHandler(organization, nil, world.sessions, world.hasher, world.tokens, finder, origins)
 	})
 	assert.Panics(t, func() {
-		setpassword.NewHandler(organization, world.credentials, nil, world.hasher, world.tokens, finder)
+		setpassword.NewHandler(organization, world.credentials, nil, world.hasher, world.tokens, finder, origins)
 	})
 	assert.Panics(t, func() {
-		setpassword.NewHandler(organization, world.credentials, world.sessions, nil, world.tokens, finder)
+		setpassword.NewHandler(organization, world.credentials, world.sessions, nil, world.tokens, finder, origins)
 	})
 	assert.Panics(t, func() {
-		setpassword.NewHandler(organization, world.credentials, world.sessions, world.hasher, nil, finder)
+		setpassword.NewHandler(organization, world.credentials, world.sessions, world.hasher, nil, finder, origins)
 	})
 	assert.Panics(t, func() {
-		setpassword.NewHandler(organization, world.credentials, world.sessions, world.hasher, world.tokens, nil)
+		setpassword.NewHandler(organization, world.credentials, world.sessions, world.hasher, world.tokens, nil, origins)
+	})
+	assert.Panics(t, func() {
+		setpassword.NewHandler(organization, world.credentials, world.sessions, world.hasher, world.tokens, finder, nil)
 	})
 }
 
@@ -298,7 +302,7 @@ func TestExecuteSaysWhetherTheStandingOfTheTokensIsKnown(t *testing.T) {
 	counted, err := world.handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	blind := setpassword.NewHandler(world.organization, world.credentials, world.sessions, world.hasher, world.tokens, failingFinder{})
+	blind := setpassword.NewHandler(world.organization, world.credentials, world.sessions, world.hasher, world.tokens, failingFinder{}, memauth.NewPasswordOriginFinder(world.credentials))
 	uncounted, err := blind.Execute(context.Background(), cmd)
 
 	require.Error(t, err)
@@ -318,7 +322,7 @@ func (sessionsThatCannotBeEnded) DeleteAllForUser(context.Context, uservo.UserID
 
 func TestExecuteSaysThePasswordWasStoredWhenSomethingAfterwardsFails(t *testing.T) {
 	world := newSetup(t)
-	handler := setpassword.NewHandler(world.organization, world.credentials, sessionsThatCannotBeEnded{world.sessions}, world.hasher, world.tokens, memauth.NewAPITokenFinder(world.tokens))
+	handler := setpassword.NewHandler(world.organization, world.credentials, sessionsThatCannotBeEnded{world.sessions}, world.hasher, world.tokens, memauth.NewAPITokenFinder(world.tokens), memauth.NewPasswordOriginFinder(world.credentials))
 	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", false, testTime.Add(time.Hour))
 	require.NoError(t, err)
 

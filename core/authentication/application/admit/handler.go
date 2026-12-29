@@ -75,7 +75,7 @@ func (h *Handler) resolveBearer(ctx context.Context, cmd Command) (Result, error
 	if err != nil {
 		return Result{}, err
 	}
-	verdict := services.AdmitToken(member.Admitted, credential, token, cmd.OccurredAt())
+	verdict := services.AdmitToken(member.Admitted, credential.Origin(), token.Validity(), cmd.OccurredAt())
 	if verdict == services.Refused {
 		return Result{}, ErrUnauthenticated
 	}

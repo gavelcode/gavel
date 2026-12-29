@@ -145,8 +145,12 @@ func (token *APIToken) LastUsedAt() time.Time { return token.lastUsedAt }
 func (token *APIToken) IsRevoked() bool       { return token.isRevoked }
 func (token *APIToken) Version() int          { return token.version }
 
+func (token *APIToken) Validity() apitokenvo.Validity {
+	return apitokenvo.NewValidity(token.expiresAt, token.isRevoked)
+}
+
 func (token *APIToken) IsExpired(referenceTime time.Time) bool {
-	return apitokenvo.NewValidity(token.expiresAt, token.isRevoked).HasEnded(referenceTime)
+	return token.Validity().HasEnded(referenceTime)
 }
 
 func (token *APIToken) HasScope(s apitokenvo.Scope) bool {

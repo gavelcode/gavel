@@ -32,7 +32,7 @@ func newScene(t *testing.T) scene {
 	t.Helper()
 	world := authenticationtest.NewWorld(t, testTime)
 	tokens := memauth.NewAPITokenRepository()
-	handler := tokenstanding.NewHandler(world.Members, world.Credentials, tokens, listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)))
+	handler := tokenstanding.NewHandler(world.Members, memauth.NewPasswordOriginFinder(world.Credentials), listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)))
 	return scene{world: world, secrets: memauth.NewFakeSecretGenerator(), tokens: tokens, handler: handler}
 }
 
@@ -154,10 +154,10 @@ func TestNewQueryRefusesWhatIsNotAPerson(t *testing.T) {
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	scene := newScene(t)
 	lister := listmytokens.NewHandler(memauth.NewAPITokenFinder(scene.tokens))
-	assert.Panics(t, func() { tokenstanding.NewHandler(nil, scene.world.Credentials, scene.tokens, lister) })
-	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, nil, scene.tokens, lister) })
-	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, scene.world.Credentials, nil, lister) })
-	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, scene.world.Credentials, scene.tokens, nil) })
+	origins := memauth.NewPasswordOriginFinder(scene.world.Credentials)
+	assert.Panics(t, func() { tokenstanding.NewHandler(nil, origins, lister) })
+	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, nil, lister) })
+	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, origins, nil) })
 }
 
 func TestExecuteSaysWhatTheTokensOfThePersonAreWaitingFor(t *testing.T) {

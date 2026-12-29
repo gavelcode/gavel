@@ -8,12 +8,14 @@ go_library(
         "fake_hasher.go",
         "fake_secret_generator.go",
         "password_credential_repository.go",
+        "password_origin_finder.go",
         "session_repository.go",
     ],
     importpath = "github.com/usegavel/gavel/core/authentication/infrastructure/memory",
     visibility = ["//visibility:public"],
     deps = [
         "//core/authentication/application/listmytokens",
+        "//core/authentication/application/tokenstanding",
         "//core/authentication/domain/aggregates/apitoken",
         "//core/authentication/domain/aggregates/passwordcredential",
         "//core/authentication/domain/aggregates/session",
@@ -33,6 +35,7 @@ go_test(
         "authentication_test.go",
         "fakes_test.go",
         "password_credential_repository_test.go",
+        "password_origin_finder_test.go",
     ],
     deps = [
         ":memory",

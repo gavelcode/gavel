@@ -97,9 +97,6 @@ ddd:
     - rule: D12-foreign-context
       path: core/authentication/authenticationtest
       reason: the support for tests builds a world of both contexts to try one against the other
-    - rule: D11-query-loads-aggregates
-      path: core/authentication/application/tokenstanding
-      reason: whether a token works is what AdmitToken says of the token, the person and the password, and a view would copy it
     - rule: D13-context-in-shared-code
       path: core/platform/infrastructure/database/testkit
       reason: test code that creates the tenant and the administrator the tests of every context start from

@@ -3,9 +3,10 @@ package services
 import (
 	"time"
 
-	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 )
 
 type Verdict int
@@ -43,13 +44,11 @@ func AdmitSession(
 	return settle(memberAdmitted, credential)
 }
 
-func AdmitToken(
-	memberAdmitted bool, credential passwordcredential.PasswordCredential, token apitoken.APIToken, at time.Time,
-) Verdict {
-	if token.IsExpired(at) {
+func AdmitToken(memberAdmitted bool, origin password.Origin, validity apitokenvo.Validity, at time.Time) Verdict {
+	if validity.HasEnded(at) {
 		return Refused
 	}
-	return settle(memberAdmitted, credential)
+	return settleOrigin(memberAdmitted, origin)
 }
 
 func AdmitIssuingToken(memberAdmitted bool, credential passwordcredential.PasswordCredential) Verdict {
@@ -57,10 +56,14 @@ func AdmitIssuingToken(memberAdmitted bool, credential passwordcredential.Passwo
 }
 
 func settle(memberAdmitted bool, credential passwordcredential.PasswordCredential) Verdict {
+	return settleOrigin(memberAdmitted, credential.Origin())
+}
+
+func settleOrigin(memberAdmitted bool, origin password.Origin) Verdict {
 	if !memberAdmitted {
 		return Refused
 	}
-	if credential.MustChange() {
+	if origin.MustBeChanged() {
 		return ChangePasswordOnly
 	}
 	return Admitted

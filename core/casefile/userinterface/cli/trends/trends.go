@@ -317,16 +317,16 @@ func writeSummary(writer io.Writer, trend listserverruns.Trend) error {
 	if summary := summaryOf(trend); summary != nil && summary.Coverage != nil {
 		if _, err := fmt.Fprintf(writer, "Coverage: %s (%s %s over %d runs, %s)\n",
 			figures.Figure(summary.Coverage.Latest).Text(), figures.Figure(summary.Coverage.Change).Direction().Arrow(), figures.Figure(summary.Coverage.Change).Signed(), trend.Runs, summary.Coverage.Direction); err != nil {
-			return err
+			return fmt.Errorf("write the coverage of the trends: %w", err)
 		}
 	}
 	if trend.LatestFindings == nil || trend.FindingsChange == nil {
 		if _, err := fmt.Fprintln(writer, "Findings: not measured"); err != nil {
-			return err
+			return fmt.Errorf("write the findings of the trends: %w", err)
 		}
 	} else if _, err := fmt.Fprintf(writer, "Findings: %d (%s %+d over %d runs, %s)\n",
 		*trend.LatestFindings, figures.Figure(float64(*trend.FindingsChange)).Direction().Arrow(), *trend.FindingsChange, trend.Runs, trend.FindingsDirection); err != nil {
-		return err
+		return fmt.Errorf("write the findings of the trends: %w", err)
 	}
 	if _, err := fmt.Fprintf(writer, "Pass rate: %d/%d\n", trend.Passed, trend.Runs); err != nil {
 		return fmt.Errorf("write the pass rate: %w", err)

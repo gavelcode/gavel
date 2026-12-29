@@ -245,14 +245,44 @@ func TestVerifyStructure_AModuleDeclaredInTwoFilesNamesBothFiles(t *testing.T) {
 	assert.Contains(t, issues[0], installer.GavelModule)
 }
 
-func TestVerifyStructure_AModuleDeclaredTwiceInOneFileNamesTheFile(t *testing.T) {
+func verifyByHand(t *testing.T, root string) []string {
+	t.Helper()
+	issues, err := installer.NewInstaller().VerifyByHand(root)
+	require.NoError(t, err)
+	return issues
+}
+
+func TestVerifyByHand_AModuleDeclaredTwiceInOneFileSaysWhichLineToTakeOut(t *testing.T) {
 	root := installedWorkspace(t, consumerModule, "go")
 	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
 	write(t, root, "MODULE.bazel", module+`bazel_dep(name = "rules_go", version = "1")`+"\n"+`bazel_dep(name = "rules_go", version = "2")`+"\n")
 
-	issues := verify(t, root, []string{"go"})
+	issues := verifyByHand(t, root)
 
 	require.Len(t, issues, 1)
 	assert.Contains(t, issues[0], `bazel_dep(name = "rules_go")`)
-	assert.Contains(t, issues[0], "declared twice in MODULE.bazel")
+	assert.Contains(t, issues[0], "MODULE.bazel")
+	assert.Contains(t, issues[0], "line ")
+	assert.Empty(t, verify(t, root, []string{"go"}), "init does not repair it, so structure does not list it")
+}
+
+func TestVerifyByHand_AModuleDeclaredInTwoFilesOfThePersonSaysWhichLineOfWhichFile(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
+	write(t, root, "MODULE.bazel", module+`bazel_dep(name = "rules_go", version = "1")`+"\ninclude(\"//:deps.MODULE.bazel\")\n")
+	write(t, root, "deps.MODULE.bazel", "\n"+`bazel_dep(name = "rules_go", version = "1")`+"\n")
+
+	issues := verifyByHand(t, root)
+
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], "line 2 of deps.MODULE.bazel")
+}
+
+func TestVerifyByHand_AModuleThatInitRepairsIsNotListed(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
+	write(t, root, "MODULE.bazel", module+`bazel_dep(name = "gavel_tools_go", version = "0.9.0")`+"\n")
+
+	assert.Empty(t, verifyByHand(t, root))
+	assert.NotEmpty(t, verify(t, root, []string{"go"}))
 }

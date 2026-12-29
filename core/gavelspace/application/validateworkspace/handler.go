@@ -15,6 +15,7 @@ import (
 type StructureVerifier interface {
 	VerifyStructure(workspace string, tooling []string) ([]string, error)
 	VerifyStructureWithoutTooling(workspace string) ([]string, error)
+	VerifyByHand(workspace string) ([]string, error)
 }
 
 type Loader interface {
@@ -62,6 +63,14 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 	for _, text := range structure {
 		result.Issues = append(result.Issues, Issue{Kind: Structure, Text: text})
+	}
+
+	byHand, err := h.verifier.VerifyByHand(query.Workspace())
+	if err != nil {
+		return Result{}, fmt.Errorf("verify what only a person can repair in the workspace: %w", err)
+	}
+	for _, text := range byHand {
+		result.Issues = append(result.Issues, Issue{Kind: ByHand, Text: text})
 	}
 
 	if loadErr == nil {

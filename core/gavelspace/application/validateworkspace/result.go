@@ -6,6 +6,7 @@ const (
 	MissingDeclaration  IssueKind = "missing declaration"
 	Declaration         IssueKind = "declaration"
 	Structure           IssueKind = "structure"
+	ByHand              IssueKind = "by hand"
 	Architecture        IssueKind = "architecture"
 	MissingArchitecture IssueKind = "missing architecture"
 )

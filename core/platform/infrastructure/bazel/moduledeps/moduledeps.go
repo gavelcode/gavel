@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 const rootModule = "MODULE.bazel"
@@ -85,15 +86,34 @@ func Detect(workspace string) (map[string]bool, error) {
 	return deps, nil
 }
 
+type Site struct {
+	File string
+	Line int
+}
+
 func Declarations(workspace string) (map[string][]string, error) {
-	declarations := make(map[string][]string)
-	if err := collect(workspace, rootModule, declarations, make(map[string]bool)); err != nil {
+	sites, err := Sites(workspace)
+	if err != nil {
 		return nil, err
+	}
+	declarations := make(map[string][]string, len(sites))
+	for module, where := range sites {
+		for _, site := range where {
+			declarations[module] = append(declarations[module], site.File)
+		}
 	}
 	return declarations, nil
 }
 
-func collect(workspace, relative string, declarations map[string][]string, visited map[string]bool) error {
+func Sites(workspace string) (map[string][]Site, error) {
+	sites := make(map[string][]Site)
+	if err := collect(workspace, rootModule, sites, make(map[string]bool)); err != nil {
+		return nil, err
+	}
+	return sites, nil
+}
+
+func collect(workspace, relative string, sites map[string][]Site, visited map[string]bool) error {
 	if visited[relative] {
 		return nil
 	}
@@ -109,10 +129,10 @@ func collect(workspace, relative string, declarations map[string][]string, visit
 	source := string(data)
 
 	for _, dep := range Locate(source) {
-		declarations[dep.Name] = append(declarations[dep.Name], filepath.ToSlash(relative))
+		sites[dep.Name] = append(sites[dep.Name], Site{File: filepath.ToSlash(relative), Line: 1 + strings.Count(source[:dep.Start], "\n")})
 	}
 	for _, include := range includes(source) {
-		if err := collect(workspace, filepath.Join(include[0], include[1]), declarations, visited); err != nil {
+		if err := collect(workspace, filepath.Join(include[0], include[1]), sites, visited); err != nil {
 			return err
 		}
 	}

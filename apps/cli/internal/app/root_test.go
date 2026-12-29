@@ -180,6 +180,8 @@ type stubWorkspaceVerifier struct{}
 
 func (stubWorkspaceVerifier) VerifyStructure(string, []string) ([]string, error) { return nil, nil }
 
+func (stubWorkspaceVerifier) VerifyByHand(string) ([]string, error) { return nil, nil }
+
 func (stubWorkspaceVerifier) VerifyStructureWithoutTooling(string) ([]string, error) {
 	return nil, nil
 }

@@ -125,3 +125,32 @@ func (c *DiskCache) Remove() error {
 	}
 	return nil
 }
+
+func CheckLeftover(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("look at %s: %w", path, err)
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing to use %s: it is not a real folder (a link or a file), so it was not left by an earlier run", path)
+	}
+	if info.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("refusing to use %s: others can write in it (mode %o), so it was not left by an earlier run", path, info.Mode().Perm())
+	}
+	return nil
+}
+
+func PrivateFolder(name string) (string, error) {
+	base, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("find the user cache folder: %w", err)
+	}
+	path := filepath.Join(base, name)
+	if err := CheckLeftover(path); err != nil {
+		return "", err
+	}
+	return path, nil
+}

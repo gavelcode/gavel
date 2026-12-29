@@ -109,3 +109,75 @@ func TestExpungeFailsInsteadOfWaitingWhenAnotherBazelCommandHoldsTheFolder(t *te
 	assert.Contains(t, err.Error(), "another Bazel command")
 	assert.Less(t, time.Since(started), 20*time.Second)
 }
+
+func TestCheckLeftoverAcceptsAFolderOnlyItsOwnerCanWrite(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "left")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+
+	require.NoError(t, e2ebazel.CheckLeftover(dir))
+}
+
+func TestCheckLeftoverAcceptsNothingThere(t *testing.T) {
+	require.NoError(t, e2ebazel.CheckLeftover(filepath.Join(t.TempDir(), "absent")))
+}
+
+func TestCheckLeftoverRefusesALink(t *testing.T) {
+	target := t.TempDir()
+	link := filepath.Join(t.TempDir(), "left")
+	require.NoError(t, os.Symlink(target, link))
+
+	err := e2ebazel.CheckLeftover(link)
+
+	require.ErrorContains(t, err, link)
+	require.ErrorContains(t, err, "not a real folder")
+}
+
+func TestCheckLeftoverRefusesAFileThatIsNotAFolder(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "left")
+	require.NoError(t, os.WriteFile(file, []byte("x"), 0o600))
+
+	require.ErrorContains(t, e2ebazel.CheckLeftover(file), "not a real folder")
+}
+
+func TestCheckLeftoverRefusesAFolderOthersCanWrite(t *testing.T) {
+	for name, mode := range map[string]os.FileMode{"group": 0o770, "everyone": 0o707} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "left")
+			require.NoError(t, os.Mkdir(dir, 0o700))
+			require.NoError(t, os.Chmod(dir, mode))
+
+			err := e2ebazel.CheckLeftover(dir)
+
+			require.ErrorContains(t, err, dir)
+			require.ErrorContains(t, err, "others can write")
+		})
+	}
+}
+
+func TestPrivateFolderIsNamedDirectlyInTheUserCacheFolder(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("HOME", cache)
+	t.Setenv("XDG_CACHE_HOME", cache)
+	base, err := os.UserCacheDir()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(base, 0o700))
+
+	dir, err := e2ebazel.PrivateFolder("gavel-e2e-test")
+
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(base, "gavel-e2e-test"), dir)
+}
+
+func TestPrivateFolderRefusesALeftoverThatIsALink(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("HOME", cache)
+	t.Setenv("XDG_CACHE_HOME", cache)
+	base, err := os.UserCacheDir()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(base, 0o700))
+	require.NoError(t, os.Symlink(t.TempDir(), filepath.Join(base, "gavel-e2e-test")))
+
+	_, err = e2ebazel.PrivateFolder("gavel-e2e-test")
+
+	require.ErrorContains(t, err, "not a real folder")
+}

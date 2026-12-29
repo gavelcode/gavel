@@ -140,7 +140,10 @@ func buildSharedWorkspace(t *testing.T) (string, error) {
 	t.Helper()
 	root := projectRoot(t)
 	digest := sha256.Sum256([]byte(root))
-	dir := filepath.Join(os.TempDir(), "gavel-e2e-cli-"+hex.EncodeToString(digest[:6]))
+	dir, err := e2ebazel.PrivateFolder("gavel-e2e-cli-" + hex.EncodeToString(digest[:6]))
+	if err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(dir); err == nil {
 		if err := bazelRuns.Expunge(dir, dir); err != nil {
 			return "", fmt.Errorf("what a previous run left in %s: %w", dir, err)
@@ -150,7 +153,7 @@ func buildSharedWorkspace(t *testing.T) (string, error) {
 		return "", err
 	}
 	source := examplesGoRepo(t)
-	err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -159,7 +162,7 @@ func buildSharedWorkspace(t *testing.T) (string, error) {
 			return err
 		}
 		if relative == "." {
-			return os.MkdirAll(dir, 0o755)
+			return os.Mkdir(dir, 0o700)
 		}
 		if strings.HasPrefix(entry.Name(), "bazel-") || relative == filepath.Join(".gavel", "baseline") {
 			if entry.IsDir() {

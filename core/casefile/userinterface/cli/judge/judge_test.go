@@ -2426,13 +2426,14 @@ func TestRun_AnIncompletePullRequestIsRefusedBeforeJudgingAndNamesTheFlag(t *tes
 		args []string
 		flag string
 	}{
-		"a number without a title":  {args: []string{"--pr-number", "7"}, flag: "--pr-title"},
-		"a number that is zero":     {args: []string{"--pr-number", "0", "--pr-title", "fix"}, flag: "--pr-number"},
-		"a number that is negative": {args: []string{"--pr-number", "-2", "--pr-title", "fix"}, flag: "--pr-number"},
-		"a title without a number":  {args: []string{"--pr-title", "fix"}, flag: "--pr-title"},
-		"an author without number":  {args: []string{"--pr-author", "me"}, flag: "--pr-author"},
-		"a branch without a number": {args: []string{"--pr-branch", "feat"}, flag: "--pr-branch"},
-		"a target without a number": {args: []string{"--pr-target", "main"}, flag: "--pr-target"},
+		"a number without a title":   {args: []string{"--pr-number", "7"}, flag: "--pr-title"},
+		"a number that is zero":      {args: []string{"--pr-number", "0", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a number that is too large": {args: []string{"--pr-number", "4294967303", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a number that is negative":  {args: []string{"--pr-number", "-2", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a title without a number":   {args: []string{"--pr-title", "fix"}, flag: "--pr-title"},
+		"an author without number":   {args: []string{"--pr-author", "me"}, flag: "--pr-author"},
+		"a branch without a number":  {args: []string{"--pr-branch", "feat"}, flag: "--pr-branch"},
+		"a target without a number":  {args: []string{"--pr-target", "main"}, flag: "--pr-target"},
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {

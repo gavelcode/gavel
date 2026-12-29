@@ -191,6 +191,8 @@ func pullRequestFlagMessage(invalid judgeworkspace.PullRequestError) string {
 	switch invalid.Problem {
 	case judgeworkspace.NumberNotPositive:
 		return flag + " must be a positive number"
+	case judgeworkspace.NumberTooLarge:
+		return flag + " must be a number from 1 to 2147483647"
 	case judgeworkspace.NeedsTheTitle:
 		return flag + " is required with --pr-number: a pull request is filed with a title"
 	}

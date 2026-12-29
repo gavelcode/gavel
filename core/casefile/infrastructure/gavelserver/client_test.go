@@ -348,6 +348,51 @@ func TestFilePleading_SendsTheBranchOfTheRunAndAcceptsBothAnswers(t *testing.T) 
 	}
 }
 
+func TestFilePleading_RefusesANumberThatDoesNotFitInsteadOfCuttingIt(t *testing.T) {
+	called := false
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	err = apiClient.FilePleading(context.Background(), sendtoserver.PleadingFiling{Project: "core", Number: 4294967303, Title: "Fix"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "4294967303")
+	assert.False(t, called, "nothing may be filed over another pull request")
+}
+
+func TestIngestEvidence_RefusesALineThatDoesNotFitInsteadOfCuttingIt(t *testing.T) {
+	called := false
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+	held := evidencedto.Evidence{Subtype: "code_quality", Source: "s", CollectedAt: time.Now().UTC(),
+		Findings: []evidencedto.Finding{{Tool: "t", RuleID: "r", Severity: "error", FilePath: "a.go", Line: 1 << 32, Message: "m", FingerprintID: "f"}}}
+
+	err = apiClient.IngestEvidence(context.Background(), "00000000-0000-0000-0000-000000000003", held)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "line")
+	assert.False(t, called)
+}
+
+func TestAdoptGate_RefusesAThresholdThatDoesNotFitInsteadOfCuttingIt(t *testing.T) {
+	called := false
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+	gate := sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: "architecture", Strategy: "max_violations", Thresholds: map[string]float64{"max": 4294967299}}}}
+
+	err = apiClient.AdoptGate(context.Background(), "core", gate)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "max")
+	assert.False(t, called)
+}
+
 func TestFilePleading_SaysWhyTheServerRefused(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/problem+json")

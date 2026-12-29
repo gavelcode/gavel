@@ -144,6 +144,9 @@ func (c *Client) declareBatch(ctx context.Context, gavelspace string, projectKey
 func (c *Client) AdoptGate(ctx context.Context, projectKey string, gate sendtoserver.Gate) error {
 	rules := make([]gavelapi.QualityGateRule, 0, len(gate.Rules))
 	for _, rule := range gate.Rules {
+		if err := ruleFits(rule); err != nil {
+			return fmt.Errorf("adopt the gate: %w", err)
+		}
 		rules = append(rules, ruleToWire(rule))
 	}
 	resp, err := c.api.AdoptProjectQualityGateWithResponse(ctx, gavelapi.ProjectKey(projectKey), gavelapi.AdoptProjectQualityGateJSONRequestBody{Rules: rules})
@@ -300,6 +303,9 @@ func (c *Client) IngestEvidence(ctx context.Context, caseFileID string, evidence
 	parsedID, err := parseID(caseFileID)
 	if err != nil {
 		return err
+	}
+	if err := evidenceFits(evidence); err != nil {
+		return fmt.Errorf("send the evidence: %w", err)
 	}
 	for _, part := range evidenceParts(evidence, c.evidenceLimit) {
 		body := gavelapi.IngestCaseFileEvidenceJSONRequestBody(EvidenceToWire(part))
@@ -479,6 +485,9 @@ func filedBySubtype(payload *gavelapi.Baseline) (map[evidence.Subtype][]string, 
 }
 
 func (c *Client) FilePleading(ctx context.Context, filing sendtoserver.PleadingFiling) error {
+	if err := fits("pull request number", filing.Number); err != nil {
+		return fmt.Errorf("file pleading: %w", err)
+	}
 	body := gavelapi.FileProjectPleadingJSONRequestBody{
 		Number:       int32(filing.Number),
 		Title:        filing.Title,

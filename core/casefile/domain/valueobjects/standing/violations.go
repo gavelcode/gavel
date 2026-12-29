@@ -1,6 +1,9 @@
 package standing
 
-import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+import (
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+)
 
 type Violations struct {
 	ids       []string
@@ -51,7 +54,7 @@ func (violations Violations) originOf(violationID string) Origin {
 	return violations.origins[violationID]
 }
 
-func (violations Violations) retainingOnly(observer Standing) Violations {
+func (violations Violations) retainingOnly(observer Standing, heldOver projectvo.Scope) Violations {
 	current := observer.violations
 	if !violations.known || !current.known {
 		return violations
@@ -64,7 +67,7 @@ func (violations Violations) retainingOnly(observer Standing) Violations {
 			origins[violationID] = violations.originOf(violationID).seenAgainAs(current.originOf(violationID))
 			continue
 		}
-		if observer.answersForViolation(violationID, violations.originOf(violationID)) {
+		if observer.answersForViolation(violationID, violations.originOf(violationID), heldOver) {
 			continue
 		}
 		kept = append(kept, violationID)
@@ -73,7 +76,7 @@ func (violations Violations) retainingOnly(observer Standing) Violations {
 	return Violations{ids: kept, known: true, origins: copyOrigins(origins)}
 }
 
-func (violations Violations) keepingUnknownOf(previous Violations, observer Standing) Violations {
+func (violations Violations) keepingUnknownOf(previous Violations, observer Standing, heldOver projectvo.Scope) Violations {
 	if !violations.known {
 		return previous
 	}
@@ -87,7 +90,7 @@ func (violations Violations) keepingUnknownOf(previous Violations, observer Stan
 			origins[violationID] = previous.originOf(violationID).seenAgainAs(violations.originOf(violationID))
 			continue
 		}
-		if observer.answersForViolation(violationID, previous.originOf(violationID)) {
+		if observer.answersForViolation(violationID, previous.originOf(violationID), heldOver) {
 			continue
 		}
 		kept = append(kept, violationID)
@@ -159,7 +162,7 @@ func (violations Violations) joinedTo(previous Violations) Violations {
 	}
 }
 
-func (violations Violations) spokenAboutBy(observer Standing) Violations {
+func (violations Violations) spokenAboutBy(observer Standing, heldOver projectvo.Scope) Violations {
 	current := observer.violations
 	if !violations.known || !current.known {
 		return violations
@@ -167,7 +170,7 @@ func (violations Violations) spokenAboutBy(observer Standing) Violations {
 	var answered []string
 	origins := make(map[string]Origin)
 	for _, violationID := range violations.ids {
-		if current.holds(violationID) || observer.answersForViolation(violationID, violations.originOf(violationID)) {
+		if current.holds(violationID) || observer.answersForViolation(violationID, violations.originOf(violationID), heldOver) {
 			answered = append(answered, violationID)
 			origins[violationID] = violations.originOf(violationID)
 		}

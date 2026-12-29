@@ -232,7 +232,7 @@ func (h *Handler) gitInfo(ctx context.Context, cmd Command) (string, string, err
 func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Progress) ([]ProjectResult, error) {
 	projects := current.view.Projects
 	results := make([]ProjectResult, 0, len(projects))
-	var excludedBy []string
+	var excludedBy, nobodyLooks []string
 	for position, project := range projects {
 		if err := progress.ProjectStarted(project.Name, position+1, len(projects)); err != nil {
 			return nil, asItIs(err)
@@ -246,6 +246,11 @@ func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Prog
 				excludedBy = append(excludedBy, project.Name)
 				continue
 			}
+			var nobody NobodyAnalysesFileError
+			if errors.As(err, &nobody) {
+				nobodyLooks = append(nobodyLooks, nobody.Projects...)
+				continue
+			}
 			var unbuilt NoTargetBuildsFileError
 			if errors.As(err, &unbuilt) {
 				return nil, unbuilt
@@ -255,6 +260,9 @@ func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Prog
 		results = append(results, result)
 	}
 	if current.targetFile != "" && len(results) == 0 {
+		if len(nobodyLooks) > 0 {
+			return nil, NobodyAnalysesFileError{File: current.targetFile, Projects: nobodyLooks}
+		}
 		if len(excludedBy) > 0 {
 			return nil, fmt.Errorf("%w: %s is excluded by project %s", ErrTargetFileExcluded, current.targetFile, strings.Join(excludedBy, ", "))
 		}

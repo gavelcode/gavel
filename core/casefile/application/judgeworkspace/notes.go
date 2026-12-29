@@ -89,7 +89,7 @@ func (r ProjectResult) lookingNotes() []Note {
 		return nil
 	}
 	if r.TargetFile != "" {
-		return []Note{{code: NoteNobodyLooked, text: fmt.Sprintf("No analyzer of %s looks at %s: no finding is not a clean file.", r.Name, r.TargetFile)}}
+		return []Note{{code: NoteNobodyLooked, text: nobodyLooksAtFile(r.Name, r.TargetFile)}}
 	}
 	return []Note{{code: NoteNobodyLooked, text: fmt.Sprintf("No analyzer looked for findings in %s: 0 findings does not mean that the code is clean.", r.Name)}}
 }

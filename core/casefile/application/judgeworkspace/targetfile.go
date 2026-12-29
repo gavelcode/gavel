@@ -37,6 +37,25 @@ func (e NoTargetBuildsFileError) Error() string {
 	return fmt.Sprintf("no Bazel target builds %s: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again", e.File)
 }
 
+type NobodyAnalysesFileError struct {
+	File     string
+	Projects []string
+}
+
+func (e NobodyAnalysesFileError) Error() string {
+	return nobodyLooksAtFile(strings.Join(e.Projects, ", "), e.File)
+}
+
+type NothingToJudgeError struct{ Project string }
+
+func (e NothingToJudgeError) Error() string {
+	return fmt.Sprintf("no analyzer and no test produced anything for project %s, so there is nothing to judge: enable tools for it in gavel.yaml", e.Project)
+}
+
+func nobodyLooksAtFile(projects, file string) string {
+	return fmt.Sprintf("No analyzer of %s looks at %s: no finding is not a clean file.", projects, file)
+}
+
 type targetFiles struct {
 	Files    WorkspaceFiles
 	Resolver TargetResolver

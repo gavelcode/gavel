@@ -162,6 +162,7 @@ type fixture struct {
 	registrar *fakeRegistrar
 	verdicts  *fakeVerdicts
 	progress  *recordingProgress
+	projects  *projectmemory.ProjectRepository
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -198,6 +199,7 @@ func newFixture(t *testing.T) *fixture {
 		registrar: registrar,
 		verdicts:  verdicts,
 		progress:  &recordingProgress{},
+		projects:  projects,
 	}
 }
 

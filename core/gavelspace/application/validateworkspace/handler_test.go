@@ -24,18 +24,23 @@ import (
 
 type fakeVerifier struct {
 	issues         []string
+	byHand         []string
 	err            error
 	workspace      string
-	tooling        []string
+	selection      map[string][]string
 	toolingKnown   bool
 	toolingUnknown bool
 }
 
-func (f *fakeVerifier) VerifyStructure(workspace string, tooling []string) ([]string, error) {
+func (f *fakeVerifier) VerifyStructure(workspace string, selection map[string][]string) ([]string, error) {
 	f.workspace = workspace
-	f.tooling = tooling
+	f.selection = selection
 	f.toolingKnown = true
 	return f.issues, f.err
+}
+
+func (f *fakeVerifier) VerifyByHand(string) ([]string, error) {
+	return f.byHand, f.err
 }
 
 func (f *fakeVerifier) VerifyStructureWithoutTooling(workspace string) ([]string, error) {
@@ -237,7 +242,7 @@ func TestExecute_TheStructureIsCheckedForTheToolingTheDeclarationNames(t *testin
 
 	assert.True(t, verifier.toolingKnown)
 	assert.False(t, verifier.toolingUnknown)
-	assert.Equal(t, []string{"go", "python"}, verifier.tooling)
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint"}, "python": {"ruff"}}, verifier.selection)
 }
 
 func TestExecute_WhenTheDeclarationCannotBeReadOnlyWhatDoesNotDependOnTheToolingIsChecked(t *testing.T) {
@@ -280,4 +285,14 @@ func TestExecute_TheRepairOfADeclarationElsewhereNamesItTwice(t *testing.T) {
 	result := run(t, &fakeVerifier{}, &fakeLoader{result: declared("/repo/gavel.yaml")})
 
 	assert.Equal(t, "gavel init --from=gavel.yaml --config=gavel.yaml", result.Repair)
+}
+
+func TestExecute_WhatInitCannotRepairIsAnIssueOfItsOwnKind(t *testing.T) {
+	verifier := &fakeVerifier{byHand: []string{"bazel_dep rules_go: take out line 4 of MODULE.bazel"}}
+
+	result := run(t, verifier, &fakeLoader{result: declared("/repo/.gavel/gavel.yaml")})
+
+	require.Len(t, result.Issues, 1)
+	assert.Equal(t, validateworkspace.ByHand, result.Issues[0].Kind)
+	assert.Equal(t, "bazel_dep rules_go: take out line 4 of MODULE.bazel", result.Issues[0].Text)
 }

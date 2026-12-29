@@ -10,13 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 )
 
 func TestInstall_GoTooling(t *testing.T) {
 	dir := t.TempDir()
 	inst := installer.NewInstaller()
 
-	_, err := inst.Install(dir, []string{"go"})
+	_, err := inst.Install(dir, selectionOf("go"))
 
 	require.NoError(t, err)
 	assertGavelBazelrc(t, dir, "go_golangci_lint_submission_aspect")
@@ -33,7 +34,7 @@ func TestInstall_JavaTooling(t *testing.T) {
 	dir := t.TempDir()
 	inst := installer.NewInstaller()
 
-	_, err := inst.Install(dir, []string{"java"})
+	_, err := inst.Install(dir, selectionOf("java"))
 
 	require.NoError(t, err)
 	gavelBazelrc := readFile(t, filepath.Join(dir, ".gavel", "gavel.bazelrc"))
@@ -50,7 +51,7 @@ func TestInstall_PythonTooling(t *testing.T) {
 	dir := t.TempDir()
 	inst := installer.NewInstaller()
 
-	_, err := inst.Install(dir, []string{"python"})
+	_, err := inst.Install(dir, selectionOf("python"))
 
 	require.NoError(t, err)
 	gavelBazelrc := readFile(t, filepath.Join(dir, ".gavel", "gavel.bazelrc"))
@@ -66,7 +67,7 @@ func TestInstall_MultiLanguageTooling(t *testing.T) {
 	dir := t.TempDir()
 	inst := installer.NewInstaller()
 
-	_, err := inst.Install(dir, []string{"go", "java"})
+	_, err := inst.Install(dir, selectionOf("go", "java"))
 
 	require.NoError(t, err)
 	gavelBazelrc := readFile(t, filepath.Join(dir, ".gavel", "gavel.bazelrc"))
@@ -85,7 +86,7 @@ func TestInstall_AppendsTryImportToExistingBazelrc(t *testing.T) {
 
 	inst := installer.NewInstaller()
 
-	_, err = inst.Install(dir, []string{"go"})
+	_, err = inst.Install(dir, selectionOf("go"))
 
 	require.NoError(t, err)
 	bazelrc := readFile(t, filepath.Join(dir, ".bazelrc"))
@@ -101,7 +102,7 @@ func TestInstall_AppendsIncludeToExistingModule(t *testing.T) {
 
 	inst := installer.NewInstaller()
 
-	_, err = inst.Install(dir, []string{"go"})
+	_, err = inst.Install(dir, selectionOf("go"))
 
 	require.NoError(t, err)
 	module := readFile(t, filepath.Join(dir, "MODULE.bazel"))
@@ -113,12 +114,12 @@ func TestInstall_Idempotent(t *testing.T) {
 	dir := t.TempDir()
 	inst := installer.NewInstaller()
 
-	_, err := inst.Install(dir, []string{"go"})
+	_, err := inst.Install(dir, selectionOf("go"))
 	require.NoError(t, err)
 	firstBazelrc := readFile(t, filepath.Join(dir, ".bazelrc"))
 	firstModule := readFile(t, filepath.Join(dir, "MODULE.bazel"))
 
-	_, err = inst.Install(dir, []string{"go"})
+	_, err = inst.Install(dir, selectionOf("go"))
 	require.NoError(t, err)
 	secondBazelrc := readFile(t, filepath.Join(dir, ".bazelrc"))
 	secondModule := readFile(t, filepath.Join(dir, "MODULE.bazel"))
@@ -131,12 +132,12 @@ func TestInstall_ReportsUnchangedOnSecondRun(t *testing.T) {
 	dir := t.TempDir()
 	inst := installer.NewInstaller()
 
-	first, err := inst.Install(dir, []string{"go"})
+	first, err := inst.Install(dir, selectionOf("go"))
 	require.NoError(t, err)
 	assert.True(t, first[".bazelrc"])
 	assert.True(t, first["MODULE.bazel"])
 
-	second, err := inst.Install(dir, []string{"go"})
+	second, err := inst.Install(dir, selectionOf("go"))
 	require.NoError(t, err)
 	assert.False(t, second[".bazelrc"])
 	assert.False(t, second["MODULE.bazel"])
@@ -146,7 +147,7 @@ func TestInstall_DeduplicatesToolingAcrossTargets(t *testing.T) {
 	dir := t.TempDir()
 	inst := installer.NewInstaller()
 
-	_, err := inst.Install(dir, []string{"go", "go"})
+	_, err := inst.Install(dir, selectionOf("go", "go"))
 
 	require.NoError(t, err)
 	gavelBazelrc := readFile(t, filepath.Join(dir, ".gavel", "gavel.bazelrc"))
@@ -162,7 +163,7 @@ func TestInstall_SkipsBazelDepForSelfModule(t *testing.T) {
 
 	inst := installer.NewInstaller()
 
-	_, err = inst.Install(dir, []string{"go"})
+	_, err = inst.Install(dir, selectionOf("go"))
 
 	require.NoError(t, err)
 	module := readFile(t, filepath.Join(dir, "MODULE.bazel"))
@@ -174,10 +175,10 @@ func TestVerifyStructure_ValidInstallation(t *testing.T) {
 	dir := t.TempDir()
 	inst := installer.NewInstaller()
 
-	_, err := inst.Install(dir, []string{"go"})
+	_, err := inst.Install(dir, selectionOf("go"))
 	require.NoError(t, err)
 
-	issues, err := inst.VerifyStructure(dir, []string{"go"})
+	issues, err := inst.VerifyStructure(dir, selectionOf("go"))
 
 	require.NoError(t, err)
 	assert.Empty(t, issues)
@@ -188,7 +189,7 @@ func TestVerifyStructure_MissingFiles(t *testing.T) {
 
 	inst := installer.NewInstaller()
 
-	issues, err := inst.VerifyStructure(dir, []string{"go"})
+	issues, err := inst.VerifyStructure(dir, selectionOf("go"))
 
 	require.NoError(t, err)
 	require.NotEmpty(t, issues)
@@ -225,4 +226,12 @@ func assertBazelDep(t *testing.T, dir string) {
 	t.Helper()
 	content := readFile(t, filepath.Join(dir, "MODULE.bazel"))
 	assert.Contains(t, content, `bazel_dep(name = "gavel_tools"`)
+}
+
+func selectionOf(languages ...string) map[string][]string {
+	selection := make(map[string][]string, len(languages))
+	for _, language := range languages {
+		selection[language] = catalog.ToolNamesForLanguage(language)
+	}
+	return selection
 }

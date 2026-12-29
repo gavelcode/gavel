@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -117,5 +119,32 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(trends.NewCommand(deps.RunsServers, deps.RunsConnector))
 	root.AddCommand(gavelmcp.NewCommand(deps.Version))
 
+	refuseUnknownWords(root)
 	return root
+}
+
+func refuseUnknownWords(command *cobra.Command) {
+	for _, child := range command.Commands() {
+		refuseUnknownWords(child)
+	}
+	if command.HasSubCommands() || command.Args != nil {
+		return
+	}
+	command.Args = func(command *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return nil
+		}
+		message := fmt.Sprintf("%s takes no arguments, and %q is not a flag", command.CommandPath(), args[0])
+		var hints []string
+		if command.Flags().Lookup("target-file") != nil {
+			hints = append(hints, "--target-file for a file")
+		}
+		if command.Flags().Lookup("project") != nil {
+			hints = append(hints, "--project for a project")
+		}
+		if len(hints) > 0 {
+			message += "; use " + strings.Join(hints, ", ")
+		}
+		return errors.New(message)
+	}
 }

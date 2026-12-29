@@ -153,3 +153,49 @@ func TestDeclarations_AModuleFileThatCannotBeReadIsAnError(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, declarations)
 }
+
+func TestDetect_SingleQuotedNames(t *testing.T) {
+	root := workspaceWith(t, map[string]string{"MODULE.bazel": "bazel_dep(name = 'rules_rs', version = '1')\n"})
+
+	assert.True(t, detected(t, root)["rules_rs"])
+}
+
+func TestDetect_SingleQuotedInclude(t *testing.T) {
+	root := workspaceWith(t, map[string]string{
+		"MODULE.bazel":              "include('//:.gavel/gavel.MODULE.bazel')\n",
+		".gavel/gavel.MODULE.bazel": "bazel_dep(name = 'gavel_tools_go', version = '1')\n",
+	})
+
+	assert.True(t, detected(t, root)["gavel_tools_go"])
+}
+
+func TestDetect_ACommentMarkInsideSingleQuotesIsNotAComment(t *testing.T) {
+	root := workspaceWith(t, map[string]string{"MODULE.bazel": "bazel_dep(name = 'rules_a', version = '1', repo_name = '#x')\nbazel_dep(name = 'rules_b', version = '1')\n"})
+
+	deps := detected(t, root)
+
+	assert.True(t, deps["rules_a"])
+	assert.True(t, deps["rules_b"])
+}
+
+func TestDetect_ADoubleQuoteInsideSingleQuotesDoesNotOpenAString(t *testing.T) {
+	root := workspaceWith(t, map[string]string{"MODULE.bazel": "bazel_dep(name = 'rules_a', version = '1', repo_name = 'a\"b')\n# bazel_dep(name = 'rules_c', version = '1')\nbazel_dep(name = 'rules_b', version = '1')\n"})
+
+	deps := detected(t, root)
+
+	assert.True(t, deps["rules_b"])
+	assert.False(t, deps["rules_c"])
+}
+
+func TestSites_SayTheLineAndTheVersionOfEachDeclaration(t *testing.T) {
+	root := workspaceWith(t, map[string]string{
+		"MODULE.bazel": "module(name = 'app')\nbazel_dep(name = 'rules_go', version = '0.50.0')\nbazel_dep(\n    name = \"rules_rs\",\n    version = \"0.2.4\",\n)\nbazel_dep(name = \"no_version\")\n",
+	})
+
+	sites, err := moduledeps.Sites(root)
+
+	require.NoError(t, err)
+	assert.Equal(t, []moduledeps.Site{{File: "MODULE.bazel", Line: 2, Version: "0.50.0"}}, sites["rules_go"])
+	assert.Equal(t, []moduledeps.Site{{File: "MODULE.bazel", Line: 3, Version: "0.2.4"}}, sites["rules_rs"])
+	assert.Equal(t, []moduledeps.Site{{File: "MODULE.bazel", Line: 7, Version: ""}}, sites["no_version"])
+}

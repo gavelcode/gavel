@@ -29,6 +29,7 @@ go_test(
     name = "installer_test",
     srcs = [
         "install_test.go",
+        "tooling_test.go",
         "verify_test.go",
         "version_test.go",
     ],
@@ -38,6 +39,7 @@ go_test(
     deps = [
         ":installer",
         "//core/gavelspace/application/loadgavelspace",
+        "//core/platform/infrastructure/bazel/catalog",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
         "@rules_go//go/runfiles",

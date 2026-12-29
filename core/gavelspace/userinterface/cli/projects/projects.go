@@ -2,11 +2,13 @@ package projects
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
 )
 
@@ -100,6 +102,9 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, s
 	}
 	shown, err := show.Execute(cmd.Context(), query)
 	if err != nil {
+		if explained, found := loadgavelspace.Explain(workspace, opts.Config, err); found {
+			return errors.New(explained)
+		}
 		return fmt.Errorf("load config: %w", err)
 	}
 

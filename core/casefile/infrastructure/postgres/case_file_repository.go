@@ -120,7 +120,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	}
 	if err != nil {
 		if database.IsUniqueViolation(err, "casefiles_") {
-			return fmt.Errorf("%w: %s", casefileagg.ErrConcurrentUpdate, caseFile.ID())
+			return fmt.Errorf("case file %s: %w", caseFile.ID(), casefileagg.ErrConcurrentUpdate)
 		}
 		return fmt.Errorf("write casefile: %w", err)
 	}
@@ -129,7 +129,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 		return fmt.Errorf("count written casefiles: %w", err)
 	}
 	if affected == 0 {
-		return fmt.Errorf("%w: %s at version %d", casefileagg.ErrConcurrentUpdate, caseFile.ID(), caseFile.Version())
+		return fmt.Errorf("case file %s at version %d: %w", caseFile.ID(), caseFile.Version(), casefileagg.ErrConcurrentUpdate)
 	}
 	return nil
 }

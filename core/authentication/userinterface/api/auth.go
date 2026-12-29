@@ -67,7 +67,7 @@ func (h *Handler) CreateSession(ctx context.Context, req gen.CreateSessionReques
 		h.deps.Cookie.TTL,
 	)
 	if err != nil {
-		return gen.CreateSession400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.CreateSession400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 
 	res, err := h.deps.Login.Execute(ctx, cmd)
@@ -118,14 +118,14 @@ func (h *Handler) ChangeMyPassword(ctx context.Context, req gen.ChangeMyPassword
 
 	cmd, err := changepassword.NewCommand(principal.UserID, req.Body.CurrentPassword, req.Body.NewPassword, h.deps.Now())
 	if err != nil {
-		return gen.ChangeMyPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.ChangeMyPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if _, err := h.deps.ChangePassword.Execute(ctx, cmd); err != nil {
 		switch {
 		case errors.Is(err, changepassword.ErrCurrentPasswordWrong):
 			return gen.ChangeMyPassword401JSONResponse{CurrentPasswordIncorrectJSONResponse: httpx.CurrentPasswordIncorrect(changepassword.ErrCurrentPasswordWrong.Error())}, nil
 		case apperr.Of(err) == apperr.Validation:
-			return gen.ChangeMyPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.ChangeMyPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:
 			return nil, fmt.Errorf("change password: %w", err)
 		}

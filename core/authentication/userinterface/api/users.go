@@ -31,7 +31,7 @@ func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObjec
 
 	cmd, err := createuser.NewCommand(principal.TenantID, string(req.Body.Email), req.Body.DisplayName, role, req.Body.Password, h.deps.Now())
 	if err != nil {
-		return gen.CreateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.CreateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	res, err := h.deps.CreateUser.Execute(ctx, cmd)
 	if err != nil {
@@ -40,9 +40,9 @@ func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObjec
 			if errors.Is(err, members.ErrEmailTaken) {
 				return gen.CreateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, "email already exists")), nil
 			}
-			return gen.CreateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+			return gen.CreateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		case apperr.Validation:
-			return gen.CreateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.CreateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:
 			return nil, fmt.Errorf("create user: %w", err)
 		}
@@ -60,7 +60,7 @@ func (h *Handler) SetUserPassword(ctx context.Context, req gen.SetUserPasswordRe
 	}
 	cmd, err := resetpassword.NewCommand(principal.TenantID, req.Id.String(), principal.UserID, req.Body.Password, h.deps.Now())
 	if err != nil {
-		return gen.SetUserPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.SetUserPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if _, err := h.deps.ResetPassword.Execute(ctx, cmd); err != nil {
 		switch {
@@ -69,7 +69,7 @@ func (h *Handler) SetUserPassword(ctx context.Context, req gen.SetUserPasswordRe
 		case errors.Is(err, members.ErrMemberNotFound):
 			return gen.SetUserPassword404JSONResponse{NotFoundJSONResponse: httpx.NotFound("person not found")}, nil
 		case apperr.Of(err) == apperr.Validation:
-			return gen.SetUserPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.SetUserPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:
 			return nil, fmt.Errorf("give a temporary password: %w", err)
 		}

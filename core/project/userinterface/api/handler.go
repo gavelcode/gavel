@@ -49,7 +49,7 @@ func (h *Handler) ListProjects(ctx context.Context, req gen.ListProjectsRequestO
 
 	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
 	if cursorErr != nil {
-		return gen.ListProjects400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+		return gen.ListProjects400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
 	}
 
 	q, err := projectlist.NewQuery(principal.TenantID, limit, offset)
@@ -85,15 +85,15 @@ func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectReques
 	}
 	cmd, err := projectcreate.NewCommand(principal.TenantID, req.Body.Key, req.Body.Name, createOpts...)
 	if err != nil {
-		return gen.CreateProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.CreateProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	res, err := h.deps.CreateProject.Execute(ctx, cmd)
 	if err != nil {
 		switch apperr.Of(err) {
 		case apperr.Conflict:
-			return gen.CreateProject409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+			return gen.CreateProject409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		case apperr.Validation:
-			return gen.CreateProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.CreateProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:
 			return nil, err
 		}
@@ -133,16 +133,16 @@ func (h *Handler) UpdateProjectQualityGate(ctx context.Context, req gen.UpdatePr
 		return gen.UpdateProjectQualityGate404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 	}
 	if err != nil {
-		return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if _, err := h.deps.UpdateProjectQualityGate.Execute(ctx, cmd); err != nil {
 		switch apperr.Of(err) {
 		case apperr.NotFound:
 			return gen.UpdateProjectQualityGate404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		case apperr.Validation:
-			return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		case apperr.Conflict:
-			return gen.UpdateProjectQualityGate409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+			return gen.UpdateProjectQualityGate409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		default:
 			return nil, err
 		}
@@ -167,16 +167,16 @@ func (h *Handler) AdoptProjectQualityGate(ctx context.Context, req gen.AdoptProj
 		return gen.AdoptProjectQualityGate404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 	}
 	if err != nil {
-		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if _, err := h.deps.AdoptProjectQualityGate.Execute(ctx, cmd); err != nil {
 		switch apperr.Of(err) {
 		case apperr.NotFound:
 			return gen.AdoptProjectQualityGate404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		case apperr.Validation:
-			return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		case apperr.Conflict:
-			return gen.AdoptProjectQualityGate409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+			return gen.AdoptProjectQualityGate409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		default:
 			return nil, fmt.Errorf("adopt quality gate: %w", err)
 		}
@@ -197,16 +197,16 @@ func (h *Handler) UpdateProjectDefaultBranch(ctx context.Context, req gen.Update
 		return gen.UpdateProjectDefaultBranch404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 	}
 	if err != nil {
-		return gen.UpdateProjectDefaultBranch400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.UpdateProjectDefaultBranch400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if _, err := h.deps.UpdateProjectDefaultBranch.Execute(ctx, cmd); err != nil {
 		switch apperr.Of(err) {
 		case apperr.NotFound:
 			return gen.UpdateProjectDefaultBranch404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		case apperr.Validation:
-			return gen.UpdateProjectDefaultBranch400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.UpdateProjectDefaultBranch400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		case apperr.Conflict:
-			return gen.UpdateProjectDefaultBranch409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+			return gen.UpdateProjectDefaultBranch409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		default:
 			return nil, fmt.Errorf("update default branch: %w", err)
 		}
@@ -230,16 +230,16 @@ func (h *Handler) UpdateProjectLanguages(ctx context.Context, req gen.UpdateProj
 		return gen.UpdateProjectLanguages404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 	}
 	if err != nil {
-		return gen.UpdateProjectLanguages400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.UpdateProjectLanguages400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if _, err := h.deps.UpdateProjectLanguages.Execute(ctx, cmd); err != nil {
 		switch apperr.Of(err) {
 		case apperr.NotFound:
 			return gen.UpdateProjectLanguages404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		case apperr.Validation:
-			return gen.UpdateProjectLanguages400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.UpdateProjectLanguages400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		case apperr.Conflict:
-			return gen.UpdateProjectLanguages409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+			return gen.UpdateProjectLanguages409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		default:
 			return nil, err
 		}

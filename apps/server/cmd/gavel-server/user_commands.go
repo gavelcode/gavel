@@ -55,7 +55,7 @@ func changeEmailCmd() *cobra.Command {
 			}
 			result, err := changeemail.NewHandler(pgorg.NewTenantRepo(dbConn), pgorg.NewUserRepo(dbConn)).Execute(cmd.Context(), changeCmd)
 			if err != nil {
-				return fmt.Errorf("change the email: %w", err)
+				return refusal(logger, fmt.Errorf("change the email: %w", err))
 			}
 			logger.Info("email changed", "tenant", tenantSlug, "user_id", result.UserID, "email", result.Email)
 			return nil
@@ -99,7 +99,7 @@ func setPasswordCmd() *cobra.Command {
 				pgauth.NewAPITokenRepo(dbConn), pgauth.NewAPITokenFinder(dbConn))
 			result, err := handler.Execute(cmd.Context(), setCmd)
 			if result.UserID == "" {
-				return fmt.Errorf("set the password: %w", err)
+				return refusal(logger, fmt.Errorf("set the password: %w", err))
 			}
 
 			if generated {

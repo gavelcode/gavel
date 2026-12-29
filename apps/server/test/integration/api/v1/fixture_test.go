@@ -119,6 +119,7 @@ type testFixture struct {
 	projRepo    *keyIndexedProjects
 	baselines   *memcasefile.BaselineRepository
 	cfRepo      *memcasefile.CaseFileRepository
+	saves       *failingCaseFileSaves
 	casefiles   *casefileStore
 	pleadings   *pleadingStore
 	limits      *limitRecorder
@@ -192,6 +193,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfStore := newCaseFileStore()
 	cfStore.limits = limits
 	cfRepo := memcasefile.NewCaseFileRepository()
+	cfSaves := &failingCaseFileSaves{CaseFileRepository: cfRepo}
 	cfListH := casefilelist.NewHandler(casefileSummaries{store: cfStore}, noGavelspaceProjects{}, casefileprojectids.New(projIDH))
 	cfGetH := casefileget.NewHandler(cfStore)
 	findListH := findinglist.NewHandler(cfStore, noGavelspaceProjects{}, noProjectKeys{}, everyProjectOnMain{})
@@ -200,7 +202,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), gavelspaceCheck)
 	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	baselineRepo := memcasefile.NewBaselineRepository()
-	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
+	cfFinalizeH := finalize.NewHandler(cfSaves, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
 
 	plStore := newPleadingStore()
 	plStore.limits = limits
@@ -298,6 +300,7 @@ func newTestFixture(t *testing.T) *testFixture {
 		projRepo:    projRepo,
 		baselines:   baselineRepo,
 		cfRepo:      cfRepo,
+		saves:       cfSaves,
 		casefiles:   cfStore,
 		pleadings:   plStore,
 		limits:      limits,

@@ -56,7 +56,7 @@ func provisionTenantCmd() *cobra.Command {
 			}
 			result, err := handler.Execute(cmd.Context(), provisionCmd)
 			if err != nil {
-				return err
+				return refusal(logger, err)
 			}
 
 			if generated {
@@ -95,7 +95,7 @@ func suspendTenantCmd() *cobra.Command {
 			}
 			result, err := tenantsuspend.NewHandler(pgorg.NewTenantRepo(dbConn)).Execute(cmd.Context(), suspendCmd)
 			if err != nil {
-				return err
+				return refusal(logger, err)
 			}
 			logger.Info("tenant suspended", "slug", tenantSlug, "tenant_id", result.TenantID)
 			return nil
@@ -124,7 +124,7 @@ func activateTenantCmd() *cobra.Command {
 			}
 			result, err := tenantactivate.NewHandler(pgorg.NewTenantRepo(dbConn)).Execute(cmd.Context(), activateCmd)
 			if err != nil {
-				return err
+				return refusal(logger, err)
 			}
 			logger.Info("tenant activated", "slug", tenantSlug, "tenant_id", result.TenantID)
 			return nil

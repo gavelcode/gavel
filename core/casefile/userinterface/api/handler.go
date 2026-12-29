@@ -59,7 +59,7 @@ func (h *Handler) ListCaseFiles(ctx context.Context, req gen.ListCaseFilesReques
 	}
 	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
 	if cursorErr != nil {
-		return gen.ListCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+		return gen.ListCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
 	}
 	projectID := ""
 	if req.Params.ProjectId != nil {
@@ -74,7 +74,7 @@ func (h *Handler) ListCaseFiles(ctx context.Context, req gen.ListCaseFilesReques
 	}
 	q, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectID: projectID, Gavelspace: gavelspace, Branch: httpx.Deref(req.Params.Branch), OnlyState: req.Params.OnlyState != nil && *req.Params.OnlyState}, limit, offset)
 	if err != nil {
-		return gen.ListCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.ListCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	res, err := h.deps.ListCaseFiles.Execute(ctx, q)
 	if err != nil {
@@ -120,7 +120,7 @@ func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestO
 	}
 	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
 	if cursorErr != nil {
-		return gen.ListFindings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+		return gen.ListFindings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
 	}
 
 	criteria := findinglist.Criteria{
@@ -140,7 +140,7 @@ func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestO
 
 	query, err := findinglist.NewQuery(principal.TenantID, criteria, limit, offset)
 	if errors.Is(err, findinglist.ErrInvalidQuery) {
-		return gen.ListFindings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.ListFindings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -163,7 +163,7 @@ func (h *Handler) ListProjectCaseFiles(ctx context.Context, req gen.ListProjectC
 	}
 	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
 	if cursorErr != nil {
-		return gen.ListProjectCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+		return gen.ListProjectCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
 	}
 	query, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectKey: string(req.Key), Branch: httpx.Deref(req.Params.Branch), OnlyState: req.Params.OnlyState != nil && *req.Params.OnlyState}, limit, offset)
 	if apperr.Of(err) == apperr.NotFound {
@@ -235,7 +235,7 @@ func (h *Handler) GetFindingsHistory(ctx context.Context, req gen.GetFindingsHis
 	}
 	query, err := findingshistory.NewQuery(principal.TenantID, req.Params.Gavelspace, days)
 	if errors.Is(err, findingshistory.ErrInvalidQuery) {
-		return gen.GetFindingsHistory400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.GetFindingsHistory400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("findings history query: %w", err)

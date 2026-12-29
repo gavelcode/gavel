@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 
 	"github.com/usegavel/gavel/core/platform/application/apperr"
 )
@@ -35,6 +36,17 @@ func StatusOf(err error) (int, string, bool) {
 		return 0, "", false
 	}
 	return 0, "", false
+}
+
+func Reason(err error) string {
+	kind, reason, ok := apperr.ReasonOf(err)
+	if !ok || kind == apperr.Validation {
+		return err.Error()
+	}
+	if at := strings.Index(err.Error(), reason); at >= 0 {
+		return err.Error()[at:]
+	}
+	return reason
 }
 
 func ResponseErrorHandler(logger *slog.Logger, isUnstorableText func(error) bool) func(http.ResponseWriter, *http.Request, error) {

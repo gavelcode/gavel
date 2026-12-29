@@ -35,7 +35,7 @@ func (h *Handler) ListPleadings(ctx context.Context, req gen.ListPleadingsReques
 	}
 	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
 	if cursorErr != nil {
-		return gen.ListPleadings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+		return gen.ListPleadings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
 	}
 	projectID := ""
 	if req.Params.ProjectId != nil {
@@ -86,7 +86,7 @@ func (h *Handler) ListProjectPleadings(ctx context.Context, req gen.ListProjectP
 	}
 	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
 	if cursorErr != nil {
-		return gen.ListProjectPleadings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+		return gen.ListProjectPleadings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
 	}
 	query, err := pleadinglist.NewQueryByKey(principal.TenantID, string(req.Key), limit, offset)
 	if apperr.Of(err) == apperr.NotFound {
@@ -132,7 +132,7 @@ func (h *Handler) FileProjectPleading(ctx context.Context, req gen.FileProjectPl
 		return gen.FileProjectPleading404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 	}
 	if err != nil {
-		return gen.FileProjectPleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.FileProjectPleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	res, err := h.deps.FilePleading.Execute(ctx, cmd)
 	if err != nil {
@@ -140,9 +140,9 @@ func (h *Handler) FileProjectPleading(ctx context.Context, req gen.FileProjectPl
 		case apperr.NotFound:
 			return gen.FileProjectPleading404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		case apperr.Conflict:
-			return gen.FileProjectPleading409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+			return gen.FileProjectPleading409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		case apperr.Validation:
-			return gen.FileProjectPleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.FileProjectPleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:
 			return nil, fmt.Errorf("file the pleading: %w", err)
 		}

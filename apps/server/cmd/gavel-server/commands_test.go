@@ -569,6 +569,19 @@ func TestSettingAPasswordForSomeoneWhoIsNotAMemberFails(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestACommandRefusedBySomethingTrueSaysTheReasonAndNotThePathInsideTheProgram(t *testing.T) {
+	configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+
+	_, unknownMember := execute("user", "set-password", "--tenant", "acme", "--email", "nobody@acme.test", "--password", "temporary-pass-9")
+	_, unknownTenant := execute("tenant", "suspend", "--slug", "ghost")
+
+	require.EqualError(t, unknownMember, "member not found")
+	require.Error(t, unknownTenant)
+	assert.NotContains(t, unknownTenant.Error(), ": find ")
+	assert.NotContains(t, unknownTenant.Error(), "tenant repo")
+}
+
 func TestSettingAPasswordThatBreaksTheRuleFails(t *testing.T) {
 	configured(t)
 	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))

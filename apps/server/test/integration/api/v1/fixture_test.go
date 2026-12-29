@@ -16,6 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	searchv1 "github.com/usegavel/gavel/apps/server/internal/search/api"
+	"github.com/usegavel/gavel/apps/server/internal/search/find"
 	"github.com/usegavel/gavel/apps/server/internal/servertest"
 	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
@@ -93,8 +95,6 @@ import (
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
-	"github.com/usegavel/gavel/core/search/application/find"
-	searchv1 "github.com/usegavel/gavel/core/search/userinterface/api"
 )
 
 const (

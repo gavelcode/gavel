@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/apps/server/internal/search/find"
+	"github.com/usegavel/gavel/apps/server/internal/search/sources"
 	"github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
 	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
@@ -17,8 +19,6 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/searchprojects"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/search/application/find"
-	"github.com/usegavel/gavel/core/search/infrastructure/sources"
 )
 
 var (

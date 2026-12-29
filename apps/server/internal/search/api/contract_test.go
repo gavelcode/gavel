@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/usegavel/gavel/apps/server/internal/search/api"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
-	"github.com/usegavel/gavel/core/search/userinterface/api"
 )
 
 type limitParameter struct {

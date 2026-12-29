@@ -20,6 +20,10 @@ import (
 	"github.com/usegavel/gavel/apps/server/internal/platform/firstadmin"
 	"github.com/usegavel/gavel/apps/server/internal/platform/frontend"
 	"github.com/usegavel/gavel/apps/server/internal/platform/spa"
+	"github.com/usegavel/gavel/apps/server/internal/projectanalyses"
+	searchv1 "github.com/usegavel/gavel/apps/server/internal/search/api"
+	"github.com/usegavel/gavel/apps/server/internal/search/find"
+	"github.com/usegavel/gavel/apps/server/internal/search/sources"
 	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	"github.com/usegavel/gavel/core/authentication/application/firstadministrator"
@@ -99,12 +103,8 @@ import (
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	projectcasefileanalyses "github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
-	"github.com/usegavel/gavel/core/search/application/find"
-	"github.com/usegavel/gavel/core/search/infrastructure/sources"
-	searchv1 "github.com/usegavel/gavel/core/search/userinterface/api"
 )
 
 const (
@@ -320,7 +320,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	sqlCaseFileQuery := casefilepostgres.NewCaseFileFinder(dbConn)
 	sqlFindingQuery := casefilepostgres.NewFindingFinder(dbConn)
 	sqlProjectQuery := projectpostgres.NewProjectFinder(dbConn)
-	sqlLatestAnalysisQuery := projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn), followedbranches.New(projectgetfollowedbranches.NewHandler(sqlProjectQuery))))
+	sqlLatestAnalysisQuery := projectanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn), followedbranches.New(projectgetfollowedbranches.NewHandler(sqlProjectQuery))))
 	sqlProjectSearch := projectpostgres.NewProjectSearchFinder(dbConn)
 	sqlCaseFileSearch := casefilepostgres.NewCaseFileSearchFinder(dbConn)
 	sqlFindingSearch := casefilepostgres.NewFindingSearchFinder(dbConn)

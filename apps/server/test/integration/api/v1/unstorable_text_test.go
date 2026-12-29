@@ -17,6 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	"github.com/usegavel/gavel/apps/server/internal/projectanalyses"
+	searchv1 "github.com/usegavel/gavel/apps/server/internal/search/api"
+	"github.com/usegavel/gavel/apps/server/internal/search/find"
+	"github.com/usegavel/gavel/apps/server/internal/search/sources"
 	"github.com/usegavel/gavel/apps/server/internal/servertest"
 	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
@@ -97,12 +101,8 @@ import (
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/searchprojects"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
-	projectcasefileanalyses "github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
-	"github.com/usegavel/gavel/core/search/application/find"
-	"github.com/usegavel/gavel/core/search/infrastructure/sources"
-	searchv1 "github.com/usegavel/gavel/core/search/userinterface/api"
 )
 
 type storedServer struct {
@@ -145,7 +145,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	projectQuery := projectpostgres.NewProjectFinder(dbConn)
 	caseFileQuery := casefilepostgres.NewCaseFileFinder(dbConn)
 	findingQuery := casefilepostgres.NewFindingFinder(dbConn)
-	analyses := projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn), followedbranches.New(projectgetfollowedbranches.NewHandler(projectQuery))))
+	analyses := projectanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn), followedbranches.New(projectgetfollowedbranches.NewHandler(projectQuery))))
 	baselines := casefilepostgres.NewBaselineRepository(dbConn)
 	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(dbConn)))
 	projectIDs := projectgetid.NewHandler(projectQuery)

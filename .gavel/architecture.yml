@@ -88,8 +88,6 @@ ddd:
     gavelspace:
       path: core/gavelspace/...
       tables: [gavelspaces, gavelspace_projects, gavelspace_version_marks]
-    search:
-      path: core/search/...
 
   published: ["core/organization/domain/valueobjects/...", "core/project/domain/valueobjects/..."]
   context_free: ["core/platform/..."]

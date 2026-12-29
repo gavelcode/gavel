@@ -1,4 +1,4 @@
-package casefileanalyses_test
+package projectanalyses_test
 
 import (
 	"context"
@@ -9,13 +9,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/apps/server/internal/projectanalyses"
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -47,7 +47,7 @@ func (noFormerBranches) FollowedBranchesOf(_ context.Context, _ tenant.TenantID,
 }
 
 func TestNewPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { casefileanalyses.New(nil) })
+	assert.Panics(t, func() { projectanalyses.New(nil) })
 }
 
 func TestOfProjectsTranslatesTheAnswerOfTheCaseFileContext(t *testing.T) {
@@ -55,7 +55,7 @@ func TestOfProjectsTranslatesTheAnswerOfTheCaseFileContext(t *testing.T) {
 	finder := &fakeFinder{analyses: map[string]latestanalyses.Analysis{
 		first: {Branch: "trunk", StandsIn: true, Verdict: "fail", TotalFindings: counted(4), SeverityCounts: map[string]int{"error": 1, "warning": 3}},
 	}}
-	resolver := casefileanalyses.New(latestanalyses.NewHandler(finder, noFormerBranches{}))
+	resolver := projectanalyses.New(latestanalyses.NewHandler(finder, noFormerBranches{}))
 
 	analyses, err := resolver.OfProjects(context.Background(), testTenant, []latestanalysis.Followed{{ProjectID: first, Branch: "main"}, {ProjectID: second, Branch: "trunk"}})
 
@@ -73,7 +73,7 @@ func TestOfProjectsTranslatesTheAnswerOfTheCaseFileContext(t *testing.T) {
 
 func TestOfProjectsReportsAFailure(t *testing.T) {
 	boom := errors.New("down")
-	resolver := casefileanalyses.New(latestanalyses.NewHandler(&fakeFinder{err: boom}, noFormerBranches{}))
+	resolver := projectanalyses.New(latestanalyses.NewHandler(&fakeFinder{err: boom}, noFormerBranches{}))
 
 	_, err := resolver.OfProjects(context.Background(), testTenant, []latestanalysis.Followed{{ProjectID: uuid.NewString(), Branch: "main"}})
 
@@ -81,7 +81,7 @@ func TestOfProjectsReportsAFailure(t *testing.T) {
 }
 
 func TestOfProjectsRejectsAnIdThatIsNotAUUID(t *testing.T) {
-	resolver := casefileanalyses.New(latestanalyses.NewHandler(&fakeFinder{}, noFormerBranches{}))
+	resolver := projectanalyses.New(latestanalyses.NewHandler(&fakeFinder{}, noFormerBranches{}))
 
 	_, err := resolver.OfProjects(context.Background(), testTenant, []latestanalysis.Followed{{ProjectID: "nope", Branch: "main"}})
 
@@ -91,7 +91,7 @@ func TestOfProjectsRejectsAnIdThatIsNotAUUID(t *testing.T) {
 }
 
 func TestOfProjectsRejectsABlankBranch(t *testing.T) {
-	resolver := casefileanalyses.New(latestanalyses.NewHandler(&fakeFinder{}, noFormerBranches{}))
+	resolver := projectanalyses.New(latestanalyses.NewHandler(&fakeFinder{}, noFormerBranches{}))
 
 	_, err := resolver.OfProjects(context.Background(), testTenant, []latestanalysis.Followed{{ProjectID: uuid.NewString(), Branch: ""}})
 
@@ -107,7 +107,7 @@ func TestOfProjectsKeepsWhetherAGateJudgedTheLatestRun(t *testing.T) {
 		ungated: {Verdict: "pass"},
 	}}
 
-	analyses, err := casefileanalyses.New(latestanalyses.NewHandler(finder, noFormerBranches{})).OfProjects(context.Background(), testTenant, []latestanalysis.Followed{{ProjectID: judged, Branch: "main"}, {ProjectID: ungated, Branch: "main"}})
+	analyses, err := projectanalyses.New(latestanalyses.NewHandler(finder, noFormerBranches{})).OfProjects(context.Background(), testTenant, []latestanalysis.Followed{{ProjectID: judged, Branch: "main"}, {ProjectID: ungated, Branch: "main"}})
 
 	require.NoError(t, err)
 	assert.True(t, analyses[judged].JudgedByGate)

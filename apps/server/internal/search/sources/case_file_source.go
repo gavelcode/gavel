@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/usegavel/gavel/apps/server/internal/search/find"
 	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/search/application/find"
 )
 
 var _ find.Source = (*CaseFileSource)(nil)

@@ -1,4 +1,4 @@
-package casefileanalyses
+package projectanalyses
 
 import (
 	"context"
@@ -18,7 +18,7 @@ type Resolver struct {
 
 func New(analyses *latestanalyses.Handler) *Resolver {
 	if analyses == nil {
-		panic("casefileanalyses: latestanalyses handler must not be nil")
+		panic("projectanalyses: latestanalyses handler must not be nil")
 	}
 	return &Resolver{analyses: analyses}
 }

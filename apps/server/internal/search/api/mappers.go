@@ -3,8 +3,8 @@ package api
 import (
 	"strconv"
 
+	"github.com/usegavel/gavel/apps/server/internal/search/find"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
-	"github.com/usegavel/gavel/core/search/application/find"
 )
 
 const (

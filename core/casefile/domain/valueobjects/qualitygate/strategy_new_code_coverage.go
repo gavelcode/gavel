@@ -41,6 +41,9 @@ func (m MinNewCodeCoverage) Evaluate(content evidence.Content) Outcome {
 	if unmeasured := ncc.UnmeasuredFiles(); len(unmeasured) > 0 {
 		detail += "; not measured: " + namedFiles(unmeasured)
 	}
+	if uncovered := ncc.UncoveredFiles(); len(uncovered) > 0 {
+		detail += "; new lines not covered in: " + namedFiles(uncovered)
+	}
 	return NewOutcome(false, detail, condition)
 }
 

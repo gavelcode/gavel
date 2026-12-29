@@ -45,6 +45,7 @@ func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 			CoveredLines:    patch.CoveredLines(),
 			CoverableLines:  patch.CoverableLines(),
 			UnmeasuredFiles: patch.UnmeasuredFiles(),
+			UncoveredFiles:  patch.UncoveredFiles(),
 		},
 	}
 	return Result{Evidence: evidence, Percent: patch.Percent(), Measured: patch.CoverableLines() > 0}, nil

@@ -1,7 +1,10 @@
 package mcp
 
 import (
+	"context"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -23,18 +26,54 @@ func NewCommand(version string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Start MCP server for LLM agent integration",
-		Long: `Start a Model Context Protocol (MCP) server on stdio. Exposes Gavel
-resources (configuration, projects, quality gates, baselines, architecture
-policy) and tools (judge, findings, lint-file, coverage, validate) to MCP-compatible
-LLM agents such as Claude Code, Cursor, and VS Code Copilot.
-
-Configure in Claude Code settings.json:
-  { "mcpServers": { "gavel": { "command": "gavel", "args": ["mcp"] } } }`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return run(cmd, version)
 		},
 	}
+	showHelp := cmd.HelpFunc()
+	cmd.SetHelpFunc(func(command *cobra.Command, args []string) {
+		command.Long = describe(command.Context(), version)
+		showHelp(command, args)
+	})
 	return cmd
+}
+
+func describe(ctx context.Context, version string) string {
+	return `Start a Model Context Protocol (MCP) server on stdio, for MCP-compatible LLM
+agents such as Claude Code, Cursor and VS Code Copilot.
+
+Tools: ` + strings.Join(toolNames(ctx, version), ", ") + `.
+
+Add it to .mcp.json at the root of the project:
+  { "mcpServers": { "gavel": { "command": "gavel", "args": ["mcp"] } } }`
+}
+
+func toolNames(ctx context.Context, version string) []string {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	server := NewServer(executor.NewWithBinary("gavel", ""), version)
+	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
+	serverSession, err := server.Connect(ctx, serverTransport, nil)
+	if err != nil {
+		return nil
+	}
+	defer serverSession.Close()
+	session, err := mcpsdk.NewClient(implementation(version), nil).Connect(ctx, clientTransport, nil)
+	if err != nil {
+		return nil
+	}
+	defer session.Close()
+	listed, err := session.ListTools(ctx, nil)
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(listed.Tools))
+	for _, tool := range listed.Tools {
+		names = append(names, tool.Name)
+	}
+	slices.Sort(names)
+	return names
 }
 
 func run(cmd *cobra.Command, version string) error {

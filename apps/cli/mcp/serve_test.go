@@ -1,9 +1,13 @@
 package mcp
 
 import (
+	"bytes"
+	"context"
 	"testing"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
@@ -30,4 +34,31 @@ func TestImplementation_UsesProvidedVersion(t *testing.T) {
 
 	assert.Equal(t, "gavel", impl.Name)
 	assert.Equal(t, "9.9.9", impl.Version)
+}
+
+func TestHelp_ListsTheToolsTheServerRegistersAndNamesMcpJSON(t *testing.T) {
+	ctx := context.Background()
+	server := NewServer(executor.NewWithBinary("echo", ""), "test")
+	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
+	serverSession, err := server.Connect(ctx, serverTransport, nil)
+	require.NoError(t, err)
+	defer serverSession.Close()
+	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "t", Version: "1"}, nil).Connect(ctx, clientTransport, nil)
+	require.NoError(t, err)
+	defer session.Close()
+	listed, err := session.ListTools(ctx, nil)
+	require.NoError(t, err)
+	cmd := NewCommand("test")
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"--help"})
+
+	require.NoError(t, cmd.Execute())
+
+	require.NotEmpty(t, listed.Tools)
+	for _, tool := range listed.Tools {
+		assert.Contains(t, out.String(), tool.Name)
+	}
+	assert.Contains(t, out.String(), ".mcp.json")
+	assert.NotContains(t, out.String(), "settings.json")
 }

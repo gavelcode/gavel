@@ -121,6 +121,36 @@ func TestHandler_ACoverageMeasuredOverAnotherScopeIsNotComparedWithThisOne(t *te
 	assert.Equal(t, 90.0, *result.Trend.LatestCoverage)
 }
 
+func TestHandler_ACoverageTheServerAnswersAndCannotBeReadIsAnErrorNotAnUnmeasuredRun(t *testing.T) {
+	unreadable, fine := 140.0, 60.0
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "b", CoveragePercent: &unreadable},
+		{CommitSHA: "a", CoveragePercent: &fine},
+	}}
+	query, err := listserverruns.NewQuery("core", 2)
+	require.NoError(t, err)
+
+	_, err = listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.ErrorContains(t, err, "run b")
+	require.ErrorContains(t, err, "coverage")
+}
+
+func TestHandler_AScopeTheServerAnswersAndCannotBeReadIsAnErrorNotAnUnknownScope(t *testing.T) {
+	newest, oldest := 90.0, 60.0
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "b", CoveragePercent: &newest, Scope: &runscope.Scope{Pattern: "core"}},
+		{CommitSHA: "a", CoveragePercent: &oldest, Scope: &runscope.Scope{Pattern: "//core/..."}},
+	}}
+	query, err := listserverruns.NewQuery("core", 2)
+	require.NoError(t, err)
+
+	_, err = listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.ErrorContains(t, err, "run b")
+	require.ErrorContains(t, err, "scope")
+}
+
 func TestHandler_ACoverageMeasuredOverTheSameScopeIsCompared(t *testing.T) {
 	newest, oldest := 90.0, 60.0
 	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{

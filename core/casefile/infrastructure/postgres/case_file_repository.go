@@ -61,14 +61,24 @@ func (r *Repository) saveAll(ctx context.Context, transaction *database.Tx, case
 	if err != nil {
 		return err
 	}
-	for _, ev := range caseFile.UnsavedEvidences() {
+	held, err := heldEvidenceIDs(ctx, transaction, caseFile.ID().UUID())
+	if err != nil {
+		return err
+	}
+	var unsaved []casefileagg.Evidence
+	for _, ev := range caseFile.Evidences() {
+		if !held[ev.ID().UUID()] {
+			unsaved = append(unsaved, ev)
+		}
+	}
+	for _, ev := range unsaved {
 		if err := r.saveEvidence(ctx, transaction, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), statuses, ev); err != nil {
 			return fmt.Errorf("save evidence %s: %w", ev.ID(), err)
 		}
 	}
 
 	_, judged := caseFile.Verdict()
-	if len(caseFile.UnsavedEvidences()) > 0 || judged {
+	if len(unsaved) > 0 || judged {
 		if err := r.markStandingReports(ctx, transaction, caseFile); err != nil {
 			return err
 		}
@@ -84,6 +94,26 @@ func (r *Repository) saveAll(ctx context.Context, transaction *database.Tx, case
 	}
 
 	return nil
+}
+
+func heldEvidenceIDs(ctx context.Context, transaction *database.Tx, caseFileID uuid.UUID) (map[uuid.UUID]bool, error) {
+	rows, err := transaction.QueryContext(ctx, "SELECT id FROM evidences WHERE casefile_id = ?", caseFileID)
+	if err != nil {
+		return nil, fmt.Errorf("find the evidence the case file already holds: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	held := make(map[uuid.UUID]bool)
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan the evidence the case file already holds: %w", err)
+		}
+		held[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the evidence the case file already holds: %w", err)
+	}
+	return held, nil
 }
 
 func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile) error {

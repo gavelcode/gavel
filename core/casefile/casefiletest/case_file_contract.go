@@ -292,6 +292,20 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		assert.False(t, looked)
 	})
 
+	t.Run("saving the same case file again keeps one copy of each evidence it holds", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1", "fp-2")
+
+		loaded, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), loaded))
+
+		again, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+		require.Len(t, again.Evidences(), 1)
+		assert.True(t, run.Evidences()[0].ID().Equal(again.Evidences()[0].ID()))
+	})
+
 	t.Run("an open case file has no changes", func(t *testing.T) {
 		subject := newSubject(t)
 		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")

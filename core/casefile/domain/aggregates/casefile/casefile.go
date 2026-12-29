@@ -32,7 +32,6 @@ type CaseFile struct {
 	startedAt    time.Time
 	commitSeenAt time.Time
 	evidences    []Evidence
-	stored       int
 	verdict      *verdict.Result
 	changes      *changes.Changes
 	absolute     bool
@@ -135,7 +134,6 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		startedAt:    startedAt,
 		commitSeenAt: commitSeenAt,
 		evidences:    copyEvidences(evidences),
-		stored:       len(evidences),
 		verdict:      verdict,
 		changes:      copyChanges(found),
 		absolute:     absolute,
@@ -369,10 +367,6 @@ func (cf *CaseFile) dossier() (dossier.Dossier, error) {
 
 func (cf *CaseFile) Scope() (projectvo.Scope, bool) {
 	return cf.scope, !cf.scope.Pattern().IsZero()
-}
-
-func (cf *CaseFile) UnsavedEvidences() []Evidence {
-	return copyEvidences(cf.evidences[cf.stored:])
 }
 
 func (cf *CaseFile) Evidences() []Evidence {

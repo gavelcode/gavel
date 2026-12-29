@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
 	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
@@ -24,7 +25,6 @@ import (
 	authlisttokens "github.com/usegavel/gavel/core/authentication/application/listtokens"
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
-	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
 	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
@@ -137,7 +137,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	require.NoError(t, err)
 	session := signIn("settled-password-1")
 	cookie := auth.SessionCookie{Name: "gavel_session"}
-	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens, slog.New(slog.DiscardHandler))), cookie, now, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authadmit.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens, slog.New(slog.DiscardHandler))), cookie, now, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	projects := projectpostgres.NewRepository(dbConn)
 	caseFiles := casefilepostgres.NewRepository(dbConn)
@@ -312,7 +312,7 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	hasher, secrets := argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)
 	members := newMembersFor(store, tenants, users)
 	cookie := auth.SessionCookie{Name: "gavel_session"}
-	resolver := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
+	resolver := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(members, credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	middleware := auth.NewMiddleware(resolver, cookie, now, logger, authenticationv1.PasswordChangeGate{})
 	home, err := tenants.BySlug(context.Background(), tenantSlugOf(t, bootstrap.DefaultTenantSlug))

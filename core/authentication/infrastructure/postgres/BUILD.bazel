@@ -40,11 +40,11 @@ go_test(
     ],
     deps = [
         ":postgres",
+        "//core/authentication/application/admit",
         "//core/authentication/application/changepassword",
         "//core/authentication/application/createuser",
         "//core/authentication/application/login",
         "//core/authentication/application/members",
-        "//core/authentication/application/resolveprincipal",
         "//core/authentication/application/temporarypassword",
         "//core/authentication/application/unfinishedmember",
         "//core/authentication/authenticationtest",

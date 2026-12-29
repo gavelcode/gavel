@@ -1,4 +1,4 @@
-package resolveprincipal
+package admit
 
 import (
 	"context"
@@ -60,7 +60,7 @@ func TestResolveBearerReturnsErrorOnTokenRepoInfraFailure(t *testing.T) {
 		&stubTokenRepo{byHashErr: errors.New("db broken")},
 		quiet(),
 	)
-	q := Query{bearerToken: "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime}
+	q := Command{bearerToken: "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), q)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "find token")
@@ -85,7 +85,7 @@ func TestResolveBearerReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 		&stubTokenRepo{token: tok},
 		quiet(),
 	)
-	q := Query{bearerToken: "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(time.Minute)}
+	q := Command{bearerToken: "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(time.Minute)}
 	_, err = handler.Execute(context.Background(), q)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "find member")
@@ -114,7 +114,7 @@ func TestResolveBearerRejectsInactiveUser(t *testing.T) {
 		&stubTokenRepo{token: tok},
 		quiet(),
 	)
-	q := Query{bearerToken: "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(2 * time.Minute)}
+	q := Command{bearerToken: "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(2 * time.Minute)}
 	_, err = handler.Execute(context.Background(), q)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrUnauthenticated)
@@ -128,7 +128,7 @@ func TestResolveCookieReturnsErrorOnSessionRepoInfraFailure(t *testing.T) {
 		&stubTokenRepo{},
 		quiet(),
 	)
-	q := Query{sessionCookie: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime}
+	q := Command{sessionCookie: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), q)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "find session")
@@ -146,7 +146,7 @@ func TestResolveCookieReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 		&stubTokenRepo{},
 		quiet(),
 	)
-	q := Query{sessionCookie: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(time.Minute)}
+	q := Command{sessionCookie: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(time.Minute)}
 	_, err := handler.Execute(context.Background(), q)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "find member")

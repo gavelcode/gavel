@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	"github.com/usegavel/gavel/core/authentication/application/admit"
 	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
@@ -44,7 +44,7 @@ func newPrincipalSetup(t *testing.T, mustChangePassword bool) principalSetup {
 	alice := world.Member(t, "alice@example.com", uservo.RoleMaintainer, mustChangePassword)
 	return principalSetup{
 		at: occurredAt, alice: alice, sessions: sessions, tokens: tokens,
-		resolver: authapi.NewPrincipalResolver(resolveprincipal.NewHandler(world.Members, world.Credentials, sessions, tokens, slog.New(slog.DiscardHandler))),
+		resolver: authapi.NewPrincipalResolver(admit.NewHandler(world.Members, world.Credentials, sessions, tokens, slog.New(slog.DiscardHandler))),
 	}
 }
 
@@ -102,7 +102,7 @@ func TestPrincipalResolverKeepsWhatLimitsAnAPIToken(t *testing.T) {
 }
 
 func TestPrincipalResolverRefusesUnknownCredentials(t *testing.T) {
-	resolver := authapi.NewPrincipalResolver(resolveprincipal.NewHandler(authenticationtest.Members(memorg.NewTenantRepository(), memorg.NewUserRepository()), memauth.NewPasswordCredentialRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository(), slog.New(slog.DiscardHandler)))
+	resolver := authapi.NewPrincipalResolver(admit.NewHandler(authenticationtest.Members(memorg.NewTenantRepository(), memorg.NewUserRepository()), memauth.NewPasswordCredentialRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository(), slog.New(slog.DiscardHandler)))
 
 	_, err := resolver.Resolve(context.Background(), principalSession, "", time.Now())
 

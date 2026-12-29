@@ -1,14 +1,14 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
-    name = "resolveprincipal",
+    name = "admit",
     srcs = [
+        "command.go",
         "errors.go",
         "handler.go",
-        "query.go",
         "result.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/authentication/application/resolveprincipal",
+    importpath = "github.com/usegavel/gavel/core/authentication/application/admit",
     visibility = ["//visibility:public"],
     deps = [
         "//core/authentication/application/members",
@@ -25,12 +25,12 @@ go_library(
 )
 
 go_test(
-    name = "resolveprincipal_test",
+    name = "admit_test",
     srcs = [
         "handler_internal_test.go",
         "handler_test.go",
     ],
-    embed = [":resolveprincipal"],
+    embed = [":admit"],
     deps = [
         "//core/authentication/application/members",
         "//core/authentication/authenticationtest",

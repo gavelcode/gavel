@@ -20,6 +20,7 @@ import (
 	"github.com/usegavel/gavel/apps/server/internal/platform/firstadmin"
 	"github.com/usegavel/gavel/apps/server/internal/platform/frontend"
 	"github.com/usegavel/gavel/apps/server/internal/platform/spa"
+	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	"github.com/usegavel/gavel/core/authentication/application/firstadministrator"
 	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
@@ -27,7 +28,6 @@ import (
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
 	"github.com/usegavel/gavel/core/authentication/application/removeexpiredsessions"
-	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
@@ -280,7 +280,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	issueTokenH := authissuetoken.NewHandler(members, credentialRepo, tokenRepo, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokenRepo)
 	listTokensH := authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentialRepo, sessionRepo, tokenRepo, logger))
+	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(members, credentialRepo, sessionRepo, tokenRepo, logger))
 	people := newPeopleUseCases(dbConn, members, credentialRepo, sessionRepo, tokenRepo, hasher, listTokensH)
 
 	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies}

@@ -1,4 +1,4 @@
-package resolveprincipal
+package admit
 
 import (
 	"context"
@@ -30,59 +30,59 @@ func NewHandler(
 	sessions authrepos.SessionRepository, tokens authrepos.APITokenRepository, logger *slog.Logger,
 ) *Handler {
 	if organization == nil {
-		panic("authentication/resolveprincipal: members must not be nil")
+		panic("authentication/admit: members must not be nil")
 	}
 	if credentials == nil {
-		panic("authentication/resolveprincipal: password credentials repository must not be nil")
+		panic("authentication/admit: password credentials repository must not be nil")
 	}
 	if sessions == nil {
-		panic("authentication/resolveprincipal: sessions repository must not be nil")
+		panic("authentication/admit: sessions repository must not be nil")
 	}
 	if tokens == nil {
-		panic("authentication/resolveprincipal: tokens repository must not be nil")
+		panic("authentication/admit: tokens repository must not be nil")
 	}
 	if logger == nil {
-		panic("authentication/resolveprincipal: logger must not be nil")
+		panic("authentication/admit: logger must not be nil")
 	}
 	return &Handler{members: organization, credentials: credentials, sessions: sessions, tokens: tokens, logger: logger}
 }
 
-func (h *Handler) Execute(ctx context.Context, query Query) (Principal, error) {
-	if query.BearerToken() != "" {
-		return h.resolveBearer(ctx, query)
+func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
+	if cmd.BearerToken() != "" {
+		return h.resolveBearer(ctx, cmd)
 	}
-	if query.SessionCookie() != "" {
-		return h.resolveCookie(ctx, query)
+	if cmd.SessionCookie() != "" {
+		return h.resolveCookie(ctx, cmd)
 	}
-	return Principal{}, ErrUnauthenticated
+	return Result{}, ErrUnauthenticated
 }
 
-func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, error) {
-	secret, err := apitokenvo.NewSecret(query.BearerToken())
+func (h *Handler) resolveBearer(ctx context.Context, cmd Command) (Result, error) {
+	secret, err := apitokenvo.NewSecret(cmd.BearerToken())
 	if err != nil {
-		return Principal{}, ErrUnauthenticated
+		return Result{}, ErrUnauthenticated
 	}
 
 	token, err := h.tokens.ByTokenHash(ctx, apitokenvo.HashSecret(secret))
 	if errors.Is(err, apitoken.ErrNotFound) {
-		return Principal{}, ErrUnauthenticated
+		return Result{}, ErrUnauthenticated
 	}
 	if err != nil {
-		return Principal{}, fmt.Errorf("find token: %w", err)
+		return Result{}, fmt.Errorf("find token: %w", err)
 	}
 
 	member, credential, err := h.memberAndCredential(ctx, token.UserID())
 	if err != nil {
-		return Principal{}, err
+		return Result{}, err
 	}
-	verdict := services.AdmitToken(member.Admitted, credential, token, query.OccurredAt())
+	verdict := services.AdmitToken(member.Admitted, credential, token, cmd.OccurredAt())
 	if verdict == services.Refused {
-		return Principal{}, ErrUnauthenticated
+		return Result{}, ErrUnauthenticated
 	}
 
-	recorded, err := token.RecordUse(query.OccurredAt())
+	recorded, err := token.RecordUse(cmd.OccurredAt())
 	if err != nil {
-		return Principal{}, fmt.Errorf("record the use of the token: %w", err)
+		return Result{}, fmt.Errorf("record the use of the token: %w", err)
 	}
 	if recorded {
 		if err := h.tokens.Save(ctx, token); err != nil && !errors.Is(err, apitoken.ErrConcurrentUpdate) {
@@ -105,27 +105,27 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 	return principal, nil
 }
 
-func (h *Handler) resolveCookie(ctx context.Context, query Query) (Principal, error) {
-	cookie, err := sessionvo.NewToken(query.SessionCookie())
+func (h *Handler) resolveCookie(ctx context.Context, cmd Command) (Result, error) {
+	cookie, err := sessionvo.NewToken(cmd.SessionCookie())
 	if err != nil {
-		return Principal{}, ErrUnauthenticated
+		return Result{}, ErrUnauthenticated
 	}
 
 	opened, err := h.sessions.ByTokenHash(ctx, sessionvo.HashToken(cookie))
 	if errors.Is(err, session.ErrNotFound) {
-		return Principal{}, ErrUnauthenticated
+		return Result{}, ErrUnauthenticated
 	}
 	if err != nil {
-		return Principal{}, fmt.Errorf("find session: %w", err)
+		return Result{}, fmt.Errorf("find session: %w", err)
 	}
 
 	member, credential, err := h.memberAndCredential(ctx, opened.UserID())
 	if err != nil {
-		return Principal{}, err
+		return Result{}, err
 	}
-	verdict := services.AdmitSession(member.Admitted, member.ActiveSince, credential, opened, query.OccurredAt())
+	verdict := services.AdmitSession(member.Admitted, member.ActiveSince, credential, opened, cmd.OccurredAt())
 	if verdict == services.Refused {
-		return Principal{}, ErrUnauthenticated
+		return Result{}, ErrUnauthenticated
 	}
 	return principalOf(member, verdict), nil
 }
@@ -148,8 +148,8 @@ func (h *Handler) memberAndCredential(ctx context.Context, userID uservo.UserID)
 	return member, credential, nil
 }
 
-func principalOf(member members.Member, verdict services.Verdict) Principal {
-	return Principal{
+func principalOf(member members.Member, verdict services.Verdict) Result {
+	return Result{
 		UserID:             member.UserID.String(),
 		TenantID:           member.TenantID.String(),
 		Email:              member.Email.String(),

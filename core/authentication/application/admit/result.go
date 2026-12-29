@@ -1,8 +1,8 @@
-package resolveprincipal
+package admit
 
 import "time"
 
-type Principal struct {
+type Result struct {
 	UserID             string
 	TenantID           string
 	Email              string

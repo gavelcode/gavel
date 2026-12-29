@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
 	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
@@ -24,7 +25,6 @@ import (
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
 	authresetpassword "github.com/usegavel/gavel/core/authentication/application/resetpassword"
-	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevokealltokens "github.com/usegavel/gavel/core/authentication/application/revokealltokens"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
@@ -166,7 +166,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	listUserTokensH := authlisttokens.NewHandler(authenticationtest.Members(tenants, users), tokenLister)
 	revokeUserTokensH := authrevokealltokens.NewHandler(authenticationtest.Members(tenants, users), tokenLister, revokeTokenH)
 	resetPasswordH := authresetpassword.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, hasher)
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
+	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 
 	ticking := &movingClock{now: testNow}
 	clock := ticking.Now

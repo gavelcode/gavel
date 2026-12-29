@@ -98,9 +98,6 @@ ddd:
       path: core/authentication/authenticationtest
       reason: the support for tests builds a world of both contexts to try one against the other
     - rule: D11-query-loads-aggregates
-      path: core/authentication/application/resolveprincipal
-      reason: who may enter is decided by the rules of the user, the session and the token, and a view would copy them
-    - rule: D11-query-loads-aggregates
       path: core/authentication/application/tokenstanding
       reason: whether a token works is what AdmitToken says of the token, the person and the password, and a view would copy it
     - rule: D13-context-in-shared-code

@@ -50,7 +50,7 @@ func toPolicyRule(index int, input RuleInput) (gatepolicy.Rule, error) {
 }
 
 func strategyOptions(input StrategyInput) ([]gatepolicy.RuleOption, error) {
-	if !slices.Contains(knownTypes, input.Type) {
+	if !slices.Contains((gatepolicy.Vocabulary{}).Strategies(), input.Type) {
 		return nil, fmt.Errorf("unknown strategy type %q", input.Type)
 	}
 	if err := input.refuseForeignPayloads(); err != nil {

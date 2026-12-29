@@ -165,7 +165,7 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	require.NoError(t, err)
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	now := time.Now().UTC()
@@ -211,7 +211,7 @@ func TestExecuteAbsoluteSkipsDeltaAndBaseline(t *testing.T) {
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing"}, nil, nil, nil)
 	gate := mustFailingGate()
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"}, casefileagg.Absolute())
@@ -342,7 +342,7 @@ func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
@@ -372,7 +372,7 @@ func TestExecuteMinResolvedPassesWhenAboveThreshold(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
@@ -401,7 +401,7 @@ func TestExecuteCoverageMinDeltaFailsWhenCoverageDrops(t *testing.T) {
 	prevCov := 80.0
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", nil, nil, &prevCov, nil)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", nil, 75.0)
@@ -432,7 +432,7 @@ func TestExecuteCoverageMinDeltaPassesWhenCoverageSame(t *testing.T) {
 	prevCov := 80.0
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", nil, nil, &prevCov, nil)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", nil, 80.0)
@@ -810,7 +810,7 @@ func TestExecuteUnmeasuredCoverageFailsTheCoverageRule(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			env := newEnvironment()
 			project := mustProject(t, "test", "test", "//test/...")
-			project.EnforceGate(coverageGate(t), time.Now())
+			projecttest.EnforceGate(t, &project, coverageGate(t), time.Now())
 			env.seed(t, project)
 
 			result := executeUnmeasured(t, project, env, opts...)

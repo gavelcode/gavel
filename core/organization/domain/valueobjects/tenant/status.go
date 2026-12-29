@@ -29,3 +29,5 @@ func (s Status) String() string { return s.value }
 func (s Status) Equal(other Status) bool { return s.value == other.value }
 
 func (s Status) IsActive() bool { return s.value == StatusActive.value }
+
+func (s Status) IsZero() bool { return s.value == "" }

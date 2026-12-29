@@ -829,6 +829,31 @@ func TestInstall_CommentedOutRegistriesAreNotThere(t *testing.T) {
 	assert.Equal(t, 1, activeLines(bazelrc, gavelRegistryLine))
 }
 
+func TestInstall_AnImportedBazelrcThatCannotBeReadIsNotAnAbsenceOfRegistries(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+	original := "import %workspace%/tools/registries.bazelrc\n"
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".bazelrc"), []byte(original), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "tools", "registries.bazelrc"), 0o755))
+
+	_, err := installer.NewInstaller().Install(root, allOf("go"))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "registries.bazelrc")
+	assert.NotContains(t, readFile(t, filepath.Join(root, ".bazelrc")), "--registry")
+}
+
+func TestInstall_AnImportedBazelrcThatDoesNotExistIsAnAbsenceOfRegistries(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".bazelrc"), []byte("try-import %workspace%/tools/registries.bazelrc\n"), 0o644))
+
+	_, err := installer.NewInstaller().Install(root, allOf("go"))
+
+	require.NoError(t, err)
+	bazelrc := readFile(t, filepath.Join(root, ".bazelrc"))
+	assert.Equal(t, 1, activeLines(bazelrc, bcrRegistryLine))
+	assert.Equal(t, 1, activeLines(bazelrc, gavelRegistryLine))
+}
+
 func TestInstall_ACommentedOutGavelToolsDependencyIsNotThere(t *testing.T) {
 	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n# "+gavelDepLine+"\n")
 

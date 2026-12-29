@@ -43,7 +43,7 @@ func newWorld(t *testing.T) world {
 	require.NoError(t, err)
 	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{declared})
 	require.NoError(t, err)
-	project.EnforceGate(policy, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, policy, time.Now().UTC())
 	project.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), project))
 	return world{repo: repo, gates: projectgate.New(updatequalitygate.NewHandler(repo)), project: project}

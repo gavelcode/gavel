@@ -270,3 +270,12 @@ func TestReconstitutePasswordCredentialRecordsNothing(t *testing.T) {
 func TestLockAdviceSaysHowLongTheLockLasts(t *testing.T) {
 	assert.Equal(t, "try again in 15 minutes", passwordcredential.LockAdvice)
 }
+
+func TestReconstitutePasswordCredentialRefusesFailuresWithoutTheTimeOfTheLastOne(t *testing.T) {
+	for _, attempts := range []int{1, passwordcredential.MaxFailedAttempts} {
+		_, err := passwordcredential.ReconstitutePasswordCredential(
+			uservo.NewUserID(uuid.New()), hash(t, firstHash), password.ChosenOrigin(), testTime, attempts, time.Time{}, 1)
+
+		require.ErrorIs(t, err, password.ErrInvalid, "%d failures", attempts)
+	}
+}

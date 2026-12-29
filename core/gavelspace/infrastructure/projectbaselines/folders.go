@@ -8,7 +8,7 @@ import (
 
 var _ validateworkspace.BaselineFolders = (*Folders)(nil)
 
-type Listing func(workspace string) ([]string, error)
+type Listing func(workspace string, declared []string) ([]string, error)
 
 type Folders struct {
 	list Listing
@@ -21,8 +21,8 @@ func NewFolders(list Listing) *Folders {
 	return &Folders{list: list}
 }
 
-func (f *Folders) Names(workspace string) ([]string, error) {
-	names, err := f.list(workspace)
+func (f *Folders) OfNobody(workspace string, declared []string) ([]string, error) {
+	names, err := f.list(workspace, declared)
 	if err != nil {
 		return nil, fmt.Errorf("list the project baselines: %w", err)
 	}

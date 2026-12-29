@@ -68,10 +68,7 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 	}
 	defer cleanup()
 
-	args, err := buildBazelArgs(config, bepPath)
-	if err != nil {
-		return nil, err
-	}
+	args := buildBazelArgs(config, bepPath)
 
 	stdout, stderr, runErr := cmd.Run(ctx, config.Workspace, "bazel", args...)
 	output := string(stdout) + string(stderr)
@@ -162,7 +159,7 @@ func coverageFailureKind(runErr error) error {
 	return nil
 }
 
-func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
+func buildBazelArgs(config AnalysisConfig, bepPath string) []string {
 	var args []string
 	if config.IncludeCoverage {
 		args = append(args, "coverage")
@@ -170,11 +167,7 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 		args = append(args, "build")
 	}
 
-	configArgs, err := bazelConfigArgs(config.BazelConfigs)
-	if err != nil {
-		return nil, err
-	}
-	args = append(args, configArgs...)
+	args = append(args, bazelConfigArgs(config.BazelConfigs)...)
 	args = append(args, plainText...)
 	if config.IncludeCoverage {
 		args = append(args, "--ui_event_filters=+info")
@@ -216,31 +209,15 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 
 	args = append(args, "--")
 	args = append(args, config.Targets...)
-	return args, nil
+	return args
 }
 
-func bazelConfigArgs(names []string) ([]string, error) {
+func bazelConfigArgs(names []string) []string {
 	args := make([]string, 0, len(names))
 	for _, name := range names {
-		if err := validateBazelConfigName(name); err != nil {
-			return nil, err
-		}
 		args = append(args, "--config="+name)
 	}
-	return args, nil
-}
-
-func validateBazelConfigName(name string) error {
-	if name == "" {
-		return fmt.Errorf("bazel_config: config name must not be empty")
-	}
-	if strings.ContainsAny(name, " \t\n=") {
-		return fmt.Errorf("bazel_config: invalid config name %q: must not contain whitespace or '='", name)
-	}
-	if strings.HasPrefix(name, "-") {
-		return fmt.Errorf("bazel_config: invalid config name %q: must not start with '-'", name)
-	}
-	return nil
+	return args
 }
 
 func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[string][]SARIFFile, error) {

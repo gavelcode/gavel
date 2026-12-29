@@ -151,3 +151,12 @@ func TestUserRepositoryCountByTenant(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
 }
+
+func TestUserRepositoryKeepsTheContractOfEveryRepository(t *testing.T) {
+	organizationtest.RunUserRepositoryContract(t, func(*testing.T) organizationtest.UserRepositorySubject {
+		return organizationtest.UserRepositorySubject{
+			Repository: memorg.NewUserRepository(),
+			TenantID:   tenantvo.NewTenantID(uuid.New()),
+		}
+	})
+}

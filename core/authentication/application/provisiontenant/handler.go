@@ -59,8 +59,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		if errors.Is(err, unfinishedmember.ErrNotUnfinished) || errors.Is(err, members.ErrMemberNotFound) {
 			err = taken
 		}
-		if err == nil && admin.OrganizationName != displayName.String() {
-			err = &organizationNamedError{name: admin.OrganizationName}
+		if err == nil && !admin.OrganizationName.Equal(displayName) {
+			err = &organizationNamedError{name: admin.OrganizationName.String()}
 		}
 	}
 	if err != nil {

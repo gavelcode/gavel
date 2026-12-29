@@ -24,7 +24,7 @@ type fakeFinder struct {
 	calls     [][]string
 }
 
-func (f *fakeFinder) SummariesOf(_ context.Context, _ tenant.TenantID, projectIDs []valueobjects.ProjectID) ([]list.ProjectSummary, error) {
+func (f *fakeFinder) SummariesOrderedByName(_ context.Context, _ tenant.TenantID, projectIDs []valueobjects.ProjectID) ([]list.ProjectSummary, error) {
 	asked := make([]string, 0, len(projectIDs))
 	for _, projectID := range projectIDs {
 		asked = append(asked, projectID.String())

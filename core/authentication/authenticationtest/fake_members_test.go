@@ -44,7 +44,7 @@ func TestTheFakeProvisionsAnOrganizationWhoseAdministratorWaitsForAPassword(t *t
 	assert.True(t, found.Pending)
 	assert.True(t, found.OrganizationActive)
 	assert.Equal(t, uservo.RoleAdmin, found.Role)
-	assert.Equal(t, "Acme", found.OrganizationName)
+	assert.Equal(t, "Acme", found.OrganizationName.String())
 }
 
 func TestTheFakeAdmitsWhoGotAPassword(t *testing.T) {

@@ -153,7 +153,7 @@ func principalOf(member members.Member, verdict services.Verdict) Result {
 		UserID:             member.UserID.String(),
 		TenantID:           member.TenantID.String(),
 		Email:              member.Email.String(),
-		DisplayName:        member.DisplayName,
+		DisplayName:        member.DisplayName.String(),
 		Role:               member.Role.String(),
 		MustChangePassword: verdict == services.ChangePasswordOnly,
 		Permissions:        member.Role.Permissions().Strings(),

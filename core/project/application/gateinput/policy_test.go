@@ -187,3 +187,18 @@ func TestPolicyRefusesTheParametersOfAnotherStrategy(t *testing.T) {
 		})
 	}
 }
+
+func TestCountOfNamesTheLimitAndSaysWhatTheGateRefuses(t *testing.T) {
+	tests := map[string]float64{"a fraction": 1.5, "a negative": -1, "more than the server holds": 2147483648}
+	for name, value := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := gateinput.CountOf("maxError", value)
+
+			require.ErrorIs(t, err, gatepolicy.ErrInvalidRule)
+			assert.EqualError(t, err, `limit max_error: invalid gate policy rule: threshold "max_error" must be a whole number between 0 and 2147483647`)
+		})
+	}
+	whole, err := gateinput.CountOf("max_warning", 7)
+	require.NoError(t, err)
+	assert.Equal(t, 7, whole)
+}

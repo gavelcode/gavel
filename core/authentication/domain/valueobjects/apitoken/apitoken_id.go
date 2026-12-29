@@ -25,6 +25,8 @@ func ParseAPITokenID(s string) (APITokenID, error) {
 	return APITokenID{value: parsedUUID}, nil
 }
 
+func (id APITokenID) IsZero() bool { return id.value == uuid.Nil }
+
 func (id APITokenID) UUID() uuid.UUID { return id.value }
 
 func (id APITokenID) String() string { return id.value.String() }

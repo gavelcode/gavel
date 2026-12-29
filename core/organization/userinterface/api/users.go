@@ -72,7 +72,7 @@ func (h *Handler) refused(err error) (gen.UpdateUserResponseObject, error) {
 	}
 	switch kind {
 	case apperr.NotFound:
-		return gen.UpdateUser404JSONResponse{NotFoundJSONResponse: httpx.NotFound("person not found")}, nil
+		return gen.UpdateUser404JSONResponse{NotFoundJSONResponse: httpx.NotFound(reason)}, nil
 	case apperr.Conflict:
 		return gen.UpdateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
 	case apperr.Validation:

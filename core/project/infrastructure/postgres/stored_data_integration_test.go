@@ -43,9 +43,9 @@ func TestStoredProjectDataThatCannotBeReadIsAFaultOfTheServerInEveryFinder(t *te
 			_, _, err := projectpostgres.NewProjectFinder(testDB).List(context.Background(), testTenantID, 10, 0)
 			requireInternal(t, err)
 		},
-		"SummariesOf": func(t *testing.T, testDB *database.DB, project projectagg.Project) {
+		"SummariesOrderedByName": func(t *testing.T, testDB *database.DB, project projectagg.Project) {
 			t.Helper()
-			_, err := projectpostgres.NewProjectFinder(testDB).SummariesOf(context.Background(), testTenantID, []valueobjects.ProjectID{project.ID()})
+			_, err := projectpostgres.NewProjectFinder(testDB).SummariesOrderedByName(context.Background(), testTenantID, []valueobjects.ProjectID{project.ID()})
 			requireInternal(t, err)
 		},
 	}

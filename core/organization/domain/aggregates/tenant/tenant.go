@@ -21,25 +21,20 @@ type Tenant struct {
 }
 
 func NewTenant(slug tenantvo.Slug, displayName tenantvo.DisplayName, createdAt time.Time) (Tenant, error) {
-	if slug.IsZero() {
-		return Tenant{}, fmt.Errorf("%w: slug must not be empty", tenantvo.ErrInvalidTenant)
-	}
-	if displayName.IsZero() {
-		return Tenant{}, fmt.Errorf("%w: display name must not be empty", tenantvo.ErrInvalidTenant)
-	}
-	if createdAt.IsZero() {
-		return Tenant{}, fmt.Errorf("%w: createdAt must not be zero", tenantvo.ErrInvalidTenant)
-	}
 	tenantID := tenantvo.NewTenantID(uuid.New())
-	return Tenant{
+	created := Tenant{
 		id:          tenantID,
 		slug:        slug,
 		displayName: displayName,
 		status:      tenantvo.StatusActive,
 		createdAt:   createdAt,
 		activeSince: createdAt,
-		events:      []event.DomainEvent{NewTenantCreated(tenantID, slug, displayName, createdAt)},
-	}, nil
+	}
+	if err := created.check(); err != nil {
+		return Tenant{}, err
+	}
+	created.events = []event.DomainEvent{NewTenantCreated(tenantID, slug, displayName, createdAt)}
+	return created, nil
 }
 
 func ReconstituteTenant(tenantID tenantvo.TenantID, slug tenantvo.Slug, displayName string, status tenantvo.Status, createdAt, activeSince time.Time) (Tenant, error) {
@@ -47,20 +42,40 @@ func ReconstituteTenant(tenantID tenantvo.TenantID, slug tenantvo.Slug, displayN
 	if err != nil {
 		return Tenant{}, fmt.Errorf("parse display name: %w", err)
 	}
-	if createdAt.IsZero() {
-		return Tenant{}, fmt.Errorf("%w: createdAt must not be zero", tenantvo.ErrInvalidTenant)
-	}
-	if activeSince.IsZero() {
-		return Tenant{}, fmt.Errorf("%w: activeSince must not be zero", tenantvo.ErrInvalidTenant)
-	}
-	return Tenant{
+	stored := Tenant{
 		id:          tenantID,
 		slug:        slug,
 		displayName: displayNameVO,
 		status:      status,
 		createdAt:   createdAt,
 		activeSince: activeSince,
-	}, nil
+	}
+	if err := stored.check(); err != nil {
+		return Tenant{}, err
+	}
+	return stored, nil
+}
+
+func (t *Tenant) check() error {
+	if t.id.IsZero() {
+		return fmt.Errorf("%w: id must not be empty", tenantvo.ErrInvalidTenant)
+	}
+	if t.slug.IsZero() {
+		return fmt.Errorf("%w: slug must not be empty", tenantvo.ErrInvalidTenant)
+	}
+	if t.displayName.IsZero() {
+		return fmt.Errorf("%w: display name must not be empty", tenantvo.ErrInvalidTenant)
+	}
+	if t.status.IsZero() {
+		return fmt.Errorf("%w: status must not be empty", tenantvo.ErrInvalidTenant)
+	}
+	if t.createdAt.IsZero() {
+		return fmt.Errorf("%w: createdAt must not be zero", tenantvo.ErrInvalidTenant)
+	}
+	if t.activeSince.IsZero() {
+		return fmt.Errorf("%w: activeSince must not be zero", tenantvo.ErrInvalidTenant)
+	}
+	return nil
 }
 
 func (t *Tenant) ID() tenantvo.TenantID   { return t.id }

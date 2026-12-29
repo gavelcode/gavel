@@ -136,7 +136,7 @@ func admittedMember(t *testing.T) members.Member {
 	email := organizationtest.UserEmail(t, "alice@example.com")
 	return members.Member{
 		UserID: uservo.NewUserID(uuid.New()), TenantID: tenantvo.NewTenantID(uuid.New()),
-		Email: email, DisplayName: "Alice", Role: uservo.RoleAdmin, Admitted: true,
+		Email: email, DisplayName: organizationtest.UserDisplayName(t, "Alice"), Role: uservo.RoleAdmin, Admitted: true,
 	}
 }
 

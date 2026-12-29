@@ -23,7 +23,7 @@ func NewHandler(projects repositories.ProjectRepository) *Handler {
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	revision, err := h.reviser.Revise(ctx, cmd.TenantID(), cmd.Target(), func(project *aggregates.Project, now time.Time) (bool, error) {
-		return project.EnforceGate(cmd.GatePolicy(), now), nil
+		return project.EnforceGate(cmd.GatePolicy(), now)
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("revise project: %w", err)

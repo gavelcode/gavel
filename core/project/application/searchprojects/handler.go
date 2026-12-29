@@ -17,7 +17,7 @@ func NewHandler(finder Finder) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	matches, err := h.finder.Find(ctx, query.TenantID(), query.Text(), query.Limit())
+	matches, err := h.finder.FindOrderedByName(ctx, query.TenantID(), query.Text(), query.Limit())
 	if err != nil {
 		return Result{}, fmt.Errorf("search projects: %w", err)
 	}

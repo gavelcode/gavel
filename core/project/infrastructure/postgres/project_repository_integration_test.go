@@ -181,7 +181,7 @@ func TestCoreProjectRepoSaveWithQualityGate(t *testing.T) {
 
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "gated"), projecttest.Name(t, "Gated Project"), projecttest.TargetPattern(t, "//gated/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(qualityGate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, qualityGate, time.Now().UTC())
 
 	require.NoError(t, repo.Save(ctx, project))
 
@@ -210,7 +210,7 @@ func TestCoreProjectRepoReadsBackTheWholeAggregateItStored(t *testing.T) {
 	require.NoError(t, err)
 	projecttest.AdoptLanguages(t, &project, []language.Language{java, golang}, time.Now().UTC())
 	gate := zeroToleranceCodeQualityPolicy(t)
-	project.EnforceGate(gate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, gate, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
@@ -309,7 +309,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedStrategyType(t *testing.T) {
 
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "corrupt-strat"), projecttest.Name(t, "Corrupt Strategy"), projecttest.TargetPattern(t, "//corrupt/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(qualityGate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, qualityGate, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	_, err = testDB.ExecContext(ctx,
@@ -353,7 +353,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedStrategyParams(t *testing.T) 
 
 			project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, "Bad Params"), projecttest.TargetPattern(t, "//bad/..."), projecttest.Moment)
 			require.NoError(t, err)
-			project.EnforceGate(qualityGate, time.Now().UTC())
+			projecttest.EnforceGate(t, &project, qualityGate, time.Now().UTC())
 			require.NoError(t, repo.Save(ctx, project))
 
 			_, err = testDB.ExecContext(ctx,
@@ -377,7 +377,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedSubtype(t *testing.T) {
 
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "bad-subtype"), projecttest.Name(t, "Bad Subtype"), projecttest.TargetPattern(t, "//bad/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(qualityGate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, qualityGate, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	_, err = testDB.ExecContext(ctx,
@@ -509,7 +509,7 @@ func TestCoreProjectRepoQualityGateReplacement(t *testing.T) {
 
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "qg-replace"), projecttest.Name(t, "QG Replace"), projecttest.TargetPattern(t, "//qg/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(gate1, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, gate1, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	gate2 := mustPolicy(t,
@@ -523,7 +523,7 @@ func TestCoreProjectRepoQualityGateReplacement(t *testing.T) {
 
 	updated, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
-	require.True(t, updated.EnforceGate(gate2, time.Now().UTC()))
+	require.True(t, projecttest.EnforceGate(t, &updated, gate2, time.Now().UTC()))
 	require.NoError(t, repo.Save(ctx, updated))
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
@@ -570,7 +570,7 @@ func TestCoreProjectRepoSaveReturnsErrorOnQualityGateInsertFailure(t *testing.T)
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "qg-fail"), projecttest.Name(t, "QG Fail"), projecttest.TargetPattern(t, "//qg/..."), projecttest.Moment)
 	require.NoError(t, err)
 	gate := zeroToleranceCodeQualityPolicy(t)
-	project.EnforceGate(gate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, gate, time.Now().UTC())
 
 	_, err = testDB.ExecContext(ctx,
 		"ALTER TABLE project_quality_gate_rules ADD COLUMN extra TEXT NOT NULL")
@@ -686,7 +686,7 @@ func TestCoreProjectRepoConcurrentChangesAreNotLost(t *testing.T) {
 	languageEditor, err := repo.FindByID(ctx, testTenantID, created.ID())
 	require.NoError(t, err)
 
-	gateEditor.EnforceGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC())
+	projecttest.EnforceGate(t, &gateEditor, zeroToleranceCodeQualityPolicy(t), time.Now().UTC())
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
 	projecttest.AdoptLanguages(t, &languageEditor, []language.Language{golang}, time.Now().UTC())
@@ -715,7 +715,7 @@ func TestCoreProjectRepoRetryAfterConflictKeepsBothChanges(t *testing.T) {
 	require.NoError(t, err)
 	languageEditor, err := repo.FindByID(ctx, testTenantID, created.ID())
 	require.NoError(t, err)
-	gateEditor.EnforceGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC())
+	projecttest.EnforceGate(t, &gateEditor, zeroToleranceCodeQualityPolicy(t), time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, gateEditor))
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
@@ -747,7 +747,7 @@ func TestCoreProjectRepoKeepsRuleConditions(t *testing.T) {
 	)
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "conditions"), projecttest.Name(t, "Conditions"), projecttest.TargetPattern(t, "//c/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(policy, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, policy, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
@@ -862,7 +862,7 @@ func TestCoreProjectRepoRemembersThatTheGateWasDecided(t *testing.T) {
 	require.NoError(t, repo.Save(ctx, emptied))
 	stored, err := repo.FindByID(ctx, testTenantID, emptied.ID())
 	require.NoError(t, err)
-	require.True(t, stored.EnforceGate(gatepolicy.Policy{}, time.Now().UTC()))
+	require.True(t, projecttest.EnforceGate(t, &stored, gatepolicy.Policy{}, time.Now().UTC()))
 	require.NoError(t, repo.Save(ctx, stored))
 
 	foundUndecided, err := repo.FindByID(ctx, testTenantID, undecided.ID())
@@ -907,7 +907,7 @@ func TestCoreProjectRepoDoesNotLetAdoptionOverwriteAnAdministratorWhoEmptiedTheG
 	require.NoError(t, err)
 	administrator, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
-	administrator.EnforceGate(gatepolicy.Policy{}, time.Now().UTC())
+	projecttest.EnforceGate(t, &administrator, gatepolicy.Policy{}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, administrator))
 	require.NoError(t, adopting.AdoptInitialGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC()))
 

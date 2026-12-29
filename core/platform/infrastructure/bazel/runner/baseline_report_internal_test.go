@@ -30,28 +30,24 @@ func coverageRunWithBaselineReport(t *testing.T, stderr []byte, log *slog.Logger
 }
 
 func TestBuildBazelArgs_CoverageAsksForTheLCOVReportThatListsEveryInstrumentedFile(t *testing.T) {
-	cov, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true}, "bep.json")
-	require.NoError(t, err)
+	cov := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true}, "bep.json")
 	assert.Contains(t, cov, "--combined_report=lcov")
 	assert.Less(t, indexOf(cov, "--combined_report=lcov"), indexOf(cov, "--"))
 
-	build, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
-	require.NoError(t, err)
+	build := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
 	for _, arg := range build {
 		assert.NotContains(t, arg, "combined_report")
 	}
 }
 
 func TestBuildBazelArgs_CoverageShowsTheInfoLinesAfterEveryConfigThatMayHideThem(t *testing.T) {
-	cov, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true, BazelConfigs: []string{"ci", "remote"}}, "bep.json")
-	require.NoError(t, err)
+	cov := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true, BazelConfigs: []string{"ci", "remote"}}, "bep.json")
 	filter := indexOf(cov, "--ui_event_filters=+info")
 	require.GreaterOrEqual(t, filter, 0)
 	assert.Greater(t, filter, indexOf(cov, "--config=remote"))
 	assert.Less(t, filter, indexOf(cov, "--"))
 
-	build, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
-	require.NoError(t, err)
+	build := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
 	for _, arg := range build {
 		assert.NotContains(t, arg, "ui_event_filters")
 	}

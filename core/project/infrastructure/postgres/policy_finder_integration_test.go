@@ -25,7 +25,7 @@ func TestPolicyFinderPublishesTheProjectAndEveryRuleField(t *testing.T) {
 		mustRule(t, "coverage", gatepolicy.StrategyMinPercentage, gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80), gatepolicy.WithMinDelta(-0.5)),
 		mustRule(t, "sast", gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinResolved(3)),
 		mustRule(t, "license", gatepolicy.StrategyForbiddenList, gatepolicy.WithForbidden([]string{"GPL-3.0"})))
-	project.EnforceGate(policy, projecttest.Moment)
+	projecttest.EnforceGate(t, &project, policy, projecttest.Moment)
 	trunk, err := valueobjects.NewBranch("trunk")
 	require.NoError(t, err)
 	_, err = project.FollowDefaultBranch(trunk, projecttest.Moment)

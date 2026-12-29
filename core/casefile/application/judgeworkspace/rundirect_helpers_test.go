@@ -113,8 +113,9 @@ func buildCollectedEvidence(t *testing.T, fingerprints []string, coveragePct flo
 type projectOption func(t *testing.T, p *aggregates.Project)
 
 func withGate(gate gatepolicy.Policy) projectOption {
-	return func(_ *testing.T, p *aggregates.Project) {
-		p.EnforceGate(gate, time.Now().UTC())
+	return func(t *testing.T, p *aggregates.Project) {
+		t.Helper()
+		projecttest.EnforceGate(t, p, gate, time.Now().UTC())
 	}
 }
 

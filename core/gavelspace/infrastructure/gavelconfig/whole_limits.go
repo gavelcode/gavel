@@ -5,6 +5,8 @@ import (
 	"math"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/usegavel/gavel/core/project/application/gateinput"
 )
 
 type limitsDocument struct {
@@ -39,7 +41,9 @@ func refuseFractionalLimits(data []byte) error {
 				if err := node.Decode(&value); err != nil || value == math.Trunc(value) {
 					continue
 				}
-				return fmt.Errorf("projects[%d] %q: %s: invalid gate policy rule: threshold %q must be a whole number between 0 and %d", index, project.Name, rule, limit, math.MaxInt32)
+				if _, err := gateinput.CountOf(limit, value); err != nil {
+					return fmt.Errorf("projects[%d] %q: %s: %w", index, project.Name, rule, err)
+				}
 			}
 		}
 	}

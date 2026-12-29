@@ -58,6 +58,9 @@ func ReconstitutePasswordCredential(
 	if failedAttempts < 0 {
 		return PasswordCredential{}, fmt.Errorf("%w: failed attempts cannot be negative, got %d", password.ErrInvalid, failedAttempts)
 	}
+	if failedAttempts > 0 && lastFailureAt.IsZero() {
+		return PasswordCredential{}, fmt.Errorf("%w: a stored credential with failed attempts says when the last one was", password.ErrInvalid)
+	}
 	if version < 1 {
 		return PasswordCredential{}, fmt.Errorf("%w: a stored credential has a version of at least 1, got %d", password.ErrInvalid, version)
 	}

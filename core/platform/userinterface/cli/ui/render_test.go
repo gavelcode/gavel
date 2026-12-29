@@ -32,18 +32,6 @@ func TestPhaseItemShowsStatusFail(t *testing.T) {
 	assert.Contains(t, got, "FAILED")
 }
 
-func TestExistingConfigShowsPath(t *testing.T) {
-	got := ui.ExistingConfig(".gavel/gavel.yaml", ".gavel/gavel.yaml")
-	assert.Contains(t, got, "Config already exists: .gavel/gavel.yaml")
-	assert.Contains(t, got, "Use --force to overwrite .gavel/gavel.yaml.")
-}
-
-func TestExistingConfigSaysWhenForceWritesAnotherFile(t *testing.T) {
-	got := ui.ExistingConfig("gavel.yaml", ".gavel/gavel.yaml")
-	assert.Contains(t, got, "--force writes .gavel/gavel.yaml, not gavel.yaml")
-	assert.Contains(t, got, "--config=gavel.yaml")
-}
-
 func TestVerdictShowsConfigPath(t *testing.T) {
 	got := ui.Verdict(".gavel/gavel.yaml")
 	assert.Contains(t, got, ".gavel/gavel.yaml")

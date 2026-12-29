@@ -432,7 +432,7 @@ func projectWithCoverageGate(t *testing.T, projectRepo *projectmemory.ProjectRep
 	require.NoError(t, err)
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	return project
 }
@@ -582,7 +582,7 @@ func projectWithNewCodeCoverageGate(t *testing.T, projectRepo *projectmemory.Pro
 	require.NoError(t, err)
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	return project
 }
@@ -786,7 +786,7 @@ func TestRunLocal_DetectCyclesWithoutAnArchitectureToolDoesNotApproveTheArchitec
 	require.NoError(t, err)
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	cmd, err := collectevidence.NewCommand("/workspace", "//apps/web/...", "web", "main", []string{"go"}, true, collectevidence.WithDetectCycles(true))
 	require.NoError(t, err)

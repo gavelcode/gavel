@@ -41,10 +41,7 @@ func runBridge(ctx context.Context, cmd CommandRunner, config BridgeConfig) (*Br
 	}
 	defer cleanup()
 
-	args, err := buildBridgeArgs(config, bepPath)
-	if err != nil {
-		return nil, err
-	}
+	args := buildBridgeArgs(config, bepPath)
 	_, stderr, runErr := cmd.Run(ctx, config.Workspace, "bazel", args...)
 	if runErr != nil {
 		if config.Log != nil {
@@ -89,13 +86,9 @@ func IsNoBridgeSubmissions(err error) bool {
 	return errors.As(err, &missing)
 }
 
-func buildBridgeArgs(config BridgeConfig, bepPath string) ([]string, error) {
+func buildBridgeArgs(config BridgeConfig, bepPath string) []string {
 	args := []string{"build"}
-	configArgs, err := bazelConfigArgs(config.BazelConfigs)
-	if err != nil {
-		return nil, err
-	}
-	args = append(args, configArgs...)
+	args = append(args, bazelConfigArgs(config.BazelConfigs)...)
 	args = append(args, plainText...)
 	args = append(args,
 		"--aspects="+config.Aspect,
@@ -107,7 +100,7 @@ func buildBridgeArgs(config BridgeConfig, bepPath string) ([]string, error) {
 	args = append(args, config.BuildFlags...)
 	args = append(args, "--")
 	args = append(args, config.Targets...)
-	return args, nil
+	return args
 }
 
 func tailLines(text string, count int) string {

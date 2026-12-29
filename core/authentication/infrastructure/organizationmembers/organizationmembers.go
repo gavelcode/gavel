@@ -182,7 +182,15 @@ func memberOf(userID, tenantID, email, displayName, role string, admitted, perso
 	if err != nil {
 		return members.Member{}, database.Unreadable("user "+userID, fmt.Errorf("role: %w", err))
 	}
-	return members.Member{UserID: parsedUser, TenantID: parsedTenant, Email: parsedEmail, DisplayName: displayName, Role: parsedRole, Admitted: admitted, PersonActive: personActive, OrganizationActive: organizationActive, OrganizationName: organizationName, Pending: pending, ActiveSince: activeSince}, nil
+	parsedName, err := uservo.ReconstituteDisplayName(displayName)
+	if err != nil {
+		return members.Member{}, database.Unreadable("user "+userID, fmt.Errorf("display name: %w", err))
+	}
+	parsedOrganization, err := tenantvo.NewDisplayName(organizationName)
+	if err != nil {
+		return members.Member{}, database.Unreadable("organization "+tenantID, fmt.Errorf("display name: %w", err))
+	}
+	return members.Member{UserID: parsedUser, TenantID: parsedTenant, Email: parsedEmail, DisplayName: parsedName, Role: parsedRole, Admitted: admitted, PersonActive: personActive, OrganizationActive: organizationActive, OrganizationName: parsedOrganization, Pending: pending, ActiveSince: activeSince}, nil
 }
 
 func translate(err error) error {

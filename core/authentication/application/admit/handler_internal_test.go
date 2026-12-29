@@ -153,7 +153,7 @@ func inactiveInternalMember(t *testing.T, tenantID tenant.TenantID) members.Memb
 	t.Helper()
 	return members.Member{
 		UserID: uservo.NewUserID(uuid.New()), TenantID: tenantID, Email: organizationtest.UserEmail(t, "alice@example.com"),
-		DisplayName: "Alice", Role: uservo.RoleAdmin, Admitted: false, PersonActive: false, OrganizationActive: true,
+		DisplayName: organizationtest.UserDisplayName(t, "Alice"), Role: uservo.RoleAdmin, Admitted: false, PersonActive: false, OrganizationActive: true,
 	}
 }
 

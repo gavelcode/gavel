@@ -15,12 +15,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func gatedProject(t *testing.T, env *environment) projectagg.Project {
 	t.Helper()
 	project := mustProject(t, "test", "test", "//test/...")
-	project.EnforceGate(mustFailingGate(), time.Now())
+	projecttest.EnforceGate(t, &project, mustFailingGate(), time.Now())
 	env.seed(t, project)
 	return project
 }

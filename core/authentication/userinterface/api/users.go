@@ -38,7 +38,7 @@ func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObjec
 		switch apperr.Of(err) {
 		case apperr.Conflict:
 			if errors.Is(err, members.ErrEmailTaken) {
-				return gen.CreateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, "email already exists")), nil
+				return gen.CreateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, members.ErrEmailTaken.Error())), nil
 			}
 			return gen.CreateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		case apperr.Validation:
@@ -67,7 +67,7 @@ func (h *Handler) SetUserPassword(ctx context.Context, req gen.SetUserPasswordRe
 		case errors.Is(err, resetpassword.ErrOwnPassword):
 			return gen.SetUserPassword409JSONResponse(httpx.NewProblem(http.StatusConflict, resetpassword.ErrOwnPassword.Error())), nil
 		case errors.Is(err, members.ErrMemberNotFound):
-			return gen.SetUserPassword404JSONResponse{NotFoundJSONResponse: httpx.NotFound("person not found")}, nil
+			return gen.SetUserPassword404JSONResponse{NotFoundJSONResponse: httpx.NotFound(members.ErrMemberNotFound.Error())}, nil
 		case apperr.Of(err) == apperr.Validation:
 			return gen.SetUserPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:

@@ -102,6 +102,19 @@ func TestVerifyStructure_TheRegistryMayBeInAFileThatBazelrcImports(t *testing.T)
 	}
 }
 
+func TestVerifyStructure_AnImportedBazelrcThatCannotBeReadIsToldAsUnreadAndNotAsAMissingRegistry(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	write(t, root, ".bazelrc", "try-import %workspace%/.gavel/gavel.bazelrc\nimport %workspace%/tools/registries.bazelrc\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "tools", "registries.bazelrc"), 0o755))
+
+	issues := verify(t, root, allOf("go"))
+
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], "cannot be read")
+	assert.Contains(t, issues[0], "registries.bazelrc")
+	assert.NotContains(t, issues[0], "does not set")
+}
+
 func TestVerifyStructure_ARegistryOfAnotherConfigOrCommentedOutIsNotThere(t *testing.T) {
 	for _, line := range []string{
 		"build:ci --registry=https://raw.githubusercontent.com/gavelcode/registry/main/",

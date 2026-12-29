@@ -25,11 +25,11 @@ func (noProjects) Execute(context.Context, showprojects.Query) (showprojects.Res
 
 type noFolders struct{}
 
-func (noFolders) Names(string) ([]string, error) { return nil, nil }
+func (noFolders) OfNobody(string, []string) ([]string, error) { return nil, nil }
 
 type strayFolders struct{ names []string }
 
-func (s strayFolders) Names(string) ([]string, error) { return s.names, nil }
+func (s strayFolders) OfNobody(string, []string) ([]string, error) { return s.names, nil }
 
 func stubWorkspaceResolver() (string, error) { return "/repo", nil }
 

@@ -31,7 +31,7 @@ type Person struct {
 func (p Person) ID() uservo.UserID           { return p.member.UserID }
 func (p Person) TenantID() tenantvo.TenantID { return p.member.TenantID }
 func (p Person) Email() uservo.Email         { return p.member.Email }
-func (p Person) DisplayName() string         { return p.member.DisplayName }
+func (p Person) DisplayName() string         { return p.member.DisplayName.String() }
 func (p Person) Role() uservo.Role           { return p.member.Role }
 func (p Person) ActiveSince() time.Time      { return p.member.ActiveSince }
 func (p Person) Member() members.Member      { return p.member }

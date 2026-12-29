@@ -60,11 +60,15 @@ func (f *fakeProjects) Execute(context.Context, showprojects.Query) (showproject
 }
 
 type fakeFolders struct {
-	names []string
-	err   error
+	ofNobody []string
+	err      error
+	declared []string
 }
 
-func (f *fakeFolders) Names(string) ([]string, error) { return f.names, f.err }
+func (f *fakeFolders) OfNobody(_ string, declared []string) ([]string, error) {
+	f.declared = declared
+	return f.ofNobody, f.err
+}
 
 type fakeLoader struct {
 	result loadgavelspace.Result
@@ -362,7 +366,7 @@ func TestExecute_ABaselineThatCannotBeReadIsAnIssueWithWhatTheRunWouldSay(t *tes
 }
 
 func TestExecute_ABaselineFolderOfNoDeclaredProjectIsToldAndTheWorkspaceStaysValid(t *testing.T) {
-	result := runWith(t, projectsWith(nil, "core", "web"), &fakeFolders{names: []string{"core", "old-name"}})
+	result := runWith(t, projectsWith(nil, "core", "web"), &fakeFolders{ofNobody: []string{"old-name"}})
 
 	assert.Empty(t, result.Issues)
 	require.Len(t, result.Notes, 1)
@@ -370,12 +374,20 @@ func TestExecute_ABaselineFolderOfNoDeclaredProjectIsToldAndTheWorkspaceStaysVal
 	assert.Contains(t, result.Notes[0], "core, web")
 }
 
+func TestExecute_TheFoldersAreAskedWithTheNamesOfTheDeclaredProjects(t *testing.T) {
+	folders := &fakeFolders{}
+
+	runWith(t, projectsWith(nil, "core", "team/app"), folders)
+
+	assert.Equal(t, []string{"core", "team/app"}, folders.declared)
+}
+
 func TestExecute_BaselinesAreNotAskedWhenTheDeclarationCannotBeLoaded(t *testing.T) {
 	query, err := validateworkspace.NewQuery(workspace)
 	require.NoError(t, err)
 	projects := &fakeProjects{err: errors.New("must not be asked")}
 
-	result, err := validateworkspace.NewHandler(&fakeVerifier{}, &fakeLoader{err: missingFile("/repo/.gavel/gavel.yaml")}, projects, &fakeFolders{names: []string{"x"}}).Execute(context.Background(), query)
+	result, err := validateworkspace.NewHandler(&fakeVerifier{}, &fakeLoader{err: missingFile("/repo/.gavel/gavel.yaml")}, projects, &fakeFolders{ofNobody: []string{"x"}}).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Empty(t, result.Notes)

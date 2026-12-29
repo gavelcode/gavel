@@ -113,7 +113,7 @@ func enforceStrictGate(t *testing.T) reviseproject.Change {
 	t.Helper()
 	gate := strictGate(t)
 	return func(project *aggregates.Project, now time.Time) (bool, error) {
-		return project.EnforceGate(gate, now), nil
+		return project.EnforceGate(gate, now)
 	}
 }
 

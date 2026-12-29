@@ -126,7 +126,7 @@ func TestNewHandlerRejectsNilRepo(t *testing.T) {
 func TestHandlerRefusesAProjectWhoseGateWasEmptiedOnPurpose(t *testing.T) {
 	projects := newFakeProjectRepo()
 	project := mustProject(t)
-	project.EnforceGate(gatepolicy.Policy{}, projecttest.Moment)
+	projecttest.EnforceGate(t, &project, gatepolicy.Policy{}, projecttest.Moment)
 	projects.seed(project)
 
 	_, err := adoptinitialgate.NewHandler(projects).Execute(context.Background(), mustCommand(t, project.ID().String(), strictGateInput()))

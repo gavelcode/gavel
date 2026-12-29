@@ -109,7 +109,7 @@ func TestProjectRepositorySaveAdvancesTheVersionOfAChangedProject(t *testing.T) 
 	require.NoError(t, err)
 
 	gate := mustGate(t)
-	require.True(t, stored.EnforceGate(gate, time.Now().UTC()))
+	require.True(t, projecttest.EnforceGate(t, &stored, gate, time.Now().UTC()))
 	require.NoError(t, repo.Save(ctx, stored))
 
 	found, err := repo.FindByID(ctx, testTenantID, stored.ID())
@@ -129,7 +129,7 @@ func TestProjectRepositorySaveRejectsTheSecondWriterOfAStaleCopy(t *testing.T) {
 	require.NoError(t, err)
 
 	gate := mustGate(t)
-	gateEditor.EnforceGate(gate, time.Now().UTC())
+	projecttest.EnforceGate(t, &gateEditor, gate, time.Now().UTC())
 	projecttest.AdoptLanguages(t, &languageEditor, []language.Language{mustLanguage(t, "go")}, time.Now().UTC())
 
 	require.NoError(t, repo.Save(ctx, gateEditor))
@@ -170,7 +170,7 @@ func TestProjectRepositoryKeepsEveryPartOfTheProjectAndNoPendingEvents(t *testin
 	project := newProject(t)
 	projecttest.AdoptLanguages(t, &project, []language.Language{mustLanguage(t, "go"), mustLanguage(t, "java")}, time.Now().UTC())
 	gate := mustGate(t)
-	project.EnforceGate(gate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, gate, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())

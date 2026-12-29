@@ -23,6 +23,7 @@ go_test(
     name = "apitoken_test",
     srcs = [
         "apitoken_revoke_test.go",
+        "apitoken_stored_test.go",
         "apitoken_test.go",
         "helpers_test.go",
     ],

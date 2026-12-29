@@ -71,7 +71,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		UserID:      member.UserID.String(),
 		TenantID:    member.TenantID.String(),
 		Email:       member.Email.String(),
-		DisplayName: member.DisplayName,
+		DisplayName: member.DisplayName.String(),
 		Role:        member.Role.String(),
 		Events:      append(added.Events, given.Events...),
 	}, nil

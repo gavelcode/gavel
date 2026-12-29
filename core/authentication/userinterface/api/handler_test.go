@@ -845,7 +845,7 @@ func TestCreateUser_ACauseOfConflictThatIsNotTheEmailKeepsItsOwnText(t *testing.
 	conflict, ok := resp.(gen.CreateUser409JSONResponse)
 	require.True(t, ok, "expected 409, got %T", resp)
 	assert.Contains(t, conflict.Title, "the organization is being closed")
-	assert.NotContains(t, conflict.Title, "email already exists")
+	assert.NotContains(t, conflict.Title, "email already in use")
 }
 
 func TestCreateUser_AMemberLeftWithoutAPasswordIsToldHowToCompleteIt(t *testing.T) {

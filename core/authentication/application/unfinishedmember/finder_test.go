@@ -66,7 +66,7 @@ func TestInTenantTakesWhateverNameWhenNoneIsAsked(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, pending.UserID, found.UserID)
-	assert.Equal(t, "Alice", found.DisplayName)
+	assert.Equal(t, "Alice", found.DisplayName.String())
 }
 
 func TestInTenantSaysWhatTheMemberIsWhenTheRoleOrTheNameAreOthers(t *testing.T) {

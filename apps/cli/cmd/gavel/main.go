@@ -188,7 +188,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		SubmitHandler:       submitHandler,
 		CollectEvHandler:    collectEvHandler,
 		LoadWsHandler:       loadWsHandler,
-		ValidateWorkspace:   validateworkspace.NewHandler(inst, loadWsHandler, showProjectsHandler, projectbaselines.NewFolders(baselinefile.ProjectsWithBaseline)),
+		ValidateWorkspace:   validateworkspace.NewHandler(inst, loadWsHandler, showProjectsHandler, projectbaselines.NewFolders(baselinefile.BaselinesOfNobody)),
 		InitWorkspace:       initWorkspaceHandler,
 		OpenWorkspace:       openWorkspaceHandler,
 		Languages:           inst,

@@ -78,16 +78,3 @@ func Branch(last bool) string {
 	}
 	return BranchMiddle
 }
-
-func RepairAdvice(command string) string {
-	return Dim.Render("   To install the Bazel files again, run "+command+".") + "\n"
-}
-
-func ExistingConfig(existing, writtenByForce string) string {
-	advice := "   Use --force to overwrite " + writtenByForce + "."
-	if existing != writtenByForce {
-		advice = "   --force writes " + writtenByForce + ", not " + existing + ": add --config=" + existing + " to overwrite that one."
-	}
-	return "\n" + Dim.Render("\u2696  Config already exists:") + " " + Label.Render(existing) + "\n" +
-		Dim.Render(advice) + "\n"
-}

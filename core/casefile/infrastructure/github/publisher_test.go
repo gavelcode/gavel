@@ -410,7 +410,7 @@ func TestNewChecksPublisherAtOnlyTakesAnAddressWhereTheTokenMayTravel(t *testing
 	accepted := []string{"", "https://api.github.com", "https://github.example.com/api/v3/", "http://127.0.0.1:8080", "http://localhost:9000", "http://[::1]:9000"}
 	for _, address := range accepted {
 		_, err := github.NewChecksPublisherAt("secret", "octo/repo", address)
-		assert.NoError(t, err, address)
+		require.NoError(t, err, address)
 	}
 	refused := []string{"http://api.github.com", "http://10.0.0.5:8080", "ftp://api.github.com", "api.github.com", "https://", "//api.github.com", "https://user:pass@api.github.com"}
 	for _, address := range refused {

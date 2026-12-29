@@ -8,8 +8,8 @@ import (
 )
 
 type Options struct {
-	Config      string
-	ServerURL   string
+	Config string
+	ServerURL string
 	ServerToken string
 }
 

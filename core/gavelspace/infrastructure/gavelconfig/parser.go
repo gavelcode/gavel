@@ -38,6 +38,9 @@ func Parse(data []byte) (declaration.Declaration, error) {
 	if err := yamldocument.RefuseMore(decoder); err != nil {
 		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}
+	if err := refuseFractionalLimits(data); err != nil {
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+	}
 	if err := noteWrittenGates(data, &dto); err != nil {
 		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}

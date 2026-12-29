@@ -64,13 +64,13 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, err
 	}
 
-	events, err := h.giver.Give(ctx, admin, cmd.AdminPassword(), cmd.OccurredAt())
+	given, err := h.giver.Give(ctx, admin, cmd.AdminPassword(), cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("give the password to the administrator: %w", err)
 	}
 	return Result{
 		TenantID:    admin.TenantID.String(),
 		AdminUserID: admin.UserID.String(),
-		Events:      append(organization.Events, events...),
+		Events:      append(organization.Events, given.Events...),
 	}, nil
 }

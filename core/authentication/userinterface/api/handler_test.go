@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -119,7 +120,7 @@ func newTestFixtureBuilt(
 	handler := authapi.New(authapi.Deps{
 		Login:          login.NewHandler(context.Background(), authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher, secretGen, time.Now),
 		Logout:         logout.NewHandler(sessionRepo),
-		ChangePassword: changepassword.NewHandler(credentials, sessionRepo, hasher, time.Now),
+		ChangePassword: changepassword.NewHandler(credentials, sessionRepo, hasher, time.Now, slog.New(slog.DiscardHandler)),
 		IssueToken:     issuetoken.NewHandler(authenticationtest.Members(tenantRepo, userRepo), credentials, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),

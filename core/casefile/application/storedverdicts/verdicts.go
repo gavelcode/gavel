@@ -77,6 +77,7 @@ type Loaded struct {
 }
 
 type Verdicts interface {
+	Forget(ctx context.Context, workspace string, projects []string) error
 	Save(ctx context.Context, workspace string, verdicts []Verdict) error
 	Load(ctx context.Context, workspace string) (Loaded, error)
 }

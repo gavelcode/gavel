@@ -41,6 +41,25 @@ func TestSave_CreatesVerdictFile(t *testing.T) {
 	assert.Equal(t, 85.0, got["coverage_percent"])
 }
 
+func TestForget_RemovesTheStoredVerdictOfTheNamedProjectsOnly(t *testing.T) {
+	workspace := t.TempDir()
+	store := verdictfile.Store{}
+	require.NoError(t, store.Save(context.Background(), workspace, []storedverdicts.Verdict{
+		{Name: "core", Outcome: "pass"}, {Name: "web", Outcome: "fail"},
+	}))
+
+	require.NoError(t, store.Forget(context.Background(), workspace, []string{"core", "never-judged"}))
+
+	loaded, err := store.Load(context.Background(), workspace)
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.Equal(t, "web", loaded.Verdicts[0].Name)
+}
+
+func TestForget_ALeftoverOfNoVerdictIsNotAnError(t *testing.T) {
+	require.NoError(t, verdictfile.Store{}.Forget(context.Background(), t.TempDir(), []string{"core"}))
+}
+
 func TestSave_WritesOnlyWhatAReportNeeds(t *testing.T) {
 	workspace := t.TempDir()
 	verdicts := []storedverdicts.Verdict{{

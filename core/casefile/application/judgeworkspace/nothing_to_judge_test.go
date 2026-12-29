@@ -137,3 +137,32 @@ type unanalyzedTools struct{}
 func (unanalyzedTools) CollectFindings(context.Context, string, []string, map[string][]string, []string) (collectevidence.FindingsRun, error) {
 	return collectevidence.FindingsRun{Unreported: []string{"golangci-lint"}}, nil
 }
+
+func TestExecute_AJudgmentThatStopsLeavesNoEarlierVerdictOfItsProjects(t *testing.T) {
+	setup := newFixture(t)
+	setup.declare(t, theProject("api-gateway"))
+
+	_, err := setup.execute(t, plainWorkspace(t))
+
+	var nothing judgeworkspace.NothingToJudgeError
+	require.ErrorAs(t, err, &nothing)
+	assert.Equal(t, [][]string{{"api-gateway"}}, setup.verdicts.forgotten)
+	assert.Empty(t, setup.verdicts.saved)
+}
+
+func TestExecute_ARunThatStoresNothingForgetsNothing(t *testing.T) {
+	for name, option := range map[string]judgeworkspace.CommandOption{
+		"dry run":       judgeworkspace.DryRun(),
+		"findings only": judgeworkspace.FindingsOnly(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup := newFixture(t)
+			setup.declare(t, theProject("api-gateway"))
+
+			_, err := setup.execute(t, plainWorkspace(t), option)
+
+			require.Error(t, err)
+			assert.Empty(t, setup.verdicts.forgotten)
+		})
+	}
+}

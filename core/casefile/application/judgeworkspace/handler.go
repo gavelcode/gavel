@@ -89,6 +89,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 	}
 
 	current.startedAt = time.Now().UTC()
+	if err := h.forgetEarlierVerdicts(ctx, current); err != nil {
+		return Result{}, err
+	}
 	results, err := h.judgeProjects(ctx, current, progress)
 	if err != nil {
 		return Result{}, err
@@ -109,6 +112,25 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 		}
 	}
 	return outcome, nil
+}
+
+func (h *Handler) forgetEarlierVerdicts(ctx context.Context, current *run) error {
+	cmd := current.command
+	if !storesVerdict(cmd.findingsOnly, cmd.dryRun) || current.targetFile != "" {
+		return nil
+	}
+	names := make([]string, 0, len(current.view.Projects))
+	for _, project := range current.view.Projects {
+		names = append(names, project.Name)
+	}
+	return h.forget(ctx, cmd.workspace, names)
+}
+
+func (h *Handler) forget(ctx context.Context, workspace string, names []string) error {
+	if err := h.deps.Verdicts.Forget(ctx, workspace, names); err != nil {
+		return fmt.Errorf("forget the earlier verdicts: %w", err)
+	}
+	return nil
 }
 
 func storedOf(results []ProjectResult) []storedverdicts.Verdict {

@@ -20,6 +20,11 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 		}
 		options = append([]collectevidence.CommandOption{collectevidence.WithScopedTargets(scoped)}, options...)
 		scopedRun = true
+		if storesVerdict(cmd.findingsOnly, cmd.dryRun) {
+			if err := h.forget(ctx, cmd.workspace, []string{project.Name}); err != nil {
+				return ProjectResult{}, err
+			}
+		}
 	}
 
 	compared := branchToCompareWith(current.comparedBranches[project.Name], project.DefaultBranch)

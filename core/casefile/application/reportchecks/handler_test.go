@@ -43,6 +43,8 @@ type fakeVerdicts struct {
 	asked  string
 }
 
+func (f *fakeVerdicts) Forget(context.Context, string, []string) error { return nil }
+
 func (f *fakeVerdicts) Save(context.Context, string, []storedverdicts.Verdict) error { return nil }
 
 func (f *fakeVerdicts) Load(_ context.Context, workspace string) (storedverdicts.Loaded, error) {

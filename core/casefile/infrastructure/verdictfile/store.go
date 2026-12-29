@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
@@ -83,6 +84,16 @@ func (Store) Save(_ context.Context, workspace string, verdicts []storedverdicts
 	for _, verdict := range verdicts {
 		if err := save(workspace, verdict); err != nil {
 			return fmt.Errorf("cache %s: %w", verdict.Name, err)
+		}
+	}
+	return nil
+}
+
+func (Store) Forget(_ context.Context, workspace string, projects []string) error {
+	for _, project := range projects {
+		path := filepath.Join(workspace, gavelDir, resultsDir, project, verdictFile)
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+			return fmt.Errorf("forget the stored verdict of %s: %w", project, err)
 		}
 	}
 	return nil

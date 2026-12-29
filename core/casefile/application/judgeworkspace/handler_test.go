@@ -72,8 +72,14 @@ func (f *fakeRegistrar) Register(_ context.Context, request declaredworkspace.Re
 }
 
 type fakeVerdicts struct {
-	saved [][]storedverdicts.Verdict
-	err   error
+	saved     [][]storedverdicts.Verdict
+	forgotten [][]string
+	err       error
+}
+
+func (f *fakeVerdicts) Forget(_ context.Context, _ string, projects []string) error {
+	f.forgotten = append(f.forgotten, projects)
+	return nil
 }
 
 func (f *fakeVerdicts) Save(_ context.Context, _ string, verdicts []storedverdicts.Verdict) error {

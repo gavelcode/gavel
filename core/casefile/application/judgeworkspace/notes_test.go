@@ -83,6 +83,26 @@ func TestABuildWithFailuresIsANoteWithItsReason(t *testing.T) {
 	assert.Equal(t, []string{"The bazel build had failures, so results may be incomplete and the verdict is unreliable: bazel build had failures (partial results collected): exit status 1."}, texts(result.Notes()))
 }
 
+func TestWhenTheBuildFailedNoNoteSaysThatNobodyLooksOrThatThereAreNoTargets(t *testing.T) {
+	for name, targetFile := range map[string]string{"a project": "", "a file": "core/broken.go"} {
+		t.Run(name, func(t *testing.T) {
+			result := judgeworkspace.ProjectResult{
+				Name:            "core",
+				TargetFile:      targetFile,
+				BuildWarning:    "the build failed for //core:lib: core/broken.go:3:14: syntax error: unexpected {, expected )",
+				UnanalyzedTools: []string{"golangci-lint"},
+				Newness:         judgeworkspace.Newness{Findings: judgeworkspace.Compared, Violations: judgeworkspace.Compared},
+			}
+
+			notes := result.Notes()
+
+			assert.Equal(t, []judgeworkspace.NoteCode{judgeworkspace.NoteBuildFailed}, codes(notes))
+			assert.Contains(t, notes[0].Text(), "//core:lib")
+			assert.Contains(t, notes[0].Text(), "core/broken.go:3:14: syntax error")
+		})
+	}
+}
+
 func TestAToolThatAnalysedNothingIsANoteUnlessItFailedAlready(t *testing.T) {
 	result := lookedAt(func(result *judgeworkspace.ProjectResult) {
 		result.UnanalyzedTools = []string{"pmd", "spotbugs", "revive"}
@@ -182,7 +202,6 @@ func TestTheNotesComeInTheOrderOfWhatStopsOneFromTrustingTheVerdict(t *testing.T
 		Name:                  "core",
 		ArchitectureCollected: true,
 		Newness:               judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline, Violations: judgeworkspace.NoBaseline},
-		BuildWarning:          "build failed",
 		UnanalyzedTools:       []string{"pmd"},
 		NoCoverageData:        true,
 		ToolFailures:          []evidencedto.ToolFailure{{Tool: "revive", Reason: "boom"}},
@@ -192,7 +211,6 @@ func TestTheNotesComeInTheOrderOfWhatStopsOneFromTrustingTheVerdict(t *testing.T
 	assert.Equal(t, []judgeworkspace.NoteCode{
 		judgeworkspace.NoteNobodyLooked,
 		judgeworkspace.NoteToolFailed,
-		judgeworkspace.NoteBuildFailed,
 		judgeworkspace.NoteToolAnalysedNothing,
 		judgeworkspace.NoteCoverageNotMeasured,
 		judgeworkspace.NoteChangedLinesUnknown,

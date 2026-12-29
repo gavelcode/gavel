@@ -17,6 +17,7 @@ func TestResultReportsWhatItCouldNotMeasure(t *testing.T) {
 	}{
 		{"tests run and passed", collectevidence.Result{Tests: collectevidence.TestsPassed}, finalize.Reported{Tests: "passed"}},
 		{"tests failed so there is no coverage", collectevidence.Result{Tests: collectevidence.TestsFailed, NoCoverageData: true, CoverageWarning: collectevidence.CoverageWarningTestsFailed}, finalize.Reported{Tests: "failed", CoverageGap: "tests_failed"}},
+		{"the tests that failed are named", collectevidence.Result{Tests: collectevidence.TestsFailed, FailedTests: []string{"//a:x_test"}}, finalize.Reported{Tests: "failed", FailedTests: []string{"//a:x_test"}}},
 		{"tests incomplete", collectevidence.Result{Tests: collectevidence.TestsIncomplete}, finalize.Reported{Tests: "incomplete"}},
 		{"no tests were found", collectevidence.Result{Tests: collectevidence.TestsNotRun, NoCoverageData: true, CoverageWarning: collectevidence.CoverageWarningNoTests}, finalize.Reported{Tests: "not_run", CoverageGap: "no_tests"}},
 		{"no coverage data", collectevidence.Result{Tests: collectevidence.TestsPassed, NoCoverageData: true}, finalize.Reported{Tests: "passed", CoverageGap: "no_data"}},

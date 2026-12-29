@@ -1114,7 +1114,7 @@ func TestRun_BuildWarning(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, buf.String(), "bazel build had failures")
-	assert.Contains(t, buf.String(), "some targets failed to build, so they were not analyzed")
+	assert.Contains(t, buf.String(), "the build failed, so what did not build was not analysed")
 }
 
 type unanalyzedToolCollector struct{ tools []string }

@@ -51,7 +51,20 @@ type bepEvent struct {
 		} `json:"namedSet"`
 		TargetCompleted *struct {
 			Aspect string `json:"aspect"`
+			Label  string `json:"label"`
 		} `json:"targetCompleted"`
+		ActionCompleted *struct {
+			Label string `json:"label"`
+		} `json:"actionCompleted"`
+		UnconfiguredLabel *struct {
+			Label string `json:"label"`
+		} `json:"unconfiguredLabel"`
+		ConfiguredLabel *struct {
+			Label string `json:"label"`
+		} `json:"configuredLabel"`
+		TestSummary *struct {
+			Label string `json:"label"`
+		} `json:"testSummary"`
 		TestResult *struct {
 			Label   string `json:"label"`
 			Run     int    `json:"run"`
@@ -65,6 +78,19 @@ type bepEvent struct {
 			ID string `json:"id"`
 		} `json:"fileSets"`
 	} `json:"namedSetOfFiles"`
+	Action *struct {
+		ExitCode int      `json:"exitCode"`
+		Stderr   *bepFile `json:"stderr"`
+	} `json:"action"`
+	Aborted *struct {
+		Description string `json:"description"`
+	} `json:"aborted"`
+	TestSummary *struct {
+		OverallStatus string `json:"overallStatus"`
+	} `json:"testSummary"`
+	Progress *struct {
+		Stderr string `json:"stderr"`
+	} `json:"progress"`
 	WorkspaceInfo *struct {
 		LocalExecRoot string `json:"localExecRoot"`
 	} `json:"workspaceInfo"`

@@ -20,7 +20,6 @@ func ProjectsWithEveryNote(tb testing.TB) []judgeworkspace.ProjectResult {
 		ArchitectureCollected: true,
 		NoCoverageData:        true,
 		Newness:               judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline, Violations: judgeworkspace.NoBaseline},
-		BuildWarning:          "//core:lib did not build",
 		UnanalyzedTools:       []string{"pmd"},
 		ToolFailures: []evidencedto.ToolFailure{
 			{Tool: "golangci-lint", Reason: "the linter crashed", Provenance: "catalog"},
@@ -40,7 +39,17 @@ func ProjectsWithEveryNote(tb testing.TB) []judgeworkspace.ProjectResult {
 		Newness:             judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun},
 		CoverageNotes:       []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed, Reason: "//web:test failed"}},
 	}
-	projects := []judgeworkspace.ProjectResult{unmeasured, absolute}
+	broken := judgeworkspace.ProjectResult{
+		Name:         "api",
+		Verdict:      "fail",
+		CommitSHA:    "c0ffee",
+		BuildWarning: "the build failed for //api:lib: api/lib.go:3:14: syntax error: unexpected {, expected )",
+		Newness:      judgeworkspace.Newness{Findings: judgeworkspace.Compared, Violations: judgeworkspace.Compared},
+		CoverageNotes: []judgeworkspace.CoverageNote{
+			{Kind: judgeworkspace.TestRunIncomplete},
+		},
+	}
+	projects := []judgeworkspace.ProjectResult{unmeasured, absolute, broken}
 
 	var seen []judgeworkspace.NoteCode
 	for _, project := range projects {

@@ -114,13 +114,12 @@ func TestCollectEvidence_FindingsAndBridgesOverTheRealCollectors(t *testing.T) {
 		"evidence code_quality source=crash findings=0",
 		"evidence tool_execution source=crash findings=0 failure[crash|tool crashed on a.sh|degraded=false|bridge]",
 		"evidence tool_execution source=contract findings=0 failure[contract|SARIF contract violated in 4 of 5 files (see gavel-tools docs/bridge.md): app/x1.sarif: runs[0]: results[0]: ruleId must be non-empty; app/x2.sarif: not valid SARIF JSON: invalid character 'n' looking for beginning of object key string; app/x3.sarif: runs[0]: results[0]: ruleId must be non-empty; and 1 more|degraded=false|bridge]",
-		"evidence tool_execution source=bazel findings=0 failure[dddcheck|analysed nothing in this project: check that its targets exist, or take it out of tooling|degraded=true|catalog]",
-		"evidence tool_execution source=bazel findings=0 failure[bazel|some targets failed to build, so they were not analyzed|degraded=false|catalog]",
+		"evidence tool_execution source=bazel findings=0 failure[bazel|the build failed, so what did not build was not analysed|degraded=false|catalog]",
 		"raw sarif source=golangci-lint.sarif provenance=\"\" bytes=239",
 		"raw sarif source=todo provenance=\"bridge\" bytes=308",
 		"raw sarif source=todo provenance=\"bridge\" bytes=308",
 		"raw sarif source=crash provenance=\"bridge\" bytes=264",
-		"findings=2 docs=4 buildWarning=\"bazel build had failures\" unanalyzed=[dddcheck]",
+		"findings=2 docs=4 buildWarning=\"bazel build had failures\" unanalyzed=[]",
 	}, summaryOf(result))
 }
 

@@ -130,9 +130,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if len(cmd.ScopedTargets()) == 0 {
-		evidences = appendUnanalyzedTools(evidences, unanalyzedTools)
-	}
 
 	var coverage coverageOutcome
 	var architecture architectureOutcome
@@ -150,15 +147,15 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, err
 	}
 	unanalyzedTools = append(unanalyzedTools, architecture.unreported...)
-	if len(cmd.ScopedTargets()) == 0 {
-		evidences = appendUnanalyzedTools(evidences, architecture.unreported)
-	}
 
 	if buildWarning == "" {
 		buildWarning = architecture.buildWarning
 	}
 	if buildWarning != "" {
+		unanalyzedTools = nil
 		evidences = append(evidences, failedBuildEvidence())
+	} else if len(cmd.ScopedTargets()) == 0 {
+		evidences = appendUnanalyzedTools(evidences, unanalyzedTools)
 	}
 
 	newCode, err := h.collectNewCode(ctx, cmd, scope, rawLCOV, &evidences)
@@ -186,6 +183,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		CoverageEmpty:     coverage.empty,
 		NewCodeMeasured:   newCode.measured,
 		Tests:             coverage.tests,
+		FailedTests:       coverage.failedTests,
 		UnanalyzedTools:   unanalyzedTools,
 		ReportedTools:     reportedTools(found, bridged),
 	}, nil
@@ -298,6 +296,8 @@ type coverageOutcome struct {
 	reason  string
 	tests   TestOutcome
 	empty   bool
+
+	failedTests []string
 }
 
 func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope targetscope.Scope, targets []string, evidences *[]evidencedto.Evidence) (coverageOutcome, error) {
@@ -309,7 +309,7 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope target
 	if err != nil {
 		return coverageOutcome{}, fmt.Errorf("coverage: %w", err)
 	}
-	outcome := coverageOutcome{warning: collected.Warning, reason: collected.Reason, tests: collected.Tests}
+	outcome := coverageOutcome{warning: collected.Warning, reason: collected.Reason, tests: collected.Tests, failedTests: collected.FailedTests}
 	if outcome.warning == CoverageWarningNoTests && outcome.reason == "" {
 		outcome.reason = noTestsReason(options)
 	}
@@ -375,7 +375,7 @@ func failedBuildEvidence() evidencedto.Evidence {
 		CollectedAt: time.Now(),
 		ToolExecution: &evidencedto.ToolExecution{Failures: []evidencedto.ToolFailure{{
 			Tool:       "bazel",
-			Reason:     "some targets failed to build, so they were not analyzed",
+			Reason:     "the build failed, so what did not build was not analysed",
 			Provenance: evidence.ProvenanceCatalog.String(),
 		}}},
 	}

@@ -212,6 +212,26 @@ func TestExecute_PropagatesBuildWarning(t *testing.T) {
 	assert.Equal(t, "bazel build had failures", result.BuildWarning)
 }
 
+func TestExecute_WhenTheBuildFailedNoToolIsSaidToHaveAnalysedNothing(t *testing.T) {
+	findings := &fakeFindingsCollector{
+		buildWarning:    "the build failed for //core:lib: core/broken.go:3:14: syntax error",
+		unanalyzedTools: []string{"golangci-lint"},
+	}
+	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{unreported: []string{"archtest"}})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.UnanalyzedTools)
+	for _, failed := range toolFailuresOf(result) {
+		assert.NotContains(t, failed.Reason, "analysed nothing", "the reason is the build, not the targets")
+		assert.NotContains(t, failed.Reason, "take it out of tooling")
+	}
+	assert.Equal(t, "the build failed for //core:lib: core/broken.go:3:14: syntax error", result.BuildWarning)
+}
+
 func TestExecute_PropagatesUnanalyzedTools(t *testing.T) {
 	findings := &fakeFindingsCollector{
 		unanalyzedTools: []string{"typescript_eslint_submission_aspect"},
@@ -881,7 +901,7 @@ func TestExecute_QuickRunDoesNotLookForChangedLines(t *testing.T) {
 	assert.False(t, result.NewCodeUnmeasured)
 }
 
-const failedBuildReason = "some targets failed to build, so they were not analyzed"
+const failedBuildReason = "the build failed, so what did not build was not analysed"
 
 func executeCatalogRun(t *testing.T, findings *fakeFindingsCollector, arch *fakeArchCollector) collectevidence.Result {
 	t.Helper()

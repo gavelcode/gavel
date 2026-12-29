@@ -92,7 +92,7 @@ func (r ProjectResult) CoverageWarning() string {
 }
 
 func (r ProjectResult) lookingNotes() []Note {
-	if !r.NobodyLooked() {
+	if !r.NobodyLooked() || r.BuildWarning != "" {
 		return nil
 	}
 	if r.TargetFile != "" {
@@ -118,7 +118,7 @@ func (r ProjectResult) toolNotes() []Note {
 }
 
 func (r ProjectResult) unanalysedNote() []Note {
-	if r.TargetFile != "" {
+	if r.TargetFile != "" || r.BuildWarning != "" {
 		return nil
 	}
 	var tools []string

@@ -292,6 +292,17 @@ func TestEvaluateRulesOnTheTestsOnlyWhenTheirResultIsKnown(t *testing.T) {
 	}
 }
 
+func TestEvaluateNamesTheTestsThatFailedInTheRulingOfTheTests(t *testing.T) {
+	gate := gateOf(t)
+	failed := []string{"//a:one_test", "//a:two_test", "//a:three_test", "//a:four_test"}
+
+	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().WithTests(casefilevo.TestsFailed).WithFailedTests(failed))
+
+	assert.Equal(t, "tests failed: //a:one_test, //a:two_test, //a:three_test and 1 more", rulingFor(t, rulings, evidence.SubtypeTests).Detail())
+	plain := gate.Evaluate(dossierOf(t), nil, circumstances.New().WithTests(casefilevo.TestsFailed))
+	assert.Equal(t, "tests failed", rulingFor(t, plain, evidence.SubtypeTests).Detail())
+}
+
 func TestEvaluateKeepsTheOrderOfTheRulesThenToolExecutionThenTests(t *testing.T) {
 	gate := gateOf(t,
 		ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()),

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/usegavel/gavel/core/platform/domain/percent"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -58,6 +59,19 @@ func (coverage Coverage) Scope() (projectvo.Scope, bool) {
 }
 
 func (coverage Coverage) Files() []FileCoverage { return copyFiles(coverage.files) }
+
+func (coverage Coverage) ChangeFrom(previous Coverage) (float64, bool) {
+	if !coverage.measured || !previous.measured || coverage.MeasuredOverAnotherScopeThan(previous) {
+		return 0, false
+	}
+	return percent.Figure(coverage.percent).Minus(percent.Figure(previous.percent)).Float(), true
+}
+
+func (coverage Coverage) MeasuredOverAnotherScopeThan(other Coverage) bool {
+	scope, scopeKnown := coverage.Scope()
+	otherScope, otherKnown := other.Scope()
+	return scopeKnown && otherKnown && !scope.Equal(otherScope)
+}
 
 func (coverage Coverage) IsMeasured() bool { return coverage.measured }
 

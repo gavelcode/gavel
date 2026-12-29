@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/usegavel/gavel/core/casefile/application/runscope"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
@@ -16,6 +17,7 @@ type RunView struct {
 	ResolvedFindings int
 	VerdictOutcome   string
 	JudgedByGate     bool
+	Scope            *runscope.Scope
 	CreatedAt        time.Time
 }
 

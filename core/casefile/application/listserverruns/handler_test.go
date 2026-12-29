@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
+	"github.com/usegavel/gavel/core/casefile/application/runscope"
 )
 
 func TestNewQuery_RejectsAnEmptyProject(t *testing.T) {
@@ -86,6 +87,54 @@ func TestHandler_ACoverageThatWasNotMeasuredAtBothEndsHasNoChange(t *testing.T) 
 	require.NoError(t, err)
 	assert.Nil(t, result.Trend.CoverageChange)
 	assert.Equal(t, listserverruns.Worsening, result.Trend.FindingsDirection)
+}
+
+func TestHandler_TheChangeOfCoverageIsTheOneTheJudgeWouldSay(t *testing.T) {
+	newest, oldest := 80.0, 79.9
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "b", CoveragePercent: &newest}, {CommitSHA: "a", CoveragePercent: &oldest},
+	}}
+	query, err := listserverruns.NewQuery("core", 2)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	require.NotNil(t, result.Trend.CoverageChange)
+	assert.Equal(t, 0.1, *result.Trend.CoverageChange)
+}
+
+func TestHandler_ACoverageMeasuredOverAnotherScopeIsNotComparedWithThisOne(t *testing.T) {
+	newest, oldest := 90.0, 60.0
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "b", CoveragePercent: &newest, Scope: &runscope.Scope{Pattern: "//core/..."}},
+		{CommitSHA: "a", CoveragePercent: &oldest, Scope: &runscope.Scope{Pattern: "//apps/..."}},
+	}}
+	query, err := listserverruns.NewQuery("core", 2)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.Trend.CoverageChange)
+	require.NotNil(t, result.Trend.LatestCoverage)
+	assert.Equal(t, 90.0, *result.Trend.LatestCoverage)
+}
+
+func TestHandler_ACoverageMeasuredOverTheSameScopeIsCompared(t *testing.T) {
+	newest, oldest := 90.0, 60.0
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "b", CoveragePercent: &newest, Scope: &runscope.Scope{Pattern: "//core/...", Excludes: []string{"//core/gen/..."}}},
+		{CommitSHA: "a", CoveragePercent: &oldest, Scope: &runscope.Scope{Pattern: "//core/...", Excludes: []string{"//core/gen/..."}}},
+	}}
+	query, err := listserverruns.NewQuery("core", 2)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	require.NotNil(t, result.Trend.CoverageChange)
+	assert.Equal(t, 30.0, *result.Trend.CoverageChange)
 }
 
 func TestHandler_ALossTooSmallToShowIsNotAnImprovementOrAWorsening(t *testing.T) {

@@ -1,6 +1,10 @@
 package listserverruns
 
-import "github.com/usegavel/gavel/core/platform/application/figures"
+import (
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/platform/application/figures"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+)
 
 type Direction string
 
@@ -44,8 +48,7 @@ func trendOf(runs []RunView) Trend {
 			trend.Passed++
 		}
 	}
-	if newest.CoveragePercent != nil && oldest.CoveragePercent != nil {
-		change := *newest.CoveragePercent - *oldest.CoveragePercent
+	if change, known := coverageOf(newest).ChangeFrom(coverageOf(oldest)); known {
 		trend.CoverageChange = &change
 		trend.CoverageDirection = directionOf(change)
 	}
@@ -73,4 +76,22 @@ func directionOf(change float64) Direction {
 		return Worsening
 	}
 	return Steady
+}
+
+func coverageOf(run RunView) standing.Coverage {
+	if run.CoveragePercent == nil {
+		return standing.Unmeasured()
+	}
+	measured, err := standing.NewCoverage(*run.CoveragePercent, nil)
+	if err != nil {
+		return standing.Unmeasured()
+	}
+	if run.Scope == nil {
+		return measured
+	}
+	scope, err := projectvo.ParseScope(run.Scope.Pattern, run.Scope.Excludes)
+	if err != nil {
+		return measured
+	}
+	return measured.MeasuredOver(scope)
 }

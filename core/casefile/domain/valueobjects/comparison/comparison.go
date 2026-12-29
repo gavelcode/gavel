@@ -5,7 +5,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
-	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
 
 type Comparison struct {
@@ -135,18 +134,11 @@ func (comparison Comparison) Resolved(subtype evidence.Subtype) int {
 }
 
 func (comparison Comparison) CoverageChange() (float64, bool) {
-	previous, previousMeasured := comparison.reference.Coverage().Percent()
-	current, currentMeasured := comparison.current.Coverage().Percent()
-	if !previousMeasured || !currentMeasured || comparison.MeasuredOverAnotherScope() {
-		return 0, false
-	}
-	return percent.Figure(current).Minus(percent.Figure(previous)).Float(), true
+	return comparison.current.Coverage().ChangeFrom(comparison.reference.Coverage())
 }
 
 func (comparison Comparison) MeasuredOverAnotherScope() bool {
-	previous, previousKnown := comparison.reference.Coverage().Scope()
-	current, currentKnown := comparison.current.Coverage().Scope()
-	return previousKnown && currentKnown && !previous.Equal(current)
+	return comparison.current.Coverage().MeasuredOverAnotherScopeThan(comparison.reference.Coverage())
 }
 
 func (comparison Comparison) WhyCoverageChangeIsUnknown() string {

@@ -26,6 +26,22 @@ func NewScope(pattern TargetPattern, excludes []TargetPattern) (Scope, error) {
 	return Scope{pattern: pattern, excludes: slices.Clone(excludes)}, nil
 }
 
+func ParseScope(pattern string, excludes []string) (Scope, error) {
+	parsed, err := NewTargetPattern(pattern)
+	if err != nil {
+		return Scope{}, fmt.Errorf("pattern %q: %w", pattern, err)
+	}
+	parsedExcludes := make([]TargetPattern, 0, len(excludes))
+	for _, each := range excludes {
+		exclude, err := NewTargetPattern(each)
+		if err != nil {
+			return Scope{}, fmt.Errorf("exclude %q: %w", each, err)
+		}
+		parsedExcludes = append(parsedExcludes, exclude)
+	}
+	return NewScope(parsed, parsedExcludes)
+}
+
 func (scope Scope) Pattern() TargetPattern { return scope.pattern }
 
 func (scope Scope) Excludes() []TargetPattern { return slices.Clone(scope.excludes) }

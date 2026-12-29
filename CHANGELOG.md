@@ -213,6 +213,19 @@
 
 ### CLI
 
+- **Fixed: one answer about the pull request, and a server that fails on one
+  project no longer hides the others.** The warning of a checkout without a
+  branch and the note `pull_request_not_filed` agree, also for a run that is not
+  sent (`--no-baseline-update`, `--dry-run`); a project the server could not
+  judge is `not_judged` with the reason, the others are printed and stored, and
+  the exit is 1. `--config ""`, `--server ""`, `--token ""`, `--timeout=0`, and
+  `--project`/`--commit` of `gavel report` and `--branch` of `gavel trends`
+  given empty are refused. A project without tools whose tests ran is judged by
+  its tests; in `gavel lint` it is skipped saying so. An absolute run has
+  `failed_for_what_is_new` false, an incomplete analysis is "not compared"
+  instead of "no change", and the note of unknown changed lines names the
+  branch.
+
 - A build that fails says which target and why: the note `build_failed` names
   the targets and the first lines of the compiler error (a BUILD file that
   cannot be read, with its file and line), the ruling of `tests` names the
@@ -1082,6 +1095,14 @@
   Same `read` scope as `GET /findings`.
 
 ### MCP
+
+- **Fixed: `gavel_coverage` with `files` or `packages` no longer answers the
+  whole project when one project was not measured**, it names what has no data;
+  it takes `./path` and absolute paths, says whose gate the rulings are, and
+  `rule` takes `ruff:F401` as the answers print it. `gavel_lint_file` counts the
+  new findings of other files of the target it leaves out, and "no new
+  findings" of an incomplete analysis says it is of the part that ran. Any input
+  given empty is refused.
 
 - **Every tool says what it was judged against, and `gavel_coverage` answers
   what it was asked.** `gavel_lint_file`, `gavel_findings`, `gavel_arch` and

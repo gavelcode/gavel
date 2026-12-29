@@ -2,6 +2,8 @@
 
 ### Breaking
 
+- **The thresholds of `gavel config` and `gavel projects` have the names of
+  `gavel.yaml`**: `max_error`, `max_warning`, not `maxError`, `maxWarning`.
 - **One list of notes for every interface, and `gavel trends --json` is an
   object.** Each project of `gavel judge --json` carries `notes` (`code`,
   `text`), and the CLI, the MCP tools and the GitHub check print all of them
@@ -481,9 +483,7 @@
 - **Fixed: an empty `--config` is refused, not taken as "not given".** `gavel
   init --from=x --config="$OUT"` with `OUT` unset replaced `.gavel/gavel.yaml`;
   `init`, `validate`, `config` and `projects` now stop, and `gavel_init` passes
-  an empty `config` on so that it is refused too. The thresholds of `gavel
-  config` and `gavel projects --json` are named `max_error`, `max_warning`,
-  not `maxError`, `maxWarning`.
+  an empty `config` on so that it is refused too.
 - **Fixed: `validate` no longer calls valid what a run refuses.** A baseline
   that cannot be read (merge conflict markers, say) is an issue with the file,
   the line and what to do; two layers with one pattern in `architecture.yml`

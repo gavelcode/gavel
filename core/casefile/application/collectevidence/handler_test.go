@@ -1265,3 +1265,24 @@ func TestExecute_AProjectWithOnlyLargeTestsKeepsItsSizes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "large", coverage.options.TestSizeFilters)
 }
+
+func TestExecute_ChangedLinesCutByTheEndOfTheRunStopTheWorkspaceInsteadOfBeingUnknown(t *testing.T) {
+	expired, cancel := context.WithCancel(context.Background())
+	cancel()
+	handler := collectevidence.NewHandler(
+		&fakeFindingsCollector{}, &fakeCoverageCollector{data: []byte(nccLCOV)}, &fakeArchCollector{},
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcov.NewParser()}, fakeSourceCode{}),
+		measurenewcode.NewHandler(lcov.NewParser(), fakeSourceCode{}),
+		collectevidence.WithChangedLinesSource(&fakeChangedLinesSource{err: errors.New("signal: killed")}),
+	)
+	cmd, err := collectevidence.NewCommand("/ws", "//...", "core", "main", []string{"go"}, false)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(expired, cmd)
+
+	var stops ofTheWorkspace
+	require.ErrorAs(t, err, &stops)
+	assert.True(t, stops.OfTheWorkspace())
+	assert.Contains(t, err.Error(), "interrupted")
+}

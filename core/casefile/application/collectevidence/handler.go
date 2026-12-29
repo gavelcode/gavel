@@ -111,7 +111,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 	buildWarning, unanalyzedTools := found.buildWarning, found.unreported
 
-	bridged := h.collectBridges(ctx, cmd, targets)
+	bridged, err := h.collectBridges(ctx, cmd, targets)
+	if err != nil {
+		return Result{}, err
+	}
 	catalogSARIF := found.rawFiles
 	findingsEvidences := append(found.evidences, bridged.Evidences...)
 	rawSARIF := append(append([]RawFile(nil), found.rawFiles...), bridged.RawFiles...)
@@ -199,7 +202,10 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targets
 	if cmd.Quick() || rawLCOV == nil || h.measureNewCode == nil || h.changedLines == nil {
 		return newCodeOutcome{}, nil
 	}
-	changed, known := h.knownChangedLines(ctx, cmd)
+	changed, known, err := h.knownChangedLines(ctx, cmd)
+	if err != nil {
+		return newCodeOutcome{}, err
+	}
 	if !known {
 		return newCodeOutcome{unmeasured: true}, nil
 	}
@@ -257,12 +263,15 @@ func newCodeScope(cmd Command) (targetscope.Scope, error) {
 	return targetscope.Of(patterns, excludes, opts...), nil
 }
 
-func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (map[string][]int, bool) {
+func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (map[string][]int, bool, error) {
 	changed, err := h.changedLines.ChangedLines(ctx, cmd.Workspace(), cmd.DefaultBranch())
 	if err != nil {
-		return nil, false
+		if interrupted := interruptedBy(ctx, "looking for the lines changed since "+cmd.DefaultBranch(), err); interrupted != nil {
+			return nil, false, interrupted
+		}
+		return nil, false, nil
 	}
-	return changed, true
+	return changed, true, nil
 }
 
 func (h *Handler) appendToolExecutionEvidence(evidences []evidencedto.Evidence, rawSARIF []RawFile) ([]evidencedto.Evidence, error) {

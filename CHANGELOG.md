@@ -2,14 +2,16 @@
 
 ### Breaking
 
-- **`gavel_tools` 0.10.0: a tool that could not look says so, and `dddcheck` has
-  five more rules.** A file that does not parse, a compiler that dies or output
+- **`gavel_tools` 0.11.0: a tool that could not look says so, and `dddcheck` has
+  six more rules.** A file that does not parse, a compiler that dies or output
   that was cut make the analysis failed or incomplete, where some tools wrote a
   clean report. SpotBugs names files by their path in the workspace: its
   findings appear as new once in a stored baseline. A project that declares
   `ddd.roles`, `ddd.application` or `ddd.infrastructure` can get new findings of
-  the rules D18 to D22; `ddd.userinterface` switches D21 on. The rules and what
-  each one cannot see are in the
+  the rules D18 to D22; `ddd.userinterface` switches D21 on. A project that
+  declares `ddd.domain` can get findings of D23: an object loaded from the
+  database that is checked less than a new one. The rules and what each one
+  cannot see are in the
   [catalog](https://github.com/gavelcode/gavel-tools/blob/main/docs/catalog.md).
 - **`judged_by_gate` is required, and a run no gate judged is not "Passed".**
   Each case file, project, gavelspace project and pull request gate result says

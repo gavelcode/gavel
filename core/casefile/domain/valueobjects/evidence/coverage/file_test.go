@@ -76,3 +76,31 @@ func TestFileWithoutCoverageHasAllItsExecutableLinesAtZero(t *testing.T) {
 	assert.Equal(t, 2, file.TotalLines())
 	assert.Equal(t, 0, file.CoveredLines())
 }
+
+func TestAFileCountsNothingBelowLineOne(t *testing.T) {
+	file := coverage.NewFile("a.go", coverage.NewLanguage("go"), map[int]int{0: 1, -3: 0, 1: 1, 2: 0})
+
+	assert.Equal(t, 2, file.TotalLines())
+	assert.Equal(t, 1, file.CoveredLines())
+	assert.Equal(t, map[int]int{1: 1, 2: 0}, file.Lines())
+}
+
+func TestAFileWithoutCoverageCountsNothingBelowLineOne(t *testing.T) {
+	file := coverage.NewSummarizedFile("a.go", coverage.NewLanguage("go"), 9, 9).WithoutCoverage([]int{0, 4, 7})
+
+	assert.Equal(t, map[int]int{4: 0, 7: 0}, file.Lines())
+}
+
+func TestAFileSplitsItsOwnLinesInOrder(t *testing.T) {
+	file := coverage.NewFile("a.go", coverage.NewLanguage("go"), map[int]int{10: 1, 2: 1, 7: 0, 1: 0, 5: 3})
+
+	assert.Equal(t, []int{2, 5, 10}, file.CoveredLineNumbers())
+	assert.Equal(t, []int{1, 7}, file.UncoveredLineNumbers())
+}
+
+func TestTheLinesOfAFileThatOnlyHasATotalAreNotKnown(t *testing.T) {
+	file := coverage.NewSummarizedFile("a.go", coverage.NewLanguage("go"), 10, 4)
+
+	assert.Empty(t, file.CoveredLineNumbers())
+	assert.Empty(t, file.UncoveredLineNumbers())
+}

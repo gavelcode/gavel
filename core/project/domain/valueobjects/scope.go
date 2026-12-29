@@ -30,6 +30,22 @@ func (scope Scope) Pattern() TargetPattern { return scope.pattern }
 
 func (scope Scope) Excludes() []TargetPattern { return slices.Clone(scope.excludes) }
 
+func (scope Scope) Equal(other Scope) bool {
+	if !scope.pattern.Equal(other.pattern) || len(scope.excludes) != len(other.excludes) {
+		return false
+	}
+	return slices.Equal(sortedStrings(scope.excludes), sortedStrings(other.excludes))
+}
+
+func sortedStrings(patterns []TargetPattern) []string {
+	names := make([]string, 0, len(patterns))
+	for _, pattern := range patterns {
+		names = append(names, pattern.String())
+	}
+	slices.Sort(names)
+	return names
+}
+
 func (scope Scope) HasTarget(label string) bool {
 	if !scope.pattern.CoversTarget(label) {
 		return false

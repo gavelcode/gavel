@@ -133,3 +133,23 @@ func TestFindSaysFromWhichBranchTheBaselineIs(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, "main", borrowed.Branch, "a branch without a baseline is answered with the one of the reference branch, and says so")
 }
+
+func TestFindPublishesTheScopeTheCoverageWasMeasuredOver(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	pattern, err := projectvo.NewTargetPattern("//core/...")
+	require.NoError(t, err)
+	exclude, err := projectvo.NewTargetPattern("//core/gen/...")
+	require.NoError(t, err)
+	scope, err := projectvo.NewScope(pattern, []projectvo.TargetPattern{exclude})
+	require.NoError(t, err)
+	stored := standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), casefiletest.Measured(t, 82.5).MeasuredOver(scope))
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", stored)
+
+	found, ok, err := baselinefinder.New(baselines).Find(context.Background(), testTenant, testProjectID, casefiletest.Branch(t, "main"))
+
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotNil(t, found.CoverageScope)
+	assert.Equal(t, "//core/...", found.CoverageScope.Pattern)
+	assert.Equal(t, []string{"//core/gen/..."}, found.CoverageScope.Excludes)
+}

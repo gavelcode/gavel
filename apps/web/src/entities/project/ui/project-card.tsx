@@ -27,7 +27,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
         </div>
 
         <div className="mt-4 text-sm text-muted-foreground">
-          {project.totalFindings} findings
+          {project.totalFindings ?? "—"} findings
         </div>
       </Card>
     </Link>

@@ -72,11 +72,11 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 		if !seen {
 			analysis = latestanalyses.Analysis{
 				Verdict:        verdict.String,
-				TotalFindings:  int(total.Int64),
+				TotalFindings:  findingsCountOf(total),
 				SeverityCounts: make(map[string]int),
 			}
 		}
-		if severity.Valid {
+		if severity.Valid && analysis.TotalFindings != nil {
 			analysis.SeverityCounts[severity.String] = count
 		}
 		analyses[projectID] = analysis

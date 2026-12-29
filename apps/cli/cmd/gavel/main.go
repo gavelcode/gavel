@@ -137,7 +137,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	recordBaselineHandler := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineHandler, finalize.WithLogger(logger))
-	nccHandler := measurenewcode.NewHandler(lcovParser, sourceReader)
+	nccHandler := measurenewcode.NewHandler(sourceReader)
 
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner(logger))
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner)
@@ -175,7 +175,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		Catalog:      inst,
 	})
 	showProjectsHandler := showprojects.NewHandler(openWorkspaceHandler, projectbaselines.New(getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{})))
-	execRunner := runner.NewExecRunner()
+	execRunner := runner.NewExecRunner(logger)
 	targetResolver := runner.NewBazelTargetResolver(execRunner)
 
 	deps := app.Deps{

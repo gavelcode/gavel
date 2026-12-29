@@ -76,6 +76,10 @@ func (c *CLI) RunInJSON(ctx context.Context, gavelspace string, args ...string) 
 	return c.runJSON(ctx, c.dir(gavelspace), args...)
 }
 
+func (c *CLI) Workspace(gavelspace string) string {
+	return c.dir(gavelspace)
+}
+
 func (c *CLI) dir(gavelspace string) string {
 	if gavelspace == "" {
 		return c.workspace

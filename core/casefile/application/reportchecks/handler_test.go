@@ -301,8 +301,10 @@ func TestHandler_SummarisesEachProjectAndTheViolationsOfTheArchitecture(t *testi
 	core := passed("core", "c1")
 	core.CoveragePercent = &coverage
 	core.Delta = &storedverdicts.Delta{HasPrevious: true, NewCount: 0, FixedCount: 2}
+	core.Compared = true
 	web := failed("web", "c1")
 	web.Delta = &storedverdicts.Delta{HasPrevious: true, NewCount: 3}
+	web.Compared = true
 	web.Violations = []storedverdicts.Violation{{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "forbidden import", Status: "new"}}
 	setup := newFixture(core, web)
 
@@ -431,4 +433,19 @@ func TestHandler_AProjectThatWasNotJudgedIsReportedAsSuch(t *testing.T) {
 	require.Len(t, setup.publisher.published.Projects, 2)
 	assert.False(t, setup.publisher.published.Projects[0].NotJudged)
 	assert.True(t, setup.publisher.published.Projects[1].NotJudged)
+}
+
+func TestHandler_WhetherTheRunWasComparedIsWhatTheStoredVerdictSaysNotWhatItsDeltaImplies(t *testing.T) {
+	verdict := passed("core", "abc123")
+	verdict.Delta = &storedverdicts.Delta{HasPrevious: true, NewCount: 1, FixedCount: 4}
+	verdict.Findings = []storedverdicts.Finding{{Tool: "revive"}, {Tool: "revive"}}
+	setup := newFixture(verdict)
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	project := setup.publisher.published.Projects[0]
+	assert.False(t, project.Compared)
+	assert.Equal(t, 2, project.New)
+	assert.Zero(t, project.Fixed)
 }

@@ -890,7 +890,7 @@ func TestEmitResults_ATargetFileThatNoAnalyzerLooksAtIsNotSaidAsClean(t *testing
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", TargetFile: "docs/notes.md"}}
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	assert.Contains(t, out.String(), "No analyzer of core looks at docs/notes.md")
 }
@@ -899,7 +899,7 @@ func TestEmitResults_ATargetFileThatSomeAnalyzerLookedAtSaysNothingAboutIt(t *te
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", TargetFile: "main.go", ReportedTools: []string{"golangci-lint"}}}
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	assert.NotContains(t, out.String(), "No analyzer")
 }
@@ -908,7 +908,7 @@ func TestEmitResults_AWholeProjectRunThatNoAnalyzerReportedOnIsNotSaidAsClean(t 
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass"}}
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	assert.Contains(t, out.String(), "No analyzer looked for findings in core: 0 findings does not mean that the code is clean")
 }
@@ -917,7 +917,7 @@ func TestEmitResults_AWholeProjectRunThatAnAnalyzerReportedOnSaysNothingAboutIt(
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", ReportedTools: []string{"golangci-lint"}}}
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	assert.NotContains(t, out.String(), "No analyzer")
 }
@@ -928,7 +928,7 @@ func TestEmitResults_EveryNoteOfEveryProjectIsPrintedWhateverTheOutputAsksFor(t 
 		t.Run(name, func(t *testing.T) {
 			var out bytes.Buffer
 
-			require.NoError(t, emitResults(&out, projects, opts, time.Now()))
+			require.NoError(t, emitResults(&out, projects, nil, opts, time.Now()))
 
 			for _, text := range judgeworkspacetest.EveryNoteText(projects) {
 				assert.Contains(t, out.String(), text)
@@ -941,7 +941,7 @@ func TestEmitResults_TheNotesComeBeforeTheVerdictTheyQualify(t *testing.T) {
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", Newness: judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline}, ReportedTools: []string{"revive"}}}
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	assert.Less(t, strings.Index(out.String(), "No baseline to compare with"), strings.Index(out.String(), "VERDICT: PASS"))
 }
@@ -952,7 +952,7 @@ func TestEmitResults_TextWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 0}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 0}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write failed")
@@ -970,7 +970,7 @@ func TestEmitResults_RulingsWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 4}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write failed")
@@ -982,7 +982,7 @@ func TestEmitResults_FirstRunHintWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 4}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
@@ -993,7 +993,7 @@ func TestEmitResults_JudgedByServerWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 4}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
@@ -1004,14 +1004,14 @@ func TestEmitResults_BuildWarningWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 4}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
 
 func TestEmitSARIF_WriteError(t *testing.T) {
 	results := []judgeworkspace.ProjectResult{
-		{RawSARIFDocs: [][]byte{[]byte(`not valid json`)}},
+		{Findings: []evidencedto.Finding{{Tool: "revive", RuleID: "r", FilePath: "a.go", Message: "m"}}},
 	}
 	opts := Options{OutputSARIF: "/dev/null/bad/report.sarif"}
 
@@ -1025,10 +1025,7 @@ func TestEmitSARIF_ConfirmationWriteError(t *testing.T) {
 	sarifDir := t.TempDir()
 	sarifPath := filepath.Join(sarifDir, "report.sarif")
 
-	validSARIF := `{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[]}`
-	results := []judgeworkspace.ProjectResult{
-		{RawSARIFDocs: [][]byte{[]byte(validSARIF)}},
-	}
+	results := []judgeworkspace.ProjectResult{{}}
 	opts := Options{OutputSARIF: sarifPath, JSONOutput: false}
 
 	err := emitSARIF(failWriter{}, results, opts)
@@ -1384,7 +1381,7 @@ func TestEmitResults_CoverageSummaryWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 1}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 1}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
@@ -1395,7 +1392,7 @@ func TestEmitResults_JudgeVerdictWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 2}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 2}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
@@ -1406,7 +1403,7 @@ func TestEmitResults_DeltaSummaryWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 3}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 3}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
@@ -1550,8 +1547,8 @@ func TestEmitResults_SummaryOmitsFindingList(t *testing.T) {
 	}
 
 	var full, summary bytes.Buffer
-	require.NoError(t, emitResults(&full, []judgeworkspace.ProjectResult{result}, Options{}, time.Now()))
-	require.NoError(t, emitResults(&summary, []judgeworkspace.ProjectResult{result}, Options{Summary: true}, time.Now()))
+	require.NoError(t, emitResults(&full, []judgeworkspace.ProjectResult{result}, nil, Options{}, time.Now()))
+	require.NoError(t, emitResults(&summary, []judgeworkspace.ProjectResult{result}, nil, Options{Summary: true}, time.Now()))
 
 	assert.Contains(t, full.String(), "internal/foo.go", "default output lists each finding")
 	assert.NotContains(t, summary.String(), "internal/foo.go", "summary omits the per-finding list")
@@ -1564,7 +1561,7 @@ func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T)
 	}
 	var buf bytes.Buffer
 
-	err := emitResults(&buf, results, Options{}, time.Now())
+	err := emitResults(&buf, results, nil, Options{}, time.Now())
 
 	require.NoError(t, err)
 	out := buf.String()
@@ -1795,11 +1792,15 @@ func commandFor(dependencies deps, args []string) (*cobra.Command, []string) {
 	return NewCommand(runnerOf(dependencies)), args
 }
 
+func covered(path string) []evidencedto.FileCoverage {
+	return []evidencedto.FileCoverage{{FilePath: path, Covered: []int{1}}}
+}
+
 func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
 	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
 	results := []judgeworkspace.ProjectResult{
-		{RawLCOV: []byte("SF:a.go\nDA:1,1\nend_of_record")},
-		{RawLCOV: []byte("SF:b.go\nDA:1,0\nend_of_record\n")},
+		{CoverageByFile: covered("a.go")},
+		{CoverageByFile: []evidencedto.FileCoverage{{FilePath: "b.go", Uncovered: []int{1}}}},
 	}
 
 	err := emitLCOV(io.Discard, results, Options{OutputLCOV: lcovPath})
@@ -1807,27 +1808,12 @@ func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
 	require.NoError(t, err)
 	got, readErr := os.ReadFile(lcovPath)
 	require.NoError(t, readErr)
-	assert.Equal(t, "SF:a.go\nDA:1,1\nend_of_record\nSF:b.go\nDA:1,0\nend_of_record\n", string(got))
-}
-
-func TestEmitLCOV_SkipsProjectWithoutCoverage(t *testing.T) {
-	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
-	results := []judgeworkspace.ProjectResult{
-		{RawLCOV: nil},
-		{RawLCOV: []byte("SF:b.go\nend_of_record\n")},
-	}
-
-	err := emitLCOV(io.Discard, results, Options{OutputLCOV: lcovPath})
-
-	require.NoError(t, err)
-	got, readErr := os.ReadFile(lcovPath)
-	require.NoError(t, readErr)
-	assert.Equal(t, "SF:b.go\nend_of_record\n", string(got))
+	assert.Equal(t, "SF:a.go\nDA:1,1\nLF:1\nLH:1\nend_of_record\nSF:b.go\nDA:1,0\nLF:1\nLH:0\nend_of_record\n", string(got))
 }
 
 func TestEmitLCOV_FlagUnsetWritesNothing(t *testing.T) {
 	dir := t.TempDir()
-	results := []judgeworkspace.ProjectResult{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
+	results := []judgeworkspace.ProjectResult{{CoverageByFile: covered("a.go")}}
 
 	err := emitLCOV(io.Discard, results, Options{})
 
@@ -1851,14 +1837,14 @@ func TestEmitLCOV_PrintsConfirmation(t *testing.T) {
 	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
 	var out strings.Builder
 
-	err := emitLCOV(&out, []judgeworkspace.ProjectResult{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}, Options{OutputLCOV: lcovPath})
+	err := emitLCOV(&out, []judgeworkspace.ProjectResult{{CoverageByFile: covered("a.go")}}, Options{OutputLCOV: lcovPath})
 
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), "LCOV report written to "+lcovPath)
 }
 
 func TestEmitLCOV_WriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
+	results := []judgeworkspace.ProjectResult{{CoverageByFile: covered("a.go")}}
 
 	err := emitLCOV(io.Discard, results, Options{OutputLCOV: "/dev/null/bad/coverage.lcov"})
 
@@ -1894,7 +1880,7 @@ func TestEmitResults_SaysWhichServerJudgedTheRun(t *testing.T) {
 		{Name: "cli", Verdict: "pass", JudgedBy: judgeworkspace.JudgedByLocal},
 	}
 
-	require.NoError(t, emitResults(&out, results, Options{Summary: true}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{Summary: true}, time.Now()))
 
 	assert.Equal(t, 1, strings.Count(out.String(), "judged by the quality gate of https://gavel.example"))
 }
@@ -2072,15 +2058,15 @@ func TestRun_AServerJudgesTheRunAndFailsTheCommand(t *testing.T) {
 	assert.Zero(t, dependencies.baselines.(*casefiletest.Baselines).SaveAttempts["main"])
 }
 
-func TestRun_AServerThatCannotJudgeFailsTheCommandWithItsReasonAndNoVerdict(t *testing.T) {
+func TestRun_AServerThatCannotJudgeLeavesTheProjectNotJudgedWithItsReasonAndFailsTheCommand(t *testing.T) {
 	server := &judgingServer{hasGate: true, failAt: errors.New("connection refused")}
 
 	buf, _, err := newDelegatedCommand(t, server, newProjectWithGate(t, "core", "//core/..."))
 
-	require.Error(t, err)
-	require.NotErrorIs(t, err, ErrVerdictFail)
-	assert.Contains(t, err.Error(), "http://gavel.example.com")
-	assert.Contains(t, err.Error(), "connection refused")
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, buf.String(), "http://gavel.example.com")
+	assert.Contains(t, buf.String(), "connection refused")
+	assert.Contains(t, buf.String(), "was not judged")
 	assert.NotContains(t, buf.String(), "PASS")
 	assert.NotContains(t, buf.String(), "judged by the quality gate of")
 }
@@ -2179,7 +2165,8 @@ type detachedSourceContext struct{}
 func (detachedSourceContext) CommitSHA(context.Context, string) (string, error) { return "abc123", nil }
 func (detachedSourceContext) Branch(context.Context, string) (string, error)    { return "HEAD", nil }
 
-const detachedBranchWarning = "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"
+const detachedBranchWarning = "warning: the checkout has no branch, so the run counts for neither the state nor the baseline of a branch; pass --branch"
+const detachedBranchWarningOfAFiledPullRequest = "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"
 
 func TestRun_AServerRunFromACheckoutWithoutABranchSaysItCountsForNoBranch(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
@@ -2192,6 +2179,36 @@ func TestRun_AServerRunFromACheckoutWithoutABranchSaysItCountsForNoBranch(t *tes
 	assert.Equal(t, 1, strings.Count(errOut.String(), detachedBranchWarning))
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
+}
+
+func TestRun_AServerRunFromACheckoutWithoutABranchSpeaksOfThePullRequestOnlyWhenItIsFiled(t *testing.T) {
+	cases := map[string]struct {
+		args   []string
+		filed  bool
+		notice string
+	}{
+		"filed with its branch":      {args: []string{"--pr-number", "7", "--pr-title", "fix", "--pr-branch", "feature/x"}, filed: true},
+		"not filed, no source given": {args: []string{"--pr-number", "7", "--pr-title", "fix"}, notice: "pass --pr-branch"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+			detached := func(dependencies *deps) { dependencies.source = detachedSourceContext{} }
+			var out, errOut bytes.Buffer
+
+			_, err := runDelegatedSeeded(t, server, newProject(t, "core", "//core/..."), detached, &out, &errOut, append([]string{"--json"}, each.args...)...)
+
+			require.NoError(t, err)
+			if each.filed {
+				assert.Contains(t, errOut.String(), detachedBranchWarningOfAFiledPullRequest)
+				return
+			}
+			assert.Contains(t, errOut.String(), detachedBranchWarning)
+			assert.NotContains(t, errOut.String(), "counts for the pull request")
+			assert.Contains(t, out.String(), "The pull request was not filed: the checkout has no branch")
+			assert.Contains(t, out.String(), each.notice)
+		})
+	}
 }
 
 func TestRun_AServerRunWithABranchFlagDoesNotWarnAboutTheBranch(t *testing.T) {
@@ -2438,18 +2455,57 @@ func TestRun_APullRequestNumberWithoutAServerIsANoteThatItWasNotFiledAndNoWarnin
 	assert.Empty(t, logged.String())
 }
 
+func TestRun_AServerOrATokenGivenEmptyIsRefusedNotReadAsLocal(t *testing.T) {
+	for _, flag := range []string{"--server", "--token"} {
+		t.Run(flag, func(t *testing.T) {
+			proj := newProject(t, "web", "//apps/web/...")
+			var logged bytes.Buffer
+
+			err := runLocalLogging(t, proj, &logged, flag, "")
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), flag+" was given empty")
+		})
+	}
+}
+
+func TestRun_ATimeoutThatIsNotPositiveIsRefused(t *testing.T) {
+	for _, given := range []string{"0", "-1s", "0s"} {
+		t.Run(given, func(t *testing.T) {
+			proj := newProject(t, "web", "//apps/web/...")
+			var logged bytes.Buffer
+
+			err := runLocalLogging(t, proj, &logged, "--timeout="+given)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "--timeout must be longer than zero")
+		})
+	}
+}
+
+func TestRun_AConfigGivenEmptyIsRefusedNotReadAsTheDefault(t *testing.T) {
+	proj := newProject(t, "web", "//apps/web/...")
+	var logged bytes.Buffer
+
+	err := runLocalLogging(t, proj, &logged, "--config", "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--config was given empty")
+}
+
 func TestRun_AnIncompletePullRequestIsRefusedBeforeJudgingAndNamesTheFlag(t *testing.T) {
 	cases := map[string]struct {
 		args []string
 		flag string
 	}{
-		"a number without a title":  {args: []string{"--pr-number", "7"}, flag: "--pr-title"},
-		"a number that is zero":     {args: []string{"--pr-number", "0", "--pr-title", "fix"}, flag: "--pr-number"},
-		"a number that is negative": {args: []string{"--pr-number", "-2", "--pr-title", "fix"}, flag: "--pr-number"},
-		"a title without a number":  {args: []string{"--pr-title", "fix"}, flag: "--pr-title"},
-		"an author without number":  {args: []string{"--pr-author", "me"}, flag: "--pr-author"},
-		"a branch without a number": {args: []string{"--pr-branch", "feat"}, flag: "--pr-branch"},
-		"a target without a number": {args: []string{"--pr-target", "main"}, flag: "--pr-target"},
+		"a number without a title":   {args: []string{"--pr-number", "7"}, flag: "--pr-title"},
+		"a number that is zero":      {args: []string{"--pr-number", "0", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a number that is too large": {args: []string{"--pr-number", "4294967303", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a number that is negative":  {args: []string{"--pr-number", "-2", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a title without a number":   {args: []string{"--pr-title", "fix"}, flag: "--pr-title"},
+		"an author without number":   {args: []string{"--pr-author", "me"}, flag: "--pr-author"},
+		"a branch without a number":  {args: []string{"--pr-branch", "feat"}, flag: "--pr-branch"},
+		"a target without a number":  {args: []string{"--pr-target", "main"}, flag: "--pr-target"},
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -2958,7 +3014,7 @@ func TestEmitResults_AProjectThatWasNotJudgedSaysSoInsteadOfCountingNothing(t *t
 	results := []judgeworkspace.ProjectResult{{Name: "ghost", Verdict: "fail", NotJudged: "no target matches //ghost/...: check the pattern of the project in gavel.yaml"}}
 	var out bytes.Buffer
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	text := out.String()
 	assert.Contains(t, text, "Project ghost was not judged: no target matches //ghost/...")
@@ -2966,4 +3022,12 @@ func TestEmitResults_AProjectThatWasNotJudgedSaysSoInsteadOfCountingNothing(t *t
 	assert.Contains(t, text, "not judged")
 	assert.NotContains(t, text, "0 findings")
 	assert.NotContains(t, text, "judged without a quality gate")
+}
+
+func TestEmitResults_WhenEveryProjectWasSkippedItSaysNothingWasLookedAt(t *testing.T) {
+	var out bytes.Buffer
+
+	require.NoError(t, emitResults(&out, nil, []judgeworkspace.SkippedProject{{Name: "free", Reason: "no analyzer"}}, Options{}, time.Now()))
+
+	assert.Contains(t, out.String(), "Nothing was looked at")
 }

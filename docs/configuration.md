@@ -161,7 +161,8 @@ selects language-independent tools from the catalog's `common` list (e.g.
 A project without `tooling` is judged by its tests and coverage only: no analyzer
 runs, so its gate cannot pass a `findings` or `architecture_violations` rule
 (`no code_quality evidence was submitted`), and the run warns that no analyzer
-looked for findings.
+looked for findings. `gavel lint` runs no tests, so it skips such a project and says so; it does
+not fail the run.
 
 **`projects[].coverage_options`** (object, optional)
 Filters of the `bazel coverage` run that `gavel judge` makes (`gavel lint` runs no
@@ -306,6 +307,13 @@ another kind), the resolved count cannot be compared: the ruling is
 `incomplete` with `resolved count not compared: the baseline has no
 <kind>`, as with `min_delta`.
 
+`min_resolved` needs a server. With the committed baseline of `.gavel/baseline/`
+the run that fixes a finding already takes it out of the baseline it writes, so
+the CI, which judges the committed state, counts 0 resolved and fails. With a
+server the baseline is the one of the default branch, which only a passing run
+on that branch updates, so a pull request compares with what was there before
+it (see [Baseline with server mode](baseline.md#baseline-with-server-mode)).
+
 **`coverage`** — minimum test coverage percentage. The `min` field is
 required when this rule is present: without it the file is refused, and
 `min: 0` is a minimum that was written. Optional `min_delta` requires coverage
@@ -328,8 +336,11 @@ b.go, c.go and 4 more` (three names at most). Tests, `testdata` and generated
 files (by name, or by the `// Code generated … DO NOT EDIT.` header of a Go file)
 never count, and neither do lines without code (types, interfaces, constants,
 imports). A language counts when the report has lines of it or the project
-declares it in `tooling`; declaring `typescript` covers JavaScript files too. `new_code_coverage`
-follows the same rule. A TypeScript
+declares it in `tooling`; declaring `typescript` covers JavaScript files too.
+`new_code_coverage` applies this only to the files that the report does not
+know (below): a file that is in the report is judged by its lines even if it is
+a test or a generated one, on purpose, because what was measured was asked to
+be measured. A TypeScript
 file that no `vitest_test` loads is counted with the lines Vitest reports for
 it when `coverage.include` in its configuration lists it, and with Gavel's
 estimate of its lines otherwise. A report with no
@@ -347,7 +358,7 @@ package with no test, for instance — counts as not covered, and the ruling
 names the files: `0.0% new code coverage (min 80.0%); not measured:
 internal/domain/refund/refund.go` (three names at most, then `and N more`).
 A file that is in the coverage report is judged by the lines of the report,
-as always. The rest applies only to files missing from the report: they count
+whatever kind of file it is. The rest applies only to files missing from the report: they count
 when they belong to the project (its target pattern, minus the excludes
 that cover a whole package (`//p/...`, `//p:all`),
 and `coverage_options.instrumentation_filter` when set) and are written in a
@@ -380,7 +391,7 @@ violations. The `max` field is required when this rule is present.
 Requires `architecture.yml` to be configured. Optional `min_resolved`
 requires a minimum number of violations to be resolved per run. A baseline
 that never recorded violations leaves it `incomplete`, like `min_resolved` of
-`findings`.
+`findings`, and like it needs a server.
 
 **`license`** — fails when a dependency carries a license listed in
 `forbidden`. Gavel does not collect licenses by itself: the rule is evaluated
@@ -452,7 +463,9 @@ projects:
         min: 60
 ```
 
-Legacy codebase adoption (require progress, don't block on existing debt):
+Legacy codebase adoption (require progress, don't block on existing debt).
+`min_resolved` needs a server (`--server`, `GAVEL_SERVER_URL` or `server.url`):
+without one the CI can only see 0 resolved, see `findings` above.
 
 ```yaml
 name: legacy-monorepo

@@ -154,6 +154,12 @@ type responseDTO struct {
 	Projects       []projectDTO   `json:"projects"`
 	NoTargetBuilds *fileAnswerDTO `json:"no_target_builds,omitempty"`
 	NobodyAnalyses *fileAnswerDTO `json:"nobody_analyses,omitempty"`
+	Skipped        []skippedDTO   `json:"skipped,omitempty"`
+}
+
+type skippedDTO struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
 }
 
 type fileAnswerDTO struct {
@@ -178,7 +184,7 @@ func writeFileAnswer(writer io.Writer, file string, answer responseDTO) error {
 	return nil
 }
 
-func Write(writer io.Writer, results []judgeworkspace.ProjectResult) error {
+func Write(writer io.Writer, results []judgeworkspace.ProjectResult, skipped []judgeworkspace.SkippedProject) error {
 	projects := make([]projectDTO, 0, len(results))
 	for _, result := range results {
 		projects = append(projects, toProjectDTO(result))
@@ -186,7 +192,14 @@ func Write(writer io.Writer, results []judgeworkspace.ProjectResult) error {
 
 	enc := encjson.NewEncoder(writer)
 	enc.SetIndent("", "  ")
-	return enc.Encode(responseDTO{Projects: projects})
+	answer := responseDTO{Projects: projects}
+	for _, each := range skipped {
+		answer.Skipped = append(answer.Skipped, skippedDTO{Name: each.Name, Reason: each.Reason})
+	}
+	if err := enc.Encode(answer); err != nil {
+		return fmt.Errorf("write the projects: %w", err)
+	}
+	return nil
 }
 
 func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {

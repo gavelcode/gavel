@@ -138,3 +138,13 @@ func TestBazelCoverageCollector_WhenNoTestWasFoundItSaysTheKindAndLeavesTheReaso
 	assert.Equal(t, collectevidence.CoverageWarningNoTests, res.Warning)
 	assert.Empty(t, res.Reason)
 }
+
+func TestBazelCoverageCollector_CarriesTheBuildWarningOfTheRun(t *testing.T) {
+	r := &fakeAnalysisRunner{buildWarning: fmt.Errorf("the build failed: //pkg:lib: pkg/lib.go:3:14: syntax error")}
+	c := collector.NewBazelCoverageCollector(r)
+
+	res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, "the build failed: //pkg:lib: pkg/lib.go:3:14: syntax error", res.BuildWarning)
+}

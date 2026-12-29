@@ -59,13 +59,14 @@ func TestNewCommand_APullRequestIsAskedForWhatItNeedsAndNamesTheFieldThatIsWrong
 		field       judgeworkspace.PullRequestField
 		problem     judgeworkspace.PullRequestProblem
 	}{
-		"a negative number":         {pullRequest: judgeworkspace.PullRequest{Number: -3, Title: "t"}, field: judgeworkspace.PullRequestNumber, problem: judgeworkspace.NumberNotPositive},
-		"a number without a title":  {pullRequest: judgeworkspace.PullRequest{Number: 7}, field: judgeworkspace.PullRequestTitle, problem: judgeworkspace.NeedsTheTitle},
-		"a blank title":             {pullRequest: judgeworkspace.PullRequest{Number: 7, Title: "  "}, field: judgeworkspace.PullRequestTitle, problem: judgeworkspace.NeedsTheTitle},
-		"a title without a number":  {pullRequest: judgeworkspace.PullRequest{Title: "t"}, field: judgeworkspace.PullRequestTitle, problem: judgeworkspace.NeedsTheNumber},
-		"an author without number":  {pullRequest: judgeworkspace.PullRequest{Author: "a"}, field: judgeworkspace.PullRequestAuthor, problem: judgeworkspace.NeedsTheNumber},
-		"a branch without a number": {pullRequest: judgeworkspace.PullRequest{Branch: "b"}, field: judgeworkspace.PullRequestBranch, problem: judgeworkspace.NeedsTheNumber},
-		"a target without a number": {pullRequest: judgeworkspace.PullRequest{Target: "t"}, field: judgeworkspace.PullRequestTarget, problem: judgeworkspace.NeedsTheNumber},
+		"a negative number":          {pullRequest: judgeworkspace.PullRequest{Number: -3, Title: "t"}, field: judgeworkspace.PullRequestNumber, problem: judgeworkspace.NumberNotPositive},
+		"a number that does not fit": {pullRequest: judgeworkspace.PullRequest{Number: 4294967303, Title: "t"}, field: judgeworkspace.PullRequestNumber, problem: judgeworkspace.NumberTooLarge},
+		"a number without a title":   {pullRequest: judgeworkspace.PullRequest{Number: 7}, field: judgeworkspace.PullRequestTitle, problem: judgeworkspace.NeedsTheTitle},
+		"a blank title":              {pullRequest: judgeworkspace.PullRequest{Number: 7, Title: "  "}, field: judgeworkspace.PullRequestTitle, problem: judgeworkspace.NeedsTheTitle},
+		"a title without a number":   {pullRequest: judgeworkspace.PullRequest{Title: "t"}, field: judgeworkspace.PullRequestTitle, problem: judgeworkspace.NeedsTheNumber},
+		"an author without number":   {pullRequest: judgeworkspace.PullRequest{Author: "a"}, field: judgeworkspace.PullRequestAuthor, problem: judgeworkspace.NeedsTheNumber},
+		"a branch without a number":  {pullRequest: judgeworkspace.PullRequest{Branch: "b"}, field: judgeworkspace.PullRequestBranch, problem: judgeworkspace.NeedsTheNumber},
+		"a target without a number":  {pullRequest: judgeworkspace.PullRequest{Target: "t"}, field: judgeworkspace.PullRequestTarget, problem: judgeworkspace.NeedsTheNumber},
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {

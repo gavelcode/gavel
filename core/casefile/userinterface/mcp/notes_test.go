@@ -30,6 +30,7 @@ func answering(t *testing.T, document string) *sdk.ClientSession {
 	mcp.RegisterLintFile(server, cli)
 	mcp.RegisterArch(server, cli)
 	mcp.RegisterCoverage(server, cli)
+	mcp.RegisterTrends(server, cli)
 	serverSide, clientSide := sdk.NewInMemoryTransports()
 	ctx := context.Background()
 	connected, err := server.Connect(ctx, serverSide, nil)
@@ -55,7 +56,7 @@ func said(t *testing.T, session *sdk.ClientSession, tool string, arguments map[s
 func TestEveryToolAnswersWithEveryNoteOfEveryProjectItSpeaksAbout(t *testing.T) {
 	projects := judgeworkspacetest.ProjectsWithEveryNote(t)
 	var document bytes.Buffer
-	require.NoError(t, outputjson.Write(&document, projects))
+	require.NoError(t, outputjson.Write(&document, projects, nil))
 	session := answering(t, document.String())
 	cases := map[string]struct {
 		tool      string

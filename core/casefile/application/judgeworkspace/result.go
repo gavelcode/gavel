@@ -35,10 +35,10 @@ type ProjectResult struct {
 	Delta                     Delta
 	Newness                   Newness
 	FirstRun                  bool
-	RawSARIFDocs              [][]byte
-	RawLCOV                   []byte
 	JudgedBy                  string
 	ServerURL                 string
+	ComparedBranch            string
+	ServerProjectKey          string
 	GateFrom                  string
 	PullRequestNotFiled       string
 	TargetFile                string
@@ -100,6 +100,7 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 		Branch:             r.Branch,
 		StartedAt:          r.StartedAt,
 		Absolute:           r.Newness.Findings == AbsoluteRun,
+		Compared:           r.Newness.Findings == Compared,
 		AnalysisIncomplete: r.AnalysisIncomplete(),
 	}
 	for _, failed := range r.ToolFailures {
@@ -149,8 +150,14 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 	return stored
 }
 
+type SkippedProject struct {
+	Name   string
+	Reason string
+}
+
 type Result struct {
 	Projects  []ProjectResult
+	Skipped   []SkippedProject
 	StartedAt time.Time
 }
 

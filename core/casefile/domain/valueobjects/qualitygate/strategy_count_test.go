@@ -90,6 +90,24 @@ func TestCountBySeverityEvaluate(t *testing.T) {
 			wantDetail: "4 warnings (max 1)",
 		},
 		{
+			name:       "everySeverityOverItsLimitIsNamed",
+			maxError:   0,
+			maxWarning: 1,
+			maxNote:    0,
+			findings:   append(append(buildFindingsFrom(t, 0, 3, finding.SeverityError), buildFindingsFrom(t, 10, 2, finding.SeverityWarning)...), buildFindingsFrom(t, 20, 1, finding.SeverityNote)...),
+			wantPass:   false,
+			wantDetail: "3 errors (max 0); 2 warnings (max 1); 1 note (max 0)",
+		},
+		{
+			name:       "oneErrorIsSingular",
+			maxError:   0,
+			maxWarning: 10,
+			maxNote:    10,
+			findings:   buildFindings(t, 1, finding.SeverityError),
+			wantPass:   false,
+			wantDetail: "1 error (max 0)",
+		},
+		{
 			name:       "aboveNoteThreshold",
 			maxError:   10,
 			maxWarning: 10,
@@ -118,8 +136,13 @@ func TestCountBySeverityEvaluate(t *testing.T) {
 
 func buildFindings(t *testing.T, count int, severity finding.Severity) []finding.Finding {
 	t.Helper()
+	return buildFindingsFrom(t, 0, count, severity)
+}
+
+func buildFindingsFrom(t *testing.T, first, count int, severity finding.Severity) []finding.Finding {
+	t.Helper()
 	findings := make([]finding.Finding, 0, count)
-	for i := range count {
+	for i := first; i < first+count; i++ {
 		fp, err := finding.NewFingerprintID(fmt.Sprintf("fp%d", i))
 		require.NoError(t, err)
 		f, err := finding.NewFinding("tool", "rule", severity, "f.go", 1, "msg", fp)

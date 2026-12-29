@@ -57,6 +57,10 @@ func callsOfTheServer() map[string]func(client *gavelserver.Client) error {
 			_, err := client.FetchBaseline(ctx, "core")
 			return fmt.Errorf("FetchBaseline: %w", err)
 		},
+		"PublishedGate": func(client *gavelserver.Client) error {
+			_, err := client.PublishedGate(ctx, "core")
+			return fmt.Errorf("PublishedGate: %w", err)
+		},
 		"FilePleading": func(client *gavelserver.Client) error {
 			return client.FilePleading(ctx, sendtoserver.PleadingFiling{Project: "core", Number: 1, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "c", CommitSHA: "abc", RunBranch: "b"})
 		},
@@ -186,7 +190,7 @@ func TestEveryCallSaysWhatToDoWhenTheServerDoesNotKnowWhoAsks(t *testing.T) {
 			require.ErrorIs(t, err, sendtoserver.ErrNotAuthenticated)
 			require.ErrorIs(t, err, listserverruns.ErrNotAuthenticated)
 			assert.Contains(t, err.Error(), "does not accept the token")
-			assert.Contains(t, err.Error(), "revoked, expired or of another server")
+			assert.Contains(t, err.Error(), "revoked, expired or of another server, or its owner or the organization is not active")
 		})
 	}
 }

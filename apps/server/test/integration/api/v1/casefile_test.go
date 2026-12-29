@@ -12,6 +12,8 @@ import (
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 )
 
+var seededFindings = 3
+
 func seedCaseFile(f *testFixture, projectID string) string {
 	caseFileID := uuid.NewString()
 	f.casefiles.putDetail(&casefileget.CaseFileDetail{
@@ -21,7 +23,7 @@ func seedCaseFile(f *testFixture, projectID string) string {
 		Branch:           "main",
 		StartedAt:        time.Date(2026, time.June, 6, 9, 0, 0, 0, time.UTC),
 		VerdictOutcome:   "pass",
-		TotalFindings:    3,
+		TotalFindings:    &seededFindings,
 		NewFindings:      1,
 		ExistingFindings: 2,
 		ResolvedFindings: 0,

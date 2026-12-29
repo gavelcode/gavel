@@ -1,9 +1,11 @@
 package runner
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -256,4 +258,37 @@ func TestRunBridgeBoundsTheBuildOutputInTheFailureReason(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "noise 99")
 	assert.NotContains(t, err.Error(), "noise 0\n")
+}
+
+func TestRunBridgeSaysWhyTheBuildFailedInOneLine(t *testing.T) {
+	stderr := "INFO: Analyzed 3 targets\nERROR: /ws/app/BUILD:4:10: Compiling app/main.go failed: undefined: Missing\n" +
+		"ERROR: Build did NOT complete successfully\nFAILED: Build did NOT complete successfully\n"
+	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte(stderr), Err: errors.New("exit status 1")}}}
+
+	_, err := runBridge(t.Context(), fake, bridgeConfig())
+
+	require.Error(t, err)
+	assert.Equal(t, "bazel build failed (exit status 1): /ws/app/BUILD:4:10: Compiling app/main.go failed: undefined: Missing", err.Error())
+}
+
+func TestRunBridgeSaysTheLastLineWhenBazelGaveNoError(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("some noise\nthe server terminated\n"), Err: errors.New("exit status 37")}}}
+
+	_, err := runBridge(t.Context(), fake, bridgeConfig())
+
+	require.Error(t, err)
+	assert.Equal(t, "bazel build failed (exit status 37): the server terminated", err.Error())
+}
+
+func TestRunBridgeGivesTheRestOfTheOutputToTheDebugLog(t *testing.T) {
+	var logged bytes.Buffer
+	config := bridgeConfig()
+	config.Log = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("ERROR: first\nERROR: second\n"), Err: errors.New("exit status 1")}}}
+
+	_, err := runBridge(t.Context(), fake, config)
+
+	require.Error(t, err)
+	assert.Contains(t, logged.String(), "second")
+	assert.NotContains(t, err.Error(), "second")
 }

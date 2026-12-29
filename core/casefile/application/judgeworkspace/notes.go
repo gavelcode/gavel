@@ -64,9 +64,27 @@ const (
 	noCoverageData = "the run produced no coverage data"
 )
 
-const (
-	changedLinesText = "The lines changed since the default branch could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml."
-)
+func (r ProjectResult) changedLinesUnknown() string {
+	if r.ComparedBranch == "" {
+		return "The lines changed since the default branch could not be determined"
+	}
+	return fmt.Sprintf("The lines changed since the default branch (%s) could not be determined", r.ComparedBranch)
+}
+
+func (r ProjectResult) branchMissingText() string {
+	text := r.changedLinesUnknown() + ": fetch that branch (fetch-depth: 0 in CI) or "
+	if r.ServerProjectKey != "" && r.ComparedBranch != "" {
+		return text + fmt.Sprintf("change it on the server, which follows it and not gavel.yaml: PUT /api/v1/projects/%s/default-branch.", r.ServerProjectKey)
+	}
+	return text + "set default_branch in gavel.yaml."
+}
+
+func firstReason(reason string) string {
+	if line := firstLine(reason); line != "" {
+		return ": " + line
+	}
+	return ""
+}
 
 func (r ProjectResult) Notes() []Note {
 	if !r.Judged() {
@@ -153,8 +171,11 @@ func (r ProjectResult) coverageNotes() []Note {
 		}
 	}
 	for _, note := range r.CoverageNotes {
-		if note.Kind == ChangedLinesUndetermined {
-			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: changedLinesText})
+		switch note.Kind {
+		case ChangedLinesBranchMissing:
+			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: r.branchMissingText()})
+		case ChangedLinesUndetermined:
+			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: sentence(r.changedLinesUnknown() + firstReason(note.Reason))})
 		}
 	}
 	return notes
@@ -163,7 +184,7 @@ func (r ProjectResult) coverageNotes() []Note {
 func (r ProjectResult) whyCoverageWasNotMeasured() string {
 	var reasons []string
 	for _, note := range r.CoverageNotes {
-		if note.Kind != ChangedLinesUndetermined {
+		if note.Kind != ChangedLinesUndetermined && note.Kind != ChangedLinesBranchMissing {
 			reasons = append(reasons, lowerFirst(note.text()))
 		}
 	}
@@ -173,7 +194,7 @@ func (r ProjectResult) whyCoverageWasNotMeasured() string {
 	for _, subtype := range []string{"tests", "coverage"} {
 		for _, ruling := range r.Rulings {
 			if ruling.Subtype == subtype && !ruling.Passed && ruling.Detail != "" {
-				return ruling.Detail
+				return strings.TrimPrefix(ruling.Detail, "coverage was not measured: ")
 			}
 		}
 	}

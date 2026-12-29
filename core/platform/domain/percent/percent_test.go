@@ -42,6 +42,10 @@ func TestText(t *testing.T) {
 		{79.96, "79.9%"},
 		{80, "80.0%"},
 		{-0.04, "-0.1%"},
+		{-1.11, "-1.1%"},
+		{-1.19, "-1.1%"},
+		{1.19, "1.1%"},
+		{-0.19, "-0.1%"},
 		{81.3, "81.3%"},
 		{57.99999999999999, "58.0%"},
 		{0, "0.0%"},
@@ -81,6 +85,15 @@ func TestMinusIsTheDifferenceSomebodyWouldWrite(t *testing.T) {
 	assert.Equal(t, -0.1, percent.Figure(81.2).Minus(percent.Figure(81.3)).Float())
 	assert.Equal(t, 0.0, percent.Of(1, 3).Minus(percent.Of(2, 6)).Float())
 	assert.Equal(t, "-0.1%", percent.Of(799, 1000).Minus(percent.Figure(80)).Text())
+}
+
+func TestMinus_ALossIsRoundedLikeAGainOfTheSameSize(t *testing.T) {
+	loss := percent.Figure(45.64).Minus(percent.Figure(46.75))
+	gain := percent.Figure(46.75).Minus(percent.Figure(45.64))
+
+	assert.Equal(t, "-1.1%", loss.Text())
+	assert.Equal(t, "1.1%", gain.Moved())
+	assert.Equal(t, gain.Moved(), loss.Moved())
 }
 
 func TestMinusKeepsASmallLossNegative(t *testing.T) {

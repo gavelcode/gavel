@@ -270,21 +270,25 @@ func (r reading) coverageByLanguage(ctx context.Context, caseFileID uuid.UUID) (
 
 func (r reading) loadNewCodeCoverageContents(ctx context.Context, caseFileID uuid.UUID, contents map[uuid.UUID]evidence.Content) error {
 	return r.eachRow(ctx, "the new code coverage", `
-		SELECT n.evidence_id, n.covered_lines, n.coverable_lines, n.unmeasured_files
+		SELECT n.evidence_id, n.covered_lines, n.coverable_lines, n.unmeasured_files, n.uncovered_files
 		FROM new_code_coverage_data n JOIN evidences e ON e.id = n.evidence_id
 		WHERE e.casefile_id = ?
 	`, []any{caseFileID}, func(rows *sql.Rows) error {
 		var evidenceID uuid.UUID
 		var coveredLines, coverableLines int
-		var unmeasured *string
-		if err := rows.Scan(&evidenceID, &coveredLines, &coverableLines, &unmeasured); err != nil {
+		var unmeasured, uncovered *string
+		if err := rows.Scan(&evidenceID, &coveredLines, &coverableLines, &unmeasured, &uncovered); err != nil {
 			return fmt.Errorf("scan the new code coverage: %w", err)
 		}
 		files, err := fileListFrom(unmeasured)
 		if err != nil {
 			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("unmeasured files: %w", err))
 		}
-		content, err := coverage.NewPatchContent(coveredLines, coverableLines, coverage.NotMeasured(files...))
+		notCovered, err := fileListFrom(uncovered)
+		if err != nil {
+			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("uncovered files: %w", err))
+		}
+		content, err := coverage.NewPatchContent(coveredLines, coverableLines, coverage.NotMeasured(files...), coverage.Uncovered(notCovered...))
 		if err != nil {
 			return database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("new code coverage evidence: %w", err))
 		}

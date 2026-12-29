@@ -34,4 +34,5 @@ type Filters struct {
 type ProjectBranch struct {
 	ProjectID projectvo.ProjectID
 	Branch    casefilevo.Branch
+	Former    []casefilevo.Branch
 }

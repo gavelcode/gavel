@@ -175,8 +175,8 @@ quality_gate:
 
 All finding and violation thresholds evaluate against **new** items only
 (compared to the baseline). Coverage thresholds are absolute. Use
-`min_delta` to require coverage improvement and `min_resolved` to require
-a minimum number of findings resolved per run.
+`min_delta` to require coverage improvement and `min_resolved`, which needs a
+server, to require a minimum number of findings resolved per run.
 
 See [Configuration Reference](configuration.md) for the full schema.
 

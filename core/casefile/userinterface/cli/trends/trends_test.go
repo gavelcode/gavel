@@ -74,6 +74,7 @@ type caseFileItem struct {
 	ProjectID        string
 	ExistingFindings int
 	StartedAt        string
+	NobodyLooked     bool
 }
 
 type fakeFinder struct {
@@ -104,9 +105,14 @@ func connectorFor(t *testing.T, items []caseFileItem) (trends.RunsConnector, *fa
 	for _, item := range items {
 		createdAt, err := time.Parse(time.RFC3339, item.CreatedAt)
 		require.NoError(t, err)
+		var found *int
+		if !item.NobodyLooked {
+			count := item.TotalFindings
+			found = &count
+		}
 		runs = append(runs, listserverruns.RunView{
 			CommitSHA: item.CommitSHA, Branch: item.Branch, CoveragePercent: item.CoveragePercent,
-			TotalFindings: item.TotalFindings, NewFindings: item.NewFindings, ResolvedFindings: item.ResolvedFindings,
+			TotalFindings: found, NewFindings: item.NewFindings, ResolvedFindings: item.ResolvedFindings,
 			VerdictOutcome: item.VerdictOutcome, CreatedAt: createdAt,
 		})
 	}
@@ -916,3 +922,79 @@ func (e refusedWithError) Error() string           { return "status 403: " + e.r
 func (e refusedWithError) Is(target error) bool    { return target == listserverruns.ErrForbidden }
 func (e refusedWithError) Reason() string          { return e.reason }
 func (e refusedWithError) MissingPermission() bool { return e.missing }
+
+func TestNewCommand_AnOptionGivenEmptyIsRefusedNotReadAsTheDefault(t *testing.T) {
+	cases := map[string][]string{
+		"--branch":  {"--project", "core", "--branch", ""},
+		"--project": {"--project", ""},
+	}
+	for _, flag := range []string{"--server", "--token"} {
+		cases[flag] = []string{"--project", "core", flag, ""}
+	}
+	for flag, args := range cases {
+		t.Run(flag, func(t *testing.T) {
+			cmd := trends.NewCommand(echoServers{}, unusedConnector)
+			given := append([]string{"--server", "http://localhost:8080", "--token", "tok"}, args...)
+			if flag == "--server" || flag == "--token" {
+				given = args
+			}
+			cmd.SetArgs(given)
+
+			err := cmd.Execute()
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), flag+" was given empty")
+		})
+	}
+}
+
+func TestTrendsSaysNobodyLookedInsteadOfZeroFindings(t *testing.T) {
+	now := time.Now()
+	items := []caseFileItem{
+		{CommitSHA: "newer", Branch: "main", NobodyLooked: true, VerdictOutcome: "pass", CreatedAt: now.Format(time.RFC3339)},
+		{CommitSHA: "older", Branch: "main", TotalFindings: 4, VerdictOutcome: "pass", CreatedAt: now.Add(-time.Hour).Format(time.RFC3339)},
+	}
+	connect, _ := connectorFor(t, items)
+
+	cmd := trends.NewCommand(echoServers{}, connect)
+	var table bytes.Buffer
+	cmd.SetOut(&table)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
+	require.NoError(t, cmd.Execute())
+
+	assert.Contains(t, table.String(), "—")
+	assert.Contains(t, table.String(), "Findings: 4 (= +0 over 2 runs, steady)")
+
+	cmd = trends.NewCommand(echoServers{}, connect)
+	var asJSON bytes.Buffer
+	cmd.SetOut(&asJSON)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok", "--json"})
+	require.NoError(t, cmd.Execute())
+	var answer struct {
+		Runs []struct {
+			TotalFindings *int `json:"total_findings"`
+		} `json:"runs"`
+	}
+	require.NoError(t, json.Unmarshal(asJSON.Bytes(), &answer))
+	require.Len(t, answer.Runs, 2)
+	assert.Nil(t, answer.Runs[0].TotalFindings)
+	require.NotNil(t, answer.Runs[1].TotalFindings)
+}
+
+func TestTrendsWithoutAnyMeasuredRunHasNoFindingsFigure(t *testing.T) {
+	now := time.Now()
+	items := []caseFileItem{
+		{CommitSHA: "a", Branch: "main", NobodyLooked: true, VerdictOutcome: "pass", CreatedAt: now.Format(time.RFC3339)},
+		{CommitSHA: "b", Branch: "main", NobodyLooked: true, VerdictOutcome: "pass", CreatedAt: now.Add(-time.Hour).Format(time.RFC3339)},
+	}
+	connect, _ := connectorFor(t, items)
+	cmd := trends.NewCommand(echoServers{}, connect)
+	var table bytes.Buffer
+	cmd.SetOut(&table)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
+
+	require.NoError(t, cmd.Execute())
+
+	assert.Contains(t, table.String(), "Findings: not measured")
+	assert.NotContains(t, table.String(), "improving")
+}

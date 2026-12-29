@@ -3,10 +3,13 @@ package judgeworkspace
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
 func (h *Handler) judgeProject(ctx context.Context, current *run, project declaredworkspace.Project, progress Progress) (ProjectResult, error) {
@@ -43,11 +46,17 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 		}
 		return ProjectResult{}, NotJudgedError{Project: project.Name, Reason: whyItStopped(err), Cause: err}
 	}
-	if len(collected.Evidences) == 0 {
+	if len(collected.Evidences) == 0 && collected.Tests == collectevidence.TestsNotRun {
 		if current.targetFile != "" {
 			return ProjectResult{}, NobodyAnalysesFileError{File: current.targetFile, Projects: []string{project.Name}}
 		}
+		if cmd.findingsOnly {
+			return ProjectResult{}, ProjectSkippedError{Project: project.Name, Reason: noToolsToLint}
+		}
 		return ProjectResult{}, NotJudgedError{Project: project.Name, Reason: nothingToJudge}
+	}
+	if len(collected.Evidences) == 0 {
+		collected.Evidences = []evidencedto.Evidence{testsRanEvidence()}
 	}
 	if collected.BuildWarning != "" {
 		h.deps.Log.WarnContext(ctx, "bazel build had partial failures", "detail", collected.BuildWarning)
@@ -56,6 +65,7 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 	deps := runDeps{Log: h.deps.Log, Notices: progress, Submit: h.deps.Submit, Server: current.sendToServer}
 	opts := runOptions{
 		ProjectKey:       project.Key,
+		ComparedBranch:   compared,
 		Quick:            cmd.findingsOnly,
 		Absolute:         cmd.absolute,
 		NoBaselineUpdate: cmd.withoutBaselineUpdate,
@@ -75,7 +85,20 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 	finished = progress.Working(StepEvaluatingGate)
 	result, err := runProject(ctx, deps, cmd.workspace, collected, current.view.TenantID, project.ID, project.Name, current.commit, current.branch, current.startedAt, opts)
 	finished()
+	var unjudged ServerCouldNotJudgeError
+	if errors.As(err, &unjudged) && ctx.Err() == nil {
+		return ProjectResult{}, NotJudgedError{Project: project.Name, Reason: unjudged.Error(), Cause: err}
+	}
 	return result, err
+}
+
+func testsRanEvidence() evidencedto.Evidence {
+	return evidencedto.Evidence{
+		Subtype:       evidence.SubtypeToolExecution.String(),
+		Source:        "bazel",
+		CollectedAt:   time.Now().UTC(),
+		ToolExecution: &evidencedto.ToolExecution{},
+	}
 }
 
 func collectOptionsOf(project declaredworkspace.Project) []collectevidence.CommandOption {

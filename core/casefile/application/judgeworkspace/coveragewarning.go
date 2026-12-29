@@ -15,6 +15,7 @@ const (
 	CoverageRunPartial            CoverageNoteKind = "coverage_run_partial"
 	CoverageNothingToCount        CoverageNoteKind = "coverage_nothing_to_count"
 	ChangedLinesUndetermined      CoverageNoteKind = "changed_lines_undetermined"
+	ChangedLinesBranchMissing     CoverageNoteKind = "changed_lines_branch_missing"
 	TestRunIncomplete             CoverageNoteKind = "test_run_incomplete"
 )
 
@@ -22,7 +23,7 @@ func (kind CoverageNoteKind) makesCoverageIncomplete() bool {
 	switch kind {
 	case CoverageIncompleteTestsFailed, CoverageNoTests, CoverageRunPartial, TestRunIncomplete:
 		return true
-	case CoverageNothingToCount, ChangedLinesUndetermined:
+	case CoverageNothingToCount, ChangedLinesUndetermined, ChangedLinesBranchMissing:
 	}
 	return false
 }
@@ -48,7 +49,11 @@ func notesOf(collected collectevidence.Result) []CoverageNote {
 		notes = append(notes, CoverageNote{Kind: CoverageNothingToCount})
 	}
 	if collected.NewCodeUnmeasured {
-		notes = append(notes, CoverageNote{Kind: ChangedLinesUndetermined})
+		kind := ChangedLinesUndetermined
+		if collected.NewCodeBranchMissing {
+			kind = ChangedLinesBranchMissing
+		}
+		notes = append(notes, CoverageNote{Kind: kind, Reason: collected.NewCodeReason})
 	}
 	if collected.Tests == collectevidence.TestsIncomplete {
 		notes = append(notes, CoverageNote{Kind: TestRunIncomplete, Reason: reasonNotSaid(notes, collected.CoverageReason)})

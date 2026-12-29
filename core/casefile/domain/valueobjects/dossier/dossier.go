@@ -184,6 +184,9 @@ func (d Dossier) Standing() (standing.Standing, error) {
 			return standing.Standing{}, fmt.Errorf("observed coverage: %w", err)
 		}
 		observed = percent
+		if !d.scope.Pattern().IsZero() {
+			observed = observed.MeasuredOver(d.scope)
+		}
 	}
 	findings, err := standing.KnownFindings(d.bySubtype)
 	if err != nil {

@@ -18,6 +18,7 @@ import (
 type JudgeInput struct {
 	Gavelspace string `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
 	Project    string `json:"project,omitempty"    jsonschema:"Analyze only this project (omit for all projects)"`
+	given      given
 }
 
 func RegisterJudge(server *mcp.Server, cli *executor.CLI) {
@@ -44,6 +45,9 @@ func judgeArgs(input JudgeInput) []string {
 }
 
 func runJudge(ctx context.Context, cli *executor.CLI, input JudgeInput) (string, error) {
+	if err := input.given.refuse(); err != nil {
+		return "", err
+	}
 	args := judgeArgs(input)
 
 	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
@@ -55,7 +59,8 @@ func runJudge(ctx context.Context, cli *executor.CLI, input JudgeInput) (string,
 }
 
 type judgeResponse struct {
-	Projects []judgeProject `json:"projects"`
+	Projects []judgeProject   `json:"projects"`
+	Skipped  []skippedProject `json:"skipped,omitempty"`
 }
 
 type judgeProject struct {

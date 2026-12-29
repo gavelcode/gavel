@@ -3,6 +3,8 @@ package standing
 import (
 	"fmt"
 	"math"
+
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 const maxPercent = 100
@@ -11,6 +13,7 @@ type Coverage struct {
 	percent  float64
 	measured bool
 	files    []FileCoverage
+	scope    projectvo.Scope
 }
 
 func NewCoverage(percent float64, files []FileCoverage) (Coverage, error) {
@@ -27,6 +30,15 @@ func (coverage Coverage) Percent() (float64, bool) {
 		return 0, false
 	}
 	return coverage.percent, true
+}
+
+func (coverage Coverage) MeasuredOver(scope projectvo.Scope) Coverage {
+	coverage.scope = scope
+	return coverage
+}
+
+func (coverage Coverage) Scope() (projectvo.Scope, bool) {
+	return coverage.scope, !coverage.scope.Pattern().IsZero()
 }
 
 func (coverage Coverage) Files() []FileCoverage { return copyFiles(coverage.files) }

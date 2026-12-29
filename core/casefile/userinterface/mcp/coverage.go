@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -28,9 +29,10 @@ const (
 type CoverageInput struct {
 	Gavelspace string   `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
 	Project    string   `json:"project,omitempty"    jsonschema:"Project name (analyzes all projects if omitted)"`
-	Files      []string `json:"files,omitempty"      jsonschema:"Filter the per-file breakdown to these file paths (relative to workspace root). When set, uncovered line ranges are listed for each file."`
+	Files      []string `json:"files,omitempty"      jsonschema:"Filter the per-file breakdown to these file paths (relative to workspace root, or absolute inside it). When set, uncovered line ranges are listed for each file."`
 	Packages   []string `json:"packages,omitempty"   jsonschema:"Filter the per-file breakdown to whole package trees (relative to workspace root). A trailing '/...' matches the package and its subpackages; without it, only files directly in that package. Mutually exclusive with 'files'. Same output as 'files', with uncovered line ranges."`
 	Diff       bool     `json:"diff,omitempty"       jsonschema:"Show per-file coverage change since the last green baseline (only files whose coverage moved, plus files with no baseline marked '(new)'). Reports 'No previous baseline' on the first run."`
+	given      given
 }
 
 func RegisterCoverage(server *mcp.Server, cli *executor.CLI) {
@@ -44,6 +46,9 @@ func RegisterCoverage(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (string, error) {
+	if err := input.given.refuse(); err != nil {
+		return "", err
+	}
 	if err := validateCoverageInput(input); err != nil {
 		return "", err
 	}
@@ -65,38 +70,94 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 		return "", fmt.Errorf("parse judge output: %w", err)
 	}
 
-	files, err := askedFiles(resp, input)
+	asked, err := askedFiles(resp, inWorkspace(input, cli.Workspace(input.Gavelspace)))
 	if err != nil {
 		return "", err
 	}
 	if input.Diff {
-		return formatCoverageDiff(resp, files), nil
+		return formatCoverageDiff(resp, asked.files) + asked.unanswered(), nil
 	}
 	if nothingMeasured(resp) {
 		return formatCoverage(resp, nil), nil
 	}
-	return formatCoverage(resp, files), nil
+	return formatCoverage(resp, asked.files) + asked.unanswered(), nil
 }
 
-func askedFiles(resp judgeResponse, input CoverageInput) ([]string, error) {
+type askedCoverage struct {
+	files   []string
+	missing []string
+}
+
+func (asked askedCoverage) unanswered() string {
+	var builder strings.Builder
+	for _, what := range asked.missing {
+		fmt.Fprintf(&builder, "No coverage data for %s (a typo, no production code, or a project that was not measured: see its notes).\n", what)
+	}
+	return builder.String()
+}
+
+func inWorkspace(input CoverageInput, root string) CoverageInput {
+	input.Files = relativeTo(root, input.Files)
+	input.Packages = relativeTo(root, input.Packages)
+	return input
+}
+
+func relativeTo(root string, given []string) []string {
+	if given == nil {
+		return nil
+	}
+	relative := make([]string, 0, len(given))
+	for _, each := range given {
+		relative = append(relative, relativePath(root, each))
+	}
+	return relative
+}
+
+func relativePath(root, given string) string {
+	if given == "" {
+		return given
+	}
+	tree := strings.HasSuffix(given, "/...")
+	trimmed := strings.TrimSuffix(given, "/...")
+	cleaned := filepath.ToSlash(filepath.Clean(trimmed))
+	if filepath.IsAbs(trimmed) && root != "" {
+		if inside, err := filepath.Rel(root, trimmed); err == nil && !strings.HasPrefix(inside, "..") {
+			cleaned = filepath.ToSlash(inside)
+		}
+	}
+	if tree {
+		return cleaned + "/..."
+	}
+	return cleaned
+}
+
+func askedFiles(resp judgeResponse, input CoverageInput) (askedCoverage, error) {
 	if nothingMeasured(resp) {
-		return nil, nil
+		return askedCoverage{}, nil
+	}
+	var asked askedCoverage
+	switch {
+	case len(input.Files) > 0:
+		asked = askedCoverage{files: []string{}}
+		covered := coveredPaths(resp)
+		for _, file := range input.Files {
+			if slices.Contains(covered, file) {
+				asked.files = append(asked.files, file)
+				continue
+			}
+			asked.missing = append(asked.missing, fmt.Sprintf("file %q", file))
+		}
+	case len(input.Packages) > 0:
+		files, missing := splitPackages(resp, input.Packages)
+		asked = askedCoverage{files: files, missing: missing}
+	default:
+		return askedCoverage{}, nil
 	}
 	unmeasured := slices.ContainsFunc(resp.Projects, func(proj judgeProject) bool { return proj.CoveragePercent == nil })
-	if len(input.Files) > 0 {
-		if err := checkFiles(resp, input.Files); err != nil && !unmeasured {
-			return nil, err
-		}
-		return input.Files, nil
+	if len(asked.missing) > 0 && !unmeasured {
+		return askedCoverage{}, fmt.Errorf("no coverage data for %s (typo, no production code, or outside the analyzed project?)", asked.missing[0])
 	}
-	if len(input.Packages) > 0 {
-		files, err := resolvePackages(resp, input.Packages)
-		if err != nil && !unmeasured {
-			return nil, err
-		}
-		return files, nil
-	}
-	return nil, nil
+	return asked, nil
 }
 
 func nothingMeasured(resp judgeResponse) bool {
@@ -162,49 +223,38 @@ func validateCoverageInput(input CoverageInput) error {
 	return nil
 }
 
-func checkFiles(resp judgeResponse, files []string) error {
-	covered := make(map[string]bool)
+func coveredPaths(resp judgeResponse) []string {
+	var paths []string
 	for _, proj := range resp.Projects {
 		for _, fc := range proj.CoverageByFile {
-			covered[fc.FilePath] = true
+			paths = append(paths, fc.FilePath)
 		}
 	}
-	for _, file := range files {
-		if !covered[file] {
-			return fmt.Errorf("no coverage data for file %q (typo, no production code, or outside the analyzed project?)", file)
-		}
-	}
-	return nil
+	return paths
 }
 
-func resolvePackages(resp judgeResponse, packages []string) ([]string, error) {
-	var coveredPaths []string
-	for _, proj := range resp.Projects {
-		for _, fc := range proj.CoverageByFile {
-			coveredPaths = append(coveredPaths, fc.FilePath)
-		}
-	}
-
+func splitPackages(resp judgeResponse, packages []string) ([]string, []string) {
+	covered := coveredPaths(resp)
 	matched := make(map[string]bool)
+	var missing []string
 	for _, pkg := range packages {
 		var found bool
-		for _, filePath := range coveredPaths {
+		for _, filePath := range covered {
 			if packageMatches(pkg, filePath) {
 				matched[filePath] = true
 				found = true
 			}
 		}
 		if !found {
-			return nil, fmt.Errorf("no coverage data for package %q (typo, no production code, or outside the analyzed project?)", pkg)
+			missing = append(missing, fmt.Sprintf("package %q", pkg))
 		}
 	}
-
 	files := make([]string, 0, len(matched))
 	for filePath := range matched {
 		files = append(files, filePath)
 	}
 	sort.Strings(files)
-	return files, nil
+	return files, missing
 }
 
 func packageMatches(pkg, filePath string) bool {
@@ -224,13 +274,16 @@ func formatCoverage(resp judgeResponse, files []string) string {
 			builder.WriteString("\n")
 			continue
 		}
+		if line := judgedAgainst(proj.judgement); line != "" {
+			builder.WriteString(line + "\n")
+		}
 		builder.WriteString(coverageLine(proj))
 		for _, ruling := range proj.Rulings {
 			if strings.Contains(ruling.Subtype, "coverage") {
-				fmt.Fprintf(&builder, "Rule %s: %s — %s\n", ruling.Subtype, ruling.status(), ruling.Detail)
+				fmt.Fprintf(&builder, "Rule %s: %s%s\n", ruling.Subtype, ruling.status(), detailAfterDash(ruling.Detail))
 			}
 		}
-		if len(files) > 0 {
+		if files != nil {
 			writeFileBreakdown(&builder, proj.CoverageByFile, files)
 		} else if proj.CoverageTree != nil {
 			writeCoverageTree(&builder, proj.CoverageTree, 0)
@@ -285,7 +338,7 @@ func writeFileBreakdown(builder *strings.Builder, byFile []judgeFileCoverage, fi
 }
 
 func fileFilter(filter []string) map[string]bool {
-	if len(filter) == 0 {
+	if filter == nil {
 		return nil
 	}
 	set := make(map[string]bool, len(filter))
@@ -318,4 +371,11 @@ func compressRanges(lines []int) string {
 	}
 	flush()
 	return strings.Join(parts, ", ")
+}
+
+func detailAfterDash(detail string) string {
+	if detail == "" {
+		return ""
+	}
+	return " — " + detail
 }

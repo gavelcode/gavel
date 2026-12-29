@@ -32,11 +32,9 @@ func runServer(
 		return ProjectResult{}, err
 	}
 
-	notFiled := ""
-	if opts.PRNumber > 0 && opts.PRBranch == "" && branch == detachedBranch {
-		deps.Notices.PullRequestWithoutBranch(ctx, projectName, opts.PRNumber)
+	notFiled := pullRequestNotFiled(opts, true, branch)
+	if notFiled != "" {
 		opts.PRNumber = 0
-		notFiled = "the checkout has no branch, so the source branch of the pull request is unknown"
 	}
 
 	cmd, err := sendCommand(projectName, commitSHA, branch, startedAt, collected, compared, opts)
@@ -45,7 +43,7 @@ func runServer(
 	}
 	sent, err := deps.Server.Execute(ctx, cmd)
 	if err != nil {
-		return ProjectResult{}, fmt.Errorf("the quality gate of %s could not judge the run: %w", opts.ServerURL, err)
+		return ProjectResult{}, ServerCouldNotJudgeError{Server: opts.ServerURL, Cause: err}
 	}
 	if sent.ServerDefaultBranch != "" {
 		deps.Notices.DefaultBranchDiffers(ctx, projectName, DefaultBranchDifference{ProjectKey: opts.ProjectKey, Server: sent.ServerDefaultBranch, Declared: opts.DefaultBranch})
@@ -62,13 +60,22 @@ func runServer(
 	return delegated, nil
 }
 
-const detachedBranch = "HEAD"
+type ServerCouldNotJudgeError struct {
+	Server string
+	Cause  error
+}
+
+func (e ServerCouldNotJudgeError) Error() string {
+	return fmt.Sprintf("the quality gate of %s could not judge the run: %v", e.Server, e.Cause)
+}
+
+func (e ServerCouldNotJudgeError) Unwrap() error { return e.Cause }
 
 func judgedByServer(compared ProjectResult, judgement sendtoserver.Judgement, opts runOptions) ProjectResult {
 	compared.Verdict = judgement.Verdict.Outcome
 	compared.Rulings = make([]finalize.RulingView, 0, len(judgement.Verdict.Rulings))
 	for _, ruling := range judgement.Verdict.Rulings {
-		compared.Rulings = append(compared.Rulings, finalize.RulingView{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: ruling.State, FailedForWhatIsNew: failedForWhatIsNew(ruling)})
+		compared.Rulings = append(compared.Rulings, finalize.RulingView{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: ruling.State, FailedForWhatIsNew: !opts.Absolute && failedForWhatIsNew(ruling)})
 	}
 	compared.FirstRun = false
 	compared.JudgedBy = JudgedByServer

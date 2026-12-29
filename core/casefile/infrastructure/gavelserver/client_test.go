@@ -218,6 +218,17 @@ func TestFetchBaseline_ReadsTheCoverageOfTheBaseline(t *testing.T) {
 	assert.InDelta(t, 82.5, *baseline.CoveragePercent, 0.001)
 }
 
+func TestFetchBaseline_ReadsTheScopeTheCoverageWasMeasuredOver(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "coverage_percent": 82.5, "has_previous": true,
+		"coverage_scope": map[string]any{"pattern": "//core/...", "excludes": []string{"//core/gen/..."}},
+	})
+
+	require.NotNil(t, baseline.CoverageScope)
+	assert.Equal(t, "//core/...", baseline.CoverageScope.Pattern)
+	assert.Equal(t, []string{"//core/gen/..."}, baseline.CoverageScope.Excludes)
+}
+
 func TestFetchBaseline_ABaselineWithoutCoverageHasNone(t *testing.T) {
 	for name, resp := range map[string]map[string]any{
 		"absent": {"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "has_previous": true},
@@ -346,6 +357,51 @@ func TestFilePleading_SendsTheBranchOfTheRunAndAcceptsBothAnswers(t *testing.T) 
 			assert.Equal(t, "abc123", sent["commit_sha"])
 		})
 	}
+}
+
+func TestFilePleading_RefusesANumberThatDoesNotFitInsteadOfCuttingIt(t *testing.T) {
+	called := false
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	err = apiClient.FilePleading(context.Background(), sendtoserver.PleadingFiling{Project: "core", Number: 4294967303, Title: "Fix"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "4294967303")
+	assert.False(t, called, "nothing may be filed over another pull request")
+}
+
+func TestIngestEvidence_RefusesALineThatDoesNotFitInsteadOfCuttingIt(t *testing.T) {
+	called := false
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+	held := evidencedto.Evidence{Subtype: "code_quality", Source: "s", CollectedAt: time.Now().UTC(),
+		Findings: []evidencedto.Finding{{Tool: "t", RuleID: "r", Severity: "error", FilePath: "a.go", Line: 1 << 32, Message: "m", FingerprintID: "f"}}}
+
+	err = apiClient.IngestEvidence(context.Background(), "00000000-0000-0000-0000-000000000003", held)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "line")
+	assert.False(t, called)
+}
+
+func TestAdoptGate_RefusesAThresholdThatDoesNotFitInsteadOfCuttingIt(t *testing.T) {
+	called := false
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+	gate := sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: "architecture", Strategy: "max_violations", Thresholds: map[string]float64{"max": 4294967299}}}}
+
+	err = apiClient.AdoptGate(context.Background(), "core", gate)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "max")
+	assert.False(t, called)
 }
 
 func TestFilePleading_SaysWhyTheServerRefused(t *testing.T) {
@@ -587,6 +643,25 @@ func TestEvidenceToWire_NewCodeCoverage(t *testing.T) {
 	assert.Equal(t, []string{"core/a.go", "core/b.go"}, *wire.NewCodeCoverage.UnmeasuredFiles)
 }
 
+func TestEvidenceToWire_NewCodeCoverageSendsTheFilesNoTestCovers(t *testing.T) {
+	input := evidencedto.Evidence{
+		Subtype:     "new_code_coverage",
+		Source:      "gavel",
+		CollectedAt: time.Now().UTC(),
+		NewCodeCoverage: &evidencedto.NewCodeCoverage{
+			CoveredLines:   1,
+			CoverableLines: 3,
+			UncoveredFiles: []string{"core/a.go"},
+		},
+	}
+
+	wire := gavelserver.EvidenceToWire(input)
+
+	require.NotNil(t, wire.NewCodeCoverage)
+	require.NotNil(t, wire.NewCodeCoverage.UncoveredFiles)
+	assert.Equal(t, []string{"core/a.go"}, *wire.NewCodeCoverage.UncoveredFiles)
+}
+
 func TestEvidenceToWire_NewCodeCoverageWithEverythingMeasuredOmitsTheFileList(t *testing.T) {
 	input := evidencedto.Evidence{
 		Subtype:         "new_code_coverage",
@@ -599,6 +674,7 @@ func TestEvidenceToWire_NewCodeCoverageWithEverythingMeasuredOmitsTheFileList(t 
 
 	require.NotNil(t, wire.NewCodeCoverage)
 	assert.Nil(t, wire.NewCodeCoverage.UnmeasuredFiles)
+	assert.Nil(t, wire.NewCodeCoverage.UncoveredFiles)
 }
 
 func TestEvidenceToWire_MinimalEvidence(t *testing.T) {
@@ -671,7 +747,8 @@ func TestListRuns_ReturnsHistory(t *testing.T) {
 	assert.Equal(t, "abc1234", entries[0].CommitSHA)
 	assert.Equal(t, "main", entries[0].Branch)
 	assert.InDelta(t, 92.3, *entries[0].CoveragePercent, 0.01)
-	assert.Equal(t, 45, entries[0].TotalFindings)
+	require.NotNil(t, entries[0].TotalFindings)
+	assert.Equal(t, 45, *entries[0].TotalFindings)
 	assert.Equal(t, 2, entries[0].NewFindings)
 	assert.Equal(t, 3, entries[0].ResolvedFindings)
 	assert.Equal(t, "pass", entries[0].VerdictOutcome)
@@ -1352,10 +1429,10 @@ func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T
 	defer srv.Close()
 
 	judgement, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003",
-		sendtoserver.Report{Tests: "failed", CoverageGap: "tests_failed", NewCodeGap: true})
+		sendtoserver.Report{Tests: "failed", FailedTests: []string{"//core:a_test"}, CoverageGap: "tests_failed", NewCodeGap: true})
 
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"tests": "failed", "coverage_gap": "tests_failed", "new_code_gap": true}, posted)
+	assert.Equal(t, map[string]any{"tests": "failed", "failed_tests": []any{"//core:a_test"}, "coverage_gap": "tests_failed", "new_code_gap": true}, posted)
 	assert.Equal(t, sendtoserver.Judgement{
 		Verdict: sendtoserver.Verdict{
 			Outcome: "fail", EvaluatedAt: now,

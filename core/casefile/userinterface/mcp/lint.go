@@ -22,6 +22,7 @@ type LintFileInput struct {
 	Project    string `json:"project,omitempty"     jsonschema:"Project name (analyzes all projects if omitted)"`
 
 	IncludeAccepted bool `json:"include_accepted,omitempty" jsonschema:"Also list the findings of the file that are already accepted by the baseline (default: only what is new, plus how many are accepted)"`
+	given           given
 }
 
 func RegisterLintFile(server *mcp.Server, cli *executor.CLI) {
@@ -53,9 +54,10 @@ const bridgeLabel = "[" + evidencedto.BridgeLabel + "]"
 func isBridge(provenance string) bool { return evidencedto.IsBridge(provenance) }
 
 type lintResponse struct {
-	Projects       []lintProject   `json:"projects"`
-	NoTargetBuilds *noTargetBuilds `json:"no_target_builds,omitempty"`
-	NobodyAnalyses *noTargetBuilds `json:"nobody_analyses,omitempty"`
+	Projects       []lintProject    `json:"projects"`
+	NoTargetBuilds *noTargetBuilds  `json:"no_target_builds,omitempty"`
+	NobodyAnalyses *noTargetBuilds  `json:"nobody_analyses,omitempty"`
+	Skipped        []skippedProject `json:"skipped,omitempty"`
 }
 
 type noTargetBuilds struct {
@@ -91,6 +93,9 @@ func lintFileArgs(input LintFileInput) []string {
 }
 
 func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (string, error) {
+	if err := input.given.refuse(); err != nil {
+		return "", err
+	}
 	if strings.TrimSpace(input.File) == "" {
 		return "", errors.New("file must not be empty: name the file that changed, relative to the workspace root")
 	}
@@ -128,6 +133,9 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 		violations.add(project, path.Dir(target), target)
 		for _, finding := range project.Findings {
 			if finding.FilePath != target {
+				if !finding.accepted() {
+					found.elsewhere = append(found.elsewhere, finding)
+				}
 				continue
 			}
 			if !project.compared() && !slices.Contains(found.uncompared, project.Name) {
@@ -136,7 +144,8 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			found.keep(project.Name, finding)
 		}
 	}
-	return renderFileFindings(file, found, violations, input.IncludeAccepted, notesAndAgainst(notesOfLint(resp)), incompleteIn(notesOfLint(resp)), unlooked), nil
+	answer := renderFileFindings(file, found, violations, input.IncludeAccepted, notesAndAgainst(notesOfLint(resp)), incompleteIn(notesOfLint(resp)), unlooked)
+	return saySkipped(resp.Skipped, len(resp.Projects) > 0, answer), nil
 }
 
 type packageViolations struct {
@@ -187,7 +196,7 @@ func renderFileFindings(file string, found sortedFindings, violations packageVio
 	case nothingFound && len(violations.fresh) == 0:
 		fmt.Fprintf(&builder, "No findings in %s", file)
 	case len(found.fresh) == 0:
-		builder.WriteString(noNewFindings(file, found, includeAccepted))
+		builder.WriteString(noNewFindings(file, found, includeAccepted, incomplete))
 	default:
 		builder.WriteString(newFindings(file, found))
 	}
@@ -207,14 +216,18 @@ func renderFileFindings(file string, found sortedFindings, violations packageVio
 		startBlock(&builder)
 		fmt.Fprintf(&builder, "%s of its target already accepted.\n", plural(violations.accepted, "architecture violation"))
 	}
+	if len(found.elsewhere) > 0 {
+		startBlock(&builder)
+		fmt.Fprintf(&builder, "%s in other files of the same target: %s.\n", plural(len(found.elsewhere), "new finding"), strings.Join(filesOf(found.elsewhere), ", "))
+	}
 	return builder.String()
 }
 
-func noNewFindings(file string, found sortedFindings, includeAccepted bool) string {
+func noNewFindings(file string, found sortedFindings, includeAccepted, incomplete bool) string {
 	if len(found.accepted) == 0 {
-		return fmt.Sprintf("No new findings in %s", file)
+		return fmt.Sprintf("No new findings in %s%s", file, byThePartThatRan(incomplete))
 	}
-	text := fmt.Sprintf("No new findings in %s (%d already accepted)", file, len(found.accepted))
+	text := fmt.Sprintf("No new findings in %s (%d already accepted)%s", file, len(found.accepted), byThePartThatRan(incomplete))
 	if includeAccepted {
 		text += ":\n"
 	}
@@ -269,4 +282,15 @@ func linePrefix(line int) string {
 		return ""
 	}
 	return fmt.Sprintf("Line %d: ", line)
+}
+
+func filesOf(findings []lintFinding) []string {
+	var files []string
+	for _, finding := range findings {
+		if !slices.Contains(files, finding.FilePath) {
+			files = append(files, finding.FilePath)
+		}
+	}
+	slices.Sort(files)
+	return files
 }

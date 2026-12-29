@@ -29,6 +29,7 @@ func (r *BazelRunner) RunAnalysis(ctx context.Context, config runner.AnalysisCon
 }
 
 func (r *BazelRunner) RunBridge(ctx context.Context, config runner.BridgeConfig) (*runner.BridgeResult, error) {
+	config.Log = r.log
 	result, err := runner.RunBridge(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("bazel bridge: %w", err)

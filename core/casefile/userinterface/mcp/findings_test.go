@@ -283,3 +283,43 @@ func TestRunFindings_APlaceWithoutALineIsOnlyThePath(t *testing.T) {
 	assert.Contains(t, result, "  kept.go [warning] old whole file")
 	assert.NotContains(t, result, ".go:0")
 }
+
+const acceptedOnlyIncompleteProject = `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"a.go","line":1,"message":"x","fingerprint":"f1","status":"existing"}],"newness":{"findings_compared":true,"accepted_findings":1},"analysis_incomplete":true,"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`
+
+func TestRunFindings_NoNewFindingsOfAnIncompleteAnalysisSaysItIsOfThePartThatRan(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, acceptedOnlyIncompleteProject), FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No new findings (1 already accepted) by the part of the analysis that ran.")
+}
+
+func TestRunLintFile_NoNewFindingsOfAnIncompleteAnalysisSaysItIsOfThePartThatRan(t *testing.T) {
+	result, err := runLintFile(context.Background(), fakeCLI(t, acceptedOnlyIncompleteProject), LintFileInput{File: "a.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No new findings in a.go (1 already accepted) by the part of the analysis that ran")
+}
+
+func TestRunFindings_ARuleIsTakenAsTheAnswersPrintItWithItsToolOrWithoutIt(t *testing.T) {
+	document := `{"projects":[{"name":"core","findings":[
+		{"tool":"ruff","rule_id":"F401","severity":"error","file_path":"a.py","line":1,"message":"unused","fingerprint":"f1","status":"new"},
+		{"tool":"golangci-lint","rule_id":"F401","severity":"error","file_path":"b.go","line":1,"message":"other tool","fingerprint":"f2","status":"new"}]}]}`
+	cases := map[string]struct {
+		rule  string
+		wantA bool
+		wantB bool
+	}{
+		"bare":       {"F401", true, true},
+		"with tool":  {"ruff:F401", true, false},
+		"other tool": {"golangci-lint:F401", false, true},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			result, err := runFindings(context.Background(), fakeCLI(t, document), FindingsInput{Rule: each.rule})
+
+			require.NoError(t, err)
+			assert.Equal(t, each.wantA, strings.Contains(result, "a.py"))
+			assert.Equal(t, each.wantB, strings.Contains(result, "b.go"))
+		})
+	}
+}

@@ -62,6 +62,7 @@ type Verdict struct {
 	Violations         []Violation
 	Delta              *Delta
 	Absolute           bool
+	Compared           bool
 	ToolFailures       []ToolFailure
 	AnalysisIncomplete bool
 	Notes              []Note

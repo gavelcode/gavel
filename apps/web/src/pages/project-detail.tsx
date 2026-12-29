@@ -147,7 +147,7 @@ export function ProjectDetailPage() {
             {project.key} &middot; Created {timeAgo(project.createdAt)}
           </p>
           <p className="mt-1 max-w-xl text-label text-muted-foreground">
-            {project.totalFindings} findings
+            {project.totalFindings ?? "—"} findings
           </p>
         </div>
 
@@ -174,7 +174,7 @@ export function ProjectDetailPage() {
               </BarChart>
             </ResponsiveContainer>
             <div className="mt-3.5 flex justify-between border-t border-border pt-3.5 text-xs text-muted-foreground">
-              <span>{project.totalFindings} total findings</span>
+              <span>{project.totalFindings ?? "—"} total findings</span>
             </div>
           </Card>
 
@@ -273,7 +273,7 @@ export function ProjectDetailPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-xs text-muted-foreground">
-                      {cf.totalFindings} findings
+                      {cf.totalFindings ?? "—"} findings
                     </span>
                     <VerdictBadge outcome={cf.verdictOutcome} />
                     <AbsoluteBadge absolute={cf.absolute} />
@@ -286,7 +286,7 @@ export function ProjectDetailPage() {
 
         <Card className="p-4">
           <div className="mb-3.5 text-label font-medium">
-            Findings ({project.totalFindings})
+            Findings ({project.totalFindings ?? "—"})
           </div>
           {findingsFailed ? (
             <LoadError what="findings" onRetry={reloadFindings} />

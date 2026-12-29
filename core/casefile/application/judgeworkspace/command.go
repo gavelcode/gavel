@@ -2,6 +2,7 @@ package judgeworkspace
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/usegavel/gavel/core/platform/domain/failure"
@@ -31,6 +32,7 @@ type PullRequestProblem string
 
 const (
 	NumberNotPositive PullRequestProblem = "the number must be positive"
+	NumberTooLarge    PullRequestProblem = "the number must not be above 2147483647"
 	NeedsTheTitle     PullRequestProblem = "a pull request is filed with a title"
 	NeedsTheNumber    PullRequestProblem = "it only means something with the number of the pull request"
 )
@@ -49,6 +51,9 @@ func (e PullRequestError) Unwrap() error { return ErrInvalidCommand }
 func (p PullRequest) check() error {
 	if p.Number < 0 {
 		return PullRequestError{Field: PullRequestNumber, Problem: NumberNotPositive}
+	}
+	if p.Number > math.MaxInt32 {
+		return PullRequestError{Field: PullRequestNumber, Problem: NumberTooLarge}
 	}
 	if p.Number > 0 {
 		if strings.TrimSpace(p.Title) == "" {
@@ -103,7 +108,7 @@ func (c *Command) keep(option, value string, into *string) {
 type CommandOption func(*Command)
 
 func WithConfig(path string) CommandOption {
-	return func(c *Command) { c.config = path }
+	return func(c *Command) { c.keep("config", path, &c.config) }
 }
 
 func WithProject(name string) CommandOption {
@@ -112,6 +117,14 @@ func WithProject(name string) CommandOption {
 
 func WithTargetFile(file string) CommandOption {
 	return func(c *Command) { c.keep("target-file", file, &c.targetFile) }
+}
+
+func WithServerAddress(address string) CommandOption {
+	return func(c *Command) { c.keep("server", address, &c.serverAddress) }
+}
+
+func WithServerToken(token string) CommandOption {
+	return func(c *Command) { c.keep("token", token, &c.serverToken) }
 }
 
 func WithServer(address, token string) CommandOption {

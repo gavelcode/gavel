@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -145,12 +146,7 @@ func (noSources) ReadSource(_, _ string) ([]byte, error) {
 
 type observed struct {
 	bytes.Buffer
-	withoutBranch []string
-	differences   []judgeworkspace.DefaultBranchDifference
-}
-
-func (o *observed) PullRequestWithoutBranch(_ context.Context, project string, number int) {
-	o.withoutBranch = append(o.withoutBranch, fmt.Sprintf("%s#%d", project, number))
+	differences []judgeworkspace.DefaultBranchDifference
 }
 
 func (o *observed) DefaultBranchDiffers(_ context.Context, _ string, difference judgeworkspace.DefaultBranchDifference) {
@@ -769,7 +765,24 @@ func TestRunServer_ACheckoutWithoutABranchFilesNothingAndSaysToPassPRBranch(t *t
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
 	assert.Empty(t, server.filings, "a request that is known to fail is not sent")
-	assert.Equal(t, []string{"backend#42"}, logs.withoutBranch)
+	assert.Equal(t, "the checkout has no branch, so the source branch of the pull request is unknown: pass --pr-branch", result.PullRequestNotFiled)
+	assert.Empty(t, logs.String())
+}
+
+func TestRunProject_AServerThatWasNotUsedForTheRunSaysThePullRequestWasNotFiledAndWhy(t *testing.T) {
+	server := newRecordingServer()
+	deps, projectRepo, _, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+
+	result, err := judgeworkspace.RunProject(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "feature",
+		analysisStart, withKey(judgeworkspace.Options{NoBaselineUpdate: true, PRNumber: 42, PRTitle: "fix"}),
+	)
+
+	require.NoError(t, err)
+	assert.Empty(t, server.filings)
+	assert.Contains(t, result.PullRequestNotFiled, "the run was not sent to the server")
 }
 
 func TestRunServer_ACheckoutWithoutABranchFilesThePullRequestWhenTheSourceIsGiven(t *testing.T) {
@@ -782,3 +795,58 @@ func TestRunServer_ACheckoutWithoutABranchFilesThePullRequestWhenTheSourceIsGive
 	assert.Equal(t, "feat/fix", server.filings[0].SourceBranch)
 	assert.Equal(t, "HEAD", server.filings[0].RunBranch)
 }
+
+type serverDownFromTheSecondProject struct {
+	*recordingServer
+	*scriptedServer
+	found int
+}
+
+func (s *serverDownFromTheSecondProject) FindProject(ctx context.Context, key string) (sendtoserver.ProjectInfo, error) {
+	s.found++
+	if s.found > 1 {
+		return sendtoserver.ProjectInfo{}, errServerDown
+	}
+	return s.recordingServer.FindProject(ctx, key)
+}
+
+func TestExecute_AServerThatFailsOnTheSecondProjectLeavesTheFirstJudgedAndNamesTheOtherNotJudged(t *testing.T) {
+	setup := newFixture(t)
+	setup.deps.Collect = collectevidence.NewHandler(failsForTarget{target: "//nowhere/...", err: errors.New("unused")}, nil, nil, parsefind.NewHandler(map[string]parsefind.Parser{"sarif": noFindings{}}), nil, nil)
+	setup.declare(t, theProject("a"))
+	second := theProject("b")
+	second.ID = setup.registrar.view.Projects[0].ID
+	setup.registrar.view.Projects = append(setup.registrar.view.Projects, second)
+	setup.registrar.view.ServerURL = sendingServer
+	remote := &serverDownFromTheSecondProject{recordingServer: newRecordingServer(), scriptedServer: &scriptedServer{}}
+	setup.deps.Connector = func(string, string, string) (judgeworkspace.RemoteServer, error) { return remote, nil }
+
+	result, err := setup.execute(t, t.TempDir())
+
+	require.NoError(t, err)
+	require.Len(t, result.Projects, 2)
+	assert.Equal(t, "pass", result.Projects[0].Verdict)
+	assert.Equal(t, judgeworkspace.JudgedByServer, result.Projects[0].JudgedBy)
+	assert.Equal(t, "fail", result.Projects[1].Verdict)
+	assert.Contains(t, result.Projects[1].NotJudged, sendingServer)
+	assert.Contains(t, result.Projects[1].NotJudged, "server down")
+	assert.True(t, result.Unapproved())
+}
+
+func TestRunServer_AnAbsoluteRunFailsForNothingThatIsNewWhateverTheServerSaysOrNot(t *testing.T) {
+	yes := true
+	server := newRecordingServer()
+	server.judgement = sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{
+		{Subtype: "code_quality", Passed: false},
+		{Subtype: "code_quality", Passed: false, FailedForWhatIsNew: &yes},
+	}}}
+
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{Absolute: true})
+
+	require.NoError(t, err)
+	require.Len(t, result.Rulings, 2)
+	assert.False(t, result.Rulings[0].FailedForWhatIsNew)
+	assert.False(t, result.Rulings[1].FailedForWhatIsNew)
+}
+
+const sendingServer = "https://gavel.example.com"

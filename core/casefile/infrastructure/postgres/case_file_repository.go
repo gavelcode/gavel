@@ -102,9 +102,13 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	if err != nil {
 		return err
 	}
+	total, err := findingsOfTheRun(caseFile, len(distinct))
+	if err != nil {
+		return err
+	}
 	var result sql.Result
 	if caseFile.Version() == 0 {
-		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, len(distinct), counts, run)
+		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, total, counts, run)
 	} else {
 		result, err = transaction.ExecContext(ctx, `
 			UPDATE casefiles
@@ -113,7 +117,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 			    is_fresh_evaluation = ?, baseline_takes_what_was_seen = ?, baseline_takes_coverage = ?,
 			    covered_lines = ?, total_lines = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
-		`, verdictOutcome, verdictEvaluatedAt, len(distinct),
+		`, verdictOutcome, verdictEvaluatedAt, total,
 			counts.new, counts.existing, counts.resolved, counts.compared, caseFile.IsAbsolute(),
 			caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline(),
 			run.covered, run.total,
@@ -135,7 +139,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	return nil
 }
 
-func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any, total int, counts changeCounts, run coverageCounts) (sql.Result, error) {
+func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt, total any, counts changeCounts, run coverageCounts) (sql.Result, error) {
 	pattern, excludes, err := scopeColumns(caseFile)
 	if err != nil {
 		return nil, err
@@ -175,6 +179,17 @@ func coverageOfTheRun(caseFile casefileagg.CaseFile) (coverageCounts, error) {
 		covered: sql.NullInt64{Int64: int64(content.CoveredLines()), Valid: true},
 		total:   sql.NullInt64{Int64: int64(content.TotalLines()), Valid: true},
 	}, nil
+}
+
+func findingsOfTheRun(caseFile casefileagg.CaseFile, distinct int) (any, error) {
+	observed, err := caseFile.Observed()
+	if err != nil {
+		return nil, fmt.Errorf("observe the findings of the case file: %w", err)
+	}
+	if !observed.Findings().IsKnown() {
+		return nil, nil
+	}
+	return distinct, nil
 }
 
 type changeCounts struct {
@@ -297,6 +312,30 @@ func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.
 		}
 		if stored == 0 {
 			return fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, judged.ID())
+		}
+		if _, err := transaction.ExecContext(ctx, `
+			UPDATE casefiles AS winner
+			SET commit_seen_at = LEAST(winner.commit_seen_at, (
+			    SELECT min(seen.commit_seen_at) FROM casefiles seen
+			    WHERE seen.tenant_id = winner.tenant_id AND seen.project_id = winner.project_id
+			      AND seen.commit_sha = winner.commit_sha AND seen.branch = winner.branch
+			      AND seen.is_fresh_evaluation = winner.is_fresh_evaluation))
+			FROM casefiles kept
+			WHERE kept.id = ?
+			  AND winner.tenant_id = kept.tenant_id AND winner.project_id = kept.project_id
+			  AND winner.commit_sha = kept.commit_sha AND winner.branch = kept.branch
+			  AND winner.is_fresh_evaluation = kept.is_fresh_evaluation
+			  AND winner.verdict_outcome IS NOT NULL
+			  AND winner.id = (
+			      SELECT last.id FROM casefiles last
+			      WHERE last.tenant_id = kept.tenant_id AND last.project_id = kept.project_id
+			        AND last.commit_sha = kept.commit_sha AND last.branch = kept.branch
+			        AND last.is_fresh_evaluation = kept.is_fresh_evaluation
+			        AND last.verdict_outcome IS NOT NULL
+			      ORDER BY `+newestRunFirst("last")+`
+			      LIMIT 1)
+		`, judged.ID().UUID()); err != nil {
+			return fmt.Errorf("keep the earliest moment the commit was seen: %w", err)
 		}
 		_, err := transaction.ExecContext(ctx, `
 			DELETE FROM casefiles c
@@ -429,11 +468,15 @@ func (r *Repository) saveNewCodeCoverage(ctx context.Context, transaction *datab
 	if err != nil {
 		return err
 	}
+	uncovered, err := fileListColumn(ncc.UncoveredFiles())
+	if err != nil {
+		return err
+	}
 	_, err = transaction.ExecContext(ctx, `
-		INSERT INTO new_code_coverage_data (evidence_id, covered_lines, coverable_lines, unmeasured_files)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO new_code_coverage_data (evidence_id, covered_lines, coverable_lines, unmeasured_files, uncovered_files)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(evidence_id) DO NOTHING
-	`, evidenceID, ncc.CoveredLines(), ncc.CoverableLines(), unmeasured)
+	`, evidenceID, ncc.CoveredLines(), ncc.CoverableLines(), unmeasured, uncovered)
 	return err
 }
 

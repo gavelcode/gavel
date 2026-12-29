@@ -2,6 +2,9 @@
 
 ### Breaking
 
+- **`total_findings` and `severity_counts` are `null` when nobody looked.**
+  A run whose tools did not run no longer answers 0 findings. Update the CLI
+  and the server together.
 - **The thresholds of `gavel config` and `gavel projects` have the names of
   `gavel.yaml`**: `max_error`, `max_warning`, not `maxError`, `maxWarning`.
 - **An empty flag or input is an error, and a file nobody reads has no "no
@@ -215,6 +218,36 @@
 
 ### CLI
 
+- **Fixed: one answer about the pull request, and a server that fails on one
+  project no longer hides the others.** The warning of a checkout without a
+  branch and the note `pull_request_not_filed` agree, also for a run that is not
+  sent (`--no-baseline-update`, `--dry-run`); a project the server could not
+  judge is `not_judged` with the reason, the others are printed and stored, and
+  the exit is 1. `--config ""`, `--server ""`, `--token ""`, `--timeout=0`, and
+  `--project`/`--commit` of `gavel report` and `--branch` of `gavel trends`
+  given empty are refused. A project without tools whose tests ran is judged by
+  its tests; in `gavel lint` it is skipped saying so. An absolute run has
+  `failed_for_what_is_new` false, an incomplete analysis says what is new and
+  that what was fixed is not known instead of "no change", `gavel lint` lists
+  the projects it skips (`skipped` in `--json`, before the answer in the MCP
+  tools), and the note of unknown changed lines names the
+  branch.
+- **Fixed: `--timeout` and Ctrl-C stop the whole of Bazel**, its server and
+  its children, and the queries that choose the targets share the time of the
+  run instead of a limit of two minutes of their own.
+- **Fixed: `--output-sarif` and `--output-lcov` say what the run says.** The
+  SARIF has one run for each tool that looked, also when it found nothing, so
+  the alerts of the last finding that was fixed are closed, and a tool that
+  failed is written as failed. The LCOV holds the coverage that the JSON
+  reports.
+- A pull request number that does not fit is refused. The coverage run that
+  does not build says why in a note, a bridge that does not build says it in
+  one line, and the reason the changed lines are unknown is told.
+- Imports (also of several lines) and type aliases no longer count as code in
+  the estimate of executable lines; a skip that never closes counts as code.
+- The trends and the MCP tools show "—" or "Findings: not measured" for a run
+  where nobody looked, not 0.
+- The coverage of a run is compared only with a baseline of the same scope.
 - A build that fails says which target and why: the note `build_failed` names
   the targets and the first lines of the compiler error (a BUILD file that
   cannot be read, with its file and line), the ruling of `tests` names the
@@ -588,6 +621,13 @@
   default.** `POST /admin/users` with `"role": ""` and `POST /sessions` with
   `"tenant": ""` are 400s that name the field; the default is for what was not
   sent.
+- The failed tests and the uncovered files of a run are sent to the server and
+  stored.
+- The baseline of a commit is that of the complete run that started last, and
+  a replaced run keeps when its commit was first seen.
+- The history of findings continues across a change of the default branch, and
+  the findings of runs stored before they were compared are `not_compared`.
+- A 401 or a 403 on the gate is refused with the reason, like the other calls.
 
 - **Fixed: an evidence without the field its subtype needs, or with more than
   one content, is refused (400).** `{"architecture":{"violation":[]}}` and an
@@ -1136,6 +1176,14 @@
   Same `read` scope as `GET /findings`.
 
 ### MCP
+
+- **Fixed: `gavel_coverage` with `files` or `packages` no longer answers the
+  whole project when one project was not measured**, it names what has no data;
+  it takes `./path` and absolute paths, says whose gate the rulings are, and
+  `rule` takes `ruff:F401` as the answers print it. `gavel_lint_file` counts the
+  new findings of other files of the target it leaves out, and "no new
+  findings" of an incomplete analysis says it is of the part that ran. Any input
+  given empty is refused.
 
 - **Every tool says what it was judged against, and `gavel_coverage` answers
   what it was asked.** `gavel_lint_file`, `gavel_findings`, `gavel_arch` and

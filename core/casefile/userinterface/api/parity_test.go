@@ -140,19 +140,13 @@ func runOnTheServer(t *testing.T, handler *casefilev1.Handler, projectID, commit
 	return summary
 }
 
-type neverParsed struct{}
-
-func (neverParsed) ParsePerLine([]byte) (map[string]map[int]int, error) {
-	return map[string]map[int]int{"core/known/known.go": {1: 1, 2: 1}}, nil
-}
-
 type everyLineExecutable struct{}
 
 func (everyLineExecutable) PackageOf(_, file string) (string, bool)        { return path.Dir(file), true }
 func (everyLineExecutable) ExecutableLines(_, _ string, lines []int) []int { return lines }
 
 func TestANewFileNobodyMeasuredFailsTheSameLocallyAndOnTheServer(t *testing.T) {
-	measured, err := measurenewcode.NewHandler(neverParsed{}, everyLineExecutable{}).Execute(context.Background(), mustQuery(t,
+	measured, err := measurenewcode.NewHandler(everyLineExecutable{}).Execute(context.Background(), mustQuery(t,
 		map[string][]int{"core/refund/refund.go": {1, 2, 3, 4, 5, 6, 7, 8}},
 	))
 	require.NoError(t, err)
@@ -168,7 +162,7 @@ func TestANewFileNobodyMeasuredFailsTheSameLocallyAndOnTheServer(t *testing.T) {
 
 func mustQuery(t *testing.T, changed map[string][]int) measurenewcode.Query {
 	t.Helper()
-	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), changed, targetscope.New(projecttest.TargetPattern(t, "//core/..."), nil), "/ws", nil)
+	query, err := measurenewcode.NewQuery(map[string]map[int]int{"core/known/known.go": {1: 1, 2: 1}}, changed, targetscope.New(projecttest.TargetPattern(t, "//core/..."), nil), "/ws", nil)
 	require.NoError(t, err)
 	return query
 }

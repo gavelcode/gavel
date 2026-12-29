@@ -28,6 +28,9 @@ type Result struct {
 	UnanalyzedTools   []string
 	ReportedTools     []string
 	NewCodeUnmeasured bool
+
+	NewCodeReason        string
+	NewCodeBranchMissing bool
 }
 
 type RawFile struct {

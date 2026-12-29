@@ -31,6 +31,7 @@ go_test(
         "bindir_test.go",
         "bridge_test.go",
         "collector_test.go",
+        "command_test.go",
         "coverage_test.go",
         "failures_internal_test.go",
         "fakes_test.go",

@@ -109,7 +109,8 @@ func TestRunLintFile_WithFindings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, result, "main.go")
 	assert.Contains(t, result, "unused var")
-	assert.NotContains(t, result, "other.go")
+	assert.NotContains(t, result, "unchecked")
+	assert.Contains(t, result, "1 new finding in other files of the same target: other.go")
 }
 
 func TestRunLintFile_NoFindings(t *testing.T) {

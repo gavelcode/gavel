@@ -122,10 +122,11 @@ type ProjectSummary struct {
 	Coverage    float64
 	Violations  int
 
-	NewViolations   int
-	NotCompared     string
-	NotJudged       bool
-	CoverageDisplay CoverageDisplay
+	NewViolations        int
+	ArchitectureMeasured bool
+	NotCompared          string
+	NotJudged            bool
+	CoverageDisplay      CoverageDisplay
 }
 
 func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
@@ -165,8 +166,11 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 			coverageCol = figures.Figure(proj.Coverage).Text()
 		}
 		archCol := "—"
-		if proj.Violations > 0 {
+		switch {
+		case proj.Violations > 0:
 			archCol = Counts{Violations: proj.Violations, NewViolations: proj.NewViolations, NotCompared: proj.NotCompared}.violationsText()
+		case proj.ArchitectureMeasured:
+			archCol = "0"
 		}
 		rows += fmt.Sprintf("  %-*s  %s      %10s  %10s  %s\n",
 			nameW, proj.Name, verdict, findingsCol, coverageCol, archCol)

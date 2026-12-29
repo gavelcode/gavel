@@ -79,6 +79,13 @@ func netChange(introduced, fixed int, compared bool) int {
 	return introduced - fixed
 }
 
+func serverProjectKeyOf(opts runOptions) string {
+	if opts.ServerURL == "" {
+		return ""
+	}
+	return opts.ProjectKey
+}
+
 func mapSubmitResult(res submit.Result, collected collectevidence.Result, projectName string, opts runOptions) ProjectResult {
 	return ProjectResult{
 		Name:                   projectName,
@@ -112,10 +119,10 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		},
 		Newness:                   newnessOf(collected, res.Delta, opts.Absolute),
 		FirstRun:                  res.BaselineCreated,
-		RawSARIFDocs:              collected.SARIFDocs,
-		RawLCOV:                   collected.RawLCOV,
 		BuildWarning:              collected.BuildWarning,
 		CoverageNotes:             notesOf(collected),
+		ComparedBranch:            opts.ComparedBranch,
+		ServerProjectKey:          serverProjectKeyOf(opts),
 		NoCoverageData:            collected.NoCoverageData || collected.CoverageEmpty,
 		CoverageLostToFailedTests: collected.CoverageWarning == collectevidence.CoverageWarningTestsFailed && collected.NoCoverageData,
 		UnanalyzedTools:           collected.UnanalyzedTools,

@@ -110,7 +110,7 @@ func evaluateComparison(rule Rule, compared *comparison.Comparison) (bool, strin
 				detail = combineDetails(detail, "coverage delta "+condition.MeasuredText()+" (min "+condition.LimitText()+")")
 			}
 		} else {
-			notCompared = "coverage change not compared: the baseline has no coverage"
+			notCompared = "coverage change not compared: " + compared.WhyCoverageChangeIsUnknown()
 		}
 	}
 

@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	"github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -40,7 +41,11 @@ func followedOn(t *testing.T, branch string, ids ...projectvo.ProjectID) []listf
 func totalsOf(items []findingshistory.Day) []int {
 	totals := make([]int, 0, len(items))
 	for _, item := range items {
-		totals = append(totals, item.TotalFindings)
+		if item.TotalFindings == nil {
+			totals = append(totals, -1)
+			continue
+		}
+		totals = append(totals, *item.TotalFindings)
 	}
 	return totals
 }
@@ -197,4 +202,52 @@ func TestFindingsHistoryFinderNeverCountsTheRunsOfAnotherTenant(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []int{2}, totalsOf(items))
+}
+
+func TestFindingsHistoryFinderKeepsTheLastMeasuredFigureAcrossARunWhereNobodyLooked(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewFindingsHistoryFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	at := time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC)
+	saveAnalysis(t, testDB, project, "measured", at, true, severities(5)...)
+	saveRunNobodyLookedAt(t, testDB, project, "unmeasured", at.Add(24*time.Hour))
+
+	items, err := finder.TotalsByDay(context.Background(), testTenantID, followedOn(t, "main", project.ID()), historyDays("2026-03-02", 2))
+
+	require.NoError(t, err)
+	assert.Equal(t, []int{5, 5}, totalsOf(items))
+}
+
+func TestFindingsHistoryFinderSaysUnknownForADayWhoseOnlyRunsDidNotLookForFindings(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewFindingsHistoryFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	saveRunNobodyLookedAt(t, testDB, project, "unmeasured", time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC))
+
+	items, err := finder.TotalsByDay(context.Background(), testTenantID, followedOn(t, "main", project.ID()), historyDays("2026-03-01", 3))
+
+	require.NoError(t, err)
+	assert.Equal(t, []int{0, -1, -1}, totalsOf(items))
+}
+
+func followedAfterRename(t *testing.T, branch, former string, id projectvo.ProjectID) []listfindings.ProjectBranch {
+	t.Helper()
+	followed := followedOn(t, branch, id)
+	followed[0].Former = []casefilevo.Branch{casefiletest.Branch(t, former)}
+	return followed
+}
+
+func TestFindingsHistoryFinderKeepsThePastOfAFormerDefaultBranchUntilTheNewOneHasARun(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewFindingsHistoryFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	at := time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)
+	saveAnalysisOn(t, testDB, project, "master", "old", at, true, severities(9)...)
+	saveAnalysisOn(t, testDB, project, "main", "new", at.Add(48*time.Hour), true, severities(2)...)
+	saveAnalysisOn(t, testDB, project, "master", "stale", at.Add(72*time.Hour), true, severities(30)...)
+
+	items, err := finder.TotalsByDay(context.Background(), testTenantID, followedAfterRename(t, "main", "master", project.ID()), historyDays("2026-03-01", 5))
+
+	require.NoError(t, err)
+	assert.Equal(t, []int{9, 9, 2, 2, 2}, totalsOf(items))
 }

@@ -66,10 +66,22 @@ func saveAnalysis(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, sh
 
 func saveAnalysisOn(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, branch, sha string, startedAt time.Time, judged bool, severities ...finding.Severity) string {
 	t.Helper()
+	return saveRun(t, testDB, project, branch, sha, startedAt, judged, true, severities...)
+}
+
+func saveRunNobodyLookedAt(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, sha string, startedAt time.Time) string {
+	t.Helper()
+	return saveRun(t, testDB, project, "main", sha, startedAt, true, false)
+}
+
+func saveRun(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, branch, sha string, startedAt time.Time, judged, looked bool, severities ...finding.Severity) string {
+	t.Helper()
 	repo := casefilepostgres.NewRepository(testDB)
 	caseFile := newCaseFileAt(t, project.ID(), sha, branch, startedAt)
-	if len(severities) > 0 {
+	if looked {
 		require.NoError(t, caseFile.AddEvidence(severityEvidence(t, severities...), time.Now().UTC()))
+	} else {
+		require.NoError(t, caseFile.AddEvidence(newCoverageEvidence(t), time.Now().UTC()))
 	}
 	if judged {
 		caseFile, err := judgedCaseFile(t, repo, caseFile, newTestVerdict(t))
@@ -99,9 +111,9 @@ func TestLatestAnalysisFinderAnswersEveryProjectWithItsLatestCaseFile(t *testing
 	require.NoError(t, err)
 	require.Len(t, analyses, 2, "a project without case files has no entry")
 	assert.Equal(t, "fail", analyses[alpha.ID().String()].Verdict)
-	assert.Equal(t, 4, analyses[alpha.ID().String()].TotalFindings)
+	assert.Equal(t, 4, *analyses[alpha.ID().String()].TotalFindings)
 	assert.Equal(t, map[string]int{"error": 1, "warning": 2, "note": 1}, analyses[alpha.ID().String()].SeverityCounts)
-	assert.Equal(t, 2, analyses[beta.ID().String()].TotalFindings)
+	assert.Equal(t, 2, *analyses[beta.ID().String()].TotalFindings)
 	assert.Equal(t, map[string]int{"note": 2}, analyses[beta.ID().String()].SeverityCounts)
 	assert.NotContains(t, analyses, gamma.ID().String())
 }
@@ -119,7 +131,7 @@ func TestLatestAnalysisFinderIgnoresANewerRunThatIsNotJudgedYet(t *testing.T) {
 	analysis, found := analyses[project.ID().String()]
 	require.True(t, found)
 	assert.Equal(t, "fail", analysis.Verdict)
-	assert.Equal(t, 1, analysis.TotalFindings)
+	assert.Equal(t, 1, *analysis.TotalFindings)
 	assert.Equal(t, map[string]int{"error": 1}, analysis.SeverityCounts)
 }
 
@@ -148,7 +160,7 @@ func TestLatestAnalysisFinderCountsAFindingReportedTwiceOnce(t *testing.T) {
 
 	require.NoError(t, err)
 	analysis := analyses[project.ID().String()]
-	assert.Equal(t, 1, analysis.TotalFindings)
+	assert.Equal(t, 1, *analysis.TotalFindings)
 	assert.Equal(t, map[string]int{"warning": 1}, analysis.SeverityCounts)
 }
 
@@ -169,14 +181,14 @@ func TestLatestAnalysisFinderBreaksATieOnStartedAtByCreationThenId(t *testing.T)
 	for range 3 {
 		analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 		require.NoError(t, err)
-		assert.Equal(t, wantedFindings, analyses[project.ID().String()].TotalFindings, "the greatest id wins a full tie, every time")
+		assert.Equal(t, wantedFindings, *analyses[project.ID().String()].TotalFindings, "the greatest id wins a full tie, every time")
 	}
 
 	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = '2026-03-01T11:00:00Z' WHERE id = ?", second)
 	require.NoError(t, err)
 	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 	require.NoError(t, err)
-	assert.Equal(t, 2, analyses[project.ID().String()].TotalFindings, "the later created wins before the id is looked at")
+	assert.Equal(t, 2, *analyses[project.ID().String()].TotalFindings, "the later created wins before the id is looked at")
 }
 
 func TestLatestAnalysisFinderNeverAnswersForAnotherTenant(t *testing.T) {
@@ -254,8 +266,8 @@ func TestLatestAnalysisFinderAnswersOnlyForTheBranchItWasAskedFor(t *testing.T) 
 	onFeature, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "feature/x", project.ID()))
 	require.NoError(t, err)
 
-	assert.Equal(t, 1, onMain[project.ID().String()].TotalFindings)
-	assert.Equal(t, 2, onFeature[project.ID().String()].TotalFindings)
+	assert.Equal(t, 1, *onMain[project.ID().String()].TotalFindings)
+	assert.Equal(t, 2, *onFeature[project.ID().String()].TotalFindings)
 }
 
 func TestLatestAnalysisFinderAnswersNothingForABranchThatWasNeverAnalysed(t *testing.T) {
@@ -284,8 +296,38 @@ func TestLatestAnalysisFinderFollowsADifferentBranchForEachProject(t *testing.T)
 	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, followed)
 
 	require.NoError(t, err)
-	assert.Equal(t, 1, analyses[alpha.ID().String()].TotalFindings)
-	assert.Equal(t, 1, analyses[beta.ID().String()].TotalFindings)
+	assert.Equal(t, 1, *analyses[alpha.ID().String()].TotalFindings)
+	assert.Equal(t, 1, *analyses[beta.ID().String()].TotalFindings)
 	assert.Equal(t, map[string]int{"note": 1}, analyses[alpha.ID().String()].SeverityCounts)
 	assert.Equal(t, map[string]int{"note": 1}, analyses[beta.ID().String()].SeverityCounts)
+}
+
+func TestLatestAnalysisFinderDoesNotAnswerZeroFindingsWhenNobodyLooked(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "unlooked")
+	saveRunNobodyLookedAt(t, testDB, project, "coverage-only", analysisEpoch)
+
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
+
+	require.NoError(t, err)
+	analysis, found := analyses[project.ID().String()]
+	require.True(t, found)
+	assert.Equal(t, "fail", analysis.Verdict)
+	assert.Nil(t, analysis.TotalFindings)
+	assert.Empty(t, analysis.SeverityCounts)
+}
+
+func TestLatestAnalysisFinderAnswersZeroWhenSomebodyLookedAndFoundNothing(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "clean")
+	saveAnalysis(t, testDB, project, "clean", analysisEpoch, true)
+
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
+
+	require.NoError(t, err)
+	analysis := analyses[project.ID().String()]
+	require.NotNil(t, analysis.TotalFindings)
+	assert.Zero(t, *analysis.TotalFindings)
 }

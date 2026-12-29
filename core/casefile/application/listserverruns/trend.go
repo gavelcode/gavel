@@ -16,8 +16,8 @@ type Trend struct {
 	LatestCoverage    *float64
 	CoverageChange    *float64
 	CoverageDirection Direction
-	LatestFindings    int
-	FindingsChange    int
+	LatestFindings    *int
+	FindingsChange    *int
 	FindingsDirection Direction
 }
 
@@ -30,10 +30,14 @@ func trendOf(runs []RunView) Trend {
 	trend := Trend{
 		Runs:              len(runs),
 		LatestCoverage:    newest.CoveragePercent,
-		LatestFindings:    newest.TotalFindings,
-		FindingsChange:    newest.TotalFindings - oldest.TotalFindings,
-		FindingsDirection: directionOf(float64(oldest.TotalFindings - newest.TotalFindings)),
+		FindingsDirection: Steady,
 		CoverageDirection: Steady,
+	}
+	if latest, earliest, measured := measuredEnds(runs); measured {
+		change := *latest - *earliest
+		trend.LatestFindings = latest
+		trend.FindingsChange = &change
+		trend.FindingsDirection = directionOf(float64(*earliest - *latest))
 	}
 	for _, run := range runs {
 		if run.Approved() {
@@ -46,6 +50,19 @@ func trendOf(runs []RunView) Trend {
 		trend.CoverageDirection = directionOf(change)
 	}
 	return trend
+}
+
+func measuredEnds(runs []RunView) (latest, earliest *int, measured bool) {
+	for _, run := range runs {
+		if run.TotalFindings == nil {
+			continue
+		}
+		if latest == nil {
+			latest = run.TotalFindings
+		}
+		earliest = run.TotalFindings
+	}
+	return latest, earliest, latest != nil
 }
 
 func directionOf(change float64) Direction {

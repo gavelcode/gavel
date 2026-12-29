@@ -526,8 +526,8 @@ paths:
         included. The value of a day is the state at its end: for each project
         of the gavelspace, `total_findings` of the last judged run on the
         branch the project follows whose commit was first seen before the end
-        of that day, however old that run is; a project without any adds
-        nothing. A day without
+        of that day, however old that run is, among the runs that looked for
+        findings; a project without any adds nothing. A day without
         runs keeps the value of the day before.
       operationId: getFindingsHistory
       tags: [findings]
@@ -663,6 +663,10 @@ components:
         total_findings:
           type: integer
           format: int32
+          nullable: true
+          description: |
+            Null when nobody looked for findings in the run: no findings
+            evidence was sent, which is not the same as none found.
         new_findings:
           type: integer
           format: int32
@@ -739,9 +743,10 @@ components:
         failed_for_what_is_new:
           type: boolean
           description: >-
-            True when the ruling failed for what the run brought (new findings, new
-            violations, a new code coverage under the minimum), not only for what was
-            already there. Absent in an answer from a server that predates it.
+            True when the ruling failed for what the run brought (new findings or
+            new violations), not only for what was already there. It is never true for the coverage of new code, and
+            the rulings of a stored run (`GET /casefiles/{id}`) do not carry it.
+            Absent in an answer from a server that predates it.
 
     CaseFileList:
       type: object
@@ -833,6 +838,11 @@ components:
           format: date
         total_findings:
           type: integer
+          nullable: true
+          description: |
+            Null when no judged run of the day, or before it, looked for
+            findings. A day without a measured run keeps the last figure that
+            was measured.
 
     Baseline:
       type: object
@@ -879,6 +889,20 @@ components:
           description: |
             The coverage percentage the baseline stands for. Absent or null
             when the baseline does not know it.
+        coverage_scope:
+          type: object
+          required: [pattern]
+          properties:
+            pattern:
+              type: string
+            excludes:
+              type: array
+              items:
+                type: string
+          description: |
+            The scope the coverage of the baseline was measured over: the
+            target pattern and the excludes of the project. Absent when the
+            baseline does not know it, which is then compared as before.
         finding_origins:
           type: object
           additionalProperties:
@@ -1145,6 +1169,11 @@ components:
           type: array
           items:
             type: string
+        uncovered_files:
+          type: array
+          items:
+            type: string
+          description: Files with new lines that no test covers.
 
     IngestLicense:
       type: object
@@ -1285,3 +1314,8 @@ components:
         new_code_gap:
           type: boolean
           description: True when the client could not measure the coverage of the new code.
+        failed_tests:
+          type: array
+          items:
+            type: string
+          description: Names of the tests that failed; the ruling names them.

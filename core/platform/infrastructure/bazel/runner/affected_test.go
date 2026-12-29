@@ -1,9 +1,11 @@
 package runner
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -241,4 +243,50 @@ func TestReadsFile_ABridgeMayReadAnyFileSoTheRunGoesOnWithoutAsking(t *testing.T
 	require.NoError(t, err)
 	assert.True(t, read)
 	assert.Empty(t, fake.calls)
+}
+
+type deadlineRecorder struct {
+	hadDeadline bool
+	err         error
+}
+
+func (r *deadlineRecorder) Run(ctx context.Context, _, _ string, _ ...string) ([]byte, []byte, error) {
+	_, r.hadDeadline = ctx.Deadline()
+	return []byte("pkg/data\n"), nil, r.err
+}
+
+func TestTheQueriesAreLimitedOnlyByTheTimeOfTheRun(t *testing.T) {
+	recorder := &deadlineRecorder{}
+	resolver := NewBazelTargetResolver(recorder)
+
+	_, err := resolver.FindOwnerTarget(t.Context(), "/ws", "pkg/data/a.go")
+
+	require.NoError(t, err)
+	assert.False(t, recorder.hadDeadline, "no limit of its own: the run says how long it may take")
+}
+
+func TestAQueryCutByTheTimeOfTheRunSaysSoAndNotSignalKilled(t *testing.T) {
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	resolver := NewBazelTargetResolver(&deadlineRecorder{err: errors.New("signal: killed")})
+
+	_, err := resolver.FindOwnerTarget(ctx, "/ws", "pkg/data/a.go")
+
+	var failed RunFailedError
+	require.ErrorAs(t, err, &failed)
+	assert.Equal(t, "the time allowed for the run (--timeout) ran out while bazel was working", failed.Reason)
+	assert.True(t, failed.OfTheWorkspace())
+	assert.NotContains(t, err.Error(), "signal: killed")
+}
+
+func TestAReadsFileQueryCutByTheInterruptionOfTheRunSaysSo(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	resolver := NewBazelTargetResolver(&deadlineRecorder{err: errors.New("signal: killed")})
+
+	_, err := resolver.ReadsFile(ctx, "/ws", "//pkg/data:all", "pkg/data/a.go", map[string][]string{"go": {"golangci-lint"}}, false)
+
+	var failed RunFailedError
+	require.ErrorAs(t, err, &failed)
+	assert.Equal(t, "the run was interrupted while bazel was working", failed.Reason)
 }

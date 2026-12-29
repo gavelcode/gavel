@@ -409,3 +409,14 @@ func TestReportTreatsANegativePullRequestAsNone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 0, publisher.commentedPR)
 }
+
+func TestReport_AnOptionGivenEmptyIsRefusedNotReadAsEverything(t *testing.T) {
+	for _, flag := range []string{"--project", "--commit"} {
+		t.Run(flag, func(t *testing.T) {
+			_, err := runReport(t.TempDir(), &fakePublisher{}, flag, "")
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), flag+" was given empty")
+		})
+	}
+}

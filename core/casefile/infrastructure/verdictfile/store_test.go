@@ -444,3 +444,15 @@ func writeVerdictFixture(t *testing.T, workspace, project, body string) {
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "verdict.json"), []byte(body), 0o644))
 }
+
+func TestWhetherTheRunWasComparedSurvivesTheFile(t *testing.T) {
+	workspace := t.TempDir()
+	saved := storedverdicts.Verdict{Name: "core", Outcome: "pass", Compared: true, Delta: &storedverdicts.Delta{HasPrevious: true}}
+	require.NoError(t, verdictfile.Store{}.Save(context.Background(), workspace, []storedverdicts.Verdict{saved}))
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.True(t, loaded.Verdicts[0].Compared)
+}

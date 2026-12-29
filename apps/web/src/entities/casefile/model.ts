@@ -10,7 +10,7 @@ export interface CaseFile {
   branch: string;
   startedAt: string;
   verdictOutcome: string;
-  totalFindings: number;
+  totalFindings: number | null;
   newFindings: number;
   existingFindings: number;
   resolvedFindings: number;

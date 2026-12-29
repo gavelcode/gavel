@@ -13,7 +13,7 @@ type CaseFileDetail struct {
 	Branch           string
 	StartedAt        time.Time
 	VerdictOutcome   string
-	TotalFindings    int
+	TotalFindings    *int
 	NewFindings      int
 	ExistingFindings int
 	ResolvedFindings int

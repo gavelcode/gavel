@@ -71,7 +71,7 @@ export function ProjectsTab() {
                     <td className="px-4 py-3">
                       <VerdictBadge outcome={p.latestVerdict} />
                     </td>
-                    <td className="px-4 py-3">{p.totalFindings}</td>
+                    <td className="px-4 py-3">{p.totalFindings ?? "—"}</td>
                     <td className="px-4 py-3">{p.defaultBranch}</td>
                     <td className="px-4 py-3">
                       <span title={p.createdAt}>{timeAgo(p.createdAt)}</span>

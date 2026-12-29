@@ -8,15 +8,18 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/lcov"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
@@ -82,6 +85,9 @@ Exit code 0 means all projects passed. Exit code 1 means one or more failed.`,
 }
 
 func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
+	if opts.Timeout <= 0 {
+		return fmt.Errorf("--timeout must be longer than zero, got %s", opts.Timeout)
+	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), opts.Timeout)
 	defer cancel()
 	writer := cmd.OutOrStdout()
@@ -129,8 +135,6 @@ func commandOf(workspace string, opts RunOptions, changed func(string) bool) (ju
 		return judgeworkspace.Command{}, errors.New("--pr-number must be a positive number")
 	}
 	options := []judgeworkspace.CommandOption{
-		judgeworkspace.WithConfig(opts.Config),
-		judgeworkspace.WithServer(opts.ServerURL, opts.ServerToken),
 		judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{
 			Number: opts.PRNumber,
 			Title:  opts.PRTitle,
@@ -169,6 +173,15 @@ func commandOf(workspace string, opts RunOptions, changed func(string) bool) (ju
 
 func givenOptions(opts RunOptions, changed func(string) bool) []judgeworkspace.CommandOption {
 	var given []judgeworkspace.CommandOption
+	if changed("server") || opts.ServerURL != "" {
+		given = append(given, judgeworkspace.WithServerAddress(opts.ServerURL))
+	}
+	if changed("token") || opts.ServerToken != "" {
+		given = append(given, judgeworkspace.WithServerToken(opts.ServerToken))
+	}
+	if changed("config") || opts.Config != "" {
+		given = append(given, judgeworkspace.WithConfig(opts.Config))
+	}
 	if changed("project") || opts.Project != "" {
 		given = append(given, judgeworkspace.WithProject(opts.Project))
 	}
@@ -189,6 +202,8 @@ func pullRequestFlagMessage(invalid judgeworkspace.PullRequestError) string {
 	switch invalid.Problem {
 	case judgeworkspace.NumberNotPositive:
 		return flag + " must be a positive number"
+	case judgeworkspace.NumberTooLarge:
+		return flag + " must be a number from 1 to 2147483647"
 	case judgeworkspace.NeedsTheTitle:
 		return flag + " is required with --pr-number: a pull request is filed with a title"
 	}
@@ -206,8 +221,9 @@ func summariesOf(results []judgeworkspace.ProjectResult) []render.ProjectSummary
 			Coverage:    projResult.CoveragePercent,
 			Violations:  projResult.Newness.TotalViolations,
 
-			NewViolations: projResult.Newness.NewViolations,
-			NotCompared:   notComparedOf(projResult.Newness),
+			NewViolations:        projResult.Newness.NewViolations,
+			ArchitectureMeasured: projResult.ArchitectureCollected,
+			NotCompared:          notComparedOf(projResult.Newness),
 
 			NotJudged: !projResult.Judged(),
 
@@ -229,9 +245,18 @@ func warnGateAdopted(stderr io.Writer, results []judgeworkspace.ProjectResult) e
 	return nil
 }
 
-func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts Options, startedAt time.Time) error {
+func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, skipped []judgeworkspace.SkippedProject, opts Options, startedAt time.Time) error {
 	if opts.JSONOutput {
-		return outputjson.Write(writer, results)
+		if err := outputjson.Write(writer, results, skipped); err != nil {
+			return fmt.Errorf("write the JSON answer: %w", err)
+		}
+		return nil
+	}
+	if len(results) == 0 && len(skipped) > 0 {
+		if _, err := fmt.Fprintln(writer, "Nothing was looked at: every project was skipped, see the warnings."); err != nil {
+			return fmt.Errorf("write the answer: %w", err)
+		}
+		return nil
 	}
 	elapsed := time.Since(startedAt)
 	for _, projResult := range results {
@@ -257,7 +282,7 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, countsOf(projResult), projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPreviousFindings, archSummaryOf(projResult))); err != nil {
+		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPreviousFindings, whyNotCompared(projResult), archSummaryOf(projResult))); err != nil {
 			return err
 		}
 		for i, rl := range projResult.Rulings {
@@ -321,11 +346,17 @@ func emitSARIF(writer io.Writer, results []judgeworkspace.ProjectResult, opts Op
 	if opts.OutputSARIF == "" {
 		return nil
 	}
-	docs := make([][]byte, 0)
+	var report sarif.Report
 	for _, r := range results {
-		docs = append(docs, r.RawSARIFDocs...)
+		report.Findings = append(report.Findings, r.Findings...)
+		report.ToolFailures = append(report.ToolFailures, r.ToolFailures...)
+		for _, reported := range r.ReportedTools {
+			if !slices.Contains(report.ReportedTools, reported) {
+				report.ReportedTools = append(report.ReportedTools, reported)
+			}
+		}
 	}
-	if err := sarif.Write(opts.OutputSARIF, docs); err != nil {
+	if err := sarif.Write(opts.OutputSARIF, report); err != nil {
 		return fmt.Errorf("write SARIF output: %w", err)
 	}
 	if !opts.JSONOutput {
@@ -345,16 +376,11 @@ func emitLCOV(writer io.Writer, results []judgeworkspace.ProjectResult, opts Opt
 	if opts.OutputLCOV == "" {
 		return nil
 	}
-	var merged []byte
+	var files []evidencedto.FileCoverage
 	for _, r := range results {
-		if len(r.RawLCOV) == 0 {
-			continue
-		}
-		merged = append(merged, r.RawLCOV...)
-		if merged[len(merged)-1] != '\n' {
-			merged = append(merged, '\n')
-		}
+		files = append(files, r.CoverageByFile...)
 	}
+	merged := lcov.Of(files)
 	if len(merged) == 0 {
 		return nil
 	}
@@ -397,6 +423,13 @@ func explained(err error) error {
 		return fmt.Errorf("%w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml", err)
 	}
 	return err
+}
+
+func whyNotCompared(result judgeworkspace.ProjectResult) string {
+	if result.AnalysisIncomplete() {
+		return "the analysis is incomplete"
+	}
+	return ""
 }
 
 func archSummaryOf(result judgeworkspace.ProjectResult) render.ArchSummary {

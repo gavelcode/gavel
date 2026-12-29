@@ -80,3 +80,30 @@ func notesOfJudge(resp judgeResponse) []projectNotes {
 func incompleteIn(projects []projectNotes) bool {
 	return slices.ContainsFunc(projects, func(each projectNotes) bool { return each.incomplete })
 }
+
+func byThePartThatRan(incomplete bool) string {
+	if incomplete {
+		return " by the part of the analysis that ran"
+	}
+	return ""
+}
+
+type skippedProject struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+func saySkipped(skipped []skippedProject, looked bool, answer string) string {
+	if len(skipped) == 0 {
+		return answer
+	}
+	parts := make([]string, 0, len(skipped))
+	for _, each := range skipped {
+		parts = append(parts, each.Name+" ("+each.Reason+")")
+	}
+	block := "Not looked at: " + strings.Join(parts, "; ") + ".\n\n"
+	if !looked {
+		return block + "Nothing was looked at.\n"
+	}
+	return block + answer
+}

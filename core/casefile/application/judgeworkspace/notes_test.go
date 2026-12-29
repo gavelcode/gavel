@@ -152,6 +152,10 @@ func TestCoverageThatWasNotMeasuredSaysWhyWithTheRealReason(t *testing.T) {
 			result.NoCoverageData = true
 			result.Rulings = []finalize.RulingView{{Subtype: "tests", Passed: false, Detail: "2 tests failed"}}
 		}, "Coverage was not measured: 2 tests failed."},
+		"the ruling that already says it": {func(result *judgeworkspace.ProjectResult) {
+			result.NoCoverageData = true
+			result.Rulings = []finalize.RulingView{{Subtype: "coverage", Passed: false, Detail: "coverage was not measured: no coverage data"}}
+		}, "Coverage was not measured: no coverage data."},
 		"a report with no line to count": {func(result *judgeworkspace.ProjectResult) {
 			result.NoCoverageData = true
 			result.CoverageNotes = []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNothingToCount}}
@@ -183,7 +187,7 @@ func TestCoverageMeasuredButIncompleteSaysWhyAndTheChangedLinesAreTheirOwnNote(t
 		result.CoverageNotes = []judgeworkspace.CoverageNote{
 			{Kind: judgeworkspace.CoverageIncompleteTestsFailed, Reason: "//a:test failed"},
 			{Kind: judgeworkspace.TestRunIncomplete, Reason: "interrupted"},
-			{Kind: judgeworkspace.ChangedLinesUndetermined},
+			{Kind: judgeworkspace.ChangedLinesBranchMissing},
 		}
 	})
 
@@ -197,6 +201,18 @@ func TestCoverageMeasuredButIncompleteSaysWhyAndTheChangedLinesAreTheirOwnNote(t
 	}, texts(notes))
 }
 
+func TestTheChangedLinesNoteGivesTheReasonGitOrTheDiskGave(t *testing.T) {
+	result := lookedAt(func(result *judgeworkspace.ProjectResult) {
+		result.CoverageNotes = []judgeworkspace.CoverageNote{
+			{Kind: judgeworkspace.ChangedLinesUndetermined, Reason: "git show-ref: fatal: detected dubious ownership in repository at '/ws'"},
+		}
+	})
+
+	assert.Equal(t, []string{
+		"The lines changed since the default branch could not be determined: git show-ref: fatal: detected dubious ownership in repository at '/ws'.",
+	}, texts(result.Notes()))
+}
+
 func TestTheNotesComeInTheOrderOfWhatStopsOneFromTrustingTheVerdict(t *testing.T) {
 	result := judgeworkspace.ProjectResult{
 		Name:                  "core",
@@ -205,7 +221,7 @@ func TestTheNotesComeInTheOrderOfWhatStopsOneFromTrustingTheVerdict(t *testing.T
 		UnanalyzedTools:       []string{"pmd"},
 		NoCoverageData:        true,
 		ToolFailures:          []evidencedto.ToolFailure{{Tool: "revive", Reason: "boom"}},
-		CoverageNotes:         []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}},
+		CoverageNotes:         []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesBranchMissing}},
 	}
 
 	assert.Equal(t, []judgeworkspace.NoteCode{
@@ -248,4 +264,62 @@ func TestARunOverOneFileDoesNotSayThatTheOtherToolsHadNoTargets(t *testing.T) {
 
 	assert.Equal(t, []judgeworkspace.NoteCode{judgeworkspace.NoteToolAnalysedNothing}, codes(whole.Notes()))
 	assert.Empty(t, file.Notes())
+}
+
+func TestAStoredVerdictSaysWhetherTheRunWasComparedWithTheBaseline(t *testing.T) {
+	cases := map[string]struct {
+		findings judgeworkspace.Comparison
+		want     bool
+	}{
+		"compared":    {judgeworkspace.Compared, true},
+		"no baseline": {judgeworkspace.NoBaseline, false},
+		"absolute":    {judgeworkspace.AbsoluteRun, false},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			result := judgeworkspace.ProjectResult{Name: "core", Newness: judgeworkspace.Newness{Findings: each.findings}}
+
+			assert.Equal(t, each.want, result.Stored().Compared)
+		})
+	}
+}
+
+func TestTheChangedLinesNoteNamesTheBranchThatWasLookedForAndWhereToChangeIt(t *testing.T) {
+	cases := map[string]struct {
+		note judgeworkspace.CoverageNote
+		set  func(*judgeworkspace.ProjectResult)
+		want string
+	}{
+		"local": {
+			note: judgeworkspace.CoverageNote{Kind: judgeworkspace.ChangedLinesBranchMissing},
+			set:  func(result *judgeworkspace.ProjectResult) { result.ComparedBranch = "main" },
+			want: "The lines changed since the default branch (main) could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml.",
+		},
+		"with a server": {
+			note: judgeworkspace.CoverageNote{Kind: judgeworkspace.ChangedLinesBranchMissing},
+			set: func(result *judgeworkspace.ProjectResult) {
+				result.ComparedBranch = "trunk"
+				result.ServerProjectKey = "core"
+			},
+			want: "The lines changed since the default branch (trunk) could not be determined: fetch that branch (fetch-depth: 0 in CI) or change it on the server, which follows it and not gavel.yaml: PUT /api/v1/projects/core/default-branch.",
+		},
+		"the branch is there and git failed": {
+			note: judgeworkspace.CoverageNote{Kind: judgeworkspace.ChangedLinesUndetermined, Reason: "no common history"},
+			set: func(result *judgeworkspace.ProjectResult) {
+				result.ComparedBranch = "develop"
+				result.ServerProjectKey = "core"
+			},
+			want: "The lines changed since the default branch (develop) could not be determined: no common history.",
+		},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			result := lookedAt(func(result *judgeworkspace.ProjectResult) {
+				result.CoverageNotes = []judgeworkspace.CoverageNote{each.note}
+				each.set(result)
+			})
+
+			assert.Equal(t, []string{each.want}, texts(result.Notes()))
+		})
+	}
 }

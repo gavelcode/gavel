@@ -19,11 +19,12 @@ const defaultFindingsLimit = 100
 type FindingsInput struct {
 	Gavelspace string `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
 	Project    string `json:"project,omitempty"    jsonschema:"Analyze only this project (omit for all projects)"`
-	Rule       string `json:"rule,omitempty"       jsonschema:"Keep only findings whose rule id matches (omit for all rules)"`
+	Rule       string `json:"rule,omitempty"       jsonschema:"Keep only findings whose rule id matches, as F401 or as the answers print it, ruff:F401 (omit for all rules)"`
 	Severity   string `json:"severity,omitempty"   jsonschema:"Keep only findings of this severity: error, warning, note (omit for all)"`
 	Limit      int    `json:"limit,omitempty"      jsonschema:"Maximum findings to list in detail; the by-rule summary always counts all matches (default 100)"`
 
 	IncludeAccepted bool `json:"include_accepted,omitempty" jsonschema:"Also list the findings that are already accepted by the baseline (default: only what is new, plus how many are accepted)"`
+	given           given
 }
 
 func RegisterFindings(server *mcp.Server, cli *executor.CLI) {
@@ -37,6 +38,9 @@ func RegisterFindings(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (string, error) {
+	if err := input.given.refuse(); err != nil {
+		return "", err
+	}
 	input.Severity = strings.TrimSpace(input.Severity)
 	if input.Severity != "" {
 		if err := evidencedto.CheckSeverity(input.Severity); err != nil {
@@ -60,6 +64,10 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		return "", fmt.Errorf("parse lint output: %w", err)
 	}
 
+	return saySkipped(resp.Skipped, len(resp.Projects) > 0, findingsAnswer(resp, input)), nil
+}
+
+func findingsAnswer(resp lintResponse, input FindingsInput) string {
 	notes := notesAndAgainst(notesOfLint(resp))
 	hasNotes := notesBlock(notesOfLint(resp)) != ""
 	incomplete := incompleteIn(notesOfLint(resp))
@@ -68,21 +76,21 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 	filtered := input.Rule != "" || input.Severity != ""
 	if len(found.all()) == 0 {
 		if countFindings(resp) > 0 && filtered {
-			return notes + noNewMatchAnswer(input, 0, len(filterFindings(resp, "", "").fresh)) + "\n", nil
+			return notes + noNewMatchAnswer(input, 0, len(filterFindings(resp, "", "").fresh)) + "\n"
 		}
 		if incomplete {
-			return notes + "No finding was reported by the part of the analysis that ran.\n", nil
+			return notes + "No finding was reported by the part of the analysis that ran.\n"
 		}
 		if len(unlooked) == len(resp.Projects) && hasNotes {
-			return notes, nil
+			return notes
 		}
-		return notes + noFindingsAnswer(resp), nil
+		return notes + noFindingsAnswer(resp)
 	}
 	if len(found.fresh) == 0 && !input.IncludeAccepted {
 		if filtered {
-			return notes + noNewMatchAnswer(input, len(found.accepted), len(filterFindings(resp, "", "").fresh)) + "\n", nil
+			return notes + noNewMatchAnswer(input, len(found.accepted), len(filterFindings(resp, "", "").fresh)) + "\n"
 		}
-		return notes + fmt.Sprintf("No new findings (%d already accepted).\n", len(found.accepted)), nil
+		return notes + fmt.Sprintf("No new findings (%d already accepted)%s.\n", len(found.accepted), byThePartThatRan(incomplete))
 	}
 
 	sortFindingsByPlace(found.fresh)
@@ -92,7 +100,7 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 	if limit <= 0 {
 		limit = defaultFindingsLimit
 	}
-	return notes + renderFindings(found, input.IncludeAccepted, limit), nil
+	return notes + renderFindings(found, input.IncludeAccepted, limit)
 }
 
 func projectsNobodyLooked(resp lintResponse) []string {
@@ -153,6 +161,7 @@ type sortedFindings struct {
 	fresh      []lintFinding
 	accepted   []lintFinding
 	uncompared []string
+	elsewhere  []lintFinding
 }
 
 func (found sortedFindings) all() []lintFinding {
@@ -164,7 +173,7 @@ func filterFindings(resp lintResponse, rule, severity string) sortedFindings {
 	for _, project := range resp.Projects {
 		uncompared := !project.compared()
 		for _, finding := range project.Findings {
-			if rule != "" && finding.RuleID != rule {
+			if rule != "" && finding.RuleID != rule && finding.Tool+":"+finding.RuleID != rule {
 				continue
 			}
 			if severity != "" && finding.Severity != severity {

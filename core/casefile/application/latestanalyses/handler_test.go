@@ -53,7 +53,7 @@ func TestNewHandlerPanicsOnNil(t *testing.T) {
 func TestExecuteAsksTheFinderOnceForEveryProject(t *testing.T) {
 	first, second := uuid.NewString(), uuid.NewString()
 	finder := &fakeFinder{analyses: map[string]latestanalyses.Analysis{
-		first: {Verdict: "pass", TotalFindings: 3, SeverityCounts: map[string]int{"error": 1, "note": 2}},
+		first: {Verdict: "pass", TotalFindings: counted(3), SeverityCounts: map[string]int{"error": 1, "note": 2}},
 	}}
 	query, err := latestanalyses.NewQuery(testTenant, []latestanalyses.Request{{ProjectID: first, Branch: "main"}, {ProjectID: second, Branch: "develop"}})
 	require.NoError(t, err)
@@ -65,7 +65,8 @@ func TestExecuteAsksTheFinderOnceForEveryProject(t *testing.T) {
 	assert.Equal(t, testTenant, finder.tenantID.String())
 	assert.Equal(t, []string{first, second}, []string{finder.projectIDs[0].String(), finder.projectIDs[1].String()})
 	assert.Equal(t, "pass", result.Analyses[first].Verdict)
-	assert.Equal(t, 3, result.Analyses[first].TotalFindings)
+	require.NotNil(t, result.Analyses[first].TotalFindings)
+	assert.Equal(t, 3, *result.Analyses[first].TotalFindings)
 	assert.Equal(t, map[string]int{"error": 1, "note": 2}, result.Analyses[first].SeverityCounts)
 	assert.Equal(t, []string{"main", "develop"}, finder.branches)
 	assert.NotContains(t, result.Analyses, second)
@@ -93,3 +94,5 @@ func TestExecuteReportsAFailureOfTheFinder(t *testing.T) {
 	require.ErrorIs(t, err, cause)
 	assert.Contains(t, err.Error(), "latest analyses")
 }
+
+func counted(count int) *int { return &count }

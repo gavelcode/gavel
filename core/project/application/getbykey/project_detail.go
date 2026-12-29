@@ -8,7 +8,7 @@ type ProjectDetail struct {
 	Name               string
 	DefaultBranch      string
 	LatestVerdict      string
-	TotalFindings      int
+	TotalFindings      *int
 	CreatedAt          time.Time
 	TargetPattern      string
 	Languages          []string

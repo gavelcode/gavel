@@ -209,7 +209,7 @@ func summariesOf(results []judgeworkspace.ProjectResult) []render.ProjectSummary
 			NewViolations: projResult.Newness.NewViolations,
 			NotCompared:   notComparedOf(projResult.Newness),
 
-			NotJudged:       !projResult.Judged(),
+			NotJudged: !projResult.Judged(),
 
 			CoverageDisplay: coverageDisplay(projResult),
 		})

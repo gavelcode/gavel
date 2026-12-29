@@ -76,13 +76,7 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		if len(unlooked) == len(resp.Projects) && hasNotes {
 			return notes, nil
 		}
-		if judged := judgedNames(resp); len(judged) < len(resp.Projects) {
-			if len(judged) == 0 {
-				return notes, nil
-			}
-			return notes + "No findings in " + strings.Join(judged, ", ") + ".\n", nil
-		}
-		return notes + "No findings.", nil
+		return notes + noFindingsAnswer(resp), nil
 	}
 	if len(found.fresh) == 0 && !input.IncludeAccepted {
 		if filtered {
@@ -109,6 +103,17 @@ func projectsNobodyLooked(resp lintResponse) []string {
 		}
 	}
 	return names
+}
+
+func noFindingsAnswer(resp lintResponse) string {
+	judged := judgedNames(resp)
+	switch {
+	case len(judged) == len(resp.Projects):
+		return "No findings."
+	case len(judged) == 0:
+		return ""
+	}
+	return "No findings in " + strings.Join(judged, ", ") + ".\n"
 }
 
 func judgedNames(resp lintResponse) []string {

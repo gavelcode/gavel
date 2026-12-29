@@ -1073,26 +1073,22 @@ func TestRunAnalysis_ATestOfAnExternalRepositoryIsNeverReadFromTheMainRepository
 
 func TestRunAnalysis_ARunCutWhenSomeTargetsHadReportedIsNeverJudged(t *testing.T) {
 	cases := map[string]struct {
-		context func(t *testing.T) (context.Context, context.CancelFunc)
-		reason  string
+		timedOut bool
+		reason   string
 	}{
-		"the time allowed ran out": {
-			context: func(t *testing.T) (context.Context, context.CancelFunc) {
-				return context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
-			},
-			reason: "the time allowed for the run (--timeout) ran out while bazel was working",
-		},
-		"interrupted": {
-			context: func(t *testing.T) (context.Context, context.CancelFunc) { return context.WithCancel(t.Context()) },
-			reason:  "the run was interrupted while bazel was working",
-		},
+		"the time allowed ran out": {timedOut: true, reason: "the time allowed for the run (--timeout) ran out while bazel was working"},
+		"interrupted":              {reason: "the run was interrupted while bazel was working"},
 	}
 	for name, each := range cases {
 		for _, coverage := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s with coverage %t", name, coverage), func(t *testing.T) {
 				dir := t.TempDir()
 				writeFile(t, dir, "core/core.golangci.sarif", `{"runs":[]}`)
-				ctx, cancel := each.context(t)
+				ctx, cancel := context.WithCancel(t.Context())
+				if each.timedOut {
+					cancel()
+					ctx, cancel = context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+				}
 				defer cancel()
 				stream := bepHook(t, dir, []string{"core/core.golangci.sarif"}, false)
 				fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("INFO: Elapsed time"), Err: errors.New("signal: killed")}}, runHook: func(dir string, args []string) {

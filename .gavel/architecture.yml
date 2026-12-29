@@ -48,6 +48,7 @@ ddd:
   domain: ["core/**/domain/..."]
   application: ["core/**/application/..."]
   infrastructure: ["core/**/infrastructure/..."]
+  userinterface: ["core/**/userinterface/..."]
   kernel: ["core/platform/domain/..."]
   roles:
     aggregates: [aggregates]

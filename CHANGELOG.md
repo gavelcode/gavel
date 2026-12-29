@@ -2,6 +2,15 @@
 
 ### Breaking
 
+- **`gavel_tools` 0.10.0: a tool that could not look says so, and `dddcheck` has
+  five more rules.** A file that does not parse, a compiler that dies or output
+  that was cut make the analysis failed or incomplete, where some tools wrote a
+  clean report. SpotBugs names files by their path in the workspace: its
+  findings appear as new once in a stored baseline. A project that declares
+  `ddd.roles`, `ddd.application` or `ddd.infrastructure` can get new findings of
+  the rules D18 to D22; `ddd.userinterface` switches D21 on. The rules and what
+  each one cannot see are in the
+  [catalog](https://github.com/gavelcode/gavel-tools/blob/main/docs/catalog.md).
 - **`total_findings` and `severity_counts` are `null` when nobody looked.**
   A run whose tools did not run no longer answers 0 findings. Update the CLI
   and the server together.

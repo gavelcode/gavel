@@ -558,3 +558,59 @@ func TestProjectsFromBeforeTheyRememberedTheirFormerBranchesHaveNone(t *testing.
 	assert.Equal(t, "trunk", loaded.DefaultBranch().String())
 	assert.Empty(t, loaded.FormerDefaultBranches())
 }
+
+func TestFindingsOfRunsStoredBeforeTheyWereComparedOneByOneAreNotCompared(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, "findings_stored_as_new")
+	_, err := provider.UpTo(ctx, 40)
+	require.NoError(t, err)
+	tenantID := uuid.MustParse("eeeeeeee-0000-0000-0000-000000000002")
+	projectID := uuid.MustParse("eeeeeeee-0000-0000-0000-0000000000e2")
+	insertTenantWithProject(t, migrated.DB, tenantID, projectID, "e2")
+	runs := map[string]struct {
+		id       uuid.UUID
+		total    int
+		newOnes  int
+		existing int
+		statuses []string
+		want     []string
+	}{
+		"everything new":        {uuid.MustParse("eeeeeeee-0000-0000-0000-00000000bbb1"), 2, 2, 0, []string{"new", "new"}, []string{"new", "new"}},
+		"counters say existing": {uuid.MustParse("eeeeeeee-0000-0000-0000-00000000bbb2"), 2, 0, 2, []string{"new", "new"}, []string{"not_compared", "not_compared"}},
+		"counters say a mix":    {uuid.MustParse("eeeeeeee-0000-0000-0000-00000000bbb3"), 2, 1, 1, []string{"new", "new"}, []string{"not_compared", "not_compared"}},
+		"stored one by one":     {uuid.MustParse("eeeeeeee-0000-0000-0000-00000000bbb4"), 2, 1, 1, []string{"new", "existing"}, []string{"new", "existing"}},
+	}
+	for name, run := range runs {
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at, verdict_outcome, is_fresh_evaluation, compared, total_findings, new_findings, existing_findings)
+			 VALUES ($1, $2, $3, $4, 'main', '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z', 'pass', false, true, $5, $6, $7)`,
+			run.id, projectID, tenantID, name, run.total, run.newOnes, run.existing)
+		require.NoError(t, err)
+		evidenceID := uuid.New()
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO evidences (id, casefile_id, subtype, source, collected_at) VALUES ($1, $2, 'code_quality', 'pmd', '2026-01-01T10:00:00Z')`, evidenceID, run.id)
+		require.NoError(t, err)
+		for index, status := range run.statuses {
+			_, err = migrated.DB.ExecContext(ctx,
+				`INSERT INTO findings (evidence_id, casefile_id, project_id, tool, rule_id, severity, file_path, fingerprint, status)
+				 VALUES ($1, $2, $3, 'pmd', 'r', 'error', 'a.go', $4, $5)`, evidenceID, run.id, projectID, fmt.Sprintf("fp-%d", index), status)
+			require.NoError(t, err)
+		}
+	}
+
+	_, err = provider.UpTo(ctx, 41)
+	require.NoError(t, err)
+
+	for name, run := range runs {
+		rows, queryErr := migrated.DB.QueryContext(ctx, `SELECT status FROM findings WHERE casefile_id = $1 ORDER BY fingerprint`, run.id)
+		require.NoError(t, queryErr)
+		var got []string
+		for rows.Next() {
+			var status string
+			require.NoError(t, rows.Scan(&status))
+			got = append(got, status)
+		}
+		require.NoError(t, rows.Close())
+		assert.Equal(t, run.want, got, name)
+	}
+}

@@ -77,7 +77,7 @@ func TestCaseFileRepoFindByIDNotFound(t *testing.T) {
 	id := valueobjects.NewCaseFileID(uuid.New())
 
 	_, err := repo.FindByID(context.Background(), testTenantID, id)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.ErrorIs(t, err, casefileagg.ErrCaseFileNotFound)
 }
 

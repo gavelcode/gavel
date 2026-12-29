@@ -1,17 +1,18 @@
-package mcp
+package mcp_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/userinterface/mcp"
 )
 
 func TestRunArch_AProjectWhoseArchitectureWasNotEvaluatedIsNeverReportedClean(t *testing.T) {
 	archJSON := `{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"architecture","passed":true,"state":"not_evaluated","detail":""}]}]}`
 
-	result, err := runArch(context.Background(), fakeCLI(t, archJSON), ArchInput{})
+	result, err := runArch(t, fakeCLI(t, archJSON), mcp.ArchInput{})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No architecture violations found")
@@ -22,7 +23,7 @@ func TestRunArch_AProjectWhoseArchitectureWasNotEvaluatedIsNeverReportedClean(t 
 func TestRunArch_AProjectWithNoArchitectureRulingWasNotEvaluated(t *testing.T) {
 	archJSON := `{"projects":[{"name":"web","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"findings","passed":true,"state":"passed","detail":""}]}]}`
 
-	result, err := runArch(context.Background(), fakeCLI(t, archJSON), ArchInput{})
+	result, err := runArch(t, fakeCLI(t, archJSON), mcp.ArchInput{})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No architecture violations found")
@@ -33,7 +34,7 @@ func TestRunArch_AProjectWithNoArchitectureRulingWasNotEvaluated(t *testing.T) {
 func TestRunArch_ARulingThatFailedWithoutViolationsIsNotCalledNotEvaluated(t *testing.T) {
 	archJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":0,"rulings":[{"subtype":"architecture","passed":false,"state":"failed","detail":"no architecture evidence was submitted"}]}]}`
 
-	result, err := runArch(context.Background(), fakeCLI(t, archJSON), ArchInput{})
+	result, err := runArch(t, fakeCLI(t, archJSON), mcp.ArchInput{})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No architecture violations found")
@@ -46,7 +47,7 @@ func TestRunArch_TheProjectsThatWereEvaluatedAreNotHiddenByTheOnesThatWereNot(t 
 		`{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"architecture","passed":true,"state":"passed","detail":"0 violations"}]},` +
 		`{"name":"web","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[]}]}`
 
-	result, err := runArch(context.Background(), fakeCLI(t, archJSON), ArchInput{})
+	result, err := runArch(t, fakeCLI(t, archJSON), mcp.ArchInput{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "web")
@@ -58,7 +59,7 @@ func TestRunArch_TheProjectsThatWereEvaluatedAreNotHiddenByTheOnesThatWereNot(t 
 func TestRunArch_ACircleBetweenLayersIsNotAnArrowToNowhere(t *testing.T) {
 	archJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"newness":{"new_violations":1},"rulings":[{"subtype":"architecture","passed":false,"detail":"1 violation"}],"violations":[{"rule":"detect_cycles","source_pkg":"application,platform","target_pkg":"","message":"layers application, platform depend on one another in a circle: application -> platform (a.go:3 imports b), platform -> application (b.go:4 imports a)","status":"new"}]}]}`
 
-	result, err := runArch(context.Background(), fakeCLI(t, archJSON), ArchInput{})
+	result, err := runArch(t, fakeCLI(t, archJSON), mcp.ArchInput{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "detect_cycles: application,platform\n")
@@ -73,13 +74,13 @@ const archWithAccepted = `{"projects":[{"name":"core","verdict":"fail","findings
 	`{"id":"layer:app:infra","rule":"layer","source_pkg":"app","target_pkg":"infra","message":"app/old.go imports infra","status":"existing"}]}]}`
 
 func TestRunArch_TheAcceptedViolationsAreCountedAndListedOnlyWhenAskedFor(t *testing.T) {
-	asked, err := runArch(context.Background(), fakeCLI(t, archWithAccepted), ArchInput{IncludeAccepted: true})
+	asked, err := runArch(t, fakeCLI(t, archWithAccepted), mcp.ArchInput{IncludeAccepted: true})
 	require.NoError(t, err)
 	assert.Contains(t, asked, "api/new.go imports domain")
 	assert.Contains(t, asked, "app/old.go imports infra")
 	assert.Contains(t, asked, "[already accepted]")
 
-	plain, err := runArch(context.Background(), fakeCLI(t, archWithAccepted), ArchInput{})
+	plain, err := runArch(t, fakeCLI(t, archWithAccepted), mcp.ArchInput{})
 	require.NoError(t, err)
 	assert.Contains(t, plain, "api/new.go imports domain")
 	assert.NotContains(t, plain, "app/old.go imports infra")
@@ -92,12 +93,12 @@ func TestRunArch_WhenOnlyAcceptedViolationsRemainTheyAreListedOnRequest(t *testi
 		`"rulings":[{"subtype":"architecture","passed":true,"detail":"0 new"}],` +
 		`"violations":[{"id":"layer:app:infra","rule":"layer","source_pkg":"app","target_pkg":"infra","message":"app/old.go imports infra","status":"existing"}]}]}`
 
-	asked, err := runArch(context.Background(), fakeCLI(t, archJSON), ArchInput{IncludeAccepted: true})
+	asked, err := runArch(t, fakeCLI(t, archJSON), mcp.ArchInput{IncludeAccepted: true})
 	require.NoError(t, err)
 	assert.Contains(t, asked, "No new architecture violations (1 already accepted)")
 	assert.Contains(t, asked, "app/old.go imports infra")
 
-	plain, err := runArch(context.Background(), fakeCLI(t, archJSON), ArchInput{})
+	plain, err := runArch(t, fakeCLI(t, archJSON), mcp.ArchInput{})
 	require.NoError(t, err)
 	assert.NotContains(t, plain, "app/old.go imports infra")
 }

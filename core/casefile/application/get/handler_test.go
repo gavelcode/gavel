@@ -33,8 +33,7 @@ func TestNewQuery(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", testCase.id)
 			if testCase.wantErr {
-				assert.Error(t, err)
-				assert.ErrorIs(t, err, get.ErrInvalidQuery)
+				require.ErrorIs(t, err, get.ErrInvalidQuery)
 				return
 			}
 			require.NoError(t, err)

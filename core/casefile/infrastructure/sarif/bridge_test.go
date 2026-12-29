@@ -1,4 +1,4 @@
-package sarif
+package sarif_test
 
 import (
 	"encoding/json"
@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 )
 
 const validBridgeSARIF = `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"todo"}},"results":[
@@ -17,11 +19,11 @@ func bridgeResult(mutate string) []byte {
 }
 
 func TestValidateBridgeSubmissionAcceptsConformingDocument(t *testing.T) {
-	assert.Empty(t, ValidateBridgeSubmission([]byte(validBridgeSARIF)))
+	assert.Empty(t, sarif.ValidateBridgeSubmission([]byte(validBridgeSARIF)))
 }
 
 func TestValidateBridgeSubmissionAcceptsEmptyResults(t *testing.T) {
-	assert.Empty(t, ValidateBridgeSubmission(bridgeResult("")))
+	assert.Empty(t, sarif.ValidateBridgeSubmission(bridgeResult("")))
 }
 
 func TestValidateBridgeSubmissionProblems(t *testing.T) {
@@ -56,7 +58,7 @@ func TestValidateBridgeSubmissionProblems(t *testing.T) {
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			problems := ValidateBridgeSubmission(tcase.data)
+			problems := sarif.ValidateBridgeSubmission(tcase.data)
 
 			require.NotEmpty(t, problems)
 			assert.Contains(t, problems[0], tcase.problem)
@@ -67,11 +69,11 @@ func TestValidateBridgeSubmissionProblems(t *testing.T) {
 func TestValidateBridgeSubmissionAllowsExplainedFailedInvocation(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"t"}},"results":[],"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"message":{"text":"boom"}}]}]}]}`)
 
-	assert.Empty(t, ValidateBridgeSubmission(data))
+	assert.Empty(t, sarif.ValidateBridgeSubmission(data))
 }
 
 func TestTagRunsAddsPropertyBagAndKeepsContent(t *testing.T) {
-	tagged, err := TagRuns([]byte(validBridgeSARIF), map[string]any{"provenance": "bridge", "bridge": "todo", "guaranteed": false})
+	tagged, err := sarif.TagRuns([]byte(validBridgeSARIF), map[string]any{"provenance": "bridge", "bridge": "todo", "guaranteed": false})
 
 	require.NoError(t, err)
 	var doc struct {
@@ -94,7 +96,7 @@ func TestTagRunsAddsPropertyBagAndKeepsContent(t *testing.T) {
 func TestTagRunsPreservesExistingProperties(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"t"}},"properties":{"other":1}}]}`)
 
-	tagged, err := TagRuns(data, map[string]any{"provenance": "bridge"})
+	tagged, err := sarif.TagRuns(data, map[string]any{"provenance": "bridge"})
 
 	require.NoError(t, err)
 	assert.Contains(t, string(tagged), `"other":1`)
@@ -102,7 +104,7 @@ func TestTagRunsPreservesExistingProperties(t *testing.T) {
 }
 
 func TestTagRunsRejectsInvalidJSON(t *testing.T) {
-	_, err := TagRuns([]byte("{nope"), map[string]any{"a": 1})
+	_, err := sarif.TagRuns([]byte("{nope"), map[string]any{"a": 1})
 
 	require.Error(t, err)
 }

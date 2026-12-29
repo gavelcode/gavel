@@ -1,4 +1,4 @@
-package judge
+package console
 
 import (
 	"fmt"
@@ -14,11 +14,11 @@ func printBaselineStatus(writer io.Writer, baselines []judgeworkspace.PreparedBa
 			if _, err := fmt.Fprintf(writer, "  %s %s: baseline (%s): %s, %s\n",
 				ui.Dim.Render("·"), baseline.Project, baseline.Source, knownCount(baseline.FingerprintsKnown, baseline.Fingerprints, "%d fingerprints", "findings unknown"),
 				knownCount(baseline.ArchViolationsKnown, baseline.ArchViolations, "%d arch violations", "architecture unknown")); err != nil {
-				return err
+				return fmt.Errorf("write the baseline status: %w", err)
 			}
 		} else {
 			if _, err := fmt.Fprintf(writer, "  %s %s: no previous baseline — evaluating all findings\n", ui.Dim.Render("·"), baseline.Project); err != nil {
-				return err
+				return fmt.Errorf("write the baseline status: %w", err)
 			}
 		}
 	}

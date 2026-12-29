@@ -23,7 +23,6 @@ go_test(
         "lines_read_test.go",
         "parser_test.go",
     ],
-    data = glob(["testdata/**"]),
     deps = [
         ":lcov",
         "//core/casefile/application/measurenewcode",

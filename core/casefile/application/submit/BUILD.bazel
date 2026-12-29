@@ -27,13 +27,12 @@ go_test(
     name = "submit_test",
     srcs = [
         "command_test.go",
-        "conversion_test.go",
         "fakes_test.go",
         "handler_test.go",
         "ids_test.go",
     ],
-    embed = [":submit"],
     deps = [
+        ":submit",
         "//core/casefile/application/createcasefile",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",

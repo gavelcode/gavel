@@ -38,7 +38,7 @@ func coveredAndTotal(perLine map[string]map[int]int) [2]int {
 }
 
 func TestLinesReadSingleFile(t *testing.T) {
-	result, err := linesRead(readFixture(t, "single_lang.lcov"))
+	result, err := linesRead([]byte(singleLanguage))
 
 	require.NoError(t, err)
 	require.Contains(t, result, "src/foo.go")

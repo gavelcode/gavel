@@ -210,7 +210,7 @@ func TestExecuteAbsoluteSkipsDeltaAndBaseline(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing"}, nil, nil, nil)
-	gate := mustFailingGate()
+	gate := mustFailingGate(t)
 	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
@@ -248,7 +248,7 @@ func mustCaseFileWithFindings(t *testing.T, projectID projectvo.ProjectID, branc
 	require.NoError(t, err)
 
 	{
-		var findings []finding.Finding
+		findings := make([]finding.Finding, 0, len(fingerprints))
 		for _, fp := range fingerprints {
 			fpID, err := finding.NewFingerprintID(fp)
 			require.NoError(t, err)
@@ -277,7 +277,7 @@ func mustCaseFileWithCoverage(t *testing.T, projectID projectvo.ProjectID, branc
 	require.NoError(t, err)
 
 	if len(fingerprints) > 0 {
-		var findings []finding.Finding
+		findings := make([]finding.Finding, 0, len(fingerprints))
 		for _, fp := range fingerprints {
 			fpID, err := finding.NewFingerprintID(fp)
 			require.NoError(t, err)
@@ -580,7 +580,7 @@ func mustCaseFileWithDuplicateFindings(t *testing.T, projectID projectvo.Project
 	require.NoError(t, err)
 
 	for i, fps := range [][]string{fps1, fps2} {
-		var findings []finding.Finding
+		findings := make([]finding.Finding, 0, len(fps))
 		for _, fp := range fps {
 			fpID, err := finding.NewFingerprintID(fp)
 			require.NoError(t, err)
@@ -598,9 +598,12 @@ func mustCaseFileWithDuplicateFindings(t *testing.T, projectID projectvo.Project
 	return caseF
 }
 
-func mustFailingGate() gatepolicy.Policy {
-	rule, _ := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
-	gate, _ := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+func mustFailingGate(t *testing.T) gatepolicy.Policy {
+	t.Helper()
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
+	require.NoError(t, err)
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
 	return gate
 }
 

@@ -153,7 +153,7 @@ func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, conne
 	}
 	query, err := listserverruns.NewQuery(opts.Project, opts.Limit, queryOpts...)
 	if err != nil {
-		return err
+		return fmt.Errorf("build the trends query: %w", err)
 	}
 
 	result, err := handler.Execute(cmd.Context(), query)
@@ -228,29 +228,29 @@ func writeTable(writer io.Writer, entries []entry, project string, result listse
 	scope := scopeOf(result)
 	if len(entries) == 0 {
 		if _, err := fmt.Fprintf(writer, "No analysis history found for project %s (%s).", project, scope); err != nil {
-			return err
+			return fmt.Errorf("write the empty history message: %w", err)
 		}
 		hint := " Run `gavel judge --server` to start collecting data."
 		if !result.AllBranches {
 			hint = " Use --all-branches to see the runs of other branches, or run `gavel judge --server` on this one."
 		}
 		if _, err := fmt.Fprintln(writer, hint); err != nil {
-			return err
+			return fmt.Errorf("write the empty history hint: %w", err)
 		}
 		return nil
 	}
 
 	header := fmt.Sprintf("# Trends — %s (last %d runs, %s)\n\n", project, len(entries), scope)
 	if _, err := fmt.Fprint(writer, header); err != nil {
-		return err
+		return fmt.Errorf("write the trends title: %w", err)
 	}
 
 	columns := newColumns(entries, result.AllBranches)
 	if _, err := fmt.Fprintln(writer, columns.header()); err != nil {
-		return err
+		return fmt.Errorf("write the trends header: %w", err)
 	}
 	if _, err := fmt.Fprintln(writer, columns.separator()); err != nil {
-		return err
+		return fmt.Errorf("write the trends separator: %w", err)
 	}
 	for _, entry := range entries {
 		cov := "  —"
@@ -262,12 +262,12 @@ func writeTable(writer io.Writer, entries []entry, project string, result listse
 			sha = sha[:shortSHALength]
 		}
 		if _, err := fmt.Fprintln(writer, columns.row(sha, entry, cov)); err != nil {
-			return err
+			return fmt.Errorf("write a trends row: %w", err)
 		}
 	}
 
 	if _, err := fmt.Fprintln(writer); err != nil {
-		return err
+		return fmt.Errorf("write the trends spacing: %w", err)
 	}
 	for _, note := range result.Notes {
 		if _, err := fmt.Fprintln(writer, note); err != nil {

@@ -69,7 +69,7 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 		case apperr.Validation:
 			return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("create the case file: %w", err)
 		}
 	}
 	return gen.CreateCaseFile201JSONResponse{CaseFileId: httpx.ParseUUIDOrZero(res.CaseFileID)}, nil
@@ -103,7 +103,7 @@ func (h *Handler) IngestCaseFileEvidence(ctx context.Context, req gen.IngestCase
 		case apperr.Conflict:
 			return gen.IngestCaseFileEvidence409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("ingest evidence into case file %s: %w", req.Id, err)
 		}
 	}
 	if len(res.EvidenceIDs) == 0 {

@@ -103,7 +103,10 @@ func Write(path string, report Report) error {
 	if err := os.MkdirAll(dir, dirPermission); err != nil {
 		return fmt.Errorf("create directory %s: %w", dir, err)
 	}
-	return os.WriteFile(path, data, filePermission)
+	if err := os.WriteFile(path, data, filePermission); err != nil {
+		return fmt.Errorf("write SARIF file %s: %w", path, err)
+	}
+	return nil
 }
 
 func documentOf(report Report) document {

@@ -1,8 +1,6 @@
-package mcp
+package mcp_test
 
 import (
-	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/userinterface/mcp"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
@@ -22,10 +21,8 @@ const coverageJSON = `{"projects":[{"name":"core","verdict":"fail","coverage_per
 	]}]}`
 
 func TestFormatCoverage_NoFilter_ShowsPerFileTable(t *testing.T) {
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(coverageJSON), &resp))
-
-	out := formatCoverage(resp, nil)
+	out, err := runCoverageOn(t, coverageJSON, mcp.CoverageInput{})
+	require.NoError(t, err)
 
 	assert.Contains(t, out, "Coverage: 50.0%")
 	assert.Contains(t, out, "a.go")
@@ -35,10 +32,8 @@ func TestFormatCoverage_NoFilter_ShowsPerFileTable(t *testing.T) {
 }
 
 func TestFormatCoverage_WithFilter_ShowsOnlyMatchAndUncovered(t *testing.T) {
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(coverageJSON), &resp))
-
-	out := formatCoverage(resp, []string{"a.go"})
+	out, err := runCoverageOn(t, coverageJSON, mcp.CoverageInput{Files: []string{"a.go"}})
+	require.NoError(t, err)
 
 	assert.Contains(t, out, "a.go")
 	assert.Contains(t, out, "50.0% (2/4)")
@@ -67,10 +62,8 @@ const coverageTreeJSON = `{"projects":[{"name":"core","verdict":"pass","coverage
 	}}]}`
 
 func TestFormatCoverage_WithTree_ShowsDirectoryHierarchy(t *testing.T) {
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(coverageTreeJSON), &resp))
-
-	out := formatCoverage(resp, nil)
+	out, err := runCoverageOn(t, coverageTreeJSON, mcp.CoverageInput{})
+	require.NoError(t, err)
 
 	assert.Contains(t, out, "Coverage: 75.0%")
 	assert.Contains(t, out, "pkg/sub")
@@ -83,14 +76,11 @@ func TestFormatCoverage_WithTree_ShowsDirectoryHierarchy(t *testing.T) {
 }
 
 func TestFormatCoverage_WithTree_FilterStillUsesFileBreakdown(t *testing.T) {
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(coverageJSON), &resp))
-	resp.Projects[0].CoverageTree = &judgeCoverageNode{
-		Path: "", CoveredLines: 5, TotalLines: 7, Percent: 71.4,
-	}
+	withTree := strings.Replace(coverageJSON, `"coverage_by_file":[`, `"coverage_tree":{"path":"","covered_lines":5,"total_lines":7,"percent":71.4},"coverage_by_file":[`, 1)
 
-	out := formatCoverage(resp, []string{"a.go"})
+	out, err := runCoverageOn(t, withTree, mcp.CoverageInput{Files: []string{"a.go"}})
 
+	require.NoError(t, err)
 	assert.Contains(t, out, "a.go")
 	assert.Contains(t, out, "uncovered: 3-4")
 }
@@ -102,8 +92,8 @@ const packagesJSON = `{"projects":[{"name":"core","verdict":"fail","coverage_per
 		{"file_path":"core/b/z.go","covered_lines":1,"total_lines":2,"percent":50.0,"covered":[1],"uncovered":[2]}
 	]}]}`
 
-func TestValidateCoverageInput_PackagesAndFiles_Errors(t *testing.T) {
-	err := validateCoverageInput(CoverageInput{
+func TestCoverageInput_PackagesAndFiles_Errors(t *testing.T) {
+	_, err := runCoverageOn(t, packagesJSON, mcp.CoverageInput{
 		Files:    []string{"core/a/x.go"},
 		Packages: []string{"core/a/..."},
 	})
@@ -111,39 +101,38 @@ func TestValidateCoverageInput_PackagesAndFiles_Errors(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestValidateCoverageInput_OnlyOne_OK(t *testing.T) {
-	require.NoError(t, validateCoverageInput(CoverageInput{Files: []string{"core/a/x.go"}}))
-	require.NoError(t, validateCoverageInput(CoverageInput{Packages: []string{"core/a/..."}}))
-	require.NoError(t, validateCoverageInput(CoverageInput{}))
+func TestCoverageInput_OnlyOne_OK(t *testing.T) {
+	for _, input := range []mcp.CoverageInput{{Files: []string{"core/a/x.go"}}, {Packages: []string{"core/a/..."}}, {}} {
+		_, err := runCoverageOn(t, packagesJSON, input)
+
+		require.NoError(t, err)
+	}
 }
 
-func TestSplitPackages_Recursive_IncludesSubpackages(t *testing.T) {
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(packagesJSON), &resp))
+func TestPackages_Recursive_IncludesSubpackages(t *testing.T) {
+	out, err := runCoverageOn(t, packagesJSON, mcp.CoverageInput{Packages: []string{"core/a/..."}})
 
-	files, missing := splitPackages(resp, []string{"core/a/..."})
-
-	assert.Empty(t, missing)
-	assert.Equal(t, []string{"core/a/sub/y.go", "core/a/x.go"}, files)
+	require.NoError(t, err)
+	assert.NotContains(t, out, "No coverage data")
+	assert.Contains(t, out, "core/a/sub/y.go")
+	assert.Contains(t, out, "core/a/x.go")
+	assert.NotContains(t, out, "core/b/z.go")
 }
 
-func TestSplitPackages_ExactPackage_ExcludesSubpackages(t *testing.T) {
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(packagesJSON), &resp))
+func TestPackages_ExactPackage_ExcludesSubpackages(t *testing.T) {
+	out, err := runCoverageOn(t, packagesJSON, mcp.CoverageInput{Packages: []string{"core/a"}})
 
-	files, missing := splitPackages(resp, []string{"core/a"})
-
-	assert.Empty(t, missing)
-	assert.Equal(t, []string{"core/a/x.go"}, files)
+	require.NoError(t, err)
+	assert.NotContains(t, out, "No coverage data")
+	assert.Contains(t, out, "core/a/x.go")
+	assert.NotContains(t, out, "core/a/sub/y.go")
 }
 
-func TestSplitPackages_NoMatch_Errors(t *testing.T) {
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(packagesJSON), &resp))
+func TestPackages_NoMatch_IsAnErrorThatNamesIt(t *testing.T) {
+	_, err := runCoverageOn(t, packagesJSON, mcp.CoverageInput{Packages: []string{"core/nope/..."}})
 
-	_, missing := splitPackages(resp, []string{"core/nope/..."})
-
-	assert.Equal(t, []string{`package "core/nope/..."`}, missing)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `no coverage data for package "core/nope/..."`)
 }
 
 const coverageDiffJSON = `{"projects":[{"name":"core","verdict":"pass","coverage_percent":80.0,
@@ -155,10 +144,8 @@ const coverageDiffJSON = `{"projects":[{"name":"core","verdict":"pass","coverage
 	]}]}`
 
 func TestFormatCoverageDiff_ShowsChangedAndNewOnly(t *testing.T) {
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(coverageDiffJSON), &resp))
-
-	out := formatCoverageDiff(resp, nil)
+	out, err := runCoverageOn(t, coverageDiffJSON, mcp.CoverageInput{Diff: true})
+	require.NoError(t, err)
 
 	assert.Contains(t, out, "a.go")
 	assert.Contains(t, out, "+50.0%")
@@ -171,10 +158,8 @@ func TestFormatCoverageDiff_ShowsChangedAndNewOnly(t *testing.T) {
 func TestFormatCoverageDiff_NoPreviousBaseline(t *testing.T) {
 	const firstRunJSON = `{"projects":[{"name":"core","verdict":"pass","coverage_percent":80.0,
 		"coverage_by_file":[{"file_path":"a.go","covered_lines":2,"total_lines":2,"percent":100.0,"covered":[1,2],"uncovered":[]}]}]}`
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(firstRunJSON), &resp))
-
-	out := formatCoverageDiff(resp, nil)
+	out, err := runCoverageOn(t, firstRunJSON, mcp.CoverageInput{Diff: true})
+	require.NoError(t, err)
 
 	assert.Contains(t, out, "No previous baseline")
 }
@@ -183,10 +168,8 @@ func TestFormatCoverageDiff_WhenNoFileCouldBeComparedItSaysSo(t *testing.T) {
 	const serverBaselineJSON = `{"projects":[{"name":"core","verdict":"pass","coverage_percent":80.0,
 		"delta":{"has_previous":true,"new_count":0,"fixed_count":0,"baseline_has_coverage_by_file":false},
 		"coverage_by_file":[{"file_path":"a.go","covered_lines":2,"total_lines":2,"percent":100.0,"covered":[1,2],"uncovered":[]}]}]}`
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(serverBaselineJSON), &resp))
-
-	out := formatCoverageDiff(resp, nil)
+	out, err := runCoverageOn(t, serverBaselineJSON, mcp.CoverageInput{Diff: true})
+	require.NoError(t, err)
 
 	assert.NotContains(t, out, "No coverage changes since baseline.")
 	assert.Contains(t, out, "The baseline has no coverage by file")
@@ -195,27 +178,23 @@ func TestFormatCoverageDiff_WhenNoFileCouldBeComparedItSaysSo(t *testing.T) {
 func TestFormatCoverageDiff_WhenTheRunHasNoCoverageByFileItIsNotTheBaselineThatLacksIt(t *testing.T) {
 	const noRunCoverageJSON = `{"projects":[{"name":"core","verdict":"fail","coverage_percent":80.0,
 		"delta":{"has_previous":true,"baseline_has_coverage_by_file":true}}]}`
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(noRunCoverageJSON), &resp))
-
-	out := formatCoverageDiff(resp, nil)
+	out, err := runCoverageOn(t, noRunCoverageJSON, mcp.CoverageInput{Diff: true})
+	require.NoError(t, err)
 
 	assert.Contains(t, out, "This run has no coverage by file")
 	assert.NotContains(t, out, "The baseline has no coverage by file")
 }
 
 func TestFormatCoverageDiff_FilesAreTheOnlyOnesCompared(t *testing.T) {
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(coverageDiffJSON), &resp))
-
-	out := formatCoverageDiff(resp, []string{"b.go"})
+	out, err := runCoverageOn(t, coverageDiffJSON, mcp.CoverageInput{Diff: true, Files: []string{"b.go"}})
+	require.NoError(t, err)
 
 	assert.Contains(t, out, "b.go")
 	assert.NotContains(t, out, "a.go")
 }
 
 func TestRunCoverage_DiffWithFilesAppliesThem(t *testing.T) {
-	result, err := runCoverageOn(t, coverageDiffJSON, CoverageInput{Diff: true, Files: []string{"b.go"}})
+	result, err := runCoverageOn(t, coverageDiffJSON, mcp.CoverageInput{Diff: true, Files: []string{"b.go"}})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "b.go")
@@ -229,7 +208,7 @@ func TestRunCoverage_DiffWithAPackageAppliesIt(t *testing.T) {
 			{"file_path":"x/a.go","covered_lines":1,"total_lines":2,"percent":50.0,"covered":[1],"uncovered":[2],"previous_percent":0.0,"coverage_delta":50.0},
 			{"file_path":"y/b.go","covered_lines":1,"total_lines":2,"percent":50.0,"covered":[1],"uncovered":[2],"previous_percent":0.0,"coverage_delta":50.0}]}]}`
 
-	result, err := runCoverageOn(t, document, CoverageInput{Diff: true, Packages: []string{"x"}})
+	result, err := runCoverageOn(t, document, mcp.CoverageInput{Diff: true, Packages: []string{"x"}})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "x/a.go")
@@ -240,7 +219,7 @@ func TestRunCoverage_AFileOfAProjectThatWasNotMeasuredIsItsNotesNotATypo(t *test
 	document := `{"projects":[
 		{"name":"core","verdict":"pass","coverage_percent":50.0,"coverage_by_file":[{"file_path":"a.go","covered_lines":2,"total_lines":4,"percent":50.0,"covered":[1,2],"uncovered":[3,4]}]},
 		{"name":"web","verdict":"fail","notes":[{"code":"coverage_not_measured","text":"Coverage was not measured: 3 tests failed."}]}]}`
-	for name, input := range map[string]CoverageInput{
+	for name, input := range map[string]mcp.CoverageInput{
 		"files":    {Files: []string{"web/app.ts"}},
 		"packages": {Packages: []string{"web/..."}},
 	} {
@@ -254,28 +233,26 @@ func TestRunCoverage_AFileOfAProjectThatWasNotMeasuredIsItsNotesNotATypo(t *test
 	}
 }
 
-func TestSplitPackages_Deduplicates(t *testing.T) {
-	var resp judgeResponse
-	require.NoError(t, json.Unmarshal([]byte(packagesJSON), &resp))
+func TestPackages_Deduplicates(t *testing.T) {
+	out, err := runCoverageOn(t, packagesJSON, mcp.CoverageInput{Packages: []string{"core/a/...", "core/a"}})
 
-	files, missing := splitPackages(resp, []string{"core/a/...", "core/a"})
-
-	assert.Empty(t, missing)
-	assert.Equal(t, []string{"core/a/sub/y.go", "core/a/x.go"}, files)
+	require.NoError(t, err)
+	assert.NotContains(t, out, "No coverage data")
+	assert.Equal(t, 1, strings.Count(out, "core/a/x.go"))
+	assert.Equal(t, 1, strings.Count(out, "core/a/sub/y.go"))
 }
 
 func TestFormatCoverage_ARulingNotEvaluatedIsNeverCalledPassed(t *testing.T) {
-	resp := judgeResponse{Projects: []judgeProject{{Name: "core", Rulings: []judgeRuling{{Subtype: "coverage", Passed: true, State: "not_evaluated"}}}}}
-
-	out := formatCoverage(resp, nil)
+	out, err := runCoverageOn(t, `{"projects":[{"name":"core","rulings":[{"subtype":"coverage","passed":true,"state":"not_evaluated"}]}]}`, mcp.CoverageInput{})
+	require.NoError(t, err)
 
 	assert.Contains(t, out, "Rule coverage: NOT EVALUATED")
 	assert.NotContains(t, out, "PASS")
 }
 
-func runCoverageOn(t *testing.T, document string, input CoverageInput) (string, error) {
+func runCoverageOn(t *testing.T, document string, input mcp.CoverageInput) (string, error) {
 	t.Helper()
-	return runCoverage(context.Background(), fakeCLI(t, document), input)
+	return runCoverage(t, fakeCLI(t, document), input)
 }
 
 func TestRunCoverage_IncompleteCoverageIsSaidBeforeTheFigures(t *testing.T) {
@@ -287,7 +264,7 @@ func TestRunCoverage_IncompleteCoverageIsSaidBeforeTheFigures(t *testing.T) {
 			{"code":"build_failed","text":"The bazel build had failures, so results may be incomplete and the verdict is unreliable: //core:lib failed to build."},
 			{"code":"coverage_incomplete","text":"Coverage is incomplete — some tests failed: 2 tests failed."}]}]}`
 
-	result, err := runCoverageOn(t, document, CoverageInput{})
+	result, err := runCoverageOn(t, document, mcp.CoverageInput{})
 
 	require.NoError(t, err)
 	figures := indexOf(result, "Coverage: 50.0%")
@@ -303,7 +280,7 @@ func TestRunCoverage_AToolThatFailedDoesNotMakeTheCoverageIncomplete(t *testing.
 	document := `{"projects":[{"name":"core","verdict":"fail","coverage_percent":90.0,"coverage_incomplete":false,
 		"notes":[{"code":"tool_failed","text":"Analysis incomplete — semgrep did not report: crashed; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`
 
-	result, err := runCoverageOn(t, document, CoverageInput{})
+	result, err := runCoverageOn(t, document, mcp.CoverageInput{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Coverage: 90.0%")
@@ -311,7 +288,7 @@ func TestRunCoverage_AToolThatFailedDoesNotMakeTheCoverageIncomplete(t *testing.
 }
 
 func TestRunCoverage_CompleteCoverageSaysNothingOfBeingIncomplete(t *testing.T) {
-	result, err := runCoverageOn(t, `{"projects":[{"name":"core","verdict":"pass","coverage_percent":90.0,"rulings":[{"subtype":"tests","passed":true,"state":"passed","detail":""}]}]}`, CoverageInput{})
+	result, err := runCoverageOn(t, `{"projects":[{"name":"core","verdict":"pass","coverage_percent":90.0,"rulings":[{"subtype":"tests","passed":true,"state":"passed","detail":""}]}]}`, mcp.CoverageInput{})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "incomplete")
@@ -321,7 +298,7 @@ func TestRunCoverage_WithoutCoverageTheNoteSaysWhyAndTheAnswerDoesNotGuess(t *te
 	document := `{"projects":[{"name":"core","verdict":"fail","rulings":[{"subtype":"tests","passed":false,"state":"failed","detail":"3 tests failed"}],
 		"notes":[{"code":"coverage_not_measured","text":"Coverage was not measured: 3 tests failed."}]}]}`
 
-	result, err := runCoverageOn(t, document, CoverageInput{})
+	result, err := runCoverageOn(t, document, mcp.CoverageInput{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Notes on core:\n  - Coverage was not measured: 3 tests failed.\n")
@@ -331,7 +308,7 @@ func TestRunCoverage_WithoutCoverageTheNoteSaysWhyAndTheAnswerDoesNotGuess(t *te
 }
 
 func TestRunCoverage_AFileWithoutCoverageIsAnError(t *testing.T) {
-	_, err := runCoverageOn(t, coverageJSON, CoverageInput{Files: []string{"a.go", "typo.go"}})
+	_, err := runCoverageOn(t, coverageJSON, mcp.CoverageInput{Files: []string{"a.go", "typo.go"}})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `no coverage data for file "typo.go"`)
@@ -340,7 +317,7 @@ func TestRunCoverage_AFileWithoutCoverageIsAnError(t *testing.T) {
 func TestRunCoverage_WhenNothingWasMeasuredThatIsTheAnswerWhateverFilesOrPackagesAreAsked(t *testing.T) {
 	document := `{"projects":[{"name":"core","verdict":"fail","rulings":[],
 		"notes":[{"code":"coverage_not_measured","text":"Coverage was not measured: the run produced no coverage data."}]}]}`
-	for name, input := range map[string]CoverageInput{
+	for name, input := range map[string]mcp.CoverageInput{
 		"files":    {Files: []string{"a.go"}},
 		"packages": {Packages: []string{"core/..."}},
 	} {
@@ -356,7 +333,7 @@ func TestRunCoverage_WhenNothingWasMeasuredThatIsTheAnswerWhateverFilesOrPackage
 }
 
 func TestRunCoverage_FilesThatHaveCoverageAreAnswered(t *testing.T) {
-	result, err := runCoverageOn(t, coverageJSON, CoverageInput{Files: []string{"a.go"}})
+	result, err := runCoverageOn(t, coverageJSON, mcp.CoverageInput{Files: []string{"a.go"}})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "uncovered: 3-4")
@@ -367,7 +344,7 @@ func TestRunCoverage_TheDiffSaysWhatItWasJudgedAgainst(t *testing.T) {
 		"delta":{"has_previous":true,"baseline_has_coverage_by_file":true},
 		"coverage_by_file":[{"file_path":"a.go","covered_lines":1,"total_lines":2,"percent":50.0,"covered":[1],"uncovered":[2],"previous_percent":0.0,"coverage_delta":50.0}]}]}`
 
-	result, err := runCoverageOn(t, document, CoverageInput{Diff: true})
+	result, err := runCoverageOn(t, document, mcp.CoverageInput{Diff: true})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Judged with the quality gate of gavel.yaml and the baseline in .gavel/baseline.\n")
@@ -380,7 +357,7 @@ const oneMeasuredOneNotJSON = `{"projects":[
 	{"name":"web","verdict":"fail","notes":[{"code":"coverage_not_measured","text":"Coverage was not measured: 3 tests failed."}]}]}`
 
 func TestRunCoverage_WhenAProjectWasNotMeasuredThePackagesStillFilterWhatWasAndNameWhatHasNoData(t *testing.T) {
-	result, err := runCoverageOn(t, oneMeasuredOneNotJSON, CoverageInput{Packages: []string{"core/a", "web/..."}})
+	result, err := runCoverageOn(t, oneMeasuredOneNotJSON, mcp.CoverageInput{Packages: []string{"core/a", "web/..."}})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "core/a/x.go")
@@ -389,7 +366,7 @@ func TestRunCoverage_WhenAProjectWasNotMeasuredThePackagesStillFilterWhatWasAndN
 }
 
 func TestRunCoverage_WhenNoPackageMatchedAndAProjectWasNotMeasuredNoFileIsShownAndEachIsNamed(t *testing.T) {
-	result, err := runCoverageOn(t, oneMeasuredOneNotJSON, CoverageInput{Packages: []string{"web/..."}})
+	result, err := runCoverageOn(t, oneMeasuredOneNotJSON, mcp.CoverageInput{Packages: []string{"web/..."}})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "core/a/x.go")
@@ -398,7 +375,7 @@ func TestRunCoverage_WhenNoPackageMatchedAndAProjectWasNotMeasuredNoFileIsShownA
 }
 
 func TestRunCoverage_AMistypedFileIsNamedEvenWhenAnotherProjectWasNotMeasured(t *testing.T) {
-	result, err := runCoverageOn(t, oneMeasuredOneNotJSON, CoverageInput{Files: []string{"core/a/x.go", "core/a/typo.go"}})
+	result, err := runCoverageOn(t, oneMeasuredOneNotJSON, mcp.CoverageInput{Files: []string{"core/a/x.go", "core/a/typo.go"}})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "core/a/x.go")
@@ -410,7 +387,7 @@ func TestRunCoverage_TheRulingsOfTheCoverageSayWhoseGateTheyAre(t *testing.T) {
 	document := `{"projects":[{"name":"core","judged_by":"local","gate_from":"gavel.yaml","verdict":"fail","coverage_percent":50.0,
 		"rulings":[{"subtype":"coverage","passed":false,"detail":"50.0% coverage (min 90.0%)"}]}]}`
 
-	result, err := runCoverageOn(t, document, CoverageInput{})
+	result, err := runCoverageOn(t, document, mcp.CoverageInput{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Judged with the quality gate of gavel.yaml and the baseline in .gavel/baseline.\n")
@@ -422,7 +399,7 @@ func TestRunCoverage_AFileOrAPackageIsTakenAsTheWorkspaceWritesItOrAsAPathOfItDo
 	script := filepath.Join(workspace, "fake-gavel")
 	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\ncat <<'ENDJSON'\n"+packagesJSON+"\nENDJSON\n"), 0o755))
 	cli := executor.NewWithBinary(script, workspace)
-	cases := map[string]CoverageInput{
+	cases := map[string]mcp.CoverageInput{
 		"dot slash file":    {Files: []string{"./core/a/x.go"}},
 		"absolute file":     {Files: []string{filepath.Join(workspace, "core/a/x.go")}},
 		"dot slash package": {Packages: []string{"./core/a"}},
@@ -431,7 +408,7 @@ func TestRunCoverage_AFileOrAPackageIsTakenAsTheWorkspaceWritesItOrAsAPathOfItDo
 	}
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {
-			result, err := runCoverage(context.Background(), cli, input)
+			result, err := runCoverage(t, cli, input)
 
 			require.NoError(t, err)
 			assert.Contains(t, result, "core/a/x.go")
@@ -444,7 +421,7 @@ func TestRunCoverage_ARulingWithoutDetailDoesNotEndInADash(t *testing.T) {
 	document := `{"projects":[{"name":"core","verdict":"pass","coverage_percent":95.0,
 		"rulings":[{"subtype":"coverage","passed":true,"detail":""}]}]}`
 
-	result, err := runCoverageOn(t, document, CoverageInput{})
+	result, err := runCoverageOn(t, document, mcp.CoverageInput{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Rule coverage: PASS\n")

@@ -89,15 +89,16 @@ func TestExecuteProjectNotFound(t *testing.T) {
 	caseFiles, policies := setup(t)
 	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 
-	cmd, _ := createcasefile.NewCommand(
+	cmd, err := createcasefile.NewCommand(
 		testTenantExternal.String(),
 		valueobjects.NewProjectID(uuid.New()).String(),
 		"abc123",
 		"main",
 		testTime,
 	)
+	require.NoError(t, err)
 
-	_, err := handler.Execute(context.Background(), cmd)
+	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load judging policy")
 	assert.Equal(t, apperr.NotFound, apperr.Of(err))

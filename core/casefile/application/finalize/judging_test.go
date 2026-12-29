@@ -21,7 +21,7 @@ import (
 func gatedProject(t *testing.T, env *environment) projectagg.Project {
 	t.Helper()
 	project := mustProject(t, "test", "test", "//test/...")
-	projecttest.EnforceGate(t, &project, mustFailingGate(), time.Now())
+	projecttest.EnforceGate(t, &project, mustFailingGate(t), time.Now())
 	env.seed(t, project)
 	return project
 }

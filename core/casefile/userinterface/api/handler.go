@@ -78,7 +78,7 @@ func (h *Handler) ListCaseFiles(ctx context.Context, req gen.ListCaseFilesReques
 	}
 	res, err := h.deps.ListCaseFiles.Execute(ctx, q)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the case files: %w", err)
 	}
 	items := make([]gen.CaseFile, 0, len(res.Items))
 	for _, c := range res.Items {
@@ -94,14 +94,14 @@ func (h *Handler) GetCaseFile(ctx context.Context, req gen.GetCaseFileRequestObj
 	}
 	q, err := casefileget.NewQuery(principal.TenantID, req.Id.String())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("ask for case file %s: %w", req.Id, err)
 	}
 	detail, err := h.deps.GetCaseFile.Execute(ctx, q)
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.GetCaseFile404JSONResponse{NotFoundJSONResponse: httpx.NotFound("case file not found")}, nil
 		}
-		return nil, err
+		return nil, fmt.Errorf("get case file %s: %w", req.Id, err)
 	}
 	return gen.GetCaseFile200JSONResponse(caseFileDetailFrom(detail)), nil
 }
@@ -143,11 +143,11 @@ func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestO
 		return gen.ListFindings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("ask for the findings: %w", err)
 	}
 	res, err := h.deps.ListFindings.Execute(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the findings: %w", err)
 	}
 	items := make([]gen.Finding, 0, len(res.Items))
 	for _, f := range res.Items {
@@ -170,14 +170,14 @@ func (h *Handler) ListProjectCaseFiles(ctx context.Context, req gen.ListProjectC
 		return gen.ListProjectCaseFiles404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("ask for the case files of project %s: %w", req.Key, err)
 	}
 	res, err := h.deps.ListCaseFiles.Execute(ctx, query)
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.ListProjectCaseFiles404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		}
-		return nil, err
+		return nil, fmt.Errorf("list the case files of project %s: %w", req.Key, err)
 	}
 	items := make([]gen.CaseFile, 0, len(res.Items))
 	for _, c := range res.Items {

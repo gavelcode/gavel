@@ -47,7 +47,7 @@ func TestNewCommand_RequiresProject(t *testing.T) {
 
 	err := cmd.Execute()
 
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "project")
 }
 
@@ -57,7 +57,7 @@ func TestNewCommand_RequiresServer(t *testing.T) {
 
 	err := cmd.Execute()
 
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "server")
 }
 

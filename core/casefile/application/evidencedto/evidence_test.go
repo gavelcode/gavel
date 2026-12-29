@@ -140,6 +140,7 @@ func TestEvidenceToDomainToolExecutionInvalidFailureRejected(t *testing.T) {
 	}
 	_, err := evidencedto.EvidenceToDomain(dto)
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failures[0]: invalid tool execution failure: tool must not be empty")
 }
 
 func TestEvidenceToDomainArchitectureMissingPayloadRejected(t *testing.T) {

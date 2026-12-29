@@ -27,12 +27,7 @@ func RegisterJudge(server *mcp.Server, cli *executor.CLI) {
 		Description: "Run the analyzers and the quality gate that CI uses, and say whether the work can be called finished. Returns the verdict, what it was judged against, the rules one by one, and the list of what is new (findings and architecture violations, with file and line) at most 50. Call it before saying that the work is finished and fix everything it lists as new; findings that are already accepted stay as they are. Nothing is stored or sent. Slow: it runs the tests; use gavel_lint_file after each edit.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input JudgeInput) (*mcp.CallToolResult, any, error) {
-		result, err := runJudge(ctx, cli, input)
-		if err != nil {
-			errResult := &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}
-			return errResult, nil, nil
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil, nil
+		return executor.Answer(runJudge(ctx, cli, input)), nil, nil
 	})
 }
 

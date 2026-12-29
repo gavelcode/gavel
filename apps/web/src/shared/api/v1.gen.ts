@@ -2259,7 +2259,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                limit?: components["parameters"]["Limit"];
+                limit?: number;
             };
             header?: never;
             path?: never;

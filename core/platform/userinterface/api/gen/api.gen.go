@@ -1172,7 +1172,7 @@ type FileProjectPleadingParams struct {
 type SearchParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 
-	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 type CreateUserJSONRequestBody = CreateUserRequest

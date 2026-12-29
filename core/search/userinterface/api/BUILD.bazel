@@ -18,14 +18,21 @@ go_library(
 
 go_test(
     name = "api_test",
-    srcs = ["handler_test.go"],
+    srcs = [
+        "contract_test.go",
+        "handler_test.go",
+    ],
+    data = ["//openapi/v1:specs"],
     deps = [
         ":api",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/userinterface/api/gen",
+        "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
         "//core/search/application/find",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
+        "@in_gopkg_yaml_v3//:yaml_v3",
+        "@rules_go//go/runfiles",
     ],
 )

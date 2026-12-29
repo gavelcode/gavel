@@ -79,6 +79,7 @@ const slowPackageSource = `package slow
 
 import (
 	"testing"
+	"time"
 )
 
 func TestSlow(t *testing.T) {

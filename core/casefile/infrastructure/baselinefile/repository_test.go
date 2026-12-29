@@ -809,15 +809,15 @@ func TestBaselinesOfNobodyAreTheFoldersNoDeclaredProjectWrites(t *testing.T) {
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "baseline", "stray.txt"), []byte("x"), 0o644))
 
-	of := func(declared ...string) []string {
+	ofNobody := func(declared ...string) []string {
 		names, err := baselinefile.BaselinesOfNobody(workspace, declared)
 		require.NoError(t, err)
 		return names
 	}
 
-	assert.Equal(t, []string{"gone", "team/old", "web/sub"}, of("core", "team/app", "web"), "a project named team/app writes team/app, and team is only the folder that holds it")
-	assert.Equal(t, []string{"core", "gone", "team", "web"}, of())
-	assert.Equal(t, []string{"gone", "team/app", "team/old", "web"}, of("core", "team"), "the folder of team is team, and what is inside it is of whoever writes it")
+	assert.Equal(t, []string{"gone", "team/old", "web/sub"}, ofNobody("core", "team/app", "web"), "a project named team/app writes team/app, and team is only the folder that holds it")
+	assert.Equal(t, []string{"core", "gone", "team", "web"}, ofNobody())
+	assert.Equal(t, []string{"gone", "team/app", "team/old", "web"}, ofNobody("core", "team"), "the folder of team is team, and what is inside it is of whoever writes it")
 }
 
 func TestBaselinesOfNobodyIsEmptyWhenThereIsNoBaselineDirectory(t *testing.T) {

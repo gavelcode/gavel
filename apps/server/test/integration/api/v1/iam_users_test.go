@@ -68,17 +68,17 @@ func TestCreateUser_DuplicateEmail(t *testing.T) {
 }
 
 func TestARefusalHasTheTextOfTheApplicationInEveryInterface(t *testing.T) {
-	f := newTestFixture(t)
-	admin := f.asAdmin(t)
+	fixture := newTestFixture(t)
+	admin := fixture.asAdmin(t)
 	stranger := "/admin/users/" + uuid.NewString()
 
-	duplicate := f.mounted(t, http.MethodPost, "/admin/users", map[string]string{
+	duplicate := fixture.mounted(t, http.MethodPost, "/admin/users", map[string]string{
 		"email": viewerEmail, "display_name": "dup", "password": "passpass!", "role": "viewer",
 	}, admin)
-	changed := f.mounted(t, http.MethodPatch, stranger, map[string]any{"role": "viewer"}, admin)
-	password := f.mounted(t, http.MethodPost, stranger+"/password", map[string]any{"password": "temporary-pass-9"}, admin)
-	tokens := f.mounted(t, http.MethodGet, stranger+"/tokens", nil, admin)
-	revoked := f.mounted(t, http.MethodDelete, stranger+"/tokens", nil, admin)
+	changed := fixture.mounted(t, http.MethodPatch, stranger, map[string]any{"role": "viewer"}, admin)
+	password := fixture.mounted(t, http.MethodPost, stranger+"/password", map[string]any{"password": "temporary-pass-9"}, admin)
+	tokens := fixture.mounted(t, http.MethodGet, stranger+"/tokens", nil, admin)
+	revoked := fixture.mounted(t, http.MethodDelete, stranger+"/tokens", nil, admin)
 
 	require.Equal(t, http.StatusConflict, duplicate.Code, duplicate.Body.String())
 	assert.Equal(t, "email already in use", titleOf(t, duplicate))

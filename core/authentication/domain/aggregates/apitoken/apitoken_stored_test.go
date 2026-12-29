@@ -14,7 +14,7 @@ import (
 )
 
 func TestReconstituteAPITokenRefusesWhatANewTokenCouldNotBe(t *testing.T) {
-	id := apitokenvo.NewAPITokenID(uuid.New())
+	identity := apitokenvo.NewAPITokenID(uuid.New())
 	hash, err := apitokenvo.NewSecretHash(validAPITokenHash)
 	require.NoError(t, err)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
@@ -23,13 +23,13 @@ func TestReconstituteAPITokenRefusesWhatANewTokenCouldNotBe(t *testing.T) {
 			return apitoken.ReconstituteAPIToken(apitokenvo.APITokenID{}, mustTenantID(t), mustUserID(t), "bot", hash, "gav_AAAAAAAA", scopes, authTestTime, time.Time{}, time.Time{}, false, 1)
 		},
 		"secret hash": func() (apitoken.APIToken, error) {
-			return apitoken.ReconstituteAPIToken(id, mustTenantID(t), mustUserID(t), "bot", apitokenvo.SecretHash{}, "gav_AAAAAAAA", scopes, authTestTime, time.Time{}, time.Time{}, false, 1)
+			return apitoken.ReconstituteAPIToken(identity, mustTenantID(t), mustUserID(t), "bot", apitokenvo.SecretHash{}, "gav_AAAAAAAA", scopes, authTestTime, time.Time{}, time.Time{}, false, 1)
 		},
 		"tenant": func() (apitoken.APIToken, error) {
-			return apitoken.ReconstituteAPIToken(id, tenant.TenantID{}, mustUserID(t), "bot", hash, "gav_AAAAAAAA", scopes, authTestTime, time.Time{}, time.Time{}, false, 1)
+			return apitoken.ReconstituteAPIToken(identity, tenant.TenantID{}, mustUserID(t), "bot", hash, "gav_AAAAAAAA", scopes, authTestTime, time.Time{}, time.Time{}, false, 1)
 		},
 		"user": func() (apitoken.APIToken, error) {
-			return apitoken.ReconstituteAPIToken(id, mustTenantID(t), user.UserID{}, "bot", hash, "gav_AAAAAAAA", scopes, authTestTime, time.Time{}, time.Time{}, false, 1)
+			return apitoken.ReconstituteAPIToken(identity, mustTenantID(t), user.UserID{}, "bot", hash, "gav_AAAAAAAA", scopes, authTestTime, time.Time{}, time.Time{}, false, 1)
 		},
 	}
 	for name, build := range tests {

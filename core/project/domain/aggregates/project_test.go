@@ -1,6 +1,7 @@
 package aggregates_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -587,22 +588,22 @@ func TestAProjectRefusesAnActWithoutAMoment(t *testing.T) {
 	tests := map[string]func(project *aggregates.Project) error{
 		"adopting other languages": func(project *aggregates.Project) error {
 			_, err := project.AdoptLanguages([]language.Language{mustLanguage(t, "go")}, time.Time{})
-			return err
+			return fmt.Errorf("act: %w", err)
 		},
 		"adopting no languages": func(project *aggregates.Project) error {
 			_, err := project.AdoptLanguages(nil, time.Time{})
-			return err
+			return fmt.Errorf("act: %w", err)
 		},
 		"enforcing a gate": func(project *aggregates.Project) error {
 			_, err := project.EnforceGate(policyOf(t, "code_quality"), time.Time{})
-			return err
+			return fmt.Errorf("act: %w", err)
 		},
 		"adopting the initial gate": func(project *aggregates.Project) error {
 			return project.AdoptInitialGate(policyOf(t, "code_quality"), time.Time{})
 		},
 		"following another branch": func(project *aggregates.Project) error {
 			_, err := project.FollowDefaultBranch(other, time.Time{})
-			return err
+			return fmt.Errorf("act: %w", err)
 		},
 	}
 	for name, act := range tests {

@@ -114,6 +114,7 @@ type projectOption func(t *testing.T, p *aggregates.Project)
 
 func withGate(gate gatepolicy.Policy) projectOption {
 	return func(t *testing.T, p *aggregates.Project) {
+		t.Helper()
 		projecttest.EnforceGate(t, p, gate, time.Now().UTC())
 	}
 }

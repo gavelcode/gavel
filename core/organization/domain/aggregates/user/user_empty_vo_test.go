@@ -39,22 +39,22 @@ func TestNewUserRefusesEmptyValueObjects(t *testing.T) {
 }
 
 func TestReconstituteUserRefusesWhatANewUserCouldNotBe(t *testing.T) {
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	id := uservo.NewUserID(uuid.New())
+	moment := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	identity := uservo.NewUserID(uuid.New())
 	tenantID := tenantvo.NewTenantID(uuid.New())
 	email := organizationtest.UserEmail(t, "a@example.com")
 	tests := map[string]func() (user.User, error){
 		"id": func() (user.User, error) {
-			return user.ReconstituteUser(uservo.UserID{}, tenantID, email, "Alice", uservo.RoleAdmin, true, false, at, at, 1)
+			return user.ReconstituteUser(uservo.UserID{}, tenantID, email, "Alice", uservo.RoleAdmin, true, false, moment, moment, 1)
 		},
 		"tenant id": func() (user.User, error) {
-			return user.ReconstituteUser(id, tenantvo.TenantID{}, email, "Alice", uservo.RoleAdmin, true, false, at, at, 1)
+			return user.ReconstituteUser(identity, tenantvo.TenantID{}, email, "Alice", uservo.RoleAdmin, true, false, moment, moment, 1)
 		},
 		"email": func() (user.User, error) {
-			return user.ReconstituteUser(id, tenantID, uservo.Email{}, "Alice", uservo.RoleAdmin, true, false, at, at, 1)
+			return user.ReconstituteUser(identity, tenantID, uservo.Email{}, "Alice", uservo.RoleAdmin, true, false, moment, moment, 1)
 		},
 		"role": func() (user.User, error) {
-			return user.ReconstituteUser(id, tenantID, email, "Alice", uservo.Role{}, true, false, at, at, 1)
+			return user.ReconstituteUser(identity, tenantID, email, "Alice", uservo.Role{}, true, false, moment, moment, 1)
 		},
 	}
 	for name, build := range tests {

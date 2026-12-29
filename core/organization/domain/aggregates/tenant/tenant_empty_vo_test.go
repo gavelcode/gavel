@@ -19,18 +19,18 @@ func TestNewTenantRefusesAnEmptySlug(t *testing.T) {
 }
 
 func TestReconstituteTenantRefusesWhatANewTenantCouldNotBe(t *testing.T) {
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	id := tenantvo.NewTenantID(uuid.New())
+	moment := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	identity := tenantvo.NewTenantID(uuid.New())
 	slug := organizationtest.TenantSlug(t, "acme")
 	tests := map[string]func() (tenant.Tenant, error){
 		"id": func() (tenant.Tenant, error) {
-			return tenant.ReconstituteTenant(tenantvo.TenantID{}, slug, "Acme", tenantvo.StatusActive, at, at)
+			return tenant.ReconstituteTenant(tenantvo.TenantID{}, slug, "Acme", tenantvo.StatusActive, moment, moment)
 		},
 		"slug": func() (tenant.Tenant, error) {
-			return tenant.ReconstituteTenant(id, tenantvo.Slug{}, "Acme", tenantvo.StatusActive, at, at)
+			return tenant.ReconstituteTenant(identity, tenantvo.Slug{}, "Acme", tenantvo.StatusActive, moment, moment)
 		},
 		"status": func() (tenant.Tenant, error) {
-			return tenant.ReconstituteTenant(id, slug, "Acme", tenantvo.Status{}, at, at)
+			return tenant.ReconstituteTenant(identity, slug, "Acme", tenantvo.Status{}, moment, moment)
 		},
 	}
 	for name, build := range tests {

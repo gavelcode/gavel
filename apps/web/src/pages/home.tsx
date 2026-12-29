@@ -1,4 +1,4 @@
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import * as gsApi from "@/entities/gavelspace/api";
 import { HowToRegister } from "@/entities/gavelspace/ui/how-to-register";
 import { TopBar } from "@/shared/ui/top-bar";
@@ -11,7 +11,6 @@ import { LoadError } from "@/shared/ui/load-error";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 
 export function HomePage() {
-  const navigate = useNavigate();
   const { items, isLoading, failed, error, stale, reload, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
     queryKey: ["gavelspaces"],
     fetchPage: (cursor) => gsApi.listGavelspaces({ cursor }),
@@ -46,12 +45,12 @@ export function HomePage() {
       <div className="flex flex-col">
         <TopBar crumbs={["Home"]} />
         <div className="flex-1 p-6">
-          <Card className="p-6 text-center">
-            <h2 className="mb-2 text-base font-semibold">No gavelspaces yet</h2>
-            <p className="text-sm text-muted-foreground">
-              <HowToRegister />
-            </p>
-          </Card>
+            <Card className="p-6 text-center">
+              <h2 className="mb-2 text-base font-semibold">No gavelspaces yet</h2>
+              <p className="text-sm text-muted-foreground">
+                <HowToRegister />
+              </p>
+            </Card>
         </div>
       </div>
     );
@@ -68,22 +67,19 @@ export function HomePage() {
         )}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {items.map((gs) => (
-            <Card
-              key={gs.name}
-              className="cursor-pointer p-5 transition-colors duration-fast hover:bg-muted/50"
-              onClick={() => void navigate(`/gavelspaces/${encodeURIComponent(gs.name)}`)}
-              role="link"
-            >
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-base font-semibold tracking-tight">{gs.name}</h3>
-                <Badge tone="neutral">
-                  {gs.projectCount} {gs.projectCount === 1 ? "project" : "projects"}
-                </Badge>
-              </div>
-              <div className="text-xs text-muted-foreground">
-                Created {new Date(gs.createdAt).toLocaleDateString()}
-              </div>
-            </Card>
+            <Link key={gs.name} to={`/gavelspaces/${encodeURIComponent(gs.name)}`} className="block">
+              <Card className="p-5 transition-colors duration-fast hover:bg-muted/50">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-base font-semibold tracking-tight">{gs.name}</h3>
+                  <Badge tone="neutral">
+                    {gs.projectCount} {gs.projectCount === 1 ? "project" : "projects"}
+                  </Badge>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  Created {new Date(gs.createdAt).toLocaleDateString()}
+                </div>
+              </Card>
+            </Link>
           ))}
         </div>
         <LoadMore

@@ -48,7 +48,7 @@ func TestLatestAnalysisFinderIgnoresAnAbsoluteRun(t *testing.T) {
 	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 
 	require.NoError(t, err)
-	assert.Equal(t, 1, analyses[project.ID().String()].TotalFindings)
+	assert.Equal(t, 1, *analyses[project.ID().String()].TotalFindings)
 }
 
 func TestLatestVerdictFinderIgnoresAnAbsoluteRun(t *testing.T) {

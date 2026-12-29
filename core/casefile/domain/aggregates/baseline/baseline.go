@@ -17,6 +17,7 @@ type Baseline struct {
 	branch    casefilevo.Branch
 	standing  standing.Standing
 	standsFor time.Time
+	startedAt time.Time
 	version   int
 }
 
@@ -62,6 +63,12 @@ func (baseline *Baseline) ApplyVerdict(given offer.Offer) {
 	if commitSeenAt.Before(baseline.standsFor) {
 		return
 	}
+	if startedAt := given.RunStartedAt(); !startedAt.IsZero() {
+		if commitSeenAt.Equal(baseline.standsFor) && startedAt.Before(baseline.startedAt) {
+			return
+		}
+		baseline.startedAt = startedAt
+	}
 	baseline.standsFor = commitSeenAt
 	if result.AcceptsWhatWasSeen() {
 		baseline.standing = current.KeepingUnknownOf(baseline.standing)
@@ -79,5 +86,12 @@ func (baseline Baseline) Branch() casefilevo.Branch { return baseline.branch }
 func (baseline Baseline) Standing() standing.Standing { return baseline.standing }
 
 func (baseline Baseline) StandsFor() time.Time { return baseline.standsFor }
+
+func (baseline Baseline) StandsForRunStartedAt() time.Time { return baseline.startedAt }
+
+func (baseline Baseline) ForRunStartedAt(startedAt time.Time) Baseline {
+	baseline.startedAt = startedAt
+	return baseline
+}
 
 func (baseline Baseline) Version() int { return baseline.version }

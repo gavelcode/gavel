@@ -32,7 +32,7 @@ func TestNewQuery_KeepsTheProjectAndTheLimit(t *testing.T) {
 func TestHandler_ListsTheRunsInTheOrderTheFinderGivesThem(t *testing.T) {
 	coverage := 91.5
 	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
-		{CommitSHA: "newer", Branch: "main", CoveragePercent: &coverage, TotalFindings: 3, NewFindings: 1, ResolvedFindings: 2, VerdictOutcome: "pass", CreatedAt: time.Unix(20, 0)},
+		{CommitSHA: "newer", Branch: "main", CoveragePercent: &coverage, TotalFindings: found(3), NewFindings: 1, ResolvedFindings: 2, VerdictOutcome: "pass", CreatedAt: time.Unix(20, 0)},
 		{CommitSHA: "older", Branch: "feat", VerdictOutcome: "fail", CreatedAt: time.Unix(10, 0)},
 	}}
 	query, err := listserverruns.NewQuery("core", 7)
@@ -49,9 +49,9 @@ func TestHandler_ListsTheRunsInTheOrderTheFinderGivesThem(t *testing.T) {
 func TestHandler_WorksOutTheTrendOnceFromTheRunsNewestFirst(t *testing.T) {
 	newest, oldest := 95.0, 90.0
 	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
-		{CommitSHA: "c", CoveragePercent: &newest, TotalFindings: 10, VerdictOutcome: "pass"},
-		{CommitSHA: "b", TotalFindings: 12, VerdictOutcome: "fail"},
-		{CommitSHA: "a", CoveragePercent: &oldest, TotalFindings: 15, VerdictOutcome: "pass"},
+		{CommitSHA: "c", CoveragePercent: &newest, TotalFindings: found(10), VerdictOutcome: "pass"},
+		{CommitSHA: "b", TotalFindings: found(12), VerdictOutcome: "fail"},
+		{CommitSHA: "a", CoveragePercent: &oldest, TotalFindings: found(15), VerdictOutcome: "pass"},
 	}}
 	query, err := listserverruns.NewQuery("core", 3)
 	require.NoError(t, err)
@@ -65,16 +65,18 @@ func TestHandler_WorksOutTheTrendOnceFromTheRunsNewestFirst(t *testing.T) {
 	require.NotNil(t, trend.CoverageChange)
 	assert.InDelta(t, 5.0, *trend.CoverageChange, 0.0001)
 	assert.Equal(t, listserverruns.Improving, trend.CoverageDirection)
-	assert.Equal(t, 10, trend.LatestFindings)
-	assert.Equal(t, -5, trend.FindingsChange)
+	require.NotNil(t, trend.LatestFindings)
+	assert.Equal(t, 10, *trend.LatestFindings)
+	require.NotNil(t, trend.FindingsChange)
+	assert.Equal(t, -5, *trend.FindingsChange)
 	assert.Equal(t, listserverruns.Improving, trend.FindingsDirection, "fewer findings is an improvement")
 }
 
 func TestHandler_ACoverageThatWasNotMeasuredAtBothEndsHasNoChange(t *testing.T) {
 	only := 90.0
 	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
-		{CommitSHA: "b", CoveragePercent: &only, TotalFindings: 3},
-		{CommitSHA: "a", TotalFindings: 1},
+		{CommitSHA: "b", CoveragePercent: &only, TotalFindings: found(3)},
+		{CommitSHA: "a", TotalFindings: found(1)},
 	}}
 	query, err := listserverruns.NewQuery("core", 2)
 	require.NoError(t, err)
@@ -314,4 +316,42 @@ func TestNewQuery_ABranchGivenEmptyIsRefusedAndNamed(t *testing.T) {
 	require.ErrorAs(t, err, &empty)
 	assert.Equal(t, "branch", empty.Option)
 	assert.ErrorIs(t, err, listserverruns.ErrInvalidQuery)
+}
+
+func found(count int) *int { return &count }
+
+func TestHandler_TheTrendOfFindingsComparesTheRunsWhereSomebodyLooked(t *testing.T) {
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "d", VerdictOutcome: "pass"},
+		{CommitSHA: "c", TotalFindings: found(6), VerdictOutcome: "pass"},
+		{CommitSHA: "b", VerdictOutcome: "pass"},
+		{CommitSHA: "a", TotalFindings: found(9), VerdictOutcome: "pass"},
+	}}
+	query, err := listserverruns.NewQuery("core", 4)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	require.NotNil(t, result.Trend.LatestFindings)
+	assert.Equal(t, 6, *result.Trend.LatestFindings)
+	require.NotNil(t, result.Trend.FindingsChange)
+	assert.Equal(t, -3, *result.Trend.FindingsChange)
+	assert.Equal(t, listserverruns.Improving, result.Trend.FindingsDirection)
+}
+
+func TestHandler_WhenNobodyLookedInAnyRunTheTrendOfFindingsIsUnknownAndNotImproving(t *testing.T) {
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "b", VerdictOutcome: "pass"},
+		{CommitSHA: "a", VerdictOutcome: "pass"},
+	}}
+	query, err := listserverruns.NewQuery("core", 2)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.Trend.LatestFindings)
+	assert.Nil(t, result.Trend.FindingsChange)
+	assert.Equal(t, listserverruns.Steady, result.Trend.FindingsDirection)
 }

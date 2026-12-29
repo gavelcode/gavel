@@ -76,6 +76,7 @@ go_test(
         "evidence_roundtrip_integration_test.go",
         "file_coverage_integration_test.go",
         "file_coverage_path_integration_test.go",
+        "finalize_integration_test.go",
         "finding_severity_integration_test.go",
         "findings_history_finder_integration_test.go",
         "ingest_evidence_integration_test.go",

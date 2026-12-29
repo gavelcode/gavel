@@ -17,7 +17,7 @@ func projectFromSummary(summary projectlist.ProjectSummary) gen.Project {
 		Name:          summary.Name,
 		DefaultBranch: summary.DefaultBranch,
 		LatestVerdict: summary.LatestVerdict,
-		TotalFindings: int32(summary.TotalFindings),
+		TotalFindings: findingsOf(summary.TotalFindings),
 		CreatedAt:     summary.CreatedAt,
 	}
 }
@@ -27,9 +27,13 @@ func ProjectDetailFromView(detail *projectgetbykey.ProjectDetail) gen.ProjectDet
 	for _, rule := range detail.QualityGateRules {
 		rules = append(rules, ruleViewOf(rule))
 	}
-	counts := make(map[string]int32, len(detail.SeverityCounts))
-	for k, v := range detail.SeverityCounts {
-		counts[k] = int32(v)
+	var counts *map[string]int32
+	if detail.SeverityCounts != nil {
+		named := make(map[string]int32, len(detail.SeverityCounts))
+		for k, v := range detail.SeverityCounts {
+			named[k] = int32(v)
+		}
+		counts = &named
 	}
 	return gen.ProjectDetail{
 		Id:                 httpx.ParseUUIDOrZero(detail.ID),
@@ -37,7 +41,7 @@ func ProjectDetailFromView(detail *projectgetbykey.ProjectDetail) gen.ProjectDet
 		Name:               detail.Name,
 		DefaultBranch:      detail.DefaultBranch,
 		LatestVerdict:      detail.LatestVerdict,
-		TotalFindings:      int32(detail.TotalFindings),
+		TotalFindings:      findingsOf(detail.TotalFindings),
 		CreatedAt:          detail.CreatedAt,
 		TargetPattern:      detail.TargetPattern,
 		Languages:          nonNilStrings(detail.Languages),
@@ -147,4 +151,12 @@ func sentCount(field wire.Required[int32]) *int {
 	}
 	count := int(value)
 	return &count
+}
+
+func findingsOf(count *int) *int32 {
+	if count == nil {
+		return nil
+	}
+	narrowed := int32(*count)
+	return &narrowed
 }

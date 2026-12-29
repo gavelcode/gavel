@@ -1011,7 +1011,7 @@ func TestEmitResults_BuildWarningWriteError(t *testing.T) {
 
 func TestEmitSARIF_WriteError(t *testing.T) {
 	results := []judgeworkspace.ProjectResult{
-		{RawSARIFDocs: [][]byte{[]byte(`not valid json`)}},
+		{Findings: []evidencedto.Finding{{Tool: "revive", RuleID: "r", FilePath: "a.go", Message: "m"}}},
 	}
 	opts := Options{OutputSARIF: "/dev/null/bad/report.sarif"}
 
@@ -1025,10 +1025,7 @@ func TestEmitSARIF_ConfirmationWriteError(t *testing.T) {
 	sarifDir := t.TempDir()
 	sarifPath := filepath.Join(sarifDir, "report.sarif")
 
-	validSARIF := `{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[]}`
-	results := []judgeworkspace.ProjectResult{
-		{RawSARIFDocs: [][]byte{[]byte(validSARIF)}},
-	}
+	results := []judgeworkspace.ProjectResult{{}}
 	opts := Options{OutputSARIF: sarifPath, JSONOutput: false}
 
 	err := emitSARIF(failWriter{}, results, opts)
@@ -1795,11 +1792,15 @@ func commandFor(dependencies deps, args []string) (*cobra.Command, []string) {
 	return NewCommand(runnerOf(dependencies)), args
 }
 
+func covered(path string) []evidencedto.FileCoverage {
+	return []evidencedto.FileCoverage{{FilePath: path, Covered: []int{1}}}
+}
+
 func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
 	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
 	results := []judgeworkspace.ProjectResult{
-		{RawLCOV: []byte("SF:a.go\nDA:1,1\nend_of_record")},
-		{RawLCOV: []byte("SF:b.go\nDA:1,0\nend_of_record\n")},
+		{CoverageByFile: covered("a.go")},
+		{CoverageByFile: []evidencedto.FileCoverage{{FilePath: "b.go", Uncovered: []int{1}}}},
 	}
 
 	err := emitLCOV(io.Discard, results, Options{OutputLCOV: lcovPath})
@@ -1807,27 +1808,12 @@ func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
 	require.NoError(t, err)
 	got, readErr := os.ReadFile(lcovPath)
 	require.NoError(t, readErr)
-	assert.Equal(t, "SF:a.go\nDA:1,1\nend_of_record\nSF:b.go\nDA:1,0\nend_of_record\n", string(got))
-}
-
-func TestEmitLCOV_SkipsProjectWithoutCoverage(t *testing.T) {
-	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
-	results := []judgeworkspace.ProjectResult{
-		{RawLCOV: nil},
-		{RawLCOV: []byte("SF:b.go\nend_of_record\n")},
-	}
-
-	err := emitLCOV(io.Discard, results, Options{OutputLCOV: lcovPath})
-
-	require.NoError(t, err)
-	got, readErr := os.ReadFile(lcovPath)
-	require.NoError(t, readErr)
-	assert.Equal(t, "SF:b.go\nend_of_record\n", string(got))
+	assert.Equal(t, "SF:a.go\nDA:1,1\nLF:1\nLH:1\nend_of_record\nSF:b.go\nDA:1,0\nLF:1\nLH:0\nend_of_record\n", string(got))
 }
 
 func TestEmitLCOV_FlagUnsetWritesNothing(t *testing.T) {
 	dir := t.TempDir()
-	results := []judgeworkspace.ProjectResult{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
+	results := []judgeworkspace.ProjectResult{{CoverageByFile: covered("a.go")}}
 
 	err := emitLCOV(io.Discard, results, Options{})
 
@@ -1851,14 +1837,14 @@ func TestEmitLCOV_PrintsConfirmation(t *testing.T) {
 	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
 	var out strings.Builder
 
-	err := emitLCOV(&out, []judgeworkspace.ProjectResult{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}, Options{OutputLCOV: lcovPath})
+	err := emitLCOV(&out, []judgeworkspace.ProjectResult{{CoverageByFile: covered("a.go")}}, Options{OutputLCOV: lcovPath})
 
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), "LCOV report written to "+lcovPath)
 }
 
 func TestEmitLCOV_WriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
+	results := []judgeworkspace.ProjectResult{{CoverageByFile: covered("a.go")}}
 
 	err := emitLCOV(io.Discard, results, Options{OutputLCOV: "/dev/null/bad/coverage.lcov"})
 
@@ -2512,13 +2498,14 @@ func TestRun_AnIncompletePullRequestIsRefusedBeforeJudgingAndNamesTheFlag(t *tes
 		args []string
 		flag string
 	}{
-		"a number without a title":  {args: []string{"--pr-number", "7"}, flag: "--pr-title"},
-		"a number that is zero":     {args: []string{"--pr-number", "0", "--pr-title", "fix"}, flag: "--pr-number"},
-		"a number that is negative": {args: []string{"--pr-number", "-2", "--pr-title", "fix"}, flag: "--pr-number"},
-		"a title without a number":  {args: []string{"--pr-title", "fix"}, flag: "--pr-title"},
-		"an author without number":  {args: []string{"--pr-author", "me"}, flag: "--pr-author"},
-		"a branch without a number": {args: []string{"--pr-branch", "feat"}, flag: "--pr-branch"},
-		"a target without a number": {args: []string{"--pr-target", "main"}, flag: "--pr-target"},
+		"a number without a title":   {args: []string{"--pr-number", "7"}, flag: "--pr-title"},
+		"a number that is zero":      {args: []string{"--pr-number", "0", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a number that is too large": {args: []string{"--pr-number", "4294967303", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a number that is negative":  {args: []string{"--pr-number", "-2", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a title without a number":   {args: []string{"--pr-title", "fix"}, flag: "--pr-title"},
+		"an author without number":   {args: []string{"--pr-author", "me"}, flag: "--pr-author"},
+		"a branch without a number":  {args: []string{"--pr-branch", "feat"}, flag: "--pr-branch"},
+		"a target without a number":  {args: []string{"--pr-target", "main"}, flag: "--pr-target"},
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {

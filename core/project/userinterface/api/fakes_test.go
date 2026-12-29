@@ -53,6 +53,8 @@ func (f *fakeGetByKeyFinder) IDOf(_ context.Context, _ tenant.TenantID, _ string
 	return f.detail.ID, nil
 }
 
+var answeredFindings = 42
+
 type uniformAnalyses struct{}
 
 func (uniformAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, followed []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
@@ -60,7 +62,7 @@ func (uniformAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, followed
 	for _, pair := range followed {
 		analyses[pair.ProjectID] = latestanalysis.Analysis{
 			Verdict:        "pass",
-			TotalFindings:  42,
+			TotalFindings:  &answeredFindings,
 			SeverityCounts: map[string]int{"error": 10, "warning": 32},
 		}
 	}

@@ -119,8 +119,6 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		},
 		Newness:                   newnessOf(collected, res.Delta, opts.Absolute),
 		FirstRun:                  res.BaselineCreated,
-		RawSARIFDocs:              collected.SARIFDocs,
-		RawLCOV:                   collected.RawLCOV,
 		BuildWarning:              collected.BuildWarning,
 		CoverageNotes:             notesOf(collected),
 		ComparedBranch:            opts.ComparedBranch,

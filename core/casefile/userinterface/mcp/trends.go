@@ -80,7 +80,7 @@ type trendEntry struct {
 	CommitSHA        string   `json:"commit_sha"`
 	Branch           string   `json:"branch"`
 	CoveragePercent  *float64 `json:"coverage_percent,omitempty"`
-	TotalFindings    int      `json:"total_findings"`
+	TotalFindings    *int     `json:"total_findings"`
 	NewFindings      int      `json:"new_findings"`
 	ResolvedFindings int      `json:"resolved_findings"`
 	VerdictOutcome   string   `json:"verdict_outcome"`
@@ -109,7 +109,7 @@ type trendSummary struct {
 		Change    float64 `json:"change"`
 		Direction string  `json:"direction"`
 	} `json:"coverage"`
-	Findings struct {
+	Findings *struct {
 		Latest    int    `json:"latest"`
 		Change    int    `json:"change"`
 		Direction string `json:"direction"`
@@ -165,8 +165,8 @@ func formatTrendsOutput(data []byte, project string, scope trendScope) (string, 
 		} else {
 			fmt.Fprintf(&builder, "%-8s | ", sha)
 		}
-		fmt.Fprintf(&builder, "%8s | %8d | %3d | %5d | %-7s | %s\n",
-			cov, entry.TotalFindings, entry.NewFindings, entry.ResolvedFindings,
+		fmt.Fprintf(&builder, "%8s | %8s | %3d | %5d | %-7s | %s\n",
+			cov, trendFindingsText(entry.TotalFindings), entry.NewFindings, entry.ResolvedFindings,
 			entry.VerdictOutcome, trendTimeAgo(entry.CreatedAt))
 	}
 
@@ -183,8 +183,12 @@ func writeTrendSummary(builder *strings.Builder, summary *trendSummary) {
 		fmt.Fprintf(builder, "Coverage: %s (%s %s over %d runs, %s)\n",
 			figures.Figure(summary.Coverage.Latest).Text(), figures.Figure(summary.Coverage.Change).Direction().Arrow(), figures.Figure(summary.Coverage.Change).Signed(), summary.Runs, summary.Coverage.Direction)
 	}
-	fmt.Fprintf(builder, "Findings: %d (%s %+d over %d runs, %s)\n",
-		summary.Findings.Latest, figures.Figure(float64(summary.Findings.Change)).Direction().Arrow(), summary.Findings.Change, summary.Runs, summary.Findings.Direction)
+	if summary.Findings == nil {
+		builder.WriteString("Findings: not measured\n")
+	} else {
+		fmt.Fprintf(builder, "Findings: %d (%s %+d over %d runs, %s)\n",
+			summary.Findings.Latest, figures.Figure(float64(summary.Findings.Change)).Direction().Arrow(), summary.Findings.Change, summary.Runs, summary.Findings.Direction)
+	}
 	fmt.Fprintf(builder, "Pass rate: %d/%d\n", summary.Passed, summary.Runs)
 }
 
@@ -204,4 +208,11 @@ func trendTimeAgo(iso string) string {
 	default:
 		return fmt.Sprintf("%dd ago", int(dur.Hours()/hoursPerDay))
 	}
+}
+
+func trendFindingsText(count *int) string {
+	if count == nil {
+		return "—"
+	}
+	return fmt.Sprint(*count)
 }

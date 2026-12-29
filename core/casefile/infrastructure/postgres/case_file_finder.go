@@ -121,7 +121,7 @@ func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (*casefileget.CaseFileDetail, error) {
 	var detail casefileget.CaseFileDetail
 	var verdictOutcome sql.NullString
-	var coveredLines, totalLines sql.NullInt64
+	var coveredLines, totalLines, totalFindings sql.NullInt64
 	var startedAtStr, createdAtStr string
 	var scopePattern, scopeExcludes sql.NullString
 
@@ -134,7 +134,7 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 		FROM casefiles c
 		WHERE c.id = ? AND c.tenant_id = ?
 	`, caseFileID.String(), tenantID.UUID()).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
-		&verdictOutcome, &detail.TotalFindings, &detail.NewFindings, &detail.ExistingFindings,
+		&verdictOutcome, &totalFindings, &detail.NewFindings, &detail.ExistingFindings,
 		&detail.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &detail.Absolute, &scopePattern, &scopeExcludes)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -144,6 +144,7 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 	}
 
 	detail.VerdictOutcome = verdictOutcome.String
+	detail.TotalFindings = findingsCountOf(totalFindings)
 	detail.Scope, err = scopeViewOf(scopePattern, scopeExcludes)
 	if err != nil {
 		return nil, database.Unreadable("case file "+detail.ID, fmt.Errorf("scope: %w", err))
@@ -226,18 +227,19 @@ func loadRulingViews(ctx context.Context, transaction *database.Tx, caseFileID s
 func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
 	var summary casefilelist.CaseFileSummary
 	var verdictOutcome sql.NullString
-	var coveredLines, totalLines sql.NullInt64
+	var coveredLines, totalLines, totalFindings sql.NullInt64
 	var startedAtStr, createdAtStr string
 	var scopePattern, scopeExcludes sql.NullString
 
 	err := rows.Scan(&summary.ID, &summary.ProjectID, &summary.CommitSHA, &summary.Branch, &startedAtStr,
-		&verdictOutcome, &summary.TotalFindings, &summary.NewFindings, &summary.ExistingFindings,
+		&verdictOutcome, &totalFindings, &summary.NewFindings, &summary.ExistingFindings,
 		&summary.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &summary.Absolute, &scopePattern, &scopeExcludes)
 	if err != nil {
 		return casefilelist.CaseFileSummary{}, err
 	}
 
 	summary.VerdictOutcome = verdictOutcome.String
+	summary.TotalFindings = findingsCountOf(totalFindings)
 	summary.Scope, err = scopeViewOf(scopePattern, scopeExcludes)
 	if err != nil {
 		return casefilelist.CaseFileSummary{}, database.Unreadable("case file "+summary.ID, fmt.Errorf("scope: %w", err))
@@ -274,4 +276,12 @@ func scopeViewOf(pattern, excludes sql.NullString) (*runscope.Scope, error) {
 		}
 	}
 	return &runscope.Scope{Pattern: pattern.String, Excludes: listed}, nil
+}
+
+func findingsCountOf(stored sql.NullInt64) *int {
+	if !stored.Valid {
+		return nil
+	}
+	count := int(stored.Int64)
+	return &count
 }

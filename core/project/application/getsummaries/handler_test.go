@@ -66,7 +66,7 @@ func TestExecuteCompletesEverySummaryWithItsLatestAnalysisInOneCall(t *testing.T
 		{ID: second, Key: "web", Name: "Web", DefaultBranch: "trunk"},
 	}}
 	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
-		first: {Verdict: "pass", TotalFindings: 2},
+		first: {Verdict: "pass", TotalFindings: counted(2)},
 	}}
 	query, err := getsummaries.NewQuery(testTenant, []string{first, second})
 	require.NoError(t, err)
@@ -76,7 +76,8 @@ func TestExecuteCompletesEverySummaryWithItsLatestAnalysisInOneCall(t *testing.T
 	require.NoError(t, err)
 	require.Len(t, result.Summaries, 2)
 	assert.Equal(t, "pass", result.Summaries[0].LatestVerdict)
-	assert.Equal(t, 2, result.Summaries[0].TotalFindings)
+	require.NotNil(t, result.Summaries[0].TotalFindings)
+	assert.Equal(t, 2, *result.Summaries[0].TotalFindings)
 	assert.Empty(t, result.Summaries[1].LatestVerdict)
 	assert.Equal(t, [][]string{{first, second}}, finder.calls)
 	assert.Equal(t, 1, analyses.calls)
@@ -111,3 +112,5 @@ func TestExecuteSaysWhichStepFailed(t *testing.T) {
 	require.ErrorIs(t, err, boom)
 	assert.Contains(t, err.Error(), "latest analyses")
 }
+
+func counted(count int) *int { return &count }

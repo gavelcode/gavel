@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -23,7 +24,7 @@ func (q *ProjectFinder) FollowedBranchesOf(ctx context.Context, tenantID tenant.
 		}
 	}
 
-	rows, err := q.db.QueryContext(ctx, "SELECT id, default_branch FROM projects WHERE "+where+" ORDER BY id", args...)
+	rows, err := q.db.QueryContext(ctx, "SELECT id, default_branch, former_default_branches FROM projects WHERE "+where+" ORDER BY id", args...)
 	if err != nil {
 		return nil, fmt.Errorf("list followed branches: %w", err)
 	}
@@ -34,15 +35,19 @@ func (q *ProjectFinder) FollowedBranchesOf(ctx context.Context, tenantID tenant.
 	}()
 
 	for rows.Next() {
-		var rawID, rawBranch string
-		if scanErr := rows.Scan(&rawID, &rawBranch); scanErr != nil {
+		var rawID, rawBranch, rawFormer string
+		if scanErr := rows.Scan(&rawID, &rawBranch, &rawFormer); scanErr != nil {
 			return nil, fmt.Errorf("scan followed branch: %w", scanErr)
 		}
 		projectID, parseErr := valueobjects.ParseProjectID(rawID)
 		if parseErr != nil {
 			return nil, database.Unreadable("project "+rawID, fmt.Errorf("id: %w", parseErr))
 		}
-		followed = append(followed, getfollowedbranches.Followed{ProjectID: projectID, Branch: rawBranch})
+		var former []string
+		if decodeErr := json.Unmarshal([]byte(rawFormer), &former); decodeErr != nil {
+			return nil, database.Unreadable("project "+rawID, fmt.Errorf("former default branches: %w", decodeErr))
+		}
+		followed = append(followed, getfollowedbranches.Followed{ProjectID: projectID, Branch: rawBranch, Former: former})
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
 		return nil, fmt.Errorf("read followed branches: %w", rowsErr)

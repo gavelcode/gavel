@@ -13,7 +13,7 @@ export function CaseFileSummaryCards({ caseFile }: CaseFileSummaryCardsProps) {
           <CardTitle className="text-sm text-muted-foreground">Total</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-2xl font-bold">{caseFile.totalFindings}</p>
+          <p className="text-2xl font-bold">{caseFile.totalFindings ?? "—"}</p>
         </CardContent>
       </Card>
       <Card elevated>

@@ -4,12 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 )
-
-const bazelQueryTimeout = 2 * time.Minute
 
 type BazelTargetResolver struct {
 	runner CommandRunner
@@ -67,11 +64,12 @@ func (r *BazelTargetResolver) FindOwnerTarget(ctx context.Context, workspace, fi
 		return "", fmt.Errorf("bazel query owner: %s contains both quote characters and cannot be written in a Bazel query", file)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
-	defer cancel()
-
-	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", withPlainText("query", word, "--output=package")...)
+	queryArgs := withPlainText("query", word, "--output=package")
+	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", queryArgs...)
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", runFailure(ctx, AnalysisConfig{}, queryArgs, err, string(stderr), buildFailures{})
+		}
 		failure := fmt.Errorf("bazel query owner: %w\n%s", err, string(stderr))
 		if buildsNothing(string(stderr)) {
 			return "", noTargetBuildsError{cause: failure}
@@ -102,11 +100,12 @@ func (r *BazelTargetResolver) ReadsFile(ctx context.Context, workspace, ownerTar
 		return false, fmt.Errorf("bazel query srcs: %s contains both quote characters and cannot be written in a Bazel query", file)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
-	defer cancel()
-
-	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", withPlainText("query", fmt.Sprintf("%s intersect %s", listedIn(attributes, owner), label), "--output=label")...)
+	queryArgs := withPlainText("query", fmt.Sprintf("%s intersect %s", listedIn(attributes, owner), label), "--output=label")
+	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", queryArgs...)
 	if err != nil {
+		if ctx.Err() != nil {
+			return false, runFailure(ctx, AnalysisConfig{}, queryArgs, err, string(stderr), buildFailures{})
+		}
 		return false, fmt.Errorf("bazel query %s of %s: %w\n%s", strings.Join(attributes, ", "), file, err, string(stderr))
 	}
 	return strings.TrimSpace(string(stdout)) != "", nil

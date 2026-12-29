@@ -33,8 +33,10 @@ func TestGetFindingsHistory_AnswersTheSevenDaysEndingTodayByDefault(t *testing.T
 	require.Len(t, answer.Items, 7)
 	assert.Equal(t, "2026-03-04", answer.Items[0].Day.Format(time.DateOnly))
 	assert.Equal(t, "2026-03-10", answer.Items[6].Day.Format(time.DateOnly))
-	assert.Equal(t, 1, answer.Items[0].TotalFindings)
-	assert.Equal(t, 7, answer.Items[6].TotalFindings)
+	require.NotNil(t, answer.Items[0].TotalFindings)
+	assert.Equal(t, 1, *answer.Items[0].TotalFindings)
+	require.NotNil(t, answer.Items[6].TotalFindings)
+	assert.Equal(t, 7, *answer.Items[6].TotalFindings)
 }
 
 func TestGetFindingsHistory_HonoursTheDaysRequested(t *testing.T) {

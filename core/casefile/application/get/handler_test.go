@@ -55,7 +55,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 		Branch:           "main",
 		StartedAt:        now,
 		VerdictOutcome:   "pass",
-		TotalFindings:    10,
+		TotalFindings:    counted(10),
 		NewFindings:      2,
 		ExistingFindings: 5,
 		ResolvedFindings: 3,
@@ -113,3 +113,5 @@ func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, failure.Validation, failure.Of(err))
 }
+
+func counted(count int) *int { return &count }

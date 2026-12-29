@@ -312,6 +312,27 @@ func TestExecuteAdoptingAServerBaselineStagesItsCoverage(t *testing.T) {
 	assert.InDelta(t, 82.5, got, 0.001)
 }
 
+func TestExecuteAdoptingAServerBaselineStagesTheScopeOfItsCoverage(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	percent := 82.5
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core": {Fingerprints: filedAsQuality("fp-server"), CoveragePercent: &percent, HasPrevious: true,
+				CoverageScope: &preparebaseline.CoverageScope{Pattern: "//core/...", Excludes: []string{"//core/gen/..."}}},
+		},
+	}
+
+	_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	scope, known := stored.Standing().Coverage().Scope()
+	require.True(t, known)
+	assert.Equal(t, "//core/...", scope.Pattern().String())
+	require.Len(t, scope.Excludes(), 1)
+	assert.Equal(t, "//core/gen/...", scope.Excludes()[0].String())
+}
+
 func TestExecuteFailsWhenTheServerPublishedACoverageThatIsNotAPercentage(t *testing.T) {
 	for _, percent := range []float64{-1, 100.5} {
 		baselines := casefiletest.NewBaselines()

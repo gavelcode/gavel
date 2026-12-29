@@ -65,7 +65,7 @@ export function CaseFilesTab() {
                     </td>
                     <td className="px-4 py-3">{cf.branch || "—"}</td>
                     <td className="px-4 py-3">
-                      <span>{cf.totalFindings}</span>
+                      <span>{cf.totalFindings ?? "—"}</span>
                       {cf.newFindings > 0 && (
                         <span className="ml-2 text-xs text-danger">+{cf.newFindings} new</span>
                       )}

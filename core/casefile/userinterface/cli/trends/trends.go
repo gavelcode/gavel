@@ -24,7 +24,7 @@ type summaryDTO struct {
 	Runs     int          `json:"runs"`
 	Passed   int          `json:"passed"`
 	Coverage *coverageDTO `json:"coverage,omitempty"`
-	Findings findingsDTO  `json:"findings"`
+	Findings *findingsDTO `json:"findings,omitempty"`
 }
 
 type coverageDTO struct {
@@ -49,9 +49,11 @@ func summaryOf(trend listserverruns.Trend) *summaryDTO {
 		return nil
 	}
 	summary := &summaryDTO{
-		Runs:     trend.Runs,
-		Passed:   trend.Passed,
-		Findings: findingsDTO{Latest: trend.LatestFindings, Change: trend.FindingsChange, Direction: string(trend.FindingsDirection)},
+		Runs:   trend.Runs,
+		Passed: trend.Passed,
+	}
+	if trend.LatestFindings != nil && trend.FindingsChange != nil {
+		summary.Findings = &findingsDTO{Latest: *trend.LatestFindings, Change: *trend.FindingsChange, Direction: string(trend.FindingsDirection)}
 	}
 	if trend.CoverageChange != nil && trend.LatestCoverage != nil {
 		summary.Coverage = &coverageDTO{Latest: *trend.LatestCoverage, Change: *trend.CoverageChange, Direction: string(trend.CoverageDirection)}
@@ -65,7 +67,7 @@ type entry struct {
 	CommitSHA        string    `json:"commit_sha"`
 	Branch           string    `json:"branch"`
 	CoveragePercent  *float64  `json:"coverage_percent,omitempty"`
-	TotalFindings    int       `json:"total_findings"`
+	TotalFindings    *int      `json:"total_findings"`
 	NewFindings      int       `json:"new_findings"`
 	ResolvedFindings int       `json:"resolved_findings"`
 	VerdictOutcome   string    `json:"verdict_outcome"`
@@ -295,8 +297,8 @@ func (c columns) separator() string {
 }
 
 func (c columns) row(sha string, entry entry, cov string) string {
-	rest := fmt.Sprintf("%8s | %8d | %3d | %5d | %-7s | %s",
-		cov, entry.TotalFindings, entry.NewFindings, entry.ResolvedFindings, entry.VerdictOutcome, timeAgo(entry.CreatedAt))
+	rest := fmt.Sprintf("%8s | %8s | %3d | %5d | %-7s | %s",
+		cov, findingsText(entry.TotalFindings), entry.NewFindings, entry.ResolvedFindings, entry.VerdictOutcome, timeAgo(entry.CreatedAt))
 	if c.withBranch {
 		return fmt.Sprintf("%-8s | %-*s | %s", sha, c.branchWidth, entry.Branch, rest)
 	}
@@ -310,12 +312,16 @@ func writeSummary(writer io.Writer, trend listserverruns.Trend) error {
 			return err
 		}
 	}
-	if _, err := fmt.Fprintf(writer, "Findings: %d (%s %+d over %d runs, %s)\n",
-		trend.LatestFindings, figures.Figure(float64(trend.FindingsChange)).Direction().Arrow(), trend.FindingsChange, trend.Runs, trend.FindingsDirection); err != nil {
+	if trend.LatestFindings == nil || trend.FindingsChange == nil {
+		if _, err := fmt.Fprintln(writer, "Findings: not measured"); err != nil {
+			return err
+		}
+	} else if _, err := fmt.Fprintf(writer, "Findings: %d (%s %+d over %d runs, %s)\n",
+		*trend.LatestFindings, figures.Figure(float64(*trend.FindingsChange)).Direction().Arrow(), *trend.FindingsChange, trend.Runs, trend.FindingsDirection); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintf(writer, "Pass rate: %d/%d\n", trend.Passed, trend.Runs); err != nil {
-		return err
+		return fmt.Errorf("write the pass rate: %w", err)
 	}
 	return nil
 }
@@ -336,4 +342,11 @@ func timeAgo(t time.Time) string {
 
 func emptyOption(name string) error {
 	return fmt.Errorf("--%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", name)
+}
+
+func findingsText(count *int) string {
+	if count == nil {
+		return "—"
+	}
+	return fmt.Sprint(*count)
 }

@@ -144,6 +144,9 @@ func (c *Client) declareBatch(ctx context.Context, gavelspace string, projectKey
 func (c *Client) AdoptGate(ctx context.Context, projectKey string, gate sendtoserver.Gate) error {
 	rules := make([]gavelapi.QualityGateRule, 0, len(gate.Rules))
 	for _, rule := range gate.Rules {
+		if err := ruleFits(rule); err != nil {
+			return fmt.Errorf("adopt the gate: %w", err)
+		}
 		rules = append(rules, ruleToWire(rule))
 	}
 	resp, err := c.api.AdoptProjectQualityGateWithResponse(ctx, gavelapi.ProjectKey(projectKey), gavelapi.AdoptProjectQualityGateJSONRequestBody{Rules: rules})
@@ -301,6 +304,9 @@ func (c *Client) IngestEvidence(ctx context.Context, caseFileID string, evidence
 	if err != nil {
 		return err
 	}
+	if err := evidenceFits(evidence); err != nil {
+		return fmt.Errorf("send the evidence: %w", err)
+	}
 	for _, part := range evidenceParts(evidence, c.evidenceLimit) {
 		body := gavelapi.IngestCaseFileEvidenceJSONRequestBody(EvidenceToWire(part))
 		resp, err := c.api.IngestCaseFileEvidenceWithResponse(ctx, parsedID, body)
@@ -323,6 +329,10 @@ func (c *Client) Finalize(ctx context.Context, caseFileID string, report sendtos
 	if report.CoverageGap != "" {
 		gap := gavelapi.FinalizeCaseFileRequestCoverageGap(report.CoverageGap)
 		body.CoverageGap = &gap
+	}
+	if len(report.FailedTests) > 0 {
+		failed := append([]string(nil), report.FailedTests...)
+		body.FailedTests = &failed
 	}
 	if report.NewCodeGap {
 		newCodeGap := true
@@ -424,6 +434,7 @@ func BaselineFromWire(payload *gavelapi.Baseline) (*preparebaseline.RemoteBaseli
 		ArchViolationIDs:    payload.ArchitectureIds,
 		ArchViolationsKnown: flagged || len(payload.ArchitectureIds) > 0,
 		CoveragePercent:     payload.CoveragePercent,
+		CoverageScope:       coverageScopeFrom(payload),
 		HasPrevious:         payload.HasPrevious,
 		FindingOrigins:      findingOriginsFrom(payload.FindingOrigins),
 		ViolationOrigins:    violationOriginsFrom(payload.ViolationOrigins),
@@ -475,6 +486,9 @@ func filedBySubtype(payload *gavelapi.Baseline) (map[evidence.Subtype][]string, 
 }
 
 func (c *Client) FilePleading(ctx context.Context, filing sendtoserver.PleadingFiling) error {
+	if err := fits("pull request number", filing.Number); err != nil {
+		return fmt.Errorf("file pleading: %w", err)
+	}
 	body := gavelapi.FileProjectPleadingJSONRequestBody{
 		Number:       int32(filing.Number),
 		Title:        filing.Title,
@@ -563,6 +577,10 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 		if len(input.NewCodeCoverage.UnmeasuredFiles) > 0 {
 			files := append([]string(nil), input.NewCodeCoverage.UnmeasuredFiles...)
 			out.NewCodeCoverage.UnmeasuredFiles = &files
+		}
+		if len(input.NewCodeCoverage.UncoveredFiles) > 0 {
+			files := append([]string(nil), input.NewCodeCoverage.UncoveredFiles...)
+			out.NewCodeCoverage.UncoveredFiles = &files
 		}
 	}
 	if input.License != nil {
@@ -665,7 +683,7 @@ func (c *Client) listRunsPage(ctx context.Context, projectKey, branch string, li
 			CommitSHA:        caseF.CommitSha,
 			Branch:           caseF.Branch,
 			CoveragePercent:  caseF.CoveragePercent,
-			TotalFindings:    int(caseF.TotalFindings),
+			TotalFindings:    countOf(caseF.TotalFindings),
 			NewFindings:      int(caseF.NewFindings),
 			ResolvedFindings: int(caseF.ResolvedFindings),
 			VerdictOutcome:   caseF.VerdictOutcome,
@@ -740,9 +758,28 @@ func (e notAuthenticatedError) Error() string {
 	if !e.hadToken {
 		return "status 401" + e.said + ": no token was given: give one with GAVEL_TOKEN or --token"
 	}
-	return "status 401" + e.said + ": the server does not accept the token: it may be revoked, expired or of another server"
+	return "status 401" + e.said + ": the server does not accept the token: it may be revoked, expired or of another server, or its owner or the organization is not active"
 }
 
 func (e notAuthenticatedError) Is(target error) bool {
 	return target == sendtoserver.ErrNotAuthenticated || target == listserverruns.ErrNotAuthenticated
+}
+
+func coverageScopeFrom(payload *gavelapi.Baseline) *preparebaseline.CoverageScope {
+	if payload.CoverageScope == nil {
+		return nil
+	}
+	scope := &preparebaseline.CoverageScope{Pattern: payload.CoverageScope.Pattern}
+	if payload.CoverageScope.Excludes != nil {
+		scope.Excludes = append(scope.Excludes, *payload.CoverageScope.Excludes...)
+	}
+	return scope
+}
+
+func countOf(count *int32) *int {
+	if count == nil {
+		return nil
+	}
+	widened := int(*count)
+	return &widened
 }

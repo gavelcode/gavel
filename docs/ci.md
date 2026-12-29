@@ -187,7 +187,9 @@ gavel judge --json --absolute
 
 ## SARIF export
 
-Export findings as SARIF 2.1.0 for GitHub Code Scanning:
+Export findings as SARIF 2.1.0 for GitHub Code Scanning. The file holds the
+findings of the JSON output, once each, with paths relative to the workspace and
+one `run` per tool (GitHub accepts up to 20 runs per file):
 
 ```bash
 gavel judge --output-sarif report.sarif

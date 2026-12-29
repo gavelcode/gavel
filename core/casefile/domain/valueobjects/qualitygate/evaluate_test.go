@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func gateOf(t *testing.T, rules ...qualitygate.Rule) qualitygate.Gate {
@@ -403,4 +404,32 @@ func TestEvaluateNeverReadsAFailedCoverageDeltaAsReached(t *testing.T) {
 	rulings := gate.Evaluate(observed, &compared, circumstances.New().ComparedWith(previous))
 
 	assert.Contains(t, rulingFor(t, rulings, evidence.SubtypeCoverage).Detail(), "coverage delta -0.1% (min 0.0%)")
+}
+
+func TestEvaluateLeavesTheCoverageChangeIncompleteWhenTheBaselineMeasuredAnotherScope(t *testing.T) {
+	minPercent, err := qualitygate.NewMinPercentage(10)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCoverage, minPercent, qualitygate.WithMinDelta(0)))
+	pattern, err := projectvo.NewTargetPattern("//core/...")
+	require.NoError(t, err)
+	narrow, err := projectvo.NewTargetPattern("//core/casefile/...")
+	require.NoError(t, err)
+	wide, err := projectvo.NewScope(pattern, nil)
+	require.NoError(t, err)
+	small, err := projectvo.NewScope(narrow, nil)
+	require.NoError(t, err)
+	observed := dossierOf(t, coverageOf(t, 10, 5)).LookingAt(small)
+	current, err := observed.Standing()
+	require.NoError(t, err)
+	measured, err := standing.NewCoverage(90, nil)
+	require.NoError(t, err)
+	previous := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), measured.MeasuredOver(wide))
+	compared := comparison.Between(previous, current)
+
+	rulings := gate.Evaluate(observed, &compared, circumstances.New().ComparedWith(previous))
+
+	ruling := rulingFor(t, rulings, evidence.SubtypeCoverage)
+	assert.True(t, ruling.Passed())
+	assert.Equal(t, verdict.StateIncomplete, ruling.State())
+	assert.Contains(t, ruling.Detail(), "coverage change not compared: the baseline measured another scope")
 }

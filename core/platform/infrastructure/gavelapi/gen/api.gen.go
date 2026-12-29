@@ -421,6 +421,11 @@ type Baseline struct {
 
 	CoveragePercent *float64 `json:"coverage_percent,omitempty"`
 
+	CoverageScope *struct {
+		Excludes *[]string `json:"excludes,omitempty"`
+		Pattern  string    `json:"pattern"`
+	} `json:"coverage_scope,omitempty"`
+
 	FindingOrigins *map[string]FindingOrigin `json:"finding_origins,omitempty"`
 
 	Fingerprints []string `json:"fingerprints"`
@@ -443,10 +448,11 @@ type CaseFile struct {
 	ProjectId        openapi_types.UUID `json:"project_id"`
 	ResolvedFindings int32              `json:"resolved_findings"`
 
-	Scope          *RunScope `json:"scope,omitempty"`
-	StartedAt      time.Time `json:"started_at"`
-	TotalFindings  int32     `json:"total_findings"`
-	VerdictOutcome string    `json:"verdict_outcome"`
+	Scope     *RunScope `json:"scope,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+
+	TotalFindings  *int32 `json:"total_findings"`
+	VerdictOutcome string `json:"verdict_outcome"`
 }
 
 type CaseFileDetail struct {
@@ -463,10 +469,11 @@ type CaseFileDetail struct {
 	ResolvedFindings int32              `json:"resolved_findings"`
 	Rulings          []Ruling           `json:"rulings"`
 
-	Scope          *RunScope `json:"scope,omitempty"`
-	StartedAt      time.Time `json:"started_at"`
-	TotalFindings  int32     `json:"total_findings"`
-	VerdictOutcome string    `json:"verdict_outcome"`
+	Scope     *RunScope `json:"scope,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+
+	TotalFindings  *int32 `json:"total_findings"`
+	VerdictOutcome string `json:"verdict_outcome"`
 }
 
 type CaseFileList struct {
@@ -604,6 +611,8 @@ type FiledPleading struct {
 type FinalizeCaseFileRequest struct {
 	CoverageGap *FinalizeCaseFileRequestCoverageGap `json:"coverage_gap,omitempty"`
 
+	FailedTests *[]string `json:"failed_tests,omitempty"`
+
 	NewCodeGap *bool                        `json:"new_code_gap,omitempty"`
 	Tests      FinalizeCaseFileRequestTests `json:"tests"`
 }
@@ -646,8 +655,9 @@ type FindingOrigin struct {
 }
 
 type FindingsDay struct {
-	Day           openapi_types.Date `json:"day"`
-	TotalFindings int                `json:"total_findings"`
+	Day openapi_types.Date `json:"day"`
+
+	TotalFindings *int `json:"total_findings"`
 }
 
 type FindingsHistory struct {
@@ -769,9 +779,11 @@ type IngestLicense struct {
 }
 
 type IngestNewCodeCoverage struct {
-	CoverableLines  wire.Required[int32] `json:"coverable_lines"`
-	CoveredLines    wire.Required[int32] `json:"covered_lines"`
-	UnmeasuredFiles *[]string            `json:"unmeasured_files,omitempty"`
+	CoverableLines wire.Required[int32] `json:"coverable_lines"`
+	CoveredLines   wire.Required[int32] `json:"covered_lines"`
+
+	UncoveredFiles  *[]string `json:"uncovered_files,omitempty"`
+	UnmeasuredFiles *[]string `json:"unmeasured_files,omitempty"`
 }
 
 type IngestToolExecution struct {
@@ -876,7 +888,8 @@ type Project struct {
 	Key           string             `json:"key"`
 	LatestVerdict string             `json:"latest_verdict"`
 	Name          string             `json:"name"`
-	TotalFindings int32              `json:"total_findings"`
+
+	TotalFindings *int32 `json:"total_findings"`
 }
 
 type ProjectDetail struct {
@@ -890,9 +903,11 @@ type ProjectDetail struct {
 
 	QualityGateDecided bool              `json:"quality_gate_decided"`
 	QualityGateRules   []ProjectRuleView `json:"quality_gate_rules"`
-	SeverityCounts     map[string]int32  `json:"severity_counts"`
-	TargetPattern      string            `json:"target_pattern"`
-	TotalFindings      int32             `json:"total_findings"`
+
+	SeverityCounts *map[string]int32 `json:"severity_counts"`
+	TargetPattern  string            `json:"target_pattern"`
+
+	TotalFindings *int32 `json:"total_findings"`
 }
 
 type ProjectList struct {

@@ -11,6 +11,7 @@ type Offer struct {
 	result  verdict.Result
 	current standing.Standing
 	seenAt  time.Time
+	started time.Time
 }
 
 func Of(result verdict.Result, current standing.Standing, commitSeenAt time.Time) Offer {
@@ -20,5 +21,12 @@ func Of(result verdict.Result, current standing.Standing, commitSeenAt time.Time
 func (offer Offer) Result() verdict.Result { return offer.result }
 
 func (offer Offer) Standing() standing.Standing { return offer.current }
+
+func (offer Offer) StartedAt(startedAt time.Time) Offer {
+	offer.started = startedAt
+	return offer
+}
+
+func (offer Offer) RunStartedAt() time.Time { return offer.started }
 
 func (offer Offer) CommitSeenAt() time.Time { return offer.seenAt }

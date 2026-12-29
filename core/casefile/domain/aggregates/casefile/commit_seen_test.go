@@ -80,3 +80,16 @@ func TestAStoredCaseFileRefusesAnUnknownMomentOfFirstSighting(t *testing.T) {
 
 	require.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
 }
+
+func TestARunTakesTheEarlierSightingOfItsCommitAndNeverALaterOne(t *testing.T) {
+	opened := openedWith(t, testTime)
+
+	opened.TakeSightingOfItsCommit(testTime.Add(time.Hour))
+	assert.Equal(t, testTime, opened.CommitSeenAt())
+
+	opened.TakeSightingOfItsCommit(testTime.Add(-time.Hour))
+	assert.Equal(t, testTime.Add(-time.Hour), opened.CommitSeenAt())
+
+	opened.TakeSightingOfItsCommit(time.Time{})
+	assert.Equal(t, testTime.Add(-time.Hour), opened.CommitSeenAt())
+}

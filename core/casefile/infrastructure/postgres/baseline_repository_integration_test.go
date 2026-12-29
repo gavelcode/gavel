@@ -554,3 +554,34 @@ func TestBaselineRepositoryStoresUnknownFindingsAsAnEmptyObjectAndFilesBySubtype
 	assert.JSONEq(t, `{"code_quality":[],"sast":["s1"]}`, stored("dev"))
 	assert.False(t, loadBaseline(t, repo, project, "main").Standing().Findings().IsKnown())
 }
+
+func TestBaselineRepositoryKeepsTheScopeTheCoverageWasMeasuredOver(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewBaselineRepository(testDB)
+	pattern, err := projectvo.NewTargetPattern("//core/...")
+	require.NoError(t, err)
+	exclude, err := projectvo.NewTargetPattern("//core/gen/...")
+	require.NoError(t, err)
+	scope, err := projectvo.NewScope(pattern, []projectvo.TargetPattern{exclude})
+	require.NoError(t, err)
+
+	seedBaseline(t, repo, project, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), coverageOf(t, 50).MeasuredOver(scope)))
+	found := loadBaseline(t, repo, project, "main")
+
+	read, known := found.Standing().Coverage().Scope()
+	require.True(t, known)
+	assert.True(t, scope.Equal(read))
+}
+
+func TestBaselineRepositoryReadsACoverageStoredWithoutScope(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewBaselineRepository(testDB)
+
+	seedBaseline(t, repo, project, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), coverageOf(t, 50)))
+	found := loadBaseline(t, repo, project, "main")
+
+	_, known := found.Standing().Coverage().Scope()
+	assert.False(t, known)
+}

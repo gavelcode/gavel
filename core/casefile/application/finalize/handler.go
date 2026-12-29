@@ -85,7 +85,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if stored, judged := run.caseFile.Verdict(); judged {
 		result, err = h.answerAgain(ctx, run, stored)
 	} else {
-		result, err = h.judge(ctx, run, cmd)
+		result, err = h.judge(ctx, &run, cmd)
 	}
 	if err != nil {
 		return Result{}, err
@@ -93,10 +93,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if cmd.recordsBaseline() {
 		result = h.recordBaseline(ctx, cmd, result)
 	}
+	h.replaceEarlierRuns(ctx, run.caseFile)
 	return result, nil
 }
 
-func (h *Handler) judge(ctx context.Context, run finalization, cmd Command) (Result, error) {
+func (h *Handler) judge(ctx context.Context, run *finalization, cmd Command) (Result, error) {
 	observed, err := run.caseFile.Observed()
 	if err != nil {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
@@ -112,7 +113,7 @@ func (h *Handler) judge(ctx context.Context, run finalization, cmd Command) (Res
 		circumstance = circumstance.ComparedWith(reference)
 	}
 
-	decided, err := h.decide(ctx, &run, circumstance)
+	decided, err := h.decide(ctx, run, circumstance)
 	if err != nil {
 		return Result{}, err
 	}
@@ -139,8 +140,6 @@ func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verd
 	if err != nil {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
 	}
-	h.replaceEarlierRuns(ctx, run.caseFile)
-
 	percent, measured := observed.Coverage().Percent()
 	found, compared := run.caseFile.Changes()
 	return Result{

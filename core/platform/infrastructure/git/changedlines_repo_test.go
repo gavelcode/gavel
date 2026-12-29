@@ -450,3 +450,40 @@ func TestBranchOfADetachedHeadStaysAsItWas(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "HEAD", branch)
 }
+
+func TestChangedLinesSaysTheBranchIsMissingWithAnErrorOfItsOwn(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	runGit(t, dir, "branch", "-D", "main")
+
+	_, err := changedLines(t, dir)
+
+	var missing git.BranchNotFoundError
+	require.ErrorAs(t, err, &missing)
+	assert.True(t, missing.BranchNotFound())
+}
+
+func TestChangedLinesKeepsTheReasonGitGivesForARepositoryItRefuses(t *testing.T) {
+	isolatedGit(t)
+	dir := t.TempDir()
+
+	_, err := changedLines(t, dir)
+
+	require.Error(t, err)
+	var missing git.BranchNotFoundError
+	assert.NotErrorAs(t, err, &missing, "a repository git refuses is not a missing branch")
+	assert.Contains(t, err.Error(), "not a git repository")
+}
+
+func TestChangedLinesKeepsTheReasonOfAFileThatCannotBeRead(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	writeFile(t, dir, "secret.go", "package secret\n")
+	require.NoError(t, os.Chmod(filepath.Join(dir, "secret.go"), 0))
+
+	_, err := changedLines(t, dir)
+
+	require.Error(t, err)
+	var missing git.BranchNotFoundError
+	assert.NotErrorAs(t, err, &missing)
+	assert.Contains(t, err.Error(), "permission denied")
+	assert.Contains(t, err.Error(), "secret.go")
+}

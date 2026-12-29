@@ -820,3 +820,44 @@ func TestProjectsWithBaselineIsEmptyWhenThereIsNoBaselineDirectory(t *testing.T)
 	require.NoError(t, err)
 	assert.Empty(t, names)
 }
+
+func scopeOver(t *testing.T, pattern string, excludes ...string) projectvo.Scope {
+	t.Helper()
+	parsed, err := projectvo.NewTargetPattern(pattern)
+	require.NoError(t, err)
+	excluded := make([]projectvo.TargetPattern, 0, len(excludes))
+	for _, each := range excludes {
+		exclude, err := projectvo.NewTargetPattern(each)
+		require.NoError(t, err)
+		excluded = append(excluded, exclude)
+	}
+	scope, err := projectvo.NewScope(parsed, excluded)
+	require.NoError(t, err)
+	return scope
+}
+
+func TestTheScopeTheCoverageWasMeasuredOverSurvivesANewRepository(t *testing.T) {
+	env := newFixture(t)
+	scoped := measured(t, 57.5).MeasuredOver(scopeOver(t, "//server/...", "//server/gen/..."))
+	require.NoError(t, env.seed(t, env.repository(), "main", standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), scoped)))
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	read, known := found.Standing().Coverage().Scope()
+	require.True(t, known)
+	assert.Equal(t, "//server/...", read.Pattern().String())
+	require.Len(t, read.Excludes(), 1)
+	assert.Equal(t, "//server/gen/...", read.Excludes()[0].String())
+}
+
+func TestACoverageWrittenBeforeScopesWereKeptIsReadWithoutScope(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "coverage.json", `{"percent":85.5,"counts_untested_files":true,"by_file":[{"file_path":"a.go","covered":[1],"uncovered":[2]}]}`)
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	_, known := found.Standing().Coverage().Scope()
+	assert.False(t, known)
+}

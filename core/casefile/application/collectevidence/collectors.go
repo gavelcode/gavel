@@ -45,7 +45,8 @@ type CoverageResult struct {
 	Reason  string
 	Tests   TestOutcome
 
-	FailedTests []string
+	FailedTests  []string
+	BuildWarning string
 }
 
 type CoverageOptions struct {

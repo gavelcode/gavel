@@ -8,6 +8,7 @@ type Result struct {
 	ArchKnown             bool
 	FindingsKnown         bool
 	CoveragePercent       *float64
+	CoverageScope         *CoverageScope
 	HasPrevious           bool
 	FindingOrigins        map[string]Origin
 	ViolationOrigins      map[string]Origin
@@ -16,4 +17,9 @@ type Result struct {
 type Origin struct {
 	Source string
 	Place  string
+}
+
+type CoverageScope struct {
+	Pattern  string
+	Excludes []string
 }

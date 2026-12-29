@@ -79,3 +79,23 @@ func TestFollowedBranchesOfReturnsErrorOnCancelledContext(t *testing.T) {
 
 	assert.Error(t, err)
 }
+
+func TestFollowedBranchesOfAnswersTheFormerDefaultBranchesToo(t *testing.T) {
+	database := setupDB(t)
+	repo := projectpostgres.NewRepository(database)
+	saved := savedFollowing(t, repo, "alpha", "master")
+	project, err := repo.FindByID(context.Background(), testTenantID, saved.ID())
+	require.NoError(t, err)
+	renamed, err := valueobjects.NewBranch("main")
+	require.NoError(t, err)
+	_, err = project.FollowDefaultBranch(renamed, projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), project))
+
+	asked, err := projectpostgres.NewProjectFinder(database).FollowedBranchesOf(context.Background(), testTenantID, []valueobjects.ProjectID{project.ID()})
+
+	require.NoError(t, err)
+	require.Len(t, asked, 1)
+	assert.Equal(t, "main", asked[0].Branch)
+	assert.Equal(t, []string{"master"}, asked[0].Former)
+}

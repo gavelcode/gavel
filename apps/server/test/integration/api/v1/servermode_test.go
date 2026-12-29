@@ -108,7 +108,11 @@ func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID te
 			CollectedAt: evItem.CollectedAt(),
 		})
 		if fc, ok := evItem.Content().(finding.Content); ok {
-			detail.TotalFindings += len(fc.Findings())
+			seen := len(fc.Findings())
+			if detail.TotalFindings != nil {
+				seen += *detail.TotalFindings
+			}
+			detail.TotalFindings = &seen
 		}
 		if cc, ok := evItem.Content().(coverage.Content); ok && cc.TotalLines() > 0 {
 			pct := float64(cc.CoveredLines()) / float64(cc.TotalLines()) * 100

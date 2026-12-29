@@ -84,7 +84,7 @@ func TestNewCodeWithoutTestsFailsWhenTheServerFollowsAnotherBranchThanGavelYaml(
 		emptyFindings{}, measuredCoverage{data: []byte("SF:core/known/known.go\nDA:1,1\nDA:2,1\nLF:2\nLH:2\nend_of_record\n")}, nil,
 		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
 		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": parser}, goSources{}),
-		measurenewcode.NewHandler(parser, goSources{}),
+		measurenewcode.NewHandler(goSources{}),
 		collectevidence.WithChangedLinesSource(changed),
 	)
 	collect, err := collectevidence.NewCommand("/ws", "//core/...", "core", prepared.Baselines[0].Branch, []string{"go"}, false)
@@ -124,7 +124,7 @@ func TestAnAbsoluteRunAlsoComparesNewCodeWithTheBranchTheServerFollows(t *testin
 		emptyFindings{}, measuredCoverage{data: []byte("SF:core/known/known.go\nDA:1,1\nDA:2,1\nLF:2\nLH:2\nend_of_record\n")}, nil,
 		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
 		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": parser}, goSources{}),
-		measurenewcode.NewHandler(parser, goSources{}),
+		measurenewcode.NewHandler(goSources{}),
 		collectevidence.WithChangedLinesSource(changed),
 	)
 	collect, err := collectevidence.NewCommand("/ws", "//core/...", "core", prepared.Baselines[0].Branch, []string{"go"}, false)

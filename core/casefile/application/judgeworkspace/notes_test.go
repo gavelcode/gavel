@@ -187,7 +187,7 @@ func TestCoverageMeasuredButIncompleteSaysWhyAndTheChangedLinesAreTheirOwnNote(t
 		result.CoverageNotes = []judgeworkspace.CoverageNote{
 			{Kind: judgeworkspace.CoverageIncompleteTestsFailed, Reason: "//a:test failed"},
 			{Kind: judgeworkspace.TestRunIncomplete, Reason: "interrupted"},
-			{Kind: judgeworkspace.ChangedLinesUndetermined},
+			{Kind: judgeworkspace.ChangedLinesBranchMissing},
 		}
 	})
 
@@ -201,6 +201,18 @@ func TestCoverageMeasuredButIncompleteSaysWhyAndTheChangedLinesAreTheirOwnNote(t
 	}, texts(notes))
 }
 
+func TestTheChangedLinesNoteGivesTheReasonGitOrTheDiskGave(t *testing.T) {
+	result := lookedAt(func(result *judgeworkspace.ProjectResult) {
+		result.CoverageNotes = []judgeworkspace.CoverageNote{
+			{Kind: judgeworkspace.ChangedLinesUndetermined, Reason: "git show-ref: fatal: detected dubious ownership in repository at '/ws'"},
+		}
+	})
+
+	assert.Equal(t, []string{
+		"The lines changed since the default branch could not be determined: git show-ref: fatal: detected dubious ownership in repository at '/ws'.",
+	}, texts(result.Notes()))
+}
+
 func TestTheNotesComeInTheOrderOfWhatStopsOneFromTrustingTheVerdict(t *testing.T) {
 	result := judgeworkspace.ProjectResult{
 		Name:                  "core",
@@ -209,7 +221,7 @@ func TestTheNotesComeInTheOrderOfWhatStopsOneFromTrustingTheVerdict(t *testing.T
 		UnanalyzedTools:       []string{"pmd"},
 		NoCoverageData:        true,
 		ToolFailures:          []evidencedto.ToolFailure{{Tool: "revive", Reason: "boom"}},
-		CoverageNotes:         []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}},
+		CoverageNotes:         []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesBranchMissing}},
 	}
 
 	assert.Equal(t, []judgeworkspace.NoteCode{

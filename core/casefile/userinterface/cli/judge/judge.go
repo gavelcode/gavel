@@ -8,15 +8,18 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/lcov"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
@@ -199,6 +202,8 @@ func pullRequestFlagMessage(invalid judgeworkspace.PullRequestError) string {
 	switch invalid.Problem {
 	case judgeworkspace.NumberNotPositive:
 		return flag + " must be a positive number"
+	case judgeworkspace.NumberTooLarge:
+		return flag + " must be a number from 1 to 2147483647"
 	case judgeworkspace.NeedsTheTitle:
 		return flag + " is required with --pr-number: a pull request is filed with a title"
 	}
@@ -341,11 +346,17 @@ func emitSARIF(writer io.Writer, results []judgeworkspace.ProjectResult, opts Op
 	if opts.OutputSARIF == "" {
 		return nil
 	}
-	docs := make([][]byte, 0)
+	var report sarif.Report
 	for _, r := range results {
-		docs = append(docs, r.RawSARIFDocs...)
+		report.Findings = append(report.Findings, r.Findings...)
+		report.ToolFailures = append(report.ToolFailures, r.ToolFailures...)
+		for _, reported := range r.ReportedTools {
+			if !slices.Contains(report.ReportedTools, reported) {
+				report.ReportedTools = append(report.ReportedTools, reported)
+			}
+		}
 	}
-	if err := sarif.Write(opts.OutputSARIF, docs); err != nil {
+	if err := sarif.Write(opts.OutputSARIF, report); err != nil {
 		return fmt.Errorf("write SARIF output: %w", err)
 	}
 	if !opts.JSONOutput {
@@ -365,16 +376,11 @@ func emitLCOV(writer io.Writer, results []judgeworkspace.ProjectResult, opts Opt
 	if opts.OutputLCOV == "" {
 		return nil
 	}
-	var merged []byte
+	var files []evidencedto.FileCoverage
 	for _, r := range results {
-		if len(r.RawLCOV) == 0 {
-			continue
-		}
-		merged = append(merged, r.RawLCOV...)
-		if merged[len(merged)-1] != '\n' {
-			merged = append(merged, '\n')
-		}
+		files = append(files, r.CoverageByFile...)
 	}
+	merged := lcov.Of(files)
 	if len(merged) == 0 {
 		return nil
 	}

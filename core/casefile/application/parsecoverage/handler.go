@@ -81,7 +81,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		evDTO.Coverage.ByFile = evidencedto.FileCoverageFromPerLine(perLine)
 	}
 
-	return Result{Evidence: evDTO, Percent: content.Percent(), Measured: content.Measured()}, nil
+	return Result{Evidence: evDTO, Percent: content.Percent(), Measured: content.Measured(), Lines: perLine}, nil
 }
 
 func (h *Handler) holdsSource(workspace, file string) bool {

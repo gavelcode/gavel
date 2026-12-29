@@ -35,8 +35,6 @@ type ProjectResult struct {
 	Delta                     Delta
 	Newness                   Newness
 	FirstRun                  bool
-	RawSARIFDocs              [][]byte
-	RawLCOV                   []byte
 	JudgedBy                  string
 	ServerURL                 string
 	ComparedBranch            string

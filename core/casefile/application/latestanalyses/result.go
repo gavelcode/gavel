@@ -2,7 +2,7 @@ package latestanalyses
 
 type Analysis struct {
 	Verdict        string
-	TotalFindings  int
+	TotalFindings  *int
 	SeverityCounts map[string]int
 }
 

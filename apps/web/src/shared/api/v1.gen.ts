@@ -689,7 +689,7 @@ export interface components {
             name: string;
             default_branch: string;
             latest_verdict: string;
-            total_findings: number;
+            total_findings: number | null;
             created_at: string;
         };
         ProjectDetail: {
@@ -698,7 +698,7 @@ export interface components {
             name: string;
             default_branch: string;
             latest_verdict: string;
-            total_findings: number;
+            total_findings: number | null;
             created_at: string;
             target_pattern: string;
             languages: string[];
@@ -706,7 +706,7 @@ export interface components {
             quality_gate_decided: boolean;
             severity_counts: {
                 [key: string]: number;
-            };
+            } | null;
         };
         ProjectRuleView: {
             subtype: string;
@@ -772,7 +772,7 @@ export interface components {
             branch: string;
             started_at: string;
             verdict_outcome: string;
-            total_findings: number;
+            total_findings: number | null;
             new_findings: number;
             existing_findings: number;
             resolved_findings: number;
@@ -825,7 +825,7 @@ export interface components {
         };
         FindingsDay: {
             day: string;
-            total_findings: number;
+            total_findings: number | null;
         };
         Baseline: {
             branch?: string;
@@ -836,6 +836,10 @@ export interface components {
             architecture_ids: string[];
             architecture_known?: boolean;
             coverage_percent?: number | null;
+            coverage_scope?: {
+                pattern: string;
+                excludes?: string[];
+            };
             finding_origins?: {
                 [key: string]: components["schemas"]["FindingOrigin"];
             };
@@ -848,6 +852,7 @@ export interface components {
             tests: "passed" | "failed" | "incomplete" | "not_run";
             coverage_gap?: "tests_failed" | "no_tests" | "no_data";
             new_code_gap?: boolean;
+            failed_tests?: string[];
         };
         Pleading: {
             id: string;
@@ -970,6 +975,7 @@ export interface components {
             covered_lines: number;
             coverable_lines: number;
             unmeasured_files?: string[];
+            uncovered_files?: string[];
         };
         IngestLicense: {
             dependencies: components["schemas"]["IngestDependency"][];

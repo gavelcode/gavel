@@ -81,7 +81,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 			Branch:           "main",
 			StartedAt:        now,
 			VerdictOutcome:   "pass",
-			TotalFindings:    10,
+			TotalFindings:    counted(10),
 			NewFindings:      2,
 			ExistingFindings: 5,
 			ResolvedFindings: 3,
@@ -266,3 +266,5 @@ func TestExecutePropagatesAFailureToKnowTheProject(t *testing.T) {
 
 	require.ErrorIs(t, err, boom)
 }
+
+func counted(count int) *int { return &count }

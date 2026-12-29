@@ -311,8 +311,8 @@ func preparedBaselinesOf(prepared preparebaseline.Result) []PreparedBaseline {
 	return baselines
 }
 
-func notJudgedResult(name, reason string) ProjectResult {
-	return ProjectResult{Name: name, Verdict: verdict.OutcomeFail.String(), NotJudged: reason}
+func notJudgedResult(current *run, name, reason string) ProjectResult {
+	return ProjectResult{Name: name, Verdict: verdict.OutcomeFail.String(), NotJudged: reason, CommitSHA: current.commit, Branch: current.branch, StartedAt: current.startedAt}
 }
 
 func (h *Handler) judgeOrNotJudged(ctx context.Context, current *run, project declaredworkspace.Project, progress Progress) (ProjectResult, error) {
@@ -325,5 +325,5 @@ func (h *Handler) judgeOrNotJudged(ctx context.Context, current *run, project de
 	if errors.As(err, &detailed) {
 		h.deps.Log.DebugContext(ctx, "project not judged", "project", project.Name, "detail", detailed.Detail())
 	}
-	return notJudgedResult(project.Name, notJudged.Reason), nil
+	return notJudgedResult(current, project.Name, notJudged.Reason), nil
 }

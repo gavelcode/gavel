@@ -78,6 +78,7 @@ go_test(
         "//core/casefile/application/parsefindings",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/recordbaseline",
+        "//core/casefile/application/reportchecks",
         "//core/casefile/application/sendtoserver",
         "//core/casefile/application/storedverdicts",
         "//core/casefile/application/submit",

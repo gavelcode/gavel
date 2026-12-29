@@ -17,6 +17,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
+	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 )
 
 func plainWorkspace(t *testing.T) string {
@@ -264,4 +266,54 @@ func TestExecute_WhatIsNotOfAProjectStillStopsEverythingBeforeAnythingIsStored(t
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel was not found in the PATH")
 	assert.Empty(t, setup.verdicts.saved)
+}
+
+type storedAsLoaded struct{ verdicts []storedverdicts.Verdict }
+
+func (s storedAsLoaded) Forget(context.Context, string, []string) error { return nil }
+
+func (s storedAsLoaded) Save(context.Context, string, []storedverdicts.Verdict) error { return nil }
+
+func (s storedAsLoaded) Load(context.Context, string) (storedverdicts.Loaded, error) {
+	return storedverdicts.Loaded{Verdicts: s.verdicts}, nil
+}
+
+type capturingPublisher struct{ report reportchecks.Report }
+
+func (p *capturingPublisher) Publish(_ context.Context, report reportchecks.Report) (reportchecks.Published, error) {
+	p.report = report
+	return reportchecks.Published{}, nil
+}
+
+func (p *capturingPublisher) UpsertComment(context.Context, int, reportchecks.Report) error {
+	return nil
+}
+
+type silentReport struct{}
+
+func (silentReport) Skipped(string) error { return nil }
+
+func TestExecute_AReportOfAWorkspaceWithAProjectThatWasNotJudgedIsAFailureThatNamesBoth(t *testing.T) {
+	setup := twoProjectsOneOfWhichCannotBeJudged(t, unjudgeableProjectError{reason: "no target matches //b/...: check the pattern of the project in gavel.yaml"})
+	_, err := setup.execute(t, t.TempDir(), judgeworkspace.WithBranch("feature"))
+	require.NoError(t, err)
+	require.Len(t, setup.verdicts.saved, 1)
+	stored := setup.verdicts.saved[0]
+	require.Len(t, stored, 2)
+	assert.Equal(t, stored[0].CommitSHA, stored[1].CommitSHA)
+	assert.Equal(t, stored[0].Branch, stored[1].Branch)
+	assert.Equal(t, stored[0].StartedAt, stored[1].StartedAt)
+	publisher := &capturingPublisher{}
+	command, err := reportchecks.NewCommand("/ws")
+	require.NoError(t, err)
+
+	reported, err := reportchecks.NewHandler(storedAsLoaded{verdicts: stored}, publisher).Execute(context.Background(), command, silentReport{})
+
+	require.NoError(t, err)
+	assert.False(t, reported.Passed)
+	assert.Equal(t, reportchecks.ConclusionFailure, publisher.report.Conclusion)
+	require.Len(t, publisher.report.Projects, 2)
+	assert.Equal(t, "b", publisher.report.Projects[1].Name)
+	require.Len(t, publisher.report.Projects[1].Notes, 1)
+	assert.Equal(t, "not_judged", publisher.report.Projects[1].Notes[0].Code)
 }

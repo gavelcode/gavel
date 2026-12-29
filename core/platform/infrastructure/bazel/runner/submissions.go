@@ -167,6 +167,7 @@ func aspectNameOf(label string) string {
 	if !found {
 		return ""
 	}
+	name, _, _ = strings.Cut(name, "[")
 	return name
 }
 

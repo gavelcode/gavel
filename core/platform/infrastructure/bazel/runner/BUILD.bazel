@@ -25,6 +25,7 @@ go_test(
     srcs = [
         "affected_test.go",
         "analysis_test.go",
+        "aspect_name_test.go",
         "baseline_report_internal_test.go",
         "bindir_test.go",
         "bridge_test.go",

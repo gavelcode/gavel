@@ -147,6 +147,7 @@ go_test(
     srcs = [
         "commands_test.go",
         "revoke_tokens_test.go",
+        "session_ending_test.go",
     ],
     embed = [":gavel-server_lib"],
     deps = [

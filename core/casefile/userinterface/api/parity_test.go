@@ -67,7 +67,7 @@ func judgeLocally(t *testing.T, gate gatepolicy.Policy, evidences []evidencedto.
 	baselines := casefiletest.NewBaselines()
 	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(gate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, gate, time.Now().UTC())
 	require.NoError(t, projects.Save(context.Background(), project))
 	policies := judgingPolicies(projects)
 	submitter := submit.NewHandler(
@@ -101,7 +101,7 @@ func saveProjectWithGate(t *testing.T, projects *memproject.ProjectRepository, g
 	require.NoError(t, err)
 	project, err := aggregates.NewProject(tenantID, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(gate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, gate, time.Now().UTC())
 	require.NoError(t, projects.Save(context.Background(), project))
 	return project
 }

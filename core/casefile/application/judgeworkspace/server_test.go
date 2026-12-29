@@ -251,7 +251,7 @@ func TestRunServer_APassingServerVerdictPassesEvenWhenTheLocalGateWouldFail(t *t
 	deps, projectRepo, _, _ := serverDeps(t, server)
 	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(failingGate(t), time.Now())
+	projecttest.EnforceGate(t, &project, failingGate(t), time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	fingerprint := "fp-1"
 	collected := collectevidence.Result{

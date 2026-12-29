@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func gateOf(t *testing.T, rules ...gatepolicy.Rule) gatepolicy.Policy {
@@ -46,7 +47,7 @@ func maxViolationsGate(t *testing.T, maximum float64, opts ...gatepolicy.RuleOpt
 func projectWithGate(t *testing.T, env *environment, gate gatepolicy.Policy) projectagg.Project {
 	t.Helper()
 	project := mustProject(t, "test", "test", "//test/...")
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 	return project
 }

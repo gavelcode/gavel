@@ -30,6 +30,13 @@ func newProject(t *testing.T, pattern string) aggregates.Project {
 	return project
 }
 
+func enforceGate(t *testing.T, project *aggregates.Project, policy gatepolicy.Policy, at time.Time) bool {
+	t.Helper()
+	changed, err := project.EnforceGate(policy, at)
+	require.NoError(t, err)
+	return changed
+}
+
 func adoptLanguages(t *testing.T, project *aggregates.Project, languages []language.Language, at time.Time) bool {
 	t.Helper()
 	changed, err := project.AdoptLanguages(languages, at)
@@ -215,7 +222,7 @@ func TestEnforceGateAdoptsANewPolicy(t *testing.T) {
 	project := newProject(t, "//my-service/...")
 	policy := policyOf(t, "code_quality")
 
-	changed := project.EnforceGate(policy, testTime)
+	changed := enforceGate(t, &project, policy, testTime)
 
 	assert.True(t, changed)
 	assert.True(t, policy.Equal(project.GatePolicy()))
@@ -228,10 +235,10 @@ func TestEnforceGateAdoptsANewPolicy(t *testing.T) {
 
 func TestEnforceGateIsANoOpForThePolicyAlreadyInForce(t *testing.T) {
 	project := newProject(t, "//my-service/...")
-	project.EnforceGate(policyOf(t, "code_quality", "sast"), testTime)
+	enforceGate(t, &project, policyOf(t, "code_quality", "sast"), testTime)
 	project.ClearEvents()
 
-	changed := project.EnforceGate(policyOf(t, "sast", "code_quality"), testTime)
+	changed := enforceGate(t, &project, policyOf(t, "sast", "code_quality"), testTime)
 
 	assert.False(t, changed)
 	assert.Empty(t, project.Events())
@@ -239,10 +246,10 @@ func TestEnforceGateIsANoOpForThePolicyAlreadyInForce(t *testing.T) {
 
 func TestEnforceGateReplacesADifferentPolicy(t *testing.T) {
 	project := newProject(t, "//my-service/...")
-	project.EnforceGate(policyOf(t, "code_quality"), testTime)
+	enforceGate(t, &project, policyOf(t, "code_quality"), testTime)
 	project.ClearEvents()
 
-	changed := project.EnforceGate(gatepolicy.Policy{}, testTime)
+	changed := enforceGate(t, &project, gatepolicy.Policy{}, testTime)
 
 	assert.True(t, changed)
 	assert.Empty(t, project.GatePolicy().Rules())
@@ -379,7 +386,7 @@ func TestAdoptInitialGateSetsTheGateOfAProjectWithNone(t *testing.T) {
 
 func TestAdoptInitialGateRefusesAProjectThatHasRules(t *testing.T) {
 	project := newProject(t, "//my-service/...")
-	project.EnforceGate(policyOf(t, "code_quality"), testTime)
+	enforceGate(t, &project, policyOf(t, "code_quality"), testTime)
 	project.ClearEvents()
 
 	err := project.AdoptInitialGate(policyOf(t, "sast"), testTime)
@@ -534,19 +541,19 @@ func TestAProjectStartsWithItsGateUndecided(t *testing.T) {
 func TestAnEmptyGateEnforcedOnPurposeIsADecision(t *testing.T) {
 	project := newProject(t, "//my-service/...")
 
-	changed := project.EnforceGate(gatepolicy.Policy{}, testTime)
+	changed := enforceGate(t, &project, gatepolicy.Policy{}, testTime)
 
 	assert.True(t, changed, "the decision has to be stored")
 	assert.True(t, project.GateDecided())
 	assert.Empty(t, project.GatePolicy().Rules())
 	assert.Empty(t, project.Events(), "the rules did not change")
-	assert.False(t, project.EnforceGate(gatepolicy.Policy{}, testTime), "deciding twice changes nothing")
+	assert.False(t, enforceGate(t, &project, gatepolicy.Policy{}, testTime), "deciding twice changes nothing")
 }
 
 func TestAGateThatWasEmptiedCannotBeAdoptedAgain(t *testing.T) {
 	project := newProject(t, "//my-service/...")
 	require.NoError(t, project.AdoptInitialGate(policyOf(t, "code_quality"), testTime))
-	project.EnforceGate(gatepolicy.Policy{}, testTime)
+	enforceGate(t, &project, gatepolicy.Policy{}, testTime)
 	project.ClearEvents()
 
 	err := project.AdoptInitialGate(policyOf(t, "sast"), testTime)
@@ -573,4 +580,51 @@ func TestAProjectReconstitutedWithItsGateDecidedRefusesAnInitialGate(t *testing.
 	err = project.AdoptInitialGate(policyOf(t, "code_quality"), testTime)
 
 	require.ErrorIs(t, err, aggregates.ErrGateAlreadySet)
+}
+
+func TestAProjectRefusesAnActWithoutAMoment(t *testing.T) {
+	other := mustBranch(t, "trunk")
+	tests := map[string]func(project *aggregates.Project) error{
+		"adopting other languages": func(project *aggregates.Project) error {
+			_, err := project.AdoptLanguages([]language.Language{mustLanguage(t, "go")}, time.Time{})
+			return err
+		},
+		"adopting no languages": func(project *aggregates.Project) error {
+			_, err := project.AdoptLanguages(nil, time.Time{})
+			return err
+		},
+		"enforcing a gate": func(project *aggregates.Project) error {
+			_, err := project.EnforceGate(policyOf(t, "code_quality"), time.Time{})
+			return err
+		},
+		"adopting the initial gate": func(project *aggregates.Project) error {
+			return project.AdoptInitialGate(policyOf(t, "code_quality"), time.Time{})
+		},
+		"following another branch": func(project *aggregates.Project) error {
+			_, err := project.FollowDefaultBranch(other, time.Time{})
+			return err
+		},
+	}
+	for name, act := range tests {
+		t.Run(name, func(t *testing.T) {
+			project := newProject(t, "//my-service/...")
+
+			err := act(&project)
+
+			require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+			assert.Equal(t, failure.Validation, failure.Of(err))
+			assert.Empty(t, project.Events())
+			assert.Empty(t, project.Languages())
+			assert.Empty(t, project.GatePolicy().Rules())
+			assert.False(t, project.GateDecided())
+			assert.Equal(t, "main", project.DefaultBranch().String())
+		})
+	}
+}
+
+func TestReconstituteProjectRefusesAnEmptyLanguage(t *testing.T) {
+	_, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"),
+		projecttest.TargetPattern(t, "//..."), []language.Language{mustLanguage(t, "go"), {}}, gatepolicy.Policy{}, false, nil, 1)
+
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 }

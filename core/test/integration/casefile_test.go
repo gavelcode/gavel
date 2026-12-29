@@ -37,7 +37,7 @@ func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.EnforceGate(gatepolicy.Policy{}, time.Now())
+	projecttest.EnforceGate(t, &project, gatepolicy.Policy{}, time.Now())
 	require.NoError(t, projRepo.Save(context.Background(), project))
 
 	handler := newSubmitHandler(cfRepo, projRepo, baselines)
@@ -65,7 +65,7 @@ func TestCaseFileSubmitChainFailingGate(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	gate := mustZeroToleranceGate(t)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	require.NoError(t, projRepo.Save(context.Background(), project))
 
 	handler := newSubmitHandler(cfRepo, projRepo, baselines)
@@ -91,7 +91,7 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.EnforceGate(gatepolicy.Policy{}, time.Now())
+	projecttest.EnforceGate(t, &project, gatepolicy.Policy{}, time.Now())
 	require.NoError(t, projRepo.Save(context.Background(), project))
 
 	handler := newSubmitHandler(cfRepo, projRepo, baselines)
@@ -127,7 +127,7 @@ func TestCaseFileSubmitChainJudgesWhatTheClientReported(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.EnforceGate(gatepolicy.Policy{}, time.Now())
+	projecttest.EnforceGate(t, &project, gatepolicy.Policy{}, time.Now())
 	require.NoError(t, projRepo.Save(context.Background(), project))
 
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), casefilememory.LocalRegistry{})
@@ -172,7 +172,7 @@ func TestCaseFileSubmitChainAbsoluteSkipsDelta(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.EnforceGate(gatepolicy.Policy{}, time.Now())
+	projecttest.EnforceGate(t, &project, gatepolicy.Policy{}, time.Now())
 	require.NoError(t, projRepo.Save(context.Background(), project))
 
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-existing"}, nil))
@@ -197,7 +197,7 @@ func TestCaseFileSubmitChainFinalizingAgainAnswersTheStoredVerdict(t *testing.T)
 	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.EnforceGate(gatepolicy.Policy{}, time.Now())
+	projecttest.EnforceGate(t, &project, gatepolicy.Policy{}, time.Now())
 	require.NoError(t, projRepo.Save(context.Background(), project))
 
 	handler := newSubmitHandler(cfRepo, projRepo, baselines)

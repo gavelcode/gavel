@@ -162,7 +162,7 @@ func TestProjectQueryGetByKeyWithQualityGateRules(t *testing.T) {
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "qg-key"), projecttest.Name(t, "QG Key Project"), projecttest.TargetPattern(t, "//qg/..."), projecttest.Moment)
 	require.NoError(t, err)
 	projecttest.AdoptLanguages(t, &project, []language.Language{java}, time.Now().UTC())
-	project.EnforceGate(qualityGate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, qualityGate, time.Now().UTC())
 	require.NoError(t, projRepo.Save(ctx, project))
 
 	detail, err := query.GetByKey(ctx, testTenantID, "qg-key")
@@ -195,7 +195,7 @@ func TestProjectQueryGetByKeyPublishesEveryRuleWithItsThresholdsAndConditions(t 
 
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "full-rules"), projecttest.Name(t, "Full Rules"), projecttest.TargetPattern(t, "//full/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(policy, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, policy, time.Now().UTC())
 	require.NoError(t, projRepo.Save(ctx, project))
 
 	detail, err := query.GetByKey(ctx, testTenantID, "full-rules")
@@ -436,7 +436,7 @@ func TestProjectQueryGetByKeySaysWhetherTheGateWasDecided(t *testing.T) {
 	require.NoError(t, err)
 	emptied, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "gate-emptied"), projecttest.Name(t, "Gate Emptied"), projecttest.TargetPattern(t, "//e/..."), projecttest.Moment)
 	require.NoError(t, err)
-	emptied.EnforceGate(gatepolicy.Policy{}, time.Now().UTC())
+	projecttest.EnforceGate(t, &emptied, gatepolicy.Policy{}, time.Now().UTC())
 	require.NoError(t, projRepo.Save(ctx, fresh))
 	require.NoError(t, projRepo.Save(ctx, emptied))
 

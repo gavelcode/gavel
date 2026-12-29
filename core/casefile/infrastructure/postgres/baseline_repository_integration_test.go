@@ -23,6 +23,7 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func branchOf(t *testing.T, name string) casefilevo.Branch {
@@ -295,7 +296,7 @@ func TestSavingABaselineKeepsTheGatePolicyChangedMeanwhile(t *testing.T) {
 	require.NoError(t, err)
 	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	editor.EnforceGate(policy, time.Now())
+	projecttest.EnforceGate(t, &editor, policy, time.Now())
 	require.NoError(t, projects.Save(ctx, editor))
 
 	seedBaseline(t, repo, project, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()))

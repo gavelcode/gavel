@@ -22,10 +22,15 @@ func failingWorkspaceResolver() (string, error) { return "", errors.New("no work
 
 type stubVerifier struct {
 	issues []string
+	byHand []string
 	err    error
 }
 
-func (s stubVerifier) VerifyStructure(string, []string) ([]string, error) { return s.issues, s.err }
+func (s stubVerifier) VerifyStructure(string, map[string][]string) ([]string, error) {
+	return s.issues, s.err
+}
+
+func (s stubVerifier) VerifyByHand(string) ([]string, error) { return s.byHand, s.err }
 
 func (s stubVerifier) VerifyStructureWithoutTooling(string) ([]string, error) {
 	return s.issues, s.err
@@ -270,4 +275,13 @@ func TestValidateAdvisesProposingTheArchitectureWithoutMovingTheDeclaration(t *t
 
 	require.Error(t, err)
 	assert.Contains(t, out, "or run gavel init --from=gavel.yaml --config=gavel.yaml to propose one")
+}
+
+func TestValidateDoesNotAdviseInitForWhatInitDoesNotRepair(t *testing.T) {
+	out, err := execute(t, stubVerifier{byHand: []string{"declared twice: take out line 4 of MODULE.bazel"}}, goodLoader())
+
+	require.Error(t, err)
+	assert.Contains(t, out, "take out line 4 of MODULE.bazel")
+	assert.NotContains(t, out, "Run gavel init")
+	assert.Contains(t, out, "by hand")
 }

@@ -121,6 +121,7 @@ func (c *CLI) run(ctx context.Context, dir string, args ...string) (Outcome, err
 	cmd := exec.CommandContext(runCtx, c.binaryPath, args...)
 	if dir != "" {
 		cmd.Dir = dir
+		cmd.Env = withoutWorkspaceVariable(os.Environ())
 	}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -152,4 +153,15 @@ func afterStderr(out Outcome) string {
 		return ": " + said
 	}
 	return ""
+}
+
+func withoutWorkspaceVariable(environment []string) []string {
+	kept := make([]string, 0, len(environment))
+	for _, entry := range environment {
+		if strings.HasPrefix(entry, "BUILD_WORKSPACE_DIRECTORY=") {
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	return kept
 }

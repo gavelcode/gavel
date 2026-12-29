@@ -178,7 +178,11 @@ func (stubVerifier) VerifyStructure(string) ([]string, error) { return nil, nil 
 
 type stubWorkspaceVerifier struct{}
 
-func (stubWorkspaceVerifier) VerifyStructure(string, []string) ([]string, error) { return nil, nil }
+func (stubWorkspaceVerifier) VerifyStructure(string, map[string][]string) ([]string, error) {
+	return nil, nil
+}
+
+func (stubWorkspaceVerifier) VerifyByHand(string) ([]string, error) { return nil, nil }
 
 func (stubWorkspaceVerifier) VerifyStructureWithoutTooling(string) ([]string, error) {
 	return nil, nil
@@ -220,16 +224,18 @@ func (stubFolders) Walk(string) initworkspace.FolderWalk { return stubWalk{} }
 
 type stubInstaller struct{}
 
-func (stubInstaller) Install(string, []string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (stubInstaller) Install(string, map[string][]string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	return nil, nil
 }
 
-func (stubInstaller) ModulesFor(string, []string) ([]string, error) { return nil, nil }
+func (stubInstaller) ModulesAtAnotherVersion(string) ([]string, error) { return nil, nil }
+
+func (stubInstaller) ModulesFor(string, map[string][]string) ([]string, error) { return nil, nil }
 
 type stubCatalog struct{}
 
-func (stubCatalog) Catalog([]string) []string        { return nil }
-func (stubCatalog) ToolsForLanguage(string) []string { return nil }
+func (stubCatalog) Catalog(map[string][]string) []string { return nil }
+func (stubCatalog) ToolsForLanguage(string) []string     { return nil }
 
 func stubInitDependencies() initworkspace.Dependencies {
 	return initworkspace.Dependencies{
@@ -317,4 +323,48 @@ func TestVerboseFlagSetsTheLogLevelToDebug(t *testing.T) {
 	require.NoError(t, root.Execute())
 
 	assert.Equal(t, slog.LevelDebug, deps.LogLevel.Level())
+}
+
+func leaves(command *cobra.Command) []*cobra.Command {
+	if !command.HasSubCommands() {
+		return []*cobra.Command{command}
+	}
+	var found []*cobra.Command
+	for _, child := range command.Commands() {
+		found = append(found, leaves(child)...)
+	}
+	return found
+}
+
+func TestEveryCommandWithoutArgumentsRefusesAWordItDoesNotUnderstand(t *testing.T) {
+	root := app.NewRootCommand(minimalDeps())
+
+	for _, command := range leaves(root) {
+		t.Run(command.CommandPath(), func(t *testing.T) {
+			require.NotNil(t, command.Args, "a command takes its arguments or refuses them")
+			require.NoError(t, command.Args(command, nil))
+			err := command.Args(command, []string{"internal/a.go"})
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "internal/a.go")
+			assert.Contains(t, err.Error(), command.CommandPath())
+		})
+	}
+}
+
+func TestLintAndJudgeSayWhichFlagsTakeAFileAndAProject(t *testing.T) {
+	root := app.NewRootCommand(minimalDeps())
+	wanted := map[string]string{
+		"lint":  "use --target-file for a file, --project for a project",
+		"judge": "use --project for a project",
+	}
+
+	for name, hint := range wanted {
+		command, _, err := root.Find([]string{name})
+		require.NoError(t, err)
+
+		err = command.Args(command, []string{"billing"})
+
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), hint, name)
+	}
 }

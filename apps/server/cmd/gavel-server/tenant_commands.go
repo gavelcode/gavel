@@ -23,6 +23,8 @@ func tenantCmd() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "tenant",
 		Short: "Manage tenants (operator-only)",
+		Args:  groupArgs,
+		RunE:  showHelp,
 	}
 	for _, sub := range []*cobra.Command{provisionTenantCmd(), suspendTenantCmd(), activateTenantCmd()} {
 		sub.SilenceUsage = true
@@ -35,6 +37,7 @@ func provisionTenantCmd() *cobra.Command {
 	var tenantSlug, displayName, adminEmail, adminName, adminPassword string
 	command := &cobra.Command{
 		Use:   "provision",
+		Args:  cobra.NoArgs,
 		Short: "Provision a new tenant together with its first administrator",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dbConn, logger, err := openOperatorDB(cmd.Context())
@@ -81,6 +84,7 @@ func suspendTenantCmd() *cobra.Command {
 	var tenantSlug string
 	command := &cobra.Command{
 		Use:   "suspend",
+		Args:  cobra.NoArgs,
 		Short: "Suspend a tenant, blocking authentication for its users",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dbConn, logger, err := openOperatorDB(cmd.Context())
@@ -110,6 +114,7 @@ func activateTenantCmd() *cobra.Command {
 	var tenantSlug string
 	command := &cobra.Command{
 		Use:   "activate",
+		Args:  cobra.NoArgs,
 		Short: "Reactivate a suspended tenant",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dbConn, logger, err := openOperatorDB(cmd.Context())

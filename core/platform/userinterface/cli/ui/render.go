@@ -79,6 +79,10 @@ func Branch(last bool) string {
 	return BranchMiddle
 }
 
+func RepairAdvice(command string) string {
+	return Dim.Render("   To install the Bazel files again, run "+command+".") + "\n"
+}
+
 func ExistingConfig(existing, writtenByForce string) string {
 	advice := "   Use --force to overwrite " + writtenByForce + "."
 	if existing != writtenByForce {

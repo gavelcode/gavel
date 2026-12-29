@@ -235,7 +235,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 
 	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{}, pleadingprojectids.New(projIDH))
 
-	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false, TTL: 24 * time.Hour}
+	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false}
 	authMw := auth.NewMiddleware(resolveH, cookie, clock, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	server := &apiv1.Server{
@@ -257,6 +257,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 			ListMyTokens:   listTokensH,
 			CreateUser:     createUserH,
 			Cookie:         cookie,
+			SessionTTL:     24 * time.Hour,
 			DefaultTenant:  "default",
 			Now:            clock,
 		}),

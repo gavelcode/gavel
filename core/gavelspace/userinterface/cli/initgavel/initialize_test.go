@@ -42,6 +42,8 @@ type world struct {
 	installCalls int
 	changed      map[string]bool
 	selection    map[string][]string
+	askErr       error
+	byHand       []string
 }
 
 func newWorld() *world {
@@ -125,7 +127,7 @@ func (f folders) Walk(string) initworkspace.FolderWalk { return walk(f) }
 
 type installer struct{ *world }
 
-func (i installer) Install(string, []string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (i installer) Install(string, map[string][]string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	i.installCalls++
 	modified := map[string]bool{".bazelrc": true}
 	for name := range i.changed {
@@ -134,13 +136,17 @@ func (i installer) Install(string, []string, ...loadgavelspace.BridgeView) (map[
 	return modified, i.installErr
 }
 
-func (installer) ModulesFor(string, []string) ([]string, error) {
+func (i installer) ModulesAtAnotherVersion(string) ([]string, error) {
+	return i.byHand, nil
+}
+
+func (installer) ModulesFor(string, map[string][]string) ([]string, error) {
 	return []string{"gavel_tools_go"}, nil
 }
 
 type catalog struct{}
 
-func (catalog) Catalog([]string) []string {
+func (catalog) Catalog(map[string][]string) []string {
 	return []string{"golangci_lint_aspect"}
 }
 func (catalog) ToolsForLanguage(language string) []string {
@@ -158,7 +164,7 @@ type questions struct {
 
 func (q questions) ProjectName(string) (string, error) {
 	q.world.asked = append(q.world.asked, "name")
-	return q.name, nil
+	return q.name, q.world.askErr
 }
 
 func (q questions) Projects() ([]initworkspace.ProjectAnswer, error) {
@@ -470,4 +476,65 @@ func TestRun_AnExistingDeclarationNamedWithConfigIsTheOneForceWrites(t *testing.
 
 	require.NoError(t, err)
 	assert.Contains(t, output, "Use --force to overwrite ci/gavel.yaml.")
+}
+
+func TestRun_WithoutATerminalSaysItNeedsAnswersAndHowToGiveThemWithoutAsking(t *testing.T) {
+	env := newWorld()
+	env.askErr = errors.New("could not open a new TTY: open /dev/tty: device not configured")
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "huh")
+	assert.NotContains(t, err.Error(), "TTY")
+	assert.Contains(t, err.Error(), "no terminal")
+	assert.Contains(t, err.Error(), "gavel init --from=")
+}
+
+func TestRun_AnotherFailureOfTheQuestionsIsNotSaidToBeAMissingTerminal(t *testing.T) {
+	env := newWorld()
+	env.askErr = errors.New("user aborted")
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "user aborted")
+	assert.NotContains(t, err.Error(), "no terminal")
+}
+
+func TestRun_AnExistingDeclarationSaysWhichCommandRepairsTheBazelFiles(t *testing.T) {
+	cases := map[string]struct {
+		located string
+		args    []string
+		want    string
+	}{
+		"default":         {located: "/repo/.gavel/gavel.yaml", want: "gavel init --from=.gavel/gavel.yaml"},
+		"at the root":     {located: "/repo/gavel.yaml", want: "gavel init --from=gavel.yaml --config=gavel.yaml"},
+		"named by config": {located: "/repo/ci/gavel.yaml", args: []string{"--config", "ci/gavel.yaml"}, want: "gavel init --from=ci/gavel.yaml --config=ci/gavel.yaml"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			env := newWorld()
+			env.exists = true
+			env.locatedAt = each.located
+
+			output, err := execute(t, env.command(resolver(fixedWorkspace)), each.args...)
+
+			require.NoError(t, err)
+			assert.Contains(t, output, "To install the Bazel files again, run "+each.want)
+		})
+	}
+}
+
+func TestRun_TheModulesDeclaredByHandAtAnotherVersionAreSaidAndLeftAlone(t *testing.T) {
+	env := newWorld()
+	env.byHand = []string{"gavel_tools_go 0.8.0 in MODULE.bazel"}
+	env.folders = goFolders
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "x.yaml")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "gavel_tools_go 0.8.0 in MODULE.bazel")
+	assert.Contains(t, output, "declared by hand")
+	assert.Contains(t, output, "gavel init leaves it alone")
 }

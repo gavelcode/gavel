@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -72,6 +73,9 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	}
 	result, err := handler.Execute(context.Background(), q)
 	if err != nil {
+		if explained, found := loadgavelspace.Explain(workspace, opts.Config, err); found {
+			return errors.New(explained)
+		}
 		return fmt.Errorf("load config: %w", err)
 	}
 

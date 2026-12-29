@@ -124,7 +124,8 @@ func newTestFixtureBuilt(
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
 		CreateUser:     createuser.NewHandler(authenticationtest.Members(tenantRepo, userRepo), unfinishedmember.NewFinder(authenticationtest.Members(tenantRepo, userRepo)), temporarypassword.NewGiver(authenticationtest.Members(tenantRepo, userRepo), givenCredentialsOf(credentials), sessionRepo, hasher)),
-		Cookie:         auth.SessionCookie{Name: "session", TTL: 24 * time.Hour},
+		Cookie:         auth.SessionCookie{Name: "session"},
+		SessionTTL:     24 * time.Hour,
 		DefaultTenant:  testTenantSlug,
 		Now:            nowFunc,
 	})
@@ -241,6 +242,19 @@ func TestDeleteCurrentSession_Returns204(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotNil(t, resp)
+}
+
+func TestDeleteCurrentSessionRefusesAnAPITokenAndSaysHowToRevokeIt(t *testing.T) {
+	fix := newTestFixture(t)
+	ctx := auth.WithPrincipal(context.Background(), &auth.Principal{UserID: fix.userID, TenantID: fix.tenantID, ViaAPIToken: true})
+
+	resp, err := fix.handler.DeleteCurrentSession(ctx, gen.DeleteCurrentSessionRequestObject{})
+
+	require.NoError(t, err)
+	refused, ok := resp.(gen.DeleteCurrentSession403JSONResponse)
+	require.True(t, ok, "expected 403, got %T", resp)
+	assert.Contains(t, refused.Title, "has no session")
+	assert.Contains(t, refused.Title, "DELETE /me/tokens/{id}")
 }
 
 func TestChangeMyPassword_NoPrincipalReturns401(t *testing.T) {
@@ -622,7 +636,7 @@ func TestCreateUser_WithExplicitRole(t *testing.T) {
 	assert.Equal(t, "viewer@example.com", jsonResp.Email)
 }
 
-func TestDeleteMyToken_UnauthorizedReturns403(t *testing.T) {
+func TestDeleteMyToken_OfSomebodyElseReturns404(t *testing.T) {
 	fix := newTestFixture(t)
 
 	ctx1 := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
@@ -638,8 +652,8 @@ func TestDeleteMyToken_UnauthorizedReturns403(t *testing.T) {
 	resp, err := fix.handler.DeleteMyToken(ctx2, gen.DeleteMyTokenRequestObject{Id: created.Id})
 
 	require.NoError(t, err)
-	_, found = resp.(gen.DeleteMyToken403JSONResponse)
-	assert.True(t, found, "expected 403 for wrong user, got %T", resp)
+	_, found = resp.(gen.DeleteMyToken404JSONResponse)
+	assert.True(t, found, "expected 404 for the token of somebody else, got %T", resp)
 }
 
 func TestCreateSession_VisitSetsCookie(t *testing.T) {
@@ -665,6 +679,24 @@ func TestCreateSession_VisitSetsCookie(t *testing.T) {
 		}
 	}
 	assert.True(t, found, "expected session cookie to be set")
+}
+
+func TestCreateSession_CookieEndsWhenTheSessionEnds(t *testing.T) {
+	fix := newTestFixture(t)
+
+	resp, err := fix.handler.CreateSession(context.Background(), gen.CreateSessionRequestObject{
+		Body: &gen.LoginRequest{
+			Email:    openapi_types.Email("test@example.com"),
+			Password: "password123",
+		},
+	})
+	require.NoError(t, err)
+
+	rec := httptest.NewRecorder()
+	require.NoError(t, resp.VisitCreateSessionResponse(rec))
+	cookies := rec.Result().Cookies()
+	require.Len(t, cookies, 1)
+	assert.True(t, fixedNow.Add(24*time.Hour).Equal(cookies[0].Expires), "cookie expires at %s", cookies[0].Expires)
 }
 
 func TestDeleteCurrentSession_VisitClearsCookie(t *testing.T) {

@@ -67,6 +67,7 @@ func TestExecuteGivesThePersonTheirNewEmailAndSaysSo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, member.ID().String(), result.UserID)
 	assert.Equal(t, "ops@corp.org", result.Email)
+	assert.True(t, result.Changed)
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, user.EventNameUserEmailChanged, result.Events[0].Name)
 	stored, err := office.users.ByID(context.Background(), member.ID())
@@ -74,6 +75,35 @@ func TestExecuteGivesThePersonTheirNewEmailAndSaysSo(t *testing.T) {
 	assert.Equal(t, "ops@corp.org", stored.Email().String())
 	_, err = office.users.ByEmail(context.Background(), office.home.ID(), organizationtest.UserEmail(t, "ops@corp.com"))
 	require.ErrorIs(t, err, user.ErrUserNotFound, "the old address no longer belongs to anyone")
+}
+
+type countingUsers struct {
+	*memorg.UserRepository
+	saves int
+}
+
+func (c *countingUsers) Save(ctx context.Context, member user.User) error {
+	c.saves++
+	if err := c.UserRepository.Save(ctx, member); err != nil {
+		return fmt.Errorf("save the person: %w", err)
+	}
+	return nil
+}
+
+func TestExecuteSaysWhenTheEmailWasAlreadyTheOneTheyHaveAndWritesNothing(t *testing.T) {
+	office := newOffice(t)
+	office.member(t, organizationtest.UserEmail(t, "ops@corp.com"))
+	users := &countingUsers{UserRepository: office.users}
+	handler := changeemail.NewHandler(office.tenants, users)
+	cmd, err := changeemail.NewCommand("acme", "ops@corp.com", "Ops@Corp.com", testTime.Add(time.Hour))
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.False(t, result.Changed)
+	assert.Empty(t, result.Events)
+	assert.Zero(t, users.saves)
 }
 
 func TestExecuteFindsAPersonWhoseStoredEmailWasAcceptedBeforeTheRuleOfTheContract(t *testing.T) {

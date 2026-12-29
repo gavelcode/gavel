@@ -95,7 +95,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		index := indexByName(projects, filter)
 		selected, known := declared.Only(filter)
 		if !known {
-			return Result{}, fmt.Errorf("%w: project %q not found in config", ErrInvalidQuery, filter)
+			return Result{}, fmt.Errorf("%w: project %q is not declared; the declared projects are: %s", ErrInvalidQuery, filter, strings.Join(namesOf(projects), ", "))
 		}
 		declared, drafts = selected, drafts[index:index+1]
 	}

@@ -8,8 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +47,6 @@ func configured(t *testing.T) serverEnv {
 	address := freeAddress(t)
 	t.Setenv("GAVEL_DATABASE_URL", testkit.TestDSN(t))
 	t.Setenv("GAVEL_ADDR", address)
-	t.Setenv("GAVEL_DATA_DIR", t.TempDir())
 	t.Setenv("GAVEL_ADMIN_PASSWORD", "")
 	return serverEnv{url: "http://" + address, dsn: testkit.TestDSN(t), database: pool}
 }
@@ -240,11 +237,40 @@ func TestAPathOfTheApiThatDoesNotExistIsNotFound(t *testing.T) {
 
 func TestServeFailsWhenTheDatabaseIsNotReachable(t *testing.T) {
 	configured(t)
-	t.Setenv("GAVEL_DATABASE_URL", "postgres://gavel:gavel@127.0.0.1:1/gavel?sslmode=disable&connect_timeout=2")
+	t.Setenv("GAVEL_DATABASE_URL", "postgres://gavel:s3cr3t-pass@127.0.0.1:1/gavel?sslmode=disable&connect_timeout=2")
 
 	_, err := execute("serve")
 
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), "GAVEL_DATABASE_URL")
+	assert.NotContains(t, err.Error(), "s3cr3t-pass")
+}
+
+func TestADatabaseURLThatCannotBeReadIsNamedWithoutItsPassword(t *testing.T) {
+	t.Setenv("GAVEL_DATABASE_URL", "postgres://gavel:s3cr3t-pass@bad host:5432/gavel")
+
+	_, err := execute("migrate")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "GAVEL_DATABASE_URL")
+	assert.NotContains(t, err.Error(), "s3cr3t-pass")
+}
+
+func TestWhatTheServerDoesNotUnderstandIsAnError(t *testing.T) {
+	for _, arguments := range [][]string{{"user", "nope"}, {"tenant", "nope"}, {"serve", "extra"}, {"migrate", "extra"}, {"nope"}} {
+		t.Run(strings.Join(arguments, " "), func(t *testing.T) {
+			_, err := execute(arguments...)
+
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestAGroupOfCommandsWithoutAWordPrintsItsHelp(t *testing.T) {
+	output, err := execute("user")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "change-email")
 }
 
 func TestServeFailsWhenItCannotListenOnItsAddress(t *testing.T) {
@@ -254,17 +280,21 @@ func TestServeFailsWhenItCannotListenOnItsAddress(t *testing.T) {
 	_, err := execute("serve")
 
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), "GAVEL_ADDR")
 }
 
-func TestServeFailsWhenTheDataDirectoryCannotBeCreated(t *testing.T) {
-	configured(t)
-	blocker := filepath.Join(t.TempDir(), "file")
-	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o600))
-	t.Setenv("GAVEL_DATA_DIR", filepath.Join(blocker, "data"))
+func TestServeFailsNamingTheAddressWhenThePortIsInUse(t *testing.T) {
+	env := configured(t)
+	taken, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { require.NoError(t, taken.Close()) }()
+	t.Setenv("GAVEL_ADDR", taken.Addr().String())
+	require.NotEmpty(t, env.url)
 
-	_, err := execute("serve")
+	_, err = execute("serve")
 
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), "GAVEL_ADDR")
 }
 
 func scratchDatabase(t *testing.T, env serverEnv, purpose string) *database.DB {
@@ -442,15 +472,6 @@ func TestSuspendingASuspendedTenantOrActivatingAnActiveOneFails(t *testing.T) {
 	require.Error(t, activateActive)
 	require.NoError(t, suspend)
 	require.Error(t, suspendAgain)
-}
-
-func TestTenantCommandsFailWhenTheDataDirectoryCannotBeCreated(t *testing.T) {
-	configured(t)
-	blocker := filepath.Join(t.TempDir(), "file")
-	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o600))
-	t.Setenv("GAVEL_DATA_DIR", filepath.Join(blocker, "data"))
-
-	require.Error(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
 }
 
 func TestProvisioningAnExistingSlugFails(t *testing.T) {

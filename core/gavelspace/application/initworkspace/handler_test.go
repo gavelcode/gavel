@@ -54,7 +54,8 @@ type world struct {
 	walkErr       error
 	installErr    error
 	modulesErr    error
-	installTool   []string
+	byHand        []string
+	installTool   map[string][]string
 	installBridge []loadgavelspace.BridgeView
 	modified      map[string]bool
 	tools         map[string][]string
@@ -149,20 +150,24 @@ func (f folders) Walk(string) initworkspace.FolderWalk { return walk(f) }
 
 type installer struct{ *world }
 
-func (i installer) Install(_ string, tooling []string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (i installer) Install(_ string, selection map[string][]string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	i.log("install")
-	i.installTool, i.installBridge = tooling, bridges
+	i.installTool, i.installBridge = selection, bridges
 	return i.modified, i.installErr
 }
 
-func (i installer) ModulesFor(_ string, tooling []string) ([]string, error) {
-	return []string{"module:" + strings.Join(tooling, "+")}, i.modulesErr
+func (i installer) ModulesFor(_ string, selection map[string][]string) ([]string, error) {
+	return []string{"module:" + strings.Join(languagesOf(selection), "+")}, i.modulesErr
+}
+
+func (i installer) ModulesAtAnotherVersion(string) ([]string, error) {
+	return i.byHand, nil
 }
 
 type catalog struct{ *world }
 
-func (c catalog) Catalog(tooling []string) []string {
-	return []string{"aspect:" + strings.Join(tooling, "+")}
+func (c catalog) Catalog(selection map[string][]string) []string {
+	return []string{"aspect:" + strings.Join(languagesOf(selection), "+")}
 }
 
 func (c catalog) ToolsForLanguage(language string) []string {
@@ -335,7 +340,7 @@ func TestStart_WritesWhatInitProposesWithTheLayersThatExist(t *testing.T) {
 	require.NotNil(t, env.policyWritten)
 	assert.Equal(t, initworkspace.ArchitectureCreated, result.Architecture)
 	assert.Empty(t, result.WithoutArchitecture)
-	assert.Equal(t, []string{"go"}, env.installTool)
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint", "archtest", "dddcheck"}}, env.installTool)
 	assert.Empty(t, env.installBridge)
 }
 
@@ -480,7 +485,7 @@ func TestStart_ALanguageWithoutArchtestInTheCatalogIsNotReportedAsUnchecked(t *t
 	assert.Equal(t, initworkspace.ArchitectureAbsent, result.Architecture)
 }
 
-func TestStart_TheLanguagesGoToTheInstallerInTheOrderAnsweredWithoutRepeats(t *testing.T) {
+func TestStart_TheLanguagesGoToTheInstallerWithoutRepeats(t *testing.T) {
 	env := newWorld()
 	projects := []initworkspace.ProjectAnswer{
 		{Name: "backend", Pattern: "//backend/...", Languages: []string{"python", "go"}},
@@ -490,7 +495,7 @@ func TestStart_TheLanguagesGoToTheInstallerInTheOrderAnsweredWithoutRepeats(t *t
 	_, err := env.handler().Execute(context.Background(), start(t, projects))
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"python", "go", "java"}, env.installTool)
+	assert.Equal(t, []string{"go", "java", "python"}, languagesOf(env.installTool))
 }
 
 func TestStart_AProjectTheDomainRefusesStopsBeforeWritingAnything(t *testing.T) {
@@ -625,7 +630,7 @@ func TestReapply_CopiesTheFileInstallsAndWritesTheStarterWhenArchtestIsSelected(
 	assert.Equal(t, []string{"install", "write architecture", "copy declaration"}, env.events)
 	assert.Equal(t, "/src/gavel.yaml", env.copiedFrom)
 	assert.Equal(t, "/repo/.gavel/gavel.yaml", env.copiedTo)
-	assert.Equal(t, []string{"common", "go"}, env.installTool)
+	assert.Equal(t, []string{"common", "go"}, languagesOf(env.installTool))
 	require.Len(t, env.installBridge, 1)
 	assert.Equal(t, "external", env.installBridge[0].Name)
 	assert.Equal(t, initworkspace.ArchitectureCreated, result.Architecture)
@@ -909,4 +914,24 @@ func TestStart_AnInstallerThatCannotSayWhichModulesItWroteFailsTheInit(t *testin
 
 	require.ErrorIs(t, err, initworkspace.ErrInstallBazelFiles)
 	assert.Contains(t, err.Error(), "module files unreadable")
+}
+
+func TestStart_TheModulesDeclaredByHandAtAnotherVersionAreInTheResult(t *testing.T) {
+	env := newWorld()
+	env.folders = goFolders
+	env.byHand = []string{"gavel_tools_go 0.8.0 in MODULE.bazel"}
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gavel_tools_go 0.8.0 in MODULE.bazel"}, result.ByHand)
+}
+
+func languagesOf(selection map[string][]string) []string {
+	languages := make([]string, 0, len(selection))
+	for language := range selection {
+		languages = append(languages, language)
+	}
+	slices.Sort(languages)
+	return languages
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/usegavel/gavel/core/authentication/application/changepassword"
@@ -34,6 +35,7 @@ type Deps struct {
 	ListUserTokens   *listtokens.Handler
 	RevokeUserTokens *revokealltokens.Handler
 	Cookie           auth.SessionCookie
+	SessionTTL       time.Duration
 	DefaultTenant    string
 	Now              func() time.Time
 }
@@ -64,7 +66,7 @@ func (h *Handler) CreateSession(ctx context.Context, req gen.CreateSessionReques
 		string(req.Body.Email),
 		req.Body.Password,
 		now,
-		h.deps.Cookie.TTL,
+		h.deps.SessionTTL,
 	)
 	if err != nil {
 		return gen.CreateSession400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
@@ -79,13 +81,17 @@ func (h *Handler) CreateSession(ctx context.Context, req gen.CreateSessionReques
 	}
 
 	return sessionCreated{
-		me:     meFromLogin(res),
-		cookie: h.deps.Cookie,
-		token:  res.SessionToken,
+		me:      meFromLogin(res),
+		cookie:  h.deps.Cookie,
+		token:   res.SessionToken,
+		expires: res.SessionExpiresAt,
 	}, nil
 }
 
 func (h *Handler) DeleteCurrentSession(ctx context.Context, _ gen.DeleteCurrentSessionRequestObject) (gen.DeleteCurrentSessionResponseObject, error) {
+	if principal, ok := auth.PrincipalFromContext(ctx); ok && principal.ViaAPIToken {
+		return gen.DeleteCurrentSession403JSONResponse(httpx.NewProblem(http.StatusForbidden, "an API token has no session: revoke it with DELETE /me/tokens/{id}")), nil
+	}
 	token := auth.SessionCookieFromContext(ctx, h.deps.Cookie.Name)
 	if token != "" {
 		cmd, err := logout.NewCommand(token, h.deps.Now())

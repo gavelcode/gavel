@@ -71,22 +71,21 @@ func (d Declaration) GovernedBy(policy archpolicy.Policy) Declaration {
 	return d
 }
 
-func (d Declaration) Tooling() []string {
-	var languages []string
+func (d Declaration) Selection() map[string][]string {
+	merged := make(map[string][]string)
 	for _, project := range d.projects.List() {
-		selection := project.Plan().Selection()
-		names := make([]string, 0, len(selection))
-		for language := range selection {
-			names = append(names, language)
-		}
-		slices.Sort(names)
-		for _, language := range names {
-			if !slices.Contains(languages, language) {
-				languages = append(languages, language)
+		for language, tools := range project.Plan().Selection() {
+			if _, present := merged[language]; !present {
+				merged[language] = []string{}
+			}
+			for _, tool := range tools {
+				if !slices.Contains(merged[language], tool) {
+					merged[language] = append(merged[language], tool)
+				}
 			}
 		}
 	}
-	return languages
+	return merged
 }
 
 func (d Declaration) NeedingArchitecture() ArchitectureNeed {

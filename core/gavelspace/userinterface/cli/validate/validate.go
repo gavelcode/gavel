@@ -105,7 +105,7 @@ func adviceFor(result validateworkspace.Result) []string {
 	if present[validateworkspace.MissingArchitecture] {
 		advice = append(advice, fmt.Sprintf("Write .gavel/architecture.yml, or run %s to propose one from the folders it knows.", result.Repair))
 	}
-	if present[validateworkspace.Declaration] || present[validateworkspace.Architecture] {
+	if present[validateworkspace.Declaration] || present[validateworkspace.Architecture] || present[validateworkspace.ByHand] {
 		advice = append(advice, "Correct it by hand: gavel init does not rewrite it.")
 	}
 	return advice

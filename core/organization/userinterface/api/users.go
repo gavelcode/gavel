@@ -46,8 +46,8 @@ func (h *Handler) UpdateUser(ctx context.Context, req gen.UpdateUserRequestObjec
 	if !ok {
 		return gen.UpdateUser401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	if req.Body == nil || (req.Body.Role == nil && req.Body.IsActive == nil) {
-		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("send a role, is_active or both")}, nil
+	if req.Body == nil {
+		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("send a body")}, nil
 	}
 	var role *string
 	if req.Body.Role != nil {

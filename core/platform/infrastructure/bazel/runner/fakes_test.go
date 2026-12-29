@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -86,12 +87,16 @@ func firstCallArgs(fake *fakeRunner, bepPath string, err error) ([]string, error
 
 func bazelArgs(config runner.AnalysisConfig, bepPath string) ([]string, error) {
 	fake := &fakeRunner{results: []fakeResult{{Err: errors.New("stopped after the first call")}}}
-	_, err := runner.NewBazel(fake).RunAnalysis(context.Background(), config)
+	_, err := bazelOf(fake).RunAnalysis(context.Background(), config)
 	return firstCallArgs(fake, bepPath, err)
 }
 
 func bridgeArgs(config runner.BridgeConfig, bepPath string) ([]string, error) {
 	fake := &fakeRunner{results: []fakeResult{{Err: errors.New("stopped after the first call")}}}
-	_, err := runner.NewBazel(fake).RunBridge(context.Background(), config)
+	_, err := bazelOf(fake).RunBridge(context.Background(), config)
 	return firstCallArgs(fake, bepPath, err)
+}
+
+func bazelOf(commandRunner runner.CommandRunner) *runner.Bazel {
+	return runner.NewBazel(commandRunner, slog.New(slog.DiscardHandler))
 }

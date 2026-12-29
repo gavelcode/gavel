@@ -358,7 +358,7 @@ func TestRunAnalysis_CollectsTheReportedSARIFWithASingleBazelCall(t *testing.T) 
 	writeFile(t, dir, "core/core.golangci.sarif", `{"runs":[]}`)
 	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("build ok\n")}}, runHook: bepHook(t, dir, []string{"core/core.golangci.sarif"}, false)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -374,7 +374,7 @@ func TestRunAnalysis_IgnoresSARIFOnDiskThatTheBuildDidNotReport(t *testing.T) {
 	writeFile(t, dir, "core/deleted.golangci.sarif", `{"stale":true}`)
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, []string{"core/fresh.golangci.sarif"}, false)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
 
 	require.NoError(t, err)
 	require.Len(t, result.SARIFFiles["golangci"], 1)
@@ -390,7 +390,7 @@ func TestRunAnalysis_GroupsReportedFilesByAspectSuffix(t *testing.T) {
 	reported := []string{"core/a.golangci.sarif", "core/b.golangci.sarif", "core/a.archtest.sarif", "core/a.other.sarif"}
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, reported, true)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
 
 	require.NoError(t, err)
 	assert.Len(t, result.SARIFFiles["golangci"], 2)
@@ -404,7 +404,7 @@ func TestRunAnalysis_EmptySuffixMeansDotSARIF(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, []string{"core/a.sarif", "core/a.txt"}, false)}
 	config := runner.AnalysisConfig{Workspace: "/ws", Targets: []string{"//core/..."}, Aspects: []catalog.Aspect{{Name: "plain"}}}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), config)
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), config)
 
 	require.NoError(t, err)
 	assert.Len(t, result.SARIFFiles["plain"], 1)
@@ -419,7 +419,7 @@ func TestRunAnalysis_ReturnsEveryReportTheBuildReportedWhateverTheTargets(t *tes
 	for _, targets := range [][]string{{"//apps/web/..."}, {"//core:all", "-//core/gen/..."}, nil} {
 		fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, reported, false)}
 
-		result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), analysisConfig(targets...))
+		result, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig(targets...))
 
 		require.NoError(t, err)
 		assert.Len(t, result.SARIFFiles["archtest"], 4, "what is in the scope of the project is decided by the application, targets %v", targets)
@@ -432,7 +432,7 @@ func TestRunAnalysis_ReadsRemoteCachedFilesFromTheExecRoot(t *testing.T) {
 	hook := bepStream{dir: dir, reported: []string{"core/core.golangci.sarif"}, execRoot: true, bytestream: true, workspaceLast: true}.hook(t)
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: hook}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
 
 	require.NoError(t, err)
 	require.Len(t, result.SARIFFiles["golangci"], 1)
@@ -442,7 +442,7 @@ func TestRunAnalysis_ReadsRemoteCachedFilesFromTheExecRoot(t *testing.T) {
 func TestRunAnalysis_BuildFailedWithoutAnEventFileReturnsTheBazelOutput(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("ERROR: no such package"), Err: fmt.Errorf("build error")}}}
 
-	_, err := runner.NewBazel(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
+	_, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
 
 	var failed runner.RunFailedError
 	require.ErrorAs(t, err, &failed)
@@ -454,7 +454,7 @@ func TestRunAnalysis_BuildFailedWithoutAnEventFileReturnsTheBazelOutput(t *testi
 func TestRunAnalysis_SuccessfulBuildWithoutAnEventFileIsAnError(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{}}}
 
-	_, err := runner.NewBazel(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
+	_, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "build event stream")
@@ -463,7 +463,7 @@ func TestRunAnalysis_SuccessfulBuildWithoutAnEventFileIsAnError(t *testing.T) {
 func TestRunAnalysis_BuildErrorNoSARIF(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("build failed"), Err: fmt.Errorf("build error")}}, runHook: bepHook(t, t.TempDir(), nil, false)}
 
-	_, err := runner.NewBazel(fake).RunAnalysis(t.Context(), analysisConfig("//..."))
+	_, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//..."))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "build error")
@@ -474,7 +474,7 @@ func TestRunAnalysis_BuildErrorWithReportedSARIFKeepsThemWithAWarning(t *testing
 	writeFile(t, dir, "core/core.golangci.sarif", `{"runs":[]}`)
 	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("partial"), Err: fmt.Errorf("build error")}}, runHook: bepHook(t, dir, []string{"core/core.golangci.sarif"}, false)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -509,7 +509,7 @@ func TestRunAnalysis_WithCoverage(t *testing.T) {
 		IncludeCoverage: true,
 	}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), config)
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), config)
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -531,7 +531,7 @@ func TestRunAnalysis_CoverageOfOtherProjectsIsNotThisProjects(t *testing.T) {
 		IncludeCoverage: true,
 	}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), config)
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), config)
 
 	require.NoError(t, err)
 	assert.Nil(t, result.CoverageData)
@@ -550,7 +550,7 @@ func coverageRunWithExit(t *testing.T, code int, includeCoverage bool) (*runner.
 	fake := &fakeRunner{results: []fakeResult{
 		{Stderr: []byte("Executed 2 out of 2 tests: 2 fail locally."), Err: exitStatusError{code}},
 	}, runHook: emptyBEP(t)}
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{
 		Workspace:       workspace,
 		Targets:         []string{"//apps/web/..."},
 		IncludeCoverage: includeCoverage,
@@ -608,7 +608,7 @@ func TestRunAnalysis_AnyOtherFailureOfTheCoverageRunWithoutResultsStaysAnError(t
 func TestRunAnalysis_ACoverageRunThatCouldNotStartStaysAnError(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Err: fmt.Errorf("bazel: not found")}}, runHook: emptyBEP(t)}
 
-	_, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
+	_, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel: not found")
@@ -617,7 +617,7 @@ func TestRunAnalysis_ACoverageRunThatCouldNotStartStaysAnError(t *testing.T) {
 func TestRunAnalysis_ACoverageRunWithAnUnreadableStreamStaysAnErrorEvenOnABuildFailure(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{1}}}}
 
-	_, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
+	_, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel failed")
@@ -654,7 +654,7 @@ func TestRunAnalysis_ReportsTheTestOutcomeOfTheCoverageRun(t *testing.T) {
 			workspace := t.TempDir()
 			fake := &fakeRunner{results: []fakeResult{{Err: runErr}}, runHook: emptyBEP(t)}
 
-			result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
+			result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
 
 			require.NoError(t, err)
 			assert.Equal(t, scenario.want, result.Tests)
@@ -665,7 +665,7 @@ func TestRunAnalysis_ReportsTheTestOutcomeOfTheCoverageRun(t *testing.T) {
 func TestRunAnalysis_NonCoverageRunSaysNothingAboutTests(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: emptyBEP(t)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//apps/web/..."}})
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//apps/web/..."}})
 
 	require.NoError(t, err)
 	assert.Equal(t, runner.TestsNotRun, result.Tests)
@@ -689,7 +689,7 @@ func TestRunAnalysis_ReportedFileGoesOnlyToTheLongestMatchingSuffix(t *testing.T
 		{Name: "bridge:todo", SARIFSuffix: ".sarif"},
 	}}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), config)
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), config)
 
 	require.NoError(t, err)
 	assert.Len(t, result.SARIFFiles["golangci"], 1, "the short .sarif suffix must not swallow x.golangci.sarif")
@@ -705,7 +705,7 @@ func TestRunAnalysis_TiedSuffixesBothReceiveTheFile(t *testing.T) {
 		{Name: "two", SARIFSuffix: ".x.sarif"},
 	}}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), config)
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), config)
 
 	require.NoError(t, err)
 	assert.Len(t, result.SARIFFiles["one"], 1)
@@ -726,7 +726,7 @@ func TestRunAnalysis_TwoBridgesWithAspectsOfTheSameNameAreToldApartBySuffix(t *t
 	hook := bepStream{dir: dir, reported: []string{"core/x.a.sarif", "core/x.b.sarif"}, aspect: "//tools/a.bzl%todo"}.hook(t)
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: hook}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), twoBridgesNamedTodo())
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), twoBridgesNamedTodo())
 
 	require.NoError(t, err)
 	require.Len(t, result.SARIFFiles["bridge:a"], 1)
@@ -741,7 +741,7 @@ func TestRunAnalysis_AFileThatTheAspectReportedWithoutItsSuffixIsNeverRead(t *te
 	hook := bepStream{dir: dir, reported: []string{"core/x.json"}, aspect: "//tools/a.bzl%todo"}.hook(t)
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: hook}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), twoBridgesNamedTodo())
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), twoBridgesNamedTodo())
 
 	require.NoError(t, err)
 	assert.Empty(t, result.SARIFFiles)
@@ -752,7 +752,7 @@ func TestRunAnalysis_CarriesTheReportedFileName(t *testing.T) {
 	writeFile(t, dir, "core/core.golangci.sarif", `{}`)
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, []string{"core/core.golangci.sarif"}, false)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
 
 	require.NoError(t, err)
 	require.Len(t, result.SARIFFiles["golangci"], 1)
@@ -790,7 +790,7 @@ func TestRunAnalysis_ReadsCoverageFromTheFilesTheBuildReported(t *testing.T) {
 	stream := bepStream{dir: outDir, testLCOV: []string{second, first, first, empty}, testLabels: []string{"//app:b_test", "//app:a_test", "//app:a_test", "//app:c_test"}}
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, "SF:a.go\nend_of_record\nSF:b.go\nend_of_record\n", string(result.CoverageData))
@@ -803,7 +803,7 @@ func TestRunAnalysis_ReportedCoverageWithFailedTestsStaysPartial(t *testing.T) {
 	stream := bepStream{dir: outDir, testLCOV: []string{filepath.Join(outDir, "a", "coverage.dat")}}
 	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{bazelExitTestsFailed}}}, runHook: stream.hook(t)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
 
 	require.NoError(t, err)
 	assert.Contains(t, string(result.CoverageData), "SF:a.go")
@@ -821,7 +821,7 @@ func TestRunAnalysis_FailedTestsWithPartialCoverageKeepTheDataAndSayTestsFailed(
 	stream := bepStream{dir: outDir, testLCOV: []string{lcovFile(t, outDir, "ok/coverage.dat", "SF:a.ts\nDA:1,1\nend_of_record\n")}}
 	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{bazelExitTestsFailed}}}, runHook: stream.hook(t)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
 
 	require.NoError(t, err)
 	assert.Contains(t, string(result.CoverageData), "SF:a.ts")
@@ -833,7 +833,7 @@ func TestRunAnalysis_PartialCoverageWithABuildFailureIsAnIncompleteTestRun(t *te
 	stream := bepStream{dir: outDir, testLCOV: []string{lcovFile(t, outDir, "ok/coverage.dat", "SF:a.ts\nDA:1,1\nend_of_record\n")}}
 	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{1}}}, runHook: stream.hook(t)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, runner.TestsIncomplete, result.Tests)
@@ -855,7 +855,7 @@ func TestRunAnalysis_OldCoverageOnDiskIsNotCoverageWhenThisRunReportedNoTest(t *
 			createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:old.go\nDA:1,1\nend_of_record\n")
 			fake := &fakeRunner{results: []fakeResult{{Err: scenario.runErr}}, runHook: emptyBEP(t)}
 
-			result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+			result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
 
 			require.NoError(t, err)
 			assert.Nil(t, result.CoverageData)
@@ -879,7 +879,7 @@ func TestRunAnalysis_OnlyTheTestsOfThisRunCountEvenWhenAnotherOneLeftFilesOnDisk
 	}, testLabels: []string{"//app:a_test", "//app:b_test"}}
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, "SF:a.go\nend_of_record\nSF:b.go\nend_of_record\n", string(result.CoverageData))
@@ -894,7 +894,7 @@ func TestRunAnalysis_ARemoteLCOVIsReadFromTheTestlogsOfItsLabelAndOnlyThose(t *t
 	stream := bepStream{dir: t.TempDir(), testLCOV: []string{"x", "y"}, testLabels: []string{"//app:app_test", "//lib/sub:lib_test"}, lcovRemote: true}
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, "SF:app.go\nend_of_record\nSF:lib.go\nend_of_record\n", string(result.CoverageData))
@@ -907,7 +907,7 @@ func TestRunAnalysis_ARemoteLCOVThatIsNotOnDiskMeansNoCoverageAtAll(t *testing.T
 	stream := bepStream{dir: t.TempDir(), testLCOV: []string{"x", "y"}, testLabels: []string{"//app:app_test", "//lib:lib_test"}, lcovRemote: true}
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
 
 	require.NoError(t, err)
 	assert.Nil(t, result.CoverageData)
@@ -934,7 +934,7 @@ func TestCollectCoverage_AnUnreadableStreamMeansNoCoverageAndSaysWhy(t *testing.
 		t.Run(name, func(t *testing.T) {
 			fake := &fakeRunner{results: []fakeResult{{}}, runHook: hook}
 
-			result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+			result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
 
 			assert.Nil(t, result)
 			require.Error(t, err)
@@ -947,7 +947,7 @@ func runWithTestResults(t *testing.T, workspace string, results ...testResultSpe
 	t.Helper()
 	stream := bepStream{dir: t.TempDir(), testResults: results}
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
 	require.NoError(t, err)
 	return result
 }
@@ -1096,7 +1096,7 @@ func TestRunAnalysis_ARunCutWhenSomeTargetsHadReportedIsNeverJudged(t *testing.T
 				config := analysisConfig("//core/...")
 				config.IncludeCoverage = coverage
 
-				result, err := runner.NewBazel(fake).RunAnalysis(ctx, config)
+				result, err := bazelOf(fake).RunAnalysis(ctx, config)
 
 				assert.Nil(t, result)
 				var failed runner.RunFailedError

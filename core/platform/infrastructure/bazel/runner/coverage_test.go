@@ -23,7 +23,7 @@ func remoteCoverageRun(t *testing.T, workspace string, fake *fakeRunner) (*runne
 			hook(dir, args)
 		}
 	}
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
 	if err != nil {
 		return nil, fmt.Errorf("run the coverage analysis: %w", err)
 	}
@@ -91,7 +91,7 @@ func mergeOne(t *testing.T, workspace, label, report string) string {
 	require.NoError(t, os.WriteFile(path, []byte(report), 0o644))
 	stream := bepStream{dir: t.TempDir(), testLCOV: []string{path}, testLabels: []string{label}}
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
 	require.NoError(t, err)
 	return string(result.CoverageData)
 }

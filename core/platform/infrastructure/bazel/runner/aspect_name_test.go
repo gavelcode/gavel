@@ -29,7 +29,7 @@ func TestAFileBelongsToTheBridgeWhoseAspectNameIsTheOneItWasReportedBy(t *testin
 		config := bridgeConfig()
 		config.Aspect = each.configured
 
-		result, err := runner.NewBazel(fake).RunBridge(t.Context(), config)
+		result, err := bazelOf(fake).RunBridge(t.Context(), config)
 
 		if each.belongs {
 			require.NoError(t, err, each.configured)

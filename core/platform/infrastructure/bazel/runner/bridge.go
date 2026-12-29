@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"strings"
 )
@@ -18,7 +17,6 @@ type BridgeConfig struct {
 	SARIFSuffix  string
 	BuildFlags   []string
 	BazelConfigs []string
-	Log          *slog.Logger
 }
 
 type SARIFFile struct {
@@ -30,24 +28,18 @@ type BridgeResult struct {
 	Files []SARIFFile
 }
 
-func (b *Bazel) RunBridge(ctx context.Context, config BridgeConfig) (_ *BridgeResult, err error) {
+func (b *Bazel) RunBridge(ctx context.Context, config BridgeConfig) (*BridgeResult, error) {
 	cmd := b.runner
-	bepPath, cleanup, err := newBuildEventFile("gavel-bridge-")
+	bepPath, err := newBuildEventFile("gavel-bridge-")
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if cleanupErr := cleanup(); cleanupErr != nil {
-			err = errors.Join(err, cleanupErr)
-		}
-	}()
+	defer b.removeScratch(ctx, bepPath)
 
 	args := buildBridgeArgs(config, bepPath)
 	_, stderr, runErr := cmd.Run(ctx, config.Workspace, "bazel", args...)
 	if runErr != nil {
-		if config.Log != nil {
-			config.Log.DebugContext(ctx, "bazel output of the bridge that did not build", "aspect", config.Aspect, "output", tailLines(string(stderr), failureOutputTailLines))
-		}
+		b.log.DebugContext(ctx, "bazel output of the bridge that did not build", "aspect", config.Aspect, "output", tailLines(string(stderr), failureOutputTailLines))
 		return nil, fmt.Errorf("bazel build failed (%w): %s", runErr, firstErrorLineOf(string(stderr)))
 	}
 

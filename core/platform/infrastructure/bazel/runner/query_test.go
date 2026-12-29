@@ -6,8 +6,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
 func TestQueryTargetsOfKind_LabelsEmptyOutput(t *testing.T) {
@@ -37,7 +35,7 @@ func TestQueryTargetsOfKind_Success(t *testing.T) {
 		{Stdout: []byte("//backend:server\n//backend:lib\n")},
 	}}
 
-	targets, err := runner.NewBazel(fake).QueryTargetsOfKind(t.Context(), "/ws", "//backend/...", []string{"go_library", "go_binary"})
+	targets, err := bazelOf(fake).QueryTargetsOfKind(t.Context(), "/ws", "//backend/...", []string{"go_library", "go_binary"})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"//backend:server", "//backend:lib"}, targets)
@@ -48,7 +46,7 @@ func TestQueryTargetsOfKind_Success(t *testing.T) {
 func TestQueryTargetsOfKind_EmptyKinds(t *testing.T) {
 	fake := &fakeRunner{}
 
-	targets, err := runner.NewBazel(fake).QueryTargetsOfKind(t.Context(), "/ws", "//...", nil)
+	targets, err := bazelOf(fake).QueryTargetsOfKind(t.Context(), "/ws", "//...", nil)
 
 	require.NoError(t, err)
 	assert.Nil(t, targets)
@@ -58,7 +56,7 @@ func TestQueryTargetsOfKind_EmptyKinds(t *testing.T) {
 func TestQueryTargetsOfKind_EmptyPattern(t *testing.T) {
 	fake := &fakeRunner{}
 
-	targets, err := runner.NewBazel(fake).QueryTargetsOfKind(t.Context(), "/ws", "  ", []string{"go_library"})
+	targets, err := bazelOf(fake).QueryTargetsOfKind(t.Context(), "/ws", "  ", []string{"go_library"})
 
 	require.NoError(t, err)
 	assert.Nil(t, targets)
@@ -70,7 +68,7 @@ func TestQueryTargetsOfKind_Error(t *testing.T) {
 		{Stderr: []byte("query error"), Err: fmt.Errorf("bazel failed")},
 	}}
 
-	_, err := runner.NewBazel(fake).QueryTargetsOfKind(t.Context(), "/ws", "//...", []string{"go_library"})
+	_, err := bazelOf(fake).QueryTargetsOfKind(t.Context(), "/ws", "//...", []string{"go_library"})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel query")
@@ -79,7 +77,7 @@ func TestQueryTargetsOfKind_Error(t *testing.T) {
 func labelsOf(t *testing.T, stdout string) []string {
 	t.Helper()
 	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte(stdout)}}}
-	got, err := runner.NewBazel(fake).QueryTargetsOfKind(t.Context(), "/ws", "//...", []string{"go_library"})
+	got, err := bazelOf(fake).QueryTargetsOfKind(t.Context(), "/ws", "//...", []string{"go_library"})
 	require.NoError(t, err)
 	return got
 }

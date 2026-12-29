@@ -60,7 +60,7 @@ func TestRunAnalysis_AReportBelongsToTheAspectThatReportedItAndNotToEveryAspectO
 	})}
 	config := runner.AnalysisConfig{Workspace: "/ws", Targets: []string{"//..."}, Aspects: archtestsOfTwoLanguages()}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), config)
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), config)
 
 	require.NoError(t, err)
 	assert.Len(t, result.SARIFFiles["go_archtest_submission_aspect"], 1)
@@ -78,7 +78,7 @@ func TestRunAnalysis_EveryAspectKeepsTheReportsItMade(t *testing.T) {
 	})}
 	config := runner.AnalysisConfig{Workspace: "/ws", Targets: []string{"//..."}, Aspects: archtestsOfTwoLanguages()}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), config)
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), config)
 
 	require.NoError(t, err)
 	require.Len(t, result.SARIFFiles["go_archtest_submission_aspect"], 1)
@@ -95,7 +95,7 @@ func TestRunAnalysis_AReportOfAnAspectNoSelectedAspectHasTheNameOfFallsBackToIts
 	})}
 	config := runner.AnalysisConfig{Workspace: "/ws", Targets: []string{"//..."}, Aspects: archtestsOfTwoLanguages()}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), config)
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), config)
 
 	require.NoError(t, err)
 	assert.Len(t, result.SARIFFiles["go_archtest_submission_aspect"], 1)
@@ -118,7 +118,7 @@ func TestRunAnalysis_TwoBridgesWithTheSameSuffixKeepEachItsOwnReports(t *testing
 	first, second := bridgeAspect("//tools:first.bzl%first"), bridgeAspect("//tools:second.bzl%second")
 	config := runner.AnalysisConfig{Workspace: "/ws", Targets: []string{"//..."}, Aspects: []catalog.Aspect{first, second}}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), config)
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), config)
 
 	require.NoError(t, err)
 	require.Len(t, result.SARIFFiles[first.Name], 1)
@@ -139,7 +139,7 @@ func TestRunAnalysis_ABridgeWithTheSuffixOfACatalogToolDoesNotTakeItsReports(t *
 	})}
 	config := runner.AnalysisConfig{Workspace: "/ws", Targets: []string{"//..."}, Aspects: append(archtestsOfTwoLanguages()[:1], bridge)}
 
-	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), config)
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), config)
 
 	require.NoError(t, err)
 	require.Len(t, result.SARIFFiles["go_archtest_submission_aspect"], 1)
@@ -157,7 +157,7 @@ func TestRunBridge_KeepsOnlyTheFilesTheAspectWroteWhenTheEventsNameThem(t *testi
 		"another":    {"app/b.todo.sarif"},
 	})}
 
-	result, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
+	result, err := bazelOf(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.NoError(t, err)
 	require.Len(t, result.Files, 1)

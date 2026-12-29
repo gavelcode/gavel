@@ -3,6 +3,9 @@ package runner
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
@@ -10,13 +13,17 @@ import (
 
 type Bazel struct {
 	runner CommandRunner
+	log    *slog.Logger
 }
 
-func NewBazel(cr CommandRunner) *Bazel {
+func NewBazel(cr CommandRunner, log *slog.Logger) *Bazel {
 	if cr == nil {
 		panic("runner: command runner must not be nil")
 	}
-	return &Bazel{runner: cr}
+	if log == nil {
+		panic("runner: logger must not be nil")
+	}
+	return &Bazel{runner: cr, log: log}
 }
 
 func quoteQueryWord(word string) (string, bool) {
@@ -123,4 +130,11 @@ func listedIn(attributes []string, owner string) string {
 		return listed[0]
 	}
 	return "(" + strings.Join(listed, " union ") + ")"
+}
+
+func (b *Bazel) removeScratch(ctx context.Context, buildEventFile string) {
+	folder := filepath.Dir(buildEventFile)
+	if err := os.RemoveAll(folder); err != nil {
+		b.log.WarnContext(ctx, "could not remove the scratch folder of a bazel run", "folder", folder, "error", err)
+	}
 }

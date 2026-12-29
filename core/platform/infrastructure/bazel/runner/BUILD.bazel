@@ -37,6 +37,7 @@ go_test(
         "plain_text_test.go",
         "query_test.go",
         "reporting_aspect_test.go",
+        "scratch_test.go",
         "submissions_test.go",
     ],
     deps = [

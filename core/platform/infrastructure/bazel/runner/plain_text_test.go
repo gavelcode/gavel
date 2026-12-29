@@ -35,13 +35,13 @@ func TestEveryBazelCommandWhoseTextIsReadAsksForPlainText(t *testing.T) {
 	})
 	t.Run("query of kinds", func(t *testing.T) {
 		fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//a:b\n")}}}
-		_, err := runner.NewBazel(fake).QueryTargetsOfKind(t.Context(), "/ws", "//...", []string{"go_library"})
+		_, err := bazelOf(fake).QueryTargetsOfKind(t.Context(), "/ws", "//...", []string{"go_library"})
 		require.NoError(t, err)
 		assertPlainText(t, fake.calls[0].Args)
 	})
 	t.Run("query of the owner", func(t *testing.T) {
 		fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("pkg\n")}}}
-		_, err := runner.NewBazel(fake).FindOwnerTarget(t.Context(), "/ws", "pkg/a.go")
+		_, err := bazelOf(fake).FindOwnerTarget(t.Context(), "/ws", "pkg/a.go")
 		require.NoError(t, err)
 		assertPlainText(t, fake.calls[0].Args)
 	})

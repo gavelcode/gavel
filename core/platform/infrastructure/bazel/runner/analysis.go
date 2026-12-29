@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -36,7 +35,6 @@ type AnalysisConfig struct {
 	TestTagFilters        string
 	BazelConfigs          []string
 	InstrumentationFilter string
-	Log                   *slog.Logger
 }
 
 type TestOutcome int
@@ -57,17 +55,13 @@ type AnalysisResult struct {
 	FailedTests     []string
 }
 
-func (b *Bazel) RunAnalysis(ctx context.Context, config AnalysisConfig) (_ *AnalysisResult, err error) {
+func (b *Bazel) RunAnalysis(ctx context.Context, config AnalysisConfig) (*AnalysisResult, error) {
 	cmd := b.runner
-	bepPath, cleanup, err := newBuildEventFile("gavel-analysis-")
+	bepPath, err := newBuildEventFile("gavel-analysis-")
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if cleanupErr := cleanup(); cleanupErr != nil {
-			err = errors.Join(err, cleanupErr)
-		}
-	}()
+	defer b.removeScratch(ctx, bepPath)
 
 	args := buildBazelArgs(config, bepPath)
 

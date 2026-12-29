@@ -8,8 +8,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
 func TestRunBridgeUsesAScratchDirThatIsRemovedWhenTheRunEnds(t *testing.T) {
@@ -29,7 +27,7 @@ func TestRunBridgeUsesAScratchDirThatIsRemovedWhenTheRunEnds(t *testing.T) {
 		}
 	}}
 
-	_, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
+	_, err := bazelOf(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.Error(t, err)
 	require.NotEmpty(t, scratch)
@@ -42,7 +40,7 @@ func TestRunBridgeFilesThatAreNotLocalAndHaveNoExecRootAreAnError(t *testing.T) 
 	stream := bepStream{dir: dir, reported: []string{"a.todo.sarif"}, bytestream: true}
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
 
-	_, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
+	_, err := bazelOf(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not a local file")
@@ -55,7 +53,7 @@ func TestRunBridgeResolvesFilesThroughTheExecRootWhateverTheEventOrder(t *testin
 		stream := bepStream{dir: dir, reported: []string{"a/b.todo.sarif"}, bytestream: true, execRoot: true, workspaceLast: last}
 		fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
 
-		result, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
+		result, err := bazelOf(fake).RunBridge(t.Context(), bridgeConfig())
 
 		require.NoError(t, err)
 		require.Len(t, result.Files, 1)
@@ -73,7 +71,7 @@ func TestRunBridgeFilesComeBackInNameOrderWhateverTheBuildReported(t *testing.T)
 	stream := bepStream{dir: dir, reported: reported}
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
 
-	result, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
+	result, err := bazelOf(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.NoError(t, err)
 	names := make([]string, 0, len(result.Files))

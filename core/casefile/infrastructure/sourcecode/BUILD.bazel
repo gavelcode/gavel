@@ -9,7 +9,10 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode",
     visibility = ["//visibility:public"],
-    deps = ["//core/casefile/domain/valueobjects/evidence/coverage"],
+    deps = [
+        "//core/casefile/domain/services",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
+    ],
 )
 
 go_test(
@@ -17,6 +20,7 @@ go_test(
     srcs = ["reader_test.go"],
     deps = [
         ":sourcecode",
+        "//core/casefile/domain/services",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

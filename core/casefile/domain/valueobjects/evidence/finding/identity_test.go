@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 )
@@ -68,4 +69,24 @@ func TestNumberedCountsEachIdentityOnItsOwn(t *testing.T) {
 
 	assert.Equal(t, first.Value()+":1", numbered[2].Value())
 	assert.Equal(t, second.Value()+":1", numbered[3].Value())
+}
+
+func TestTheIdentityOfAFindingOfABridgeIsScopedByItsTool(t *testing.T) {
+	identity := finding.IdentityOf("lint", "mnd", "file.go", finding.PlaceOf(10, "x := 42", ""))
+
+	scoped, err := finding.BridgeIdentityOf("shellcheck", identity)
+
+	require.NoError(t, err)
+	assert.Equal(t, "bridge/shellcheck/d72df3c44408fd78093453726339ef95", scoped.Value())
+}
+
+func TestTwoToolsOfBridgesNeverShareTheIdentityOfAFinding(t *testing.T) {
+	identity := finding.IdentityOf("lint", "mnd", "file.go", finding.PlaceOf(10, "", ""))
+
+	first, err := finding.BridgeIdentityOf("shellcheck", identity)
+	require.NoError(t, err)
+	second, err := finding.BridgeIdentityOf("spotbugs", identity)
+	require.NoError(t, err)
+
+	assert.NotEqual(t, first, second)
 }

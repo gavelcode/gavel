@@ -182,8 +182,8 @@ paths:
                 $ref: '../shared/common.yaml#/components/schemas/Problem'
         "409":
           description: |
-            The project is already in the gavelspace, or the gavelspace kept
-            changing while it was registered.
+            The project is already in the gavelspace or belongs to another
+            one, or the gavelspace kept changing while it was registered.
           content:
             application/json:
               schema:

@@ -16,6 +16,7 @@ go_library(
         "//core/gavelspace/application/list",
         "//core/gavelspace/application/registerproject",
         "//core/gavelspace/application/removeproject",
+        "//core/gavelspace/domain/aggregates",
         "//core/platform/application/apperr",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",

@@ -81,8 +81,8 @@ func TestVerifyStructure_WithoutTheGavelRegistry(t *testing.T) {
 	assert.Contains(t, issues[0], "https://raw.githubusercontent.com/gavelcode/registry/main/")
 }
 
-func TestVerifyStructure_TheRegistryMayBeWrittenForAnyCommandThatFetchesModules(t *testing.T) {
-	for _, command := range []string{"common", "build", "fetch"} {
+func TestVerifyStructure_TheRegistryMayBeWrittenForAnyCommandThatReachesBazelBuild(t *testing.T) {
+	for _, command := range []string{"common", "build", "always"} {
 		root := installedWorkspace(t, consumerModule, "go")
 		write(t, root, ".bazelrc", "try-import %workspace%/.gavel/gavel.bazelrc\n"+
 			command+" --registry=https://bcr.bazel.build\n"+
@@ -296,4 +296,25 @@ func TestVerifyStructure_OnlyTheModulesOfTheSelectedToolsAreAsked(t *testing.T) 
 	issues := verify(t, root, map[string][]string{"rust": {"clippy"}})
 	require.Len(t, issues, 1)
 	assert.Contains(t, issues[0], "gavel_tools_rust")
+}
+
+func TestVerifyStructure_ARegistryOfFetchAloneDoesNotReachBazelBuild(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	write(t, root, ".bazelrc", "try-import %workspace%/.gavel/gavel.bazelrc\n"+
+		"fetch --registry=https://bcr.bazel.build\n"+
+		"fetch --registry=https://raw.githubusercontent.com/gavelcode/registry/main\n")
+
+	issues := verify(t, root, allOf("go"))
+
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], "registry")
+}
+
+func TestVerifyStructure_ARegistryOnALineContinuedWithABackslashIsThere(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	write(t, root, ".bazelrc", "try-import %workspace%/.gavel/gavel.bazelrc\n"+
+		"common --registry=https://bcr.bazel.build \\\n"+
+		"  --registry=https://raw.githubusercontent.com/gavelcode/registry/main\n")
+
+	assert.Empty(t, verify(t, root, allOf("go")))
 }

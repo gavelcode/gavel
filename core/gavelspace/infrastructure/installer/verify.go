@@ -81,7 +81,7 @@ func missingRegistries(workspacePath string) []string {
 }
 
 func registryIssue(registry string) string {
-	return fmt.Sprintf(".bazelrc does not set the registry %s (--registry, for common, build or fetch)", registry)
+	return fmt.Sprintf(".bazelrc does not set the registry %s (--registry, for always, common or build)", registry)
 }
 
 func missingModules(workspacePath string, selection map[string][]string, toolingKnown bool) []string {

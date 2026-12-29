@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -140,4 +141,33 @@ func TestSearchingFindsAFindingReportedWithTwoSeveritiesOnce(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Len(t, matches, 1)
+}
+
+func TestJudgingARunStoredByAnOlderServerMarksTheReportThatStandsAndTheLines(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	repo := casefilepostgres.NewRepository(testDB)
+	ctx := context.Background()
+	caseFile := newCaseFileAt(t, project.ID(), "older-server", "main", analysisEpoch)
+	require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, "pmd", "fp-mixed", finding.SeverityNote), time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, "spotbugs", "fp-mixed", finding.SeverityError), time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(newCoverageEvidence(t), time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, caseFile))
+	_, err := testDB.ExecContext(ctx, `UPDATE findings SET stands = FALSE WHERE casefile_id = ?`, caseFile.ID().String())
+	require.NoError(t, err)
+	_, err = testDB.ExecContext(ctx, `UPDATE casefiles SET covered_lines = NULL, total_lines = NULL WHERE id = ?`, caseFile.ID().String())
+	require.NoError(t, err)
+
+	reloaded, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
+	require.NoError(t, err)
+	judgment := newTestVerdict(t)
+	judged, err := casefileagg.ReconstituteCaseFile(reloaded.ID(), testTenantID, reloaded.ProjectID(), reloaded.CommitSHA(), reloaded.Branch(),
+		reloaded.StartedAt(), reloaded.CommitSeenAt(), reloaded.Evidences(), &judgment, nil, false, reloaded.Version())
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, judged))
+
+	assert.Equal(t, []string{"fp-mixed by spotbugs"}, reportsThatStand(t, testDB, judged))
+	covered, total := storedLinesOfTheRun(t, testDB, judged)
+	assert.Equal(t, sql.NullInt64{Int64: 80, Valid: true}, covered)
+	assert.Equal(t, sql.NullInt64{Int64: 100, Valid: true}, total)
 }

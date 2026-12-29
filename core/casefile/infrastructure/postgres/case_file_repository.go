@@ -67,7 +67,8 @@ func (r *Repository) saveAll(ctx context.Context, transaction *database.Tx, case
 		}
 	}
 
-	if len(caseFile.UnsavedEvidences()) > 0 {
+	_, judged := caseFile.Verdict()
+	if len(caseFile.UnsavedEvidences()) > 0 || judged {
 		if err := r.markStandingReports(ctx, transaction, caseFile); err != nil {
 			return err
 		}

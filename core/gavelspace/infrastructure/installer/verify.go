@@ -11,8 +11,8 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
 )
 
-func (i *Installer) VerifyStructure(workspacePath string, tooling []string) ([]string, error) {
-	return verifyStructure(workspacePath, tooling, true), nil
+func (i *Installer) VerifyStructure(workspacePath string, selection map[string][]string) ([]string, error) {
+	return verifyStructure(workspacePath, selection, true), nil
 }
 
 func (i *Installer) VerifyStructureWithoutTooling(workspacePath string) ([]string, error) {
@@ -29,13 +29,13 @@ func (s StructureOnly) VerifyStructure(workspacePath string) ([]string, error) {
 	return verifyFiles(workspacePath), nil
 }
 
-func verifyStructure(workspacePath string, tooling []string, toolingKnown bool) []string {
+func verifyStructure(workspacePath string, selection map[string][]string, toolingKnown bool) []string {
 	issues := verifyFiles(workspacePath)
 	if !hasIssue(issues, ".bazelrc") {
 		issues = append(issues, missingRegistries(workspacePath)...)
 	}
 	if _, err := os.Stat(filepath.Join(workspacePath, "MODULE.bazel")); err == nil {
-		issues = append(issues, missingModules(workspacePath, tooling, toolingKnown)...)
+		issues = append(issues, missingModules(workspacePath, selection, toolingKnown)...)
 	}
 	return issues
 }
@@ -84,7 +84,7 @@ func registryIssue(registry string) string {
 	return fmt.Sprintf(".bazelrc does not set the registry %s (--registry, for common, build or fetch)", registry)
 }
 
-func missingModules(workspacePath string, tooling []string, toolingKnown bool) []string {
+func missingModules(workspacePath string, selection map[string][]string, toolingKnown bool) []string {
 	declarations, err := moduledeps.Declarations(workspacePath)
 	if err != nil {
 		return []string{fmt.Sprintf("the module files cannot be read, so the declared dependencies are unknown: %s", err)}
@@ -100,7 +100,7 @@ func missingModules(workspacePath string, tooling []string, toolingKnown bool) [
 	if !toolingKnown {
 		return issues
 	}
-	for _, module := range toModuleData(tooling, deps).Modules {
+	for _, module := range toModuleData(selection, deps).Modules {
 		if !deps[module] {
 			issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is declared neither in MODULE.bazel nor in %s, and the tooling needs it", module, GavelModule))
 		}

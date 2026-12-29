@@ -13,7 +13,7 @@ import (
 )
 
 type StructureVerifier interface {
-	VerifyStructure(workspace string, tooling []string) ([]string, error)
+	VerifyStructure(workspace string, selection map[string][]string) ([]string, error)
 	VerifyStructureWithoutTooling(workspace string) ([]string, error)
 	VerifyByHand(workspace string) ([]string, error)
 }
@@ -88,7 +88,7 @@ func (h *Handler) verifyStructure(workspace string, loaded loadgavelspace.Result
 		}
 		return issues, nil
 	}
-	issues, err := h.verifier.VerifyStructure(workspace, loaded.Declaration.Tooling())
+	issues, err := h.verifier.VerifyStructure(workspace, loaded.Declaration.Selection())
 	if err != nil {
 		return nil, fmt.Errorf("verify the structure of the workspace: %w", err)
 	}

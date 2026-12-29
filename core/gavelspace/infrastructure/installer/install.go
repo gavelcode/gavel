@@ -23,7 +23,7 @@ var (
 	depVersionValueRe = regexp.MustCompile(`(\bversion\s*=\s*["'])[^"']*(["'])`)
 )
 
-func (i *Installer) Install(workspace string, tooling []string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (i *Installer) Install(workspace string, selection map[string][]string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	declared := distinctBridges(bridges)
 
 	modified := make(map[string]bool)
@@ -41,7 +41,7 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		deps[module] = true
 	}
 
-	bazelrcMod, err := i.installBazelrc(workspace, tooling, declared, deps)
+	bazelrcMod, err := i.installBazelrc(workspace, selection, declared, deps)
 	if err != nil {
 		return nil, fmt.Errorf("install bazelrc: %w", err)
 	}
@@ -49,7 +49,7 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		modified[k] = v
 	}
 
-	moduleMod, err := i.installModule(workspace, tooling, declarations)
+	moduleMod, err := i.installModule(workspace, selection, declarations)
 	if err != nil {
 		return nil, fmt.Errorf("install module: %w", err)
 	}
@@ -68,8 +68,8 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 	return modified, nil
 }
 
-func (i *Installer) installBazelrc(root string, tooling []string, bridges []loadgavelspace.BridgeView, deps catalog.Deps) (map[string]bool, error) {
-	block, err := renderTemplate(bazelrcTmpl, toBazelrcData(tooling, bridges, deps))
+func (i *Installer) installBazelrc(root string, selection map[string][]string, bridges []loadgavelspace.BridgeView, deps catalog.Deps) (map[string]bool, error) {
+	block, err := renderTemplate(bazelrcTmpl, toBazelrcData(selection, bridges, deps))
 	if err != nil {
 		return nil, err
 	}
@@ -94,8 +94,8 @@ func (i *Installer) installBazelrc(root string, tooling []string, bridges []load
 	}, nil
 }
 
-func (i *Installer) installModule(root string, tooling []string, declarations map[string][]string) (map[string]bool, error) {
-	data := moduleData{Version: gavelToolsVersion, Modules: modulesToWrite(tooling, declarations)}
+func (i *Installer) installModule(root string, selection map[string][]string, declarations map[string][]string) (map[string]bool, error) {
+	data := moduleData{Version: gavelToolsVersion, Modules: modulesToWrite(selection, declarations)}
 	block, err := renderTemplate(moduleTmpl, data)
 	if err != nil {
 		return nil, err
@@ -126,12 +126,12 @@ func (i *Installer) installModule(root string, tooling []string, declarations ma
 	}, nil
 }
 
-func modulesToWrite(tooling []string, declarations map[string][]string) []string {
+func modulesToWrite(selection map[string][]string, declarations map[string][]string) []string {
 	deps := make(catalog.Deps, len(declarations))
 	for module := range declarations {
 		deps[module] = true
 	}
-	modules := toModuleData(tooling, deps).Modules
+	modules := toModuleData(selection, deps).Modules
 	return slices.DeleteFunc(modules, func(module string) bool {
 		return declaredOutside(declarations, module, GavelModule)
 	})

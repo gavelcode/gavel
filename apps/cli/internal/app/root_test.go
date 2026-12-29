@@ -178,7 +178,7 @@ func (stubVerifier) VerifyStructure(string) ([]string, error) { return nil, nil 
 
 type stubWorkspaceVerifier struct{}
 
-func (stubWorkspaceVerifier) VerifyStructure(string, []string) ([]string, error) { return nil, nil }
+func (stubWorkspaceVerifier) VerifyStructure(string, map[string][]string) ([]string, error) { return nil, nil }
 
 func (stubWorkspaceVerifier) VerifyByHand(string) ([]string, error) { return nil, nil }
 
@@ -222,15 +222,15 @@ func (stubFolders) Walk(string) initworkspace.FolderWalk { return stubWalk{} }
 
 type stubInstaller struct{}
 
-func (stubInstaller) Install(string, []string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (stubInstaller) Install(string, map[string][]string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	return nil, nil
 }
 
-func (stubInstaller) ModulesFor(string, []string) ([]string, error) { return nil, nil }
+func (stubInstaller) ModulesFor(string, map[string][]string) ([]string, error) { return nil, nil }
 
 type stubCatalog struct{}
 
-func (stubCatalog) Catalog([]string) []string        { return nil }
+func (stubCatalog) Catalog(map[string][]string) []string        { return nil }
 func (stubCatalog) ToolsForLanguage(string) []string { return nil }
 
 func stubInitDependencies() initworkspace.Dependencies {

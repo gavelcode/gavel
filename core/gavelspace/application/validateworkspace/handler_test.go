@@ -27,14 +27,14 @@ type fakeVerifier struct {
 	byHand         []string
 	err            error
 	workspace      string
-	tooling        []string
+	selection      map[string][]string
 	toolingKnown   bool
 	toolingUnknown bool
 }
 
-func (f *fakeVerifier) VerifyStructure(workspace string, tooling []string) ([]string, error) {
+func (f *fakeVerifier) VerifyStructure(workspace string, selection map[string][]string) ([]string, error) {
 	f.workspace = workspace
-	f.tooling = tooling
+	f.selection = selection
 	f.toolingKnown = true
 	return f.issues, f.err
 }
@@ -242,7 +242,7 @@ func TestExecute_TheStructureIsCheckedForTheToolingTheDeclarationNames(t *testin
 
 	assert.True(t, verifier.toolingKnown)
 	assert.False(t, verifier.toolingUnknown)
-	assert.Equal(t, []string{"go", "python"}, verifier.tooling)
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint"}, "python": {"ruff"}}, verifier.selection)
 }
 
 func TestExecute_WhenTheDeclarationCannotBeReadOnlyWhatDoesNotDependOnTheToolingIsChecked(t *testing.T) {

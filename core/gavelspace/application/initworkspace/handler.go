@@ -72,7 +72,8 @@ func (h *Handler) start(command Command) (Result, error) {
 		return Result{}, err
 	}
 
-	modified, modules, err := h.install(command.workspace, languages, nil)
+	selection := proposed.Selection()
+	modified, modules, err := h.install(command.workspace, selection, nil)
 	if err != nil {
 		return Result{}, err
 	}
@@ -82,7 +83,7 @@ func (h *Handler) start(command Command) (Result, error) {
 	if err := h.deps.Files.Write(path, proposed); err != nil {
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, shown(command.workspace, path), err)
 	}
-	return h.report(command.workspace, path, command.name.String(), summaries, languages, modified, modules, plan, true), nil
+	return h.report(command.workspace, path, command.name.String(), summaries, selection, modified, modules, plan, true), nil
 }
 
 func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) {
@@ -102,8 +103,8 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 		return Result{}, missingArchitecture(need, plan)
 	}
 
-	tooling := declared.Tooling()
-	modified, modules, err := h.install(command.workspace, tooling, bridgesOf(loaded.View))
+	selection := declared.Selection()
+	modified, modules, err := h.install(command.workspace, selection, bridgesOf(loaded.View))
 	if err != nil {
 		return Result{}, err
 	}
@@ -113,7 +114,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 	if err := h.deps.Files.Copy(command.source, path); err != nil {
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, shown(command.workspace, path), err)
 	}
-	return h.report(command.workspace, path, loaded.View.GavelspaceName, summariesOf(loaded.View), tooling, modified, modules, plan, false), nil
+	return h.report(command.workspace, path, loaded.View.GavelspaceName, summariesOf(loaded.View), selection, modified, modules, plan, false), nil
 }
 
 func (h *Handler) load(ctx context.Context, command Command) (loadgavelspace.Result, error) {
@@ -128,20 +129,20 @@ func (h *Handler) load(ctx context.Context, command Command) (loadgavelspace.Res
 	return loaded, nil
 }
 
-func (h *Handler) install(workspace string, tooling []string, bridges []loadgavelspace.BridgeView) (map[string]bool, []string, error) {
-	modified, err := h.deps.Installer.Install(workspace, tooling, bridges...)
+func (h *Handler) install(workspace string, selection map[string][]string, bridges []loadgavelspace.BridgeView) (map[string]bool, []string, error) {
+	modified, err := h.deps.Installer.Install(workspace, selection, bridges...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", ErrInstallBazelFiles, err)
 	}
-	modules, err := h.deps.Installer.ModulesFor(workspace, tooling)
+	modules, err := h.deps.Installer.ModulesFor(workspace, selection)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: the modules written: %w", ErrInstallBazelFiles, err)
 	}
 	return modified, modules, nil
 }
 
-func (h *Handler) report(workspace, path, name string, projects []ProjectSummary, tooling []string, modified map[string]bool, modules []string, plan architecturePlan, leavingOut bool) Result {
-	aspects := h.deps.Catalog.Catalog(tooling)
+func (h *Handler) report(workspace, path, name string, projects []ProjectSummary, selection map[string][]string, modified map[string]bool, modules []string, plan architecturePlan, leavingOut bool) Result {
+	aspects := h.deps.Catalog.Catalog(selection)
 	without, leftOut := h.unchecked(plan, leavingOut)
 	return Result{
 		ConfigPath:          shown(workspace, path),

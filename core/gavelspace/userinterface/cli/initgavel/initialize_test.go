@@ -125,7 +125,7 @@ func (f folders) Walk(string) initworkspace.FolderWalk { return walk(f) }
 
 type installer struct{ *world }
 
-func (i installer) Install(string, []string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (i installer) Install(string, map[string][]string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	i.installCalls++
 	modified := map[string]bool{".bazelrc": true}
 	for name := range i.changed {
@@ -134,13 +134,13 @@ func (i installer) Install(string, []string, ...loadgavelspace.BridgeView) (map[
 	return modified, i.installErr
 }
 
-func (installer) ModulesFor(string, []string) ([]string, error) {
+func (installer) ModulesFor(string, map[string][]string) ([]string, error) {
 	return []string{"gavel_tools_go"}, nil
 }
 
 type catalog struct{}
 
-func (catalog) Catalog([]string) []string {
+func (catalog) Catalog(map[string][]string) []string {
 	return []string{"golangci_lint_aspect"}
 }
 func (catalog) ToolsForLanguage(language string) []string {

@@ -715,8 +715,8 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 
 func (r reading) loadChanges(ctx context.Context, caseFileID uuid.UUID, newCount, existingCount, resolvedCount int) (changes.Changes, error) {
 	rows, err := r.transaction.QueryContext(ctx, `
-		SELECT DISTINCT fingerprint FROM findings WHERE casefile_id = ? AND status = 'new'
-	`, caseFileID)
+		SELECT DISTINCT fingerprint FROM findings WHERE casefile_id = ? AND status = ?
+	`, caseFileID, changes.StatusNew.String())
 	if err != nil {
 		return changes.Changes{}, fmt.Errorf("query the new findings: %w", err)
 	}

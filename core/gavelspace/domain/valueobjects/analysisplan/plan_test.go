@@ -158,3 +158,13 @@ func TestNewPlanRejectsALanguageThatListsNoTool(t *testing.T) {
 		})
 	}
 }
+
+func TestNewPlan_AToolListedTwiceInALanguageIsRefused(t *testing.T) {
+	selection := map[string][]string{"go": {"golangci-lint", "archtest", "golangci-lint"}}
+
+	_, err := analysisplan.NewPlan(coreScope(t), selection, nil, analysisplan.CoverageOptions{})
+
+	require.ErrorIs(t, err, analysisplan.ErrInvalidPlan)
+	assert.Contains(t, err.Error(), `language "go" lists the tool "golangci-lint" more than once`)
+	assert.Equal(t, failure.Validation, failure.Of(err))
+}

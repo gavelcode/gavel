@@ -817,7 +817,7 @@ func TestExecute_AServerThatFailsOnTheSecondProjectLeavesTheFirstJudgedAndNamesT
 	second := theProject("b")
 	second.ID = setup.registrar.view.Projects[0].ID
 	setup.registrar.view.Projects = append(setup.registrar.view.Projects, second)
-	setup.registrar.view.ServerURL = "https://gavel.example.com"
+	setup.registrar.view.ServerURL = sendingServer
 	remote := &serverDownFromTheSecondProject{recordingServer: newRecordingServer(), scriptedServer: &scriptedServer{}}
 	setup.deps.Connector = func(string, string, string) (judgeworkspace.RemoteServer, error) { return remote, nil }
 
@@ -828,7 +828,7 @@ func TestExecute_AServerThatFailsOnTheSecondProjectLeavesTheFirstJudgedAndNamesT
 	assert.Equal(t, "pass", result.Projects[0].Verdict)
 	assert.Equal(t, judgeworkspace.JudgedByServer, result.Projects[0].JudgedBy)
 	assert.Equal(t, "fail", result.Projects[1].Verdict)
-	assert.Contains(t, result.Projects[1].NotJudged, "https://gavel.example.com")
+	assert.Contains(t, result.Projects[1].NotJudged, sendingServer)
 	assert.Contains(t, result.Projects[1].NotJudged, "server down")
 	assert.True(t, result.Unapproved())
 }
@@ -848,3 +848,5 @@ func TestRunServer_AnAbsoluteRunFailsForNothingThatIsNewWhateverTheServerSaysOrN
 	assert.False(t, result.Rulings[0].FailedForWhatIsNew)
 	assert.False(t, result.Rulings[1].FailedForWhatIsNew)
 }
+
+const sendingServer = "https://gavel.example.com"

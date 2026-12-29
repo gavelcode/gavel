@@ -117,34 +117,33 @@ func TestValidateCoverageInput_OnlyOne_OK(t *testing.T) {
 	require.NoError(t, validateCoverageInput(CoverageInput{}))
 }
 
-func TestResolvePackages_Recursive_IncludesSubpackages(t *testing.T) {
+func TestSplitPackages_Recursive_IncludesSubpackages(t *testing.T) {
 	var resp judgeResponse
 	require.NoError(t, json.Unmarshal([]byte(packagesJSON), &resp))
 
-	files, err := resolvePackages(resp, []string{"core/a/..."})
+	files, missing := splitPackages(resp, []string{"core/a/..."})
 
-	require.NoError(t, err)
+	assert.Empty(t, missing)
 	assert.Equal(t, []string{"core/a/sub/y.go", "core/a/x.go"}, files)
 }
 
-func TestResolvePackages_ExactPackage_ExcludesSubpackages(t *testing.T) {
+func TestSplitPackages_ExactPackage_ExcludesSubpackages(t *testing.T) {
 	var resp judgeResponse
 	require.NoError(t, json.Unmarshal([]byte(packagesJSON), &resp))
 
-	files, err := resolvePackages(resp, []string{"core/a"})
+	files, missing := splitPackages(resp, []string{"core/a"})
 
-	require.NoError(t, err)
+	assert.Empty(t, missing)
 	assert.Equal(t, []string{"core/a/x.go"}, files)
 }
 
-func TestResolvePackages_NoMatch_Errors(t *testing.T) {
+func TestSplitPackages_NoMatch_Errors(t *testing.T) {
 	var resp judgeResponse
 	require.NoError(t, json.Unmarshal([]byte(packagesJSON), &resp))
 
-	_, err := resolvePackages(resp, []string{"core/nope/..."})
+	_, missing := splitPackages(resp, []string{"core/nope/..."})
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "core/nope/...")
+	assert.Equal(t, []string{`package "core/nope/..."`}, missing)
 }
 
 const coverageDiffJSON = `{"projects":[{"name":"core","verdict":"pass","coverage_percent":80.0,
@@ -255,13 +254,13 @@ func TestRunCoverage_AFileOfAProjectThatWasNotMeasuredIsItsNotesNotATypo(t *test
 	}
 }
 
-func TestResolvePackages_Deduplicates(t *testing.T) {
+func TestSplitPackages_Deduplicates(t *testing.T) {
 	var resp judgeResponse
 	require.NoError(t, json.Unmarshal([]byte(packagesJSON), &resp))
 
-	files, err := resolvePackages(resp, []string{"core/a/...", "core/a"})
+	files, missing := splitPackages(resp, []string{"core/a/...", "core/a"})
 
-	require.NoError(t, err)
+	assert.Empty(t, missing)
 	assert.Equal(t, []string{"core/a/sub/y.go", "core/a/x.go"}, files)
 }
 

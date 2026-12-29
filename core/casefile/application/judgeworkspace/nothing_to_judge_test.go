@@ -356,7 +356,7 @@ func TestExecute_AProjectWithoutToolsWhoseTestFailedFailsNamingTheTest(t *testin
 	require.Len(t, result.Projects, 1)
 	assert.True(t, result.Projects[0].Judged(), result.Projects[0].NotJudged)
 	assert.True(t, result.Unapproved())
-	var detail []string
+	detail := make([]string, 0, len(result.Projects[0].Rulings))
 	for _, ruling := range result.Projects[0].Rulings {
 		detail = append(detail, ruling.Detail)
 	}

@@ -1,7 +1,6 @@
 package reportchecks_test
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,7 +22,7 @@ func TestNewCommand_AnOptionGivenEmptyIsRefusedAndNamed(t *testing.T) {
 			_, err := reportchecks.NewCommand("/workspace", each.option)
 
 			var empty reportchecks.EmptyOptionError
-			require.True(t, errors.As(err, &empty))
+			require.ErrorAs(t, err, &empty)
 			assert.Equal(t, each.name, empty.Option)
 			assert.ErrorIs(t, err, reportchecks.ErrInvalidCommand)
 		})

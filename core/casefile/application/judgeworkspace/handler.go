@@ -251,6 +251,33 @@ func (h *Handler) gitInfo(ctx context.Context, cmd Command) (string, string, err
 	return commit, branch, nil
 }
 
+func setAside(err error, project string, progress Progress, excludedBy, nobodyLooks *[]string) error {
+	if errors.Is(err, errProjectOutOfScope) {
+		return nil
+	}
+	if errors.Is(err, ErrTargetFileExcluded) {
+		*excludedBy = append(*excludedBy, project)
+		return nil
+	}
+	var skipped ProjectSkippedError
+	if errors.As(err, &skipped) {
+		if told := progress.ProjectSkipped(skipped.Project, skipped.Reason); told != nil {
+			return asItIs(told)
+		}
+		return nil
+	}
+	var nobody NobodyAnalysesFileError
+	if errors.As(err, &nobody) {
+		*nobodyLooks = append(*nobodyLooks, nobody.Projects...)
+		return nil
+	}
+	var unbuilt NoTargetBuildsFileError
+	if errors.As(err, &unbuilt) {
+		return unbuilt
+	}
+	return fmt.Errorf("project %s: %w", project, err)
+}
+
 func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Progress) ([]ProjectResult, error) {
 	projects := current.view.Projects
 	results := make([]ProjectResult, 0, len(projects))
@@ -261,30 +288,10 @@ func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Prog
 		}
 		result, err := h.judgeOrNotJudged(ctx, current, project, progress)
 		if err != nil {
-			if errors.Is(err, errProjectOutOfScope) {
-				continue
+			if fatal := setAside(err, project.Name, progress, &excludedBy, &nobodyLooks); fatal != nil {
+				return nil, fatal
 			}
-			if errors.Is(err, ErrTargetFileExcluded) {
-				excludedBy = append(excludedBy, project.Name)
-				continue
-			}
-			var skipped ProjectSkippedError
-			if errors.As(err, &skipped) {
-				if err := progress.ProjectSkipped(skipped.Project, skipped.Reason); err != nil {
-					return nil, asItIs(err)
-				}
-				continue
-			}
-			var nobody NobodyAnalysesFileError
-			if errors.As(err, &nobody) {
-				nobodyLooks = append(nobodyLooks, nobody.Projects...)
-				continue
-			}
-			var unbuilt NoTargetBuildsFileError
-			if errors.As(err, &unbuilt) {
-				return nil, unbuilt
-			}
-			return nil, fmt.Errorf("project %s: %w", project.Name, err)
+			continue
 		}
 		results = append(results, result)
 	}

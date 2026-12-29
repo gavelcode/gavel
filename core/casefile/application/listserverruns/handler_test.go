@@ -311,7 +311,7 @@ func TestNewQuery_ABranchGivenEmptyIsRefusedAndNamed(t *testing.T) {
 	_, err := listserverruns.NewQuery("core", 10, listserverruns.WithBranch(" "))
 
 	var empty listserverruns.EmptyOptionError
-	require.True(t, errors.As(err, &empty))
+	require.ErrorAs(t, err, &empty)
 	assert.Equal(t, "branch", empty.Option)
 	assert.ErrorIs(t, err, listserverruns.ErrInvalidQuery)
 }

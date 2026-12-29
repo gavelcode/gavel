@@ -257,14 +257,6 @@ func splitPackages(resp judgeResponse, packages []string) ([]string, []string) {
 	return files, missing
 }
 
-func resolvePackages(resp judgeResponse, packages []string) ([]string, error) {
-	files, missing := splitPackages(resp, packages)
-	if len(missing) > 0 {
-		return nil, fmt.Errorf("no coverage data for %s (typo, no production code, or outside the analyzed project?)", missing[0])
-	}
-	return files, nil
-}
-
 func packageMatches(pkg, filePath string) bool {
 	if strings.HasSuffix(pkg, "/...") {
 		base := strings.TrimSuffix(pkg, "...")

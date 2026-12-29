@@ -68,7 +68,17 @@ function HistoryChart({ days, isLoading, isError, onRetry }: HistoryChartProps) 
       </span>
     );
   }
-  return <Sparkline series={days} />;
+  const former = [...new Set(days.flatMap((day) => day.formerBranches))].sort();
+  return (
+    <>
+      <Sparkline series={days} />
+      {former.length > 0 && (
+        <span data-testid="history-former-branches" className="text-2xs text-muted-foreground">
+          from {former.join(", ")}: the followed branch has no run yet
+        </span>
+      )}
+    </>
+  );
 }
 
 export function OverviewTab() {

@@ -12,6 +12,7 @@ function toProjectRef(dto: ProjectRefDTO): ProjectRef {
     key: dto.key,
     name: dto.name,
     defaultBranch: dto.default_branch,
+    analysedBranch: dto.analysed_branch ?? null,
     latestVerdict: dto.latest_verdict,
     judgedByGate: dto.judged_by_gate,
   };
@@ -34,5 +35,5 @@ export function toGavelspaceDetail(dto: GavelspaceDetailDTO): GavelspaceDetail {
 }
 
 export function toFindingsDays(dto: FindingsHistoryDTO): FindingsDay[] {
-  return dto.items.map((item) => ({ day: item.day, count: item.total_findings }));
+  return dto.items.map((item) => ({ day: item.day, count: item.total_findings, formerBranches: item.former_branches ?? [] }));
 }

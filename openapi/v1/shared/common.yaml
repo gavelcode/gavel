@@ -27,6 +27,14 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Problem'
+    PayloadTooLarge:
+      description: |
+        The body is larger than the server reads: 1 MiB, or 10 MiB for the
+        casefile, its evidence, its source and the pleading of a project.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     Unauthorized:
       description: No valid credentials were presented.
       content:

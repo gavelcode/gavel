@@ -20,6 +20,8 @@ paths:
                 $ref: '#/components/schemas/Me'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/InvalidCredentials'
 
@@ -78,6 +80,8 @@ paths:
           description: Password changed. Session has been revoked.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/CurrentPasswordIncorrect'
         "403":
@@ -138,6 +142,8 @@ paths:
                 $ref: '#/components/schemas/CreatedToken'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -200,6 +206,8 @@ paths:
           description: The password was replaced.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":

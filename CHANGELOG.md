@@ -469,6 +469,21 @@
 - **`gavel init` says why it proposed no layers** when only one of the
   folders it knows is there, and a project name with no letter from a to z
   nor digit is refused with that rule.
+- **Fixed: `validate` and `init` judge the Bazel files as Bazel does.** A
+  repeated repo name is what Bazel refuses, not a repeated module: the same
+  module at two versions under two `repo_name` is valid, and two modules under
+  one `repo_name` are not. An `import` of `.gavel/gavel.bazelrc`, or a
+  `try-import` with other spaces, is the line `init` wants, and `init` no
+  longer adds a second one. The gavel modules declared by hand are compared
+  with the version of the `gavel_tools` the workspace declares, in both. A list
+  where a mapping goes in `gavel.yaml` or `architecture.yml` is said without Go
+  types.
+- **Fixed: an empty `--config` is refused, not taken as "not given".** `gavel
+  init --from=x --config="$OUT"` with `OUT` unset replaced `.gavel/gavel.yaml`;
+  `init`, `validate`, `config` and `projects` now stop, and `gavel_init` passes
+  an empty `config` on so that it is refused too. The thresholds of `gavel
+  config` and `gavel projects --json` are named `max_error`, `max_warning`,
+  not `maxError`, `maxWarning`.
 
 ### Server
 
@@ -1055,6 +1070,9 @@
   a baseline that does not know the findings or the architecture says so; a
   rule with no limits reads "no new finding allowed"; a broken
   `architecture.yml` names the projects it stops.
+- **Fixed: the MCP server runs gavel in the workspace it works on** also when
+  it was started with `bazel run` and no `GAVEL_WORKSPACE`, so that the path
+  `gavel_validate` advises for `gavel_init` is found.
 
 ### Performance
 

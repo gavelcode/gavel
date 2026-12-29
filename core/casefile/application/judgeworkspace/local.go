@@ -7,7 +7,6 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
@@ -65,13 +64,6 @@ func coverageDelta(current float64, previous *float64, quick bool) *float64 {
 	return &change
 }
 
-func newViolationsOf(collected collectevidence.Result, delta finalize.Delta, absolute bool) ([]evidencedto.Violation, int) {
-	if absolute {
-		return collected.Violations, distinctViolations(collected.Violations)
-	}
-	return evidencedto.NewViolations(collected.Violations, delta.NewViolationIDs), len(delta.NewViolationIDs)
-}
-
 func distinctViolations(violations []evidencedto.Violation) int {
 	ids := make(map[string]struct{}, len(violations))
 	for _, violation := range violations {
@@ -88,12 +80,11 @@ func netChange(introduced, fixed int, compared bool) int {
 }
 
 func mapSubmitResult(res submit.Result, collected collectevidence.Result, projectName string, opts runOptions) ProjectResult {
-	violations, violationsCount := newViolationsOf(collected, res.Delta, opts.Absolute)
 	return ProjectResult{
 		Name:                   projectName,
 		Verdict:                res.Verdict.Outcome,
 		FindingsCount:          collected.FindingsCount,
-		ViolationsCount:        violationsCount,
+		ViolationsCount:        distinctViolations(collected.Violations),
 		CoveragePercent:        collected.CovPercent,
 		CoverageSkipped:        opts.Quick,
 		NewCodeCoveragePercent: collected.NCCPercent,
@@ -102,7 +93,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		PreviousCoverageByFile: res.Delta.PreviousFileCoverage,
 		Rulings:                res.Verdict.Rulings,
 		Findings:               collected.Findings,
-		Violations:             violations,
+		Violations:             collected.Violations,
 		Delta: Delta{
 			NewCount:                res.Delta.NewCount,
 			FixedCount:              res.Delta.FixedCount,

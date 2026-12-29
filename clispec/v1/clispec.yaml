@@ -208,7 +208,7 @@ commands:
                       type: int
                     violations_count:
                       type: int
-                      description: In a run compared with a baseline, the violations that are new; those the baseline already accepted are not counted (newness.accepted_violations counts them). In a run without a baseline or an absolute run, every violation found.
+                      description: Every architecture violation found, new and accepted by the baseline alike, each counted once however many files break it (newness.new_violations and newness.accepted_violations split it).
                     coverage_percent:
                       type: float
                       nullable: true
@@ -289,7 +289,7 @@ commands:
                     violations:
                       type: array
                       nullable: true
-                      description: Architecture violations. Omitted when no architecture violations were collected. In a run compared with a baseline only the new ones are listed, so status is never existing here.
+                      description: Every architecture violation found, new and accepted alike, as findings are. Omitted when none was collected. Its length is not violations_count when several files break one violation (they share the id).
                       items:
                         type: object
                         properties:

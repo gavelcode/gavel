@@ -84,7 +84,7 @@ and the GitHub check print; the codes are in `clispec/v1/clispec.yaml`.
 | `gavel_coverage` | Extract coverage percentages, with per-file or per-package (`pkg/...`) uncovered-line breakdown, plus `diff` mode (change since last green baseline, for the `files` or `packages` asked); a project that was not measured answers with its notes |
 | `gavel_validate` | Check that `gavel.yaml`, the Bazel files and `architecture.yml` can be used, with what to do for each problem |
 | `gavel_trends` | Show analysis history (coverage and findings over time); when the server refuses, the answer says why (a token without the `read` scope is one reason) |
-| `gavel_arch` | Report architecture (layer) violations for a project |
+| `gavel_arch` | Report the new architecture (layer) violations for a project; `include_accepted: true` lists the accepted ones too |
 | `gavel_init` | Initialize Gavel from an existing `gavel.yaml`: replaces `.gavel/gavel.yaml` (or the file named by `config`) and may create `.gavel/architecture.yml`; `from` and `config` both set to the root `gavel.yaml` re-apply it in place |
 
 ## Exposed resources

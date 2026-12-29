@@ -18,16 +18,6 @@ func ExtractViolations(ev *Evidence) []Violation {
 	return ev.Architecture.Violations
 }
 
-func NewViolations(violations []Violation, newIDs map[string]bool) []Violation {
-	var kept []Violation
-	for _, violation := range violations {
-		if newIDs[violation.ID()] {
-			kept = append(kept, violation)
-		}
-	}
-	return kept
-}
-
 func (v Violation) ID() string {
 	return architecture.NewViolationID(v.Rule, v.SourcePkg, v.TargetPkg, architecture.LayersBetween(v.SourceLayer, v.TargetLayer)).String()
 }

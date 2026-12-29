@@ -44,14 +44,18 @@ func (f *FindingsHistoryFinder) TotalsByDay(ctx context.Context, tenantID tenant
 	}
 	scopeRows := make([]string, 0, len(followed))
 	for _, pair := range followed {
-		scopeRows = append(scopeRows, "(CAST(? AS UUID), CAST(? AS TEXT))")
+		scopeRows = append(scopeRows, "(CAST(? AS UUID), CAST(? AS TEXT), FALSE)")
 		args = append(args, pair.ProjectID.String(), pair.Branch.String())
+		for _, former := range pair.Former {
+			scopeRows = append(scopeRows, "(CAST(? AS UUID), CAST(? AS TEXT), TRUE)")
+			args = append(args, pair.ProjectID.String(), former.String())
+		}
 	}
-	args = append(args, tenantID.UUID(), tenantID.UUID())
+	args = append(args, tenantID.UUID(), tenantID.UUID(), tenantID.UUID())
 
 	rows, err := f.db.QueryContext(ctx, `
 		WITH days(position, day_end) AS (VALUES `+strings.Join(dayRows, ", ")+`),
-		     scope(project_id, branch) AS (VALUES `+strings.Join(scopeRows, ", ")+`)
+		     scope(project_id, branch, former) AS (VALUES `+strings.Join(scopeRows, ", ")+`)
 		SELECT d.position, SUM(latest.total_findings),
 		       EXISTS (
 		           SELECT 1 FROM casefiles c
@@ -67,6 +71,14 @@ func (f *FindingsHistoryFinder) TotalsByDay(ctx context.Context, tenantID tenant
 		    WHERE c.tenant_id = ? AND `+runThatIsTheStateOfTheProject+`
 		      AND c.total_findings IS NOT NULL
 		      AND c.commit_seen_at < d.day_end
+		      AND (NOT s.former OR NOT EXISTS (
+		          SELECT 1 FROM casefiles newest_run
+		          JOIN scope cs ON cs.project_id = newest_run.project_id AND cs.branch = newest_run.branch AND NOT cs.former
+		          WHERE newest_run.tenant_id = ? AND newest_run.project_id = c.project_id
+		            AND `+strings.ReplaceAll(runThatIsTheStateOfTheProject, "c.", "newest_run.")+`
+		            AND newest_run.total_findings IS NOT NULL
+		            AND newest_run.commit_seen_at < d.day_end
+		      ))
 		    ORDER BY c.project_id, `+newestSeenCommitFirst("c")+`
 		) latest ON TRUE
 		GROUP BY d.position, d.day_end

@@ -49,6 +49,19 @@ func TestFollowedBranchesOfTranslatesTheAnswerOfTheProjectContext(t *testing.T) 
 	assert.Equal(t, []string{first.String()}, finder.asked)
 }
 
+func TestFollowedBranchesOfCarriesTheFormerDefaultBranches(t *testing.T) {
+	first := valueobjects.NewProjectID(uuid.New())
+	finder := &fakeFinder{followed: []getfollowedbranches.Followed{{ProjectID: first, Branch: "main", Former: []string{"master", "bad\nname"}}}}
+	resolver := followedbranches.New(getfollowedbranches.NewHandler(finder))
+
+	followed, err := resolver.FollowedBranchesOf(context.Background(), testTenant, nil)
+
+	require.NoError(t, err)
+	require.Len(t, followed, 1)
+	require.Len(t, followed[0].Former, 1)
+	assert.Equal(t, "master", followed[0].Former[0].String())
+}
+
 func TestFollowedBranchesOfLeavesOutAProjectWhoseBranchIsBlank(t *testing.T) {
 	kept, blank := valueobjects.NewProjectID(uuid.New()), valueobjects.NewProjectID(uuid.New())
 	finder := &fakeFinder{followed: []getfollowedbranches.Followed{{ProjectID: blank, Branch: "  "}, {ProjectID: kept, Branch: "main"}}}

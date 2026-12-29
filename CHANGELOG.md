@@ -11,6 +11,13 @@
   the rules D18 to D22; `ddd.userinterface` switches D21 on. The rules and what
   each one cannot see are in the
   [catalog](https://github.com/gavelcode/gavel-tools/blob/main/docs/catalog.md).
+- **`judged_by_gate` is required, and a run no gate judged is not "Passed".**
+  Each case file, project, gavelspace project and pull request gate result says
+  whether a ruling of the quality gate judged the run (read from its stored
+  rulings, not from the gate the project has today). The web shows "No quality
+  gate" instead of a green "Passed" everywhere, `gavel trends` and the MCP
+  tool add the note of the local judge, and the gavelspace cards on the home
+  are real links. Update the CLI and the server together.
 - **`total_findings` and `severity_counts` are `null` when nobody looked.**
   A run whose tools did not run no longer answers 0 findings. Update the CLI
   and the server together.

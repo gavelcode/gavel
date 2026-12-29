@@ -169,3 +169,19 @@ func TestInitTool_AConfigGivenEmptyInTheCallIsKeptAndPassedToTheCLI(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, "[init]\n[--from]\n[x.yaml]\n[--force]\n[--config]\n[]\n", string(data))
 }
+
+func TestRunInit_ARelativeFromIsReadInTheWorkspaceBazelRunWasStartedFrom(t *testing.T) {
+	workspace := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "gavel.yaml"), []byte("name: here"), 0o644))
+	t.Setenv("BUILD_WORKSPACE_DIRECTORY", workspace)
+	t.Chdir(t.TempDir())
+	scriptDir := t.TempDir()
+	script := filepath.Join(scriptDir, "reading-gavel")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\ncat \"$3\"\n"), 0o755))
+
+	result, err := runInit(context.Background(), executor.NewWithBinary(script, ""), InitInput{From: ".gavel/gavel.yaml"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "name: here", result)
+}

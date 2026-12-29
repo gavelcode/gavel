@@ -139,14 +139,18 @@ type ArchSummary struct {
 	Existing int
 }
 
-func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64, coverageDelta *float64, newCount, fixedCount, existingCount int, hasPrevious bool, arch ArchSummary) string {
+func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64, coverageDelta *float64, newCount, fixedCount, existingCount int, hasPrevious bool, notCompared string, arch ArchSummary) string {
 	if !hasPrevious && !arch.Compared {
 		return ""
 	}
 
 	var builder strings.Builder
 	if hasPrevious {
-		fmt.Fprintf(&builder, "  %s\n", deltaLine("findings", findingsCount, findingsDelta))
+		if notCompared != "" {
+			fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(fmt.Sprintf("%d findings (not compared: %s)", findingsCount, notCompared)))
+		} else {
+			fmt.Fprintf(&builder, "  %s\n", deltaLine("findings", findingsCount, findingsDelta, newCount, fixedCount))
+		}
 
 		if coverageDelta != nil {
 			fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(coverageLine(coveragePercent, *coverageDelta)))
@@ -154,16 +158,22 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64,
 			fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render("coverage: "+figures.Figure(coveragePercent).Text()))
 		}
 
-		fmt.Fprintf(&builder, "  %s\n",
-			ui.Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing", newCount, fixedCount, existingCount)),
-		)
+		if notCompared == "" {
+			fmt.Fprintf(&builder, "  %s\n",
+				ui.Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing", newCount, fixedCount, existingCount)),
+			)
+		}
 	}
 
 	if arch.Compared {
-		fmt.Fprintf(&builder, "  %s\n", deltaLine("violations", arch.Total, arch.Net))
-		fmt.Fprintf(&builder, "  %s\n",
-			ui.Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing (arch)", arch.New, arch.Fixed, arch.Existing)),
-		)
+		if notCompared != "" {
+			fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(fmt.Sprintf("%d violations (not compared: %s)", arch.Total, notCompared)))
+		} else {
+			fmt.Fprintf(&builder, "  %s\n", deltaLine("violations", arch.Total, arch.Net, arch.New, arch.Fixed))
+			fmt.Fprintf(&builder, "  %s\n",
+				ui.Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing (arch)", arch.New, arch.Fixed, arch.Existing)),
+			)
+		}
 	}
 	return builder.String()
 }
@@ -173,9 +183,12 @@ func coverageLine(percent, change float64) string {
 	return fmt.Sprintf("coverage: %s (%s%s)", figures.Figure(percent).Text(), moved.Direction().Arrow(), moved.Moved())
 }
 
-func deltaLine(label string, count, delta int) string {
-	if delta == 0 {
+func deltaLine(label string, count, delta, introduced, fixed int) string {
+	if delta == 0 && introduced == 0 && fixed == 0 {
 		return ui.Dim.Render(fmt.Sprintf("%d %s (no change)", count, label))
+	}
+	if delta == 0 {
+		return ui.Dim.Render(fmt.Sprintf("%d %s (no net change against the baseline)", count, label))
 	}
 	dir := "↓"
 	style := ui.Success

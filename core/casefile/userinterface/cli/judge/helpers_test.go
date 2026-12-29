@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 )
@@ -259,4 +260,12 @@ func TestTerminal_WorkingOnATerminalStopsWhenFinished(t *testing.T) {
 	finished := terminal{writer: io.Discard, interactive: true}.Working(judgeworkspace.StepEvaluatingGate)
 
 	assert.NotPanics(t, finished)
+}
+
+func TestWhyNotCompared_OnlyAnIncompleteAnalysisIsNotCompared(t *testing.T) {
+	complete := judgeworkspace.ProjectResult{Name: "core"}
+	incomplete := judgeworkspace.ProjectResult{Name: "core", ToolFailures: []evidencedto.ToolFailure{{Tool: "revive", Reason: "boom"}}}
+
+	assert.Empty(t, whyNotCompared(complete))
+	assert.Equal(t, "the analysis is incomplete", whyNotCompared(incomplete))
 }

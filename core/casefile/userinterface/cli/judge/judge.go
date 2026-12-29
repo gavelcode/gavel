@@ -260,7 +260,7 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, countsOf(projResult), projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPreviousFindings, archSummaryOf(projResult))); err != nil {
+		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPreviousFindings, whyNotCompared(projResult), archSummaryOf(projResult))); err != nil {
 			return err
 		}
 		for i, rl := range projResult.Rulings {
@@ -400,6 +400,13 @@ func explained(err error) error {
 		return fmt.Errorf("%w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml", err)
 	}
 	return err
+}
+
+func whyNotCompared(result judgeworkspace.ProjectResult) string {
+	if result.AnalysisIncomplete() {
+		return "the analysis is incomplete"
+	}
+	return ""
 }
 
 func archSummaryOf(result judgeworkspace.ProjectResult) render.ArchSummary {

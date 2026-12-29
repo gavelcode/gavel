@@ -52,9 +52,10 @@ func TestExecuteCaseFileNotFound(t *testing.T) {
 	caseFiles := casefilememory.NewCaseFileRepository()
 
 	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{})
-	cmd, _ := ingestevidence.NewCommand(testTenantExternal.String(), uuid.NewString(), []evidencedto.Evidence{newFindings(t)})
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), uuid.NewString(), []evidencedto.Evidence{newFindings(t)})
+	require.NoError(t, err)
 
-	_, err := handler.Execute(context.Background(), cmd)
+	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load case file")
 }

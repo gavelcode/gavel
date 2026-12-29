@@ -192,7 +192,7 @@ func TestParseBazelBinPathFingerprintIsPlatformIndependent(t *testing.T) {
 		"apps/web/src/shared/ui/Disclosure.tsx",
 	}
 
-	var fingerprints []string
+	fingerprints := make([]string, 0, len(uris))
 	for _, uri := range uris {
 		findings, err := parser.Parse(context.Background(), eslintSARIF(uri))
 		require.NoError(t, err)

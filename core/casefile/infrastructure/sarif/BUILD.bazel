@@ -48,8 +48,8 @@ go_test(
         "parser_test.go",
     ],
     data = glob(["testdata/**"]),
-    embed = [":sarif"],
     deps = [
+        ":sarif",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/parsefindings",
         "//core/casefile/domain/valueobjects/evidence/finding",

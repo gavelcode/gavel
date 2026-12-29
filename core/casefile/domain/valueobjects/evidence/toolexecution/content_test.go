@@ -74,8 +74,7 @@ func TestToolExecutionContentMergeIncompatibleTypeRejected(t *testing.T) {
 
 	merged, err := content.Merge(foreignContent{})
 
-	require.Error(t, err)
-	assert.ErrorIs(t, err, toolexecution.ErrInvalidFailure)
+	require.ErrorIs(t, err, toolexecution.ErrInvalidFailure)
 	assert.Nil(t, merged)
 }
 

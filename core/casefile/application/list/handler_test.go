@@ -51,8 +51,7 @@ func TestNewQuery(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: testCase.projectID, Gavelspace: ""}, testCase.limit, testCase.offset)
 			if testCase.wantErr {
-				assert.Error(t, err)
-				assert.ErrorIs(t, err, list.ErrInvalidQuery)
+				require.ErrorIs(t, err, list.ErrInvalidQuery)
 				return
 			}
 			require.NoError(t, err)

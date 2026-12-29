@@ -1,4 +1,4 @@
-package sarif
+package sarif_test
 
 import (
 	"fmt"
@@ -9,12 +9,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 )
 
 func TestParseToolExecutionsFailure(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[],"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"message":{"text":"56 compile errors prevented analysis"}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -25,7 +26,7 @@ func TestParseToolExecutionsFailure(t *testing.T) {
 func TestParseToolExecutionsSuccess(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"ruff"}},"results":[],"invocations":[{"executionSuccessful":true}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	assert.Empty(t, failures)
@@ -34,7 +35,7 @@ func TestParseToolExecutionsSuccess(t *testing.T) {
 func TestParseToolExecutionsDegradedOnSuccessfulWarning(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"ErrorProne"}},"results":[],"invocations":[{"executionSuccessful":true,"toolExecutionNotifications":[{"level":"warning","message":{"text":"13 javac compilation error(s) prevented complete Error Prone analysis; results are incomplete"}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -46,7 +47,7 @@ func TestParseToolExecutionsDegradedOnSuccessfulWarning(t *testing.T) {
 func TestParseToolExecutionsHardFailureIsNotDegraded(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"ErrorProne"}},"results":[],"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"level":"error","message":{"text":"Error Prone could not run javac"}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -56,7 +57,7 @@ func TestParseToolExecutionsHardFailureIsNotDegraded(t *testing.T) {
 func TestParseToolExecutionsNoInvocations(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	assert.Empty(t, failures)
@@ -65,7 +66,7 @@ func TestParseToolExecutionsNoInvocations(t *testing.T) {
 func TestParseToolExecutionsFailureWithoutNotifications(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"eslint"}},"results":[],"invocations":[{"executionSuccessful":false}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -75,7 +76,7 @@ func TestParseToolExecutionsFailureWithoutNotifications(t *testing.T) {
 func TestParseToolExecutionsIgnoresConfigurationOnlyNotifications(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"PMD"}},"results":[],"invocations":[{"executionSuccessful":false,"toolConfigurationNotifications":[{"message":{"text":"No packages or classes specified"}}],"toolExecutionNotifications":[]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	assert.Empty(t, failures)
@@ -84,7 +85,7 @@ func TestParseToolExecutionsIgnoresConfigurationOnlyNotifications(t *testing.T) 
 func TestParseToolExecutionsFailsOnErrorLevelConfigurationNotification(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[],"invocations":[{"executionSuccessful":false,"toolConfigurationNotifications":[{"level":"error","message":{"text":"ruleset failed to load"}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -95,7 +96,7 @@ func TestParseToolExecutionsFailsOnErrorLevelConfigurationNotification(t *testin
 func TestParseToolExecutionsIgnoresWarningLevelConfigurationNotification(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"PMD"}},"results":[],"invocations":[{"executionSuccessful":false,"toolConfigurationNotifications":[{"level":"warning","message":{"text":"rule needs configuration"}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	assert.Empty(t, failures)
@@ -104,7 +105,7 @@ func TestParseToolExecutionsIgnoresWarningLevelConfigurationNotification(t *test
 func TestParseToolExecutionsSurfacesConfigurationReasonAlongsideExecution(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[],"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"message":{"text":"analysis aborted"}}],"toolConfigurationNotifications":[{"level":"error","message":{"text":"invalid ruleset path"}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -113,34 +114,34 @@ func TestParseToolExecutionsSurfacesConfigurationReasonAlongsideExecution(t *tes
 }
 
 func TestParseToolExecutionsEmptyData(t *testing.T) {
-	failures, err := NewParser().ParseToolExecutions(nil)
+	failures, err := sarif.NewParser().ParseToolExecutions(nil)
 
 	require.NoError(t, err)
 	assert.Empty(t, failures)
 }
 
 func TestParseToolExecutionsInvalidJSON(t *testing.T) {
-	failures, err := NewParser().ParseToolExecutions([]byte(`{not valid sarif`))
+	failures, err := sarif.NewParser().ParseToolExecutions([]byte(`{not valid sarif`))
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrDecodeSARIF)
+	require.ErrorIs(t, err, sarif.ErrDecodeSARIF)
 	assert.Nil(t, failures)
 }
 
 func TestParseToolExecutionsMissingToolNameFallsBackToUnknown(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"  "}},"results":[],"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"message":{"text":"boom"}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
-	assert.Equal(t, unknownTool, failures[0].Tool)
+	assert.Equal(t, "unknown", failures[0].Tool)
 }
 
 func TestParseToolExecutionsBlankNotificationTextFallsBackToDefault(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[],"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"message":{"text":"   "}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -158,7 +159,7 @@ func manyNotifications(level string, count int) string {
 func TestParseToolExecutionsNamesTheFirstThreeNotificationsOfAFailure(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"archtest"}},"results":[],"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[` + manyNotifications("error", 5) + `]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -168,7 +169,7 @@ func TestParseToolExecutionsNamesTheFirstThreeNotificationsOfAFailure(t *testing
 func TestParseToolExecutionsNamesTheFirstThreeWarningsOfADegradedRun(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"ErrorProne"}},"results":[],"invocations":[{"executionSuccessful":true,"toolExecutionNotifications":[` + manyNotifications("warning", 4) + `]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -178,7 +179,7 @@ func TestParseToolExecutionsNamesTheFirstThreeWarningsOfADegradedRun(t *testing.
 func TestParseToolExecutionsCountsEqualNotificationsOnce(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"archtest"}},"results":[],"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"message":{"text":"same"}},{"message":{"text":"same"}},{"message":{"text":"same"}},{"message":{"text":"same"}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -188,7 +189,7 @@ func TestParseToolExecutionsCountsEqualNotificationsOnce(t *testing.T) {
 func degradedAfterSuccessfulRunWith(t *testing.T, notification string) []evidencedto.ToolFailure {
 	t.Helper()
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"ErrorProne"}},"results":[],"invocations":[{"executionSuccessful":true,"toolExecutionNotifications":[` + notification + `]}]}]}`)
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 	require.NoError(t, err)
 	return failures
 }
@@ -230,7 +231,7 @@ func TestParseToolExecutionsDegradedNotificationWithoutTextGivesAGenericReason(t
 func TestParseToolExecutionsAnErrorOfConfigurationInASuccessfulRunMakesItIncomplete(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[],"invocations":[{"executionSuccessful":true,"toolConfigurationNotifications":[{"level":"error","message":{"text":"ruleset failed to load"}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -242,7 +243,7 @@ func TestParseToolExecutionsAnErrorOfConfigurationInASuccessfulRunMakesItIncompl
 func TestParseToolExecutionsAWarningOfConfigurationInASuccessfulRunStaysQuiet(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[],"invocations":[{"executionSuccessful":true,"toolConfigurationNotifications":[{"level":"warning","message":{"text":"rule needs configuration"}},{"message":{"text":"no level"}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	assert.Empty(t, failures)
@@ -251,7 +252,7 @@ func TestParseToolExecutionsAWarningOfConfigurationInASuccessfulRunStaysQuiet(t 
 func TestParseToolExecutionsAnErrorOfConfigurationWithoutTextGivesAGenericReason(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[],"invocations":[{"executionSuccessful":true,"toolConfigurationNotifications":[{"level":"error"}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
@@ -261,7 +262,7 @@ func TestParseToolExecutionsAnErrorOfConfigurationWithoutTextGivesAGenericReason
 func TestParseToolExecutionsTheReasonOfAnIncompleteRunNamesTheExecutionAndTheConfigurationErrors(t *testing.T) {
 	data := []byte(`{"runs":[{"tool":{"driver":{"name":"pmd"}},"results":[],"invocations":[{"executionSuccessful":true,"toolExecutionNotifications":[{"level":"warning","message":{"text":"skipped 2 files"}}],"toolConfigurationNotifications":[{"level":"error","message":{"text":"invalid ruleset path"}}]}]}]}`)
 
-	failures, err := NewParser().ParseToolExecutions(data)
+	failures, err := sarif.NewParser().ParseToolExecutions(data)
 
 	require.NoError(t, err)
 	require.Len(t, failures, 1)

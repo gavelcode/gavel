@@ -279,3 +279,18 @@ describe("CaseFile Detail — more findings than a page", () => {
     expect(screen.getByText("Showing the first 200")).toBeInTheDocument();
   });
 });
+
+describe("CaseFile Detail — a run that is no longer there", () => {
+  it("says the run is gone instead of counting zero findings", async () => {
+    server.use(
+      http.get("/api/v1/casefiles/:id", () => HttpResponse.json({ title: "case file not found" }, { status: 404 })),
+      http.get("/api/v1/findings", () => HttpResponse.json({ title: "case file not found" }, { status: 404 })),
+    );
+
+    renderDetailPage();
+
+    expect(await screen.findByText(/this run is no longer there/i)).toBeInTheDocument();
+    expect(screen.queryByText(/0 finding/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no findings/i)).not.toBeInTheDocument();
+  });
+});

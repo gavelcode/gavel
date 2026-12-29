@@ -16,6 +16,7 @@ go_library(
         "//core/casefile/application/finalize",
         "//core/casefile/application/judgeworkspace",
         "//core/casefile/application/preparegate",
+        "//core/casefile/application/sendtoserver",
         "//core/casefile/userinterface/cli/judge/output/json",
         "//core/casefile/userinterface/cli/judge/output/render",
         "//core/casefile/userinterface/cli/judge/output/sarif",

@@ -68,7 +68,7 @@ func (r *BazelTargetResolver) FindOwnerTarget(ctx context.Context, workspace, fi
 	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
 	defer cancel()
 
-	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", "query", word, "--output=package")
+	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", withPlainText("query", word, "--output=package")...)
 	if err != nil {
 		failure := fmt.Errorf("bazel query owner: %w\n%s", err, string(stderr))
 		if buildsNothing(string(stderr)) {

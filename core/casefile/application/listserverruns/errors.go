@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	ErrInvalidQuery = failure.New("invalid listserverruns query", failure.Validation)
-	ErrForbidden    = failure.New("the server refused the token", failure.Forbidden)
+	ErrInvalidQuery     = failure.New("invalid listserverruns query", failure.Validation)
+	ErrForbidden        = failure.New("the server refused the token", failure.Forbidden)
+	ErrNotAuthenticated = failure.New("the server does not know who asks", failure.Forbidden)
 )
 
 type NoDefaultBranchError struct {

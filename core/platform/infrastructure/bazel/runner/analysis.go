@@ -163,6 +163,7 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 		return nil, err
 	}
 	args = append(args, configArgs...)
+	args = append(args, plainText...)
 	if config.IncludeCoverage {
 		args = append(args, "--ui_event_filters=+info")
 	}

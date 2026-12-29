@@ -502,8 +502,10 @@ func TestEvidenceToWire_CoverageEvidence(t *testing.T) {
 	wire := gavelserver.EvidenceToWire(input)
 
 	require.NotNil(t, wire.Coverage)
-	assert.Equal(t, int32(200), wire.Coverage.TotalLines)
-	assert.Equal(t, int32(180), wire.Coverage.CoveredLines)
+	totalLines, _ := wire.Coverage.TotalLines.Get()
+	coveredLines, _ := wire.Coverage.CoveredLines.Get()
+	assert.Equal(t, int32(200), totalLines)
+	assert.Equal(t, int32(180), coveredLines)
 	require.NotNil(t, wire.Coverage.ByLanguage)
 	require.Len(t, *wire.Coverage.ByLanguage, 1)
 	assert.Equal(t, "go", (*wire.Coverage.ByLanguage)[0].Language)
@@ -577,8 +579,10 @@ func TestEvidenceToWire_NewCodeCoverage(t *testing.T) {
 	wire := gavelserver.EvidenceToWire(input)
 
 	require.NotNil(t, wire.NewCodeCoverage)
-	assert.Equal(t, int32(15), wire.NewCodeCoverage.CoveredLines)
-	assert.Equal(t, int32(20), wire.NewCodeCoverage.CoverableLines)
+	newCovered, _ := wire.NewCodeCoverage.CoveredLines.Get()
+	coverable, _ := wire.NewCodeCoverage.CoverableLines.Get()
+	assert.Equal(t, int32(15), newCovered)
+	assert.Equal(t, int32(20), coverable)
 	require.NotNil(t, wire.NewCodeCoverage.UnmeasuredFiles)
 	assert.Equal(t, []string{"core/a.go", "core/b.go"}, *wire.NewCodeCoverage.UnmeasuredFiles)
 }
@@ -712,6 +716,7 @@ func TestListRuns_NotFound(t *testing.T) {
 
 func TestListRuns_AForbiddenAnswerIsTheForbiddenFailure(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/problem+json")
 		writer.WriteHeader(http.StatusForbidden)
 		require.NoError(t, json.NewEncoder(writer).Encode(map[string]string{"title": "Forbidden", "detail": "missing scope: read"}))
 	}))
@@ -1921,4 +1926,27 @@ func TestFinalize_ACounterWithNullCoverageIsNotMeasuredNotZero(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Nil(t, judgement.Counters.CoveragePercent)
+}
+
+func TestEvidenceToWire_EmptyContentIsSentAsTheFieldsTheServerRequires(t *testing.T) {
+	collected := time.Now().UTC()
+	tests := []struct {
+		name  string
+		input evidencedto.Evidence
+		sent  string
+	}{
+		{"no violations", evidencedto.Evidence{Subtype: "architecture", Source: "a", CollectedAt: collected, Architecture: &evidencedto.Architecture{}}, `"architecture":{"violations":[]}`},
+		{"no dependencies", evidencedto.Evidence{Subtype: "license", Source: "a", CollectedAt: collected, License: &evidencedto.License{}}, `"license":{"dependencies":[]}`},
+		{"no failures", evidencedto.Evidence{Subtype: "tool_execution", Source: "a", CollectedAt: collected, ToolExecution: &evidencedto.ToolExecution{}}, `"tool_execution":{"failures":[]}`},
+		{"no lines", evidencedto.Evidence{Subtype: "coverage", Source: "a", CollectedAt: collected, Coverage: &evidencedto.Coverage{}}, `"total_lines":0`},
+		{"no new lines", evidencedto.Evidence{Subtype: "new_code_coverage", Source: "a", CollectedAt: collected, NewCodeCoverage: &evidencedto.NewCodeCoverage{}}, `"coverable_lines":0`},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			encoded, err := json.Marshal(gavelserver.EvidenceToWire(testCase.input))
+
+			require.NoError(t, err)
+			assert.Contains(t, string(encoded), testCase.sent)
+		})
+	}
 }

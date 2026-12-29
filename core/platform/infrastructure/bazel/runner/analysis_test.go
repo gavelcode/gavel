@@ -205,6 +205,8 @@ func TestBuildBazelArgs_CoverageWithoutOptionsIsTheCommandLineItAlwaysWas(t *tes
 	assert.Equal(t, []string{
 		"coverage",
 		"--config=ci",
+		"--color=no",
+		"--noshow_timestamps",
 		"--ui_event_filters=+info",
 		"--aspects=@gavel//a:defs.bzl%lint_a",
 		"--output_groups=gavel_submissions",

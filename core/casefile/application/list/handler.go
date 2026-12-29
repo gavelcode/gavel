@@ -5,15 +5,17 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/projectids"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Handler struct {
 	lister      Finder
 	gavelspaces GavelspaceProjects
 	projects    projectids.ProjectIDs
+	keys        ProjectKeys
 }
 
-func NewHandler(lister Finder, gavelspaces GavelspaceProjects, projects projectids.ProjectIDs) *Handler {
+func NewHandler(lister Finder, gavelspaces GavelspaceProjects, projects projectids.ProjectIDs, keys ProjectKeys) *Handler {
 	if lister == nil {
 		panic("query/casefile/list: lister must not be nil")
 	}
@@ -23,7 +25,10 @@ func NewHandler(lister Finder, gavelspaces GavelspaceProjects, projects projecti
 	if projects == nil {
 		panic("query/casefile/list: projects must not be nil")
 	}
-	return &Handler{lister: lister, gavelspaces: gavelspaces, projects: projects}
+	if keys == nil {
+		panic("query/casefile/list: keys must not be nil")
+	}
+	return &Handler{lister: lister, gavelspaces: gavelspaces, projects: projects, keys: keys}
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
@@ -34,6 +39,15 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		filters.ProjectID, err = h.projects.IDOf(ctx, tenantID, query.ProjectKey())
 		if err != nil {
 			return Result{}, fmt.Errorf("id of project %s: %w", query.ProjectKey(), err)
+		}
+	}
+	if query.ProjectKey().IsZero() && !filters.ProjectID.IsZero() {
+		known, err := h.keys.KeysOf(ctx, tenantID, []projectvo.ProjectID{filters.ProjectID})
+		if err != nil {
+			return Result{}, fmt.Errorf("project %s of the list: %w", filters.ProjectID, err)
+		}
+		if _, ok := known[filters.ProjectID.String()]; !ok {
+			return Result{}, fmt.Errorf("%w: %s", ErrUnknownProject, filters.ProjectID)
 		}
 	}
 	if query.Gavelspace() != "" {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -131,4 +132,22 @@ func gitRun(t *testing.T, dir string, args ...string) {
 	)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, "git %v: %s", args, out)
+}
+
+func TestWhenTheTimeRunsOutWhileGitIsAskedTheTimeIsBlamedNotTheRepository(t *testing.T) {
+	dir := initGitRepo(t)
+	gitSource := git.NewSourceContext()
+	expired, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
+	defer cancel()
+	<-expired.Done()
+
+	_, commitErr := gitSource.CommitSHA(expired, dir)
+	_, branchErr := gitSource.Branch(expired, dir)
+
+	for _, err := range []error{commitErr, branchErr} {
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Contains(t, err.Error(), "--timeout")
+		assert.NotContains(t, err.Error(), "--commit")
+		assert.NotContains(t, err.Error(), "--branch")
+	}
 }

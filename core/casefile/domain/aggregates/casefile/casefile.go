@@ -349,6 +349,12 @@ func (cf *CaseFile) Branch() casefilevo.Branch       { return cf.branch }
 func (cf *CaseFile) StartedAt() time.Time            { return cf.startedAt }
 func (cf *CaseFile) CommitSeenAt() time.Time         { return cf.commitSeenAt }
 
+func (cf *CaseFile) TakeSightingOfItsCommit(seenAt time.Time) {
+	if !seenAt.IsZero() && seenAt.Before(cf.commitSeenAt) {
+		cf.commitSeenAt = seenAt
+	}
+}
+
 func (cf *CaseFile) dossier() (dossier.Dossier, error) {
 	held := make([]dossier.Submission, 0, len(cf.evidences))
 	for _, each := range cf.evidences {

@@ -313,6 +313,30 @@ func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.
 		if stored == 0 {
 			return fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, judged.ID())
 		}
+		if _, err := transaction.ExecContext(ctx, `
+			UPDATE casefiles AS winner
+			SET commit_seen_at = LEAST(winner.commit_seen_at, (
+			    SELECT min(seen.commit_seen_at) FROM casefiles seen
+			    WHERE seen.tenant_id = winner.tenant_id AND seen.project_id = winner.project_id
+			      AND seen.commit_sha = winner.commit_sha AND seen.branch = winner.branch
+			      AND seen.is_fresh_evaluation = winner.is_fresh_evaluation))
+			FROM casefiles kept
+			WHERE kept.id = ?
+			  AND winner.tenant_id = kept.tenant_id AND winner.project_id = kept.project_id
+			  AND winner.commit_sha = kept.commit_sha AND winner.branch = kept.branch
+			  AND winner.is_fresh_evaluation = kept.is_fresh_evaluation
+			  AND winner.verdict_outcome IS NOT NULL
+			  AND winner.id = (
+			      SELECT last.id FROM casefiles last
+			      WHERE last.tenant_id = kept.tenant_id AND last.project_id = kept.project_id
+			        AND last.commit_sha = kept.commit_sha AND last.branch = kept.branch
+			        AND last.is_fresh_evaluation = kept.is_fresh_evaluation
+			        AND last.verdict_outcome IS NOT NULL
+			      ORDER BY `+newestRunFirst("last")+`
+			      LIMIT 1)
+		`, judged.ID().UUID()); err != nil {
+			return fmt.Errorf("keep the earliest moment the commit was seen: %w", err)
+		}
 		_, err := transaction.ExecContext(ctx, `
 			DELETE FROM casefiles c
 			USING casefiles kept

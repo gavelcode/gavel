@@ -551,6 +551,23 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		assert.True(t, Epoch.Equal(seen), "seen %s", seen)
 	})
 
+	t.Run("the run that stays takes the earliest moment its commit was seen", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		earlier := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch))
+		later := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch.Add(time.Hour)))
+
+		require.NoError(t, subject.Repository.ReplaceEarlierRuns(t.Context(), later))
+
+		assert.False(t, Stored(t, subject, earlier))
+		kept, err := subject.Repository.FindByID(t.Context(), subject.TenantID, later.ID())
+		require.NoError(t, err)
+		assert.True(t, Epoch.Equal(kept.CommitSeenAt()), "kept run says %s", kept.CommitSeenAt())
+		seen, known := CommitSeenAt(t, subject, project, "abc", "main")
+		require.True(t, known)
+		assert.True(t, Epoch.Equal(seen), "seen %s", seen)
+	})
+
 	t.Run("a run of a commit seen before keeps the moment it was first seen", func(t *testing.T) {
 		subject := newSubject(t)
 		project := subject.NewProjectID()

@@ -147,10 +147,6 @@ linters:
         - error-nil
   exclusions:
     rules:
-      - path: tools/
-        linters:
-          - govet
-        text: stdversion
       - path: (_test\.go|/cmd/|/test/|/testkit/)
         linters:
           - forbidigo

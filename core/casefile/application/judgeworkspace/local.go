@@ -8,7 +8,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
-	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
 
 func runLocal(
@@ -56,12 +55,11 @@ func runLocal(
 	return result, nil
 }
 
-func coverageDelta(current float64, previous *float64, quick bool) *float64 {
-	if quick || previous == nil {
+func coverageDelta(change *float64, withheld bool) *float64 {
+	if withheld {
 		return nil
 	}
-	change := percent.Figure(current).Minus(percent.Figure(*previous)).Float()
-	return &change
+	return change
 }
 
 func distinctViolations(violations []evidencedto.Violation) int {
@@ -110,7 +108,8 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 			HasPreviousFindings:     res.Delta.HasPreviousFindings,
 			FindingsDelta:           netChange(res.Delta.NewCount, res.Delta.FixedCount, res.Delta.HasPreviousFindings),
 			ViolationsDelta:         netChange(res.Delta.NewViolationsCount, res.Delta.FixedViolationsCount, res.Delta.HasArchPrevious),
-			CoverageDelta:           coverageDelta(collected.CovPercent, res.Delta.PreviousCoveragePercent, opts.Quick || collected.NoCoverageData || collected.CoverageEmpty),
+			CoverageDelta:           coverageDelta(res.Delta.CoverageChange, opts.Quick || collected.NoCoverageData || collected.CoverageEmpty),
+			CoverageNotCompared:     res.Delta.WhyNoCoverageChange,
 			NewViolationsCount:      res.Delta.NewViolationsCount,
 			FixedViolationsCount:    res.Delta.FixedViolationsCount,
 			ExistingViolationsCount: res.Delta.ExistingViolationsCount,

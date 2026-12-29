@@ -215,7 +215,7 @@ func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", previous)
 
 	collected := collectevidence.Result{
-		Evidences:  []evidencedto.Evidence{minimalEvidence()},
+		Evidences:  []evidencedto.Evidence{minimalEvidence(), measuredEvidence(100, 90)},
 		CovPercent: 90.0,
 		CoverageByFile: []evidencedto.FileCoverage{
 			{FilePath: "pkg/a.go", Covered: []int{1, 2, 3}, Uncovered: []int{4}},
@@ -236,6 +236,15 @@ func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
 	assert.Equal(t, "pkg/a.go", result.PreviousCoverageByFile[0].FilePath)
 	assert.Equal(t, []int{1, 2}, result.PreviousCoverageByFile[0].Covered)
 	assert.Equal(t, []int{3, 4}, result.PreviousCoverageByFile[0].Uncovered)
+}
+
+func measuredEvidence(total, covered int) evidencedto.Evidence {
+	return evidencedto.Evidence{
+		Subtype:     "coverage",
+		Source:      "go-test",
+		CollectedAt: time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
+		Coverage:    &evidencedto.Coverage{TotalLines: total, CoveredLines: covered},
+	}
 }
 
 func TestRunLocal_SubmitNewCommandError(t *testing.T) {

@@ -43,7 +43,14 @@ func deltaOf(compared comparison.Comparison, reference standing.Standing) Delta 
 		HasPreviousFindings: compared.HasPreviousFindings(),
 
 		PreviousCoveragePercent: previousPercent,
-		PreviousFileCoverage:    toEvidenceFileCoverage(previous.Files()),
+	}
+	if !compared.MeasuredOverAnotherScope() {
+		delta.PreviousFileCoverage = toEvidenceFileCoverage(previous.Files())
+	}
+	if change, known := compared.CoverageChange(); known {
+		delta.CoverageChange = &change
+	} else {
+		delta.WhyNoCoverageChange = compared.WhyCoverageChangeIsUnknown()
 	}
 	if violations, evaluated := compared.Violations(); evaluated {
 		delta.NewViolationsCount = violations.NewCount()

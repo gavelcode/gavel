@@ -30,8 +30,8 @@ func followedProjectOf(projectID projectvo.ProjectID, branch casefilevo.Branch, 
 	return followedProject{projectID: projectID, followed: rule}, nil
 }
 
-func shownBranchesOf(ctx context.Context, source reader, tenantID tenant.TenantID, projects []followedProject) (map[string]judgingpolicy.Shown, error) {
-	shown := make(map[string]judgingpolicy.Shown, len(projects))
+func shownBranchesOf(ctx context.Context, source reader, tenantID tenant.TenantID, projects []followedProject) (shown map[string]judgingpolicy.Shown, err error) {
+	shown = make(map[string]judgingpolicy.Shown, len(projects))
 	if len(projects) == 0 {
 		return shown, nil
 	}
@@ -53,21 +53,25 @@ func shownBranchesOf(ctx context.Context, source reader, tenantID tenant.TenantI
 	if err != nil {
 		return nil, fmt.Errorf("look for the branches that have a run: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			shown, err = nil, fmt.Errorf("close the branches that have a run: %w", closeErr)
+		}
+	}()
 	withRuns := make(map[string][]casefilevo.Branch, len(projects))
 	for rows.Next() {
 		var projectID, name string
 		if err := rows.Scan(&projectID, &name); err != nil {
 			return nil, fmt.Errorf("scan a branch that has a run: %w", err)
 		}
-		branch, err := casefilevo.NewBranch(name)
-		if err != nil {
-			return nil, database.Unreadable("branch of a run of project "+projectID, err)
+		branch, branchErr := casefilevo.NewBranch(name)
+		if branchErr != nil {
+			return nil, database.Unreadable("branch of a run of project "+projectID, branchErr)
 		}
 		withRuns[projectID] = append(withRuns[projectID], branch)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read the branches that have a run: %w", err)
+	if rowsErr := rows.Err(); rowsErr != nil {
+		return nil, fmt.Errorf("read the branches that have a run: %w", rowsErr)
 	}
 	for _, project := range projects {
 		if found, ok := project.followed.Showing(withRuns[project.projectID.String()]); ok {

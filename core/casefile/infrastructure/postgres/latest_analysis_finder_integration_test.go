@@ -337,14 +337,14 @@ func TestLatestAnalysisShowsTheFormerBranchUntilTheNewOneHasARun(t *testing.T) {
 	testDB := setupDB(t)
 	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
 	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
-	at := time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)
-	saveAnalysisOn(t, testDB, project, "master", "old", at, true, severities(9)...)
+	analysedAt := time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)
+	saveAnalysisOn(t, testDB, project, "master", "old", analysedAt, true, severities(9)...)
 	renamed := []latestanalyses.ProjectBranch{latestanalyses.NewProjectBranch(project.ID(), casefiletest.Branch(t, "main")).WithFormer([]casefilevo.Branch{casefiletest.Branch(t, "master")})}
 
 	before, err := finder.LatestAnalyses(context.Background(), testTenantID, renamed)
 	require.NoError(t, err)
-	saveAnalysisOn(t, testDB, project, "main", "new", at.Add(24*time.Hour), true, severities(2)...)
-	saveAnalysisOn(t, testDB, project, "master", "stale", at.Add(48*time.Hour), true, severities(30)...)
+	saveAnalysisOn(t, testDB, project, "main", "new", analysedAt.Add(24*time.Hour), true, severities(2)...)
+	saveAnalysisOn(t, testDB, project, "master", "stale", analysedAt.Add(48*time.Hour), true, severities(30)...)
 	after, err := finder.LatestAnalyses(context.Background(), testTenantID, renamed)
 	require.NoError(t, err)
 

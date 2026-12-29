@@ -81,5 +81,9 @@ func scopeFingerprint(tool string, provenance evidence.Provenance, fingerprint f
 	if !provenance.IsBridge() {
 		return fingerprint, nil
 	}
-	return finding.BridgeIdentityOf(tool, fingerprint)
+	scoped, err := finding.BridgeIdentityOf(tool, fingerprint)
+	if err != nil {
+		return finding.FingerprintID{}, fmt.Errorf("scope the fingerprint of %s: %w", tool, err)
+	}
+	return scoped, nil
 }

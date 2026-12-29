@@ -392,7 +392,7 @@ func (cf *CaseFile) Version() int { return cf.version }
 func (cf *CaseFile) IsAbsolute() bool { return cf.absolute }
 
 func (cf *CaseFile) FailedForWhatIsNew(ruling verdict.Ruling) bool {
-	return verdict.FailedForWhatIsNewIn(cf.absolute, ruling.FailedForWhatIsNew())
+	return verdict.RunOf(cf.absolute).FailedForWhatIsNew(ruling.FailedForWhatIsNew())
 }
 
 func (cf *CaseFile) Events() []event.DomainEvent {

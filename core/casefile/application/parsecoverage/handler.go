@@ -99,12 +99,20 @@ type sourcesIn struct {
 }
 
 func (s sourcesIn) DeclaresItselfGenerated(file string) (bool, error) {
-	return s.code.DeclaresItselfGenerated(s.workspace, file)
+	generated, err := s.code.DeclaresItselfGenerated(s.workspace, file)
+	if err != nil {
+		return false, fmt.Errorf("source %s: %w", file, err)
+	}
+	return generated, nil
 }
 
 func (s sourcesIn) ExecutableLinesOf(file string) ([]int, error) {
 	if s.workspace == "" {
 		return nil, nil
 	}
-	return s.code.ExecutableLinesOf(s.workspace, file)
+	lines, err := s.code.ExecutableLinesOf(s.workspace, file)
+	if err != nil {
+		return nil, fmt.Errorf("source %s: %w", file, err)
+	}
+	return lines, nil
 }

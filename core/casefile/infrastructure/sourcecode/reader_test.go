@@ -337,7 +337,7 @@ func TestAFileThatCannotBeReadIsAnErrorAndNotAFileWithoutCode(t *testing.T) {
 	workspace := writeSource(t, "core/refund/refund.go", "package refund\n\nfunc F() int {\n\treturn 1\n}\n")
 	path := filepath.Join(workspace, "core/refund/refund.go")
 	require.NoError(t, os.Chmod(path, 0o000))
-	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(path, 0o644)) })
 	if _, err := os.ReadFile(path); err == nil {
 		t.Skip("the file is readable whatever its mode, as it is for root")
 	}
@@ -349,8 +349,8 @@ func TestAFileThatCannotBeReadIsAnErrorAndNotAFileWithoutCode(t *testing.T) {
 
 	for _, err := range []error{linesErr, changedErr, generatedErr} {
 		require.Error(t, err)
-		assert.NotErrorIs(t, err, services.ErrSourceNotThere)
-		assert.ErrorIs(t, err, fs.ErrPermission)
+		require.NotErrorIs(t, err, services.ErrSourceNotThere)
+		require.ErrorIs(t, err, fs.ErrPermission)
 	}
 	assert.Empty(t, lines)
 	assert.Empty(t, changed)

@@ -9,11 +9,11 @@ import (
 )
 
 func TestFailedForWhatIsNewInARunThatCountsWhatIsNew(t *testing.T) {
-	assert.True(t, verdict.FailedForWhatIsNewIn(false, true))
-	assert.False(t, verdict.FailedForWhatIsNewIn(false, false))
+	assert.True(t, verdict.RunOf(false).FailedForWhatIsNew(true))
+	assert.False(t, verdict.RunOf(false).FailedForWhatIsNew(false))
 }
 
 func TestNothingFailedForWhatIsNewInAnAbsoluteRun(t *testing.T) {
-	assert.False(t, verdict.FailedForWhatIsNewIn(true, true))
-	assert.False(t, verdict.FailedForWhatIsNewIn(true, false))
+	assert.False(t, verdict.RunOf(true).FailedForWhatIsNew(true))
+	assert.False(t, verdict.RunOf(true).FailedForWhatIsNew(false))
 }

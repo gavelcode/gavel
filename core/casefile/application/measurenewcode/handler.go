@@ -54,11 +54,19 @@ type changedSourcesIn struct {
 }
 
 func (s changedSourcesIn) ExecutableLines(file string, lines []int) ([]int, error) {
-	return s.code.ExecutableLines(s.workspace, file, lines)
+	kept, err := s.code.ExecutableLines(s.workspace, file, lines)
+	if err != nil {
+		return nil, fmt.Errorf("executable lines of the changes in %s: %w", file, err)
+	}
+	return kept, nil
 }
 
 func (h *Handler) executableChanges(query Query, perLine map[string]map[int]int) (map[string][]int, error) {
 	owner := func(file string) (string, bool) { return h.code.PackageOf(query.Workspace(), file) }
 	belongsToProject := func(file string) bool { return query.Scope().HasFile(file, owner) }
-	return services.ExecutableChanges(changedSourcesIn{workspace: query.Workspace(), code: h.code}, belongsToProject, query.ChangedLines(), perLine, coverage.LanguagesOf(query.DeclaredLanguages()))
+	changes, err := services.ExecutableChanges(changedSourcesIn{workspace: query.Workspace(), code: h.code}, belongsToProject, query.ChangedLines(), perLine, coverage.LanguagesOf(query.DeclaredLanguages()))
+	if err != nil {
+		return nil, fmt.Errorf("executable changes of the project: %w", err)
+	}
+	return changes, nil
 }

@@ -3,6 +3,9 @@ package executor_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -204,4 +207,31 @@ func TestAnswer_ErrorWithoutWordsStillSaysSomething(t *testing.T) {
 
 	assert.True(t, result.IsError)
 	assert.NotEmpty(t, textOf(t, result))
+}
+
+func TestRunIn_TheChildDoesNotInheritAnotherWorkspace(t *testing.T) {
+	self, err := os.Executable()
+	require.NoError(t, err)
+	other := t.TempDir()
+	given := t.TempDir()
+	t.Setenv("BUILD_WORKSPACE_DIRECTORY", other)
+	t.Setenv("GAVEL_EXECUTOR_TEST_CHILD", "1")
+	cli := executor.NewWithBinary(self, "")
+
+	out, err := cli.RunIn(context.Background(), given, "-test.run=^TestChildReportsItsWorkspace$")
+
+	require.NoError(t, err)
+	resolved, err := filepath.EvalSymlinks(given)
+	require.NoError(t, err)
+	assert.Contains(t, out.Stdout, "variable=<>")
+	assert.Contains(t, out.Stdout, "dir=<"+resolved+">")
+}
+
+func TestChildReportsItsWorkspace(t *testing.T) {
+	if os.Getenv("GAVEL_EXECUTOR_TEST_CHILD") != "1" {
+		t.Skip("runs only as the child of another test")
+	}
+	dir, err := os.Getwd()
+	require.NoError(t, err)
+	fmt.Printf("variable=<%s> dir=<%s>\n", os.Getenv("BUILD_WORKSPACE_DIRECTORY"), dir)
 }

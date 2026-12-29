@@ -1,7 +1,6 @@
 package config
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,9 +72,9 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	}
 	q, err := loadgavelspace.NewQuery(workspace, queryOptions...)
 	if err != nil {
-		return err
+		return fmt.Errorf("build the query to load the config of %s: %w", workspace, err)
 	}
-	result, err := handler.Execute(context.Background(), q)
+	result, err := handler.Execute(cmd.Context(), q)
 	if err != nil {
 		if explained, found := loadgavelspace.Explain(workspace, opts.Config, err); found {
 			return errors.New(explained)
@@ -115,5 +114,8 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	enc.SetIndent("", "  ")
-	return enc.Encode(out)
+	if err := enc.Encode(out); err != nil {
+		return fmt.Errorf("write the config as JSON: %w", err)
+	}
+	return nil
 }

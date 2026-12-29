@@ -187,6 +187,19 @@
 
 ### CLI
 
+- **A judgment says why it stops, and what it was judged with.** A run that
+  stops forgets the earlier `verdict.json` of its projects, so `gavel report`
+  never publishes another commit's. A project with no quality gate is
+  `gate_from: none` with the note `no_quality_gate`; a rule that failed by
+  `min_resolved` or for lack of evidence is not `failed_for_what_is_new`;
+  `violations_comparison` is `not_collected` when no architecture was
+  collected; `coverage_incomplete` is true when failed tests left no coverage;
+  `analysis_incomplete` says it once. `--pr-number` needs `--pr-title`, and the
+  other `--pr-*` flags need the number; a pull request the server did not
+  take is the note `pull_request_not_filed`. `gavel trends` says why the
+  server refused and writes the same arrows as `judge` (`↑`, `↓`, `=`) with
+  `improving`, `worsening` or `steady`; `gavel report` prints whether the check
+  passed.
 - **Fixed: `gavel lint --target-file` of a file that no analyzer looks at says
   so** (`nobody_analyses` in the JSON, which `gavel_lint_file` prints) instead
   of failing with "at least one evidence is required"; a project without
@@ -960,6 +973,12 @@
 
 ### MCP
 
+- **Every tool says what it was judged against, and `gavel_coverage` answers
+  what it was asked.** `gavel_lint_file`, `gavel_findings`, `gavel_arch` and
+  `gavel_coverage` with `diff` print the same sentence as `gavel_judge`;
+  `files` and `packages` of a project that was not measured answer with its
+  notes, and `diff` applies them and says whether the baseline or the run lacks
+  the coverage by file.
 - **`gavel_init` says what it replaces and takes a `config`.** A workspace
   declared by the root `gavel.yaml` is re-applied in place with `from` and
   `config` both set to it.

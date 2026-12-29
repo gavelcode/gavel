@@ -876,3 +876,23 @@ func TestWrite_ARulingSaysWhetherItFailedForWhatIsNew(t *testing.T) {
 	assert.False(t, decoded.Projects[0].Rulings[0].FailedForWhatIsNew)
 	assert.True(t, decoded.Projects[0].Rulings[1].FailedForWhatIsNew)
 }
+
+func TestWrite_TheDeltaSaysWhetherTheBaselineHasCoverageByFile(t *testing.T) {
+	previous := []evidencedto.FileCoverage{{FilePath: "a.go"}}
+	with := judgeworkspace.ProjectResult{Name: "with", Delta: judgeworkspace.Delta{HasPrevious: true}, PreviousCoverageByFile: previous}
+	without := judgeworkspace.ProjectResult{Name: "without", Delta: judgeworkspace.Delta{HasPrevious: true}}
+
+	var buf bytes.Buffer
+	require.NoError(t, json.Write(&buf, []judgeworkspace.ProjectResult{with, without}))
+
+	var got struct {
+		Projects []struct {
+			Delta struct {
+				BaselineHasCoverageByFile bool `json:"baseline_has_coverage_by_file"`
+			} `json:"delta"`
+		} `json:"projects"`
+	}
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	assert.True(t, got.Projects[0].Delta.BaselineHasCoverageByFile)
+	assert.False(t, got.Projects[1].Delta.BaselineHasCoverageByFile)
+}

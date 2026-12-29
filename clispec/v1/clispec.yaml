@@ -302,6 +302,9 @@ commands:
                       properties:
                         has_previous:
                           type: bool
+                        baseline_has_coverage_by_file:
+                          type: bool
+                          description: True when the baseline holds the coverage of each file, so that coverage_by_file can say what moved. False when it does not, whatever this run measured.
                         new_count:
                           type: int
                           description: Findings not present in previous baseline.

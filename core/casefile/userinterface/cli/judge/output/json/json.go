@@ -91,16 +91,17 @@ type violationDTO struct {
 }
 
 type deltaDTO struct {
-	HasPrevious             bool     `json:"has_previous"`
-	NewCount                int      `json:"new_count"`
-	FixedCount              int      `json:"fixed_count"`
-	ExistingCount           int      `json:"existing_count"`
-	FindingsDelta           int      `json:"findings_delta"`
-	CoverageDelta           *float64 `json:"coverage_delta,omitempty"`
-	ViolationsDelta         int      `json:"violations_delta"`
-	NewViolationsCount      int      `json:"new_violations_count,omitempty"`
-	FixedViolationsCount    int      `json:"fixed_violations_count,omitempty"`
-	ExistingViolationsCount int      `json:"existing_violations_count,omitempty"`
+	HasPrevious               bool     `json:"has_previous"`
+	BaselineHasCoverageByFile bool     `json:"baseline_has_coverage_by_file"`
+	NewCount                  int      `json:"new_count"`
+	FixedCount                int      `json:"fixed_count"`
+	ExistingCount             int      `json:"existing_count"`
+	FindingsDelta             int      `json:"findings_delta"`
+	CoverageDelta             *float64 `json:"coverage_delta,omitempty"`
+	ViolationsDelta           int      `json:"violations_delta"`
+	NewViolationsCount        int      `json:"new_violations_count,omitempty"`
+	FixedViolationsCount      int      `json:"fixed_violations_count,omitempty"`
+	ExistingViolationsCount   int      `json:"existing_violations_count,omitempty"`
 }
 
 type fileCoverageDTO struct {
@@ -360,16 +361,17 @@ func toDeltaDTO(result judgeworkspace.ProjectResult) *deltaDTO {
 		return nil
 	}
 	return &deltaDTO{
-		HasPrevious:             result.Delta.HasPrevious,
-		NewCount:                result.Delta.NewCount,
-		FixedCount:              result.Delta.FixedCount,
-		ExistingCount:           result.Delta.ExistingCount,
-		FindingsDelta:           result.Delta.FindingsDelta,
-		CoverageDelta:           result.Delta.CoverageDelta,
-		ViolationsDelta:         result.Delta.ViolationsDelta,
-		NewViolationsCount:      result.Delta.NewViolationsCount,
-		FixedViolationsCount:    result.Delta.FixedViolationsCount,
-		ExistingViolationsCount: result.Delta.ExistingViolationsCount,
+		HasPrevious:               result.Delta.HasPrevious,
+		BaselineHasCoverageByFile: len(result.PreviousCoverageByFile) > 0,
+		NewCount:                  result.Delta.NewCount,
+		FixedCount:                result.Delta.FixedCount,
+		ExistingCount:             result.Delta.ExistingCount,
+		FindingsDelta:             result.Delta.FindingsDelta,
+		CoverageDelta:             result.Delta.CoverageDelta,
+		ViolationsDelta:           result.Delta.ViolationsDelta,
+		NewViolationsCount:        result.Delta.NewViolationsCount,
+		FixedViolationsCount:      result.Delta.FixedViolationsCount,
+		ExistingViolationsCount:   result.Delta.ExistingViolationsCount,
 	}
 }
 

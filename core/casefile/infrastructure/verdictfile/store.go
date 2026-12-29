@@ -211,7 +211,7 @@ func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
 		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure(failed))
 	}
 	for _, note := range content.Notes {
-		verdict.Notes = append(verdict.Notes, storedverdicts.Note(note))
+		stored.Notes = append(stored.Notes, storedverdicts.Note(note))
 	}
 	if content.StartedAt != "" {
 		startedAt, err := time.Parse(time.RFC3339, content.StartedAt)

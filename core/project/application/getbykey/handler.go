@@ -34,6 +34,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (*ProjectDetail, err
 	}
 	analysis, analysed := analyses[detail.ID]
 	detail.LatestVerdict = analysis.Verdict
+	detail.JudgedByGate = analysis.JudgedByGate
 	detail.TotalFindings = analysis.TotalFindings
 	if !analysed {
 		none := 0

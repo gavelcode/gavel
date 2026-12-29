@@ -24,6 +24,7 @@ func WithLatestAnalysis(ctx context.Context, analyses latestanalysis.Finder, ten
 	for index, item := range items {
 		analysis, analysed := latest[item.ID]
 		item.LatestVerdict = analysis.Verdict
+		item.JudgedByGate = analysis.JudgedByGate
 		item.TotalFindings = analysis.TotalFindings
 		if !analysed {
 			none := 0

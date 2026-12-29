@@ -17,6 +17,7 @@ func projectFromSummary(summary projectlist.ProjectSummary) gen.Project {
 		Name:          summary.Name,
 		DefaultBranch: summary.DefaultBranch,
 		LatestVerdict: summary.LatestVerdict,
+		JudgedByGate:  summary.JudgedByGate,
 		TotalFindings: findingsOf(summary.TotalFindings),
 		CreatedAt:     summary.CreatedAt,
 	}
@@ -41,6 +42,7 @@ func ProjectDetailFromView(detail *projectgetbykey.ProjectDetail) gen.ProjectDet
 		Name:               detail.Name,
 		DefaultBranch:      detail.DefaultBranch,
 		LatestVerdict:      detail.LatestVerdict,
+		JudgedByGate:       detail.JudgedByGate,
 		TotalFindings:      findingsOf(detail.TotalFindings),
 		CreatedAt:          detail.CreatedAt,
 		TargetPattern:      detail.TargetPattern,

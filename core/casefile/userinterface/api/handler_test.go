@@ -1777,3 +1777,22 @@ func TestGetProjectBaseline_ABranchWithoutOneIsAnsweredFromTheReferenceBranch(t 
 	assert.Equal(t, "main", *answered.Branch)
 	assert.Equal(t, []string{"fp"}, answered.Fingerprints)
 }
+
+func TestTheCaseFilesSayWhetherAGateJudgedThem(t *testing.T) {
+	summary := testCaseFileSummary()
+	summary.JudgedByGate = true
+	detail := testCaseFileDetail()
+	detail.JudgedByGate = true
+	handler := newQueryHandler(&fakeListFinder{items: []casefilelist.CaseFileSummary{summary, testCaseFileSummary()}, total: 2}, &fakeGetFinder{detail: detail}, &fakeFindingFinder{}, &fakeProjectIDs{})
+
+	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
+	listed, err := handler.ListCaseFiles(authContext(), gen.ListCaseFilesRequestObject{Params: gen.ListCaseFilesParams{ProjectId: &projectUUID}})
+	require.NoError(t, err)
+	items := listed.(gen.ListCaseFiles200JSONResponse).Items
+	assert.True(t, items[0].JudgedByGate)
+	assert.False(t, items[1].JudgedByGate)
+
+	got, err := handler.GetCaseFile(authContext(), gen.GetCaseFileRequestObject{Id: httpx.ParseUUIDOrZero("22222222-2222-2222-2222-222222222222")})
+	require.NoError(t, err)
+	assert.True(t, got.(gen.GetCaseFile200JSONResponse).JudgedByGate)
+}

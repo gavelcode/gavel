@@ -11,7 +11,8 @@ type GateCondition struct {
 }
 
 type GateResult struct {
-	Passed     bool
-	CaseFileID string
-	Conditions []GateCondition
+	Passed       bool
+	JudgedByGate bool
+	CaseFileID   string
+	Conditions   []GateCondition
 }

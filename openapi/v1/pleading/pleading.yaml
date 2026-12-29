@@ -206,10 +206,16 @@ components:
 
     GateResult:
       type: object
-      required: [passed]
+      required: [passed, judged_by_gate]
       properties:
         passed:
           type: boolean
+        judged_by_gate:
+          type: boolean
+          description: >-
+            True when the run has a ruling that comes from the quality gate of
+            the project. False when no gate judged it: `passed` is then true only
+            because nothing was demanded.
         conditions:
           type: array
           items:

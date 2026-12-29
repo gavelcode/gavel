@@ -262,7 +262,7 @@ components:
     GavelspaceProject:
       description: Project registered in a gavelspace.
       type: object
-      required: [id, key, name, default_branch, latest_verdict]
+      required: [id, key, name, default_branch, latest_verdict, judged_by_gate]
       properties:
         id:
           type: string
@@ -276,6 +276,12 @@ components:
           description: The branch the project follows. Its latest verdict is the one of this branch.
         latest_verdict:
           type: string
+        judged_by_gate:
+          type: boolean
+          description: >-
+            True when a quality gate judged the run that `latest_verdict` is
+            about. False when it was not judged by one (no gate, or no run yet):
+            `latest_verdict` `pass` then says nothing of its quality.
 
     GavelspaceList:
       type: object

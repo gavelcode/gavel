@@ -62,6 +62,7 @@ func (uniformAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, followed
 	for _, pair := range followed {
 		analyses[pair.ProjectID] = latestanalysis.Analysis{
 			Verdict:        "pass",
+			JudgedByGate:   true,
 			TotalFindings:  &answeredFindings,
 			SeverityCounts: map[string]int{"error": 10, "warning": 32},
 		}

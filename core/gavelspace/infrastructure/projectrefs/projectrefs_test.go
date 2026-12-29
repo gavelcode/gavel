@@ -80,3 +80,14 @@ func TestRefsOfRejectsAnIdThatIsNotAUUID(t *testing.T) {
 
 	require.ErrorIs(t, err, getsummaries.ErrInvalidQuery)
 }
+
+func TestRefsOfSayWhetherAGateJudgedTheLatestRun(t *testing.T) {
+	gated, ungated := uuid.NewString(), uuid.NewString()
+	finder := &fakeFinder{summaries: []list.ProjectSummary{{ID: gated, Key: "core"}, {ID: ungated, Key: "web"}}}
+
+	refs, err := resolver(finder, fakeAnalyses{gated: {Verdict: "pass", JudgedByGate: true}, ungated: {Verdict: "pass"}}).RefsOf(context.Background(), testTenant, []string{gated, ungated})
+
+	require.NoError(t, err)
+	assert.True(t, refs[0].JudgedByGate)
+	assert.False(t, refs[1].JudgedByGate)
+}

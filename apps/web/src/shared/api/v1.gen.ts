@@ -669,6 +669,7 @@ export interface components {
             name: string;
             default_branch: string;
             latest_verdict: string;
+            judged_by_gate: boolean;
         };
         GavelspaceList: {
             items: components["schemas"]["Gavelspace"][];
@@ -689,6 +690,7 @@ export interface components {
             name: string;
             default_branch: string;
             latest_verdict: string;
+            judged_by_gate: boolean;
             total_findings: number | null;
             created_at: string;
         };
@@ -698,6 +700,7 @@ export interface components {
             name: string;
             default_branch: string;
             latest_verdict: string;
+            judged_by_gate: boolean;
             total_findings: number | null;
             created_at: string;
             target_pattern: string;
@@ -774,6 +777,7 @@ export interface components {
             branch: string;
             started_at: string;
             verdict_outcome: string;
+            judged_by_gate: boolean;
             total_findings: number | null;
             new_findings: number;
             existing_findings: number;
@@ -873,6 +877,7 @@ export interface components {
         };
         GateResult: {
             passed: boolean;
+            judged_by_gate: boolean;
             conditions?: components["schemas"]["GateCondition"][];
         };
         GateCondition: {

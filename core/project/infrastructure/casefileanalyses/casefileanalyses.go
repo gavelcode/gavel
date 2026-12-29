@@ -40,6 +40,7 @@ func (r *Resolver) OfProjects(ctx context.Context, tenantID tenant.TenantID, fol
 	for projectID, analysis := range result.Analyses {
 		translated[projectID] = latestanalysis.Analysis{
 			Verdict:        analysis.Verdict,
+			JudgedByGate:   analysis.JudgedByGate,
 			TotalFindings:  analysis.TotalFindings,
 			SeverityCounts: analysis.SeverityCounts,
 		}

@@ -6,4 +6,5 @@ type ProjectRefView struct {
 	Name          string
 	DefaultBranch string
 	LatestVerdict string
+	JudgedByGate  bool
 }

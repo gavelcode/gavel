@@ -30,6 +30,7 @@ func caseFileFromSummary(summary casefilelist.CaseFileSummary) gen.CaseFile {
 		CreatedAt:        summary.CreatedAt,
 		Absolute:         summary.Absolute,
 		Incomplete:       summary.Incomplete,
+		JudgedByGate:     summary.JudgedByGate,
 	}
 	if summary.CoveragePercent != nil {
 		cp := *summary.CoveragePercent
@@ -69,6 +70,7 @@ func caseFileDetailFrom(src *casefileget.CaseFileDetail) gen.CaseFileDetail {
 		ResolvedFindings: int32(src.ResolvedFindings),
 		CreatedAt:        src.CreatedAt,
 		Absolute:         src.Absolute,
+		JudgedByGate:     src.JudgedByGate,
 		Evidences:        evidences,
 		Rulings:          rulings,
 	}

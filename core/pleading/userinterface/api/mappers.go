@@ -59,14 +59,14 @@ func gateResultFromList(gateResult *pleadinglist.GateResult) *gen.GateResult {
 	if gateResult == nil {
 		return nil
 	}
-	return &gen.GateResult{Passed: gateResult.Passed}
+	return &gen.GateResult{Passed: gateResult.Passed, JudgedByGate: gateResult.JudgedByGate}
 }
 
 func gateResultFromGet(gateResult *pleadingget.GateResult) *gen.GateResult {
 	if gateResult == nil {
 		return nil
 	}
-	out := gen.GateResult{Passed: gateResult.Passed}
+	out := gen.GateResult{Passed: gateResult.Passed, JudgedByGate: gateResult.JudgedByGate}
 	conds := make([]gen.GateCondition, 0, len(gateResult.Conditions))
 	for _, cond := range gateResult.Conditions {
 		conds = append(conds, conditionFrom(cond))

@@ -20,6 +20,7 @@ type CaseFileDetail struct {
 	ResolvedFindings int
 	CoveragePercent  *float64
 	Absolute         bool
+	JudgedByGate     bool
 	CreatedAt        time.Time
 	Scope            *runscope.Scope
 	Evidences        []EvidenceSummary

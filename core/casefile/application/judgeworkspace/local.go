@@ -62,14 +62,6 @@ func coverageDelta(change *float64, withheld bool) *float64 {
 	return change
 }
 
-func distinctViolations(violations []evidencedto.Violation) int {
-	ids := make(map[string]struct{}, len(violations))
-	for _, violation := range violations {
-		ids[violation.ID()] = struct{}{}
-	}
-	return len(ids)
-}
-
 func netChange(introduced, fixed int, compared bool) int {
 	if !compared {
 		return 0
@@ -89,7 +81,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		Name:                      projectName,
 		Verdict:                   res.Verdict.Outcome,
 		FindingsCount:             collected.FindingsCount,
-		ViolationsCount:           distinctViolations(collected.Violations),
+		ViolationsCount:           res.Counters.ViolationsCount,
 		CoveragePercent:           collected.CovPercent,
 		CoverageSkipped:           opts.Quick,
 		NewCodeCoveragePercent:    collected.NCCPercent,
@@ -118,7 +110,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 			NewViolationIDs:         res.Delta.NewViolationIDs,
 			HasArchPrevious:         res.Delta.HasArchPrevious,
 		},
-		Newness:                   newnessOf(collected, res.Delta, opts.Absolute),
+		Newness:                   newnessOf(collected, res.Counters, res.Delta, opts.Absolute),
 		FirstRun:                  res.BaselineCreated,
 		BuildWarning:              collected.BuildWarning,
 		CoverageNotes:             notesOf(collected),

@@ -15,9 +15,12 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/judgeworkspace",
+        "//core/casefile/application/runscope",
+        "//core/casefile/domain/valueobjects/standing",
         "//core/casefile/domain/valueobjects/verdict",
         "//core/platform/application/figures",
         "//core/platform/domain/failure",
+        "//core/project/domain/valueobjects",
     ],
 )
 
@@ -30,6 +33,7 @@ go_test(
     ],
     deps = [
         ":listserverruns",
+        "//core/casefile/application/runscope",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

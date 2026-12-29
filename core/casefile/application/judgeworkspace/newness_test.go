@@ -48,7 +48,7 @@ func TestMapSubmitResult_ABaselineThatKnowsNoFindingIsNoBaselineForTheFindings(t
 }
 
 func TestMapSubmitResult_InAnAbsoluteRunNothingIsNewNorAccepted(t *testing.T) {
-	submitted := submit.Result{Delta: finalize.Delta{HasPreviousFindings: true, NewCount: 1, ExistingCount: 6, HasArchPrevious: true, NewViolationsCount: 1, ExistingViolationsCount: 1}}
+	submitted := submit.Result{Counters: finalize.Counters{ViolationsCount: 1}, Delta: finalize.Delta{HasPreviousFindings: true, NewCount: 1, ExistingCount: 6, HasArchPrevious: true, NewViolationsCount: 1, ExistingViolationsCount: 1}}
 	collected := collectevidence.Result{FindingsCount: 7, Violations: []evidencedto.Violation{layerViolation("api/a.go")}}
 
 	got := judgeworkspace.MapSubmitResult(submitted, collected, "web", judgeworkspace.Options{Absolute: true})
@@ -103,7 +103,7 @@ func TestMapSubmitResult_WithoutABaselineEveryViolationIdentityIsNew(t *testing.
 		{Rule: "layer", SourcePkg: "web", TargetPkg: "domain", Message: "web/c.go imports domain"},
 	}}
 
-	got := judgeworkspace.MapSubmitResult(submit.Result{}, collected, "web", judgeworkspace.Options{})
+	got := judgeworkspace.MapSubmitResult(submit.Result{Counters: finalize.Counters{ViolationsCount: 2}}, collected, "web", judgeworkspace.Options{})
 
 	assert.Equal(t, judgeworkspace.NoBaseline, got.Newness.Violations)
 	assert.Equal(t, 2, got.Newness.NewViolations)

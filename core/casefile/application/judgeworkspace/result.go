@@ -81,8 +81,6 @@ func (r ProjectResult) AnalysisIncomplete() bool { return len(r.ToolFailures) > 
 
 func (r ProjectResult) NobodyLooked() bool { return len(r.ReportedTools) == 0 }
 
-const catalogProvenance = "catalog"
-
 func (r ProjectResult) FindingStatus(fingerprint string) string {
 	if !r.Delta.HasPreviousFindings {
 		return ""
@@ -125,10 +123,6 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 		stored.CoveragePercent = &coverage
 	}
 	for _, found := range r.Findings {
-		provenance := found.Provenance
-		if provenance == "" {
-			provenance = catalogProvenance
-		}
 		stored.Findings = append(stored.Findings, storedverdicts.Finding{
 			Tool:        found.Tool,
 			RuleID:      found.RuleID,
@@ -138,7 +132,7 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 			Message:     found.Message,
 			Fingerprint: found.FingerprintID,
 			Status:      r.FindingStatus(found.FingerprintID),
-			Provenance:  provenance,
+			Provenance:  evidencedto.ProvenanceName(found.Provenance),
 		})
 	}
 	for _, violation := range r.Violations {

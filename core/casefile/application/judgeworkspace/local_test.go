@@ -724,7 +724,7 @@ func TestMapSubmitResult_EveryViolationIsKeptAndCountedOnceWhateverTheFilesAndTh
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {
-			got := judgeworkspace.MapSubmitResult(submit.Result{Delta: each.delta}, collected, "web", judgeworkspace.Options{Absolute: each.absolute})
+			got := judgeworkspace.MapSubmitResult(submit.Result{Counters: finalize.Counters{ViolationsCount: 2}, Delta: each.delta}, collected, "web", judgeworkspace.Options{Absolute: each.absolute})
 
 			assert.Equal(t, 2, got.ViolationsCount)
 			assert.Len(t, got.Violations, 3)

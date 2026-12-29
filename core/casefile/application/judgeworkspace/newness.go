@@ -53,13 +53,13 @@ type Newness struct {
 	TotalViolations    int
 }
 
-func newnessOf(collected collectevidence.Result, delta finalize.Delta, absolute bool) Newness {
+func newnessOf(collected collectevidence.Result, counters finalize.Counters, delta finalize.Delta, absolute bool) Newness {
 	if absolute {
-		return Newness{Findings: AbsoluteRun, Violations: AbsoluteRun, TotalViolations: distinctViolations(collected.Violations)}
+		return Newness{Findings: AbsoluteRun, Violations: AbsoluteRun, TotalViolations: counters.ViolationsCount}
 	}
 	newness := Newness{
 		NewFindings:   collected.FindingsCount,
-		NewViolations: distinctViolations(collected.Violations),
+		NewViolations: counters.ViolationsCount,
 	}
 	if delta.HasPreviousFindings {
 		newness.Findings = Compared

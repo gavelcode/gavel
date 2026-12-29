@@ -124,7 +124,7 @@ func (h *Handler) judge(ctx context.Context, run *finalization, cmd Command) (Re
 	}
 	percent, measured := observed.Coverage().Percent()
 	found, compared := run.caseFile.Changes()
-	counters := buildCounters(percent, measured, len(observed.Fingerprints()), found, compared)
+	counters := buildCounters(percent, measured, observed, found, compared)
 
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
@@ -145,7 +145,7 @@ func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verd
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
 		Verdict:    toVerdictView(stored, &run.caseFile),
-		Counters:   buildCounters(percent, measured, len(observed.Fingerprints()), found, compared),
+		Counters:   buildCounters(percent, measured, observed, found, compared),
 		Delta:      deltaFromChanges(found, compared),
 	}, nil
 }
@@ -191,8 +191,8 @@ func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
 	return finalization{caseFile: caseFile, policy: policy}, nil
 }
 
-func buildCounters(coveragePercent float64, measured bool, findingsCount int, found changes.Changes, compared bool) Counters {
-	out := Counters{FindingsCount: findingsCount}
+func buildCounters(coveragePercent float64, measured bool, observed standing.Standing, found changes.Changes, compared bool) Counters {
+	out := Counters{FindingsCount: len(observed.Fingerprints()), ViolationsCount: len(observed.ViolationIDs())}
 	if measured {
 		out.CoveragePercent = &coveragePercent
 	}

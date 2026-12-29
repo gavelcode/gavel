@@ -20,8 +20,6 @@ const (
 
 var (
 	selfModuleRe      = regexp.MustCompile(`module\s*\(\s*name\s*=\s*"gavel(_tools)?"`)
-	bazelDepCallRe    = regexp.MustCompile(`(?m)^[ \t]*bazel_dep\s*\([^)]*\)`)
-	gavelToolsNameRe  = regexp.MustCompile(`\bname\s*=\s*"gavel_tools"`)
 	depVersionValueRe = regexp.MustCompile(`(\bversion\s*=\s*")[^"]*(")`)
 )
 
@@ -109,7 +107,7 @@ func (i *Installer) installModule(root string, tooling []string, declarations ma
 
 	moduleChanged := false
 	if !isSelfModule(root) && !declaredOutside(declarations, "gavel_tools", GavelModule, "MODULE.bazel") {
-		changed, err := ensureGavelToolsDep(root)
+		changed, err := ensureGavelToolsDep(root, slices.Contains(declarations["gavel_tools"], "MODULE.bazel"))
 		if err != nil {
 			return nil, err
 		}
@@ -253,29 +251,36 @@ func ensureRegistryLines(root string) (bool, error) {
 	return true, nil
 }
 
-func ensureGavelToolsDep(root string) (bool, error) {
-	path := filepath.Join(root, "MODULE.bazel")
-	existing, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
-		return false, fmt.Errorf("read MODULE.bazel: %w", err)
-	}
-
-	declared := false
-	updated := bazelDepCallRe.ReplaceAllStringFunc(string(existing), func(call string) string {
-		if !gavelToolsNameRe.MatchString(call) {
-			return call
-		}
-		declared = true
-		return depVersionValueRe.ReplaceAllString(call, "${1}"+gavelToolsVersion+"${2}")
-	})
-
+func ensureGavelToolsDep(root string, declared bool) (bool, error) {
 	if !declared {
 		return ensureIncludeLine(root, "MODULE.bazel", gavelDepLine)
 	}
-	if updated == string(existing) {
+	path := filepath.Join(root, "MODULE.bazel")
+	existing, err := os.ReadFile(path)
+	if err != nil {
+		return false, fmt.Errorf("read MODULE.bazel: %w", err)
+	}
+
+	source := string(existing)
+	var updated strings.Builder
+	copied := 0
+	for _, dep := range moduledeps.Locate(source) {
+		if dep.Name != "gavel_tools" {
+			continue
+		}
+		span := depVersionValueRe.FindStringSubmatchIndex(dep.Code)
+		if span == nil {
+			continue
+		}
+		updated.WriteString(source[copied : dep.Start+span[3]])
+		updated.WriteString(gavelToolsVersion)
+		copied = dep.Start + span[4]
+	}
+	updated.WriteString(source[copied:])
+	if updated.String() == source {
 		return false, nil
 	}
-	if err := os.WriteFile(path, []byte(updated), filePermission); err != nil {
+	if err := os.WriteFile(path, []byte(updated.String()), filePermission); err != nil {
 		return false, fmt.Errorf("write MODULE.bazel: %w", err)
 	}
 	return true, nil

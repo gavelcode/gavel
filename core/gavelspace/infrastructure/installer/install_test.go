@@ -746,6 +746,19 @@ func TestInstall_GavelToolsDeclaration(t *testing.T) {
 	}
 }
 
+func TestInstall_AParenthesisInACommentInsideTheCallIsNotTheEndOfTheCall(t *testing.T) {
+	existing := `module(name = "consumer-app", version = "1.0.0")` + "\n" +
+		"bazel_dep(\n    # (pinned by hand)\n    name = \"gavel_tools\",\n    version = \"0.3.6\",\n)\n"
+	root := setupWorkspace(t, existing)
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+
+	require.NoError(t, err)
+	module := readFile(t, filepath.Join(root, "MODULE.bazel"))
+	assert.Equal(t, 1, strings.Count(module, `"gavel_tools"`))
+	assert.Contains(t, module, "# (pinned by hand)\n    name = \"gavel_tools\",\n    version = \"0.9.0\",\n)")
+}
+
 func TestInstall_CurrentGavelToolsPin_IsNotReportedAsChanged(t *testing.T) {
 	existing := `module(name = "consumer-app", version = "1.0.0")` + "\n" +
 		"bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.9.0\",\n)\n"

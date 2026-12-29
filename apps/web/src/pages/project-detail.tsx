@@ -342,7 +342,7 @@ export function ProjectDetailPage() {
             stale={findingsStale}
             onRetry={reloadFindings}
             isEmpty={findings.length === 0}
-            empty={<p className="text-xs text-muted-foreground">{project.totalFindings === null ? NOBODY_LOOKED : "No findings"}</p>}
+            empty={<p className="text-xs text-muted-foreground">{never ? "Not analysed yet" : project.totalFindings === null ? NOBODY_LOOKED : "No findings"}</p>}
           >
             <div className="divide-y divide-border">
               {findings.map((f) => (

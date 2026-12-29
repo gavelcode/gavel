@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { Routes, Route } from "react-router-dom";
 import { http, HttpResponse } from "msw";
 import { renderApp } from "@/test/render";
@@ -21,7 +21,7 @@ describe("a run where nobody looked for findings", () => {
   it("shows a dash in every card, not a zero", async () => {
     server.use(
       http.get("/api/v1/casefiles/:id", () => HttpResponse.json(runBody())),
-      http.get("/api/v1/casefiles/:id/findings", () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get("/api/v1/findings", () => HttpResponse.json({ items: [], next_cursor: null })),
     );
     renderApp(
       <Routes>
@@ -33,7 +33,8 @@ describe("a run where nobody looked for findings", () => {
     for (const label of ["Total", "New", "Existing", "Resolved"]) {
       expect(within(card(label)).getByText("—")).toBeInTheDocument();
     }
-    expect((await screen.findAllByText("Nobody looked for findings in this run")).length).toBeGreaterThan(0);
+    await screen.findByRole("heading", { name: "Nobody looked for findings in this run" });
+    expect(screen.getAllByText("Nobody looked for findings in this run")).toHaveLength(1);
     expect(screen.queryByText(/0 finding\(s\)/)).not.toBeInTheDocument();
     expect(screen.queryByText("No findings")).not.toBeInTheDocument();
   });
@@ -76,5 +77,30 @@ describe("a project where nobody looked for findings", () => {
     expect((await screen.findAllByText("Nobody looked for findings in this run")).length).toBe(2);
     expect(screen.queryByText("No findings")).not.toBeInTheDocument();
     expect(screen.queryByText("— findings")).not.toBeInTheDocument();
+  });
+});
+
+describe("a project never analysed", () => {
+  it("says not analysed yet in its list of findings, as at the top", async () => {
+    server.use(
+      http.get("/api/v1/projects/:key", () =>
+        HttpResponse.json({
+          id: "proj-1", key: "infra", name: "Infra", default_branch: "main", latest_verdict: "", total_findings: null,
+          created_at: "2025-01-01T00:00:00Z", target_pattern: "//...", languages: [],
+          quality_gate_rules: [{ subtype: "coverage", strategy_type: "min_percentage" }],
+          quality_gate_decided: true, severity_counts: {},
+        }),
+      ),
+      http.get("/api/v1/casefiles", () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get("/api/v1/findings", () => HttpResponse.json({ items: [], next_cursor: null })),
+    );
+    renderApp(
+      <Routes>
+        <Route path="/projects/:key" element={<ProjectDetailPage />} />
+      </Routes>,
+      { route: "/projects/infra" },
+    );
+    await waitFor(() => expect(screen.getAllByText("Not analysed yet")).toHaveLength(2));
+    expect(screen.queryByText("No findings")).not.toBeInTheDocument();
   });
 });

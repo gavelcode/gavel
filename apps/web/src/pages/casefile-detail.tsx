@@ -9,7 +9,6 @@ import { CaseFileSummaryCards } from "@/entities/casefile/ui/casefile-summary-ca
 import { RulingsCard } from "@/entities/casefile/ui/rulings-card";
 import { AbsoluteBadge } from "@/entities/casefile/ui/absolute-badge";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
-import { NOBODY_LOOKED } from "@/entities/finding/not-looked";
 import { FindingsTable } from "@/entities/finding/ui/findings-table";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
@@ -168,9 +167,9 @@ export function CaseFileDetailPage() {
           aria-label="Filter by file path"
         />
 
-        {!isError && !isLoading && (
+        {!isError && !isLoading && caseFile?.totalFindings !== null && (
           <span className="text-sm text-muted-foreground">
-            {caseFile?.totalFindings === null ? NOBODY_LOOKED : `${filteredFindings.length} finding(s)`}
+            {filteredFindings.length} finding(s)
           </span>
         )}
       </div>

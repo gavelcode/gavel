@@ -81,8 +81,6 @@ go_library(
         "//core/casefile/infrastructure/projectpolicy",
         "//core/casefile/userinterface/api",
         "//core/casefile/userinterface/api/source",
-        "//core/gavelspace/infrastructure/projectcatalog",
-        "//core/gavelspace/infrastructure/projectrefs",
         "//core/organization/application/adduser",
         "//core/organization/application/admituser",
         "//core/organization/application/changeemail",

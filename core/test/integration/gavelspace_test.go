@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/usegavel/gavel/core/project/application/getkeys"
+
 	"github.com/usegavel/gavel/core/project/projecttest"
 
 	"github.com/stretchr/testify/assert"
@@ -71,7 +73,7 @@ func TestGavelspaceLifecycle_RegisterProject(t *testing.T) {
 	gsName := mustCreateGavelspace(t, gsRepo, "register-gs")
 	projectID := mustCreateProject(t, projRepo, "register-proj")
 
-	regHandler := registerproject.NewHandler(gsRepo, knownProject(t, projectID))
+	regHandler := registerproject.NewHandler(gsRepo, getkeys.NewHandler(knownProject(t, projectID)))
 	regCmd, err := registerproject.NewCommand(testTenant, gsName, projectID)
 	require.NoError(t, err)
 
@@ -97,7 +99,7 @@ func TestGavelspaceLifecycle_RegisterAndRemoveProject(t *testing.T) {
 	gsName := mustCreateGavelspace(t, gsRepo, "remove-gs")
 	projectID := mustCreateProject(t, projRepo, "remove-proj")
 
-	regHandler := registerproject.NewHandler(gsRepo, knownProject(t, projectID))
+	regHandler := registerproject.NewHandler(gsRepo, getkeys.NewHandler(knownProject(t, projectID)))
 	regCmd, err := registerproject.NewCommand(testTenant, gsName, projectID)
 	require.NoError(t, err)
 	_, err = regHandler.Execute(ctx, regCmd)
@@ -126,7 +128,7 @@ func TestGavelspaceLifecycle_RejectDuplicateRegistration(t *testing.T) {
 	gsName := mustCreateGavelspace(t, gsRepo, "dup-gs")
 	projectID := mustCreateProject(t, projRepo, "dup-proj")
 
-	regHandler := registerproject.NewHandler(gsRepo, knownProject(t, projectID))
+	regHandler := registerproject.NewHandler(gsRepo, getkeys.NewHandler(knownProject(t, projectID)))
 
 	regCmd, err := registerproject.NewCommand(testTenant, gsName, projectID)
 	require.NoError(t, err)

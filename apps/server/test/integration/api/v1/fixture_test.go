@@ -55,7 +55,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	sourcev1 "github.com/usegavel/gavel/core/casefile/userinterface/api/source"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectcatalog"
 	"github.com/usegavel/gavel/core/organization/application/changemember"
 	"github.com/usegavel/gavel/core/organization/application/listmembers"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
@@ -87,6 +86,7 @@ import (
 	projectgetid "github.com/usegavel/gavel/core/project/application/getid"
 	projectgetkeys "github.com/usegavel/gavel/core/project/application/getkeys"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
+	projectgetsummaries "github.com/usegavel/gavel/core/project/application/getsummaries"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
@@ -177,7 +177,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	gsRemoveH := gsremoveproject.NewHandler(gsStore)
 	gsDeleteH := gsdelete.NewHandler(gsStore)
 	gsListH := gslist.NewHandler(gsStore)
-	gsGetH := gsget.NewHandler(gsStore, gsStore)
+	gsGetH := gsget.NewHandler(gsStore, projectgetsummaries.NewHandler(gsStore, noAnalyses{}))
 
 	projStore := newProjectStore(clock)
 	projStore.limits = limits
@@ -185,9 +185,8 @@ func newTestFixture(t *testing.T) *testFixture {
 	projListH := projectlist.NewHandler(projStore, noAnalyses{})
 	projGetH := projectgetbykey.NewHandler(projStore, noAnalyses{})
 	projIDH := projectgetid.NewHandler(projStore)
-	gsProjects := projectcatalog.New(projectgetkeys.NewHandler(projStore), projIDH)
-	gsRegisterH := gsregisterproject.NewHandler(gsStore, gsProjects)
-	gsDeclareH := gsdeclare.NewHandler(gsStore, gsProjects)
+	gsRegisterH := gsregisterproject.NewHandler(gsStore, projectgetkeys.NewHandler(projStore))
+	gsDeclareH := gsdeclare.NewHandler(gsStore, projIDH)
 	projCreateH := projectcreate.NewHandler(projRepo)
 	projAdoptGateH := adoptinitialgate.NewHandler(projRepo)
 	projUpdDefaultBranchH := updatedefaultbranch.NewHandler(projRepo)

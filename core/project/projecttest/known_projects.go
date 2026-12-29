@@ -2,8 +2,10 @@ package projecttest
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -24,27 +26,28 @@ func (projects *KnownProjects) Know(key string, id projectvo.ProjectID) {
 	projects.ByKey[key] = id
 }
 
-func (projects *KnownProjects) Exists(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID) (bool, error) {
-	if projects.Err != nil {
-		return false, projects.Err
-	}
-	for _, id := range projects.ByKey {
-		if id.Equal(projectID) {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func (projects *KnownProjects) IDsOf(_ context.Context, _ tenant.TenantID, keys []projectvo.Key) (map[string]projectvo.ProjectID, error) {
+func (projects *KnownProjects) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
 	if projects.Err != nil {
 		return nil, projects.Err
 	}
-	found := make(map[string]projectvo.ProjectID, len(keys))
-	for _, key := range keys {
-		if id, ok := projects.ByKey[key.String()]; ok {
-			found[key.String()] = id
+	keys := make(map[string]string, len(projectIDs))
+	for key, id := range projects.ByKey {
+		for _, asked := range projectIDs {
+			if id.Equal(asked) {
+				keys[id.String()] = key
+			}
 		}
 	}
-	return found, nil
+	return keys, nil
+}
+
+func (projects *KnownProjects) IDOf(_ context.Context, _ tenant.TenantID, key string) (string, error) {
+	if projects.Err != nil {
+		return "", projects.Err
+	}
+	id, ok := projects.ByKey[key]
+	if !ok {
+		return "", fmt.Errorf("%w: %s", failure.New("project not found", failure.NotFound), key)
+	}
+	return id.String(), nil
 }

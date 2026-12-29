@@ -65,6 +65,7 @@ go_test(
         "//core/project/application/gavelspace/create",
         "//core/project/application/gavelspace/registerproject",
         "//core/project/application/gavelspace/removeproject",
+        "//core/project/application/getkeys",
         "//core/project/application/getpolicy",
         "//core/project/application/updatelanguages",
         "//core/project/application/updatequalitygate",

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/usegavel/gavel/core/project/application/getkeys"
+
 	"github.com/usegavel/gavel/core/project/projecttest"
 
 	"github.com/google/uuid"
@@ -62,7 +64,7 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 
 	createGS := gscreate.NewHandler(gavelspaceRepo)
 	known := projecttest.NewKnownProjects()
-	registerH := gsregister.NewHandler(gavelspaceRepo, known)
+	registerH := gsregister.NewHandler(gavelspaceRepo, getkeys.NewHandler(known))
 
 	return crossBCFixture{
 		projectRepo:    projectRepo,

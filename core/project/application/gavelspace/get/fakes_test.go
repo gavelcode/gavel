@@ -6,6 +6,10 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/gavelspace/get"
+	"github.com/usegavel/gavel/core/project/application/getsummaries"
+	"github.com/usegavel/gavel/core/project/application/latestanalysis"
+	"github.com/usegavel/gavel/core/project/application/list"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type fakeGavelspaceGetter struct {
@@ -25,18 +29,34 @@ func (f *fakeGavelspaceGetter) GetByName(_ context.Context, _ tenant.TenantID, n
 	return f.result, nil
 }
 
-type fakeProjectRefs struct {
-	mu    sync.Mutex
-	refs  []get.ProjectRefView
-	err   error
-	calls [][]string
+type fakeSummaries struct {
+	mu        sync.Mutex
+	summaries []list.ProjectSummary
+	err       error
+	tenantID  tenant.TenantID
+	calls     [][]string
 }
 
-func (f *fakeProjectRefs) RefsOf(_ context.Context, _ tenant.TenantID, projectIDs []string) ([]get.ProjectRefView, error) {
+func (f *fakeSummaries) SummariesOrderedByName(_ context.Context, tenantID tenant.TenantID, projectIDs []valueobjects.ProjectID) ([]list.ProjectSummary, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, projectIDs)
-	return f.refs, f.err
+	asked := make([]string, 0, len(projectIDs))
+	for _, projectID := range projectIDs {
+		asked = append(asked, projectID.String())
+	}
+	f.tenantID = tenantID
+	f.calls = append(f.calls, asked)
+	return f.summaries, f.err
+}
+
+type fakeAnalyses map[string]latestanalysis.Analysis
+
+func (f fakeAnalyses) OfProjects(context.Context, tenant.TenantID, []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
+	return f, nil
+}
+
+func projectsOf(summaries *fakeSummaries, analyses latestanalysis.Finder) *getsummaries.Handler {
+	return getsummaries.NewHandler(summaries, analyses)
 }
 
 const testTenant = "22222222-2222-2222-2222-222222222222"

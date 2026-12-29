@@ -21,6 +21,8 @@ import (
 	gslist "github.com/usegavel/gavel/core/project/application/gavelspace/list"
 	gsregisterproject "github.com/usegavel/gavel/core/project/application/gavelspace/registerproject"
 	gsremoveproject "github.com/usegavel/gavel/core/project/application/gavelspace/removeproject"
+	"github.com/usegavel/gavel/core/project/application/getid"
+	"github.com/usegavel/gavel/core/project/application/getkeys"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	gavelspace "github.com/usegavel/gavel/core/project/userinterface/api/gavelspace"
 )
@@ -39,10 +41,10 @@ func newWorld(listFinder *fakeListFinder, getFinder *fakeGetFinder) world {
 	return world{repo: repo, projects: projects, handler: gavelspace.New(gavelspace.Deps{
 		ListGavelspaces:           gslist.NewHandler(listFinder),
 		CreateGavelspace:          gscreate.NewHandler(repo),
-		GetGavelspace:             gsget.NewHandler(getFinder, getFinder),
+		GetGavelspace:             gsget.NewHandler(getFinder, getFinder.summaries()),
 		DeleteGavelspace:          gsdelete.NewHandler(repo),
-		DeclareGavelspace:         gsdeclare.NewHandler(repo, projects),
-		RegisterGavelspaceProject: gsregisterproject.NewHandler(repo, projects),
+		DeclareGavelspace:         gsdeclare.NewHandler(repo, getid.NewHandler(projects)),
+		RegisterGavelspaceProject: gsregisterproject.NewHandler(repo, getkeys.NewHandler(projects)),
 		RemoveGavelspaceProject:   gsremoveproject.NewHandler(repo),
 	})}
 }
@@ -493,10 +495,10 @@ func TestNewPanicsWhenAHandlerIsMissing(t *testing.T) {
 		return gavelspace.Deps{
 			ListGavelspaces:           gslist.NewHandler(&fakeListFinder{}),
 			CreateGavelspace:          gscreate.NewHandler(repo),
-			GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}, &fakeGetFinder{}),
+			GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}, (&fakeGetFinder{}).summaries()),
 			DeleteGavelspace:          gsdelete.NewHandler(repo),
-			DeclareGavelspace:         gsdeclare.NewHandler(repo, projects),
-			RegisterGavelspaceProject: gsregisterproject.NewHandler(repo, projects),
+			DeclareGavelspace:         gsdeclare.NewHandler(repo, getid.NewHandler(projects)),
+			RegisterGavelspaceProject: gsregisterproject.NewHandler(repo, getkeys.NewHandler(projects)),
 			RemoveGavelspaceProject:   gsremoveproject.NewHandler(repo),
 		}
 	}

@@ -6,30 +6,33 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/gavelspace/revisegavelspace"
+	"github.com/usegavel/gavel/core/project/application/getid"
 	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Handler struct {
-	reviser  *revisegavelspace.Reviser
-	projects Projects
+	reviser *revisegavelspace.Reviser
+	ids     *getid.Handler
 }
 
-func NewHandler(gavelspaces repositories.GavelspaceRepository, projects Projects) *Handler {
+func NewHandler(gavelspaces repositories.GavelspaceRepository, ids *getid.Handler) *Handler {
 	if gavelspaces == nil {
 		panic("declare: gavelspaces repository must not be nil")
 	}
-	if projects == nil {
-		panic("declare: projects must not be nil")
+	if ids == nil {
+		panic("declare: getid handler must not be nil")
 	}
-	return &Handler{reviser: revisegavelspace.NewReviser(gavelspaces), projects: projects}
+	return &Handler{reviser: revisegavelspace.NewReviser(gavelspaces), ids: ids}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	keys := cmd.ProjectKeys()
-	found, err := h.projects.IDsOf(ctx, cmd.TenantID(), keys)
+	found, err := h.idsOf(ctx, cmd.TenantID(), keys)
 	if err != nil {
 		return Result{}, fmt.Errorf("find the projects of the declaration: %w", err)
 	}
@@ -69,4 +72,27 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("declare gavelspace %s: %w", cmd.Name(), err)
 	}
 	return Result{Created: revision.Created, Added: added, Events: revision.Events}, nil
+}
+
+func (h *Handler) idsOf(ctx context.Context, tenantID tenant.TenantID, keys []projectvo.Key) (map[string]projectvo.ProjectID, error) {
+	found := make(map[string]projectvo.ProjectID, len(keys))
+	for _, key := range keys {
+		query, err := getid.NewQuery(tenantID.String(), key.String())
+		if err != nil {
+			return nil, fmt.Errorf("project id query: %w", err)
+		}
+		result, err := h.ids.Execute(ctx, query)
+		if failure.Of(err) == failure.NotFound {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("id of project %q: %w", key, err)
+		}
+		id, err := projectvo.ParseProjectID(result.ID)
+		if err != nil {
+			return nil, unreadableProjectError{key: key.String(), cause: fmt.Errorf("id: %w", err)}
+		}
+		found[key.String()] = id
+	}
+	return found, nil
 }

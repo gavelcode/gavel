@@ -63,8 +63,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	sourcev1 "github.com/usegavel/gavel/core/casefile/userinterface/api/source"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectcatalog"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -338,9 +336,8 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	updateDefaultBranchH := updatedefaultbranch.NewHandler(coreProjectRepo)
 	updateLangsH := updatelanguages.NewHandler(coreProjectRepo)
 	gsCreateH := gscreate.NewHandler(gavelspaceRepo)
-	gsProjects := projectcatalog.New(projectgetkeys.NewHandler(sqlProjectQuery), projectgetid.NewHandler(sqlProjectQuery))
-	gsRegisterH := gsregisterproject.NewHandler(gavelspaceRepo, gsProjects)
-	gsDeclareH := gsdeclare.NewHandler(gavelspaceRepo, gsProjects)
+	gsRegisterH := gsregisterproject.NewHandler(gavelspaceRepo, projectgetkeys.NewHandler(sqlProjectQuery))
+	gsDeclareH := gsdeclare.NewHandler(gavelspaceRepo, projectgetid.NewHandler(sqlProjectQuery))
 	gsDeleteH := gsdelete.NewHandler(gavelspaceRepo)
 	gsRemoveH := gsremoveproject.NewHandler(gavelspaceRepo)
 	latestVerdictH := latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(dbConn))
@@ -370,7 +367,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	plListH := pleadinglist.NewHandler(sqlPleadingQuery, pleadinggavelspaces.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery)), pleadingVerdicts, pleadingKeys, pleadingProjects)
 	plGetH := pleadingget.NewHandler(sqlPleadingQuery, pleadingVerdicts, pleadingKeys)
 	gsListH := gslist.NewHandler(sqlGavelspaceQuery)
-	gsGetH := gsget.NewHandler(sqlGavelspaceQuery, projectrefs.New(projectgetsummaries.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)))
+	gsGetH := gsget.NewHandler(sqlGavelspaceQuery, projectgetsummaries.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery))
 
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{

@@ -19,7 +19,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -309,7 +308,7 @@ func TestGetHandlerAnswersWithTheKeyNameAndLatestVerdictOfEachProjectOrderedByNa
 	insertGavelspaceWithProjects(t, testDB, "verdict-test", []projectagg.Project{zeta, judged})
 	handler := gsget.NewHandler(
 		gspostgres.NewGavelspaceFinder(testDB),
-		projectrefs.New(projectgetsummaries.NewHandler(projectpostgres.NewProjectFinder(testDB), passingAnalyses{judged: judged.ID().String()})),
+		projectgetsummaries.NewHandler(projectpostgres.NewProjectFinder(testDB), passingAnalyses{judged: judged.ID().String()}),
 	)
 	query, err := gsget.NewQuery(testTenantID.String(), "verdict-test")
 	require.NoError(t, err)

@@ -10,6 +10,10 @@ import (
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	gsget "github.com/usegavel/gavel/core/project/application/gavelspace/get"
 	gslist "github.com/usegavel/gavel/core/project/application/gavelspace/list"
+	"github.com/usegavel/gavel/core/project/application/getsummaries"
+	"github.com/usegavel/gavel/core/project/application/latestanalysis"
+	projectlist "github.com/usegavel/gavel/core/project/application/list"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var (
@@ -46,8 +50,24 @@ func (f *fakeGetFinder) GetByName(_ context.Context, _ tenant.TenantID, _ string
 	return &gsget.Record{Name: f.detail.Name, ProjectIDs: ids, CreatedAt: f.detail.CreatedAt}, nil
 }
 
-func (f *fakeGetFinder) RefsOf(_ context.Context, _ tenant.TenantID, _ []string) ([]gsget.ProjectRefView, error) {
-	return f.detail.Projects, nil
+func (f *fakeGetFinder) SummariesOrderedByName(_ context.Context, _ tenant.TenantID, _ []projectvo.ProjectID) ([]projectlist.ProjectSummary, error) {
+	summaries := make([]projectlist.ProjectSummary, 0, len(f.detail.Projects))
+	for _, project := range f.detail.Projects {
+		summaries = append(summaries, projectlist.ProjectSummary{ID: project.ID, Key: project.Key, Name: project.Name, DefaultBranch: project.DefaultBranch})
+	}
+	return summaries, nil
+}
+
+func (f *fakeGetFinder) OfProjects(_ context.Context, _ tenant.TenantID, _ []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
+	analyses := make(map[string]latestanalysis.Analysis, len(f.detail.Projects))
+	for _, project := range f.detail.Projects {
+		analyses[project.ID] = latestanalysis.Analysis{Branch: project.AnalysedBranch, StandsIn: project.AnalysedBranch != "", Verdict: project.LatestVerdict, JudgedByGate: project.JudgedByGate}
+	}
+	return analyses, nil
+}
+
+func (f *fakeGetFinder) summaries() *getsummaries.Handler {
+	return getsummaries.NewHandler(f, f)
 }
 
 func testSummary() gslist.GavelspaceSummary {

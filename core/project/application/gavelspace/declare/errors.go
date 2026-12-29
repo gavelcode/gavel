@@ -1,6 +1,7 @@
 package declare
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/usegavel/gavel/core/platform/domain/failure"
@@ -24,3 +25,16 @@ func (e unknownProjectsError) Error() string {
 func (e unknownProjectsError) Kind() failure.Kind { return failure.NotFound }
 
 func (e unknownProjectsError) Unwrap() error { return ErrUnknownProject }
+
+type unreadableProjectError struct {
+	key   string
+	cause error
+}
+
+func (e unreadableProjectError) Error() string {
+	return fmt.Sprintf("stored project %s cannot be read: %v", e.key, e.cause)
+}
+
+func (e unreadableProjectError) Kind() failure.Kind { return failure.Internal }
+
+func (e unreadableProjectError) Unwrap() error { return e.cause }

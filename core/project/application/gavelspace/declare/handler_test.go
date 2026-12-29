@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/gavelspace/declare"
+	"github.com/usegavel/gavel/core/project/application/getid"
 	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -38,7 +39,7 @@ func newFixture(t *testing.T, keys ...string) fixture {
 		ids[key] = projectvo.NewProjectID(uuid.New())
 		projects.Know(key, ids[key])
 	}
-	return fixture{repo: repo, projects: projects, ids: ids, handler: declare.NewHandler(repo, projects)}
+	return fixture{repo: repo, projects: projects, ids: ids, handler: declare.NewHandler(repo, getid.NewHandler(projects))}
 }
 
 func (world fixture) declare(t *testing.T, name string, keys ...string) (declare.Result, error) {
@@ -169,7 +170,7 @@ func TestHandlerSaysWhatFailed(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNilDependencies(t *testing.T) {
-	assert.Panics(t, func() { declare.NewHandler(nil, projecttest.NewKnownProjects()) })
+	assert.Panics(t, func() { declare.NewHandler(nil, getid.NewHandler(projecttest.NewKnownProjects())) })
 	assert.Panics(t, func() { declare.NewHandler(projecttest.NewGavelspaceRepository(), nil) })
 }
 
@@ -185,4 +186,65 @@ func TestDeclaringAProjectThatBelongsToAnotherGavelspaceIsRefusedNamingBoth(t *t
 	_, findErr := world.repo.FindByName(context.Background(), testTenantID, projecttest.GavelspaceID(t, "backend"))
 	require.ErrorIs(t, findErr, gavelspaceagg.ErrGavelspaceNotFound)
 	assert.Len(t, world.stored(t, "shop"), 1)
+}
+
+type tenantIDs struct {
+	owner tenant.TenantID
+	byKey map[string]string
+	err   error
+}
+
+func (finder tenantIDs) IDOf(_ context.Context, tenantID tenant.TenantID, key string) (string, error) {
+	if finder.err != nil {
+		return "", finder.err
+	}
+	id, ok := finder.byKey[key]
+	if !ok || !tenantID.Equal(finder.owner) {
+		return "", fmt.Errorf("%w: %s", failure.New("project not found", failure.NotFound), key)
+	}
+	return id, nil
+}
+
+func declaring(t *testing.T, finder getid.Finder, keys ...string) error {
+	t.Helper()
+	cmd, err := declare.NewCommand(testTenant, "mono", keys)
+	require.NoError(t, err)
+	_, err = declare.NewHandler(projecttest.NewGavelspaceRepository(), getid.NewHandler(finder)).Execute(context.Background(), cmd)
+	return err
+}
+
+func TestDeclaringAnswersForTheKeysThatExistAndNamesTheRest(t *testing.T) {
+	finder := tenantIDs{owner: testTenantID, byKey: map[string]string{"core": uuid.NewString()}}
+
+	err := declaring(t, finder, "core", "ghost")
+
+	require.ErrorIs(t, err, declare.ErrUnknownProject)
+	require.ErrorContains(t, err, "ghost")
+	require.NotContains(t, err.Error(), "core")
+}
+
+func TestDeclaringDoesNotSeeTheProjectsOfAnotherOrganization(t *testing.T) {
+	finder := tenantIDs{owner: tenant.NewTenantID(uuid.New()), byKey: map[string]string{"core": uuid.NewString()}}
+
+	err := declaring(t, finder, "core")
+
+	require.ErrorIs(t, err, declare.ErrUnknownProject)
+}
+
+func TestDeclaringSaysWhyItCouldNotAskForAProject(t *testing.T) {
+	err := declaring(t, tenantIDs{err: errors.New("db down")}, "core")
+
+	require.ErrorContains(t, err, "find the projects of the declaration")
+	require.ErrorContains(t, err, `id of project "core"`)
+	require.ErrorContains(t, err, "db down")
+}
+
+func TestDeclaringAProjectStoredWithAnIdThatIsNotOneIsAFaultOfTheServer(t *testing.T) {
+	finder := tenantIDs{owner: testTenantID, byKey: map[string]string{"core": "p-1"}}
+
+	err := declaring(t, finder, "core")
+
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+	require.ErrorContains(t, err, "stored project core cannot be read: id:")
 }

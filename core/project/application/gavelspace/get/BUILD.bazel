@@ -8,7 +8,6 @@ go_library(
         "gavelspace_detail.go",
         "handler.go",
         "project_ref_view.go",
-        "project_refs.go",
         "query.go",
         "record.go",
     ],
@@ -17,6 +16,7 @@ go_library(
     deps = [
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
+        "//core/project/application/getsummaries",
         "//core/project/domain/valueobjects/gavelspace",
     ],
 )
@@ -31,6 +31,11 @@ go_test(
         ":get",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
+        "//core/project/application/getsummaries",
+        "//core/project/application/latestanalysis",
+        "//core/project/application/list",
+        "//core/project/domain/valueobjects",
+        "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

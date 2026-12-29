@@ -32,20 +32,8 @@ func NewUser(
 	role uservo.Role,
 	createdAt time.Time,
 ) (User, error) {
-	if tenantID.IsZero() {
-		return User{}, fmt.Errorf("%w: a user belongs to a tenant", uservo.ErrInvalidUser)
-	}
-	if email.IsZero() {
-		return User{}, fmt.Errorf("%w: email must not be empty", uservo.ErrInvalidUser)
-	}
-	if role.IsZero() {
-		return User{}, fmt.Errorf("%w: role must not be empty", uservo.ErrInvalidUser)
-	}
-	if err := validateUserFields(displayName, createdAt); err != nil {
-		return User{}, err
-	}
 	userID := uservo.NewUserID(uuid.New())
-	return User{
+	created := User{
 		id:          userID,
 		tenantID:    tenantID,
 		email:       email,
@@ -54,8 +42,12 @@ func NewUser(
 		isActive:    true,
 		createdAt:   createdAt,
 		activeSince: createdAt,
-		events:      []event.DomainEvent{NewUserCreated(userID, tenantID, email, role, createdAt)},
-	}, nil
+	}
+	if err := created.check(); err != nil {
+		return User{}, err
+	}
+	created.events = []event.DomainEvent{NewUserCreated(userID, tenantID, email, role, createdAt)}
+	return created, nil
 }
 
 func NewPendingUser(
@@ -90,19 +82,7 @@ func ReconstituteUser(
 	if err != nil {
 		return User{}, fmt.Errorf("parse display name: %w", err)
 	}
-	if err := validateUserFields(displayNameVO, createdAt); err != nil {
-		return User{}, err
-	}
-	if activeSince.IsZero() {
-		return User{}, fmt.Errorf("%w: activeSince must not be zero", uservo.ErrInvalidUser)
-	}
-	if pending && isActive {
-		return User{}, fmt.Errorf("%w: a pending user cannot be active", uservo.ErrInvalidUser)
-	}
-	if version < 1 {
-		return User{}, fmt.Errorf("%w: a stored user has a version of at least 1, got %d", uservo.ErrInvalidUser, version)
-	}
-	return User{
+	stored := User{
 		id:          userID,
 		tenantID:    tenantID,
 		email:       email,
@@ -113,15 +93,40 @@ func ReconstituteUser(
 		createdAt:   createdAt,
 		activeSince: activeSince,
 		version:     version,
-	}, nil
+	}
+	if err := stored.check(); err != nil {
+		return User{}, err
+	}
+	if pending && isActive {
+		return User{}, fmt.Errorf("%w: a pending user cannot be active", uservo.ErrInvalidUser)
+	}
+	if version < 1 {
+		return User{}, fmt.Errorf("%w: a stored user has a version of at least 1, got %d", uservo.ErrInvalidUser, version)
+	}
+	return stored, nil
 }
 
-func validateUserFields(displayName uservo.DisplayName, createdAt time.Time) error {
-	if displayName.IsZero() {
+func (u *User) check() error {
+	if u.id.IsZero() {
+		return fmt.Errorf("%w: id must not be empty", uservo.ErrInvalidUser)
+	}
+	if u.tenantID.IsZero() {
+		return fmt.Errorf("%w: a user belongs to a tenant", uservo.ErrInvalidUser)
+	}
+	if u.email.IsZero() {
+		return fmt.Errorf("%w: email must not be empty", uservo.ErrInvalidUser)
+	}
+	if u.role.IsZero() {
+		return fmt.Errorf("%w: role must not be empty", uservo.ErrInvalidUser)
+	}
+	if u.displayName.IsZero() {
 		return fmt.Errorf("%w: display name must not be empty", uservo.ErrInvalidUser)
 	}
-	if createdAt.IsZero() {
+	if u.createdAt.IsZero() {
 		return fmt.Errorf("%w: createdAt must not be zero", uservo.ErrInvalidUser)
+	}
+	if u.activeSince.IsZero() {
+		return fmt.Errorf("%w: activeSince must not be zero", uservo.ErrInvalidUser)
 	}
 	return nil
 }

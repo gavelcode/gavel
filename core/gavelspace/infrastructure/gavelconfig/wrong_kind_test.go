@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 )
@@ -54,4 +55,12 @@ func TestParse_AValueOfAnotherKindInAnyPlaceIsSaidWithoutGoTypes(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestParse_AToolListedTwiceIsReportedUnderTooling(t *testing.T) {
+	_, err := gavelconfig.Parse([]byte("name: x\nprojects:\n  - name: a\n    pattern: '//...'\n    tooling:\n      go: [golangci-lint, golangci-lint]\n"))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `tooling: invalid analysis plan: language "go" lists the tool "golangci-lint" more than once`)
+	assert.NotContains(t, err.Error(), "bridges[]")
 }

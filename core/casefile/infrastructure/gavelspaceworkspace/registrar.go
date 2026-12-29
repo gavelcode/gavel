@@ -2,6 +2,7 @@ package gavelspaceworkspace
 
 import (
 	"context"
+	"errors"
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
@@ -36,6 +37,11 @@ func (s *Registrar) Register(ctx context.Context, request declaredworkspace.Requ
 	}
 	opened, err := s.open.Execute(ctx, query)
 	if err != nil {
+		if errors.Is(err, loadgavelspace.ErrInvalidQuery) {
+			if explained, found := loadgavelspace.Explain(request.Workspace, request.ConfigPath, err); found {
+				return declaredworkspace.Workspace{}, gavelspaceError{cause: errors.New(explained)}
+			}
+		}
 		return declaredworkspace.Workspace{}, gavelspaceError{cause: err}
 	}
 	return workspaceOf(opened.View), nil

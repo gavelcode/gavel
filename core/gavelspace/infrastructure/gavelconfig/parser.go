@@ -147,7 +147,8 @@ func buildProject(dto projectDTO, defaultBranch *string) (declaredproject.Projec
 
 func planError(err error) error {
 	var withoutTools analysisplan.LanguageWithoutToolsError
-	if errors.As(err, &withoutTools) {
+	var twice analysisplan.ToolListedTwiceError
+	if errors.As(err, &withoutTools) || errors.As(err, &twice) {
 		return fmt.Errorf("tooling: %w", err)
 	}
 	return fmt.Errorf("bridges[]: %w", err)

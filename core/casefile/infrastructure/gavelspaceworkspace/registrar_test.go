@@ -222,3 +222,12 @@ func TestRegisterRefusesAServerGivenThatIsNotAnAddressInItsOwnWords(t *testing.T
 	require.Error(t, err)
 	assert.EqualError(t, err, `load workspace: --server: invalid server: the address "localhost:8080" must start with http:// or https://`)
 }
+
+func TestRegisterSaysAProjectNotDeclaredWithoutTheNamesOfTheQuery(t *testing.T) {
+	config := writeConfig(t, "name: m\nprojects:\n  - name: backend\n    pattern: //backend/...\n")
+
+	_, err := realRegistrar().Register(context.Background(), declaredworkspace.Request{Workspace: t.TempDir(), ConfigPath: config, Project: "nope"})
+
+	require.Error(t, err)
+	assert.Equal(t, `project "nope" is not declared; the declared projects are: backend`, err.Error())
+}

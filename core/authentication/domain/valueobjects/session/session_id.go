@@ -30,6 +30,7 @@ func ParseSessionID(s string) (SessionID, error) {
 	return SessionID{value: parsedUUID}, nil
 }
 
+func (id SessionID) IsZero() bool           { return id.value == uuid.Nil }
 func (id SessionID) UUID() uuid.UUID        { return id.value }
 func (id SessionID) String() string         { return id.value.String() }
 func (id SessionID) Equal(o SessionID) bool { return id.value == o.value }

@@ -41,17 +41,11 @@ func NewAPIToken(
 	if secret.IsZero() {
 		return APIToken{}, fmt.Errorf("%w: a token needs its secret", apitokenvo.ErrInvalid)
 	}
-	if tenantID.IsZero() || userID.IsZero() {
-		return APIToken{}, fmt.Errorf("%w: a token belongs to a tenant and a user", apitokenvo.ErrInvalid)
-	}
-	if err := validateAPITokenFields(name, scopes, createdAt, expiresAt); err != nil {
-		return APIToken{}, err
-	}
 	apiTokenID := apitokenvo.NewAPITokenID(uuid.New())
 	hash := apitokenvo.HashSecret(secret)
 	scopeCopy := make(apitokenvo.Scopes, len(scopes))
 	copy(scopeCopy, scopes)
-	return APIToken{
+	created := APIToken{
 		id:          apiTokenID,
 		tenantID:    tenantID,
 		userID:      userID,
@@ -61,8 +55,12 @@ func NewAPIToken(
 		scopes:      scopeCopy,
 		createdAt:   createdAt,
 		expiresAt:   expiresAt,
-		events:      []event.DomainEvent{NewIssued(apiTokenID, tenantID, userID, name, createdAt)},
-	}, nil
+	}
+	if err := created.check(); err != nil {
+		return APIToken{}, err
+	}
+	created.events = []event.DomainEvent{NewIssued(apiTokenID, tenantID, userID, name, createdAt)}
+	return created, nil
 }
 
 func ReconstituteAPIToken(
@@ -82,19 +80,13 @@ func ReconstituteAPIToken(
 	if version < 1 {
 		return APIToken{}, fmt.Errorf("%w: a stored token has a version of at least 1, got %d", apitokenvo.ErrInvalid, version)
 	}
-	if strings.TrimSpace(tokenPrefix) == "" {
-		return APIToken{}, fmt.Errorf("%w: tokenPrefix must not be empty", apitokenvo.ErrInvalid)
-	}
 	nameVO, err := apitokenvo.NewName(name)
 	if err != nil {
 		return APIToken{}, fmt.Errorf("naming a stored token: %w", err)
 	}
-	if err := validateAPITokenFields(nameVO, scopes, createdAt, expiresAt); err != nil {
-		return APIToken{}, err
-	}
 	scopeCopy := make(apitokenvo.Scopes, len(scopes))
 	copy(scopeCopy, scopes)
-	return APIToken{
+	stored := APIToken{
 		id:          apiTokenID,
 		tenantID:    tenantID,
 		userID:      userID,
@@ -107,20 +99,36 @@ func ReconstituteAPIToken(
 		lastUsedAt:  lastUsedAt,
 		isRevoked:   isRevoked,
 		version:     version,
-	}, nil
+	}
+	if err := stored.check(); err != nil {
+		return APIToken{}, err
+	}
+	return stored, nil
 }
 
-func validateAPITokenFields(name apitokenvo.Name, scopes apitokenvo.Scopes, createdAt, expiresAt time.Time) error {
-	if name.IsZero() {
+func (token *APIToken) check() error {
+	if token.id.IsZero() {
+		return fmt.Errorf("%w: id must not be empty", apitokenvo.ErrInvalid)
+	}
+	if token.tokenHash.IsZero() {
+		return fmt.Errorf("%w: a token needs its secret hash", apitokenvo.ErrInvalid)
+	}
+	if token.tenantID.IsZero() || token.userID.IsZero() {
+		return fmt.Errorf("%w: a token belongs to a tenant and a user", apitokenvo.ErrInvalid)
+	}
+	if strings.TrimSpace(token.tokenPrefix) == "" {
+		return fmt.Errorf("%w: tokenPrefix must not be empty", apitokenvo.ErrInvalid)
+	}
+	if token.name.IsZero() {
 		return fmt.Errorf("%w: name must not be empty", apitokenvo.ErrInvalid)
 	}
-	if len(scopes) == 0 {
+	if len(token.scopes) == 0 {
 		return fmt.Errorf("%w: scopes must not be empty", apitokenvo.ErrInvalid)
 	}
-	if createdAt.IsZero() {
+	if token.createdAt.IsZero() {
 		return fmt.Errorf("%w: createdAt must not be zero", apitokenvo.ErrInvalid)
 	}
-	if !expiresAt.IsZero() && !expiresAt.After(createdAt) {
+	if !token.expiresAt.IsZero() && !token.expiresAt.After(token.createdAt) {
 		return fmt.Errorf("%w: expiresAt must be zero (never expires) or strictly after createdAt", apitokenvo.ErrInvalid)
 	}
 	return nil

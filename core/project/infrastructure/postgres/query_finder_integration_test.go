@@ -103,7 +103,7 @@ func TestProjectQueryListReturnsErrorOnCancelledContext(t *testing.T) {
 	cancel()
 
 	_, _, err := query.List(ctx, testTenantID, 10, 0)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "begin read of the project list")
 }
 
@@ -230,7 +230,7 @@ func TestProjectQueryGetByKeyReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = query.GetByKey(ctx, testTenantID, "bad-date-key")
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "created_at")
 }
 
@@ -250,7 +250,7 @@ func TestProjectQueryListReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 	require.NoError(t, err)
 
 	_, _, err = query.List(ctx, testTenantID, 10, 0)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "created_at")
 }
 

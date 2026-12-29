@@ -125,7 +125,11 @@ func (r *conflictRepo) Save(_ context.Context, _ aggregates.Project) error {
 }
 
 func (r *conflictRepo) FindByID(ctx context.Context, tenantID tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error) {
-	return r.inner.FindByID(ctx, tenantID, id)
+	project, err := r.inner.FindByID(ctx, tenantID, id)
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("find project by id: %w", err)
+	}
+	return project, nil
 }
 
 func (r *conflictRepo) FindByKey(ctx context.Context, tenantID tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {

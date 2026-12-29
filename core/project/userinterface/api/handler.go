@@ -54,11 +54,11 @@ func (h *Handler) ListProjects(ctx context.Context, req gen.ListProjectsRequestO
 
 	q, err := projectlist.NewQuery(principal.TenantID, limit, offset)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the projects query: %w", err)
 	}
 	res, err := h.deps.ListProjects.Execute(ctx, q)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the projects: %w", err)
 	}
 
 	items := make([]gen.Project, 0, len(res.Items))
@@ -95,7 +95,7 @@ func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectReques
 		case apperr.Validation:
 			return gen.CreateProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("create the project: %w", err)
 		}
 	}
 	return gen.CreateProject201JSONResponse{ProjectId: httpx.ParseUUIDOrZero(res.ProjectID)}, nil
@@ -144,7 +144,7 @@ func (h *Handler) UpdateProjectQualityGate(ctx context.Context, req gen.UpdatePr
 		case apperr.Conflict:
 			return gen.UpdateProjectQualityGate409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("update the quality gate of the project: %w", err)
 		}
 	}
 	return gen.UpdateProjectQualityGate204Response{}, nil
@@ -241,7 +241,7 @@ func (h *Handler) UpdateProjectLanguages(ctx context.Context, req gen.UpdateProj
 		case apperr.Conflict:
 			return gen.UpdateProjectLanguages409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("update the languages of the project: %w", err)
 		}
 	}
 	return gen.UpdateProjectLanguages204Response{}, nil
@@ -250,7 +250,11 @@ func (h *Handler) UpdateProjectLanguages(ctx context.Context, req gen.UpdateProj
 func (h *Handler) fetchProjectDetail(ctx context.Context, tenantID, key string) (*projectgetbykey.ProjectDetail, error) {
 	q, err := projectgetbykey.NewQuery(tenantID, key)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("build the query of the project: %w", err)
 	}
-	return h.deps.GetProject.Execute(ctx, q)
+	detail, err := h.deps.GetProject.Execute(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("get the project %s: %w", key, err)
+	}
+	return detail, nil
 }

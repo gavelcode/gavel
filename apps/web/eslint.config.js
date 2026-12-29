@@ -34,7 +34,6 @@ export default defineConfig([
       },
     },
     rules: {
-      'react-hooks/incompatible-library': 'off',
       '@typescript-eslint/no-unused-vars': unusedVars,
     },
   },
@@ -49,7 +48,6 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
-      'react-hooks/incompatible-library': 'off',
       '@typescript-eslint/no-unused-vars': unusedVars,
     },
   },

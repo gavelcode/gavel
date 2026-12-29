@@ -6,6 +6,7 @@ go_library(
         "arch_policy_loader.go",
         "declaration_error.go",
         "errors.go",
+        "explain.go",
         "file_error.go",
         "finder.go",
         "handler.go",
@@ -31,7 +32,10 @@ go_library(
 
 go_test(
     name = "loadgavelspace_test",
-    srcs = ["handler_test.go"],
+    srcs = [
+        "explain_test.go",
+        "handler_test.go",
+    ],
     deps = [
         ":loadgavelspace",
         "//core/gavelspace/domain/valueobjects",

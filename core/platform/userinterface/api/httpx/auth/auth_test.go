@@ -53,7 +53,7 @@ func newAuthFixture(t *testing.T) (*auth.Middleware, string) {
 			"valid-token": {UserID: "u-1", TenantID: "t-1", Role: "admin", ViaAPIToken: true, Permissions: []string{"submit_results"}, APITokenID: "k-1"},
 		},
 	}
-	cookie := auth.SessionCookie{Name: "session", TTL: 24 * time.Hour}
+	cookie := auth.SessionCookie{Name: "session"}
 	middleware := auth.NewMiddleware(resolver, cookie, func() time.Time { return fixedNow }, discardLogger(), permitNothing{})
 
 	return middleware, "valid-session"

@@ -204,7 +204,7 @@ func TestExplained_TheAdviceOfTheCommandIsAddedAtTheEnd(t *testing.T) {
 		err  error
 		want string
 	}{
-		"structure": {err: judgeworkspace.ErrStructureInvalid, want: "gavel structure invalid — run `gavel init` first"},
+		"structure": {err: judgeworkspace.ErrStructureInvalid, want: "gavel structure invalid — run `gavel validate` to see what is missing and the command that repairs it"},
 		"baseline": {err: judgeworkspace.BaselineOnServerUnreadableError{Server: "https://gavel.example.com", Cause: cause},
 			want: "the baseline on the server https://gavel.example.com could not be read: status 503; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run compares against .gavel/baseline"},
 		"gate": {err: judgeworkspace.GateOnServerUnreadableError{Cause: cause},

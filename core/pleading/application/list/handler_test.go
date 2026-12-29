@@ -258,6 +258,19 @@ func TestExecuteListsTheProjectOfTheKeyGiven(t *testing.T) {
 	assert.Len(t, result.Items, 1)
 }
 
+func TestExecuteOfAProjectIDThatDoesNotExistSaysThatTheProjectWasNotFound(t *testing.T) {
+	fake := &fakePleadingLister{}
+	h := newHandler(fake, &fakeGavelspaces{}, &fakeVerdicts{})
+	query, err := list.NewQuery(testTenant, "99999999-9999-9999-9999-999999999999", "", 10, 0)
+	require.NoError(t, err)
+
+	_, err = h.Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, list.ErrUnknownProject)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+	assert.Zero(t, fake.calls)
+}
+
 func TestExecuteOfAKeyThatDoesNotExistSaysThatTheProjectWasNotFound(t *testing.T) {
 	fake := &fakePleadingLister{}
 	projects := &fakeProjects{err: failure.New("project not found", failure.NotFound)}

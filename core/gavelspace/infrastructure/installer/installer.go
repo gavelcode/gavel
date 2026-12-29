@@ -37,16 +37,27 @@ func NewInstaller() *Installer {
 	return &Installer{}
 }
 
-func (i *Installer) Catalog(tooling []string) []string {
-	return catalog.AspectNames(tooling)
+func (i *Installer) Catalog(selection map[string][]string) []string {
+	var names []string
+	for _, language := range orderedLanguages(selection) {
+		for _, tool := range orderedTools(language) {
+			if !slices.Contains(selection[language], tool) {
+				continue
+			}
+			if aspect, found := catalog.AspectFor(language, tool, nil); found {
+				names = append(names, aspect.Name)
+			}
+		}
+	}
+	return names
 }
 
-func (i *Installer) ModulesFor(workspace string, tooling []string) ([]string, error) {
+func (i *Installer) ModulesFor(workspace string, selection map[string][]string) ([]string, error) {
 	declarations, err := moduledeps.Declarations(workspace)
 	if err != nil {
 		return nil, fmt.Errorf("read the declared dependencies: %w", err)
 	}
-	return modulesToWrite(tooling, declarations), nil
+	return modulesToWrite(selection, declarations), nil
 }
 
 func (i *Installer) Languages() []string {
@@ -101,19 +112,19 @@ func configNameOf(language, tool string) string {
 	return "gavel-" + language + "-" + tool
 }
 
-func orderedLanguages(selected map[string]bool) []string {
+func orderedLanguages(selected map[string][]string) []string {
 	var ordered []string
 	for _, language := range legacyLanguageOrder {
-		if selected[language] {
+		if _, present := selected[language]; present {
 			ordered = append(ordered, language)
 		}
 	}
 	for _, language := range catalog.Languages() {
-		if selected[language] && !slices.Contains(legacyLanguageOrder, language) {
+		if _, present := selected[language]; present && !slices.Contains(legacyLanguageOrder, language) {
 			ordered = append(ordered, language)
 		}
 	}
-	if selected[catalog.CommonTooling] {
+	if _, present := selected[catalog.CommonTooling]; present {
 		ordered = append(ordered, catalog.CommonTooling)
 	}
 	return ordered
@@ -124,11 +135,14 @@ type moduleData struct {
 	Modules []string
 }
 
-func toBazelrcData(tooling []string, bridges []loadgavelspace.BridgeView, deps catalog.Deps) bazelrcData {
+func toBazelrcData(selection map[string][]string, bridges []loadgavelspace.BridgeView, deps catalog.Deps) bazelrcData {
 	var data bazelrcData
-	for _, language := range orderedLanguages(toToolingSet(tooling)) {
+	for _, language := range orderedLanguages(selection) {
 		var group []bazelrcEntry
 		for _, tool := range orderedTools(language) {
+			if !slices.Contains(selection[language], tool) {
+				continue
+			}
 			aspect, found := catalog.AspectFor(language, tool, deps)
 			if !found {
 				continue
@@ -149,26 +163,21 @@ func toBazelrcData(tooling []string, bridges []loadgavelspace.BridgeView, deps c
 	return data
 }
 
-func toModuleData(tooling []string, deps catalog.Deps) moduleData {
+func toModuleData(selection map[string][]string, deps catalog.Deps) moduleData {
 	seen := make(map[string]bool)
 	var modules []string
-	for _, aspect := range catalog.AllAspectsForLanguages(tooling, deps) {
-		if aspect.Module == catalog.CoreModule || seen[aspect.Module] {
-			continue
+	for _, language := range orderedLanguages(selection) {
+		for _, tool := range selection[language] {
+			aspect, found := catalog.AspectFor(language, tool, deps)
+			if !found || aspect.Module == catalog.CoreModule || seen[aspect.Module] {
+				continue
+			}
+			seen[aspect.Module] = true
+			modules = append(modules, aspect.Module)
 		}
-		seen[aspect.Module] = true
-		modules = append(modules, aspect.Module)
 	}
 	sort.Strings(modules)
 	return moduleData{Version: gavelToolsVersion, Modules: modules}
-}
-
-func toToolingSet(tooling []string) map[string]bool {
-	set := make(map[string]bool, len(tooling))
-	for _, t := range tooling {
-		set[t] = true
-	}
-	return set
 }
 
 func renderTemplate(tmpl *template.Template, data any) (string, error) {

@@ -74,10 +74,13 @@ to your `.bazelrc` so Bazel can resolve `gavel_tools`.
 
 **Upgrading later.** Each gavel release is tested against exactly one
 `gavel_tools` version, so let `gavel init` choose it: install the new gavel and
-run `gavel init --from .gavel/gavel.yaml` again. It updates the versions in
-`MODULE.bazel` and `.gavel/gavel.MODULE.bazel`, and keeps your `gavel.yaml`
-(byte for byte, comments included), `architecture.yml` and baselines; a file
-that cannot be used changes nothing.
+run `gavel init --from .gavel/gavel.yaml` again. It moves `gavel_tools` in
+`MODULE.bazel` and the modules of `.gavel/gavel.MODULE.bazel` to that version,
+and keeps your `gavel.yaml` (byte for byte, comments included),
+`architecture.yml` and baselines; a file that cannot be used changes nothing.
+A `gavel_tools_*` module that you declared yourself in `MODULE.bazel` is yours:
+`init` does not touch it, says which ones are at another version, and
+`gavel validate` reports them until you put them at the same version.
 
 ## 3. Verify
 

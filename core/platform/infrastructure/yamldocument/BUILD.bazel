@@ -2,7 +2,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "yamldocument",
-    srcs = ["single.go"],
+    srcs = [
+        "describe.go",
+        "single.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/yamldocument",
     visibility = ["//visibility:public"],
     deps = ["@in_gopkg_yaml_v3//:yaml_v3"],
@@ -10,7 +13,10 @@ go_library(
 
 go_test(
     name = "yamldocument_test",
-    srcs = ["single_test.go"],
+    srcs = [
+        "describe_test.go",
+        "single_test.go",
+    ],
     deps = [
         ":yamldocument",
         "@com_github_stretchr_testify//assert",

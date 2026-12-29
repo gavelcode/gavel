@@ -8,10 +8,9 @@ import (
 type SessionCookie struct {
 	Name   string
 	Secure bool
-	TTL    time.Duration
 }
 
-func (c SessionCookie) Set(w http.ResponseWriter, value string) {
+func (c SessionCookie) Set(w http.ResponseWriter, value string, expires time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     c.Name,
 		Value:    value,
@@ -19,7 +18,7 @@ func (c SessionCookie) Set(w http.ResponseWriter, value string) {
 		HttpOnly: true,
 		Secure:   c.Secure,
 		SameSite: http.SameSiteLaxMode,
-		Expires:  time.Now().Add(c.TTL),
+		Expires:  expires,
 	})
 }
 

@@ -2,9 +2,7 @@ package archconfig
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"sort"
 
@@ -26,14 +24,11 @@ func Parse(data []byte) (archpolicy.Policy, error) {
 	var dto configDTO
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
-	decodeErr := decoder.Decode(&dto)
-	if decodeErr != nil && !errors.Is(decodeErr, io.EOF) {
-		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, decodeErr)
+	if err := decoder.Decode(&dto); err != nil {
+		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, yamldocument.Describe(err))
 	}
-	if decodeErr == nil {
-		if err := yamldocument.RefuseMore(decoder); err != nil {
-			return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, err)
-		}
+	if err := yamldocument.RefuseMore(decoder); err != nil {
+		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, err)
 	}
 	policy, err := mapToDomain(dto)
 	if err != nil {

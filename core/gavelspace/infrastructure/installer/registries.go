@@ -11,7 +11,7 @@ const (
 	bcrRegistryURL   = "https://bcr.bazel.build"
 )
 
-var registryCommands = []string{"common", "build", "fetch"}
+var registryCommands = []string{"always", "common", "build"}
 
 func registryDeclared(root, url string) bool {
 	return registryIn(root, filepath.Join(root, ".bazelrc"), url, map[string]bool{})
@@ -26,7 +26,7 @@ func registryIn(root, path, url string, visited map[string]bool) bool {
 	if err != nil {
 		return false
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	for _, line := range strings.Split(joinContinuedLines(string(data)), "\n") {
 		fields := strings.Fields(line)
 		if comment := indexOfComment(fields); comment >= 0 {
 			fields = fields[:comment]
@@ -77,4 +77,8 @@ func registryFlagIn(flags []string, url string) bool {
 		}
 	}
 	return false
+}
+
+func joinContinuedLines(content string) string {
+	return strings.NewReplacer("\\\r\n", " ", "\\\n", " ").Replace(content)
 }

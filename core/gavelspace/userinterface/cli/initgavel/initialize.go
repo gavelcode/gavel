@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -75,7 +76,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 			if err := printConfigPhase(writer); err != nil {
 				return err
 			}
-			return write(writer, ui.ExistingConfig(placement.DeclaredAt, placement.WrittenTo))
+			return write(writer, ui.ExistingConfig(placement.DeclaredAt, placement.WrittenTo)+ui.RepairAdvice(loadgavelspace.ReapplyCommand(placement.DeclaredAt)))
 		}
 		command, err = asking(workspace, opts, questions)
 	}
@@ -94,7 +95,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		return err
 	}
 	if result.AlreadyDeclared {
-		return write(writer, ui.ExistingConfig(result.ConfigPath, result.WrittenWithForce))
+		return write(writer, ui.ExistingConfig(result.ConfigPath, result.WrittenWithForce)+ui.RepairAdvice(loadgavelspace.ReapplyCommand(result.ConfigPath)))
 	}
 	return printResult(writer, result)
 }
@@ -118,11 +119,11 @@ func asking(workspace string, opts Options, questions Questions) (initworkspace.
 	}
 	name, err := questions.ProjectName(defaultName)
 	if err != nil {
-		return initworkspace.Command{}, fmt.Errorf("ask the project name: %w", err)
+		return initworkspace.Command{}, askFailure("ask the project name", err)
 	}
 	projects, err := questions.Projects()
 	if err != nil {
-		return initworkspace.Command{}, fmt.Errorf("ask the projects: %w", err)
+		return initworkspace.Command{}, askFailure("ask the projects", err)
 	}
 	var options []initworkspace.Option
 	if opts.Config != "" {
@@ -136,6 +137,13 @@ func asking(workspace string, opts Options, questions Questions) (initworkspace.
 		return initworkspace.Command{}, fmt.Errorf("initialize %q: %w", name, err)
 	}
 	return command, nil
+}
+
+func askFailure(doing string, err error) error {
+	if strings.Contains(err.Error(), "TTY") {
+		return errors.New("gavel init needs answers, and there is no terminal to ask them: write the gavel.yaml and run gavel init --from=<its path>, or run gavel init in a terminal")
+	}
+	return fmt.Errorf("%s: %w", doing, err)
 }
 
 func printConfigPhase(writer io.Writer) error {
@@ -185,6 +193,13 @@ func printResult(writer io.Writer, result initworkspace.Result) error {
 	}
 	for _, module := range result.Modules {
 		if err := write(writer, ui.PhaseItem(module, "ADDED", true)); err != nil {
+			return err
+		}
+	}
+
+	for _, other := range result.ByHand {
+		line := other + " is declared by hand at another version than the one gavel_tools has: gavel init leaves it alone."
+		if err := writef(writer, "  %s\n", ui.Dim.Render(line)); err != nil {
 			return err
 		}
 	}

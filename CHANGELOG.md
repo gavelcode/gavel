@@ -212,6 +212,21 @@
   or the one given is not accepted) instead of advising to go on without the
   server.
 
+- **Fixed: the CLI says what it does not understand, and init and validate
+  agree about the Bazel files.** A word that no command takes (`gavel lint
+  a.go`, `gavel judge billing`) is refused, with the flag to use; `gavel init`
+  without a terminal says how to answer without one; a workspace without
+  `gavel.yaml`, a misspelled key, an empty file and a `--project` that is not
+  declared say what is wrong and what to do. `validate` asks only for the
+  modules of the tools a project selects, advises `init` only for what `init`
+  repairs, reports gavel modules declared by hand at another version, and
+  `gavel init` on a declared workspace names the command that repairs it. A
+  tool listed twice in a language is refused (Bazel stops with "aspect added
+  more than once"), and Starlark single quotes and `.bazelrc` lines continued
+  with `\` or set with `always` are read as Bazel reads them.
+- **Fixed: the MCP tools work on the `gavelspace` they are given.** A server
+  started with `bazel run` passed `BUILD_WORKSPACE_DIRECTORY` to the child, so
+  `gavel_validate` answered, and `gavel_init` wrote, in another repository.
 - **Fixed: `gavel lint --target-file` of a file that no analyzer looks at says
   so** (`nobody_analyses` in the JSON, which `gavel_lint_file` prints) instead
   of failing with "at least one evidence is required"; a project without
@@ -492,6 +507,24 @@
   same second no longer leave a random one; when the start is equal the run
   opened last stays. A run stored before the report that stands was marked
   shows its findings once it is judged.
+- **Fixed: a session that lasts too long stops the server at start.**
+  `GAVEL_SESSION_TTL_HOURS` accepts 1 to 8760 (one year); a larger value
+  overflowed and every login answered 400. The error names the variable, the
+  value and the bound.
+
+- **Removed: `GAVEL_DATA_DIR`.** Nothing read the data directory, yet every
+  server command created `./data/analyses` and failed in a read-only folder.
+  A server that has the variable set starts as if it had not.
+
+- **Fixed: `user change-email` with the email the person already has** wrote
+  and said "email changed". It writes nothing and says the person already has it.
+
+- **The API and `gavel-server` answer what is true.** A revoked token is no
+  longer `is_expired`; the token of somebody else and an unknown `project_id`
+  of the pleadings are 404; `DELETE /sessions/current` with an API token is 403,
+  since a token has no session; a pull request sent again without its author
+  keeps the one that was known. `gavel-server` refuses the words it does not
+  understand, and says that it listens only once it does.
 
 - **Fixed: the coverage of a run, the report that stands for a repeated
   finding and the files of an evidence are worked out and stored once.** The

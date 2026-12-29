@@ -37,6 +37,13 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 	events := member.Events()
 	member.ClearEvents()
+	if len(events) == 0 {
+		return Result{
+			UserID:   member.ID().String(),
+			TenantID: member.TenantID().String(),
+			Email:    member.Email().String(),
+		}, nil
+	}
 	if err := h.users.Save(ctx, member); err != nil {
 		return Result{}, fmt.Errorf("save the person with their new email: %w", err)
 	}
@@ -44,6 +51,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		UserID:   member.ID().String(),
 		TenantID: member.TenantID().String(),
 		Email:    member.Email().String(),
+		Changed:  true,
 		Events:   event.EventsFromDomain(events),
 	}, nil
 }

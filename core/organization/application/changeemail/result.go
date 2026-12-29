@@ -6,5 +6,6 @@ type Result struct {
 	UserID   string
 	TenantID string
 	Email    string
+	Changed  bool
 	Events   []event.Event
 }

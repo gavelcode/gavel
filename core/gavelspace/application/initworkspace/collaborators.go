@@ -34,13 +34,14 @@ type WorkspaceFolders interface {
 }
 
 type BazelInstaller interface {
-	Install(workspace string, tooling []string, bridges ...loadgavelspace.BridgeView) (modified map[string]bool, err error)
-	ModulesFor(workspace string, tooling []string) ([]string, error)
+	Install(workspace string, selection map[string][]string, bridges ...loadgavelspace.BridgeView) (modified map[string]bool, err error)
+	ModulesFor(workspace string, selection map[string][]string) ([]string, error)
+	ModulesAtAnotherVersion(workspace string) ([]string, error)
 }
 
 type ToolCatalog interface {
 	loadgavelspace.KnownTools
-	Catalog(tooling []string) (aspects []string)
+	Catalog(selection map[string][]string) (aspects []string)
 }
 
 type Dependencies struct {

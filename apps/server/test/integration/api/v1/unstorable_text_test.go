@@ -136,7 +136,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	_, err = authchangepw.NewHandler(credentials, sessions, hasher, time.Now).Execute(ctx, change)
 	require.NoError(t, err)
 	session := signIn("settled-password-1")
-	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
+	cookie := auth.SessionCookie{Name: "gavel_session"}
 	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens, slog.New(slog.DiscardHandler))), cookie, now, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	projects := projectpostgres.NewRepository(dbConn)
@@ -166,6 +166,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 			ListUserTokens: authlisttokens.NewHandler(members, myTokens),
 			CreateUser:     createUser,
 			Cookie:         cookie,
+			SessionTTL:     time.Hour,
 			DefaultTenant:  bootstrap.DefaultTenantSlug,
 			Now:            now,
 		}),
@@ -309,7 +310,7 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	sessions, tokens, credentials := pgauth.NewSessionRepo(store), pgauth.NewAPITokenRepo(store), pgauth.NewPasswordCredentialRepo(store)
 	hasher, secrets := argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)
 	members := newMembersFor(store, tenants, users)
-	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
+	cookie := auth.SessionCookie{Name: "gavel_session"}
 	resolver := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	middleware := auth.NewMiddleware(resolver, cookie, now, logger, authenticationv1.PasswordChangeGate{})
@@ -326,6 +327,7 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 		ListMyTokens:   authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(store)),
 		CreateUser:     createUser,
 		Cookie:         cookie,
+		SessionTTL:     time.Hour,
 		DefaultTenant:  bootstrap.DefaultTenantSlug,
 		Now:            now,
 	})}

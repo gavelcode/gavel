@@ -27,7 +27,7 @@ func NewCommand(tenantID, userID string, role *string, active *bool, occurredAt 
 		return Command{}, fmt.Errorf("%w: user id: %w", ErrInvalidCommand, err)
 	}
 	if role == nil && active == nil {
-		return Command{}, fmt.Errorf("%w: ask for a role, a state or both", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: send a role, is_active or both", ErrInvalidCommand)
 	}
 	var parsedRole *user.Role
 	if role != nil {

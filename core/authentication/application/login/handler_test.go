@@ -300,7 +300,7 @@ func storedCredential(t *testing.T, s *setup) passwordcredential.PasswordCredent
 }
 
 func TestTheAnswerNamesBothReasonsBecauseItIsTheSameForBoth(t *testing.T) {
-	assert.EqualError(t, login.ErrInvalidCredentials, "invalid credentials, or too many attempts: try again in 15 minutes")
+	assert.EqualError(t, login.ErrInvalidCredentials, "invalid credentials, or too many attempts: "+passwordcredential.LockAdvice)
 }
 
 func TestEveryRefusalDoesTheSameHashingWorkAsAWrongPassword(t *testing.T) {

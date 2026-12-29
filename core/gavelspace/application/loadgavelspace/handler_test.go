@@ -460,12 +460,13 @@ func TestExecute_WithoutFilterDeclaresEveryProjectInTheOrderOfTheFile(t *testing
 }
 
 func TestExecute_FilterNotFoundReturnsError(t *testing.T) {
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{})
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."), declared(t, "web", "//web/..."))}, &fakeRules{})
 
 	_, err := h.Execute(context.Background(), query(t, loadgavelspace.WithProjectFilter("nonexistent")))
 
 	require.ErrorIs(t, err, loadgavelspace.ErrInvalidQuery)
-	assert.Contains(t, err.Error(), `project "nonexistent" not found in config`)
+	assert.Contains(t, err.Error(), `project "nonexistent" is not declared`)
+	assert.Contains(t, err.Error(), "the declared projects are: core, web")
 }
 
 func TestExecute_AProjectTheProjectRulesRefuseIsAnErrorOfTheFile(t *testing.T) {

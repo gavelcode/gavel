@@ -20,7 +20,7 @@ func TestGavelToolsVersionMatchesModuleBazel(t *testing.T) {
 	require.NoError(t, err)
 
 	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
-	_, err = installer.NewInstaller().Install(root, []string{"go"})
+	_, err = installer.NewInstaller().Install(root, allOf("go"))
 	require.NoError(t, err)
 	installed, err := os.ReadFile(filepath.Join(root, "MODULE.bazel"))
 	require.NoError(t, err)

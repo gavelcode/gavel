@@ -44,6 +44,14 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		if err != nil {
 			return Result{}, fmt.Errorf("id of project %s: %w", query.ProjectKey(), err)
 		}
+	} else if !projectID.IsZero() {
+		keys, err := h.keys.KeysOf(ctx, tenantID, []projectvo.ProjectID{projectID})
+		if err != nil {
+			return Result{}, fmt.Errorf("keys of the project %s to list its pleadings: %w", projectID, err)
+		}
+		if _, known := keys[projectID.String()]; !known {
+			return Result{}, fmt.Errorf("%w: %s", ErrUnknownProject, projectID)
+		}
 	}
 	var inProjects []projectvo.ProjectID
 	if query.Gavelspace() != "" {

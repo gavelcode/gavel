@@ -11,8 +11,8 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
 )
 
-func (i *Installer) VerifyStructure(workspacePath string, tooling []string) ([]string, error) {
-	return verifyStructure(workspacePath, tooling, true), nil
+func (i *Installer) VerifyStructure(workspacePath string, selection map[string][]string) ([]string, error) {
+	return verifyStructure(workspacePath, selection, true), nil
 }
 
 func (i *Installer) VerifyStructureWithoutTooling(workspacePath string) ([]string, error) {
@@ -29,13 +29,13 @@ func (s StructureOnly) VerifyStructure(workspacePath string) ([]string, error) {
 	return verifyFiles(workspacePath), nil
 }
 
-func verifyStructure(workspacePath string, tooling []string, toolingKnown bool) []string {
+func verifyStructure(workspacePath string, selection map[string][]string, toolingKnown bool) []string {
 	issues := verifyFiles(workspacePath)
 	if !hasIssue(issues, ".bazelrc") {
 		issues = append(issues, missingRegistries(workspacePath)...)
 	}
 	if _, err := os.Stat(filepath.Join(workspacePath, "MODULE.bazel")); err == nil {
-		issues = append(issues, missingModules(workspacePath, tooling, toolingKnown)...)
+		issues = append(issues, missingModules(workspacePath, selection, toolingKnown)...)
 	}
 	return issues
 }
@@ -81,10 +81,10 @@ func missingRegistries(workspacePath string) []string {
 }
 
 func registryIssue(registry string) string {
-	return fmt.Sprintf(".bazelrc does not set the registry %s (--registry, for common, build or fetch)", registry)
+	return fmt.Sprintf(".bazelrc does not set the registry %s (--registry, for always, common or build)", registry)
 }
 
-func missingModules(workspacePath string, tooling []string, toolingKnown bool) []string {
+func missingModules(workspacePath string, selection map[string][]string, toolingKnown bool) []string {
 	declarations, err := moduledeps.Declarations(workspacePath)
 	if err != nil {
 		return []string{fmt.Sprintf("the module files cannot be read, so the declared dependencies are unknown: %s", err)}
@@ -100,7 +100,7 @@ func missingModules(workspacePath string, tooling []string, toolingKnown bool) [
 	if !toolingKnown {
 		return issues
 	}
-	for _, module := range toModuleData(tooling, deps).Modules {
+	for _, module := range toModuleData(selection, deps).Modules {
 		if !deps[module] {
 			issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is declared neither in MODULE.bazel nor in %s, and the tooling needs it", module, GavelModule))
 		}
@@ -108,10 +108,21 @@ func missingModules(workspacePath string, tooling []string, toolingKnown bool) [
 	return issues
 }
 
+func repairedByInit(files []string) bool {
+	if len(files) < 2 {
+		return false
+	}
+	return countOutsideGavelModule(files) <= 1
+}
+
+func countOutsideGavelModule(files []string) int {
+	return len(files) - strings.Count(strings.Join(files, "\n")+"\n", GavelModule+"\n")
+}
+
 func declaredTwice(declarations map[string][]string) []string {
 	modules := make([]string, 0, len(declarations))
 	for module, files := range declarations {
-		if len(files) > 1 {
+		if repairedByInit(files) {
 			modules = append(modules, module)
 		}
 	}
@@ -121,6 +132,74 @@ func declaredTwice(declarations map[string][]string) []string {
 		issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is declared twice in %s, and Bazel refuses a module declared twice", module, filesOf(declarations[module])))
 	}
 	return issues
+}
+
+func (i *Installer) VerifyByHand(workspacePath string) ([]string, error) {
+	sites, err := moduledeps.Sites(workspacePath)
+	if err != nil {
+		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+	}
+	modules := make([]string, 0, len(sites))
+	for module, where := range sites {
+		files := make([]string, 0, len(where))
+		for _, site := range where {
+			files = append(files, site.File)
+		}
+		if len(files) > 1 && !repairedByInit(files) {
+			modules = append(modules, module)
+		}
+	}
+	slices.Sort(modules)
+	issues := make([]string, 0, len(modules))
+	for _, module := range modules {
+		where := sites[module]
+		last := where[len(where)-1]
+		issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is declared %d times, in files that gavel init does not edit: take line %d of %s out, and keep one declaration", module, len(where), last.Line, last.File))
+	}
+	reference := gavelToolsVersion
+	for _, site := range sites["gavel_tools"] {
+		if site.Version != "" {
+			reference = site.Version
+		}
+	}
+	for _, other := range declaredAtAnotherVersion(sites, reference) {
+		issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is at %s in %s, and gavel_tools is at %s: gavel init does not touch what is declared by hand, so put them at one version", other.module, other.version, other.file, reference))
+	}
+	return issues, nil
+}
+
+type atAnotherVersion struct {
+	module  string
+	version string
+	file    string
+}
+
+func declaredAtAnotherVersion(sites map[string][]moduledeps.Site, reference string) []atAnotherVersion {
+	var others []atAnotherVersion
+	for module, where := range sites {
+		if !strings.HasPrefix(module, catalog.CoreModule+"_") {
+			continue
+		}
+		for _, site := range where {
+			if site.File != GavelModule && site.Version != "" && site.Version != reference {
+				others = append(others, atAnotherVersion{module: module, version: site.Version, file: site.File})
+			}
+		}
+	}
+	slices.SortFunc(others, func(a, b atAnotherVersion) int { return strings.Compare(a.module+a.file, b.module+b.file) })
+	return others
+}
+
+func (i *Installer) ModulesAtAnotherVersion(workspacePath string) ([]string, error) {
+	sites, err := moduledeps.Sites(workspacePath)
+	if err != nil {
+		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+	}
+	var described []string
+	for _, other := range declaredAtAnotherVersion(sites, gavelToolsVersion) {
+		described = append(described, fmt.Sprintf("%s %s in %s", other.module, other.version, other.file))
+	}
+	return described, nil
 }
 
 func filesOf(files []string) string {

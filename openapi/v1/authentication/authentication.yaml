@@ -33,6 +33,12 @@ paths:
           description: Session deleted. Clears the `gavel_session` cookie.
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          description: The caller holds an API token, which has no session. Revoke the token with `DELETE /me/tokens/{id}`.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
 
   /me:
     get:
@@ -158,7 +164,7 @@ paths:
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
-          description: Token does not belong to the current user, or the caller lacks the `admin` scope.
+          description: The caller holds an API token without the `admin` scope.
           content:
             application/json:
               schema:
@@ -295,7 +301,7 @@ components:
           enum: [admin, maintainer, viewer]
         permissions:
           type: array
-          description: What the role may do, in the words of the domain.
+          description: What this credential may do, in the words of the domain; with an API token, what its scopes allow, otherwise what the role allows.
           items:
             type: string
             enum:

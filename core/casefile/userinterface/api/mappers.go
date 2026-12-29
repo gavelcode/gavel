@@ -18,6 +18,7 @@ func caseFileFromSummary(summary casefilelist.CaseFileSummary) gen.CaseFile {
 	caseF := gen.CaseFile{
 		Id:               httpx.ParseUUIDOrZero(summary.ID),
 		ProjectId:        httpx.ParseUUIDOrZero(summary.ProjectID),
+		ProjectKey:       summary.ProjectKey,
 		CommitSha:        summary.CommitSHA,
 		Branch:           summary.Branch,
 		StartedAt:        summary.StartedAt,
@@ -28,6 +29,7 @@ func caseFileFromSummary(summary casefilelist.CaseFileSummary) gen.CaseFile {
 		ResolvedFindings: int32(summary.ResolvedFindings),
 		CreatedAt:        summary.CreatedAt,
 		Absolute:         summary.Absolute,
+		Incomplete:       summary.Incomplete,
 	}
 	if summary.CoveragePercent != nil {
 		cp := *summary.CoveragePercent
@@ -56,6 +58,7 @@ func caseFileDetailFrom(src *casefileget.CaseFileDetail) gen.CaseFileDetail {
 	detail := gen.CaseFileDetail{
 		Id:               httpx.ParseUUIDOrZero(src.ID),
 		ProjectId:        httpx.ParseUUIDOrZero(src.ProjectID),
+		ProjectKey:       src.ProjectKey,
 		CommitSha:        src.CommitSHA,
 		Branch:           src.Branch,
 		StartedAt:        src.StartedAt,

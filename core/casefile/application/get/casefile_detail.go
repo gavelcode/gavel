@@ -9,6 +9,7 @@ import (
 type CaseFileDetail struct {
 	ID               string
 	ProjectID        string
+	ProjectKey       string
 	CommitSHA        string
 	Branch           string
 	StartedAt        time.Time

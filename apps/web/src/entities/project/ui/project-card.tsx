@@ -1,7 +1,9 @@
+import { projectPath } from "@/entities/project/path";
 import { Link } from "react-router-dom";
 import { Card } from "@/shared/ui/card";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { timeAgo } from "@/shared/lib/format";
+import { findingsTextOf } from "../findings-text";
 import type { ProjectSummary } from "../model";
 
 interface ProjectCardProps {
@@ -10,7 +12,7 @@ interface ProjectCardProps {
 
 export function ProjectCard({ project }: ProjectCardProps) {
   return (
-    <Link to={`/projects/${encodeURIComponent(project.key)}`}>
+    <Link to={projectPath(project.key)}>
       <Card className="hover:border-primary/50 transition-colors duration-fast p-5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
@@ -27,7 +29,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
         </div>
 
         <div className="mt-4 text-sm text-muted-foreground">
-          {project.totalFindings ?? "—"} findings
+          {findingsTextOf(project)}
         </div>
       </Card>
     </Link>

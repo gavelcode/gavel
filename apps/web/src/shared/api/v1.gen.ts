@@ -768,6 +768,8 @@ export interface components {
         CaseFile: {
             id: string;
             project_id: string;
+            project_key: string;
+            incomplete: boolean;
             commit_sha: string;
             branch: string;
             started_at: string;

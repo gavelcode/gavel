@@ -444,9 +444,13 @@ type CaseFile struct {
 	CreatedAt        time.Time          `json:"created_at"`
 	ExistingFindings int32              `json:"existing_findings"`
 	Id               openapi_types.UUID `json:"id"`
-	NewFindings      int32              `json:"new_findings"`
-	ProjectId        openapi_types.UUID `json:"project_id"`
-	ResolvedFindings int32              `json:"resolved_findings"`
+
+	Incomplete  bool               `json:"incomplete"`
+	NewFindings int32              `json:"new_findings"`
+	ProjectId   openapi_types.UUID `json:"project_id"`
+
+	ProjectKey       string `json:"project_key"`
+	ResolvedFindings int32  `json:"resolved_findings"`
 
 	Scope     *RunScope `json:"scope,omitempty"`
 	StartedAt time.Time `json:"started_at"`
@@ -464,10 +468,14 @@ type CaseFileDetail struct {
 	Evidences        []Evidence         `json:"evidences"`
 	ExistingFindings int32              `json:"existing_findings"`
 	Id               openapi_types.UUID `json:"id"`
-	NewFindings      int32              `json:"new_findings"`
-	ProjectId        openapi_types.UUID `json:"project_id"`
-	ResolvedFindings int32              `json:"resolved_findings"`
-	Rulings          []Ruling           `json:"rulings"`
+
+	Incomplete  bool               `json:"incomplete"`
+	NewFindings int32              `json:"new_findings"`
+	ProjectId   openapi_types.UUID `json:"project_id"`
+
+	ProjectKey       string   `json:"project_key"`
+	ResolvedFindings int32    `json:"resolved_findings"`
+	Rulings          []Ruling `json:"rulings"`
 
 	Scope     *RunScope `json:"scope,omitempty"`
 	StartedAt time.Time `json:"started_at"`
@@ -1142,9 +1150,10 @@ type ListFindingsParams struct {
 
 	Severity *ListFindingsParamsSeverity `form:"severity,omitempty" json:"severity,omitempty"`
 
-	Status      *ListFindingsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
-	FilePath    *string                   `form:"file_path,omitempty" json:"file_path,omitempty"`
-	Fingerprint *string                   `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
+	Status *ListFindingsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	FilePath    *string `form:"file_path,omitempty" json:"file_path,omitempty"`
+	Fingerprint *string `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
 }
 
 type ListFindingsParamsSeverity string

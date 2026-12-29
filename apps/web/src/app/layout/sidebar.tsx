@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { Outlet, useNavigate } from "react-router-dom";
+import { Link, Outlet } from "react-router-dom";
 import { useAuth } from "@/entities/user/use-auth";
 import { mayDo } from "@/entities/user/model";
+import { reasonOf } from "@/shared/api/client";
 import { useTheme } from "@/shared/lib/use-theme";
 import { useMediaQuery } from "@/shared/lib/use-media-query";
 import { Button } from "@/shared/ui/button";
@@ -30,7 +31,6 @@ import {
 export function AppLayout() {
   const { user, logout } = useAuth();
   const { resolved, toggleTheme } = useTheme();
-  const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -57,9 +57,14 @@ export function AppLayout() {
     return () => document.removeEventListener("keydown", handler);
   }, []);
 
+  const [logoutFailure, setLogoutFailure] = useState<string | null>(null);
   const handleLogout = async () => {
-    await logout();
-    void navigate("/login");
+    setLogoutFailure(null);
+    try {
+      await logout();
+    } catch (error) {
+      setLogoutFailure(`Could not log out: ${reasonOf(error)}`);
+    }
   };
 
   const closeSidebar = () => setSidebarOpen(false);
@@ -196,18 +201,37 @@ export function AppLayout() {
           )}
         </div>
 
+        {logoutFailure && (
+          <div role="alert" className="border-t border-border bg-danger/10 px-3 py-2 text-2xs text-danger">
+            {logoutFailure}
+          </div>
+        )}
+
         <div className={cn("border-t border-border", collapsed ? "p-2" : "p-3")}>
           {collapsed ? (
-            <div className="flex justify-center" title={user?.displayName ?? user?.email}>
+            <Link
+              to="/profile"
+              aria-label="Your profile"
+              className="flex justify-center"
+              title={user?.displayName ?? user?.email}
+              onClick={closeSidebar}
+            >
               <Avatar initials={user?.displayName?.slice(0, 2).toUpperCase() ?? "U"} tone="violet" />
-            </div>
+            </Link>
           ) : (
             <div className="flex items-center gap-2.5 rounded-lg border border-border bg-muted p-2.5">
-              <Avatar initials={user?.displayName?.slice(0, 2).toUpperCase() ?? "U"} tone="violet" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-medium">{user?.displayName ?? user?.email}</div>
-                <div className="text-2xs text-muted-foreground">{user?.role}</div>
-              </div>
+              <Link
+                to="/profile"
+                aria-label="Your profile"
+                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                onClick={closeSidebar}
+              >
+                <Avatar initials={user?.displayName?.slice(0, 2).toUpperCase() ?? "U"} tone="violet" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-medium">{user?.displayName ?? user?.email}</div>
+                  <div className="text-2xs text-muted-foreground">{user?.role}</div>
+                </div>
+              </Link>
               <Button
                 variant="ghost"
                 size="icon"

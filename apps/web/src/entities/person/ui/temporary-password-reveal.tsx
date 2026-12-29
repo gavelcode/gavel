@@ -6,10 +6,11 @@ import { Copy, Check } from "lucide-react";
 interface TemporaryPasswordRevealProps {
   name: string;
   password: string;
+  inactive?: boolean;
   onDismiss: () => void;
 }
 
-export function TemporaryPasswordReveal({ name, password, onDismiss }: TemporaryPasswordRevealProps) {
+export function TemporaryPasswordReveal({ name, password, inactive, onDismiss }: TemporaryPasswordRevealProps) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
@@ -30,6 +31,11 @@ export function TemporaryPasswordReveal({ name, password, onDismiss }: Temporary
             {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
           </Button>
         </div>
+        {inactive && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {name} is deactivated: they cannot sign in until you activate them.
+          </p>
+        )}
         <Button variant="ghost" size="sm" className="mt-3" onClick={onDismiss}>
           Dismiss
         </Button>

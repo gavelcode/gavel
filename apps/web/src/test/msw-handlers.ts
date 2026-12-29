@@ -141,7 +141,7 @@ export const handlers = [
     if (casefileId) items = items.slice(0, 3);
     if (severity) items = items.filter((i) => i.severity === severity);
     if (tool) items = items.filter((i) => i.tool === tool);
-    if (filePath) items = items.filter((i) => i.file_path.includes(filePath));
+    if (filePath) items = items.filter((i) => i.file_path.toLowerCase().includes(filePath.toLowerCase()));
     if (fingerprint) items = items.filter((i) => i.fingerprint === fingerprint);
 
     return HttpResponse.json({ items, total: items.length });

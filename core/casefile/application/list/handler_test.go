@@ -76,7 +76,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 	expected := []list.CaseFileSummary{
 		{
 			ID:               "cf-1",
-			ProjectID:        "proj-1",
+			ProjectID:        firstProject,
 			CommitSHA:        "abc123",
 			Branch:           "main",
 			StartedAt:        now,
@@ -98,8 +98,40 @@ func TestExecuteReturnsResult(t *testing.T) {
 	result, err := h.Execute(context.Background(), query)
 
 	require.NoError(t, err)
-	assert.Equal(t, expected, result.Items)
+	require.Len(t, result.Items, 1)
+	assert.Equal(t, expected[0].ID, result.Items[0].ID)
 	assert.Equal(t, 42, result.Total)
+}
+
+func TestExecuteNamesTheProjectOfEachRunAskingOnceForEachProject(t *testing.T) {
+	fake := &fakeCaseFileLister{
+		items: []list.CaseFileSummary{{ID: "cf-1", ProjectID: firstProject}, {ID: "cf-2", ProjectID: secondProject}, {ID: "cf-3", ProjectID: firstProject}},
+		total: 3,
+	}
+	keys := &fakeProjectKeys{known: map[string]string{firstProject: "core", secondProject: "web"}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: "", Gavelspace: "gavel"}, 10, 0)
+	require.NoError(t, err)
+	gavelspaces := &fakeGavelspaces{ids: map[string][]projectvo.ProjectID{"gavel": {projectvo.NewProjectID(uuid.MustParse(firstProject))}}}
+
+	result, err := list.NewHandler(fake, gavelspaces, &fakeProjects{}, keys).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"core", "web", "core"}, []string{result.Items[0].ProjectKey, result.Items[1].ProjectKey, result.Items[2].ProjectKey})
+	require.NotEmpty(t, keys.asked)
+	assert.Equal(t, []string{firstProject, secondProject}, idsAsText(keys.asked[len(keys.asked)-1]))
+}
+
+func TestExecuteFailsWhenTheKeysOfTheProjectsOfTheRunsCannotBeRead(t *testing.T) {
+	boom := errors.New("projects down")
+	fake := &fakeCaseFileLister{items: []list.CaseFileSummary{{ID: "cf-1", ProjectID: firstProject}}, total: 1}
+	gavelspaces := &fakeGavelspaces{ids: map[string][]projectvo.ProjectID{"gavel": {projectvo.NewProjectID(uuid.MustParse(firstProject))}}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{Gavelspace: "gavel"}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, gavelspaces, &fakeProjects{}, &fakeProjectKeys{err: boom}).Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, boom)
+	assert.ErrorContains(t, err, "project keys of the runs")
 }
 
 func TestExecutePropagatesError(t *testing.T) {

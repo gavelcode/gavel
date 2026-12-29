@@ -59,7 +59,7 @@ describe("Tokens — CRUD", () => {
     renderApp(<TokensPage />);
     await screen.findByText("ci-token");
 
-    const deleteButtons = screen.getAllByRole("button", { name: "" });
+    const deleteButtons = screen.getAllByRole("button", { name: /^Revoke / });
     await user.click(deleteButtons[0]);
 
     expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
@@ -92,7 +92,7 @@ describe("Tokens — CRUD", () => {
     renderApp(<TokensPage />);
     await screen.findByText("ci-token");
 
-    const deleteButtons = screen.getAllByRole("button", { name: "" });
+    const deleteButtons = screen.getAllByRole("button", { name: /^Revoke / });
     await user.click(deleteButtons[0]);
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
 

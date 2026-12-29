@@ -975,6 +975,14 @@
 
 ### Web
 
+- **Every page tells loading, failed, none and not measured apart.** A failure
+  says why and offers Try again, "not found" is only for a 404, a dash is shown
+  where nothing was compared, a session that ended sends to sign-in and a log
+  out leaves nothing in the tab. Every run and finding names its project, a
+  finding is opened by project and fingerprint, "Filter by file path" matches
+  any part of the path, and `GET /casefiles` carries `project_key` and
+  `incomplete` for each run.
+
 - **A run that is no longer there says so** instead of "0 findings".
 
 - **Giving a temporary password says the person's tokens wait** until they

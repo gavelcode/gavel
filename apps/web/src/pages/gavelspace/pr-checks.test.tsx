@@ -68,6 +68,31 @@ describe("PRChecksTab — what each pull request shows", () => {
     expect(title.parentElement?.parentElement).toHaveClass("gap-4");
   });
 
+  it("leaves room for the title when the branch or the author is long", async () => {
+    server.use(
+      http.get("/api/v1/pleadings", () =>
+        HttpResponse.json({
+          items: [{
+            id: "pr-1", project_id: "p", project_key: "web-store", number: 77, title: "Update dependency typescript-eslint",
+            petitioner: "renovate[bot]", source_branch: "renovate/major-typescript-eslint-monorepo-to-v9", target_branch: "main",
+            commit_sha: "abc1234", case_file_id: null, created_at: "2025-03-01T10:00:00Z", updated_at: "2025-03-01T10:00:00Z",
+          }],
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderPRChecksTab("/gavelspaces/alpha/pr-checks");
+
+    const title = await screen.findByText("Update dependency typescript-eslint");
+    const branch = screen.getByText("renovate/major-typescript-eslint-monorepo-to-v9");
+
+    expect(title.parentElement?.parentElement).toHaveClass("flex-wrap");
+    expect(branch).toHaveClass("truncate");
+    expect(branch.className).toMatch(/max-w-/);
+    expect(branch).toHaveAttribute("title", "renovate/major-typescript-eslint-monorepo-to-v9");
+    expect(title).toHaveAttribute("title", "Update dependency typescript-eslint");
+  });
+
   it("leaves the author out when none is known", async () => {
     server.use(
       http.get("/api/v1/pleadings", () =>

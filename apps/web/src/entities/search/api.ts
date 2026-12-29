@@ -1,3 +1,4 @@
+import { projectPath } from "@/entities/project/path";
 import { request } from "@/shared/api/client";
 import type { components } from "@/shared/api/v1.gen";
 import { v1Path } from "@/shared/api/types";
@@ -35,7 +36,7 @@ export async function search(
 
 export function searchResultPath(result: SearchResult): string {
   if (result.type === "project" || !result.caseFileId) {
-    return `/projects/${encodeURIComponent(result.projectKey)}`;
+    return projectPath(result.projectKey);
   }
   return `/casefiles/${encodeURIComponent(result.caseFileId)}`;
 }

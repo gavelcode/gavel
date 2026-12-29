@@ -26,6 +26,8 @@ export function usePagedList<T>({ queryKey, fetchPage, enabled }: PagedListOptio
     items,
     isLoading: query.isLoading,
     failed: query.isError && !query.data,
+    stale: query.isError && !!query.data && !query.isFetchNextPageError,
+    error: query.isError && !query.data ? query.error : undefined,
     reload: () => void query.refetch(),
     hasMore: query.hasNextPage,
     loadMore: () => void query.fetchNextPage(),

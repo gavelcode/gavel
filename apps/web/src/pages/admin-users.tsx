@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/shared/ui/scroll-table";
 import { useState, type FormEvent } from "react";
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
@@ -51,11 +52,7 @@ export function AdminUsersPage() {
   const [typed, setTyped] = useState("");
   const [searched, setSearched] = useState("");
   const [action, setAction] = useState<PersonAction | null>(null);
-  const [revealed, setRevealed] = useState<{
-    name: string;
-    password: string;
-  } | null>(null);
-  const [notice, setNotice] = useState("");
+  const [results, setResults] = useState<Record<string, PersonResult>>({});
 
   const allowed = mayDo(user, "manage_people");
   const people = usePagedList({
@@ -101,10 +98,17 @@ export function AdminUsersPage() {
   const isOneself = (person: Person) => String(user?.id) === person.id;
 
   const begin = (next: PersonAction) => {
-    setNotice("");
-    setRevealed(null);
     setAction(next);
   };
+
+  const keepResult = (personId: string, result: PersonResult) =>
+    setResults((previous) => ({ ...previous, [personId]: result }));
+
+  const dismissResult = (personId: string) =>
+    setResults((previous) => {
+      const { [personId]: _gone, ...rest } = previous;
+      return rest;
+    });
 
   const finish = (outcome: PersonOutcome) => {
     setAction(null);
@@ -122,12 +126,14 @@ export function AdminUsersPage() {
       );
       if (isOneself(outcome.person)) void refresh();
     } else if (outcome.kind === "password") {
-      setRevealed({
+      keepResult(outcome.person.id, {
+        kind: "password",
         name: outcome.person.displayName,
         password: outcome.password,
+        inactive: !outcome.person.isActive,
       });
     } else {
-      setNotice(tokensRevoked(outcome.revoked));
+      keepResult(outcome.person.id, { kind: "tokens", text: tokensRevoked(outcome.revoked) });
     }
   };
 
@@ -143,19 +149,6 @@ export function AdminUsersPage() {
     <div className="flex flex-col">
       <TopBar crumbs={["Users"]} />
       <div className="flex flex-col gap-d-gap overflow-auto p-d-page">
-        {revealed && (
-          <TemporaryPasswordReveal
-            name={revealed.name}
-            password={revealed.password}
-            onDismiss={() => setRevealed(null)}
-          />
-        )}
-        {notice && (
-          <div role="status" className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">
-            {notice}
-          </div>
-        )}
-
         <Card>
           <CardHeader>
             <CardTitle>People</CardTitle>
@@ -184,7 +177,7 @@ export function AdminUsersPage() {
                 description={searched ? "Nobody matches that search." : "There are no people yet."}
               />
             ) : (
-              <table className="w-full text-sm">
+              <ScrollTable label="People">
                 <thead>
                   <tr className="border-b">
                     {["Email", "Name", "Role", "Status", "Since", ""].map((heading) => (
@@ -201,13 +194,15 @@ export function AdminUsersPage() {
                       person={person}
                       oneself={isOneself(person)}
                       action={action}
+                      result={results[person.id] ?? null}
+                      onDismissResult={() => dismissResult(person.id)}
                       onBegin={begin}
                       onDone={finish}
                       onCancel={() => setAction(null)}
                     />
                   ))}
                 </tbody>
-              </table>
+              </ScrollTable>
             )}
             <LoadMore
               shown={rows.length}
@@ -267,16 +262,22 @@ export function AdminUsersPage() {
   );
 }
 
+type PersonResult =
+  | { kind: "password"; name: string; password: string; inactive: boolean }
+  | { kind: "tokens"; text: string };
+
 interface PersonRowsProps {
   person: Person;
   oneself: boolean;
   action: PersonAction | null;
+  result: PersonResult | null;
+  onDismissResult: () => void;
   onBegin: (action: PersonAction) => void;
   onDone: (outcome: PersonOutcome) => void;
   onCancel: () => void;
 }
 
-function PersonRows({ person, oneself, action, onBegin, onDone, onCancel }: PersonRowsProps) {
+function PersonRows({ person, oneself, action, result, onDismissResult, onBegin, onDone, onCancel }: PersonRowsProps) {
   const open = action?.person.id === person.id ? action : null;
   return (
     <>
@@ -288,7 +289,7 @@ function PersonRows({ person, oneself, action, onBegin, onDone, onCancel }: Pers
             aria-label={`Role of ${person.displayName}`}
             value={person.role}
             onChange={(event) => onBegin({ kind: "role", person, role: event.target.value })}
-            className={selectClass}
+            className={`${selectClass} min-w-28`}
           >
             {ROLES.map((role) => (
               <option key={role} value={role}>
@@ -304,7 +305,7 @@ function PersonRows({ person, oneself, action, onBegin, onDone, onCancel }: Pers
             <Badge tone={person.isActive ? "success" : "neutral"}>{person.isActive ? "Active" : "Inactive"}</Badge>
           )}
         </td>
-        <td className="px-4 py-3">{formatDate(person.createdAt)}</td>
+        <td className="whitespace-nowrap px-4 py-3">{formatDate(person.createdAt)}</td>
         <td className="px-4 py-3">
           <div className="flex flex-wrap justify-end gap-2">
             {person.isActive && (
@@ -348,6 +349,27 @@ function PersonRows({ person, oneself, action, onBegin, onDone, onCancel }: Pers
           </div>
         </td>
       </tr>
+      {result && (
+        <tr className="border-b">
+          <td colSpan={6} className="px-4 py-3">
+            {result.kind === "password" ? (
+              <TemporaryPasswordReveal
+                name={result.name}
+                password={result.password}
+                inactive={result.inactive}
+                onDismiss={onDismissResult}
+              />
+            ) : (
+              <div role="status" className="flex items-center justify-between gap-3 rounded-md bg-success/10 px-3 py-2 text-sm text-success">
+                <span>{result.text}</span>
+                <Button size="sm" variant="ghost" onClick={onDismissResult}>
+                  Dismiss
+                </Button>
+              </div>
+            )}
+          </td>
+        </tr>
+      )}
       {open && (
         <tr className="border-b">
           <td colSpan={6} className="px-4 py-3">

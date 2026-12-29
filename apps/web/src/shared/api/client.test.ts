@@ -64,3 +64,14 @@ describe("request failures", () => {
     expect(failure.message).toBe("Bad Gateway");
   });
 });
+
+describe("a request that never gets an answer", () => {
+  it("says Connection error, not what the browser says", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+
+    const failure = await failureOf("/x");
+
+    expect(failure.message).toBe("Connection error");
+    expect(failure.status).toBe(0);
+  });
+});

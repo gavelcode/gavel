@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/entities/user/use-auth";
-import { ApiErrorResponse } from "@/shared/api/client";
+import { reasonOf } from "@/shared/api/client";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/shared/ui/card";
 
 export function LoginPage() {
-  const { user, loading, login } = useAuth();
+  const { user, loading, login, endReason } = useAuth();
   const navigate = useNavigate();
-  const passwordChanged = (useLocation().state as { passwordChanged?: boolean } | null)?.passwordChanged === true;
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const destination = from && from.startsWith("/") && !from.startsWith("//") && from !== "/login" ? from : "/";
   const isDev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV ?? false;
   const [email, setEmail] = useState(isDev ? "admin@local" : "");
   const [password, setPassword] = useState(isDev ? "admin123!" : "");
@@ -18,7 +19,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (loading) return null;
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to={destination} replace />;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -26,13 +27,9 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await login(email, password);
-      void navigate("/");
+      void navigate(destination, { replace: true });
     } catch (err) {
-      if (err instanceof ApiErrorResponse) {
-        setError(err.message);
-      } else {
-        setError("Connection error");
-      }
+      setError(reasonOf(err));
     } finally {
       setSubmitting(false);
     }
@@ -47,9 +44,11 @@ export function LoginPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-            {passwordChanged && !error && (
+            {endReason && !error && (
               <div role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
-                Password changed. Sign in with the new one.
+                {endReason === "password-changed"
+                  ? "Password changed. Sign in with the new one."
+                  : "Your session has ended. Sign in again."}
               </div>
             )}
             {error && (

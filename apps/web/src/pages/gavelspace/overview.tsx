@@ -26,6 +26,13 @@ function FailingProjectCard({ projectId, projectName, branch }: { projectId: str
     queryFn: () => casefileApi.listCaseFiles({ projectId, branch, limit: 2, onlyState: true }),
   });
 
+  const latestId = data?.items[0]?.id;
+  const why = useQuery({
+    queryKey: ["casefile", latestId],
+    queryFn: () => casefileApi.getCaseFile(latestId!),
+    enabled: !!latestId,
+  });
+
   if (isLoading) return <Spinner />;
   if (isError) {
     return <LoadError what={`case files of ${projectName}`} onRetry={() => void refetch()} />;
@@ -37,6 +44,7 @@ function FailingProjectCard({ projectId, projectName, branch }: { projectId: str
       projectName={projectName}
       latest={latest}
       previous={data?.items[1] ?? null}
+      failedRulings={why.data?.rulings.filter((ruling) => ruling.state === "failed") ?? []}
     />
   );
 }

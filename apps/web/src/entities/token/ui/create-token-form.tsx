@@ -5,23 +5,29 @@ import * as tokenApi from "../api";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
+import { mayDo } from "@/entities/user/model";
+import { useAuth } from "@/entities/user/use-auth";
 import { Card, CardHeader, CardTitle, CardContent } from "@/shared/ui/card";
 
 const SCOPES = [
   {
     name: "ingest",
+    gives: ["submit_results", "read_for_judging"],
     purpose: "Submit analysis runs from CI, and read the project and baseline they need.",
   },
   {
     name: "read",
+    gives: ["view_results", "read_for_judging"],
     purpose: "Read everything the API offers: projects, runs, findings, trends.",
   },
   {
     name: "project_sync",
+    gives: ["sync_projects"],
     purpose: "Create a project and set its first quality gate: the first run against a server.",
   },
   {
     name: "admin",
+    gives: ["view_results", "read_for_judging", "administer_projects", "manage_people", "manage_own_credentials"],
     purpose: "Manage tokens, users and settings. Includes read, nothing else.",
   },
 ] as const;
@@ -32,6 +38,8 @@ interface CreateTokenFormProps {
 }
 
 export function CreateTokenForm({ onCreated, onCancel }: CreateTokenFormProps) {
+  const { user } = useAuth();
+  const offered = SCOPES.filter(({ gives }) => gives.every((permission) => mayDo(user, permission)));
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<Set<string>>(new Set());
   const [expiresInDays, setExpiresInDays] = useState("");
@@ -93,7 +101,7 @@ export function CreateTokenForm({ onCreated, onCancel }: CreateTokenFormProps) {
           <div className="space-y-2">
             <Label>Scopes</Label>
             <div className="space-y-2">
-              {SCOPES.map(({ name: scope, purpose }) => (
+              {offered.map(({ name: scope, purpose }) => (
                 <div key={scope}>
                   <label className="flex items-center gap-1.5 text-sm">
                     <input

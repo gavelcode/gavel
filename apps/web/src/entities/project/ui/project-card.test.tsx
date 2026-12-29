@@ -24,4 +24,16 @@ describe("ProjectCard", () => {
     renderApp(<ProjectCard project={project} />);
     expect(screen.getByText("Passed")).toBeInTheDocument();
   });
+
+  it("says the findings were not measured when there is no figure", () => {
+    renderApp(<ProjectCard project={{ ...project, totalFindings: null }} />);
+    expect(screen.getByText("Findings not measured")).toBeInTheDocument();
+    expect(screen.queryByText("— findings")).not.toBeInTheDocument();
+  });
+
+  it("says it was not analysed yet when there is no verdict", () => {
+    renderApp(<ProjectCard project={{ ...project, latestVerdict: "", totalFindings: 0 }} />);
+    expect(screen.getByText("Not analysed yet")).toBeInTheDocument();
+    expect(screen.queryByText("0 findings")).not.toBeInTheDocument();
+  });
 });

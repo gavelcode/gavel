@@ -1,3 +1,5 @@
+import { ScrollTable } from "@/shared/ui/scroll-table";
+import { projectPath } from "@/entities/project/path";
 import { Fragment, useState } from "react";
 import { useOutletContext, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -45,7 +47,7 @@ export function ProjectsTab() {
           ) : projects.length === 0 ? (
             <p className="p-6 text-sm text-muted-foreground">No projects yet.</p>
           ) : (
-            <table className="w-full text-sm">
+            <ScrollTable label="Projects">
               <thead>
                 <tr className="border-b border-border">
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">Project</th>
@@ -62,7 +64,7 @@ export function ProjectsTab() {
                   <tr className="border-b border-border last:border-0">
                     <td className="px-4 py-3">
                       <Link
-                        to={`/projects/${encodeURIComponent(p.key)}`}
+                        to={projectPath(p.key)}
                         className="font-medium text-primary underline-offset-4 hover:underline"
                       >
                         {p.name}
@@ -71,7 +73,7 @@ export function ProjectsTab() {
                     <td className="px-4 py-3">
                       <VerdictBadge outcome={p.latestVerdict} />
                     </td>
-                    <td className="px-4 py-3">{p.totalFindings ?? "—"}</td>
+                    <td className="px-4 py-3">{p.latestVerdict === "" ? "—" : (p.totalFindings ?? "—")}</td>
                     <td className="px-4 py-3">{p.defaultBranch}</td>
                     <td className="px-4 py-3">
                       <span title={p.createdAt}>{timeAgo(p.createdAt)}</span>
@@ -105,7 +107,7 @@ export function ProjectsTab() {
                   </Fragment>
                 ))}
               </tbody>
-            </table>
+            </ScrollTable>
           )}
         </CardContent>
       </Card>

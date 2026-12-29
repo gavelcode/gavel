@@ -213,6 +213,9 @@ func (s *casefileStore) List(_ context.Context, _ tenant.TenantID, filters findi
 		if filters.Tool != "" && finding.Tool != filters.Tool {
 			continue
 		}
+		if filters.FilePath != "" && !strings.Contains(strings.ToLower(finding.FilePath), strings.ToLower(filters.FilePath)) {
+			continue
+		}
 		matches = append(matches, finding)
 	}
 	total := len(matches)

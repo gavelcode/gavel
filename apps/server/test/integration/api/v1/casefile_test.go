@@ -1,6 +1,7 @@
 package v1integration
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -91,6 +92,30 @@ func TestListFindings_FiltersBySeverity(t *testing.T) {
 	mustDecode(t, res.Body.Bytes(), &body)
 	require.Len(t, body.Items, 1)
 	require.Equal(t, "error", body.Items[0].Severity)
+}
+
+func TestListFindings_FiltersByAnyPartOfThePathWhateverTheCase(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	for index, path := range []string{"services/payments/handler.go", "services/web/index.ts"} {
+		fixture.casefiles.putFinding(findinglist.FindingView{
+			Tool: "golangci-lint", RuleID: "errcheck", Severity: "error",
+			FilePath: path, Line: 1, Message: "x", FingerprintID: fmt.Sprintf("fp%d", index),
+			Status: "new", Source: "lint", CommitSHA: "abc", ProjectKey: "core",
+		})
+	}
+
+	res := fixture.do(t, http.MethodGet, "/findings?file_path=PAYMENTS/HAND", nil, cookie)
+
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var body struct {
+		Items []struct {
+			FilePath string `json:"file_path"`
+		} `json:"items"`
+	}
+	mustDecode(t, res.Body.Bytes(), &body)
+	require.Len(t, body.Items, 1)
+	require.Equal(t, "services/payments/handler.go", body.Items[0].FilePath)
 }
 
 func TestFindingsHistory_AnswersTheSevenDaysEndingTodayByDefault(t *testing.T) {

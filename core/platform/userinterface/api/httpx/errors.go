@@ -47,13 +47,54 @@ func whatIsWrong(err error, kindText string) string {
 
 func Reason(err error) string {
 	kind, reason, ok := apperr.ReasonOf(err)
-	if !ok || kind == apperr.Validation {
+	if !ok {
 		return err.Error()
+	}
+	if kind == apperr.Validation {
+		return inTheWordsOfThePerson(err.Error())
 	}
 	if at := strings.Index(err.Error(), reason); at >= 0 {
 		return err.Error()[at:]
 	}
 	return reason
+}
+
+func inTheWordsOfThePerson(text string) string {
+	segments := strings.Split(text, ": ")
+	kept := make([]string, 0, len(segments))
+	for at, segment := range segments {
+		if namesTheRequest(segment) {
+			continue
+		}
+		if at < len(segments)-1 {
+			segment = strings.TrimPrefix(segment, "invalid ")
+		}
+		kept = append(kept, segment)
+	}
+	if len(kept) == 0 {
+		return text
+	}
+	return strings.Join(withoutRepeats(kept), ": ")
+}
+
+func withoutRepeats(segments []string) []string {
+	distinct := make([]string, 0, len(segments))
+	for at, segment := range segments {
+		if at < len(segments)-1 && endsWithWords(segment, segments[at+1]) {
+			continue
+		}
+		distinct = append(distinct, segment)
+	}
+	return distinct
+}
+
+func endsWithWords(segment, tail string) bool {
+	return segment == tail || strings.HasSuffix(segment, " "+tail)
+}
+
+func namesTheRequest(segment string) bool {
+	return strings.HasPrefix(segment, "invalid ") &&
+		(strings.HasSuffix(segment, " command") || strings.HasSuffix(segment, " query"))
 }
 
 func ResponseErrorHandler(logger *slog.Logger, isUnstorableText func(error) bool) func(http.ResponseWriter, *http.Request, error) {

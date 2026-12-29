@@ -14,6 +14,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/application/listserverruns",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/casefile/application/judgeworkspace",
         "//core/casefile/domain/valueobjects/verdict",
         "//core/platform/application/figures",
         "//core/platform/domain/failure",

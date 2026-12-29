@@ -1041,3 +1041,15 @@ func TestTrends_TheJSONSaysWhichRunsAGateJudged(t *testing.T) {
 	assert.Equal(t, true, answer.Runs[0]["judged_by_gate"])
 	assert.Equal(t, false, answer.Runs[1]["judged_by_gate"])
 }
+
+func TestTrends_TheJSONCarriesTheNoteTheTableTells(t *testing.T) {
+	items := sampleItems()
+	items[0].JudgedByGate = false
+	var answer struct {
+		Notes []string `json:"notes"`
+	}
+
+	require.NoError(t, json.Unmarshal([]byte(outputOf(t, items, "--json")), &answer))
+
+	assert.Equal(t, []string{noGateNote}, answer.Notes)
+}

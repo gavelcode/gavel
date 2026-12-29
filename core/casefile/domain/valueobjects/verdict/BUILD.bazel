@@ -6,7 +6,6 @@ go_library(
         "basis.go",
         "condition.go",
         "errors.go",
-        "note.go",
         "outcome.go",
         "result.go",
         "ruling.go",

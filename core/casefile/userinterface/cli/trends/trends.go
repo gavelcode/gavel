@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/platform/application/figures"
 )
 
@@ -44,6 +42,7 @@ type findingsDTO struct {
 type answerDTO struct {
 	Runs    []entry     `json:"runs"`
 	Summary *summaryDTO `json:"summary,omitempty"`
+	Notes   []string    `json:"notes,omitempty"`
 }
 
 func summaryOf(trend listserverruns.Trend) *summaryDTO {
@@ -178,7 +177,7 @@ func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, conne
 
 	writer := cmd.OutOrStdout()
 	if opts.JSONOutput {
-		return writeJSON(writer, answerDTO{Runs: entries, Summary: summaryOf(result.Trend)})
+		return writeJSON(writer, answerDTO{Runs: entries, Summary: summaryOf(result.Trend), Notes: result.Notes})
 	}
 	return writeTable(writer, entries, opts.Project, result)
 }
@@ -270,9 +269,9 @@ func writeTable(writer io.Writer, entries []entry, project string, result listse
 	if _, err := fmt.Fprintln(writer); err != nil {
 		return err
 	}
-	if slices.ContainsFunc(entries, func(each entry) bool { return each.Approved && !each.JudgedByGate }) {
-		if _, err := fmt.Fprintln(writer, verdict.NoQualityGateNote(project)); err != nil {
-			return err
+	for _, note := range result.Notes {
+		if _, err := fmt.Fprintln(writer, note); err != nil {
+			return fmt.Errorf("write a note of the trends: %w", err)
 		}
 	}
 	return writeSummary(writer, result.Trend)

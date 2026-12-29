@@ -35,11 +35,11 @@ func fromDomainToolExecution(content toolexecution.Content) ToolExecution {
 func toDomainToolExecution(in ToolExecution) (toolexecution.Content, error) {
 	failures := make([]toolexecution.Failure, 0, len(in.Failures))
 	for i, failed := range in.Failures {
-		tf, err := newToolFailure(failed)
+		failure, err := newToolFailure(i, failed)
 		if err != nil {
-			return toolexecution.Content{}, fmt.Errorf("failures[%d]: %w", i, err)
+			return toolexecution.Content{}, err
 		}
-		failures = append(failures, tf)
+		failures = append(failures, failure)
 	}
 	content, err := toolexecution.NewContent(failures)
 	if err != nil {
@@ -48,10 +48,10 @@ func toDomainToolExecution(in ToolExecution) (toolexecution.Content, error) {
 	return content, nil
 }
 
-func newToolFailure(failed ToolFailure) (toolexecution.Failure, error) {
+func newToolFailure(position int, failed ToolFailure) (toolexecution.Failure, error) {
 	provenance, err := evidence.NewProvenance(failed.Provenance)
 	if err != nil {
-		return toolexecution.Failure{}, fmt.Errorf("provenance of the failure of %s: %w", failed.Tool, err)
+		return toolexecution.Failure{}, fmt.Errorf("failures[%d]: %w", position, err)
 	}
 	var domainFailure toolexecution.Failure
 	if failed.Degraded {
@@ -60,7 +60,7 @@ func newToolFailure(failed ToolFailure) (toolexecution.Failure, error) {
 		domainFailure, err = toolexecution.NewFailure(failed.Tool, failed.Reason)
 	}
 	if err != nil {
-		return toolexecution.Failure{}, fmt.Errorf("failure of %s: %w", failed.Tool, err)
+		return toolexecution.Failure{}, fmt.Errorf("failures[%d]: %w", position, err)
 	}
 	return domainFailure.WithProvenance(provenance), nil
 }

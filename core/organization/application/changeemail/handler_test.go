@@ -84,7 +84,10 @@ type countingUsers struct {
 
 func (c *countingUsers) Save(ctx context.Context, member user.User) error {
 	c.saves++
-	return c.UserRepository.Save(ctx, member)
+	if err := c.UserRepository.Save(ctx, member); err != nil {
+		return fmt.Errorf("save the person: %w", err)
+	}
+	return nil
 }
 
 func TestExecuteSaysWhenTheEmailWasAlreadyTheOneTheyHaveAndWritesNothing(t *testing.T) {

@@ -135,7 +135,10 @@ func groupArgs(cmd *cobra.Command, args []string) error {
 }
 
 func showHelp(cmd *cobra.Command, _ []string) error {
-	return cmd.Help()
+	if err := cmd.Help(); err != nil {
+		return fmt.Errorf("print the help of %s: %w", cmd.CommandPath(), err)
+	}
+	return nil
 }
 
 func newRootCmd() *cobra.Command {
@@ -432,7 +435,7 @@ func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, exp
 	if err != nil {
 		return fmt.Errorf("listen on GAVEL_ADDR %q: %w", cfg.Addr, err)
 	}
-	logger.Info("gavel listening", "addr", listener.Addr().String())
+	logger.InfoContext(ctx, "gavel listening", "addr", listener.Addr().String())
 
 	serverErr := make(chan error, 1)
 	go func() {

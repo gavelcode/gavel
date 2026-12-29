@@ -14,9 +14,7 @@ const (
 	LockDuration      = 15 * time.Minute
 )
 
-func LockAdvice() string {
-	return fmt.Sprintf("try again in %d minutes", int(LockDuration/time.Minute))
-}
+var LockAdvice = fmt.Sprintf("try again in %d minutes", int(LockDuration/time.Minute))
 
 type PasswordCredential struct {
 	userID         uservo.UserID

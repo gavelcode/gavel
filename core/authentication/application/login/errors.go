@@ -7,5 +7,5 @@ import (
 
 var (
 	ErrInvalidCommand     = failure.New("invalid login command", failure.Validation)
-	ErrInvalidCredentials = failure.New(failure.Message("invalid credentials, or too many attempts: "+passwordcredential.LockAdvice()), failure.Validation)
+	ErrInvalidCredentials = failure.New(failure.Message("invalid credentials, or too many attempts: "+passwordcredential.LockAdvice), failure.Validation)
 )

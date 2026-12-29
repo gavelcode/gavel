@@ -7,5 +7,5 @@ import (
 
 var (
 	ErrInvalidCommand       = failure.New("invalid change password command", failure.Validation)
-	ErrCurrentPasswordWrong = failure.New(failure.Message("current password incorrect, or too many attempts: "+passwordcredential.LockAdvice()), failure.Validation)
+	ErrCurrentPasswordWrong = failure.New(failure.Message("current password incorrect, or too many attempts: "+passwordcredential.LockAdvice), failure.Validation)
 )

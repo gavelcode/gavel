@@ -261,5 +261,5 @@ func TestReconstitutePasswordCredentialRecordsNothing(t *testing.T) {
 }
 
 func TestLockAdviceSaysHowLongTheLockLasts(t *testing.T) {
-	assert.Equal(t, "try again in 15 minutes", passwordcredential.LockAdvice())
+	assert.Equal(t, "try again in 15 minutes", passwordcredential.LockAdvice)
 }

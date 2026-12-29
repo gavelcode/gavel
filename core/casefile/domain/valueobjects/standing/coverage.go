@@ -37,6 +37,14 @@ func (coverage Coverage) MeasuredOver(scope projectvo.Scope) Coverage {
 	return coverage
 }
 
+func (coverage Coverage) WithFiles(files []FileCoverage) (Coverage, error) {
+	if !coverage.measured {
+		return Coverage{}, fmt.Errorf("%w: a coverage nobody measured has no files", ErrInvalidStanding)
+	}
+	coverage.files = copyFiles(files)
+	return coverage, nil
+}
+
 func (coverage Coverage) Scope() (projectvo.Scope, bool) {
 	return coverage.scope, !coverage.scope.Pattern().IsZero()
 }

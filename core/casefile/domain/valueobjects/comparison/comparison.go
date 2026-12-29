@@ -125,20 +125,20 @@ func (comparison Comparison) Resolved(subtype evidence.Subtype) int {
 func (comparison Comparison) CoverageChange() (float64, bool) {
 	previous, previousMeasured := comparison.reference.Coverage().Percent()
 	current, currentMeasured := comparison.current.Coverage().Percent()
-	if !previousMeasured || !currentMeasured || comparison.measuredOverAnotherScope() {
+	if !previousMeasured || !currentMeasured || comparison.MeasuredOverAnotherScope() {
 		return 0, false
 	}
 	return percent.Figure(current).Minus(percent.Figure(previous)).Float(), true
 }
 
-func (comparison Comparison) measuredOverAnotherScope() bool {
+func (comparison Comparison) MeasuredOverAnotherScope() bool {
 	previous, previousKnown := comparison.reference.Coverage().Scope()
 	current, currentKnown := comparison.current.Coverage().Scope()
 	return previousKnown && currentKnown && !previous.Equal(current)
 }
 
 func (comparison Comparison) WhyCoverageChangeIsUnknown() string {
-	if comparison.measuredOverAnotherScope() {
+	if comparison.MeasuredOverAnotherScope() {
 		return "the baseline measured another scope"
 	}
 	return "the baseline has no coverage"

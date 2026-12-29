@@ -327,11 +327,11 @@ func (cf *CaseFile) OfferToTheBaseline(files []standing.FileCoverage) (offer.Off
 	if err != nil {
 		return offer.Offer{}, false, fmt.Errorf("observe case file: %w", err)
 	}
-	percent, measured := observed.Coverage().Percent()
+	_, measured := observed.Coverage().Percent()
 	if cf.coverageWithheld || !measured {
 		return offer.Of(judged, observed.WithCoverage(standing.Unmeasured()), cf.commitSeenAt).StartedAt(cf.startedAt), true, nil
 	}
-	covered, err := standing.NewCoverage(percent, files)
+	covered, err := observed.Coverage().WithFiles(files)
 	if err != nil {
 		return offer.Offer{}, false, fmt.Errorf("coverage of the case file: %w", err)
 	}

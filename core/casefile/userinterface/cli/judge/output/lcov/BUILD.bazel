@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "lcov",
+    srcs = ["lcov.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/lcov",
+    deps = ["//core/casefile/application/evidencedto"],
+)
+
+go_test(
+    name = "lcov_test",
+    srcs = ["lcov_test.go"],
+    deps = [
+        ":lcov",
+        "//core/casefile/application/evidencedto",
+        "@com_github_stretchr_testify//assert",
+    ],
+)

@@ -58,6 +58,17 @@ func (e NotJudgedError) Error() string {
 
 func (e NotJudgedError) Unwrap() error { return e.Cause }
 
+type ProjectSkippedError struct {
+	Project string
+	Reason  string
+}
+
+func (e ProjectSkippedError) Error() string {
+	return fmt.Sprintf("project %s was skipped: %s", e.Project, e.Reason)
+}
+
+const noToolsToLint = "it has no analyzer to run and gavel lint runs no tests: gavel judge judges it by its tests"
+
 const nothingToJudge = "no analyzer and no test produced anything, so there is nothing to judge: enable tools for it in gavel.yaml"
 
 func nobodyLooksAtFile(projects, file string) string {

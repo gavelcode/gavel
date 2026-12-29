@@ -35,6 +35,7 @@ type Progress interface {
 	BaselinesPrepared(baselines []PreparedBaseline) error
 	Started() error
 	ProjectStarted(name string, position, total int) error
+	ProjectSkipped(name, reason string) error
 	Working(step Step) (finished func())
 	CheckoutWithoutBranch(forThePullRequest bool) error
 	Judged(result Result) error

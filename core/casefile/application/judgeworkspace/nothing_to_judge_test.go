@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -164,10 +165,9 @@ func TestExecute_ARunThatStoresNothingForgetsNothing(t *testing.T) {
 			setup := newFixture(t)
 			setup.declare(t, theProject("api-gateway"))
 
-			result, err := setup.execute(t, plainWorkspace(t), option)
+			_, err := setup.execute(t, plainWorkspace(t), option)
 
 			require.NoError(t, err)
-			assert.True(t, result.Unapproved())
 			assert.Empty(t, setup.verdicts.forgotten)
 		})
 	}
@@ -316,4 +316,63 @@ func TestExecute_AReportOfAWorkspaceWithAProjectThatWasNotJudgedIsAFailureThatNa
 	assert.Equal(t, "b", publisher.report.Projects[1].Name)
 	require.Len(t, publisher.report.Projects[1].Notes, 1)
 	assert.Equal(t, "not_judged", publisher.report.Projects[1].Notes[0].Code)
+}
+
+type testsOnly struct {
+	outcome collectevidence.TestOutcome
+	failed  []string
+}
+
+func (t testsOnly) CollectCoverage(context.Context, string, []string, []string, collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
+	return collectevidence.CoverageResult{Tests: t.outcome, FailedTests: t.failed}, nil
+}
+
+func aProjectWithoutToolsWhoseTestsRan(t *testing.T, ran testsOnly) *fixture {
+	t.Helper()
+	setup := newFixture(t)
+	setup.deps.Collect = collectevidence.NewHandler(nil, ran, nil, nil, nil, nil)
+	setup.declare(t, theProject("free"))
+	return setup
+}
+
+func TestExecute_AProjectWithoutToolsWhoseTestsPassedIsJudgedByItsTests(t *testing.T) {
+	setup := aProjectWithoutToolsWhoseTestsRan(t, testsOnly{outcome: collectevidence.TestsPassed})
+
+	result, err := setup.execute(t, t.TempDir())
+
+	require.NoError(t, err)
+	require.Len(t, result.Projects, 1)
+	assert.True(t, result.Projects[0].Judged(), result.Projects[0].NotJudged)
+	assert.True(t, finalize.Approves(result.Projects[0].Verdict))
+	assert.False(t, result.Unapproved())
+}
+
+func TestExecute_AProjectWithoutToolsWhoseTestFailedFailsNamingTheTest(t *testing.T) {
+	setup := aProjectWithoutToolsWhoseTestsRan(t, testsOnly{outcome: collectevidence.TestsFailed, failed: []string{"//src/test:parser_test"}})
+
+	result, err := setup.execute(t, t.TempDir())
+
+	require.NoError(t, err)
+	require.Len(t, result.Projects, 1)
+	assert.True(t, result.Projects[0].Judged(), result.Projects[0].NotJudged)
+	assert.True(t, result.Unapproved())
+	var detail []string
+	for _, ruling := range result.Projects[0].Rulings {
+		detail = append(detail, ruling.Detail)
+	}
+	assert.Contains(t, strings.Join(detail, "\n"), "//src/test:parser_test")
+}
+
+func TestExecute_AProjectWithoutToolsInALintIsSkippedSayingSoAndDoesNotFailTheRun(t *testing.T) {
+	setup := newFixture(t)
+	setup.declare(t, theProject("free"))
+
+	result, err := setup.execute(t, t.TempDir(), judgeworkspace.FindingsOnly())
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Projects)
+	assert.False(t, result.Unapproved())
+	require.Len(t, setup.progress.skipped, 1)
+	assert.Contains(t, setup.progress.skipped[0], "free")
+	assert.Contains(t, setup.progress.skipped[0], "gavel judge")
 }

@@ -268,6 +268,13 @@ func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Prog
 				excludedBy = append(excludedBy, project.Name)
 				continue
 			}
+			var skipped ProjectSkippedError
+			if errors.As(err, &skipped) {
+				if err := progress.ProjectSkipped(skipped.Project, skipped.Reason); err != nil {
+					return nil, asItIs(err)
+				}
+				continue
+			}
 			var nobody NobodyAnalysesFileError
 			if errors.As(err, &nobody) {
 				nobodyLooks = append(nobodyLooks, nobody.Projects...)

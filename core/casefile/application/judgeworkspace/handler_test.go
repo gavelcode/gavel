@@ -114,6 +114,12 @@ type recordingProgress struct {
 	issues    []string
 	failAt    string
 	judgedFor []string
+	skipped   []string
+}
+
+func (r *recordingProgress) ProjectSkipped(name, reason string) error {
+	r.skipped = append(r.skipped, name+": "+reason)
+	return nil
 }
 
 func (r *recordingProgress) record(call string) error {

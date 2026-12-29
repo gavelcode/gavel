@@ -56,6 +56,13 @@ func (t terminal) ProjectStarted(name string, position, total int) error {
 	return nil
 }
 
+func (t terminal) ProjectSkipped(name, reason string) error {
+	if _, err := fmt.Fprintf(t.stderr, "warning: project %s was skipped: %s\n", name, reason); err != nil {
+		return fmt.Errorf("write warning: %w", err)
+	}
+	return nil
+}
+
 func (t terminal) Working(step judgeworkspace.Step) func() {
 	if !t.interactive {
 		return func() {}

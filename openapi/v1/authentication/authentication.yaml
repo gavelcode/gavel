@@ -295,7 +295,7 @@ components:
           enum: [admin, maintainer, viewer]
         permissions:
           type: array
-          description: What the role may do, in the words of the domain.
+          description: What this credential may do, in the words of the domain; with an API token, what its scopes allow, otherwise what the role allows.
           items:
             type: string
             enum:

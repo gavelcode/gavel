@@ -2950,3 +2950,17 @@ func TestRun_AFlagGivenEmptyStopsTheRunBeforeAnyAnalysis(t *testing.T) {
 		})
 	}
 }
+
+func TestEmitResults_AProjectThatWasNotJudgedSaysSoInsteadOfCountingNothing(t *testing.T) {
+	results := []judgeworkspace.ProjectResult{{Name: "ghost", Verdict: "fail", NotJudged: "no target matches //ghost/...: check the pattern of the project in gavel.yaml"}}
+	var out bytes.Buffer
+
+	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+
+	text := out.String()
+	assert.Contains(t, text, "Project ghost was not judged: no target matches //ghost/...")
+	assert.Contains(t, text, "VERDICT: FAIL")
+	assert.Contains(t, text, "not judged")
+	assert.NotContains(t, text, "0 findings")
+	assert.NotContains(t, text, "judged without a quality gate")
+}

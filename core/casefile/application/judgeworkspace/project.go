@@ -2,6 +2,7 @@ package judgeworkspace
 
 import (
 	"context"
+	"errors"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
@@ -37,6 +38,10 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 	collected, err := h.deps.Collect.Execute(ctx, collectCmd)
 	finished()
 	if err != nil {
+		var ofTheProject interface{ OfTheProject() bool }
+		if errors.As(err, &ofTheProject) && ofTheProject.OfTheProject() {
+			return ProjectResult{}, NotJudgedError{Project: project.Name, Reason: ofTheProject.(error).Error(), Cause: err}
+		}
 		return ProjectResult{}, asItIs(err)
 	}
 	if len(collected.Evidences) == 0 {

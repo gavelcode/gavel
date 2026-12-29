@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"io"
 	"log/slog"
 	"strings"
@@ -278,6 +279,15 @@ func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Prog
 			if errors.As(err, &unbuilt) {
 				return nil, unbuilt
 			}
+			var notJudged NotJudgedError
+			if errors.As(err, &notJudged) {
+				var detailed interface{ Detail() string }
+				if errors.As(err, &detailed) {
+					h.deps.Log.DebugContext(ctx, "project not judged", "project", project.Name, "detail", detailed.Detail())
+				}
+				results = append(results, notJudgedResult(project.Name, notJudged.Reason))
+				continue
+			}
 			return nil, fmt.Errorf("project %s: %w", project.Name, err)
 		}
 		results = append(results, result)
@@ -308,4 +318,8 @@ func preparedBaselinesOf(prepared preparebaseline.Result) []PreparedBaseline {
 		})
 	}
 	return baselines
+}
+
+func notJudgedResult(name, reason string) ProjectResult {
+	return ProjectResult{Name: name, Verdict: verdict.OutcomeFail.String(), NotJudged: reason}
 }

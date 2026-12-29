@@ -46,6 +46,18 @@ func (e NobodyAnalysesFileError) Error() string {
 	return nobodyLooksAtFile(strings.Join(e.Projects, ", "), e.File)
 }
 
+type NotJudgedError struct {
+	Project string
+	Reason  string
+	Cause   error
+}
+
+func (e NotJudgedError) Error() string {
+	return fmt.Sprintf("project %s was not judged: %s", e.Project, e.Reason)
+}
+
+func (e NotJudgedError) Unwrap() error { return e.Cause }
+
 type NothingToJudgeError struct{ Project string }
 
 func (e NothingToJudgeError) Error() string {

@@ -245,6 +245,12 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 				return err
 			}
 		}
+		if projResult.NotJudged != "" {
+			if _, err := fmt.Fprint(writer, render.NotJudgedVerdict(projResult.Name, elapsed)); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, countsOf(projResult), projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
 			return err
 		}

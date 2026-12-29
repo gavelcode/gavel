@@ -49,7 +49,13 @@ func ProjectsWithEveryNote(tb testing.TB) []judgeworkspace.ProjectResult {
 			{Kind: judgeworkspace.TestRunIncomplete},
 		},
 	}
-	projects := []judgeworkspace.ProjectResult{unmeasured, absolute, broken}
+	unjudged := judgeworkspace.ProjectResult{
+		Name:      "ghost",
+		Verdict:   "fail",
+		CommitSHA: "c0ffee",
+		NotJudged: "no target matches //ghost/...: check the pattern of the project in gavel.yaml",
+	}
+	projects := []judgeworkspace.ProjectResult{unmeasured, absolute, broken, unjudged}
 
 	var seen []judgeworkspace.NoteCode
 	for _, project := range projects {

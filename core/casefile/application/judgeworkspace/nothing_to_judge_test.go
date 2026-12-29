@@ -2,8 +2,11 @@ package judgeworkspace_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 )
@@ -165,4 +169,84 @@ func TestExecute_ARunThatStoresNothingForgetsNothing(t *testing.T) {
 			assert.Empty(t, setup.verdicts.forgotten)
 		})
 	}
+}
+
+type unjudgeableProject struct{ reason string }
+
+func (e unjudgeableProject) Error() string      { return e.reason }
+func (e unjudgeableProject) OfTheProject() bool { return true }
+func (e unjudgeableProject) Detail() string     { return "bazel build --aspects=x" }
+
+type failsForTarget struct {
+	target string
+	err    error
+}
+
+func (f failsForTarget) CollectFindings(_ context.Context, _ string, targets []string, _ map[string][]string, _ []string) (collectevidence.FindingsRun, error) {
+	if slices.Contains(targets, f.target) {
+		return collectevidence.FindingsRun{}, f.err
+	}
+	return collectevidence.FindingsRun{Reports: []collectevidence.FindingsReport{{Source: "sarif", Data: []byte("{}")}}}, nil
+}
+
+func twoProjectsOneOfWhichCannotBeJudged(t *testing.T, cause error) *fixture {
+	t.Helper()
+	setup := newFixture(t)
+	setup.deps.Collect = collectevidence.NewHandler(failsForTarget{target: "//b/...", err: cause}, nil, nil, parsefind.NewHandler(map[string]parsefind.Parser{"sarif": noFindings{}}), nil, nil)
+	first := theProject("a")
+	first.TargetPattern = "//a/..."
+	second := theProject("b")
+	second.TargetPattern = "//b/..."
+	setup.declare(t, first)
+	setup.registrar.view.Projects = append(setup.registrar.view.Projects, second)
+	return setup
+}
+
+func TestExecute_AProjectThatCannotBeJudgedFailsAndTheOthersAreJudgedAndStored(t *testing.T) {
+	cause := fmt.Errorf("findings: run analysis: %w", unjudgeableProject{reason: "no target matches //b/...: check the pattern of the project in gavel.yaml"})
+	setup := twoProjectsOneOfWhichCannotBeJudged(t, cause)
+
+	result, err := setup.execute(t, t.TempDir())
+
+	require.NoError(t, err)
+	require.Len(t, result.Projects, 2)
+	judged, unjudged := result.Projects[0], result.Projects[1]
+	assert.Equal(t, "a", judged.Name)
+	assert.True(t, finalize.Approves(judged.Verdict), "the others are judged as always")
+	assert.Equal(t, "b", unjudged.Name)
+	assert.Equal(t, "fail", unjudged.Verdict)
+	assert.Empty(t, unjudged.Rulings)
+	assert.Equal(t, "no target matches //b/...: check the pattern of the project in gavel.yaml", unjudged.NotJudged)
+	require.Len(t, unjudged.Notes(), 1)
+	assert.Equal(t, judgeworkspace.NoteNotJudged, unjudged.Notes()[0].Code())
+	assert.Equal(t, "Project b was not judged: no target matches //b/...: check the pattern of the project in gavel.yaml.", unjudged.Notes()[0].Text())
+	assert.True(t, result.Unapproved())
+	require.Len(t, setup.verdicts.saved, 1)
+	stored := setup.verdicts.saved[0]
+	require.Len(t, stored, 2, "its verdict is stored too, so a report cannot publish a pass that leaves it out")
+	assert.Equal(t, "fail", stored[1].Outcome)
+	assert.Equal(t, "not_judged", stored[1].Notes[0].Code)
+}
+
+func TestExecute_TheOnlyProjectThatCannotBeJudgedIsAFailedResultToo(t *testing.T) {
+	setup := newFixture(t)
+	setup.deps.Collect = collectevidence.NewHandler(failsForTarget{target: "//...", err: unjudgeableProject{reason: "no target matches //...: check the pattern"}}, nil, nil, parsefind.NewHandler(map[string]parsefind.Parser{"sarif": noFindings{}}), nil, nil)
+	setup.declare(t, theProject("a"))
+
+	result, err := setup.execute(t, t.TempDir())
+
+	require.NoError(t, err)
+	require.Len(t, result.Projects, 1)
+	assert.Equal(t, "fail", result.Projects[0].Verdict)
+	assert.True(t, result.Unapproved())
+}
+
+func TestExecute_WhatIsNotOfAProjectStillStopsEverythingBeforeAnythingIsStored(t *testing.T) {
+	setup := twoProjectsOneOfWhichCannotBeJudged(t, errors.New("bazel was not found in the PATH"))
+
+	_, err := setup.execute(t, t.TempDir())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "bazel was not found in the PATH")
+	assert.Empty(t, setup.verdicts.saved)
 }

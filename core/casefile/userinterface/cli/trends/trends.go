@@ -144,10 +144,7 @@ func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, conne
 		}
 		var refused listserverruns.RefusedError
 		if errors.As(err, &refused) {
-			if refused.LacksPermission() {
-				return fmt.Errorf("the server refused to give the trends (%s): create a token with the read scope (an administrator token also reads) and set it in GAVEL_TOKEN: %w", refused.Reason(), err)
-			}
-			return fmt.Errorf("the server refused to give the trends: %s: %w", refused.Reason(), err)
+			return refusalExplained(refused, err)
 		}
 		var noBranch listserverruns.NoDefaultBranchError
 		if errors.As(err, &noBranch) {
@@ -163,6 +160,13 @@ func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, conne
 		return writeJSON(writer, answerDTO{Runs: entries, Summary: summaryOf(result.Trend)})
 	}
 	return writeTable(writer, entries, opts.Project, result)
+}
+
+func refusalExplained(refused listserverruns.RefusedError, err error) error {
+	if refused.LacksPermission() {
+		return fmt.Errorf("the server refused to give the trends (%s): create a token with the read scope (an administrator token also reads) and set it in GAVEL_TOKEN: %w", refused.Reason(), err)
+	}
+	return fmt.Errorf("the server refused to give the trends: %s: %w", refused.Reason(), err)
 }
 
 func entriesOf(runs []listserverruns.RunView) []entry {

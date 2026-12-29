@@ -49,8 +49,7 @@ func (q *PleadingFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 	return items, total, nil
 }
 
-func listPleadingsIn(ctx context.Context, transaction *database.Tx, where string, args []any, limit, offset int) ([]prlist.PleadingSummary, int, error) {
-	var total int
+func listPleadingsIn(ctx context.Context, transaction *database.Tx, where string, args []any, limit, offset int) (items []prlist.PleadingSummary, total int, err error) {
 	if err := transaction.QueryRowContext(ctx, "SELECT COUNT(*) FROM pleadings pr"+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count pleadings: %w", err)
 	}
@@ -61,9 +60,12 @@ func listPleadingsIn(ctx context.Context, transaction *database.Tx, where string
 	if err != nil {
 		return nil, 0, fmt.Errorf("list pleadings: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			items, total, err = nil, 0, fmt.Errorf("close the pleadings: %w", closeErr)
+		}
+	}()
 
-	var items []prlist.PleadingSummary
 	for rows.Next() {
 		var summary prlist.PleadingSummary
 		if err := rows.Scan(&summary.ID, &summary.ProjectID, &summary.Number, &summary.Title, &summary.Petitioner,

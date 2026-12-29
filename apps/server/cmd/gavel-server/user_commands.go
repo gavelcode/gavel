@@ -25,6 +25,8 @@ func userCmd() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "user",
 		Short: "Manage users (operator-only)",
+		Args:  groupArgs,
+		RunE:  showHelp,
 	}
 	for _, sub := range []*cobra.Command{setPasswordCmd(), changeEmailCmd()} {
 		sub.SilenceUsage = true
@@ -37,6 +39,7 @@ func changeEmailCmd() *cobra.Command {
 	var tenantSlug, email, newEmail string
 	command := &cobra.Command{
 		Use:   "change-email",
+		Args:  cobra.NoArgs,
 		Short: "Give a user another email; their sessions and tokens stay",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dbConn, logger, err := openOperatorDB(cmd.Context())
@@ -77,6 +80,7 @@ func setPasswordCmd() *cobra.Command {
 	var revokeTokens bool
 	command := &cobra.Command{
 		Use:   "set-password",
+		Args:  cobra.NoArgs,
 		Short: "Replace a user's password with a temporary one that must be changed at the next login",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dbConn, logger, err := openOperatorDB(cmd.Context())

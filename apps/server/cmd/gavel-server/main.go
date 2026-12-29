@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -126,6 +127,17 @@ func main() {
 	}
 }
 
+func groupArgs(cmd *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())
+	}
+	return nil
+}
+
+func showHelp(cmd *cobra.Command, _ []string) error {
+	return cmd.Help()
+}
+
 func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "gavel-server",
@@ -141,6 +153,7 @@ func newRootCmd() *cobra.Command {
 func serveCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "serve",
+		Args:  cobra.NoArgs,
 		Short: "Start the HTTP server",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load()
@@ -169,6 +182,7 @@ func serveCmd() *cobra.Command {
 func migrateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "migrate",
+		Args:  cobra.NoArgs,
 		Short: "Apply pending migrations",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load()
@@ -188,7 +202,7 @@ func migrateCmd() *cobra.Command {
 func openAndMigrateDB(ctx context.Context, cfg *config.Config) (*database.DB, error) {
 	dbConn, err := database.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("connect to the database of GAVEL_DATABASE_URL: %w", err)
 	}
 	if err := database.Migrate(ctx, dbConn); err != nil {
 		_ = dbConn.Close()
@@ -414,10 +428,15 @@ func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, exp
 	defer cleanupCancel()
 	go runSessionCleanup(cleanupCtx, expiredSessions, logger)
 
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Addr)
+	if err != nil {
+		return fmt.Errorf("listen on GAVEL_ADDR %q: %w", cfg.Addr, err)
+	}
+	logger.Info("gavel listening", "addr", listener.Addr().String())
+
 	serverErr := make(chan error, 1)
 	go func() {
-		logger.Info("gavel listening", "addr", cfg.Addr)
-		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := httpSrv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErr <- err
 		}
 	}()

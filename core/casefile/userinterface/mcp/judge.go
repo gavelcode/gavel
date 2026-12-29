@@ -238,6 +238,8 @@ type judgement struct {
 
 func judgedAgainst(proj judgement) string {
 	switch {
+	case proj.GateFrom == "none":
+		return "Judged without a quality gate: nothing was demanded."
 	case proj.GateFrom == "server":
 		sent := " Nothing was sent."
 		if proj.JudgedBy == "server" {

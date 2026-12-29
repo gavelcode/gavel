@@ -3,6 +3,7 @@ package preparegate
 const (
 	FromServer    = "server"
 	FromGavelYaml = "gavel.yaml"
+	FromNone      = "none"
 )
 
 type ProjectGate struct {

@@ -193,6 +193,17 @@ commands:
                     verdict:
                       type: string
                       enum: [pass, fail]
+                    judged_by:
+                      type: string
+                      enum: [local, server]
+                      description: Where the verdict was reached.
+                    gate_from:
+                      type: string
+                      enum: [server, gavel.yaml, none]
+                      description: Where the quality gate that judged the project came from. none when the project has no quality gate (none in gavel.yaml and none on the server, or an emptied one); the verdict then demanded nothing and a pass says nothing of the quality, which the note no_quality_gate says.
+                    server_url:
+                      type: string
+                      description: Present when the baseline or the gate came from a server.
                     findings_count:
                       type: int
                     violations_count:
@@ -213,7 +224,7 @@ commands:
                         properties:
                           code:
                             type: string
-                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run. Stable; read it and not the text.
+                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run, no_quality_gate. Stable; read it and not the text.
                           text:
                             type: string
                             description: The sentence to show, word for word.

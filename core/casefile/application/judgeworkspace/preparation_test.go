@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
@@ -186,11 +187,12 @@ func TestPrepareBaselines_WithoutAServerTheLocalBaselineStillCounts(t *testing.T
 }
 
 func TestMarkWhereTheGateCameFrom(t *testing.T) {
+	gated := []finalize.RulingView{{Subtype: "code_quality", Passed: true, State: "passed"}, {Subtype: "tool_execution", Passed: true, State: "passed"}}
 	results := []judgeworkspace.ProjectResult{
-		{Name: "served", JudgedBy: judgeworkspace.JudgedByServer},
-		{Name: "adopted", JudgedBy: judgeworkspace.JudgedByServer, GateAdopted: true},
-		{Name: "draft", JudgedBy: judgeworkspace.JudgedByLocal},
-		{Name: "plain", JudgedBy: judgeworkspace.JudgedByLocal},
+		{Name: "served", JudgedBy: judgeworkspace.JudgedByServer, Rulings: gated},
+		{Name: "adopted", JudgedBy: judgeworkspace.JudgedByServer, GateAdopted: true, Rulings: gated},
+		{Name: "draft", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: gated},
+		{Name: "plain", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: gated},
 	}
 
 	judgeworkspace.MarkWhereTheGateCameFrom(results, judgeworkspace.GateSources{"draft": "server"}, "https://gavel.example.com")
@@ -202,4 +204,21 @@ func TestMarkWhereTheGateCameFrom(t *testing.T) {
 	assert.Equal(t, "https://gavel.example.com", results[2].ServerURL)
 	assert.Equal(t, "gavel.yaml", results[3].GateFrom)
 	assert.Empty(t, results[3].ServerURL)
+}
+
+func TestMarkWhereTheGateCameFrom_AProjectWhoseRulingsAreNoRuleOfAGateHasNone(t *testing.T) {
+	executionOnly := []finalize.RulingView{{Subtype: "tool_execution", Passed: true, State: "passed"}, {Subtype: "tests", Passed: true, State: "passed"}}
+	results := []judgeworkspace.ProjectResult{
+		{Name: "local", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: executionOnly},
+		{Name: "served", JudgedBy: judgeworkspace.JudgedByServer, Rulings: executionOnly},
+		{Name: "draft", JudgedBy: judgeworkspace.JudgedByLocal, Rulings: executionOnly},
+	}
+
+	judgeworkspace.MarkWhereTheGateCameFrom(results, judgeworkspace.GateSources{"draft": "server"}, "https://gavel.example.com")
+
+	for _, result := range results {
+		assert.Equal(t, "none", result.GateFrom, result.Name)
+		assert.Contains(t, codes(result.Notes()), judgeworkspace.NoteNoQualityGate, result.Name)
+		assert.Contains(t, texts(result.Notes()), "No quality gate is set for "+result.Name+": nothing was demanded, so PASS says nothing of its quality.")
+	}
 }

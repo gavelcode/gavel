@@ -2580,7 +2580,7 @@ func TestRun_ADraftFailsWhenTheServerCannotSayWhatItsGateIs(t *testing.T) {
 }
 
 func TestRun_AWholeRunDoesNotAskForTheGateBecauseTheServerJudges(t *testing.T) {
-	server := &judgingServer{hasGate: true, publishedGate: errorsAllowed(0), judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	server := &judgingServer{hasGate: true, publishedGate: errorsAllowed(0), judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass", Rulings: []sendtoserver.Ruling{{Subtype: "code_quality", Passed: true, State: "passed"}}}}}
 
 	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--json")
 
@@ -2592,12 +2592,23 @@ func TestRun_AWholeRunDoesNotAskForTheGateBecauseTheServerJudges(t *testing.T) {
 }
 
 func TestRun_ARunThatSetTheGateOfTheServerSaysTheGateCameFromGavelYaml(t *testing.T) {
-	server := &judgingServer{judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	server := &judgingServer{judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass", Rulings: []sendtoserver.Ruling{{Subtype: "code_quality", Passed: true, State: "passed"}}}}}
 
 	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--json")
 
 	require.NoError(t, run.err)
 	assert.Equal(t, "gavel.yaml", run.projectJSON(t)["gate_from"])
+}
+
+func TestRun_AServerThatJudgedWithoutAnyRuleOfAGateIsSaidToHaveNoGate(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass", Rulings: []sendtoserver.Ruling{{Subtype: "tool_execution", Passed: true, State: "passed"}}}}}
+
+	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--json")
+
+	require.NoError(t, run.err)
+	project := run.projectJSON(t)
+	assert.Equal(t, "none", project["gate_from"])
+	assert.Contains(t, project["notes"], map[string]any{"code": "no_quality_gate", "text": "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality."})
 }
 
 func TestRun_WithoutAServerTheGateComesFromGavelYamlAndThereIsNoServerUrl(t *testing.T) {

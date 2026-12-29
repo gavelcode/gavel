@@ -159,6 +159,7 @@ func TestJudgedWithGate(t *testing.T) {
 		serverURL string
 		want      string
 	}{
+		"no gate at all":        {gateFrom: "none", serverURL: "https://gavel.example", want: "judged without a quality gate"},
 		"no server":             {gateFrom: "gavel.yaml", want: "judged with the quality gate of gavel.yaml"},
 		"gate of the server":    {gateFrom: "server", serverURL: "https://gavel.example", want: "judged with the quality gate of https://gavel.example; nothing was sent"},
 		"server without a gate": {gateFrom: "gavel.yaml", serverURL: "https://gavel.example", want: "judged with the quality gate of gavel.yaml, not the server's, which has none for core; nothing was sent"},

@@ -160,6 +160,10 @@ func TestFormatJudgeOutput_SaysAgainstWhatItWasJudged(t *testing.T) {
 			project: `{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","server_url":"https://gavel.example","rulings":[]}`,
 			want:    "Judged with the quality gate of gavel.yaml, because https://gavel.example has none for this project, and with the baseline of https://gavel.example. Nothing was sent.",
 		},
+		"no gate at all": {
+			project: `{"name":"core","verdict":"pass","judged_by":"local","gate_from":"none","rulings":[]}`,
+			want:    "Judged without a quality gate: nothing was demanded.",
+		},
 		"gavel.yaml and the local baseline": {
 			project: `{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","rulings":[]}`,
 			want:    "Judged with the quality gate of gavel.yaml and the baseline in .gavel/baseline.",

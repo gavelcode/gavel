@@ -14,6 +14,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
@@ -255,7 +256,7 @@ func countsOf(result judgeworkspace.ProjectResult) render.Counts {
 }
 
 func judgedLine(result judgeworkspace.ProjectResult) string {
-	if result.JudgedBy == judgeworkspace.JudgedByServer {
+	if result.JudgedBy == judgeworkspace.JudgedByServer && result.GateFrom != preparegate.FromNone {
 		return render.JudgedByServer(result.ServerURL)
 	}
 	return render.JudgedWithGate(result.Name, result.GateFrom, result.ServerURL)

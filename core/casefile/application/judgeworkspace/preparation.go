@@ -117,6 +117,9 @@ func markWhereTheGateCameFrom(results []ProjectResult, drafts gateSources, serve
 		default:
 			result.GateFrom = preparegate.FromGavelYaml
 		}
+		if result.WithoutQualityGate() {
+			result.GateFrom = preparegate.FromNone
+		}
 	}
 }
 

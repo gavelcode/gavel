@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
@@ -87,6 +88,8 @@ func JudgedByServer(serverURL string) string {
 
 func JudgedWithGate(project, gateFrom, serverURL string) string {
 	switch {
+	case gateFrom == preparegate.FromNone:
+		return fmt.Sprintf("  %s\n", ui.Dim.Render("judged without a quality gate"))
 	case serverURL == "":
 		return fmt.Sprintf("  %s\n", ui.Dim.Render("judged with the quality gate of gavel.yaml"))
 	case gateFrom == "server":

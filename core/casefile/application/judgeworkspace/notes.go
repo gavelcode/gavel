@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 )
 
 type NoteCode string
@@ -22,6 +23,7 @@ const (
 	NoteNoBaselineForFindings     NoteCode = "no_baseline"
 	NoteNoBaselineForArchitecture NoteCode = "no_architecture_baseline"
 	NoteAbsoluteRun               NoteCode = "absolute_run"
+	NoteNoQualityGate             NoteCode = "no_quality_gate"
 )
 
 func AllNoteCodes() []NoteCode {
@@ -37,6 +39,7 @@ func AllNoteCodes() []NoteCode {
 		NoteNoBaselineForFindings,
 		NoteNoBaselineForArchitecture,
 		NoteAbsoluteRun,
+		NoteNoQualityGate,
 	}
 }
 
@@ -70,6 +73,7 @@ func (r ProjectResult) Notes() []Note {
 	notes = append(notes, r.unanalysedNote()...)
 	notes = append(notes, r.coverageNotes()...)
 	notes = append(notes, r.comparisonNotes()...)
+	notes = append(notes, r.gateNotes()...)
 	return notes
 }
 
@@ -165,6 +169,13 @@ func (r ProjectResult) whyCoverageWasNotMeasured() string {
 		}
 	}
 	return noCoverageData
+}
+
+func (r ProjectResult) gateNotes() []Note {
+	if r.GateFrom != preparegate.FromNone {
+		return nil
+	}
+	return []Note{{code: NoteNoQualityGate, text: fmt.Sprintf("No quality gate is set for %s: nothing was demanded, so PASS says nothing of its quality.", r.Name)}}
 }
 
 func (r ProjectResult) comparisonNotes() []Note {

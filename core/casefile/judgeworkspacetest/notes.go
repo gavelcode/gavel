@@ -16,6 +16,7 @@ func ProjectsWithEveryNote(tb testing.TB) []judgeworkspace.ProjectResult {
 		Name:                  "core",
 		Verdict:               "fail",
 		CommitSHA:             "c0ffee",
+		GateFrom:              "none",
 		ArchitectureCollected: true,
 		NoCoverageData:        true,
 		Newness:               judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline, Violations: judgeworkspace.NoBaseline},

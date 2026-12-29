@@ -1,11 +1,13 @@
 package judgeworkspace
 
 import (
+	"slices"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
 const (
@@ -48,6 +50,12 @@ type ProjectResult struct {
 	ReportedTools             []string
 	ToolFailures              []evidencedto.ToolFailure
 	ArchitectureCollected     bool
+}
+
+func (r ProjectResult) WithoutQualityGate() bool {
+	return !slices.ContainsFunc(r.Rulings, func(ruling finalize.RulingView) bool {
+		return ruling.Subtype != evidence.SubtypeToolExecution.String() && ruling.Subtype != evidence.SubtypeTests.String()
+	})
 }
 
 func (r ProjectResult) AnalysisIncomplete() bool { return len(r.ToolFailures) > 0 }

@@ -51,38 +51,3 @@ func TestFilePath_ProductSourceIsNot(t *testing.T) {
 		assert.False(t, coverage.NewFilePath(file).IsTestOrGenerated(), file)
 	}
 }
-
-func TestBuildPath_Workspace_TakesOffWhereTheBuildRanAndTellsWhatCameFromItsOutput(t *testing.T) {
-	cases := []struct {
-		text      string
-		path      string
-		generated bool
-	}{
-		{"core/a.go", "core/a.go", false},
-		{"/home/ci/.cache/bazel/abc/sandbox/linux-sandbox/6/execroot/_main/core/a.go", "core/a.go", false},
-		{"/home/ci/.cache/bazel/abc/execroot/_main/bazel-out/k8-fastbuild/bin/core/gen.go", "core/gen.go", true},
-		{"bazel-out/darwin_arm64-opt-exec-ST-dfcdc739e953/bin/apps/web/main.ts", "apps/web/main.ts", true},
-		{"bazel-out/k8-fastbuild/testlogs/x/test.log", "bazel-out/k8-fastbuild/testlogs/x/test.log", false},
-		{"docs/bazel-out/k8-fastbuild/bin/notes.ts", "docs/bazel-out/k8-fastbuild/bin/notes.ts", false},
-		{"bazel-out/k8-fastbuild/bin/", "bazel-out/k8-fastbuild/bin/", false},
-	}
-	for _, tc := range cases {
-		path, generated := coverage.NewBuildPath(tc.text).Workspace()
-		assert.Equal(t, tc.path, path, tc.text)
-		assert.Equal(t, tc.generated, generated, tc.text)
-	}
-}
-
-func TestFilePath_WhatComesFromTheBuildOutputIsGeneratedWhateverItsName(t *testing.T) {
-	for _, file := range []string{
-		"bazel-out/k8-fastbuild/bin/core/orders.go",
-		"/home/ci/.cache/bazel/abc/execroot/_main/bazel-out/k8-fastbuild/bin/core/orders.go",
-		"bazel-out/darwin_arm64-fastbuild/bin/apps/web/src/main.ts",
-	} {
-		assert.True(t, coverage.NewFilePath(file).IsTestOrGenerated(), file)
-	}
-}
-
-func TestFilePath_ASourceUnderTheExecrootIsStillSource(t *testing.T) {
-	assert.False(t, coverage.NewFilePath("/home/ci/.cache/bazel/abc/execroot/_main/core/orders.go").IsTestOrGenerated())
-}

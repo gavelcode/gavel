@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/parsefindings"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/buildoutput"
 )
 
 const (
@@ -157,7 +157,7 @@ const fileURIPrefix = "file://"
 func normalizePath(path string) string {
 	path = unescapeURI(path)
 	path = strings.TrimPrefix(path, fileURIPrefix)
-	workspacePath, _ := coverage.NewBuildPath(path).Workspace()
+	workspacePath, _ := buildoutput.WorkspaceName(path)
 	return workspacePath
 }
 

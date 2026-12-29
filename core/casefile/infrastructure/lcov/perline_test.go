@@ -163,3 +163,10 @@ func TestParsePerLine_NamesAFileByItsPathInTheWorkspaceWhereverTheBuildRan(t *te
 	require.NoError(t, err)
 	assert.Equal(t, map[string]map[int]int{"core/a.go": {1: 1}}, result)
 }
+
+func TestParsePerLine_ACopyInTheBuildOutputIsNamedByItsPathInTheWorkspace(t *testing.T) {
+	result, err := lcov.ParsePerLine([]byte("SF:/home/ci/.cache/bazel/abc/execroot/_main/bazel-out/k8-fastbuild/bin/apps/web/src/main.ts\nDA:4,2\nend_of_record\n"))
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]map[int]int{"apps/web/src/main.ts": {4: 2}}, result)
+}

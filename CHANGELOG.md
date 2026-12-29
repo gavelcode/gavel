@@ -1000,8 +1000,9 @@
 - **Fixed: a SARIF result of kind `pass` or `notApplicable` is not a finding,
   and a configuration notification of level `error` makes the analysis
   incomplete** even when the tool says it ended well. A path of the build
-  output (`execroot/`, `bazel-out/`) is the same file in SARIF and LCOV and
-  never counts as source.
+  output (`execroot/`, `bazel-out/`) is the same file in SARIF and LCOV: a copy
+  of a source of the workspace counts under the workspace name, and a file the
+  workspace does not hold is generated and does not count.
 
 - **Fixed: findings under `bazel-out/<config>/bin/` are reported at their
   workspace path.** ESLint findings carried the Bazel output prefix, so

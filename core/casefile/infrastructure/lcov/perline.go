@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/buildoutput"
 )
 
 func ParsePerLine(data []byte) (map[string]map[int]int, error) {
@@ -21,7 +23,7 @@ func ParsePerLine(data []byte) (map[string]map[int]int, error) {
 		line := scanner.Text()
 		switch {
 		case strings.HasPrefix(line, "SF:"):
-			currentFile = recordedPath(strings.TrimPrefix(line, "SF:"))
+			currentFile, _ = buildoutput.WorkspaceName(strings.TrimPrefix(line, "SF:"))
 		case strings.HasPrefix(line, "DA:"):
 			if currentFile == "" {
 				continue

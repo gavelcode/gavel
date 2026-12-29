@@ -45,6 +45,9 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 
 	reported := make([]coverage.File, 0, len(parsed.Files))
 	for _, file := range parsed.Files {
+		if file.FromBuildOutput && !h.holdsSource(query.Workspace(), file.Path) {
+			continue
+		}
 		reported = append(reported, file.toDomain(coverage.NewFilePath(file.Path).Language()))
 	}
 	counted := services.CountedFiles(
@@ -79,6 +82,10 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 
 	return Result{Evidence: evDTO, Percent: content.Percent(), Measured: content.Measured()}, nil
+}
+
+func (h *Handler) holdsSource(workspace, file string) bool {
+	return workspace != "" && h.code.HoldsFile(workspace, file)
 }
 
 type sourcesIn struct {

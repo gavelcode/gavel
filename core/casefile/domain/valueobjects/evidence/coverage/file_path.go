@@ -60,40 +60,7 @@ func (p FilePath) Language() Language {
 	return NewLanguage(languageOfExtension[path.Ext(p.slashed)])
 }
 
-const (
-	execrootMarker = "execroot/_main/"
-	bazelOutPrefix = "bazel-out/"
-	bazelBinDir    = "/bin/"
-)
-
-type BuildPath struct {
-	text string
-}
-
-func NewBuildPath(text string) BuildPath {
-	return BuildPath{text: text}
-}
-
-func (b BuildPath) Workspace() (string, bool) {
-	text := b.text
-	if idx := strings.Index(text, execrootMarker); idx != -1 {
-		text = text[idx+len(execrootMarker):]
-	}
-	rest, ok := strings.CutPrefix(text, bazelOutPrefix)
-	if !ok {
-		return text, false
-	}
-	config, tail, ok := strings.Cut(rest, bazelBinDir)
-	if !ok || config == "" || strings.Contains(config, "/") || tail == "" {
-		return text, false
-	}
-	return tail, true
-}
-
 func (p FilePath) IsTestOrGenerated() bool {
-	if _, fromBuildOutput := NewBuildPath(p.slashed).Workspace(); fromBuildOutput {
-		return true
-	}
 	for _, pattern := range testOrGeneratedPaths {
 		if pattern.MatchString(p.slashed) {
 			return true

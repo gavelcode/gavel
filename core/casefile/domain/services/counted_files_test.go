@@ -53,17 +53,6 @@ func TestCountedFilesNeverCountsATestOrGeneratedPathWhateverTheSourceSays(t *tes
 	assert.Equal(t, []string{"a.go"}, pathsOf(counted))
 }
 
-func TestCountedFilesNeverCountsWhatTheBuildOutputHolds(t *testing.T) {
-	reported := []coverage.File{
-		coverage.NewFile("/home/ci/.cache/bazel/abc/execroot/_main/bazel-out/k8-fastbuild/bin/core/orders.go", coverage.NewLanguage("go"), map[int]int{1: 1}),
-		coverage.NewFile("core/orders.go", coverage.NewLanguage("go"), map[int]int{1: 1}),
-	}
-
-	counted := services.CountedFiles(fakeCoverageSources{}, reported, nil)
-
-	assert.Equal(t, []string{"core/orders.go"}, pathsOf(counted))
-}
-
 func TestCountedFilesKeepsFilesWithLinesOrTotals(t *testing.T) {
 	reported := []coverage.File{
 		coverage.NewFile("a.go", coverage.NewLanguage("go"), map[int]int{1: 1}),

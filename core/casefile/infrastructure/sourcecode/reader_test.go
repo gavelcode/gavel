@@ -405,3 +405,15 @@ func TestAJavaFileOfOnlyFieldsStillHasNoExecutableLines(t *testing.T) {
 
 	assert.Empty(t, got)
 }
+
+func TestHoldsFileSaysWhetherTheWorkspaceHasAFileThatIsNotAFolder(t *testing.T) {
+	workspace := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "apps/web/src"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "apps/web/src/main.ts"), []byte("x\n"), 0o644))
+	reader := sourcecode.NewReader()
+
+	assert.True(t, reader.HoldsFile(workspace, "apps/web/src/main.ts"))
+	assert.False(t, reader.HoldsFile(workspace, "apps/web/src/other.ts"))
+	assert.False(t, reader.HoldsFile(workspace, "apps/web/src"))
+	assert.False(t, reader.HoldsFile("", "apps/web/src/main.ts"))
+}

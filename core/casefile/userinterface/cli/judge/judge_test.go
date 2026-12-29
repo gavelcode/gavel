@@ -128,6 +128,8 @@ var _ parsecov.Parser = stubCoverageParser{}
 
 type stubSourceCode struct{}
 
+func (stubSourceCode) HoldsFile(string, string) bool { return false }
+
 func (stubSourceCode) DeclaresItselfGenerated(string, string) bool { return false }
 func (stubSourceCode) ExecutableLinesOf(string, string) []int      { return nil }
 

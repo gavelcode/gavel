@@ -162,10 +162,28 @@ func TestParseNamesAFileByItsPathInTheWorkspaceWhereverTheBuildRan(t *testing.T)
 	assert.Equal(t, map[int]int{1: 1}, files["core/a.go"].Lines)
 }
 
-func TestParseKeepsThePathOfWhatTheBuildGeneratedSoTheDomainCanRefuseIt(t *testing.T) {
-	const generated = "/home/ci/.cache/bazel/abc/execroot/_main/bazel-out/k8-fastbuild/bin/core/gen.go"
-	files := parseData(t, []byte("SF:"+generated+"\nDA:1,1\nend_of_record\n"))
+func TestParseNamesWhatTheBuildOutputHoldsByItsNameInTheWorkspaceAndSaysSo(t *testing.T) {
+	const copied = "/home/ci/.cache/bazel/abc/execroot/_main/bazel-out/k8-fastbuild/bin/apps/web/src/main.ts"
+	files := parseData(t, []byte("SF:"+copied+"\nDA:1,1\nend_of_record\n"))
 
 	require.Len(t, files, 1)
-	assert.Contains(t, files, generated)
+	assert.Equal(t, map[int]int{1: 1}, files["apps/web/src/main.ts"].Lines)
+	assert.True(t, files["apps/web/src/main.ts"].FromBuildOutput)
+}
+
+func TestParseMergesTheRecordsOfACopiedSourceWithTheDirectOnesAndIsNoLongerFromTheBuildOutput(t *testing.T) {
+	data := "SF:bazel-out/k8-fastbuild/bin/apps/web/src/main.ts\nDA:1,1\nDA:2,0\nend_of_record\n" +
+		"SF:apps/web/src/main.ts\nDA:2,3\nDA:3,1\nend_of_record\n"
+
+	files := parseData(t, []byte(data))
+
+	require.Len(t, files, 1)
+	assert.Equal(t, map[int]int{1: 1, 2: 3, 3: 1}, files["apps/web/src/main.ts"].Lines)
+	assert.False(t, files["apps/web/src/main.ts"].FromBuildOutput)
+}
+
+func TestParseOfAFileOnlyDirectIsNotFromTheBuildOutput(t *testing.T) {
+	files := parseData(t, []byte("SF:core/a.go\nDA:1,1\nend_of_record\n"))
+
+	assert.False(t, files["core/a.go"].FromBuildOutput)
 }

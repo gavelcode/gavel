@@ -71,6 +71,8 @@ type fakeSourceCode struct {
 	executable map[string][]int
 }
 
+func (fakeSourceCode) HoldsFile(string, string) bool { return false }
+
 func (fakeSourceCode) DeclaresItselfGenerated(_, file string) bool {
 	return strings.HasSuffix(file, ".gen.go")
 }

@@ -14,27 +14,23 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/setpassword"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
-	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
 type setup struct {
+	world        authenticationtest.World
+	person       authenticationtest.Person
 	credentials  *memauth.PasswordCredentialRepository
 	tokens       *memauth.APITokenRepository
-	users        *memorg.UserRepository
 	sessions     *memauth.SessionRepository
 	hasher       *memauth.FakeHasher
 	userID       uservo.UserID
@@ -45,34 +41,15 @@ type setup struct {
 
 func newSetup(t *testing.T) *setup {
 	t.Helper()
-	tenants := memorg.NewTenantRepository()
-	users := memorg.NewUserRepository()
-	credentials := memauth.NewPasswordCredentialRepository()
+	world := authenticationtest.NewWorld(t, testTime)
+	person := world.Member(t, "admin@acme.com", uservo.RoleAdmin, false)
 	sessions := memauth.NewSessionRepository()
-	hasher := memauth.NewFakeHasher()
 	tokens := memauth.NewAPITokenRepository()
-	organization := authenticationtest.Members(tenants, users)
-
-	created, err := provision.NewHandler(memorg.NewProvisioner(tenants, users)).Execute(context.Background(),
-		mustProvision(t))
-	require.NoError(t, err)
-	userID, err := uservo.ParseUserID(created.AdminUserID)
-	require.NoError(t, err)
-	tenantID, err := tenantvo.ParseTenantID(created.TenantID)
-	require.NoError(t, err)
-	authenticationtest.Credential(t, credentials, hasher, userID, "OriginalPass1!", false, testTime)
 	return &setup{
-		credentials: credentials, tokens: tokens, users: users, sessions: sessions, hasher: hasher, userID: userID, organization: organization,
-		tenantID: tenantID,
-		handler:  setpassword.NewHandler(organization, credentials, sessions, hasher, tokens, memauth.NewAPITokenFinder(tokens), memauth.NewPasswordOriginFinder(credentials)),
+		world: world, person: person, credentials: world.Credentials, tokens: tokens, sessions: sessions, hasher: world.Hasher,
+		userID: person.ID(), organization: world.Members, tenantID: world.Tenant.ID(),
+		handler: setpassword.NewHandler(world.Members, world.Credentials, sessions, world.Hasher, tokens, memauth.NewAPITokenFinder(tokens), memauth.NewPasswordOriginFinder(world.Credentials)),
 	}
-}
-
-func mustProvision(t *testing.T) provision.Command {
-	t.Helper()
-	cmd, err := provision.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", testTime)
-	require.NoError(t, err)
-	return cmd
 }
 
 func TestExecuteReplacesThePasswordWithATemporaryOneThatMustBeChanged(t *testing.T) {
@@ -91,7 +68,7 @@ func TestExecuteReplacesThePasswordWithATemporaryOneThatMustBeChanged(t *testing
 	ok, err := world.hasher.Verify(context.Background(), "Temporary-1", credential.Hash())
 	require.NoError(t, err)
 	assert.True(t, ok)
-	old, err := world.hasher.Verify(context.Background(), "OriginalPass1!", credential.Hash())
+	old, err := world.hasher.Verify(context.Background(), authenticationtest.MemberPassword, credential.Hash())
 	require.NoError(t, err)
 	assert.False(t, old)
 }
@@ -126,9 +103,9 @@ func TestExecuteGivesAMemberWithoutACredentialOne(t *testing.T) {
 	credential, err := world.credentials.ByUserID(context.Background(), other)
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
-	require.Len(t, result.Events, 2)
-	assert.Equal(t, passwordcredential.EventNamePasswordSet, result.Events[0].Name)
-	assert.Equal(t, user.EventNameUserActivated, result.Events[1].Name)
+	admitted, err := world.organization.ByID(context.Background(), other)
+	require.NoError(t, err)
+	assert.True(t, admitted.Admitted)
 }
 
 func (s *setup) memberWithoutCredential(t *testing.T) uservo.UserID {
@@ -167,7 +144,7 @@ func TestNewCommandRefusesWhatCannotBePasswordOrIdentify(t *testing.T) {
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	world := newSetup(t)
-	organization := authenticationtest.Members(memorg.NewTenantRepository(), memorg.NewUserRepository())
+	organization := world.organization
 	finder := memauth.NewAPITokenFinder(world.tokens)
 	origins := memauth.NewPasswordOriginFinder(world.credentials)
 	assert.Panics(t, func() {
@@ -209,14 +186,7 @@ func (s *setup) issue(t *testing.T, name string, endsAt time.Time) {
 
 func (s *setup) deactivate(t *testing.T) {
 	t.Helper()
-	current, err := s.users.ByID(context.Background(), s.userID)
-	require.NoError(t, err)
-	if current.IsPending() {
-		require.NoError(t, current.Admit(testTime))
-	}
-	require.NoError(t, current.Deactivate(organizationtest.OtherAdministrators(t, 1), testTime.Add(time.Minute)))
-	current.ClearEvents()
-	require.NoError(t, s.users.Save(context.Background(), current))
+	s.world.Deactivate(t, s.person)
 }
 
 func (s *setup) revokeTokens(t *testing.T) setpassword.Result {

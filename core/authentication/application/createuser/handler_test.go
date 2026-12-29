@@ -21,24 +21,19 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
-	"github.com/usegavel/gavel/core/platform/application/event"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
 type setup struct {
-	tenants     *memorg.TenantRepository
-	users       *memorg.UserRepository
+	fake        *authenticationtest.FakeMembers
 	credentials *memauth.PasswordCredentialRepository
 	hasher      *countingHasher
-	tenant      tenant.Tenant
+	tenantID    tenantvo.TenantID
 	handler     *createuser.Handler
 }
 
@@ -63,28 +58,23 @@ func handlerOver(organization members.Members, credentials repositories.Password
 
 func newSetup(t *testing.T) *setup {
 	t.Helper()
-	tenants := memorg.NewTenantRepository()
-	users := memorg.NewUserRepository()
+	fake := authenticationtest.NewFakeMembers()
 	credentials := memauth.NewPasswordCredentialRepository()
 	hasher := &countingHasher{FakeHasher: memauth.NewFakeHasher()}
 
 	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
-	foundTenant, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme"), testTime)
-	require.NoError(t, err)
-	foundTenant.ClearEvents()
-	require.NoError(t, tenants.Save(context.Background(), foundTenant))
+	tenantID := fake.Organization(t, slug, organizationtest.TenantDisplayName(t, "Acme"), testTime)
 
-	organization := authenticationtest.Members(tenants, users)
 	return &setup{
-		tenants: tenants, users: users, credentials: credentials, hasher: hasher, tenant: foundTenant,
-		handler: handlerOver(organization, credentials, hasher),
+		fake: fake, credentials: credentials, hasher: hasher, tenantID: tenantID,
+		handler: handlerOver(fake, credentials, hasher),
 	}
 }
 
 func (s *setup) command(t *testing.T, email, plain string) createuser.Command {
 	t.Helper()
-	cmd, err := createuser.NewCommand(s.tenant.ID().String(), email, "Alice", "admin", plain, testTime)
+	cmd, err := createuser.NewCommand(s.tenantID.String(), email, "Alice", "admin", plain, testTime)
 	require.NoError(t, err)
 	return cmd
 }
@@ -99,9 +89,9 @@ func TestExecuteCreatesTheMemberAndItsCredential(t *testing.T) {
 	assert.Equal(t, "admin", result.Role)
 	uid, err := uservo.ParseUserID(result.UserID)
 	require.NoError(t, err)
-	saved, err := world.users.ByID(context.Background(), uid)
+	saved, err := world.fake.ByID(context.Background(), uid)
 	require.NoError(t, err)
-	assert.True(t, saved.IsActive())
+	assert.True(t, saved.Admitted)
 	credential, err := world.credentials.ByUserID(context.Background(), uid)
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
@@ -111,33 +101,14 @@ func TestExecuteCreatesTheMemberAndItsCredential(t *testing.T) {
 	assert.True(t, ok)
 }
 
-func TestExecuteSaysThatThePersonWasCreatedAndGotAPassword(t *testing.T) {
-	world := newSetup(t)
-
-	result, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22"))
-
-	require.NoError(t, err)
-	assert.Equal(t, []string{user.EventNameUserCreated, passwordcredential.EventNamePasswordSet, user.EventNameUserActivated}, eventNames(result.Events))
-}
-
-func eventNames(events []event.Event) []string {
-	names := make([]string, 0, len(events))
-	for _, each := range events {
-		names = append(names, each.Name)
-	}
-	return names
-}
-
 func TestExecuteRefusesAPasswordThatBreaksTheRuleBeforeWritingAnything(t *testing.T) {
 	world := newSetup(t)
 
-	_, err := createuser.NewCommand(world.tenant.ID().String(), "alice@example.com", "Alice", "admin", "short", testTime)
+	_, err := createuser.NewCommand(world.tenantID.String(), "alice@example.com", "Alice", "admin", "short", testTime)
 
 	require.ErrorIs(t, err, createuser.ErrInvalidCommand)
 	require.ErrorIs(t, err, password.ErrInvalid)
-	count, err := world.users.CountByTenant(context.Background(), world.tenant.ID())
-	require.NoError(t, err)
-	assert.Equal(t, 0, count)
+	assert.Equal(t, 0, world.population(t))
 	assert.Equal(t, 0, world.hasher.hashes)
 }
 
@@ -153,9 +124,7 @@ func TestExecuteRejectsMissingTenant(t *testing.T) {
 
 func TestExecuteRejectsSuspendedTenant(t *testing.T) {
 	world := newSetup(t)
-	require.NoError(t, world.tenant.Suspend(testTime.Add(time.Hour)))
-	world.tenant.ClearEvents()
-	require.NoError(t, world.tenants.Save(context.Background(), world.tenant))
+	world.fake.Suspend(t, world.tenantID, testTime.Add(time.Hour))
 
 	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22"))
 
@@ -170,21 +139,17 @@ func TestExecuteRefusesAnEmailThatAlreadyHasACredential(t *testing.T) {
 	_, err = world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "another-pass"))
 
 	require.ErrorIs(t, err, members.ErrEmailTaken)
-	require.ErrorIs(t, err, user.ErrEmailAlreadyInUse)
 }
 
 func TestExecuteGivesACredentialToAMemberThatWasLeftWithoutOne(t *testing.T) {
 	world := newSetup(t)
 	failing := &failingCredentials{PasswordCredentialRepository: world.credentials, failures: 1}
-	organization := authenticationtest.Members(world.tenants, world.users)
-	handler := handlerOver(organization, failing, world.hasher)
+	handler := handlerOver(world.fake, failing, world.hasher)
 	cmd := world.command(t, "alice@example.com", "hunter22")
 
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err, "the credential could not be stored")
-	count, err := world.users.CountByTenant(context.Background(), world.tenant.ID())
-	require.NoError(t, err)
-	require.Equal(t, 1, count, "the member was added before the failure")
+	require.Equal(t, 1, world.population(t), "the member was added before the failure")
 
 	result, err := handler.Execute(context.Background(), cmd)
 
@@ -194,20 +159,24 @@ func TestExecuteGivesACredentialToAMemberThatWasLeftWithoutOne(t *testing.T) {
 	credential, err := world.credentials.ByUserID(context.Background(), uid)
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
-	count, err = world.users.CountByTenant(context.Background(), world.tenant.ID())
-	require.NoError(t, err)
-	assert.Equal(t, 1, count, "no second member")
+	assert.Equal(t, 1, world.population(t), "no second member")
 }
 
 func (s *setup) handlerLosingTheCredential(failures int) *createuser.Handler {
 	failing := &failingCredentials{PasswordCredentialRepository: s.credentials, failures: failures}
-	organization := authenticationtest.Members(s.tenants, s.users)
-	return handlerOver(organization, failing, s.hasher)
+	return handlerOver(s.fake, failing, s.hasher)
+}
+
+func (s *setup) population(t *testing.T) int {
+	t.Helper()
+	census, err := s.fake.Population(context.Background(), organizationtest.TenantSlug(t, "acme"))
+	require.NoError(t, err)
+	return census.Members
 }
 
 func (s *setup) commandAs(t *testing.T, email, name, role string) createuser.Command {
 	t.Helper()
-	cmd, err := createuser.NewCommand(s.tenant.ID().String(), email, name, role, "hunter22", testTime)
+	cmd, err := createuser.NewCommand(s.tenantID.String(), email, name, role, "hunter22", testTime)
 	require.NoError(t, err)
 	return cmd
 }
@@ -240,9 +209,9 @@ func TestExecuteDoesNotCompleteAMemberWithTheRoleOrNameOfAnotherRequest(t *testi
 			var classified failure.Failure
 			require.ErrorAs(t, err, &classified)
 			assert.Equal(t, "a member with this email exists without a password, as viewer named Alice: repeat the request with that role and name to complete it", classified.Error())
-			uid, lookupErr := world.users.ByEmail(context.Background(), world.tenant.ID(), mustEmail(t, "alice@example.com"))
+			stored, lookupErr := world.fake.ByTenantAndEmail(context.Background(), world.tenantID, mustEmail(t, "alice@example.com"))
 			require.NoError(t, lookupErr)
-			_, credErr := world.credentials.ByUserID(context.Background(), uid.ID())
+			_, credErr := world.credentials.ByUserID(context.Background(), stored.UserID)
 			assert.ErrorIs(t, credErr, passwordcredential.ErrNotFound, "nothing was given to the member")
 		})
 	}
@@ -303,7 +272,7 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	world := newSetup(t)
-	organization := authenticationtest.Members(world.tenants, world.users)
+	organization := members.Members(world.fake)
 	finder := unfinishedmember.NewFinder(organization)
 	giver := temporarypassword.NewGiver(organization, world.credentials, memauth.NewSessionRepository(), world.hasher)
 	assert.Panics(t, func() { createuser.NewHandler(nil, finder, giver) })
@@ -327,15 +296,15 @@ func (f *failingCredentials) Save(ctx context.Context, credential passwordcreden
 	return nil
 }
 
-func (s *setup) pendingWithCredential(t *testing.T) user.User {
+func (s *setup) pendingWithCredential(t *testing.T) members.Member {
 	t.Helper()
-	email := organizationtest.UserEmail(t, "alice@example.com")
-	pending, err := user.NewPendingUser(s.tenant.ID(), email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, testTime)
+	added, err := s.fake.Add(context.Background(), members.NewMember{
+		TenantID: s.tenantID, Email: organizationtest.UserEmail(t, "alice@example.com"),
+		DisplayName: organizationtest.UserDisplayName(t, "Alice"), Role: uservo.RoleAdmin, OccurredAt: testTime,
+	})
 	require.NoError(t, err)
-	pending.ClearEvents()
-	require.NoError(t, s.users.Save(context.Background(), pending))
-	authenticationtest.Credential(t, s.credentials, s.hasher, pending.ID(), "stored-before-the-crash", true, testTime)
-	return pending
+	authenticationtest.Credential(t, s.credentials, s.hasher, added.Member.UserID, "stored-before-the-crash", true, testTime)
+	return added.Member
 }
 
 func TestExecuteTellsThePersonExistsAndFinishesAdmittingWhoAlreadyHasTheCredentialOfAnotherRequest(t *testing.T) {
@@ -345,10 +314,10 @@ func TestExecuteTellsThePersonExistsAndFinishesAdmittingWhoAlreadyHasTheCredenti
 	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22"))
 
 	require.ErrorIs(t, err, members.ErrEmailTaken, "the credential is another request's: only one password is the good one")
-	admitted, err := world.users.ByID(context.Background(), pending.ID())
+	admitted, err := world.fake.ByID(context.Background(), pending.UserID)
 	require.NoError(t, err)
-	assert.True(t, admitted.IsActive(), "the half done work is finished, so the person can enter")
-	stored, err := world.credentials.ByUserID(context.Background(), pending.ID())
+	assert.True(t, admitted.Admitted, "the half done work is finished, so the person can enter")
+	stored, err := world.credentials.ByUserID(context.Background(), pending.UserID)
 	require.NoError(t, err)
 	matches, verifyErr := world.hasher.Verify(context.Background(), "stored-before-the-crash", stored.Hash())
 	require.NoError(t, verifyErr)
@@ -362,10 +331,10 @@ func TestExecuteToCompleteReplacesTheCredentialThatWasLeftBehind(t *testing.T) {
 	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22").ToComplete())
 
 	require.NoError(t, err, "who completes an administrator at start chooses the password")
-	admitted, err := world.users.ByID(context.Background(), pending.ID())
+	admitted, err := world.fake.ByID(context.Background(), pending.UserID)
 	require.NoError(t, err)
-	assert.True(t, admitted.IsActive())
-	stored, err := world.credentials.ByUserID(context.Background(), pending.ID())
+	assert.True(t, admitted.Admitted)
+	stored, err := world.credentials.ByUserID(context.Background(), pending.UserID)
 	require.NoError(t, err)
 	matches, verifyErr := world.hasher.Verify(context.Background(), "hunter22", stored.Hash())
 	require.NoError(t, verifyErr)

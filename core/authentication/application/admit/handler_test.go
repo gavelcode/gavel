@@ -21,11 +21,8 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var (
@@ -39,11 +36,10 @@ const (
 
 type setup struct {
 	world       authenticationtest.World
-	users       *memorg.UserRepository
 	credentials *memauth.PasswordCredentialRepository
 	sessions    *memauth.SessionRepository
 	tokens      *memauth.APITokenRepository
-	user        user.User
+	user        authenticationtest.Person
 	handler     *admit.Handler
 }
 
@@ -56,7 +52,6 @@ func newSetup(t *testing.T) *setup {
 
 	return &setup{
 		world:       world,
-		users:       world.Users,
 		credentials: world.Credentials,
 		sessions:    sessions,
 		tokens:      tokens,
@@ -137,10 +132,7 @@ func TestExecuteSaysWhySomethingIsNotAllowedToATokenWhoseOwnerLostTheRole(t *tes
 	require.NoError(t, err)
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
-	demoted, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-		uservo.RoleViewer, true, false, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
-	require.NoError(t, err)
-	require.NoError(t, setup.users.Save(context.Background(), demoted))
+	setup.world.Fake.ChangeRole(t, setup.user.ID(), uservo.RoleViewer)
 
 	cmd, err := admit.NewCommand("", validSecret, testTime.Add(time.Minute))
 	require.NoError(t, err)
@@ -171,10 +163,7 @@ func TestExecuteGivesATokenOnlyWhatTheScopesTheOwnerRoleMayHoldGive(t *testing.T
 			tok.ClearEvents()
 			require.NoError(t, setup.tokens.Save(context.Background(), tok))
 
-			owner, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-				tcase.role, true, false, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
-			require.NoError(t, err)
-			require.NoError(t, setup.users.Save(context.Background(), owner))
+			setup.world.Fake.ChangeRole(t, setup.user.ID(), tcase.role)
 
 			cmd, err := admit.NewCommand("", validSecret, testTime.Add(time.Minute))
 			require.NoError(t, err)
@@ -194,10 +183,6 @@ func TestExecuteLetsAnAdministratorTokenThatOnlyHoldsAdminViewResults(t *testing
 	require.NoError(t, err)
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
-	admin, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-		uservo.RoleAdmin, true, false, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
-	require.NoError(t, err)
-	require.NoError(t, setup.users.Save(context.Background(), admin))
 
 	cmd, err := admit.NewCommand("", validSecret, testTime.Add(time.Minute))
 	require.NoError(t, err)
@@ -292,9 +277,7 @@ func TestExecuteRejectsRevokedToken(t *testing.T) {
 
 func TestExecuteRejectsInactiveUser(t *testing.T) {
 	setup := newSetup(t)
-	require.NoError(t, setup.user.Deactivate(organizationtest.OtherAdministrators(t, 1), testTime.Add(time.Minute)))
-	setup.user.ClearEvents()
-	require.NoError(t, setup.users.Save(context.Background(), setup.user))
+	setup.world.Deactivate(t, setup.user)
 
 	sess := authenticationtest.NewSession(t, validSession, setup.user.ID(), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
@@ -579,12 +562,8 @@ func TestExecuteNeverBringsBackATokenRevokedWhileItsUseWasBeingRecorded(t *testi
 
 func (s *setup) suspendAndReactivateTheOrganization(t *testing.T, suspendedAt, reactivatedAt time.Time) {
 	t.Helper()
-	home, err := s.world.Tenants.ByID(context.Background(), s.user.TenantID())
-	require.NoError(t, err)
-	require.NoError(t, home.Suspend(suspendedAt))
-	require.NoError(t, home.Activate(reactivatedAt))
-	home.ClearEvents()
-	require.NoError(t, s.world.Tenants.Save(context.Background(), home))
+	s.world.Fake.Suspend(t, s.user.TenantID(), suspendedAt)
+	s.world.Fake.Resume(t, s.user.TenantID(), reactivatedAt)
 }
 
 func TestExecuteDoesNotGiveBackTheSessionsOfAnOrganizationThatWasSuspended(t *testing.T) {

@@ -154,19 +154,19 @@ func newTestFixture(t *testing.T) *testFixture {
 	admin := seedUser(ctx, t, users, credentials, hasher, defaultTenant, adminEmail, "Admin", uservo.RoleAdmin, adminPassword)
 	viewer := seedUser(ctx, t, users, credentials, hasher, defaultTenant, viewerEmail, "Viewer", uservo.RoleViewer, viewerPassword)
 
-	loginH := authlogin.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now)
+	loginH := authlogin.NewHandler(context.Background(), realMembers(tenants, users), credentials, sessions, hasher, secrets, time.Now)
 	logoutH := authlogout.NewHandler(sessions)
 	changePwH := authchangepw.NewHandler(credentials, sessions, hasher, time.Now, slog.New(slog.DiscardHandler))
-	issueTokenH := authissuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets)
+	issueTokenH := authissuetoken.NewHandler(realMembers(tenants, users), credentials, tokens, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	limits := &limitRecorder{}
 	listTokensH := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
-	createUserH := authcreateuser.NewHandler(authenticationtest.Members(tenants, users), unfinishedmember.NewFinder(authenticationtest.Members(tenants, users)), temporarypassword.NewGiver(authenticationtest.Members(tenants, users), credentials, sessions, hasher))
+	createUserH := authcreateuser.NewHandler(realMembers(tenants, users), unfinishedmember.NewFinder(realMembers(tenants, users)), temporarypassword.NewGiver(realMembers(tenants, users), credentials, sessions, hasher))
 	tokenLister := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
-	listUserTokensH := authlisttokens.NewHandler(authenticationtest.Members(tenants, users), tokenLister)
-	revokeUserTokensH := authrevokealltokens.NewHandler(authenticationtest.Members(tenants, users), tokenLister, revokeTokenH)
-	resetPasswordH := authresetpassword.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, hasher)
-	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
+	listUserTokensH := authlisttokens.NewHandler(realMembers(tenants, users), tokenLister)
+	revokeUserTokensH := authrevokealltokens.NewHandler(realMembers(tenants, users), tokenLister, revokeTokenH)
+	resetPasswordH := authresetpassword.NewHandler(realMembers(tenants, users), credentials, sessions, hasher)
+	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(realMembers(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 
 	ticking := &movingClock{now: testNow}
 	clock := ticking.Now

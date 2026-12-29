@@ -36,8 +36,6 @@ go_test(
         "//core/authentication/domain/services",
         "//core/authentication/domain/valueobjects/password",
         "//core/authentication/infrastructure/memory",
-        "//core/organization/domain/aggregates/tenant",
-        "//core/organization/domain/aggregates/user",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "//core/organization/organizationtest",

@@ -17,9 +17,7 @@ import (
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
 
@@ -30,7 +28,7 @@ const (
 
 type principalSetup struct {
 	at       time.Time
-	alice    user.User
+	alice    authenticationtest.Person
 	sessions *memauth.SessionRepository
 	tokens   *memauth.APITokenRepository
 	resolver *authapi.PrincipalResolver
@@ -102,7 +100,7 @@ func TestPrincipalResolverKeepsWhatLimitsAnAPIToken(t *testing.T) {
 }
 
 func TestPrincipalResolverRefusesUnknownCredentials(t *testing.T) {
-	resolver := authapi.NewPrincipalResolver(admit.NewHandler(authenticationtest.Members(memorg.NewTenantRepository(), memorg.NewUserRepository()), memauth.NewPasswordCredentialRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository(), slog.New(slog.DiscardHandler)))
+	resolver := authapi.NewPrincipalResolver(admit.NewHandler(authenticationtest.NewFakeMembers(), memauth.NewPasswordCredentialRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository(), slog.New(slog.DiscardHandler)))
 
 	_, err := resolver.Resolve(context.Background(), principalSession, "", time.Now())
 

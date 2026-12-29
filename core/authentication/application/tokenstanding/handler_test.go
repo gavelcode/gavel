@@ -15,7 +15,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
@@ -162,21 +161,21 @@ func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 
 func TestExecuteSaysWhatTheTokensOfThePersonAreWaitingFor(t *testing.T) {
 	cases := map[string]struct {
-		prepare func(t *testing.T, world authenticationtest.World, owner user.User)
+		prepare func(t *testing.T, world authenticationtest.World, owner authenticationtest.Person)
 		want    tokenstanding.Missing
 	}{
 		"nothing": {
-			prepare: func(*testing.T, authenticationtest.World, user.User) {},
+			prepare: func(*testing.T, authenticationtest.World, authenticationtest.Person) {},
 		},
 		"the person is not active": {
-			prepare: func(t *testing.T, world authenticationtest.World, owner user.User) {
+			prepare: func(t *testing.T, world authenticationtest.World, owner authenticationtest.Person) {
 				t.Helper()
 				world.Deactivate(t, owner)
 			},
 			want: tokenstanding.Missing{PersonNotActive: true},
 		},
 		"the organization is not active": {
-			prepare: func(t *testing.T, world authenticationtest.World, _ user.User) {
+			prepare: func(t *testing.T, world authenticationtest.World, _ authenticationtest.Person) {
 				t.Helper()
 				world.Suspend(t)
 			},

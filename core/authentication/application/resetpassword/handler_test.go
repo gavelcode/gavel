@@ -20,8 +20,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	tenantagg "github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
@@ -37,8 +35,8 @@ const (
 type office struct {
 	world    authenticationtest.World
 	sessions *memauth.SessionRepository
-	admin    user.User
-	member   user.User
+	admin    authenticationtest.Person
+	member   authenticationtest.Person
 	handler  *resetpassword.Handler
 }
 
@@ -55,14 +53,14 @@ func newOffice(t *testing.T) *office {
 	}
 }
 
-func (o *office) command(t *testing.T, tenantID tenant.TenantID, target, actor user.User, plain string) resetpassword.Command {
+func (o *office) command(t *testing.T, tenantID tenant.TenantID, target uservo.UserID, actor authenticationtest.Person, plain string) resetpassword.Command {
 	t.Helper()
-	cmd, err := resetpassword.NewCommand(tenantID.String(), target.ID().String(), actor.ID().String(), plain, testTime.Add(time.Hour))
+	cmd, err := resetpassword.NewCommand(tenantID.String(), target.String(), actor.ID().String(), plain, testTime.Add(time.Hour))
 	require.NoError(t, err)
 	return cmd
 }
 
-func (o *office) openSession(t *testing.T, owner user.User) session.Session {
+func (o *office) openSession(t *testing.T, owner authenticationtest.Person) session.Session {
 	t.Helper()
 	opened := authenticationtest.NewSession(t, validSession, owner.ID(), testTime, testTime.Add(24*time.Hour))
 	opened.ClearEvents()
@@ -73,7 +71,7 @@ func (o *office) openSession(t *testing.T, owner user.User) session.Session {
 func TestExecuteGivesAPersonOfTheOrganizationATemporaryPasswordThatMustBeChanged(t *testing.T) {
 	office := newOffice(t)
 
-	result, err := office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.member, office.admin, temporary))
+	result, err := office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.member.ID(), office.admin, temporary))
 
 	require.NoError(t, err)
 	assert.Equal(t, office.member.ID().String(), result.UserID)
@@ -95,7 +93,7 @@ func TestExecuteEndsTheSessionsOfThePerson(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, services.Admitted, services.AdmitSession(true, office.member.ActiveSince(), credential, opened, testTime.Add(time.Minute)))
 
-	_, err = office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.member, office.admin, temporary))
+	_, err = office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.member.ID(), office.admin, temporary))
 
 	require.NoError(t, err)
 	_, err = office.sessions.ByTokenHash(context.Background(), opened.TokenHash())
@@ -115,7 +113,7 @@ func TestASessionLeftBehindWhenTheProcessDiesHalfWayStillIsRefused(t *testing.T)
 	opened := office.openSession(t, office.member)
 	handler := resetpassword.NewHandler(office.world.Members, office.world.Credentials, brokenSessions{SessionRepository: office.sessions}, office.world.Hasher)
 
-	_, err := handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.member, office.admin, temporary))
+	_, err := handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.member.ID(), office.admin, temporary))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "end the sessions")
@@ -131,10 +129,8 @@ func TestExecuteGivesAMemberWithoutACredentialOne(t *testing.T) {
 		DisplayName: organizationtest.UserDisplayName(t, "Bare"), Role: uservo.RoleViewer, OccurredAt: testTime,
 	})
 	require.NoError(t, err)
-	stored, err := office.world.Users.ByID(context.Background(), bare.Member.UserID)
-	require.NoError(t, err)
 
-	_, err = office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), stored, office.admin, temporary))
+	_, err = office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), bare.Member.UserID, office.admin, temporary))
 
 	require.NoError(t, err)
 	credential, err := office.world.Credentials.ByUserID(context.Background(), bare.Member.UserID)
@@ -145,7 +141,7 @@ func TestExecuteGivesAMemberWithoutACredentialOne(t *testing.T) {
 func TestExecuteRefusesToGiveYourselfATemporaryPassword(t *testing.T) {
 	office := newOffice(t)
 
-	_, err := office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.admin, office.admin, temporary))
+	_, err := office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.admin.ID(), office.admin, temporary))
 
 	require.ErrorIs(t, err, resetpassword.ErrOwnPassword)
 	assert.Contains(t, err.Error(), "asks for the current password")
@@ -157,25 +153,21 @@ func TestExecuteRefusesToGiveYourselfATemporaryPassword(t *testing.T) {
 
 func TestExecuteDoesNotFindWhoBelongsToAnotherOrganizationOrNoOne(t *testing.T) {
 	office := newOffice(t)
-	elsewhere, err := tenantagg.NewTenant(organizationtest.TenantSlug(t, "elsewhere"), organizationtest.TenantDisplayName(t, "Elsewhere"), testTime)
+	elsewhere, err := office.world.Members.Provision(context.Background(), members.NewOrganization{
+		Slug: organizationtest.TenantSlug(t, "elsewhere"), DisplayName: organizationtest.TenantDisplayName(t, "Elsewhere"),
+		AdminEmail: organizationtest.UserEmail(t, "stranger@other.com"), AdminDisplayName: organizationtest.UserDisplayName(t, "Stranger"),
+		OccurredAt: testTime,
+	})
 	require.NoError(t, err)
-	elsewhere.ClearEvents()
-	require.NoError(t, office.world.Tenants.Save(context.Background(), elsewhere))
-	stranger, err := user.NewUser(elsewhere.ID(), organizationtest.UserEmail(t, "stranger@other.com"),
-		organizationtest.UserDisplayName(t, "Stranger"), uservo.RoleViewer, testTime)
-	require.NoError(t, err)
-	stranger.ClearEvents()
-	require.NoError(t, office.world.Users.Save(context.Background(), stranger))
-	authenticationtest.Credential(t, office.world.Credentials, office.world.Hasher, stranger.ID(), "TheirOwnPass1", false, testTime)
-	ghost, err := user.NewUser(office.world.Tenant.ID(), organizationtest.UserEmail(t, "ghost@acme.com"),
-		organizationtest.UserDisplayName(t, "Ghost"), uservo.RoleViewer, testTime)
-	require.NoError(t, err)
+	stranger := elsewhere.Admin
+	authenticationtest.Credential(t, office.world.Credentials, office.world.Hasher, stranger.UserID, "TheirOwnPass1", false, testTime)
+	ghost := uservo.NewUserID(uuid.New())
 
-	for _, target := range []user.User{stranger, ghost} {
+	for _, target := range []uservo.UserID{stranger.UserID, ghost} {
 		_, err = office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), target, office.admin, temporary))
 		require.ErrorIs(t, err, members.ErrMemberNotFound)
 	}
-	credential, err := office.world.Credentials.ByUserID(context.Background(), stranger.ID())
+	credential, err := office.world.Credentials.ByUserID(context.Background(), stranger.UserID)
 	require.NoError(t, err)
 	assert.False(t, credential.MustChange())
 }
@@ -189,7 +181,7 @@ func TestTwoAdministratorsGivingAPasswordAtOnceLeaveOneUsablePassword(t *testing
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			_, results[index] = office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.member, office.admin, plain))
+			_, results[index] = office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.member.ID(), office.admin, plain))
 		}()
 	}
 	group.Wait()

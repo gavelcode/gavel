@@ -21,6 +21,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/authentication/application/logout"
+	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
 	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
@@ -29,15 +30,11 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
@@ -51,8 +48,7 @@ const testTenantSlug = "test"
 func nowFunc() time.Time { return fixedNow }
 
 type testFixture struct {
-	users    *memorg.UserRepository
-	tenantOf tenant.Tenant
+	members  *authenticationtest.FakeMembers
 	handler  *authapi.Handler
 	userID   string
 	viewerID string
@@ -78,8 +74,7 @@ func newTestFixtureBuilt(
 ) testFixture {
 	t.Helper()
 
-	tenantRepo := memorg.NewTenantRepository()
-	userRepo := memorg.NewUserRepository()
+	fake := authenticationtest.NewFakeMembers()
 	credentials := memauth.NewPasswordCredentialRepository()
 	memorySessions := memauth.NewSessionRepository()
 	sessionRepo := sessionsOf(memorySessions)
@@ -89,42 +84,37 @@ func newTestFixtureBuilt(
 
 	slug, err := tenantvo.NewSlug(testTenantSlug)
 	require.NoError(t, err)
-	testTenant, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Test Tenant"), fixedNow)
-	require.NoError(t, err)
-	require.NoError(t, tenantRepo.Save(context.Background(), testTenant))
-
 	email, err := uservo.NewEmail("test@example.com")
 	require.NoError(t, err)
-	role, err := uservo.NewRole("admin")
+	provisioned, err := fake.Provision(context.Background(), members.NewOrganization{
+		Slug: slug, DisplayName: organizationtest.TenantDisplayName(t, "Test Tenant"),
+		AdminEmail: email, AdminDisplayName: organizationtest.UserDisplayName(t, "Test User"), OccurredAt: fixedNow,
+	})
 	require.NoError(t, err)
-	plain, err := password.NewPassword("password123")
+	_, err = fake.Admit(context.Background(), provisioned.Admin, fixedNow)
 	require.NoError(t, err)
-	hash, err := hasher.Hash(context.Background(), plain)
-	require.NoError(t, err)
-	testUser, err := user.NewUser(testTenant.ID(), email, organizationtest.UserDisplayName(t, "Test User"), role, fixedNow)
-	require.NoError(t, err)
-	require.NoError(t, userRepo.Save(context.Background(), testUser))
-	credential, err := passwordcredential.NewChosenPasswordCredential(testUser.ID(), hash, fixedNow)
-	require.NoError(t, err)
-	require.NoError(t, credentials.Save(context.Background(), credential))
+	authenticationtest.Credential(t, credentials, hasher, provisioned.Admin.UserID, "password123", false, fixedNow)
 
 	viewerEmail, err := uservo.NewEmail("reader@example.com")
 	require.NoError(t, err)
-	viewer, err := user.NewUser(testTenant.ID(), viewerEmail, organizationtest.UserDisplayName(t, "Viewer"), uservo.RoleViewer, fixedNow)
+	added, err := fake.Add(context.Background(), members.NewMember{
+		TenantID: provisioned.TenantID, Email: viewerEmail, DisplayName: organizationtest.UserDisplayName(t, "Viewer"),
+		Role: uservo.RoleViewer, OccurredAt: fixedNow,
+	})
 	require.NoError(t, err)
-	require.NoError(t, userRepo.Save(context.Background(), viewer))
-	viewerCredential, err := passwordcredential.NewChosenPasswordCredential(viewer.ID(), hash, fixedNow)
+	viewer := added.Member
+	_, err = fake.Admit(context.Background(), viewer, fixedNow)
 	require.NoError(t, err)
-	require.NoError(t, credentials.Save(context.Background(), viewerCredential))
+	authenticationtest.Credential(t, credentials, hasher, viewer.UserID, "password123", false, fixedNow)
 
 	handler := authapi.New(authapi.Deps{
-		Login:          login.NewHandler(context.Background(), authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher, secretGen, time.Now),
+		Login:          login.NewHandler(context.Background(), fake, credentials, sessionRepo, hasher, secretGen, time.Now),
 		Logout:         logout.NewHandler(sessionRepo),
 		ChangePassword: changepassword.NewHandler(credentials, sessionRepo, hasher, time.Now, slog.New(slog.DiscardHandler)),
-		IssueToken:     issuetoken.NewHandler(authenticationtest.Members(tenantRepo, userRepo), credentials, tokenRepo, secretGen),
+		IssueToken:     issuetoken.NewHandler(fake, credentials, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
-		CreateUser:     createuser.NewHandler(authenticationtest.Members(tenantRepo, userRepo), unfinishedmember.NewFinder(authenticationtest.Members(tenantRepo, userRepo)), temporarypassword.NewGiver(authenticationtest.Members(tenantRepo, userRepo), givenCredentialsOf(credentials), sessionRepo, hasher)),
+		CreateUser:     createuser.NewHandler(fake, unfinishedmember.NewFinder(fake), temporarypassword.NewGiver(fake, givenCredentialsOf(credentials), sessionRepo, hasher)),
 		Cookie:         auth.SessionCookie{Name: "session"},
 		SessionTTL:     24 * time.Hour,
 		DefaultTenant:  testTenantSlug,
@@ -132,12 +122,11 @@ func newTestFixtureBuilt(
 	})
 
 	return testFixture{
-		users:    userRepo,
-		tenantOf: testTenant,
+		members:  fake,
 		handler:  handler,
-		userID:   testUser.ID().String(),
-		viewerID: viewer.ID().String(),
-		tenantID: testTenant.ID().String(),
+		userID:   provisioned.Admin.UserID.String(),
+		viewerID: viewer.UserID.String(),
+		tenantID: provisioned.TenantID.String(),
 	}
 }
 
@@ -865,9 +854,13 @@ func TestCreateUser_AMemberLeftWithoutAPasswordIsToldHowToCompleteIt(t *testing.
 	ctx := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
 	pendingEmail, err := uservo.NewEmail("pending@example.com")
 	require.NoError(t, err)
-	pending, err := user.NewPendingUser(fix.tenantOf.ID(), pendingEmail, organizationtest.UserDisplayName(t, "Pending"), uservo.RoleViewer, fixedNow)
+	tenantID, err := tenantvo.ParseTenantID(fix.tenantID)
 	require.NoError(t, err)
-	require.NoError(t, fix.users.Save(context.Background(), pending))
+	_, err = fix.members.Add(context.Background(), members.NewMember{
+		TenantID: tenantID, Email: pendingEmail, DisplayName: organizationtest.UserDisplayName(t, "Pending"),
+		Role: uservo.RoleViewer, OccurredAt: fixedNow,
+	})
+	require.NoError(t, err)
 
 	resp, err := fix.handler.CreateUser(ctx, gen.CreateUserRequestObject{
 		Body: &gen.CreateUserRequest{Email: openapi_types.Email("pending@example.com"), DisplayName: "Someone", Password: "securepass123"},

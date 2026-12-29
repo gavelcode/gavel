@@ -23,7 +23,6 @@ go_test(
         ":unfinishedmember",
         "//core/authentication/application/members",
         "//core/authentication/authenticationtest",
-        "//core/organization/domain/aggregates/user",
         "//core/organization/domain/valueobjects/user",
         "//core/organization/organizationtest",
         "//core/platform/domain/failure",

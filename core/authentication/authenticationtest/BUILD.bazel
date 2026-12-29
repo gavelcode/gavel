@@ -1,9 +1,11 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "authenticationtest",
     srcs = [
         "authenticationtest.go",
+        "fake_members.go",
+        "fake_members_role.go",
         "world.go",
     ],
     importpath = "github.com/usegavel/gavel/core/authentication/authenticationtest",
@@ -18,20 +20,24 @@ go_library(
         "//core/authentication/domain/valueobjects/password",
         "//core/authentication/domain/valueobjects/session",
         "//core/authentication/infrastructure/memory",
-        "//core/authentication/infrastructure/organizationmembers",
-        "//core/organization/application/adduser",
-        "//core/organization/application/admituser",
-        "//core/organization/application/memberbyemail",
-        "//core/organization/application/memberbyid",
-        "//core/organization/application/memberbyslug",
-        "//core/organization/application/population",
-        "//core/organization/application/tenant/provision",
-        "//core/organization/domain/aggregates/tenant",
-        "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/valueobjects/admittance",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
-        "//core/organization/infrastructure/memory",
-        "//core/organization/organizationtest",
+        "//core/platform/application/event",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//require",
+    ],
+)
+
+go_test(
+    name = "authenticationtest_test",
+    srcs = ["fake_members_test.go"],
+    deps = [
+        ":authenticationtest",
+        "//core/authentication/application/members",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+        "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],
 )

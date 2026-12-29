@@ -20,7 +20,6 @@ import (
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	organizationtest "github.com/usegavel/gavel/core/organization/organizationtest"
@@ -103,12 +102,10 @@ func TestResolveBearerRejectsInactiveUser(t *testing.T) {
 	tok, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, "ci-bot", hash, "gav_AAAA", scopes, internalTestTime, expiresAt, time.Time{}, false, 1)
 	require.NoError(t, err)
 
-	foundUser := seedInternalUser(t, tenantID, true)
-	require.NoError(t, foundUser.Deactivate(organizationtest.OtherAdministrators(t, 1), internalTestTime.Add(time.Minute)))
-	foundUser.ClearEvents()
+	foundUser := inactiveInternalMember(t, tenantID)
 
 	handler := NewHandler(
-		&stubMembers{member: memberOf(foundUser)},
+		&stubMembers{member: foundUser},
 		&stubCredentials{},
 		&stubSessionRepo{},
 		&stubTokenRepo{token: tok},
@@ -152,23 +149,11 @@ func TestResolveCookieReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "find member")
 }
 
-func seedInternalUser(t *testing.T, tenantID tenant.TenantID, active bool) user.User {
+func inactiveInternalMember(t *testing.T, tenantID tenant.TenantID) members.Member {
 	t.Helper()
-	email := organizationtest.UserEmail(t, "alice@example.com")
-	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, internalTestTime)
-	require.NoError(t, err)
-	foundUser.ClearEvents()
-	if !active {
-		require.NoError(t, foundUser.Deactivate(organizationtest.OtherAdministrators(t, 1), internalTestTime.Add(time.Minute)))
-		foundUser.ClearEvents()
-	}
-	return foundUser
-}
-
-func memberOf(found user.User) members.Member {
 	return members.Member{
-		UserID: found.ID(), TenantID: found.TenantID(), Email: found.Email(),
-		DisplayName: found.DisplayName(), Role: found.Role(), Admitted: found.IsActive(),
+		UserID: uservo.NewUserID(uuid.New()), TenantID: tenantID, Email: organizationtest.UserEmail(t, "alice@example.com"),
+		DisplayName: "Alice", Role: uservo.RoleAdmin, Admitted: false, PersonActive: false, OrganizationActive: true,
 	}
 }
 

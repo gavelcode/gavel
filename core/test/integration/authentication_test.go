@@ -18,7 +18,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
 	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
-	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/application/changemember"
@@ -54,18 +53,18 @@ func newAuthenticationFixture(t *testing.T) authenticationFixture {
 	credentials := memauth.NewPasswordCredentialRepository()
 	hasher := memauth.NewFakeHasher()
 	secrets := memauth.NewFakeSecretGenerator()
-	organization := authenticationtest.Members(tenants, users)
+	organization := organizationMembers(tenants, users)
 
 	return authenticationFixture{
 		tenants:     tenants,
 		createUser:  createuser.NewHandler(organization, unfinishedmember.NewFinder(organization), temporarypassword.NewGiver(organization, credentials, sessions, hasher)),
-		login:       login.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now),
-		issueToken:  issuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets),
+		login:       login.NewHandler(context.Background(), organizationMembers(tenants, users), credentials, sessions, hasher, secrets, time.Now),
+		issueToken:  issuetoken.NewHandler(organizationMembers(tenants, users), credentials, tokens, secrets),
 		revokeToken: revoketoken.NewHandler(tokens),
 		listTokens:  listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)),
 		changePw:    changepassword.NewHandler(credentials, sessions, hasher, time.Now, slog.New(slog.DiscardHandler)),
 		deactivate:  changemember.NewHandler(users),
-		resolve:     admit.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)),
+		resolve:     admit.NewHandler(organizationMembers(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)),
 		suspend:     tenantsuspend.NewHandler(tenants),
 	}
 }

@@ -17,6 +17,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/apps/internal/e2ebazel"
 )
 
 const cleanPackageBuild = `load("@rules_go//go:def.bzl", "go_library", "go_test")
@@ -93,10 +95,25 @@ var (
 	sharedErr  error
 )
 
+var (
+	bazelRuns = e2ebazel.New(e2ebazel.DefaultLimit)
+	diskCache *e2ebazel.DiskCache
+)
+
 func TestMain(m *testing.M) {
+	os.Exit(runSuite(m))
+}
+
+func runSuite(m *testing.M) int {
+	cache, err := e2ebazel.NewDiskCache()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "FAIL:", err)
+		return 1
+	}
+	diskCache = cache
 	code := m.Run()
 	if sharedDir != "" {
-		if err := expunge(sharedDir, sharedDir); err != nil {
+		if err := bazelRuns.Expunge(sharedDir, sharedDir); err != nil {
 			fmt.Fprintln(os.Stderr, "FAIL:", err)
 			code = 1
 		}
@@ -105,7 +122,11 @@ func TestMain(m *testing.M) {
 			code = 1
 		}
 	}
-	os.Exit(code)
+	if err := cache.Remove(); err != nil {
+		fmt.Fprintln(os.Stderr, "FAIL:", err)
+		code = 1
+	}
+	return code
 }
 
 func sharedWorkspace(t *testing.T) string {
@@ -120,6 +141,11 @@ func buildSharedWorkspace(t *testing.T) (string, error) {
 	root := projectRoot(t)
 	digest := sha256.Sum256([]byte(root))
 	dir := filepath.Join(os.TempDir(), "gavel-e2e-cli-"+hex.EncodeToString(digest[:6]))
+	if _, err := os.Stat(dir); err == nil {
+		if err := bazelRuns.Expunge(dir, dir); err != nil {
+			return "", fmt.Errorf("what a previous run left in %s: %w", dir, err)
+		}
+	}
 	if err := os.RemoveAll(dir); err != nil {
 		return "", err
 	}
@@ -154,7 +180,7 @@ func buildSharedWorkspace(t *testing.T) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := useSharedDiskCache(dir); err != nil {
+	if err := diskCache.Use(dir); err != nil {
 		return "", err
 	}
 	for relative, content := range map[string]string{

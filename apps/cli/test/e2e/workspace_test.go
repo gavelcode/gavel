@@ -17,7 +17,7 @@ func copiedWorkspace(t *testing.T) string {
 	t.Helper()
 	source := examplesGoRepo(t)
 	target := t.TempDir()
-	expungeWhenDone(t, target)
+	bazelRuns.ExpungeWhenDone(t, projectRoot(t), target)
 	err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -46,7 +46,7 @@ func copiedWorkspace(t *testing.T) string {
 		return os.WriteFile(destination, data, 0o644)
 	})
 	require.NoError(t, err)
-	require.NoError(t, useSharedDiskCache(target))
+	require.NoError(t, diskCache.Use(target))
 	return target
 }
 

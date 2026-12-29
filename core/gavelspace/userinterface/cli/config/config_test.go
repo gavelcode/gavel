@@ -260,7 +260,7 @@ func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 	rules := out["projects"].([]any)[0].(map[string]any)["quality_gate"].(map[string]any)["rules"].([]any)
 	require.Len(t, rules, 4)
 	quality := rules[0].(map[string]any)
-	assert.Equal(t, map[string]any{"maxError": float64(0), "maxWarning": float64(10)}, quality["thresholds"])
+	assert.Equal(t, map[string]any{"max_error": float64(0), "max_warning": float64(10)}, quality["thresholds"])
 	assert.Equal(t, float64(3), quality["min_resolved"])
 	assert.NotContains(t, quality, "forbidden")
 	assert.NotContains(t, quality, "min_delta")
@@ -355,4 +355,19 @@ func TestConfigOfAWorkspaceWithoutADeclarationSaysItIsNotDeclared(t *testing.T) 
 
 	require.Error(t, err)
 	assert.Equal(t, ".gavel/gavel.yaml not found: this workspace is not declared; run gavel init to create it", err.Error())
+}
+
+func TestConfigRefusesAnEmptyConfigPath(t *testing.T) {
+	gs := newGavelspace(t, "myrepo")
+	proj := newProject(t, "core", "//core/...")
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
+	handler := loadgavelspace.NewHandler(finder, fakeRules{gate: codeQualityGate}, gavelspacetest.Tools{})
+	cmd := config.NewCommand(workspaceOK, handler)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--config", ""})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "config path was given empty")
 }

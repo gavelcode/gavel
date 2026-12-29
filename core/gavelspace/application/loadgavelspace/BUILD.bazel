@@ -26,6 +26,7 @@ go_library(
         "//core/gavelspace/domain/valueobjects/workspace",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
+        "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/domain/valueobjects/language",
     ],
 )

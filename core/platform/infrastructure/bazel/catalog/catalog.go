@@ -239,6 +239,25 @@ func (c *Catalog) toolNameOfAspect(aspect string) (string, bool) {
 	return "", false
 }
 
+func (c *Catalog) isArchitectureAspect(aspect string) bool {
+	for _, tools := range c.languages {
+		for _, tool := range tools {
+			if tool.Name != ArchitectureTool {
+				continue
+			}
+			if tool.Aspect == aspect {
+				return true
+			}
+			for _, variant := range tool.Variants {
+				if variant.Aspect == aspect {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func (c *Catalog) languageNames() []string {
 	names := make([]string, 0, len(c.languages))
 	for language := range c.languages {

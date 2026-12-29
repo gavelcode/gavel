@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
 type Result struct {
@@ -66,6 +67,17 @@ type GateRuleView struct {
 	Forbidden   []string
 	MinResolved *int
 	MinDelta    *float64
+}
+
+func (view GateRuleView) PublishedThresholds() map[string]float64 {
+	if view.Thresholds == nil {
+		return nil
+	}
+	published := make(map[string]float64, len(view.Thresholds))
+	for name, value := range view.Thresholds {
+		published[gatepolicy.Vocabulary{}.PublishedName(name)] = value
+	}
+	return published
 }
 
 type ArchPolicyView struct {

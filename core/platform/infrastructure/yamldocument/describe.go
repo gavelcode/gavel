@@ -12,7 +12,7 @@ import (
 
 var (
 	unknownKeyRe = regexp.MustCompile(`^line (\d+): field (\S+) not found in type (\S+)$`)
-	wrongKindRe  = regexp.MustCompile("^line (\\d+): cannot unmarshal (\\S+) `?(.*?)`? into (.+)$")
+	wrongKindRe  = regexp.MustCompile("^line (\\d+): cannot unmarshal (\\S+?)(?: `(.*?)`)? into (.+)$")
 )
 
 func Describe(err error) error {
@@ -35,9 +35,19 @@ func describeOne(message string) string {
 		return fmt.Sprintf("line %s: the key %q is not one this file knows", match[1], match[2])
 	}
 	if match := wrongKindRe.FindStringSubmatch(message); match != nil {
-		return fmt.Sprintf("line %s: %q cannot be read as %s", match[1], match[3], expectedKind(match[4]))
+		return fmt.Sprintf("line %s: %s cannot be read as %s", match[1], found(match[2], match[3]), expectedKind(match[4]))
 	}
 	return message
+}
+
+func found(tag, value string) string {
+	switch tag {
+	case "!!seq":
+		return "a list"
+	case "!!map":
+		return "a mapping"
+	}
+	return fmt.Sprintf("%q", value)
 }
 
 func expectedKind(goType string) string {

@@ -70,7 +70,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 
 	var command initworkspace.Command
 	if opts.From != "" {
-		command, err = reapplying(workspace, opts)
+		command, err = reapplying(workspace, opts, cmd.Flags().Changed("config"))
 	} else {
 		if placement.Declared && !opts.Force {
 			if err := printConfigPhase(writer); err != nil {
@@ -78,7 +78,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 			}
 			return write(writer, ui.ExistingConfig(placement.DeclaredAt, placement.WrittenTo)+ui.RepairAdvice(loadgavelspace.ReapplyCommand(placement.DeclaredAt)))
 		}
-		command, err = asking(workspace, opts, questions)
+		command, err = asking(workspace, opts, cmd.Flags().Changed("config"), questions)
 	}
 	if err != nil {
 		return err
@@ -100,10 +100,10 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	return printResult(writer, result)
 }
 
-func reapplying(workspace string, opts Options) (initworkspace.Command, error) {
+func reapplying(workspace string, opts Options, configGiven bool) (initworkspace.Command, error) {
 	var options []initworkspace.Option
-	if opts.Config != "" {
-		options = append(options, initworkspace.WithConfigPath(opts.Config))
+	if configGiven {
+		options = append(options, initworkspace.WithGivenConfigPath(opts.Config))
 	}
 	command, err := initworkspace.NewReapplyCommand(workspace, opts.From, options...)
 	if err != nil {
@@ -112,7 +112,7 @@ func reapplying(workspace string, opts Options) (initworkspace.Command, error) {
 	return command, nil
 }
 
-func asking(workspace string, opts Options, questions Questions) (initworkspace.Command, error) {
+func asking(workspace string, opts Options, configGiven bool, questions Questions) (initworkspace.Command, error) {
 	defaultName := filepath.Base(workspace)
 	if defaultName == "." || defaultName == string(filepath.Separator) {
 		defaultName = defaultProjectLabel
@@ -126,8 +126,8 @@ func asking(workspace string, opts Options, questions Questions) (initworkspace.
 		return initworkspace.Command{}, askFailure("ask the projects", err)
 	}
 	var options []initworkspace.Option
-	if opts.Config != "" {
-		options = append(options, initworkspace.WithConfigPath(opts.Config))
+	if configGiven {
+		options = append(options, initworkspace.WithGivenConfigPath(opts.Config))
 	}
 	if opts.Force {
 		options = append(options, initworkspace.Overwriting())

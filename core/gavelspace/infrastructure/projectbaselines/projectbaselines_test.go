@@ -111,3 +111,22 @@ func TestProjectBaselinesReportsAnInvalidQuery(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestFoldersGiveTheNamesTheListingGives(t *testing.T) {
+	folders := projectbaselines.NewFolders(func(workspace string) ([]string, error) { return []string{workspace, "b"}, nil })
+
+	names, err := folders.Names("/repo")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/repo", "b"}, names)
+	assert.Panics(t, func() { projectbaselines.NewFolders(nil) })
+}
+
+func TestFoldersSayWhatWasBeingListedWhenItFails(t *testing.T) {
+	folders := projectbaselines.NewFolders(func(string) ([]string, error) { return nil, errors.New("disk") })
+
+	_, err := folders.Names("/repo")
+
+	require.ErrorContains(t, err, "list the project baselines")
+	require.ErrorContains(t, err, "disk")
+}

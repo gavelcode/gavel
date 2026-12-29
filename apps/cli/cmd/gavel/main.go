@@ -174,6 +174,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		Installer:    inst,
 		Catalog:      inst,
 	})
+	showProjectsHandler := showprojects.NewHandler(openWorkspaceHandler, projectbaselines.New(getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{})))
 	execRunner := runner.NewExecRunner()
 	targetResolver := runner.NewBazelTargetResolver(execRunner)
 
@@ -187,13 +188,13 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		SubmitHandler:       submitHandler,
 		CollectEvHandler:    collectEvHandler,
 		LoadWsHandler:       loadWsHandler,
-		ValidateWorkspace:   validateworkspace.NewHandler(inst, loadWsHandler),
+		ValidateWorkspace:   validateworkspace.NewHandler(inst, loadWsHandler, showProjectsHandler, projectbaselines.NewFolders(baselinefile.ProjectsWithBaseline)),
 		InitWorkspace:       initWorkspaceHandler,
 		OpenWorkspace:       openWorkspaceHandler,
 		Languages:           inst,
 		WorkspaceRegistrar:  gavelspaceworkspace.New(openWorkspaceHandler),
 		Baselines:           baselineRepo,
-		ShowProjects:        showprojects.NewHandler(openWorkspaceHandler, projectbaselines.New(getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}))),
+		ShowProjects:        showProjectsHandler,
 		SourceContext:       sourceContext,
 		Verifier:            inst.WithoutTooling(),
 		JudgeTargetResolver: targetResolver,

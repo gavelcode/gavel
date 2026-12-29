@@ -20,6 +20,7 @@ type TargetResolver interface {
 
 type StructureVerifier interface {
 	VerifyStructure(workspace string) ([]string, error)
+	VerifyTooling(workspace string, selection map[string][]string) ([]string, error)
 }
 
 type GavelspaceDeclarer interface {

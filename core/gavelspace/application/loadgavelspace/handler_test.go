@@ -768,3 +768,26 @@ func TestExecute_AnArchitectureThatCanBeUsedStopsNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, result.View.ArchPolicyStops)
 }
+
+func TestNewQuery_RefusesAConfigPathGivenEmpty(t *testing.T) {
+	for _, path := range []string{"", "  "} {
+		_, err := loadgavelspace.NewQuery("/repo", loadgavelspace.WithGivenConfigPath(path))
+
+		require.ErrorIs(t, err, loadgavelspace.ErrInvalidQuery)
+		assert.Contains(t, err.Error(), "config")
+	}
+}
+
+func TestNewQuery_AConfigPathGivenIsCarried(t *testing.T) {
+	query, err := loadgavelspace.NewQuery("/repo", loadgavelspace.WithGivenConfigPath("ci/gavel.yaml"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "ci/gavel.yaml", query.ConfigPath())
+}
+
+func TestGateRuleView_PublishesTheThresholdsUnderTheNamesTheVocabularyGivesThem(t *testing.T) {
+	view := loadgavelspace.GateRuleView{Thresholds: map[string]float64{"maxError": 0, "maxWarning": 10, "min": 80.5}}
+
+	assert.Equal(t, map[string]float64{"max_error": 0, "max_warning": 10, "min": 80.5}, view.PublishedThresholds())
+	assert.Nil(t, loadgavelspace.GateRuleView{}.PublishedThresholds())
+}

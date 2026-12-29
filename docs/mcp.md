@@ -123,5 +123,6 @@ dependency:
 (`gavel --version` should print a version).
 
 **`GAVEL_WORKSPACE` not set** — The MCP server uses this variable to locate
-the workspace root. If not set, it defaults to the directory the client
+the workspace root. If not set, it defaults to the workspace `bazel run` was
+started from (`BUILD_WORKSPACE_DIRECTORY`), or else the directory the client
 launches it from.

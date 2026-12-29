@@ -403,7 +403,7 @@ func TestReadQualityGateAndBaseline_FindAProjectWhoseNameNeedsEscaping(t *testin
 const demandingGateJSON = `{
 	"name": "core", "pattern": "//core/...", "languages": ["go"], "baseline": {},
 	"quality_gate": {"rules": [
-		{"subtype": "code_quality", "thresholds": {"maxWarning": 10, "maxError": 0}, "min_resolved": 3},
+		{"subtype": "code_quality", "thresholds": {"max_warning": 10, "max_error": 0}, "min_resolved": 3},
 		{"subtype": "coverage", "thresholds": {"min": 90.5}, "min_delta": 0},
 		{"subtype": "new_code_coverage", "thresholds": {"min": 0.5}},
 		{"subtype": "license", "forbidden": ["GPL-3.0", "AGPL-3.0"]},

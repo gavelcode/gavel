@@ -83,7 +83,7 @@ func (i *Installer) installBazelrc(root string, selection map[string][]string, b
 		return nil, err
 	}
 
-	includeChanged, err := ensureIncludeLine(root, ".bazelrc", bazelrcInclude)
+	includeChanged, err := ensureIncludeLine(root, ".bazelrc", bazelrcInclude, importsGavelBazelrc)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (i *Installer) installModule(root string, selection map[string][]string, de
 		moduleChanged = changed
 	}
 
-	changed, err := ensureIncludeLine(root, "MODULE.bazel", moduleInclude)
+	changed, err := ensureIncludeLine(root, "MODULE.bazel", moduleInclude, includesLine(moduleInclude))
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +253,7 @@ func ensureRegistryLines(root string) (bool, error) {
 
 func ensureGavelToolsDep(root string, declared bool) (bool, error) {
 	if !declared {
-		return ensureIncludeLine(root, "MODULE.bazel", gavelDepLine)
+		return ensureIncludeLine(root, "MODULE.bazel", gavelDepLine, includesLine(gavelDepLine))
 	}
 	path := filepath.Join(root, "MODULE.bazel")
 	existing, err := os.ReadFile(path)
@@ -286,7 +286,7 @@ func ensureGavelToolsDep(root string, declared bool) (bool, error) {
 	return true, nil
 }
 
-func ensureIncludeLine(root, filename, line string) (bool, error) {
+func ensureIncludeLine(root, filename, line string, present func(string) bool) (bool, error) {
 	path := filepath.Join(root, filename)
 	existing, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -294,7 +294,7 @@ func ensureIncludeLine(root, filename, line string) (bool, error) {
 	}
 
 	content := string(existing)
-	if hasLine(content, line) {
+	if present(content) {
 		return false, nil
 	}
 

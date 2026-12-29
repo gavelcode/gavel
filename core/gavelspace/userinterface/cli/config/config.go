@@ -67,7 +67,11 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		return err
 	}
 
-	q, err := loadgavelspace.NewQuery(workspace, loadgavelspace.WithConfigPath(opts.Config), loadgavelspace.WithServer(opts.ServerURL, opts.ServerToken))
+	queryOptions := []loadgavelspace.QueryOption{loadgavelspace.WithServer(opts.ServerURL, opts.ServerToken)}
+	if cmd.Flags().Changed("config") {
+		queryOptions = append(queryOptions, loadgavelspace.WithGivenConfigPath(opts.Config))
+	}
+	q, err := loadgavelspace.NewQuery(workspace, queryOptions...)
 	if err != nil {
 		return err
 	}
@@ -94,7 +98,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 			rules = append(rules, ruleDTO{
 				Subtype:     gate.Subtype,
 				Strategy:    gate.Strategy,
-				Thresholds:  gate.Thresholds,
+				Thresholds:  gate.PublishedThresholds(),
 				Forbidden:   gate.Forbidden,
 				MinResolved: gate.MinResolved,
 				MinDelta:    gate.MinDelta,

@@ -117,12 +117,13 @@ func TestVersionFlagPrintsVersion(t *testing.T) {
 func minimalDeps() app.Deps {
 	logLevel := new(slog.LevelVar)
 	openWorkspace := openworkspace.NewHandler(stubLoader{}, stubRegisterDeclared{})
+	showProjects := showprojects.NewHandler(openWorkspace, projectbaselines.New(getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}, casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{})))
 	return app.Deps{
 		WorkspaceResolver:   func() (string, error) { return "/tmp", nil },
 		Logger:              slog.Default(),
 		LogLevel:            logLevel,
 		Verifier:            stubVerifier{},
-		ValidateWorkspace:   validateworkspace.NewHandler(stubWorkspaceVerifier{}, stubLoader{}),
+		ValidateWorkspace:   validateworkspace.NewHandler(stubWorkspaceVerifier{}, stubLoader{}, showProjects, projectbaselines.NewFolders(func(string) ([]string, error) { return nil, nil })),
 		InitWorkspace:       initworkspace.NewHandler(stubInitDependencies()),
 		ServerConnector:     func(string, string, string) (judgeworkspace.RemoteServer, error) { return nil, errors.New("no server") },
 		SourceReader:        stubSources{},
@@ -141,7 +142,7 @@ func minimalDeps() app.Deps {
 		Languages:           stubLanguages{},
 		LoadWsHandler:       loadgavelspace.NewHandler(stubFinder{}, stubProjectRules{}, stubLanguages{}),
 		OpenWorkspace:       openWorkspace,
-		ShowProjects:        showprojects.NewHandler(openWorkspace, projectbaselines.New(getbaseline.NewHandler(stubPolicies{}, stubBaselineFinder{}, casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{}))),
+		ShowProjects:        showProjects,
 	}
 }
 
@@ -175,6 +176,8 @@ func (stubSources) ReadSource(string, string) ([]byte, error) { return nil, nil 
 type stubVerifier struct{}
 
 func (stubVerifier) VerifyStructure(string) ([]string, error) { return nil, nil }
+
+func (stubVerifier) VerifyTooling(string, map[string][]string) ([]string, error) { return nil, nil }
 
 type stubWorkspaceVerifier struct{}
 

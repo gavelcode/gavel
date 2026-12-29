@@ -114,3 +114,15 @@ func TestArchitecturePolicyDefensiveCopy(t *testing.T) {
 	retrievedRules[0] = archpolicy.DenyRule{}
 	assert.Equal(t, "domain-imports-nothing", policy.DenyRules()[0].Name())
 }
+
+func TestNewPolicy_RefusesTwoLayersThatClaimTheSamePattern(t *testing.T) {
+	domain, err := archpolicy.NewLayer("domain", []string{"internal/domain/...", "shared/..."})
+	require.NoError(t, err)
+	application, err := archpolicy.NewLayer("application", []string{"shared/..."})
+	require.NoError(t, err)
+
+	_, err = archpolicy.NewPolicy([]archpolicy.Layer{domain, application}, nil, false)
+
+	require.ErrorIs(t, err, archpolicy.ErrInvalidPolicy)
+	assert.Contains(t, err.Error(), `pattern "shared/..." is claimed by the layers "domain" and "application"`)
+}

@@ -117,6 +117,8 @@ func (v *issueVerifier) VerifyStructure(_ string) ([]string, error) {
 	return v.issues, v.err
 }
 
+func (v *issueVerifier) VerifyTooling(string, map[string][]string) ([]string, error) { return nil, nil }
+
 func TestTerminal_AStructureIssueIsWrittenAsAListItem(t *testing.T) {
 	var out bytes.Buffer
 

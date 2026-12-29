@@ -418,3 +418,20 @@ func isConflictMarker(line string) bool {
 		strings.HasPrefix(line, ">>>>>>> ") ||
 		strings.HasPrefix(line, "||||||| ")
 }
+
+func ProjectsWithBaseline(workspace string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(workspace, ".gavel", "baseline"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list the baselines of the workspace: %w", err)
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			names = append(names, entry.Name())
+		}
+	}
+	return names, nil
+}

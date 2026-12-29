@@ -16,6 +16,7 @@ go_library(
         "quality_gate_dto.go",
         "server_dto.go",
         "violations_rule_dto.go",
+        "whole_limits.go",
         "workspace_finder.go",
         "writer.go",
     ],
@@ -47,6 +48,7 @@ go_test(
         "plan_helpers_test.go",
         "workspace_finder_test.go",
         "writer_test.go",
+        "wrong_kind_test.go",
     ],
     data = ["//:.gavel/gavel.yaml"],
     deps = [

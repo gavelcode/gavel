@@ -935,3 +935,22 @@ func languagesOf(selection map[string][]string) []string {
 	slices.Sort(languages)
 	return languages
 }
+
+func TestNewCommand_RefusesAConfigPathGivenEmpty(t *testing.T) {
+	for _, path := range []string{"", "  "} {
+		_, err := initworkspace.NewReapplyCommand("/repo", "/src/gavel.yaml", initworkspace.WithGivenConfigPath(path))
+		require.ErrorIs(t, err, initworkspace.ErrInvalidCommand)
+		assert.Contains(t, err.Error(), "config")
+
+		_, err = initworkspace.NewStartCommand("/repo", "n", answers("go"), initworkspace.WithGivenConfigPath(path))
+		require.ErrorIs(t, err, initworkspace.ErrInvalidCommand)
+		assert.Contains(t, err.Error(), "config")
+	}
+}
+
+func TestNewCommand_AConfigPathGivenIsCarried(t *testing.T) {
+	command, err := initworkspace.NewReapplyCommand("/repo", "/src/gavel.yaml", initworkspace.WithGivenConfigPath("ci/gavel.yaml"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "ci/gavel.yaml", command.ConfigPath())
+}

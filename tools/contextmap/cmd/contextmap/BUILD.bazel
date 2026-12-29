@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+go_library(
+    name = "contextmap_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/usegavel/gavel/tools/contextmap/cmd/contextmap",
+    visibility = ["//visibility:private"],
+    deps = ["//tools/contextmap"],
+)
+
+go_binary(
+    name = "contextmap",
+    embed = [":contextmap_lib"],
+    visibility = ["//visibility:public"],
+)

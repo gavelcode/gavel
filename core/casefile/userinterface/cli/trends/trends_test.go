@@ -781,7 +781,8 @@ func TestTrendsDownwardArrow(t *testing.T) {
 	err := cmd.Execute()
 
 	require.NoError(t, err)
-	assert.Contains(t, buf.String(), "▼")
+	assert.Contains(t, buf.String(), "Coverage: 80.0% (↓ -10.0% over 2 runs, worsening)")
+	assert.Contains(t, buf.String(), "Findings: 10 (↑ +7 over 2 runs, worsening)")
 }
 
 func TestTrendsTimeAgoMinutes(t *testing.T) {
@@ -902,6 +903,6 @@ func TestTrendsAnArrowOfNoChangeNeverSitsNextToALoss(t *testing.T) {
 
 	require.NoError(t, cmd.Execute())
 
-	assert.Contains(t, buf.String(), "▼ -0.1%")
-	assert.NotContains(t, buf.String(), "→ -")
+	assert.Contains(t, buf.String(), "↓ -0.1%")
+	assert.NotContains(t, buf.String(), "= -")
 }

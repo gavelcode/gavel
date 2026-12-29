@@ -116,3 +116,9 @@ func TestMoved_IsTheTextOfTheChangeWithoutItsSign(t *testing.T) {
 	assert.Equal(t, "5.0%", percent.Figure(5).Moved())
 	assert.Equal(t, "0.0%", percent.Figure(0).Moved())
 }
+
+func TestDirection_SaysWhichWayTheNumberWent(t *testing.T) {
+	assert.Equal(t, "↑", percent.Gaining.Arrow())
+	assert.Equal(t, "↓", percent.Losing.Arrow())
+	assert.Equal(t, "=", percent.Steady.Arrow())
+}

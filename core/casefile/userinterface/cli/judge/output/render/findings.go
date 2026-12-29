@@ -170,14 +170,7 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64,
 
 func coverageLine(percent, change float64) string {
 	moved := figures.Figure(change)
-	direction := "="
-	switch moved.Direction() {
-	case figures.Gaining:
-		direction = "↑"
-	case figures.Losing:
-		direction = "↓"
-	}
-	return fmt.Sprintf("coverage: %s (%s%s)", figures.Figure(percent).Text(), direction, moved.Moved())
+	return fmt.Sprintf("coverage: %s (%s%s)", figures.Figure(percent).Text(), moved.Direction().Arrow(), moved.Moved())
 }
 
 func deltaLine(label string, count, delta int) string {

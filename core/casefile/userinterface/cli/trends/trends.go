@@ -285,29 +285,19 @@ func (c columns) row(sha string, entry entry, cov string) string {
 
 func writeSummary(writer io.Writer, trend listserverruns.Trend) error {
 	if summary := summaryOf(trend); summary != nil && summary.Coverage != nil {
-		if _, err := fmt.Fprintf(writer, "Coverage: %s (%s %s over %d runs)\n",
-			figures.Figure(summary.Coverage.Latest).Text(), arrowOf(summary.Coverage.Direction), figures.Figure(summary.Coverage.Change).Signed(), trend.Runs); err != nil {
+		if _, err := fmt.Fprintf(writer, "Coverage: %s (%s %s over %d runs, %s)\n",
+			figures.Figure(summary.Coverage.Latest).Text(), figures.Figure(summary.Coverage.Change).Direction().Arrow(), figures.Figure(summary.Coverage.Change).Signed(), trend.Runs, summary.Coverage.Direction); err != nil {
 			return err
 		}
 	}
-	if _, err := fmt.Fprintf(writer, "Findings: %d (%s %+d over %d runs)\n",
-		trend.LatestFindings, arrowOf(string(trend.FindingsDirection)), trend.FindingsChange, trend.Runs); err != nil {
+	if _, err := fmt.Fprintf(writer, "Findings: %d (%s %+d over %d runs, %s)\n",
+		trend.LatestFindings, figures.Figure(float64(trend.FindingsChange)).Direction().Arrow(), trend.FindingsChange, trend.Runs, trend.FindingsDirection); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintf(writer, "Pass rate: %d/%d\n", trend.Passed, trend.Runs); err != nil {
 		return err
 	}
 	return nil
-}
-
-func arrowOf(direction string) string {
-	switch listserverruns.Direction(direction) {
-	case listserverruns.Improving:
-		return "▲"
-	case listserverruns.Worsening:
-		return "▼"
-	}
-	return "→"
 }
 
 func timeAgo(t time.Time) string {

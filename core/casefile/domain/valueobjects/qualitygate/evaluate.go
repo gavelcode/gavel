@@ -20,7 +20,7 @@ func (g Gate) Evaluate(held dossier.Dossier, compared *comparison.Comparison, ci
 	rulings := g.evaluateRules(held, compared, circumstance)
 	rulings = append(rulings, toolExecutionRuling(held))
 	if result, known := circumstance.Tests(); known {
-		rulings = append(rulings, testsRuling(result))
+		rulings = append(rulings, testsRuling(result, circumstance.FailedTests()))
 	}
 	return rulings
 }
@@ -160,10 +160,14 @@ func toolExecutionReasons(failures []toolexecution.Failure) string {
 	return namedlist.New(reasons).Distinct().Summary(maxNamedFailures, "; ")
 }
 
-func testsRuling(result casefilevo.TestResult) verdict.Ruling {
+func testsRuling(result casefilevo.TestResult, failed []string) verdict.Ruling {
 	switch result {
 	case casefilevo.TestsFailed:
-		return verdict.NewRuling(evidence.SubtypeTests, false, "tests failed")
+		detail := "tests failed"
+		if len(failed) > 0 {
+			detail += ": " + namedlist.New(failed).Distinct().Summary(maxNamedFailures, ", ")
+		}
+		return verdict.NewRuling(evidence.SubtypeTests, false, detail)
 	case casefilevo.TestsIncomplete:
 		return verdict.NewRuling(evidence.SubtypeTests, false, "tests could not be fully run")
 	case casefilevo.TestsPassed:

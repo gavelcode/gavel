@@ -209,7 +209,7 @@ func TestAFileOfTheProjectThatNoTestRunsFailsTheGateAndExitsWithOneWithoutAnErro
 
 	assert.Equal(t, 1, got.code)
 	assert.Empty(t, got.stderr, "a failed verdict is an exit code, not an error message")
-	assert.Contains(t, got.stdout, "50.0% coverage (min 90.0%); not run by any test: app/main.go")
+	assert.Contains(t, got.stdout, "50.0% coverage (min 90.0%); no coverage was recorded for: app/main.go")
 	log, err := os.ReadFile(logPath)
 	require.NoError(t, err)
 	assert.Contains(t, string(log), "--instrumentation_filter=^//app[/:]")
@@ -225,7 +225,7 @@ func TestAFileOfTheProjectWhoseEveryLineIsAtZeroHitsIsNamedLikeOneWithoutLines(t
 	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
 
 	assert.Equal(t, 1, got.code)
-	assert.Contains(t, got.stdout, "50.0% coverage (min 90.0%); not run by any test: app/main.go")
+	assert.Contains(t, got.stdout, "50.0% coverage (min 90.0%); no coverage was recorded for: app/main.go")
 }
 
 func TestAProjectWhoseEveryFileIsTestedPassesWithExitCodeZero(t *testing.T) {
@@ -237,7 +237,7 @@ func TestAProjectWhoseEveryFileIsTestedPassesWithExitCodeZero(t *testing.T) {
 	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
 
 	assert.Equal(t, 0, got.code, got.stdout+got.stderr)
-	assert.NotContains(t, got.stdout, "not run by any test")
+	assert.NotContains(t, got.stdout, "no coverage was recorded for")
 }
 
 func TestAProjectThatDeclaresItsOwnInstrumentationFilterKeepsIt(t *testing.T) {
@@ -327,7 +327,7 @@ func TestATypeScriptFileThatNoTestRunsCountsAsNotCoveredNextToAMeasuredRustCrate
 	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
 
 	assert.Equal(t, 1, got.code, got.stdout+got.stderr)
-	assert.Contains(t, got.stdout, "not run by any test: frontend/src/checkout.ts")
+	assert.Contains(t, got.stdout, "no coverage was recorded for: frontend/src/checkout.ts")
 }
 
 func TestNewTypeScriptThatNoTestRunsFailsTheNewCodeCoverageOfAProjectThatDeclaresItEvenIfOnlyRustWasMeasured(t *testing.T) {

@@ -92,6 +92,9 @@ func violationsOf(verdicts []storedverdicts.Verdict) []Violation {
 	var found []Violation
 	for _, each := range verdicts {
 		for _, stated := range each.Violations {
+			if stated.Status == storedverdicts.StatusExisting {
+				continue
+			}
 			found = append(found, Violation{Rule: stated.Rule, SourcePkg: stated.SourcePkg, TargetPkg: stated.TargetPkg, Message: stated.Message})
 		}
 	}

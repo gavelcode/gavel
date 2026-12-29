@@ -33,8 +33,8 @@ type Options struct {
 
 func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().BoolVar(&opts.Absolute, "absolute", false, "Evaluate quality gate on total findings, ignoring baseline.")
-	cmd.Flags().StringVar(&opts.Branch, "branch", "", "Branch name. Auto-detected from git if not provided.")
-	cmd.Flags().StringVar(&opts.CommitSHA, "commit", "", "Commit SHA. Auto-detected from git if not provided.")
+	cmd.Flags().StringVar(&opts.Branch, "branch", "", "Branch name. Auto-detected from git if not provided. Given empty it is an error, not a request to detect it.")
+	cmd.Flags().StringVar(&opts.CommitSHA, "commit", "", "Commit SHA. Auto-detected from git if not provided. Given empty it is an error, not a request to detect it.")
 	cmd.Flags().StringVar(&opts.Config, "config", "", "Path to gavel.yaml. Resolution order: flag value, .gavel/gavel.yaml, gavel.yaml, then defaults to .gavel/gavel.yaml.")
 	cmd.Flags().BoolVar(&opts.DryRun, "dry-run", false, "Judge and write nothing and send nothing to a server — neither the baseline, nor .gavel/results/<project>/verdict.json that gavel report publishes. Implies no-baseline-update. For readers of the verdict that must leave the workspace as it was (the MCP tools).")
 	cmd.Flags().BoolVar(&opts.JSONOutput, "json", false, "Output results as JSON.")
@@ -46,7 +46,7 @@ func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().IntVar(&opts.PRNumber, "pr-number", 0, "Pull request number, a positive number. Creates or updates PR record on server, and needs pr-title. When the server refuses or cannot be reached for that step the run stays judged and a note (pull_request_not_filed) says the pull request was not filed and why.")
 	cmd.Flags().StringVar(&opts.PRTarget, "pr-target", "", "Branch the pull request merges into. Defaults to the default branch of the project.")
 	cmd.Flags().StringVar(&opts.PRTitle, "pr-title", "", "Pull request title. Required with pr-number.")
-	cmd.Flags().StringVar(&opts.Project, "project", "", "Analyze only the named project. Error if not found in config.")
+	cmd.Flags().StringVar(&opts.Project, "project", "", "Analyze only the named project. Error if not found in config, and error if given empty (a variable that is not set expands to nothing).")
 	cmd.Flags().BoolVar(&opts.RequireSubmit, "require-submit", false, "Accepted for compatibility and no longer changes anything. A server that cannot judge the run always fails the command.")
 	cmd.Flags().StringVar(&opts.ServerURL, "server", envOrDefault("GAVEL_SERVER_URL", ""), "Gavel server URL. Wins over server.url of gavel.yaml, which is used when this is empty. With a server the run is judged by the quality gate stored on the server, not by gavel.yaml, and the command fails if the server cannot answer.")
 	cmd.Flags().BoolVar(&opts.Summary, "summary", false, "Print only the verdict, delta, and rulings; omit the per-finding list.")

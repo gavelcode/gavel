@@ -87,3 +87,23 @@ func TestNewCommand_NoPullRequestAndACompleteOneAreAccepted(t *testing.T) {
 	require.NoError(t, none)
 	require.NoError(t, complete)
 }
+
+func TestNewCommand_AnOptionGivenEmptyIsAnErrorThatNamesIt(t *testing.T) {
+	cases := map[string]judgeworkspace.CommandOption{
+		"project":     judgeworkspace.WithProject(""),
+		"branch":      judgeworkspace.WithBranch("  "),
+		"commit":      judgeworkspace.WithCommit(""),
+		"target-file": judgeworkspace.WithTargetFile(""),
+	}
+	for name, option := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := judgeworkspace.NewCommand("/ws", option)
+
+			require.ErrorIs(t, err, judgeworkspace.ErrInvalidCommand)
+			var empty judgeworkspace.EmptyOptionError
+			require.ErrorAs(t, err, &empty)
+			assert.Equal(t, name, empty.Option)
+			assert.Contains(t, err.Error(), "--"+name)
+		})
+	}
+}

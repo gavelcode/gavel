@@ -2,8 +2,11 @@ package judgeworkspace_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 )
@@ -19,7 +23,7 @@ func plainWorkspace(t *testing.T) string {
 	t.Helper()
 	workspace := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "plain"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "plain", "x.txt"), []byte("x\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "plain", "x.go"), []byte("x\n"), 0o644))
 	return workspace
 }
 
@@ -41,13 +45,13 @@ func TestExecute_ATargetFileThatNoAnalyzerLooksAtIsNamedNotJudged(t *testing.T) 
 	setup.deps.TargetResolver = &ownerResolver{owner: "//plain:f"}
 	setup.registrar.view.Projects = []declaredworkspace.Project{theProject("api-gateway")}
 
-	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.txt"))
+	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.go"))
 
 	var nobody judgeworkspace.NobodyAnalysesFileError
 	require.ErrorAs(t, err, &nobody)
-	assert.Equal(t, "plain/x.txt", nobody.File)
+	assert.Equal(t, "plain/x.go", nobody.File)
 	assert.Equal(t, []string{"api-gateway"}, nobody.Projects)
-	assert.Equal(t, "No analyzer of api-gateway looks at plain/x.txt: no finding is not a clean file.", nobody.Error())
+	assert.Equal(t, "No analyzer of api-gateway looks at plain/x.go: no finding is not a clean file.", nobody.Error())
 	assert.NotContains(t, err.Error(), "at least one evidence")
 	assert.Empty(t, setup.verdicts.saved)
 }
@@ -57,12 +61,12 @@ func TestExecute_AProjectWhereNobodyLooksIsSkippedLikeAnExcludedOne(t *testing.T
 	setup.deps.TargetResolver = &ownerResolver{owner: "//plain:f"}
 	setup.registrar.view.Projects = []declaredworkspace.Project{theProject("api-gateway"), theProject("web")}
 
-	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.txt"))
+	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.go"))
 
 	var nobody judgeworkspace.NobodyAnalysesFileError
 	require.ErrorAs(t, err, &nobody)
 	assert.Equal(t, []string{"api-gateway", "web"}, nobody.Projects)
-	assert.Equal(t, "No analyzer of api-gateway, web looks at plain/x.txt: no finding is not a clean file.", nobody.Error())
+	assert.Equal(t, "No analyzer of api-gateway, web looks at plain/x.go: no finding is not a clean file.", nobody.Error())
 }
 
 type looksOnlyWhenToldTools struct{}
@@ -87,7 +91,7 @@ func TestExecute_TheProjectsWhereAnAnalyzerLooksAreJudgedAndTheOthersAreSkipped(
 	setup.declare(t, looks)
 	setup.registrar.view.Projects = append([]declaredworkspace.Project{theProject("api-gateway")}, setup.registrar.view.Projects...)
 
-	result, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.txt"))
+	result, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.go"))
 
 	require.NoError(t, err)
 	require.Len(t, result.Projects, 1)
@@ -101,7 +105,7 @@ func TestExecute_AgainstAServerNothingIsSentWhenNobodyLooks(t *testing.T) {
 	setup.deps.Connector = func(string, string, string) (judgeworkspace.RemoteServer, error) { return &scriptedServer{}, nil }
 	setup.registrar.view.Projects = []declaredworkspace.Project{theProject("api-gateway")}
 
-	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.txt"))
+	_, err := setup.execute(t, plainWorkspace(t), judgeworkspace.WithTargetFile("plain/x.go"))
 
 	var nobody judgeworkspace.NobodyAnalysesFileError
 	require.ErrorAs(t, err, &nobody)
@@ -111,14 +115,13 @@ func TestExecute_AWholeProjectWithNothingCollectedSaysToEnableToolsForIt(t *test
 	setup := newFixture(t)
 	setup.registrar.view.Projects = []declaredworkspace.Project{theProject("api-gateway")}
 
-	_, err := setup.execute(t, t.TempDir())
+	result, err := setup.execute(t, t.TempDir())
 
-	var nothing judgeworkspace.NothingToJudgeError
-	require.ErrorAs(t, err, &nothing)
-	assert.Equal(t, "api-gateway", nothing.Project)
-	assert.Contains(t, err.Error(), "no analyzer and no test produced anything for project api-gateway, so there is nothing to judge")
-	assert.Contains(t, err.Error(), "enable tools for it in gavel.yaml")
-	assert.NotContains(t, err.Error(), "at least one evidence")
+	require.NoError(t, err)
+	require.Len(t, result.Projects, 1)
+	assert.True(t, result.Unapproved())
+	require.Len(t, result.Projects[0].Notes(), 1)
+	assert.Equal(t, "Project api-gateway was not judged: no analyzer and no test produced anything, so there is nothing to judge: enable tools for it in gavel.yaml.", result.Projects[0].Notes()[0].Text())
 }
 
 func TestExecute_ToolsThatFailedAreARunWithEvidence(t *testing.T) {
@@ -140,12 +143,12 @@ func (unanalyzedTools) CollectFindings(context.Context, string, []string, map[st
 
 func TestExecute_AJudgmentThatStopsLeavesNoEarlierVerdictOfItsProjects(t *testing.T) {
 	setup := newFixture(t)
+	setup.deps.Collect = collectevidence.NewHandler(failsForTarget{target: "//...", err: workspaceProblemError{reason: "bazel was not found in the PATH"}}, nil, nil, parsefind.NewHandler(map[string]parsefind.Parser{"sarif": noFindings{}}), nil, nil)
 	setup.declare(t, theProject("api-gateway"))
 
 	_, err := setup.execute(t, plainWorkspace(t))
 
-	var nothing judgeworkspace.NothingToJudgeError
-	require.ErrorAs(t, err, &nothing)
+	require.ErrorContains(t, err, "bazel was not found in the PATH")
 	assert.Equal(t, [][]string{{"api-gateway"}}, setup.verdicts.forgotten)
 	assert.Empty(t, setup.verdicts.saved)
 }
@@ -159,10 +162,106 @@ func TestExecute_ARunThatStoresNothingForgetsNothing(t *testing.T) {
 			setup := newFixture(t)
 			setup.declare(t, theProject("api-gateway"))
 
-			_, err := setup.execute(t, plainWorkspace(t), option)
+			result, err := setup.execute(t, plainWorkspace(t), option)
 
-			require.Error(t, err)
+			require.NoError(t, err)
+			assert.True(t, result.Unapproved())
 			assert.Empty(t, setup.verdicts.forgotten)
 		})
 	}
+}
+
+type unjudgeableProjectError struct{ reason string }
+
+func (e unjudgeableProjectError) Error() string  { return e.reason }
+func (e unjudgeableProjectError) Detail() string { return "bazel build --aspects=x" }
+
+type workspaceProblemError struct{ reason string }
+
+func (e workspaceProblemError) Error() string        { return e.reason }
+func (e workspaceProblemError) OfTheWorkspace() bool { return true }
+
+type failsForTarget struct {
+	target string
+	err    error
+}
+
+func (f failsForTarget) CollectFindings(_ context.Context, _ string, targets []string, _ map[string][]string, _ []string) (collectevidence.FindingsRun, error) {
+	if slices.Contains(targets, f.target) {
+		return collectevidence.FindingsRun{}, f.err
+	}
+	return collectevidence.FindingsRun{Reports: []collectevidence.FindingsReport{{Source: "sarif", Data: []byte("{}")}}}, nil
+}
+
+func twoProjectsOneOfWhichCannotBeJudged(t *testing.T, cause error) *fixture {
+	t.Helper()
+	setup := newFixture(t)
+	setup.deps.Collect = collectevidence.NewHandler(failsForTarget{target: "//b/...", err: cause}, nil, nil, parsefind.NewHandler(map[string]parsefind.Parser{"sarif": noFindings{}}), nil, nil)
+	first := theProject("a")
+	first.TargetPattern = "//a/..."
+	second := theProject("b")
+	second.TargetPattern = "//b/..."
+	setup.declare(t, first)
+	setup.registrar.view.Projects = append(setup.registrar.view.Projects, second)
+	return setup
+}
+
+func TestExecute_AProjectThatCannotBeJudgedFailsAndTheOthersAreJudgedAndStored(t *testing.T) {
+	cause := fmt.Errorf("findings: run analysis: %w", unjudgeableProjectError{reason: "no target matches //b/...: check the pattern of the project in gavel.yaml"})
+	setup := twoProjectsOneOfWhichCannotBeJudged(t, cause)
+
+	result, err := setup.execute(t, t.TempDir())
+
+	require.NoError(t, err)
+	require.Len(t, result.Projects, 2)
+	judged, unjudged := result.Projects[0], result.Projects[1]
+	assert.Equal(t, "a", judged.Name)
+	assert.True(t, finalize.Approves(judged.Verdict), "the others are judged as always")
+	assert.Equal(t, "b", unjudged.Name)
+	assert.Equal(t, "fail", unjudged.Verdict)
+	assert.Empty(t, unjudged.Rulings)
+	assert.Equal(t, "no target matches //b/...: check the pattern of the project in gavel.yaml", unjudged.NotJudged)
+	require.Len(t, unjudged.Notes(), 1)
+	assert.Equal(t, judgeworkspace.NoteNotJudged, unjudged.Notes()[0].Code())
+	assert.Equal(t, "Project b was not judged: no target matches //b/...: check the pattern of the project in gavel.yaml.", unjudged.Notes()[0].Text())
+	assert.True(t, result.Unapproved())
+	require.Len(t, setup.verdicts.saved, 1)
+	stored := setup.verdicts.saved[0]
+	require.Len(t, stored, 2, "its verdict is stored too, so a report cannot publish a pass that leaves it out")
+	assert.Equal(t, "fail", stored[1].Outcome)
+	assert.Equal(t, "not_judged", stored[1].Notes[0].Code)
+}
+
+func TestExecute_AnyFailureOfOneProjectLeavesTheOthersJudged(t *testing.T) {
+	setup := twoProjectsOneOfWhichCannotBeJudged(t, errors.New("query the targets of //b/...: exit status 7"))
+
+	result, err := setup.execute(t, t.TempDir())
+
+	require.NoError(t, err)
+	require.Len(t, result.Projects, 2)
+	assert.True(t, finalize.Approves(result.Projects[0].Verdict))
+	assert.Contains(t, result.Projects[1].NotJudged, "query the targets of //b/...: exit status 7")
+}
+
+func TestExecute_TheOnlyProjectThatCannotBeJudgedIsAFailedResultToo(t *testing.T) {
+	setup := newFixture(t)
+	setup.deps.Collect = collectevidence.NewHandler(failsForTarget{target: "//...", err: unjudgeableProjectError{reason: "no target matches //...: check the pattern"}}, nil, nil, parsefind.NewHandler(map[string]parsefind.Parser{"sarif": noFindings{}}), nil, nil)
+	setup.declare(t, theProject("a"))
+
+	result, err := setup.execute(t, t.TempDir())
+
+	require.NoError(t, err)
+	require.Len(t, result.Projects, 1)
+	assert.Equal(t, "fail", result.Projects[0].Verdict)
+	assert.True(t, result.Unapproved())
+}
+
+func TestExecute_WhatIsNotOfAProjectStillStopsEverythingBeforeAnythingIsStored(t *testing.T) {
+	setup := twoProjectsOneOfWhichCannotBeJudged(t, workspaceProblemError{reason: "bazel was not found in the PATH"})
+
+	_, err := setup.execute(t, t.TempDir())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "bazel was not found in the PATH")
+	assert.Empty(t, setup.verdicts.saved)
 }

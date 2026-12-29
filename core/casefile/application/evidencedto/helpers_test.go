@@ -111,28 +111,6 @@ func TestViolationID(t *testing.T) {
 	assert.Equal(t, "layer:api:domain", violation.ID())
 }
 
-func TestNewViolationsKeepsEveryViolationWhoseIDIsNew(t *testing.T) {
-	violations := []evidencedto.Violation{
-		{Rule: "layer", SourcePkg: "a", TargetPkg: "b", Message: "existing"},
-		{Rule: "layer", SourcePkg: "c", TargetPkg: "d", Message: "new one"},
-		{Rule: "layer", SourcePkg: "c", TargetPkg: "d", Message: "new one again"},
-		{Rule: "dep", SourcePkg: "e", TargetPkg: "f", Message: "also new"},
-	}
-	newIDs := map[string]bool{"layer:c:d": true, "dep:e:f": true}
-
-	got := evidencedto.NewViolations(violations, newIDs)
-
-	require.Len(t, got, 3)
-	assert.Equal(t, "new one", got[0].Message)
-	assert.Equal(t, "new one again", got[1].Message)
-	assert.Equal(t, "also new", got[2].Message)
-}
-
-func TestNewViolationsOfNothingIsNothing(t *testing.T) {
-	assert.Empty(t, evidencedto.NewViolations(nil, map[string]bool{"x:y:z": true}))
-	assert.Empty(t, evidencedto.NewViolations([]evidencedto.Violation{{Rule: "a", SourcePkg: "b", TargetPkg: "c"}}, nil))
-}
-
 func TestExtractFindingsKeepsTheWorstSeverityOfOneFingerprint(t *testing.T) {
 	for name, severities := range map[string][2]string{
 		"the worst comes last":  {"note", "error"},

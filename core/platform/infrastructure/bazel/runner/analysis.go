@@ -54,6 +54,7 @@ type AnalysisResult struct {
 	CoverageData    []byte
 	CoverageWarning error
 	BuildWarning    error
+	FailedTests     []string
 }
 
 func RunAnalysis(ctx context.Context, config AnalysisConfig) (*AnalysisResult, error) {
@@ -78,7 +79,7 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 	reported, err := submissionFiles(bepPath)
 	if err != nil {
 		if runErr != nil {
-			return nil, fmt.Errorf("analysis: bazel %s: %w\n%s", strings.Join(args, " "), runErr, output)
+			return nil, runFailure(ctx, config, args, runErr, output, buildFailures{})
 		}
 		return nil, err
 	}
@@ -88,7 +89,11 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 		return nil, fmt.Errorf("collect sarif: %w", err)
 	}
 
-	result := &AnalysisResult{SARIFFiles: sarifFiles}
+	failures, err := readBuildFailures(bepPath)
+	if err != nil {
+		return nil, err
+	}
+	result := &AnalysisResult{SARIFFiles: sarifFiles, FailedTests: failures.tests}
 
 	if config.IncludeCoverage {
 		result.CoverageData, result.CoverageWarning = collectCoverage(ctx, cmd, config, bepPath, runErr, output)
@@ -99,17 +104,21 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 		return result, nil
 	}
 
-	if config.IncludeCoverage && buildFailed(runErr) {
-		result.BuildWarning = fmt.Errorf("bazel build had failures (partial results collected): %w", runErr)
+	if runErr != nil && failures.noTargets && len(sarifFiles) == 0 && result.CoverageData == nil {
+		return nil, runFailure(ctx, config, args, runErr, output, failures)
+	}
+
+	if buildFailed(runErr) && (config.IncludeCoverage || len(failures.targets) > 0 || len(failures.problems) > 0) {
+		result.BuildWarning = BuildFailedError{Targets: failures.targets, Problems: failures.problems, Cause: runErr}
 		return result, nil
 	}
 
 	if runErr != nil && len(sarifFiles) == 0 && result.CoverageData == nil {
-		return nil, fmt.Errorf("analysis: bazel %s: %w\n%s", strings.Join(args, " "), runErr, output)
+		return nil, runFailure(ctx, config, args, runErr, output, failures)
 	}
 
 	if runErr != nil {
-		result.BuildWarning = fmt.Errorf("bazel build had failures (partial results collected): %w", runErr)
+		result.BuildWarning = BuildFailedError{Targets: failures.targets, Problems: failures.problems, Cause: runErr}
 	}
 
 	return result, nil

@@ -316,6 +316,24 @@ func TestHandler_SummarisesEachProjectAndTheViolationsOfTheArchitecture(t *testi
 	assert.Equal(t, []reportchecks.Violation{{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "forbidden import"}}, setup.publisher.published.Violations)
 }
 
+func TestHandler_AViolationTheBaselineAlreadyAcceptsIsNotReported(t *testing.T) {
+	web := failed("web", "c1")
+	web.Violations = []storedverdicts.Violation{
+		{Rule: "deny", SourcePkg: "web/a", TargetPkg: "web/b", Message: "accepted", Status: storedverdicts.StatusExisting},
+		{Rule: "deny", SourcePkg: "web/c", TargetPkg: "web/d", Message: "forbidden import", Status: storedverdicts.StatusNew},
+		{Rule: "deny", SourcePkg: "web/e", TargetPkg: "web/f", Message: "no baseline to compare with"},
+	}
+	setup := newFixture(web)
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	assert.Equal(t, []reportchecks.Violation{
+		{Rule: "deny", SourcePkg: "web/c", TargetPkg: "web/d", Message: "forbidden import"},
+		{Rule: "deny", SourcePkg: "web/e", TargetPkg: "web/f", Message: "no baseline to compare with"},
+	}, setup.publisher.published.Violations)
+}
+
 func TestHandler_WithoutABaselineEveryFindingCountsAsNewAndTheReportSaysThereWasNothingToCompare(t *testing.T) {
 	first := failed("web", "c1")
 	first.Findings = []storedverdicts.Finding{

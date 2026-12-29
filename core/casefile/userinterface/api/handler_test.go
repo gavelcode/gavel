@@ -1475,6 +1475,8 @@ func TestFinalizeCaseFile_JudgesTheRunWithTheGateOfTheProject(t *testing.T) {
 	for _, ruling := range *judged.Verdict.Rulings {
 		subtypes = append(subtypes, ruling.Subtype)
 		require.NotNil(t, ruling.State, ruling.Subtype)
+		require.NotNil(t, ruling.FailedForWhatIsNew, "the ruling says whether it failed for what is new: %s", ruling.Subtype)
+		assert.False(t, *ruling.FailedForWhatIsNew, ruling.Subtype)
 	}
 	assert.Contains(t, subtypes, "tests")
 }

@@ -862,9 +862,11 @@ type PleadingList struct {
 type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
 	Instance *string `json:"instance,omitempty"`
-	Status   int32   `json:"status"`
-	Title    string  `json:"title"`
-	Type     string  `json:"type"`
+
+	MissingPermission *bool  `json:"missing_permission,omitempty"`
+	Status            int32  `json:"status"`
+	Title             string `json:"title"`
+	Type              string `json:"type"`
 }
 
 type Project struct {
@@ -941,7 +943,9 @@ type RevokedTokens struct {
 
 type Ruling struct {
 	Detail string `json:"detail"`
-	Passed bool   `json:"passed"`
+
+	FailedForWhatIsNew *bool `json:"failed_for_what_is_new,omitempty"`
+	Passed             bool  `json:"passed"`
 
 	State   *string `json:"state,omitempty"`
 	Subtype string  `json:"subtype"`

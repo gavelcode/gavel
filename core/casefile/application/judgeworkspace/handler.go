@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 var ErrStructureInvalid = errors.New("the structure of the workspace is invalid")
@@ -260,7 +261,7 @@ func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Prog
 		if err := progress.ProjectStarted(project.Name, position+1, len(projects)); err != nil {
 			return nil, asItIs(err)
 		}
-		result, err := h.judgeProject(ctx, current, project, progress)
+		result, err := h.judgeOrNotJudged(ctx, current, project, progress)
 		if err != nil {
 			if errors.Is(err, errProjectOutOfScope) {
 				continue
@@ -308,4 +309,21 @@ func preparedBaselinesOf(prepared preparebaseline.Result) []PreparedBaseline {
 		})
 	}
 	return baselines
+}
+
+func notJudgedResult(name, reason string) ProjectResult {
+	return ProjectResult{Name: name, Verdict: verdict.OutcomeFail.String(), NotJudged: reason}
+}
+
+func (h *Handler) judgeOrNotJudged(ctx context.Context, current *run, project declaredworkspace.Project, progress Progress) (ProjectResult, error) {
+	result, err := h.judgeProject(ctx, current, project, progress)
+	var notJudged NotJudgedError
+	if !errors.As(err, &notJudged) {
+		return result, err
+	}
+	var detailed interface{ Detail() string }
+	if errors.As(err, &detailed) {
+		h.deps.Log.DebugContext(ctx, "project not judged", "project", project.Name, "detail", detailed.Detail())
+	}
+	return notJudgedResult(project.Name, notJudged.Reason), nil
 }

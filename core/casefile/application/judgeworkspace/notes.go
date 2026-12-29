@@ -25,6 +25,7 @@ const (
 	NoteAbsoluteRun               NoteCode = "absolute_run"
 	NoteNoQualityGate             NoteCode = "no_quality_gate"
 	NoteNotFiled                  NoteCode = "pull_request_not_filed"
+	NoteNotJudged                 NoteCode = "not_judged"
 )
 
 func AllNoteCodes() []NoteCode {
@@ -42,6 +43,7 @@ func AllNoteCodes() []NoteCode {
 		NoteAbsoluteRun,
 		NoteNoQualityGate,
 		NoteNotFiled,
+		NoteNotJudged,
 	}
 }
 
@@ -66,6 +68,9 @@ const (
 )
 
 func (r ProjectResult) Notes() []Note {
+	if r.NotJudged != "" {
+		return []Note{{code: NoteNotJudged, text: sentence(fmt.Sprintf("Project %s was not judged: %s", r.Name, firstLine(r.NotJudged)))}}
+	}
 	var notes []Note
 	notes = append(notes, r.lookingNotes()...)
 	notes = append(notes, r.toolNotes()...)
@@ -92,7 +97,7 @@ func (r ProjectResult) CoverageWarning() string {
 }
 
 func (r ProjectResult) lookingNotes() []Note {
-	if !r.NobodyLooked() {
+	if !r.NobodyLooked() || r.BuildWarning != "" {
 		return nil
 	}
 	if r.TargetFile != "" {
@@ -118,7 +123,7 @@ func (r ProjectResult) toolNotes() []Note {
 }
 
 func (r ProjectResult) unanalysedNote() []Note {
-	if r.TargetFile != "" {
+	if r.TargetFile != "" || r.BuildWarning != "" {
 		return nil
 	}
 	var tools []string

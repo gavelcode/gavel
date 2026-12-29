@@ -413,3 +413,23 @@ func TestFormatJudgeOutput_WhetherTheAnalysisIsIncompleteIsWhatTheApplicationSai
 	assert.Contains(t, withSaid, "comes from an incomplete analysis")
 	assert.NotContains(t, withoutSaid, "comes from an incomplete analysis")
 }
+
+func TestFormatJudgeOutput_WithSeveralProjectsTheAdviceNamesTheProjectOfEachFailedRule(t *testing.T) {
+	input := []byte(`{"projects":[
+		{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml",
+		 "rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 new","failed_for_what_is_new":true},{"subtype":"coverage","passed":false,"state":"failed","detail":"70% (min 80%)"}],
+		 "newness":{"findings_compared":true,"findings_comparison":"compared","new_findings":1},
+		 "findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":1,"message":"fresh","status":"new"}]},
+		{"name":"api","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml",
+		 "rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 new","failed_for_what_is_new":true}],
+		 "newness":{"findings_compared":true,"findings_comparison":"compared","new_findings":1},
+		 "findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"api/a.go","line":1,"message":"fresh","status":"new"}]}]}`)
+
+	result, err := formatJudgeOutput(judged(input, 1))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Quality gate FAILED by code_quality of core, coverage of core, code_quality of api.")
+	assert.Contains(t, result, "which is what code_quality of core, code_quality of api failed for")
+	assert.Contains(t, result, "coverage of core does not fail because of new findings")
+	assert.NotContains(t, result, "code_quality, code_quality")
+}

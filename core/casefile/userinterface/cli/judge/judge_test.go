@@ -365,6 +365,10 @@ func (s *stubTargetResolver) FindOwnerTarget(_ context.Context, _, _ string) (st
 	return s.ownerTarget, s.ownerErr
 }
 
+func (s *stubTargetResolver) ListsAsSource(context.Context, string, string, string) (bool, error) {
+	return true, nil
+}
+
 func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
 	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name), gavelspacetest.Moment)
@@ -1114,7 +1118,7 @@ func TestRun_BuildWarning(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, buf.String(), "bazel build had failures")
-	assert.Contains(t, buf.String(), "some targets failed to build, so they were not analyzed")
+	assert.Contains(t, buf.String(), "the build failed, so what did not build was not analysed")
 }
 
 type unanalyzedToolCollector struct{ tools []string }
@@ -2681,6 +2685,10 @@ func (r *recordingResolver) FindOwnerTarget(_ context.Context, _, file string) (
 	return "//core/lib:lib", nil
 }
 
+func (r *recordingResolver) ListsAsSource(context.Context, string, string, string) (bool, error) {
+	return true, nil
+}
+
 func runTargetFile(t *testing.T, written string, resolver *recordingResolver, relative func(workspace string) string) (string, error) {
 	t.Helper()
 	proj := newProject(t, "core", "//core/...")
@@ -2925,4 +2933,34 @@ func (f *fakeRemoteServer) DefaultBranch(context.Context, string) (string, error
 func (f *fakeRemoteServer) FetchBaseline(_ context.Context, projectKey string) (*preparebaseline.RemoteBaseline, error) {
 	f.fetched = append(f.fetched, projectKey)
 	return &preparebaseline.RemoteBaseline{HasPrevious: true, Fingerprints: map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp1", "fp2"}}}, nil
+}
+
+func TestRun_AFlagGivenEmptyStopsTheRunBeforeAnyAnalysis(t *testing.T) {
+	for _, flag := range []string{"--target-file=", "--project=", "--branch=", "--commit="} {
+		t.Run(flag, func(t *testing.T) {
+			proj := newProject(t, "core", "//core/...")
+			finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
+
+			buf, err := newJudgeCommand(t, finder, flag)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), strings.TrimSuffix(flag, "="))
+			assert.Contains(t, err.Error(), "empty")
+			assert.NotContains(t, buf.String(), "PASS")
+		})
+	}
+}
+
+func TestEmitResults_AProjectThatWasNotJudgedSaysSoInsteadOfCountingNothing(t *testing.T) {
+	results := []judgeworkspace.ProjectResult{{Name: "ghost", Verdict: "fail", NotJudged: "no target matches //ghost/...: check the pattern of the project in gavel.yaml"}}
+	var out bytes.Buffer
+
+	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+
+	text := out.String()
+	assert.Contains(t, text, "Project ghost was not judged: no target matches //ghost/...")
+	assert.Contains(t, text, "VERDICT: FAIL")
+	assert.Contains(t, text, "not judged")
+	assert.NotContains(t, text, "0 findings")
+	assert.NotContains(t, text, "judged without a quality gate")
 }

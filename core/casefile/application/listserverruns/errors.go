@@ -3,7 +3,6 @@ package listserverruns
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
@@ -23,21 +22,25 @@ func (e NoDefaultBranchError) Error() string {
 }
 
 type RefusedError struct {
-	reason string
-	cause  error
+	reason  string
+	missing bool
+	cause   error
 }
 
-const refusalMarker = "status 403: Forbidden: "
+type refusal interface {
+	Reason() string
+	MissingPermission() bool
+}
 
 func refusedBy(err error) error {
 	if !errors.Is(err, ErrForbidden) {
 		return err
 	}
-	reason := err.Error()
-	if _, after, found := strings.Cut(reason, refusalMarker); found {
-		reason = strings.TrimSuffix(after, ": "+ErrForbidden.Error())
+	var refused refusal
+	if !errors.As(err, &refused) {
+		return RefusedError{reason: err.Error(), cause: err}
 	}
-	return RefusedError{reason: reason, cause: err}
+	return RefusedError{reason: refused.Reason(), missing: refused.MissingPermission(), cause: err}
 }
 
 func (e RefusedError) Error() string { return e.cause.Error() }
@@ -46,6 +49,4 @@ func (e RefusedError) Unwrap() error { return e.cause }
 
 func (e RefusedError) Reason() string { return e.reason }
 
-func (e RefusedError) LacksPermission() bool {
-	return strings.HasPrefix(e.reason, "this token may not ") || strings.HasPrefix(e.reason, "you may not ")
-}
+func (e RefusedError) LacksPermission() bool { return e.missing }

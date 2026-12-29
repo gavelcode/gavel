@@ -14,6 +14,7 @@ type fakeAnalysisRunner struct {
 	buildWarning error
 	coverageWarn error
 	tests        runner.TestOutcome
+	failedTests  []string
 	err          error
 	config       runner.AnalysisConfig
 }
@@ -33,6 +34,7 @@ func (f *fakeAnalysisRunner) RunAnalysis(_ context.Context, config runner.Analys
 		BuildWarning:    f.buildWarning,
 		CoverageWarning: f.coverageWarn,
 		Tests:           f.tests,
+		FailedTests:     f.failedTests,
 	}, nil
 }
 

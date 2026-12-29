@@ -51,6 +51,7 @@ type ProjectResult struct {
 	ReportedTools             []string
 	ToolFailures              []evidencedto.ToolFailure
 	ArchitectureCollected     bool
+	NotJudged                 string
 }
 
 func (r ProjectResult) WithoutQualityGate() bool {

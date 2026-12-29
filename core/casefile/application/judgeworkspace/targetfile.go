@@ -46,11 +46,19 @@ func (e NobodyAnalysesFileError) Error() string {
 	return nobodyLooksAtFile(strings.Join(e.Projects, ", "), e.File)
 }
 
-type NothingToJudgeError struct{ Project string }
-
-func (e NothingToJudgeError) Error() string {
-	return fmt.Sprintf("no analyzer and no test produced anything for project %s, so there is nothing to judge: enable tools for it in gavel.yaml", e.Project)
+type NotJudgedError struct {
+	Project string
+	Reason  string
+	Cause   error
 }
+
+func (e NotJudgedError) Error() string {
+	return fmt.Sprintf("project %s was not judged: %s", e.Project, e.Reason)
+}
+
+func (e NotJudgedError) Unwrap() error { return e.Cause }
+
+const nothingToJudge = "no analyzer and no test produced anything, so there is nothing to judge: enable tools for it in gavel.yaml"
 
 func nobodyLooksAtFile(projects, file string) string {
 	return fmt.Sprintf("No analyzer of %s looks at %s: no finding is not a clean file.", projects, file)
@@ -135,6 +143,32 @@ func (t targetFiles) Narrow(ctx context.Context, workspace string, project decla
 		}
 		return nil, errProjectOutOfScope
 	}
+	listed, err := t.Resolver.ListsAsSource(ctx, workspace, ownerTarget, targetFile)
+	if err != nil {
+		return nil, fmt.Errorf("find out whether a target takes %s as a source: %w", targetFile, err)
+	}
+	if !listed || !toolsReadFile(project, targetFile) {
+		return nil, NobodyAnalysesFileError{File: targetFile, Projects: []string{project.Name}}
+	}
 	t.Log.DebugContext(ctx, "target-file analysis", "file", targetFile, "target", ownerTarget)
 	return scoped, nil
+}
+
+var languageOfExtension = map[string]string{
+	".go":   "go",
+	".rs":   "rust",
+	".py":   "python",
+	".java": "java",
+	".ts":   "typescript",
+	".tsx":  "typescript",
+}
+
+const commonTooling = "common"
+
+func toolsReadFile(project declaredworkspace.Project, file string) bool {
+	if len(project.ToolSelection) == 0 || len(project.ToolSelection[commonTooling]) > 0 {
+		return true
+	}
+	language, known := languageOfExtension[strings.ToLower(filepath.Ext(file))]
+	return known && len(project.ToolSelection[language]) > 0
 }

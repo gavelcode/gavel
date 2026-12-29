@@ -36,9 +36,19 @@ func NotFound(detail string) gen.NotFoundJSONResponse {
 }
 
 func WriteProblem(writer http.ResponseWriter, status int, detail string) {
+	writeProblem(writer, NewProblem(status, http.StatusText(status)), detail)
+}
+
+func WriteMissingPermission(writer http.ResponseWriter, detail string) {
+	prob := NewProblem(http.StatusForbidden, http.StatusText(http.StatusForbidden))
+	missing := true
+	prob.MissingPermission = &missing
+	writeProblem(writer, prob, detail)
+}
+
+func writeProblem(writer http.ResponseWriter, prob gen.Problem, detail string) {
 	writer.Header().Set("Content-Type", "application/problem+json")
-	writer.WriteHeader(status)
-	prob := NewProblem(status, http.StatusText(status))
+	writer.WriteHeader(int(prob.Status))
 	if detail != "" {
 		prob.Detail = &detail
 	}

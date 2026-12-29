@@ -81,6 +81,23 @@ type Command struct {
 	withoutBaselineUpdate bool
 	dryRun                bool
 	pullRequest           PullRequest
+	emptyOptions          []string
+}
+
+type EmptyOptionError struct{ Option string }
+
+func (e EmptyOptionError) Error() string {
+	return fmt.Sprintf("%s: --%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", ErrInvalidCommand.Error(), e.Option)
+}
+
+func (e EmptyOptionError) Unwrap() error { return ErrInvalidCommand }
+
+func (c *Command) keep(option, value string, into *string) {
+	if strings.TrimSpace(value) == "" {
+		c.emptyOptions = append(c.emptyOptions, option)
+		return
+	}
+	*into = value
 }
 
 type CommandOption func(*Command)
@@ -90,11 +107,11 @@ func WithConfig(path string) CommandOption {
 }
 
 func WithProject(name string) CommandOption {
-	return func(c *Command) { c.project = name }
+	return func(c *Command) { c.keep("project", name, &c.project) }
 }
 
 func WithTargetFile(file string) CommandOption {
-	return func(c *Command) { c.targetFile = file }
+	return func(c *Command) { c.keep("target-file", file, &c.targetFile) }
 }
 
 func WithServer(address, token string) CommandOption {
@@ -105,11 +122,11 @@ func WithServer(address, token string) CommandOption {
 }
 
 func WithCommit(sha string) CommandOption {
-	return func(c *Command) { c.commit = sha }
+	return func(c *Command) { c.keep("commit", sha, &c.commit) }
 }
 
 func WithBranch(name string) CommandOption {
-	return func(c *Command) { c.branch = name }
+	return func(c *Command) { c.keep("branch", name, &c.branch) }
 }
 
 func Absolute() CommandOption {
@@ -142,6 +159,9 @@ func NewCommand(workspace string, opts ...CommandOption) (Command, error) {
 	command := Command{workspace: workspace}
 	for _, opt := range opts {
 		opt(&command)
+	}
+	if len(command.emptyOptions) > 0 {
+		return Command{}, EmptyOptionError{Option: command.emptyOptions[0]}
 	}
 	if err := command.pullRequest.check(); err != nil {
 		return Command{}, err

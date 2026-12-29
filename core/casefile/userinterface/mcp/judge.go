@@ -161,7 +161,7 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 	var builder strings.Builder
 	anythingNew := false
 	incomplete := false
-	var failedRules []judgeRuling
+	var failedRules []failedRule
 	for _, proj := range resp.Projects {
 		icon := verdictPass
 		if !finalize.Approves(proj.Verdict) {
@@ -204,7 +204,7 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 				}
 				builder.WriteString("\n")
 				if ruling.status() == verdictFail {
-					failedRules = append(failedRules, ruling)
+					failedRules = append(failedRules, failedRule{project: proj.Name, ruling: ruling})
 				}
 			}
 		}
@@ -217,7 +217,7 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 
 	failed := anyUnapproved(resp.Projects)
 	if failed {
-		builder.WriteString(failedGateAdvice(anythingNew, failedRules))
+		builder.WriteString(failedGateAdvice(anythingNew, failedRules, len(resp.Projects) > 1))
 	}
 	if incomplete && !failed {
 		builder.WriteString("The verdict above comes from an incomplete analysis: do not report the work as finished until it is complete.\n")
@@ -254,15 +254,27 @@ func judgedAgainst(proj judgement) string {
 	return ""
 }
 
-func failedGateAdvice(anythingNew bool, failedRules []judgeRuling) string {
+type failedRule struct {
+	project string
+	ruling  judgeRuling
+}
+
+func (rule failedRule) named(severalProjects bool) string {
+	if severalProjects {
+		return rule.ruling.Subtype + " of " + rule.project
+	}
+	return rule.ruling.Subtype
+}
+
+func failedGateAdvice(anythingNew bool, failedRules []failedRule, severalProjects bool) string {
 	names := make([]string, 0, len(failedRules))
 	var fromNew, fromElsewhere []string
 	for _, rule := range failedRules {
-		names = append(names, rule.Subtype)
-		if rule.FailedForWhatIsNew {
-			fromNew = append(fromNew, rule.Subtype)
+		names = append(names, rule.named(severalProjects))
+		if rule.ruling.FailedForWhatIsNew {
+			fromNew = append(fromNew, rule.named(severalProjects))
 		} else {
-			fromElsewhere = append(fromElsewhere, rule.Subtype)
+			fromElsewhere = append(fromElsewhere, rule.named(severalProjects))
 		}
 	}
 	var builder strings.Builder

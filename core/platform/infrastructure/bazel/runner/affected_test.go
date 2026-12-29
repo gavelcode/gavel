@@ -122,3 +122,42 @@ func TestFindOwnerTarget_AFileNoTargetBuildsIsToldApartFromAnyOtherFailure(t *te
 		})
 	}
 }
+
+func TestListsAsSource_AskBazelForTheSrcsOfThePackageThatHoldTheFile(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//pkg/data:dir/main.go\n")}}}
+
+	listed, err := NewBazelTargetResolver(fake).ListsAsSource(t.Context(), "/ws", "//pkg/data:all", "pkg/data/dir/main.go")
+
+	require.NoError(t, err)
+	assert.True(t, listed)
+	require.Len(t, fake.calls, 1)
+	assert.Equal(t, []string{"query", `labels(srcs, "//pkg/data:all") intersect "//pkg/data:dir/main.go"`, "--output=label"}, fake.calls[0].Args)
+}
+
+func TestListsAsSource_AFileThatNoTargetTakesInSrcsIsNotListed(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("\n")}}}
+
+	listed, err := NewBazelTargetResolver(fake).ListsAsSource(t.Context(), "/ws", "//pkg:all", "pkg/vitest.config.ts")
+
+	require.NoError(t, err)
+	assert.False(t, listed)
+}
+
+func TestListsAsSource_TheRootPackageHoldsItsFilesByTheirName(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//:main.go\n")}}}
+
+	_, err := NewBazelTargetResolver(fake).ListsAsSource(t.Context(), "/ws", "//:all", "main.go")
+
+	require.NoError(t, err)
+	assert.Equal(t, `labels(srcs, "//:all") intersect "//:main.go"`, fake.calls[0].Args[1])
+}
+
+func TestListsAsSource_BazelFailingIsAnErrorThatSaysWhatWasAsked(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("boom"), Err: errors.New("exit status 7")}}}
+
+	_, err := NewBazelTargetResolver(fake).ListsAsSource(t.Context(), "/ws", "//pkg:all", "pkg/a.go")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "pkg/a.go")
+	assert.Contains(t, err.Error(), "boom")
+}

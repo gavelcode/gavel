@@ -64,3 +64,40 @@ func TestRunArch_ACircleBetweenLayersIsNotAnArrowToNowhere(t *testing.T) {
 	assert.Contains(t, result, "detect_cycles: application,platform\n")
 	assert.NotContains(t, result, "→ \n")
 }
+
+const archWithAccepted = `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":2,` +
+	`"newness":{"violations_compared":true,"violations_comparison":"compared","new_violations":1,"accepted_violations":1},` +
+	`"rulings":[{"subtype":"architecture","passed":false,"detail":"1 new violation"}],` +
+	`"violations":[` +
+	`{"id":"layer:api:domain","rule":"layer","source_pkg":"api","target_pkg":"domain","message":"api/new.go imports domain","status":"new"},` +
+	`{"id":"layer:app:infra","rule":"layer","source_pkg":"app","target_pkg":"infra","message":"app/old.go imports infra","status":"existing"}]}]}`
+
+func TestRunArch_TheAcceptedViolationsAreCountedAndListedOnlyWhenAskedFor(t *testing.T) {
+	asked, err := runArch(context.Background(), fakeCLI(t, archWithAccepted), ArchInput{IncludeAccepted: true})
+	require.NoError(t, err)
+	assert.Contains(t, asked, "api/new.go imports domain")
+	assert.Contains(t, asked, "app/old.go imports infra")
+	assert.Contains(t, asked, "[already accepted]")
+
+	plain, err := runArch(context.Background(), fakeCLI(t, archWithAccepted), ArchInput{})
+	require.NoError(t, err)
+	assert.Contains(t, plain, "api/new.go imports domain")
+	assert.NotContains(t, plain, "app/old.go imports infra")
+	assert.Contains(t, plain, "include_accepted: true lists them")
+}
+
+func TestRunArch_WhenOnlyAcceptedViolationsRemainTheyAreListedOnRequest(t *testing.T) {
+	archJSON := `{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":1,` +
+		`"newness":{"violations_compared":true,"violations_comparison":"compared","new_violations":0,"accepted_violations":1},` +
+		`"rulings":[{"subtype":"architecture","passed":true,"detail":"0 new"}],` +
+		`"violations":[{"id":"layer:app:infra","rule":"layer","source_pkg":"app","target_pkg":"infra","message":"app/old.go imports infra","status":"existing"}]}]}`
+
+	asked, err := runArch(context.Background(), fakeCLI(t, archJSON), ArchInput{IncludeAccepted: true})
+	require.NoError(t, err)
+	assert.Contains(t, asked, "No new architecture violations (1 already accepted)")
+	assert.Contains(t, asked, "app/old.go imports infra")
+
+	plain, err := runArch(context.Background(), fakeCLI(t, archJSON), ArchInput{})
+	require.NoError(t, err)
+	assert.NotContains(t, plain, "app/old.go imports infra")
+}

@@ -592,6 +592,7 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
+            missing_permission?: boolean;
         };
         Health: {
             status: "ok";
@@ -795,6 +796,7 @@ export interface components {
             passed: boolean;
             detail: string;
             state?: string;
+            failed_for_what_is_new?: boolean;
         };
         CaseFileList: {
             items: components["schemas"]["CaseFile"][];

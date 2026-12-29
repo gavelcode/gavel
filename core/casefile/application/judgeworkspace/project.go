@@ -2,6 +2,7 @@ package judgeworkspace
 
 import (
 	"context"
+	"errors"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
@@ -37,13 +38,16 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 	collected, err := h.deps.Collect.Execute(ctx, collectCmd)
 	finished()
 	if err != nil {
-		return ProjectResult{}, asItIs(err)
+		if ctx.Err() != nil || stopsTheWorkspace(err) {
+			return ProjectResult{}, asItIs(err)
+		}
+		return ProjectResult{}, NotJudgedError{Project: project.Name, Reason: whyItStopped(err), Cause: err}
 	}
 	if len(collected.Evidences) == 0 {
 		if current.targetFile != "" {
 			return ProjectResult{}, NobodyAnalysesFileError{File: current.targetFile, Projects: []string{project.Name}}
 		}
-		return ProjectResult{}, NothingToJudgeError{Project: project.Name}
+		return ProjectResult{}, NotJudgedError{Project: project.Name, Reason: nothingToJudge}
 	}
 	if collected.BuildWarning != "" {
 		h.deps.Log.WarnContext(ctx, "bazel build had partial failures", "detail", collected.BuildWarning)
@@ -123,4 +127,20 @@ func gateOf(project declaredworkspace.Project) sendtoserver.Gate {
 		})
 	}
 	return sendtoserver.Gate{Rules: rules}
+}
+
+func stopsTheWorkspace(err error) bool {
+	var failure interface{ OfTheWorkspace() bool }
+	return errors.As(err, &failure) && failure.OfTheWorkspace()
+}
+
+func whyItStopped(err error) string {
+	var explained interface {
+		error
+		Detail() string
+	}
+	if errors.As(err, &explained) {
+		return explained.Error()
+	}
+	return err.Error()
 }

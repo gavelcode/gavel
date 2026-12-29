@@ -728,6 +728,12 @@ components:
             true for readers that predate state). incomplete: it passed over an
             analysis that did not cover everything. Absent in an answer from a
             server that predates it; read passed then.
+        failed_for_what_is_new:
+          type: boolean
+          description: >-
+            True when the ruling failed for what the run brought (new findings, new
+            violations, a new code coverage under the minimum), not only for what was
+            already there. Absent in an answer from a server that predates it.
 
     CaseFileList:
       type: object

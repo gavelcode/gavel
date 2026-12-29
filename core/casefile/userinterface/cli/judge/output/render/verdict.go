@@ -60,6 +60,10 @@ func JudgeVerdict(verdict, caseFilePath string, counts Counts, coveragePercent f
 	return "\n" + ui.Error.Render(fmt.Sprintf("\u2696  VERDICT: FAIL \u2014 %s", detail)) + ui.Dim.Render(coverageInfo+" \u2014 "+caseFilePath) + elapsedInfo + "\n"
 }
 
+func NotJudgedVerdict(project string, elapsed time.Duration) string {
+	return "\n" + ui.Error.Render("\u2696  VERDICT: FAIL \u2014 not judged") + ui.Dim.Render(" \u2014 "+project) + ui.Dim.Render(fmt.Sprintf("  (%s)", ui.Elapsed(elapsed))) + "\n"
+}
+
 func RulingLine(subtype string, passed bool, detail string, last bool) string {
 	status := ui.Success.Render("PASS")
 	if !passed {

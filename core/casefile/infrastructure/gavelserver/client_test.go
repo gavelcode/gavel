@@ -730,6 +730,40 @@ func TestListRuns_AForbiddenAnswerIsTheForbiddenFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "missing scope: read")
 }
 
+type refusalSeen interface {
+	error
+	Status() int
+	Reason() string
+	MissingPermission() bool
+}
+
+func TestRefusal_IsTypedWithTheStatusTheReasonAndWhetherAPermissionIsMissing(t *testing.T) {
+	cases := map[string]struct {
+		status  int
+		body    map[string]any
+		reason  string
+		missing bool
+	}{
+		"a permission the token lacks": {http.StatusForbidden, map[string]any{"title": "Forbidden", "detail": "this token may not read the casefiles of a project: it has only the project_sync scope", "missing_permission": true}, "this token may not read the casefiles of a project: it has only the project_sync scope", true},
+		"a password to change":         {http.StatusForbidden, map[string]any{"title": "Forbidden", "detail": "the password must be changed before anything else"}, "the password must be changed before anything else", false},
+		"a conflict":                   {http.StatusConflict, map[string]any{"title": "no judged run of commit abc123: send it first"}, "no judged run of commit abc123: send it first", false},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) { return each.status, each.body })
+			defer srv.Close()
+
+			err := clientOf(t, srv).FilePleading(context.Background(), sendtoserver.PleadingFiling{Project: "core", Number: 1, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "c", CommitSHA: "abc123", RunBranch: "feature"})
+
+			var refused refusalSeen
+			require.ErrorAs(t, err, &refused)
+			assert.Equal(t, each.status, refused.Status())
+			assert.Equal(t, each.reason, refused.Reason())
+			assert.Equal(t, each.missing, refused.MissingPermission())
+		})
+	}
+}
+
 func TestListRuns_SendsTheLimit(t *testing.T) {
 	var gotLimit string
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
@@ -1329,6 +1363,35 @@ func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T
 		},
 		Counters: sendtoserver.Counters{FindingsCount: 10, CoveragePercent: &measured, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
 	}, judgement)
+}
+
+func TestFinalize_KeepsWhatTheServerSaysOfWhetherARulingFailedForWhatIsNew(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusOK, map[string]any{
+			"case_file_id": "00000000-0000-0000-0000-000000000003",
+			"verdict": map[string]any{
+				"outcome": "fail", "evaluated_at": "2026-01-01T00:00:00Z",
+				"rulings": []any{
+					map[string]any{"subtype": "code_quality", "passed": false, "detail": "d", "failed_for_what_is_new": true},
+					map[string]any{"subtype": "coverage", "passed": false, "detail": "d", "failed_for_what_is_new": false},
+					map[string]any{"subtype": "tests", "passed": false, "detail": "d"},
+				},
+			},
+			"counters": map[string]any{},
+		}
+	})
+	defer srv.Close()
+
+	judgement, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.NoError(t, err)
+	rulings := judgement.Verdict.Rulings
+	require.Len(t, rulings, 3)
+	require.NotNil(t, rulings[0].FailedForWhatIsNew)
+	assert.True(t, *rulings[0].FailedForWhatIsNew)
+	require.NotNil(t, rulings[1].FailedForWhatIsNew)
+	assert.False(t, *rulings[1].FailedForWhatIsNew)
+	assert.Nil(t, rulings[2].FailedForWhatIsNew, "an older server does not say it")
 }
 
 func TestFinalize_RefusesAnOutcomeThisVersionDoesNotKnow(t *testing.T) {

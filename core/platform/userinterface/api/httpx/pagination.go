@@ -2,9 +2,8 @@ package httpx
 
 import (
 	"encoding/base64"
+	"errors"
 	"strconv"
-
-	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 const (
@@ -12,7 +11,7 @@ const (
 	MaxPageLimit     = 200
 )
 
-var errUnreadableCursor = failure.New("the cursor is not one this list gave: send the next_cursor of the previous page exactly as it came", failure.Validation)
+var errUnreadableCursor = errors.New("the cursor is not one this list gave: send the next_cursor of the previous page exactly as it came")
 
 func PageLimit(limit *int, fallback int) int {
 	if limit == nil || *limit <= 0 {

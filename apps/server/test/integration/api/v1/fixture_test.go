@@ -43,6 +43,7 @@ import (
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/savesource"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceowner"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
@@ -407,4 +408,16 @@ func (c *movingClock) advance(by time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.now = c.now.Add(by)
+}
+
+type failingCaseFileSaves struct {
+	*memcasefile.CaseFileRepository
+	err error
+}
+
+func (saves *failingCaseFileSaves) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {
+	if saves.err != nil {
+		return saves.err
+	}
+	return saves.CaseFileRepository.Save(ctx, caseFile)
 }

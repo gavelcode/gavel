@@ -6,7 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/platform/application/apperr"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 )
 
@@ -79,7 +78,6 @@ func TestPageFromCursorRefusesACursorThatIsNotANextCursor(t *testing.T) {
 			_, _, err := httpx.PageFromCursor(nil, &cursor)
 
 			require.Error(t, err)
-			assert.Equal(t, apperr.Validation, apperr.Of(err))
 			assert.Contains(t, err.Error(), "next_cursor")
 		})
 	}

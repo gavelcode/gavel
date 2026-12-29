@@ -355,3 +355,29 @@ func TestVerifyByHand_GavelModulesAtTheSameVersionAreNotAnIssue(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, others)
 }
+
+func TestVerifyStructure_AModuleAtTwoVersionsUnderTwoRepoNamesIsDeclaredOnce(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
+	write(t, root, "MODULE.bazel", module+
+		`bazel_dep(name = "rules_cc", version = "0.0.9", repo_name = "cc1")`+"\n"+
+		`bazel_dep(name = "rules_cc", version = "0.0.17", repo_name = "cc2")`+"\n"+
+		`multiple_version_override(module_name = "rules_cc", versions = ["0.0.9", "0.0.17"])`+"\n")
+
+	assert.Empty(t, verify(t, root, allOf("go")))
+	assert.Empty(t, verifyByHand(t, root))
+}
+
+func TestVerifyByHand_TwoModulesUnderOneRepoNameAreRefusedAsBazelDoes(t *testing.T) {
+	root := installedWorkspace(t, consumerModule, "go")
+	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
+	write(t, root, "MODULE.bazel", module+
+		`bazel_dep(name = "rules_cc", version = "0.0.9", repo_name = "x")`+"\n"+
+		`bazel_dep(name = "rules_proto", version = "7.0.2", repo_name = "x")`+"\n")
+
+	issues := verifyByHand(t, root)
+
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0], `repo name "x"`)
+	assert.Contains(t, issues[0], "of MODULE.bazel")
+}

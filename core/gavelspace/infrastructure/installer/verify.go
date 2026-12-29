@@ -93,7 +93,11 @@ func missingModules(workspacePath string, selection map[string][]string, tooling
 	for module := range declarations {
 		deps[module] = true
 	}
-	issues := declaredTwice(declarations)
+	repos, err := moduledeps.Repos(workspacePath)
+	if err != nil {
+		return []string{fmt.Sprintf("the module files cannot be read, so the declared dependencies are unknown: %s", err)}
+	}
+	issues := declaredTwice(repos)
 	if !isSelfModule(workspacePath) && !deps["gavel_tools"] {
 		issues = append(issues, fmt.Sprintf("MODULE.bazel does not declare bazel_dep(name = %q)", "gavel_tools"))
 	}
@@ -119,19 +123,46 @@ func countOutsideGavelModule(files []string) int {
 	return len(files) - strings.Count(strings.Join(files, "\n")+"\n", GavelModule+"\n")
 }
 
-func declaredTwice(declarations map[string][]string) []string {
-	modules := make([]string, 0, len(declarations))
-	for module, files := range declarations {
-		if repairedByInit(files) {
-			modules = append(modules, module)
+func declaredTwice(repos map[string][]moduledeps.Site) []string {
+	var issues []string
+	for _, repo := range repeatedRepos(repos) {
+		if repairedByInit(filesOfSites(repos[repo])) {
+			issues = append(issues, fmt.Sprintf("%s is declared twice in %s, and Bazel refuses a repo name declared twice (repo name %q)", declarationsOf(repos[repo]), filesOf(filesOfSites(repos[repo])), repo))
 		}
 	}
-	slices.Sort(modules)
-	issues := make([]string, 0, len(modules))
-	for _, module := range modules {
-		issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is declared twice in %s, and Bazel refuses a module declared twice", module, filesOf(declarations[module])))
-	}
 	return issues
+}
+
+func repeatedRepos(repos map[string][]moduledeps.Site) []string {
+	var names []string
+	for repo, where := range repos {
+		if len(where) > 1 {
+			names = append(names, repo)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+func filesOfSites(where []moduledeps.Site) []string {
+	files := make([]string, 0, len(where))
+	for _, site := range where {
+		files = append(files, site.File)
+	}
+	return files
+}
+
+func declarationsOf(where []moduledeps.Site) string {
+	var modules []string
+	for _, site := range where {
+		if !slices.Contains(modules, site.Module) {
+			modules = append(modules, site.Module)
+		}
+	}
+	for index, module := range modules {
+		modules[index] = fmt.Sprintf("bazel_dep(name = %q)", module)
+	}
+	return strings.Join(modules, " and ")
 }
 
 func (i *Installer) VerifyByHand(workspacePath string) ([]string, error) {
@@ -139,22 +170,18 @@ func (i *Installer) VerifyByHand(workspacePath string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the declared dependencies: %w", err)
 	}
-	modules := make([]string, 0, len(sites))
-	for module, where := range sites {
-		files := make([]string, 0, len(where))
-		for _, site := range where {
-			files = append(files, site.File)
-		}
-		if len(files) > 1 && !repairedByInit(files) {
-			modules = append(modules, module)
-		}
+	repos, err := moduledeps.Repos(workspacePath)
+	if err != nil {
+		return nil, fmt.Errorf("read the declared dependencies: %w", err)
 	}
-	slices.Sort(modules)
-	issues := make([]string, 0, len(modules))
-	for _, module := range modules {
-		where := sites[module]
+	var issues []string
+	for _, repo := range repeatedRepos(repos) {
+		where := repos[repo]
+		if repairedByInit(filesOfSites(where)) {
+			continue
+		}
 		last := where[len(where)-1]
-		issues = append(issues, fmt.Sprintf("bazel_dep(name = %q) is declared %d times, in files that gavel init does not edit: take line %d of %s out, and keep one declaration", module, len(where), last.Line, last.File))
+		issues = append(issues, fmt.Sprintf("%s is declared %d times under the repo name %q, in files that gavel init does not edit: take line %d of %s out, and keep one declaration", declarationsOf(where), len(where), repo, last.Line, last.File))
 	}
 	reference := gavelToolsVersion
 	for _, site := range sites["gavel_tools"] {

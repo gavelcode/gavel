@@ -14,7 +14,8 @@ var (
 	RunServer                = runServer
 	MarkWhereTheGateCameFrom = markWhereTheGateCameFrom
 	BranchToCompareWith      = branchToCompareWith
-	PullRequestHasNoBranch   = pullRequestHasNoBranch
+	CheckoutHasNoBranch      = checkoutHasNoBranch
+	PullRequestNotFiled      = pullRequestNotFiled
 	StoresVerdict            = storesVerdict
 	ErrProjectOutOfScope     = errProjectOutOfScope
 	MapSubmitResult          = mapSubmitResult

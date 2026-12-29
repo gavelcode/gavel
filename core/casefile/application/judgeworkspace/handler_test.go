@@ -144,11 +144,9 @@ func (r *recordingProgress) Working(judgeworkspace.Step) func() {
 	return func() {}
 }
 
-func (r *recordingProgress) CheckoutWithoutBranch() error {
-	return r.record("checkout without branch")
+func (r *recordingProgress) CheckoutWithoutBranch(forThePullRequest bool) error {
+	return r.record(fmt.Sprintf("checkout without branch, pull request filed: %t", forThePullRequest))
 }
-
-func (r *recordingProgress) PullRequestWithoutBranch(context.Context, string, int) {}
 
 func (r *recordingProgress) DefaultBranchDiffers(context.Context, string, judgeworkspace.DefaultBranchDifference) {
 }

@@ -179,21 +179,28 @@ func TestTerminal_TheBaselineStatusIsNotWrittenForAnAbsoluteRun(t *testing.T) {
 func TestTerminal_ACheckoutWithoutABranchIsWarnedOnStderrWithWhatToDo(t *testing.T) {
 	var stderr bytes.Buffer
 
-	err := terminal{writer: io.Discard, stderr: &stderr}.CheckoutWithoutBranch()
+	err := terminal{writer: io.Discard, stderr: &stderr}.CheckoutWithoutBranch(true)
 
 	require.NoError(t, err)
 	assert.Equal(t, "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch\n", stderr.String())
+}
+
+func TestTerminal_ACheckoutWithoutABranchSaysNothingOfAPullRequestThatIsNotFiled(t *testing.T) {
+	var stderr bytes.Buffer
+
+	err := terminal{writer: io.Discard, stderr: &stderr}.CheckoutWithoutBranch(false)
+
+	require.NoError(t, err)
+	assert.Equal(t, "warning: the checkout has no branch, so the run counts for neither the state nor the baseline of a branch; pass --branch\n", stderr.String())
+	assert.NotContains(t, stderr.String(), "pull request")
 }
 
 func TestTerminal_TheNoticesAreLoggedAsWarningsWithTheirAttributes(t *testing.T) {
 	var logs bytes.Buffer
 	progress := terminal{log: slog.New(slog.NewTextHandler(&logs, nil))}
 
-	progress.PullRequestWithoutBranch(context.Background(), "backend", 42)
 	progress.DefaultBranchDiffers(context.Background(), "backend", judgeworkspace.DefaultBranchDifference{ProjectKey: "my-service", Server: "master", Declared: "main"})
 
-	assert.Contains(t, logs.String(), `project=backend "pull request"=42`)
-	assert.Contains(t, logs.String(), "pass --pr-branch")
 	assert.Contains(t, logs.String(), `project=backend server=master gavel.yaml=main "change it with"="PUT /api/v1/projects/my-service/default-branch"`)
 }
 
@@ -233,7 +240,7 @@ func TestExplained_KeepsTheCauseToBeFound(t *testing.T) {
 }
 
 func TestTerminal_AWarningThatCannotBeWrittenSaysSo(t *testing.T) {
-	err := terminal{stderr: failWriter{}}.CheckoutWithoutBranch()
+	err := terminal{stderr: failWriter{}}.CheckoutWithoutBranch(true)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write warning: ")

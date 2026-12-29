@@ -26,7 +26,6 @@ type DefaultBranchDifference struct {
 }
 
 type Notices interface {
-	PullRequestWithoutBranch(ctx context.Context, project string, number int)
 	DefaultBranchDiffers(ctx context.Context, project string, difference DefaultBranchDifference)
 }
 
@@ -37,6 +36,6 @@ type Progress interface {
 	Started() error
 	ProjectStarted(name string, position, total int) error
 	Working(step Step) (finished func())
-	CheckoutWithoutBranch() error
+	CheckoutWithoutBranch(forThePullRequest bool) error
 	Judged(result Result) error
 }

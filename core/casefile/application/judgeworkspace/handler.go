@@ -100,9 +100,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 	markWhereTheGateCameFrom(results, current.drafts, declaredGateRules(current.view.Projects), current.view.ServerURL)
 	for index := range results {
 		results[index].TargetFile = current.targetFile
-		if cmd.pullRequest.Number > 0 && current.view.ServerURL == "" {
-			results[index].PullRequestNotFiled = "there is no server to file it on"
-		}
 	}
 	current.preparation.DeclareGavelspace(ctx, current.view, results)
 
@@ -204,8 +201,9 @@ func (h *Handler) prepare(ctx context.Context, current *run, progress Progress) 
 	current.commit = commit
 	current.branch = branch
 	sent := cmd.options().ServerJudges(server != nil)
-	if pullRequestHasNoBranch(sent, cmd.branch, branch) {
-		if err := progress.CheckoutWithoutBranch(); err != nil {
+	if checkoutHasNoBranch(sent, cmd.branch, branch) {
+		filed := cmd.pullRequest.Number > 0 && pullRequestNotFiled(runOptions{Quick: cmd.findingsOnly, NoBaselineUpdate: cmd.withoutBaselineUpdate, PRNumber: cmd.pullRequest.Number, PRBranch: cmd.pullRequest.Branch}, true, branch) == ""
+		if err := progress.CheckoutWithoutBranch(filed); err != nil {
 			return asItIs(err)
 		}
 	}

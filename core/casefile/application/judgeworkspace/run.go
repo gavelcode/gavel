@@ -19,5 +19,10 @@ func runProject(
 	if opts.ServerJudges(deps.Server != nil) {
 		return runServer(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
 	}
-	return runLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
+	result, err := runLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
+	if err != nil {
+		return ProjectResult{}, err
+	}
+	result.PullRequestNotFiled = pullRequestNotFiled(opts, deps.Server != nil, branch)
+	return result, nil
 }

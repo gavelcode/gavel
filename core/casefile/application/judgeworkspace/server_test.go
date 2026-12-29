@@ -145,12 +145,7 @@ func (noSources) ReadSource(_, _ string) ([]byte, error) {
 
 type observed struct {
 	bytes.Buffer
-	withoutBranch []string
-	differences   []judgeworkspace.DefaultBranchDifference
-}
-
-func (o *observed) PullRequestWithoutBranch(_ context.Context, project string, number int) {
-	o.withoutBranch = append(o.withoutBranch, fmt.Sprintf("%s#%d", project, number))
+	differences []judgeworkspace.DefaultBranchDifference
 }
 
 func (o *observed) DefaultBranchDiffers(_ context.Context, _ string, difference judgeworkspace.DefaultBranchDifference) {
@@ -769,7 +764,24 @@ func TestRunServer_ACheckoutWithoutABranchFilesNothingAndSaysToPassPRBranch(t *t
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
 	assert.Empty(t, server.filings, "a request that is known to fail is not sent")
-	assert.Equal(t, []string{"backend#42"}, logs.withoutBranch)
+	assert.Equal(t, "the checkout has no branch, so the source branch of the pull request is unknown: pass --pr-branch", result.PullRequestNotFiled)
+	assert.Empty(t, logs.String())
+}
+
+func TestRunProject_AServerThatWasNotUsedForTheRunSaysThePullRequestWasNotFiledAndWhy(t *testing.T) {
+	server := newRecordingServer()
+	deps, projectRepo, _, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+
+	result, err := judgeworkspace.RunProject(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "feature",
+		analysisStart, withKey(judgeworkspace.Options{NoBaselineUpdate: true, PRNumber: 42, PRTitle: "fix"}),
+	)
+
+	require.NoError(t, err)
+	assert.Empty(t, server.filings)
+	assert.Contains(t, result.PullRequestNotFiled, "the run was not sent to the server")
 }
 
 func TestRunServer_ACheckoutWithoutABranchFilesThePullRequestWhenTheSourceIsGiven(t *testing.T) {

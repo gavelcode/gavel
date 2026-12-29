@@ -2176,7 +2176,8 @@ type detachedSourceContext struct{}
 func (detachedSourceContext) CommitSHA(context.Context, string) (string, error) { return "abc123", nil }
 func (detachedSourceContext) Branch(context.Context, string) (string, error)    { return "HEAD", nil }
 
-const detachedBranchWarning = "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"
+const detachedBranchWarning = "warning: the checkout has no branch, so the run counts for neither the state nor the baseline of a branch; pass --branch"
+const detachedBranchWarningOfAFiledPullRequest = "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"
 
 func TestRun_AServerRunFromACheckoutWithoutABranchSaysItCountsForNoBranch(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
@@ -2189,6 +2190,36 @@ func TestRun_AServerRunFromACheckoutWithoutABranchSaysItCountsForNoBranch(t *tes
 	assert.Equal(t, 1, strings.Count(errOut.String(), detachedBranchWarning))
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
+}
+
+func TestRun_AServerRunFromACheckoutWithoutABranchSpeaksOfThePullRequestOnlyWhenItIsFiled(t *testing.T) {
+	cases := map[string]struct {
+		args   []string
+		filed  bool
+		notice string
+	}{
+		"filed with its branch":      {args: []string{"--pr-number", "7", "--pr-title", "fix", "--pr-branch", "feature/x"}, filed: true},
+		"not filed, no source given": {args: []string{"--pr-number", "7", "--pr-title", "fix"}, notice: "pass --pr-branch"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+			detached := func(dependencies *deps) { dependencies.source = detachedSourceContext{} }
+			var out, errOut bytes.Buffer
+
+			_, err := runDelegatedSeeded(t, server, newProject(t, "core", "//core/..."), detached, &out, &errOut, append([]string{"--json"}, each.args...)...)
+
+			require.NoError(t, err)
+			if each.filed {
+				assert.Contains(t, errOut.String(), detachedBranchWarningOfAFiledPullRequest)
+				return
+			}
+			assert.Contains(t, errOut.String(), detachedBranchWarning)
+			assert.NotContains(t, errOut.String(), "counts for the pull request")
+			assert.Contains(t, out.String(), "The pull request was not filed: the checkout has no branch")
+			assert.Contains(t, out.String(), each.notice)
+		})
+	}
 }
 
 func TestRun_AServerRunWithABranchFlagDoesNotWarnAboutTheBranch(t *testing.T) {

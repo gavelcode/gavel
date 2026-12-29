@@ -65,15 +65,15 @@ func (t terminal) Working(step judgeworkspace.Step) func() {
 	return spinner.Stop
 }
 
-func (t terminal) CheckoutWithoutBranch() error {
-	if _, err := fmt.Fprintln(t.stderr, "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"); err != nil {
+func (t terminal) CheckoutWithoutBranch(forThePullRequest bool) error {
+	counts := "the run counts for neither the state nor the baseline of a branch"
+	if forThePullRequest {
+		counts = "the run counts for the pull request but not for the state nor the baseline of a branch"
+	}
+	if _, err := fmt.Fprintf(t.stderr, "warning: the checkout has no branch, so %s; pass --branch\n", counts); err != nil {
 		return fmt.Errorf("write warning: %w", err)
 	}
 	return nil
-}
-
-func (t terminal) PullRequestWithoutBranch(ctx context.Context, project string, number int) {
-	t.log.With("project", project).WarnContext(ctx, "this checkout has no branch, so the source branch of the pull request is unknown and it is not filed: pass --pr-branch with the branch of the pull request", "pull request", number)
 }
 
 func (t terminal) DefaultBranchDiffers(ctx context.Context, project string, difference judgeworkspace.DefaultBranchDifference) {

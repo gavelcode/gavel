@@ -191,7 +191,7 @@ func renderFileFindings(file string, found sortedFindings, violations packageVio
 	case nothingFound && len(violations.fresh) == 0:
 		fmt.Fprintf(&builder, "No findings in %s", file)
 	case len(found.fresh) == 0:
-		builder.WriteString(noNewFindings(file, found, includeAccepted))
+		builder.WriteString(noNewFindings(file, found, includeAccepted, incomplete))
 	default:
 		builder.WriteString(newFindings(file, found))
 	}
@@ -214,11 +214,11 @@ func renderFileFindings(file string, found sortedFindings, violations packageVio
 	return builder.String()
 }
 
-func noNewFindings(file string, found sortedFindings, includeAccepted bool) string {
+func noNewFindings(file string, found sortedFindings, includeAccepted, incomplete bool) string {
 	if len(found.accepted) == 0 {
-		return fmt.Sprintf("No new findings in %s", file)
+		return fmt.Sprintf("No new findings in %s%s", file, byThePartThatRan(incomplete))
 	}
-	text := fmt.Sprintf("No new findings in %s (%d already accepted)", file, len(found.accepted))
+	text := fmt.Sprintf("No new findings in %s (%d already accepted)%s", file, len(found.accepted), byThePartThatRan(incomplete))
 	if includeAccepted {
 		text += ":\n"
 	}

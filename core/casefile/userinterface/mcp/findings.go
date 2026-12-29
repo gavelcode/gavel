@@ -86,7 +86,7 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		if filtered {
 			return notes + noNewMatchAnswer(input, len(found.accepted), len(filterFindings(resp, "", "").fresh)) + "\n", nil
 		}
-		return notes + fmt.Sprintf("No new findings (%d already accepted).\n", len(found.accepted)), nil
+		return notes + fmt.Sprintf("No new findings (%d already accepted)%s.\n", len(found.accepted), byThePartThatRan(incomplete)), nil
 	}
 
 	sortFindingsByPlace(found.fresh)

@@ -80,3 +80,10 @@ func notesOfJudge(resp judgeResponse) []projectNotes {
 func incompleteIn(projects []projectNotes) bool {
 	return slices.ContainsFunc(projects, func(each projectNotes) bool { return each.incomplete })
 }
+
+func byThePartThatRan(incomplete bool) string {
+	if incomplete {
+		return " by the part of the analysis that ran"
+	}
+	return ""
+}

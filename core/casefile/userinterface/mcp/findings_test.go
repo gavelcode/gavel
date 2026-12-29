@@ -283,3 +283,19 @@ func TestRunFindings_APlaceWithoutALineIsOnlyThePath(t *testing.T) {
 	assert.Contains(t, result, "  kept.go [warning] old whole file")
 	assert.NotContains(t, result, ".go:0")
 }
+
+const acceptedOnlyIncompleteProject = `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"a.go","line":1,"message":"x","fingerprint":"f1","status":"existing"}],"newness":{"findings_compared":true,"accepted_findings":1},"analysis_incomplete":true,"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`
+
+func TestRunFindings_NoNewFindingsOfAnIncompleteAnalysisSaysItIsOfThePartThatRan(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, acceptedOnlyIncompleteProject), FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No new findings (1 already accepted) by the part of the analysis that ran.")
+}
+
+func TestRunLintFile_NoNewFindingsOfAnIncompleteAnalysisSaysItIsOfThePartThatRan(t *testing.T) {
+	result, err := runLintFile(context.Background(), fakeCLI(t, acceptedOnlyIncompleteProject), LintFileInput{File: "a.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No new findings in a.go (1 already accepted) by the part of the analysis that ran")
+}

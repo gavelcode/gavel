@@ -66,7 +66,10 @@ With or without a server the verdict is the one CI gives: without one, the
 gate of `gavel.yaml` and `.gavel/baseline/`; with one, its quality gate and its
 baseline, and nothing is sent. Every answer says which it was judged against.
 What is already accepted by the baseline is counted and not listed unless
-`include_accepted` is asked for. See [Baseline with server mode](baseline.md#baseline-with-server-mode).
+`include_accepted` is asked for. `gavel_coverage` with `diff` compares each
+file with the coverage by file of that same baseline: with a server it is the
+baseline of the server's default branch, not `.gavel/baseline/`, and when that
+baseline has no coverage by file the answer says no file could be compared. See [Baseline with server mode](baseline.md#baseline-with-server-mode).
 
 Every answer that speaks about a project starts with the notes of that
 project: what the reader must know before trusting it (an analysis that was

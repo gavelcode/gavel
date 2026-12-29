@@ -210,41 +210,11 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		}
 	}
 	if input.Coverage != nil {
-		totalLines, sent := input.Coverage.TotalLines.Get()
-		if !sent {
-			return evidencedto.Evidence{}, errMissing("coverage.total_lines")
+		stated, err := coverageToDTO(input.Coverage)
+		if err != nil {
+			return evidencedto.Evidence{}, err
 		}
-		coveredLines, sent := input.Coverage.CoveredLines.Get()
-		if !sent {
-			return evidencedto.Evidence{}, errMissing("coverage.covered_lines")
-		}
-		dto.Coverage = &evidencedto.Coverage{
-			TotalLines:   int(totalLines),
-			CoveredLines: int(coveredLines),
-		}
-		if input.Coverage.ByLanguage != nil {
-			dto.Coverage.ByLanguage = make([]evidencedto.LanguageStats, 0, len(*input.Coverage.ByLanguage))
-			for _, l := range *input.Coverage.ByLanguage {
-				dto.Coverage.ByLanguage = append(dto.Coverage.ByLanguage, evidencedto.LanguageStats{
-					Language:     l.Language,
-					TotalLines:   int(l.TotalLines),
-					CoveredLines: int(l.CoveredLines),
-				})
-			}
-		}
-		if input.Coverage.UntestedFiles != nil {
-			dto.Coverage.UntestedFiles = *input.Coverage.UntestedFiles
-		}
-		if input.Coverage.ByFile != nil {
-			dto.Coverage.ByFile = make([]evidencedto.FileCoverage, 0, len(*input.Coverage.ByFile))
-			for _, fc := range *input.Coverage.ByFile {
-				dto.Coverage.ByFile = append(dto.Coverage.ByFile, evidencedto.FileCoverage{
-					FilePath:  fc.FilePath,
-					Covered:   toIntSlice(fc.CoveredLines),
-					Uncovered: toIntSlice(fc.UncoveredLines),
-				})
-			}
-		}
+		dto.Coverage = stated
 	}
 	if input.NewCodeCoverage != nil {
 		coveredLines, sent := input.NewCodeCoverage.CoveredLines.Get()
@@ -330,4 +300,43 @@ func stringOrEmpty(text *string) string {
 		return ""
 	}
 	return *text
+}
+
+func coverageToDTO(coverage *gen.IngestCoverage) (*evidencedto.Coverage, error) {
+	totalLines, sent := coverage.TotalLines.Get()
+	if !sent {
+		return nil, errMissing("coverage.total_lines")
+	}
+	coveredLines, sent := coverage.CoveredLines.Get()
+	if !sent {
+		return nil, errMissing("coverage.covered_lines")
+	}
+	stated := &evidencedto.Coverage{
+		TotalLines:   int(totalLines),
+		CoveredLines: int(coveredLines),
+	}
+	if coverage.ByLanguage != nil {
+		stated.ByLanguage = make([]evidencedto.LanguageStats, 0, len(*coverage.ByLanguage))
+		for _, l := range *coverage.ByLanguage {
+			stated.ByLanguage = append(stated.ByLanguage, evidencedto.LanguageStats{
+				Language:     l.Language,
+				TotalLines:   int(l.TotalLines),
+				CoveredLines: int(l.CoveredLines),
+			})
+		}
+	}
+	if coverage.UntestedFiles != nil {
+		stated.UntestedFiles = *coverage.UntestedFiles
+	}
+	if coverage.ByFile != nil {
+		stated.ByFile = make([]evidencedto.FileCoverage, 0, len(*coverage.ByFile))
+		for _, fc := range *coverage.ByFile {
+			stated.ByFile = append(stated.ByFile, evidencedto.FileCoverage{
+				FilePath:  fc.FilePath,
+				Covered:   toIntSlice(fc.CoveredLines),
+				Uncovered: toIntSlice(fc.UncoveredLines),
+			})
+		}
+	}
+	return stated, nil
 }

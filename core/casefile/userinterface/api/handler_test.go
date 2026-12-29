@@ -1681,7 +1681,7 @@ func TestGetProjectBaseline_ABranchWithoutOneIsAnsweredFromTheReferenceBranch(t 
 	handler := casefile.New(casefile.Deps{
 		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
 	})
-	feature := "feature/x"
+	feature := "topic/y"
 
 	resp, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: "core", Params: gen.GetProjectBaselineParams{Branch: &feature}})
 

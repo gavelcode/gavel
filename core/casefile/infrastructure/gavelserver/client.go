@@ -190,7 +190,7 @@ func ruleToWire(rule sendtoserver.GateRule) gavelapi.QualityGateRule {
 
 func (c *Client) refusal(status int, body []byte, forbidden error) error {
 	if status == http.StatusUnauthorized {
-		return notAuthenticated{hadToken: c.token != "", said: problemText(body)}
+		return notAuthenticatedError{hadToken: c.token != "", said: problemText(body)}
 	}
 	if status == http.StatusForbidden {
 		return fmt.Errorf("status 403%s: %w", problemText(body), forbidden)
@@ -687,18 +687,18 @@ func textOrNil(text string) *string {
 	return &text
 }
 
-type notAuthenticated struct {
+type notAuthenticatedError struct {
 	hadToken bool
 	said     string
 }
 
-func (e notAuthenticated) Error() string {
+func (e notAuthenticatedError) Error() string {
 	if !e.hadToken {
 		return "status 401" + e.said + ": no token was given: give one with GAVEL_TOKEN or --token"
 	}
 	return "status 401" + e.said + ": the server does not accept the token: it may be revoked, expired or of another server"
 }
 
-func (e notAuthenticated) Is(target error) bool {
+func (e notAuthenticatedError) Is(target error) bool {
 	return target == sendtoserver.ErrNotAuthenticated || target == listserverruns.ErrNotAuthenticated
 }

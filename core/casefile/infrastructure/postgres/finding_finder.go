@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -32,12 +33,12 @@ func (q *FindingFinder) List(ctx context.Context, tenantID tenant.TenantID, filt
 		return err
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("list findings: %w", err)
 	}
 	return items, total, nil
 }
 
-func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, filters findinglist.Filters, limit, offset int) ([]findinglist.FindingView, int, error) {
+func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, filters findinglist.Filters, limit, offset int) (items []findinglist.FindingView, total int, err error) {
 	if !filters.CaseFileID.IsZero() {
 		var stored bool
 		if err := transaction.QueryRowContext(ctx,
@@ -57,7 +58,6 @@ func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tena
 		filters.Followed = shownOnes
 	}
 	where, args := buildFindingWhere(tenantID, filters)
-	var total int
 	countQuery := "SELECT COUNT(*) FROM findings f" + where
 	if err := transaction.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count findings: %w", err)
@@ -80,11 +80,14 @@ func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tena
 
 	rows, err := transaction.QueryContext(ctx, dataQuery, dataArgs...)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("query findings: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			items, total, err = nil, 0, errors.Join(err, fmt.Errorf("close the findings: %w", closeErr))
+		}
+	}()
 
-	var items []findinglist.FindingView
 	for rows.Next() {
 		var findingView findinglist.FindingView
 		if err := rows.Scan(&findingView.Tool, &findingView.RuleID, &findingView.Severity, &findingView.FilePath,
@@ -94,7 +97,10 @@ func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tena
 		}
 		items = append(items, findingView)
 	}
-	return items, total, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read the findings: %w", err)
+	}
+	return items, total, nil
 }
 
 func shownFollowed(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, followed []findinglist.ProjectBranch) ([]findinglist.ProjectBranch, error) {

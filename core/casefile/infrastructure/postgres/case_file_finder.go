@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -35,15 +36,14 @@ func (q *CaseFileFinder) List(ctx context.Context, tenantID tenant.TenantID, fil
 		return err
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("list case files: %w", err)
 	}
 	return items, total, nil
 }
 
-func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, filters casefilelist.Filters, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, filters casefilelist.Filters, limit, offset int) (items []casefilelist.CaseFileSummary, total int, err error) {
 	where, args := buildCaseFileFilter(tenantID, filters)
 
-	var total int
 	if err := transaction.QueryRowContext(ctx,
 		"SELECT COUNT(*) FROM casefiles c"+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count casefiles: %w", err)
@@ -65,17 +65,23 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 	if err != nil {
 		return nil, 0, fmt.Errorf("list case files: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			items, total, err = nil, 0, errors.Join(err, fmt.Errorf("close the case file list: %w", closeErr))
+		}
+	}()
 
-	var items []casefilelist.CaseFileSummary
 	for rows.Next() {
-		s, err := scanCaseFileSummary(rows)
+		summary, err := scanCaseFileSummary(rows)
 		if err != nil {
 			return nil, 0, err
 		}
-		items = append(items, s)
+		items = append(items, summary)
 	}
-	return items, total, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read the case file list: %w", err)
+	}
+	return items, total, nil
 }
 
 func listOrder(filters casefilelist.Filters) string {
@@ -116,7 +122,7 @@ func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read case file %s: %w", caseFileID, err)
 	}
 	return found, nil
 }
@@ -143,10 +149,10 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 		&verdictOutcome, &totalFindings, &detail.NewFindings, &detail.ExistingFindings,
 		&detail.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &detail.Absolute, &scopePattern, &scopeExcludes, &detail.Incomplete, &rulingSubtypes)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
 		}
-		return nil, err
+		return nil, fmt.Errorf("query case file %s: %w", caseFileID, err)
 	}
 
 	detail.VerdictOutcome = verdictOutcome.String
@@ -184,23 +190,26 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 	return &detail, nil
 }
 
-func loadEvidenceSummaries(ctx context.Context, transaction *database.Tx, caseFileID string) ([]casefileget.EvidenceSummary, error) {
+func loadEvidenceSummaries(ctx context.Context, transaction *database.Tx, caseFileID string) (items []casefileget.EvidenceSummary, err error) {
 	rows, err := transaction.QueryContext(ctx, `
 		SELECT id, subtype, source, collected_at
 		FROM evidences WHERE casefile_id = ?
 		ORDER BY collected_at, id
 	`, caseFileID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query the evidences of case file %s: %w", caseFileID, err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			items, err = nil, errors.Join(err, fmt.Errorf("close the evidences of case file %s: %w", caseFileID, closeErr))
+		}
+	}()
 
-	var items []casefileget.EvidenceSummary
 	for rows.Next() {
 		var summary casefileget.EvidenceSummary
 		var collectedAtStr string
 		if err := rows.Scan(&summary.ID, &summary.Subtype, &summary.Source, &collectedAtStr); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("scan an evidence of case file %s: %w", caseFileID, err)
 		}
 		summary.CollectedAt, err = database.ParseTime(collectedAtStr)
 		if err != nil {
@@ -208,20 +217,26 @@ func loadEvidenceSummaries(ctx context.Context, transaction *database.Tx, caseFi
 		}
 		items = append(items, summary)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the evidences of case file %s: %w", caseFileID, err)
+	}
+	return items, nil
 }
 
-func loadRulingViews(ctx context.Context, transaction *database.Tx, caseFileID string) ([]casefileget.RulingView, error) {
+func loadRulingViews(ctx context.Context, transaction *database.Tx, caseFileID string) (items []casefileget.RulingView, err error) {
 	rows, err := transaction.QueryContext(ctx, `
 		SELECT subtype, passed, detail, state
 		FROM rulings WHERE casefile_id = ? ORDER BY sort_order
 	`, caseFileID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query the rulings of case file %s: %w", caseFileID, err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			items, err = nil, errors.Join(err, fmt.Errorf("close the rulings of case file %s: %w", caseFileID, closeErr))
+		}
+	}()
 
-	var items []casefileget.RulingView
 	for rows.Next() {
 		var ruling casefileget.RulingView
 		var passedInt int
@@ -231,7 +246,10 @@ func loadRulingViews(ctx context.Context, transaction *database.Tx, caseFileID s
 		ruling.Passed = passedInt != 0
 		items = append(items, ruling)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the rulings of case file %s: %w", caseFileID, err)
+	}
+	return items, nil
 }
 
 func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
@@ -246,7 +264,7 @@ func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
 		&verdictOutcome, &totalFindings, &summary.NewFindings, &summary.ExistingFindings,
 		&summary.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &summary.Absolute, &scopePattern, &scopeExcludes, &summary.Incomplete, &rulingSubtypes)
 	if err != nil {
-		return casefilelist.CaseFileSummary{}, err
+		return casefilelist.CaseFileSummary{}, fmt.Errorf("scan a case file: %w", err)
 	}
 
 	summary.VerdictOutcome = verdictOutcome.String

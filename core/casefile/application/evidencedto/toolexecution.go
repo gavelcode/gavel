@@ -41,13 +41,17 @@ func toDomainToolExecution(in ToolExecution) (toolexecution.Content, error) {
 		}
 		failures = append(failures, tf)
 	}
-	return toolexecution.NewContent(failures)
+	content, err := toolexecution.NewContent(failures)
+	if err != nil {
+		return toolexecution.Content{}, fmt.Errorf("tool execution evidence: %w", err)
+	}
+	return content, nil
 }
 
 func newToolFailure(failed ToolFailure) (toolexecution.Failure, error) {
 	provenance, err := evidence.NewProvenance(failed.Provenance)
 	if err != nil {
-		return toolexecution.Failure{}, err
+		return toolexecution.Failure{}, fmt.Errorf("provenance of the failure of %s: %w", failed.Tool, err)
 	}
 	var domainFailure toolexecution.Failure
 	if failed.Degraded {
@@ -56,7 +60,7 @@ func newToolFailure(failed ToolFailure) (toolexecution.Failure, error) {
 		domainFailure, err = toolexecution.NewFailure(failed.Tool, failed.Reason)
 	}
 	if err != nil {
-		return toolexecution.Failure{}, err
+		return toolexecution.Failure{}, fmt.Errorf("failure of %s: %w", failed.Tool, err)
 	}
 	return domainFailure.WithProvenance(provenance), nil
 }

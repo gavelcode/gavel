@@ -162,6 +162,10 @@ func toDomainContent(subtype evidence.Subtype, input Evidence) (evidence.Content
 		if err != nil {
 			return nil, err
 		}
-		return finding.NewContent(subtype, findings)
+		content, err := finding.NewContent(subtype, findings)
+		if err != nil {
+			return nil, fmt.Errorf("%s evidence: %w", subtype, err)
+		}
+		return content, nil
 	}
 }

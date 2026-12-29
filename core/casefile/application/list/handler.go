@@ -63,7 +63,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 	items, total, err := h.lister.List(ctx, tenantID, filters, query.Limit(), query.Offset())
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("list the case files: %w", err)
 	}
 	items, err = h.nameProjects(ctx, tenantID, items)
 	if err != nil {

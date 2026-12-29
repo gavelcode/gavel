@@ -233,5 +233,6 @@ func TestChildReportsItsWorkspace(t *testing.T) {
 	}
 	dir, err := os.Getwd()
 	require.NoError(t, err)
-	fmt.Printf("variable=<%s> dir=<%s>\n", os.Getenv("BUILD_WORKSPACE_DIRECTORY"), dir)
+	_, err = fmt.Fprintf(os.Stdout, "variable=<%s> dir=<%s>\n", os.Getenv("BUILD_WORKSPACE_DIRECTORY"), dir)
+	require.NoError(t, err)
 }

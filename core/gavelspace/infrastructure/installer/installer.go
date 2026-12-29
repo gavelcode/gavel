@@ -164,15 +164,17 @@ func toBazelrcData(selection map[string][]string, bridges []loadgavelspace.Bridg
 }
 
 func toModuleData(selection map[string][]string, deps catalog.Deps) moduleData {
-	selected, _ := catalog.SelectedAspects(selection, deps)
 	seen := make(map[string]bool)
 	var modules []string
-	for _, aspect := range selected {
-		if aspect.Module == catalog.CoreModule || seen[aspect.Module] {
-			continue
+	for _, language := range orderedLanguages(selection) {
+		for _, tool := range selection[language] {
+			aspect, found := catalog.AspectFor(language, tool, deps)
+			if !found || aspect.Module == catalog.CoreModule || seen[aspect.Module] {
+				continue
+			}
+			seen[aspect.Module] = true
+			modules = append(modules, aspect.Module)
 		}
-		seen[aspect.Module] = true
-		modules = append(modules, aspect.Module)
 	}
 	sort.Strings(modules)
 	return moduleData{Version: gavelToolsVersion, Modules: modules}

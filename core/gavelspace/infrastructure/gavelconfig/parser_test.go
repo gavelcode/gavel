@@ -590,20 +590,20 @@ func TestParseShouldAcceptAFileThatStartsWithTheDocumentMarker(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestParse_AMisspelledKeySaysTheLineTheKeyAndTheNearestOne(t *testing.T) {
+func TestParse_AMisspelledKeySaysTheLineAndTheKey(t *testing.T) {
 	_, err := gavelconfig.Parse([]byte("nme: repo\nprojects: []\n"))
 
 	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
-	assert.Contains(t, err.Error(), `line 1: the key "nme" is not one this file knows; the nearest one is "name"`)
+	assert.Contains(t, err.Error(), `line 1: the key "nme" is not one this file knows`)
 	assert.NotContains(t, err.Error(), "configDTO")
 	assert.NotContains(t, err.Error(), "unmarshal")
 }
 
-func TestParse_AMisspelledKeyOfAProjectIsComparedWithTheKeysOfAProject(t *testing.T) {
+func TestParse_AMisspelledKeyOfAProjectSaysItsLine(t *testing.T) {
 	_, err := gavelconfig.Parse([]byte("name: repo\nprojects:\n  - name: api\n    patern: //...\n"))
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `line 4: the key "patern" is not one this file knows; the nearest one is "pattern"`)
+	assert.Contains(t, err.Error(), `line 4: the key "patern" is not one this file knows`)
 }
 
 func TestParse_AnEmptyFileIsAnEmptyFile(t *testing.T) {

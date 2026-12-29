@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -39,41 +41,41 @@ func NewCommand(version string) *cobra.Command {
 }
 
 func describe(ctx context.Context, version string) string {
+	tools := "could not be listed"
+	if names, err := toolNames(ctx, version); err == nil {
+		tools = strings.Join(names, ", ")
+	}
 	return `Start a Model Context Protocol (MCP) server on stdio, for MCP-compatible LLM
 agents such as Claude Code, Cursor and VS Code Copilot.
 
-Tools: ` + strings.Join(toolNames(ctx, version), ", ") + `.
+Tools: ` + tools + `.
 
 Add it to .mcp.json at the root of the project:
   { "mcpServers": { "gavel": { "command": "gavel", "args": ["mcp"] } } }`
 }
 
-func toolNames(ctx context.Context, version string) []string {
-	if ctx == nil {
-		ctx = context.Background()
-	}
+func toolNames(ctx context.Context, version string) (names []string, err error) {
 	server := NewServer(executor.NewWithBinary("gavel", ""), version)
 	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
 	serverSession, err := server.Connect(ctx, serverTransport, nil)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("connect the server to list its tools: %w", err)
 	}
-	defer serverSession.Close()
+	defer func() { err = errors.Join(err, serverSession.Close()) }()
 	session, err := mcpsdk.NewClient(implementation(version), nil).Connect(ctx, clientTransport, nil)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("connect a client to list the tools: %w", err)
 	}
-	defer session.Close()
+	defer func() { err = errors.Join(err, session.Close()) }()
 	listed, err := session.ListTools(ctx, nil)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("list the tools of the server: %w", err)
 	}
-	names := make([]string, 0, len(listed.Tools))
 	for _, tool := range listed.Tools {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	return names
+	return names, nil
 }
 
 func run(cmd *cobra.Command, version string) error {

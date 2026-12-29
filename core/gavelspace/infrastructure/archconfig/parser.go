@@ -25,7 +25,7 @@ func Parse(data []byte) (archpolicy.Policy, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&dto); err != nil {
-		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, yamldocument.Describe(err, configDTO{}))
+		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, yamldocument.Describe(err))
 	}
 	if err := yamldocument.RefuseMore(decoder); err != nil {
 		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, err)

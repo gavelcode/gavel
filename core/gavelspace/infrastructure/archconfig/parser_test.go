@@ -312,11 +312,11 @@ func TestParseShouldAcceptAFileThatStartsWithTheDocumentMarker(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestParseAMisspelledKeySaysTheLineTheKeyAndTheNearestOne(t *testing.T) {
+func TestParseAMisspelledKeySaysTheLineAndTheKey(t *testing.T) {
 	_, err := archconfig.Parse([]byte("layrs:\n  domain: [\"internal/domain/...\"]\n"))
 
 	require.ErrorIs(t, err, archconfig.ErrParseConfig)
-	assert.Contains(t, err.Error(), `line 1: the key "layrs" is not one this file knows; the nearest one is "layers"`)
+	assert.Contains(t, err.Error(), `line 1: the key "layrs" is not one this file knows`)
 	assert.NotContains(t, err.Error(), "configDTO")
 }
 

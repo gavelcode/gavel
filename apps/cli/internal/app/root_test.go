@@ -342,7 +342,7 @@ func TestEveryCommandWithoutArgumentsRefusesAWordItDoesNotUnderstand(t *testing.
 	for _, command := range leaves(root) {
 		t.Run(command.CommandPath(), func(t *testing.T) {
 			require.NotNil(t, command.Args, "a command takes its arguments or refuses them")
-			assert.NoError(t, command.Args(command, nil))
+			require.NoError(t, command.Args(command, nil))
 			err := command.Args(command, []string{"internal/a.go"})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "internal/a.go")

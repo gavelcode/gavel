@@ -582,8 +582,8 @@ func TestFindingsOfRunsStoredBeforeTheyWereComparedOneByOneAreNotCompared(t *tes
 	}
 	for name, run := range runs {
 		_, err = migrated.DB.ExecContext(ctx,
-			`INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at, verdict_outcome, is_fresh_evaluation, compared, total_findings, new_findings, existing_findings)
-			 VALUES ($1, $2, $3, $4, 'main', '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z', 'pass', false, true, $5, $6, $7)`,
+			`INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at, verdict_outcome, verdict_evaluated_at, is_fresh_evaluation, compared, total_findings, new_findings, existing_findings)
+			 VALUES ($1, $2, $3, $4, 'main', '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z', 'pass', '2026-01-01T10:05:00Z', false, true, $5, $6, $7)`,
 			run.id, projectID, tenantID, name, run.total, run.newOnes, run.existing)
 		require.NoError(t, err)
 		evidenceID := uuid.New()
@@ -601,8 +601,14 @@ func TestFindingsOfRunsStoredBeforeTheyWereComparedOneByOneAreNotCompared(t *tes
 	_, err = provider.UpTo(ctx, 41)
 	require.NoError(t, err)
 
+	caseFiles := casefilepostgres.NewRepository(migrated)
 	for name, run := range runs {
 		assert.Equal(t, run.want, statusesOf(ctx, t, migrated.DB, run.id), name)
+		held, readErr := caseFiles.FindByID(ctx, tenant.NewTenantID(tenantID), casefilevo.NewCaseFileID(run.id))
+		require.NoError(t, readErr, name)
+		_, compared := held.Changes()
+		assert.Equal(t, run.want[0] != "not_compared", compared, name)
+		require.NoError(t, caseFiles.Save(ctx, held), name)
 	}
 }
 

@@ -429,3 +429,24 @@ func TestChangedLinesAreTakenFromTheLocalBranchWhenItIsTheNearer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string][]int{"mine.go": {1}}, got)
 }
+
+func TestBranchIsCalledByItsNameWhenATagHasTheSameOne(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	runGit(t, dir, "tag", "v1.2")
+	runGit(t, dir, "checkout", "-b", "v1.2")
+
+	branch, err := git.NewSourceContext().Branch(context.Background(), dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, "v1.2", branch)
+}
+
+func TestBranchOfADetachedHeadStaysAsItWas(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	runGit(t, dir, "checkout", "--detach")
+
+	branch, err := git.NewSourceContext().Branch(context.Background(), dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, "HEAD", branch)
+}

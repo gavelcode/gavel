@@ -49,6 +49,13 @@ func CreateCommand(declared string) string {
 	return "gavel init --config=" + declared
 }
 
+func ReapplyCommand(declared string) string {
+	if declared == declaration.DefaultPath {
+		return "gavel init --from=" + declared
+	}
+	return "gavel init --from=" + declared + " --config=" + declared
+}
+
 func Reason(err error) string {
 	var declared *DeclarationError
 	if errors.As(err, &declared) {

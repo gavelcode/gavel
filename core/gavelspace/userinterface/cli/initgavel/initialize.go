@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -75,7 +76,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 			if err := printConfigPhase(writer); err != nil {
 				return err
 			}
-			return write(writer, ui.ExistingConfig(placement.DeclaredAt, placement.WrittenTo))
+			return write(writer, ui.ExistingConfig(placement.DeclaredAt, placement.WrittenTo)+ui.RepairAdvice(loadgavelspace.ReapplyCommand(placement.DeclaredAt)))
 		}
 		command, err = asking(workspace, opts, questions)
 	}
@@ -94,7 +95,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		return err
 	}
 	if result.AlreadyDeclared {
-		return write(writer, ui.ExistingConfig(result.ConfigPath, result.WrittenWithForce))
+		return write(writer, ui.ExistingConfig(result.ConfigPath, result.WrittenWithForce)+ui.RepairAdvice(loadgavelspace.ReapplyCommand(result.ConfigPath)))
 	}
 	return printResult(writer, result)
 }

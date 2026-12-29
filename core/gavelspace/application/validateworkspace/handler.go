@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 )
 
 type StructureVerifier interface {
@@ -54,7 +53,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		result.Issues = append(result.Issues, declarationIssue(result.ConfigPath, loadErr))
 	} else {
 		result.ConfigPath = relativeTo(query.Workspace(), loaded.ConfigPath)
-		result.Repair = reapplyCommand(result.ConfigPath)
+		result.Repair = loadgavelspace.ReapplyCommand(result.ConfigPath)
 	}
 
 	structure, err := h.verifyStructure(query.Workspace(), loaded, loadErr)
@@ -93,13 +92,6 @@ func (h *Handler) verifyStructure(workspace string, loaded loadgavelspace.Result
 		return nil, fmt.Errorf("verify the structure of the workspace: %w", err)
 	}
 	return issues, nil
-}
-
-func reapplyCommand(declared string) string {
-	if declared == declaration.DefaultPath {
-		return "gavel init --from=" + declared
-	}
-	return "gavel init --from=" + declared + " --config=" + declared
 }
 
 func declarationIssue(shown string, err error) Issue {

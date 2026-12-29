@@ -342,7 +342,7 @@ func explained(err error) error {
 	var gate judgeworkspace.GateOnServerUnreadableError
 	switch {
 	case errors.Is(err, judgeworkspace.ErrStructureInvalid):
-		return errors.New("gavel structure invalid — run `gavel init` first")
+		return errors.New("gavel structure invalid — run `gavel validate` to see what is missing and the command that repairs it")
 	case errors.As(err, &baseline):
 		return fmt.Errorf("%w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run compares against .gavel/baseline", err)
 	case errors.As(err, &gate):

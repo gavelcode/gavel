@@ -496,3 +496,27 @@ func TestRun_AnotherFailureOfTheQuestionsIsNotSaidToBeAMissingTerminal(t *testin
 	assert.Contains(t, err.Error(), "user aborted")
 	assert.NotContains(t, err.Error(), "no terminal")
 }
+
+func TestRun_AnExistingDeclarationSaysWhichCommandRepairsTheBazelFiles(t *testing.T) {
+	cases := map[string]struct {
+		located string
+		args    []string
+		want    string
+	}{
+		"default":         {located: "/repo/.gavel/gavel.yaml", want: "gavel init --from=.gavel/gavel.yaml"},
+		"at the root":     {located: "/repo/gavel.yaml", want: "gavel init --from=gavel.yaml --config=gavel.yaml"},
+		"named by config": {located: "/repo/ci/gavel.yaml", args: []string{"--config", "ci/gavel.yaml"}, want: "gavel init --from=ci/gavel.yaml --config=ci/gavel.yaml"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			env := newWorld()
+			env.exists = true
+			env.locatedAt = each.located
+
+			output, err := execute(t, env.command(resolver(fixedWorkspace)), each.args...)
+
+			require.NoError(t, err)
+			assert.Contains(t, output, "To install the Bazel files again, run "+each.want)
+		})
+	}
+}

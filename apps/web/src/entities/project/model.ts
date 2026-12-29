@@ -4,6 +4,7 @@ export interface ProjectSummary {
   name: string;
   defaultBranch: string;
   latestVerdict: string;
+  judgedByGate: boolean;
   totalFindings: number | null;
   createdAt: string;
 }

@@ -87,7 +87,7 @@ describe("a project says — where nothing was measured", () => {
 
   it("a project without a quality gate says so instead of passing", async () => {
     server.use(
-      project({ latest_verdict: "pass", quality_gate_rules: [], total_findings: 3 }),
+      project({ latest_verdict: "pass", judged_by_gate: false, quality_gate_rules: [], total_findings: 3 }),
       http.get("/api/v1/casefiles", () => HttpResponse.json({ items: [], next_cursor: null })),
     );
     open();
@@ -130,7 +130,7 @@ describe("the pull request of a project without a gate", () => {
           id: "pr-1", project_id: "proj-1", project_key: "ledger", number: 43, title: "Round half even", petitioner: "",
           source_branch: "feat", target_branch: "main", commit_sha: "98c4753", case_file_id: null,
           created_at: "2025-03-01T10:00:00Z", updated_at: "2025-03-01T10:00:00Z",
-          gate_result: { passed: true, conditions: [{ label: "Tests", operator: "", value: "passed", threshold: "", state: "passed" }] },
+          gate_result: { passed: true, judged_by_gate: false, conditions: [{ label: "Tests", operator: "", value: "passed", threshold: "", state: "passed" }] },
         }),
       ),
     );

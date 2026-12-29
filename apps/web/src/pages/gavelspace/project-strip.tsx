@@ -32,7 +32,7 @@ export function ProjectStrip({ projects }: ProjectStripProps) {
           >
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-sm font-medium">{p.name}</span>
-              <VerdictBadge outcome={p.latestVerdict} />
+              <VerdictBadge outcome={p.latestVerdict} judgedByGate={p.judgedByGate} />
             </div>
             <div className="mt-1 font-mono text-2xs text-muted-foreground">{p.key}</div>
           </Card>

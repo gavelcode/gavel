@@ -10,6 +10,7 @@ describe("ProjectCard", () => {
     name: "Payment",
     defaultBranch: "main",
     latestVerdict: "pass",
+    judgedByGate: true,
     totalFindings: 12,
     createdAt: "2025-01-01T00:00:00Z",
   };

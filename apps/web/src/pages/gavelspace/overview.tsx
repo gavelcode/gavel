@@ -3,7 +3,7 @@ import { useOutletContext } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { FindingsDay, GavelspaceDetail } from "@/entities/gavelspace/model";
 import * as casefileApi from "@/entities/casefile/api";
-import { failingProjects as selectFailing, gavelspaceVerdict, pendingNote } from "@/entities/gavelspace/verdict";
+import { failingProjects as selectFailing, gavelspaceJudgedByGate, gavelspaceVerdict, pendingNote } from "@/entities/gavelspace/verdict";
 import { getFindingsHistory } from "@/entities/gavelspace/api";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Button } from "@/shared/ui/button";
@@ -129,7 +129,7 @@ export function OverviewTab() {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div data-testid="overview-verdict-pill">
-            <VerdictBadge outcome={verdict} />
+            <VerdictBadge outcome={verdict} judgedByGate={gavelspaceJudgedByGate(gavelspace.projects)} />
           </div>
           {note && (
             <span data-testid="overview-pending-note" className="text-xs text-muted-foreground">

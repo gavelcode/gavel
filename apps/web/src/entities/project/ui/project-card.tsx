@@ -24,7 +24,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
             </p>
           </div>
           <div className="shrink-0">
-            <VerdictBadge outcome={project.latestVerdict} />
+            <VerdictBadge outcome={project.latestVerdict} judgedByGate={project.judgedByGate} />
           </div>
         </div>
 

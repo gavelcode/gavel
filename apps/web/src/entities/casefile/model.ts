@@ -18,6 +18,7 @@ export interface CaseFile {
   coveragePercent: number | null;
   absolute: boolean;
   incomplete: boolean;
+  judgedByGate: boolean;
   createdAt: string;
   scope: RunScope | null;
 }

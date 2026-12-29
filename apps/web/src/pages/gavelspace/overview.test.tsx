@@ -27,8 +27,8 @@ function withGreenCasefiles() {
       HttpResponse.json({
         name: "acme-corp",
         projects: [
-          { id: "p1", key: "payment", name: "Payment", latest_verdict: "pass" },
-          { id: "p2", key: "auth", name: "Auth", latest_verdict: "pass" },
+          { id: "p1", key: "payment", name: "Payment", latest_verdict: "pass", judged_by_gate: true },
+          { id: "p2", key: "auth", name: "Auth", latest_verdict: "pass", judged_by_gate: true },
         ],
         created_at: "2025-01-15T10:00:00Z",
       }),
@@ -70,8 +70,8 @@ describe("OverviewTab — green state (Phase 15)", () => {
 
 describe("ProjectStrip", () => {
   const projects = [
-    { id: "p1", key: "payment", name: "Payment", latestVerdict: "pass" },
-    { id: "p2", key: "auth", name: "Auth", latestVerdict: "pass" },
+    { id: "p1", key: "payment", name: "Payment", latestVerdict: "pass", judgedByGate: true },
+    { id: "p2", key: "auth", name: "Auth", latestVerdict: "pass", judgedByGate: true },
   ];
 
   it("renders a card per project with a verdict pill", () => {

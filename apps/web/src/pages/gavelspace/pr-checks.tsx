@@ -8,14 +8,16 @@ import { LoadGate } from "@/shared/ui/load-gate";
 import { timeAgo } from "@/shared/lib/format";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 
-function gateStatus(pr: Pleading): "pass" | "fail" | "none" {
+function gateStatus(pr: Pleading): "pass" | "fail" | "none" | "ungated" {
   if (!pr.gateResult) return "none";
-  return pr.gateResult.passed ? "pass" : "fail";
+  if (!pr.gateResult.passed) return "fail";
+  return pr.gateResult.judgedByGate ? "pass" : "ungated";
 }
 
 function GateStatusBadge({ pr }: { pr: Pleading }) {
   const status = gateStatus(pr);
   if (status === "none") return <Badge tone="neutral">Pending</Badge>;
+  if (status === "ungated") return <Badge tone="neutral">No quality gate</Badge>;
   return status === "pass" ? (
     <Badge tone="success">Passed</Badge>
   ) : (

@@ -37,7 +37,7 @@ export function wireCaseFiles(count: number, projectId = "proj-aaa-111") {
     commit_sha: `sha${String(i).padStart(5, "0")}`,
     branch: "main",
     started_at: "2025-03-01T09:59:00Z",
-    verdict_outcome: "pass",
+    verdict_outcome: "pass", judged_by_gate: true,
     total_findings: 1,
     new_findings: 0,
     existing_findings: 1,

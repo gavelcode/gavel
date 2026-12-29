@@ -2,7 +2,6 @@ import { projectPath } from "@/entities/project/path";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as pleadingApi from "@/entities/pleading/api";
-import * as projectApi from "@/entities/project/api";
 import { TopBar } from "@/shared/ui/top-bar";
 import { QualityGateBanner } from "@/shared/ui/quality-gate-banner";
 import { Avatar } from "@/shared/ui/avatar";
@@ -31,12 +30,6 @@ export function PRCheckDetailPage() {
     queryKey: ["pull-request", id],
     queryFn: () => pleadingApi.getPleading(id!),
     enabled: !!id,
-  });
-
-  const project = useQuery({
-    queryKey: ["project", pr?.projectKey],
-    queryFn: () => projectApi.getProject(pr!.projectKey),
-    enabled: !!pr?.gateResult,
   });
 
   if (isError) {
@@ -77,25 +70,27 @@ export function PRCheckDetailPage() {
   }
 
   const hasGate = !!pr.gateResult;
-  const projectHasNoGate = project.data !== undefined && project.data.qualityGateRules.length === 0;
+  const nobodyJudged = hasGate && !pr.gateResult!.judgedByGate && pr.gateResult!.passed;
   const incomplete = (pr.gateResult?.conditions ?? []).some((c) => c.state === "incomplete");
-  const gateStatus = !hasGate || projectHasNoGate ? "pending" : pr.gateResult!.passed ? (incomplete ? "warn" : "pass") : "fail";
+  const gateStatus = !hasGate || nobodyJudged ? "pending" : pr.gateResult!.passed ? (incomplete ? "warn" : "pass") : "fail";
   const gateTitle = !hasGate
     ? "Pending"
-    : projectHasNoGate
+    : nobodyJudged
       ? "No quality gate"
       : pr.gateResult!.passed
         ? incomplete
           ? "Quality gate passed, incomplete"
           : "Quality gate passed"
-        : "Quality gate failed";
+        : pr.gateResult!.judgedByGate
+          ? "Quality gate failed"
+          : "Run failed";
 
   const conditions = pr.gateResult?.conditions ?? [];
   const conditionCount = conditions.length;
   const gateDescription = !hasGate
     ? "The quality gate has no verdict for this pull request yet."
-    : projectHasNoGate
-      ? "This project has no quality gate, so no rule judged this pull request."
+    : nobodyJudged
+      ? "No quality gate judged this pull request, so nothing was demanded of it."
       : conditionCount > 0
     ? conditionsSummary(conditions)
     : "No conditions evaluated.";

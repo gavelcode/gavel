@@ -13,6 +13,7 @@ function toProjectRef(dto: ProjectRefDTO): ProjectRef {
     name: dto.name,
     defaultBranch: dto.default_branch,
     latestVerdict: dto.latest_verdict,
+    judgedByGate: dto.judged_by_gate,
   };
 }
 

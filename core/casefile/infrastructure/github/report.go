@@ -77,7 +77,7 @@ func anyFailed(projects []reportchecks.Project) bool {
 }
 
 func anyIncomplete(projects []reportchecks.Project) bool {
-	return slices.ContainsFunc(projects, func(project reportchecks.Project) bool { return len(project.Incomplete) > 0 })
+	return slices.ContainsFunc(projects, func(project reportchecks.Project) bool { return project.AnalysisIncomplete })
 }
 
 func levelOf(severity string) string {

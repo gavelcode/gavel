@@ -63,14 +63,15 @@ type noTargetBuilds struct {
 }
 
 type lintProject struct {
-	Name         string           `json:"name"`
-	TargetFile   string           `json:"target_file,omitempty"`
-	Delta        *judgeDelta      `json:"delta,omitempty"`
-	Newness      judgeNewness     `json:"newness"`
-	NobodyLooked bool             `json:"nobody_looked,omitempty"`
-	Findings     []lintFinding    `json:"findings"`
-	Violations   []judgeViolation `json:"violations,omitempty"`
-	Notes        []judgeNote      `json:"notes"`
+	Name               string           `json:"name"`
+	TargetFile         string           `json:"target_file,omitempty"`
+	Delta              *judgeDelta      `json:"delta,omitempty"`
+	Newness            judgeNewness     `json:"newness"`
+	NobodyLooked       bool             `json:"nobody_looked,omitempty"`
+	Findings           []lintFinding    `json:"findings"`
+	Violations         []judgeViolation `json:"violations,omitempty"`
+	Notes              []judgeNote      `json:"notes"`
+	AnalysisIncomplete bool             `json:"analysis_incomplete"`
 }
 
 func (project lintProject) nobodyLooked() bool {

@@ -145,6 +145,7 @@ type projectDTO struct {
 	ReportedTools          []string           `json:"reported_tools"`
 	NobodyLooked           bool               `json:"nobody_looked"`
 	ToolFailures           []toolFailureDTO   `json:"tool_failures,omitempty"`
+	AnalysisIncomplete     bool               `json:"analysis_incomplete"`
 	Notes                  []noteDTO          `json:"notes"`
 }
 
@@ -229,6 +230,7 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 		ReportedTools:          reportedToolsOf(result),
 		NobodyLooked:           result.NobodyLooked(),
 		ToolFailures:           toToolFailureDTOs(result.ToolFailures),
+		AnalysisIncomplete:     result.AnalysisIncomplete(),
 		Notes:                  toNoteDTOs(result.Notes()),
 	}
 }

@@ -311,7 +311,7 @@ func TestFormatJudgeOutput_AFailureWithNothingNewPointsAtTheRuleThatFailed(t *te
 }
 
 func TestFormatJudgeOutput_AnIncompleteAnalysisIsNotAPass(t *testing.T) {
-	input := judgeJSON(`{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","rulings":[],
+	input := judgeJSON(`{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","rulings":[],"analysis_incomplete":true,
 		"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}`)
 
 	result, err := formatJudgeOutput(judged(input, 0))
@@ -394,4 +394,18 @@ func TestFormatJudgeOutput_CoverageIsWrittenRoundedDownToATenth(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Coverage: 66.6%")
+}
+
+func TestFormatJudgeOutput_WhetherTheAnalysisIsIncompleteIsWhatTheApplicationSaidNotWhatTheNotesLookLike(t *testing.T) {
+	said := judgeJSON(`{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","rulings":[],"analysis_incomplete":true}`)
+	notSaid := judgeJSON(`{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","rulings":[],"analysis_incomplete":false,
+		"notes":[{"code":"tool_failed","text":"Analysis incomplete — x did not report."}]}`)
+
+	withSaid, err := formatJudgeOutput(judged(said, 0))
+	require.NoError(t, err)
+	withoutSaid, err := formatJudgeOutput(judged(notSaid, 0))
+	require.NoError(t, err)
+
+	assert.Contains(t, withSaid, "comes from an incomplete analysis")
+	assert.NotContains(t, withoutSaid, "comes from an incomplete analysis")
 }

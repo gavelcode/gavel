@@ -398,7 +398,7 @@ func TestAnAbsoluteRunAndTheToolsThatDidNotRunInFullSurviveTheFile(t *testing.T)
 	workspace := t.TempDir()
 	saved := storedverdicts.Verdict{
 		Name: "core", Outcome: "pass", Absolute: true,
-		ToolFailures: []storedverdicts.ToolFailure{{Tool: "revive", Reason: "timed out", Degraded: true}},
+		ToolFailures: []storedverdicts.ToolFailure{{Tool: "revive", Reason: "timed out", Degraded: true}}, AnalysisIncomplete: true,
 	}
 	require.NoError(t, verdictfile.Store{}.Save(context.Background(), workspace, []storedverdicts.Verdict{saved}))
 
@@ -408,6 +408,7 @@ func TestAnAbsoluteRunAndTheToolsThatDidNotRunInFullSurviveTheFile(t *testing.T)
 	require.Len(t, loaded.Verdicts, 1)
 	assert.True(t, loaded.Verdicts[0].Absolute)
 	assert.Equal(t, saved.ToolFailures, loaded.Verdicts[0].ToolFailures)
+	assert.True(t, loaded.Verdicts[0].AnalysisIncomplete)
 }
 
 func TestTheNotesOfARunSurviveTheFile(t *testing.T) {

@@ -388,6 +388,7 @@ func TestHandler_ProjectCarriesWhetherTheRunWasAbsoluteAndWhatDidNotRunInFull(t 
 	verdict.Delta = &storedverdicts.Delta{HasPrevious: true, NewCount: 1}
 	verdict.Findings = []storedverdicts.Finding{{Tool: "revive"}, {Tool: "revive"}}
 	verdict.ToolFailures = []storedverdicts.ToolFailure{{Tool: "gosec", Reason: "timed out", Degraded: true}}
+	verdict.AnalysisIncomplete = true
 	setup := newFixture(verdict)
 
 	_, err := setup.run(t)
@@ -397,5 +398,6 @@ func TestHandler_ProjectCarriesWhetherTheRunWasAbsoluteAndWhatDidNotRunInFull(t 
 	assert.True(t, project.Absolute)
 	assert.False(t, project.Compared)
 	assert.Equal(t, []reportchecks.ToolFailure{{Tool: "gosec", Reason: "timed out", Degraded: true}}, project.Incomplete)
+	assert.True(t, project.AnalysisIncomplete)
 	assert.Equal(t, reportchecks.ConclusionSuccess, setup.publisher.published.Conclusion)
 }

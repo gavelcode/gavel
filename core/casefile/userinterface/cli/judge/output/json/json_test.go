@@ -896,3 +896,22 @@ func TestWrite_TheDeltaSaysWhetherTheBaselineHasCoverageByFile(t *testing.T) {
 	assert.True(t, got.Projects[0].Delta.BaselineHasCoverageByFile)
 	assert.False(t, got.Projects[1].Delta.BaselineHasCoverageByFile)
 }
+
+func TestWrite_SaysWhetherTheAnalysisIsIncomplete(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "failed", ToolFailures: []evidencedto.ToolFailure{{Tool: "semgrep", Reason: "crashed"}}},
+		{Name: "complete"},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got struct {
+		Projects []struct {
+			AnalysisIncomplete bool `json:"analysis_incomplete"`
+		} `json:"projects"`
+	}
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	assert.True(t, got.Projects[0].AnalysisIncomplete)
+	assert.False(t, got.Projects[1].AnalysisIncomplete)
+}

@@ -95,7 +95,7 @@ func TestAPassThatCameFromAnIncompleteAnalysisSaysItInTheTitleAndTheNotesSayWhat
 	report := reportchecks.Report{
 		Name: "gavel", HeadSHA: "h", Conclusion: reportchecks.ConclusionSuccess,
 		Projects: []reportchecks.Project{
-			{Name: "core", Passed: true, Compared: true, Incomplete: []reportchecks.ToolFailure{
+			{Name: "core", Passed: true, Compared: true, AnalysisIncomplete: true, Incomplete: []reportchecks.ToolFailure{
 				{Tool: "revive", Reason: "timed out after 5m"},
 				{Tool: "gosec", Reason: "could not read the config", Degraded: true},
 			}, Notes: []reportchecks.Note{

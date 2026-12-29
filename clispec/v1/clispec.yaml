@@ -219,7 +219,10 @@ commands:
                             description: The sentence to show, word for word.
                     coverage_incomplete:
                       type: bool
-                      description: True when the coverage figures do not cover the whole project (tests failed or did not run, the coverage run was partial, or the build had failures). A tool that failed to report does not make it true.
+                      description: True when the coverage figures do not cover the whole project (tests failed, also when they left no coverage at all, or did not run, the coverage run was partial, or the build had failures). A tool that failed to report does not make it true.
+                    analysis_incomplete:
+                      type: bool
+                      description: True when an analyzer failed to report or analysed only part of the project, so the absence of findings does not mean the code is clean. The application says it once; read this field and not the codes of the notes.
                     new_code_coverage_percent:
                       type: float
                       nullable: true

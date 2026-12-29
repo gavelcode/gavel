@@ -59,23 +59,24 @@ type judgeResponse struct {
 }
 
 type judgeProject struct {
-	Name            string              `json:"name"`
-	Verdict         string              `json:"verdict"`
-	JudgedBy        string              `json:"judged_by,omitempty"`
-	GateFrom        string              `json:"gate_from,omitempty"`
-	ServerURL       string              `json:"server_url,omitempty"`
-	TargetFile      string              `json:"target_file,omitempty"`
-	FindingsCount   int                 `json:"findings_count"`
-	ViolationsCount int                 `json:"violations_count"`
-	Newness         judgeNewness        `json:"newness"`
-	CoveragePercent *float64            `json:"coverage_percent,omitempty"`
-	CoverageByFile  []judgeFileCoverage `json:"coverage_by_file,omitempty"`
-	CoverageTree    *judgeCoverageNode  `json:"coverage_tree,omitempty"`
-	Rulings         []judgeRuling       `json:"rulings"`
-	Findings        []lintFinding       `json:"findings,omitempty"`
-	Violations      []judgeViolation    `json:"violations,omitempty"`
-	Delta           *judgeDelta         `json:"delta,omitempty"`
-	Notes           []judgeNote         `json:"notes"`
+	Name               string              `json:"name"`
+	Verdict            string              `json:"verdict"`
+	JudgedBy           string              `json:"judged_by,omitempty"`
+	GateFrom           string              `json:"gate_from,omitempty"`
+	ServerURL          string              `json:"server_url,omitempty"`
+	TargetFile         string              `json:"target_file,omitempty"`
+	FindingsCount      int                 `json:"findings_count"`
+	ViolationsCount    int                 `json:"violations_count"`
+	Newness            judgeNewness        `json:"newness"`
+	CoveragePercent    *float64            `json:"coverage_percent,omitempty"`
+	CoverageByFile     []judgeFileCoverage `json:"coverage_by_file,omitempty"`
+	CoverageTree       *judgeCoverageNode  `json:"coverage_tree,omitempty"`
+	Rulings            []judgeRuling       `json:"rulings"`
+	Findings           []lintFinding       `json:"findings,omitempty"`
+	Violations         []judgeViolation    `json:"violations,omitempty"`
+	Delta              *judgeDelta         `json:"delta,omitempty"`
+	Notes              []judgeNote         `json:"notes"`
+	AnalysisIncomplete bool                `json:"analysis_incomplete"`
 }
 
 type judgeCoverageNode struct {
@@ -210,7 +211,7 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 			}
 		}
 
-		incomplete = incomplete || anyAnalysisIncomplete(proj.Notes)
+		incomplete = incomplete || proj.AnalysisIncomplete
 
 		news.writeList(&builder)
 		builder.WriteString("\n")

@@ -56,9 +56,9 @@ func TestLintFiltering_NoMatches(t *testing.T) {
 	assert.Empty(t, matched)
 }
 
-const failedBuildProject = `{"name":"core","findings":[],"violations_count":0,"violations":[],"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build, so they were not analyzed; this is not a pass, and an absence of findings does not mean the code is clean."}]}`
+const failedBuildProject = `{"name":"core","findings":[],"violations_count":0,"violations":[],"analysis_incomplete":true,"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build, so they were not analyzed; this is not a pass, and an absence of findings does not mean the code is clean."}]}`
 
-const degradedProject = `{"name":"core","findings":[],"violations_count":0,"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}`
+const degradedProject = `{"name":"core","findings":[],"violations_count":0,"analysis_incomplete":true,"notes":[{"code":"tool_incomplete","text":"Analysis incomplete — golangci-lint analysed only part of the project: timed out after 300s; this is not a pass, and an absence of findings does not mean the code is clean."}]}`
 
 func TestRunLintFile_AnIncompleteAnalysisIsNotReportedAsNoFindings(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, `{"projects":[`+failedBuildProject+`]}`, 1)

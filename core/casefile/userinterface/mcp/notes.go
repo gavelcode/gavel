@@ -11,19 +11,6 @@ type judgeNote struct {
 	Text string `json:"text"`
 }
 
-const (
-	noteToolFailed     = "tool_failed"
-	noteToolIncomplete = "tool_incomplete"
-)
-
-func (note judgeNote) stopsTheAnalysis() bool {
-	return note.Code == noteToolFailed || note.Code == noteToolIncomplete
-}
-
-func anyAnalysisIncomplete(notes ...[]judgeNote) bool {
-	return slices.ContainsFunc(slices.Concat(notes...), judgeNote.stopsTheAnalysis)
-}
-
 func writeNotes(builder *strings.Builder, project string, notes []judgeNote) {
 	if len(notes) == 0 {
 		return
@@ -36,8 +23,9 @@ func writeNotes(builder *strings.Builder, project string, notes []judgeNote) {
 }
 
 type projectNotes struct {
-	project string
-	notes   []judgeNote
+	project    string
+	notes      []judgeNote
+	incomplete bool
 }
 
 func notesBlock(projects []projectNotes) string {
@@ -51,7 +39,7 @@ func notesBlock(projects []projectNotes) string {
 func notesOfLint(resp lintResponse) []projectNotes {
 	projects := make([]projectNotes, 0, len(resp.Projects))
 	for _, project := range resp.Projects {
-		projects = append(projects, projectNotes{project: project.Name, notes: project.Notes})
+		projects = append(projects, projectNotes{project: project.Name, notes: project.Notes, incomplete: project.AnalysisIncomplete})
 	}
 	return projects
 }
@@ -59,11 +47,11 @@ func notesOfLint(resp lintResponse) []projectNotes {
 func notesOfJudge(resp judgeResponse) []projectNotes {
 	projects := make([]projectNotes, 0, len(resp.Projects))
 	for _, project := range resp.Projects {
-		projects = append(projects, projectNotes{project: project.Name, notes: project.Notes})
+		projects = append(projects, projectNotes{project: project.Name, notes: project.Notes, incomplete: project.AnalysisIncomplete})
 	}
 	return projects
 }
 
 func incompleteIn(projects []projectNotes) bool {
-	return slices.ContainsFunc(projects, func(each projectNotes) bool { return anyAnalysisIncomplete(each.notes) })
+	return slices.ContainsFunc(projects, func(each projectNotes) bool { return each.incomplete })
 }

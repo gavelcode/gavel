@@ -50,6 +50,8 @@ type ProjectResult struct {
 	ArchitectureCollected     bool
 }
 
+func (r ProjectResult) AnalysisIncomplete() bool { return len(r.ToolFailures) > 0 }
+
 func (r ProjectResult) NobodyLooked() bool { return len(r.ReportedTools) == 0 }
 
 const catalogProvenance = "catalog"
@@ -76,12 +78,13 @@ func (r ProjectResult) ViolationStatus(violation evidencedto.Violation) string {
 
 func (r ProjectResult) Stored() storedverdicts.Verdict {
 	stored := storedverdicts.Verdict{
-		Name:      r.Name,
-		Outcome:   r.Verdict,
-		CommitSHA: r.CommitSHA,
-		Branch:    r.Branch,
-		StartedAt: r.StartedAt,
-		Absolute:  r.Newness.Findings == AbsoluteRun,
+		Name:               r.Name,
+		Outcome:            r.Verdict,
+		CommitSHA:          r.CommitSHA,
+		Branch:             r.Branch,
+		StartedAt:          r.StartedAt,
+		Absolute:           r.Newness.Findings == AbsoluteRun,
+		AnalysisIncomplete: r.AnalysisIncomplete(),
 	}
 	for _, failed := range r.ToolFailures {
 		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure{Tool: failed.Tool, Reason: failed.Reason, Degraded: failed.Degraded})

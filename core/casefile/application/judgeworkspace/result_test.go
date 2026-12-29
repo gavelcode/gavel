@@ -127,3 +127,15 @@ func TestWhatMakesTheCoverageOfAProjectIncomplete(t *testing.T) {
 		})
 	}
 }
+
+func TestAProjectSaysOnceWhetherItsAnalysisIsIncomplete(t *testing.T) {
+	failed := judgeworkspace.ProjectResult{Name: "core", ToolFailures: []evidencedto.ToolFailure{{Tool: "semgrep", Reason: "crashed"}}}
+	partial := judgeworkspace.ProjectResult{Name: "core", ToolFailures: []evidencedto.ToolFailure{{Tool: "revive", Reason: "timed out", Degraded: true}}}
+	complete := judgeworkspace.ProjectResult{Name: "core"}
+
+	assert.True(t, failed.AnalysisIncomplete())
+	assert.True(t, partial.AnalysisIncomplete())
+	assert.False(t, complete.AnalysisIncomplete())
+	assert.True(t, failed.Stored().AnalysisIncomplete)
+	assert.False(t, complete.Stored().AnalysisIncomplete)
+}

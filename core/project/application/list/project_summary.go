@@ -8,6 +8,7 @@ type ProjectSummary struct {
 	Name          string
 	DefaultBranch string
 	LatestVerdict string
+	JudgedByGate  bool
 	TotalFindings *int
 	CreatedAt     time.Time
 }

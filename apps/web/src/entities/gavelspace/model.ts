@@ -4,6 +4,7 @@ export interface ProjectRef {
   name: string;
   defaultBranch: string;
   latestVerdict: string;
+  judgedByGate: boolean;
 }
 
 export interface GavelspaceSummary {

@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import * as gsApi from "@/entities/gavelspace/api";
 import { TopBar } from "@/shared/ui/top-bar";
 import { Badge } from "@/shared/ui/badge";
@@ -9,7 +9,6 @@ import { LoadGate } from "@/shared/ui/load-gate";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 
 export function GavelspacesPage() {
-  const navigate = useNavigate();
   const { items, isLoading, error, stale, reload, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
     queryKey: ["gavelspaces"],
     fetchPage: (cursor) => gsApi.listGavelspaces({ cursor }),
@@ -37,24 +36,21 @@ export function GavelspacesPage() {
         >
         <div className="space-y-3">
           {items.map((gs) => (
-            <Card
-              key={gs.name}
-              className="cursor-pointer p-4 transition-colors duration-fast hover:bg-muted/50"
-              onClick={() => void navigate(`/gavelspaces/${encodeURIComponent(gs.name)}`)}
-              role="link"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-sm font-medium">{gs.name}</span>
+            <Link key={gs.name} to={`/gavelspaces/${encodeURIComponent(gs.name)}`} className="block">
+              <Card className="p-4 transition-colors duration-fast hover:bg-muted/50">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm font-medium">{gs.name}</span>
+                  </div>
+                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                    <Badge tone="neutral">
+                      {gs.projectCount} {gs.projectCount === 1 ? "project" : "projects"}
+                    </Badge>
+                    <span>Created {new Date(gs.createdAt).toLocaleDateString()}</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                  <Badge tone="neutral">
-                    {gs.projectCount} {gs.projectCount === 1 ? "project" : "projects"}
-                  </Badge>
-                  <span>Created {new Date(gs.createdAt).toLocaleDateString()}</span>
-                </div>
-              </div>
-            </Card>
+              </Card>
+            </Link>
           ))}
         </div>
         </LoadGate>

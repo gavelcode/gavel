@@ -26,7 +26,7 @@ export function ActivityFeed({ casefiles }: ActivityFeedProps) {
             data-testid="activity-feed-row"
             className="flex min-w-0 flex-1 items-center gap-3 py-3"
           >
-            <VerdictBadge outcome={cf.verdictOutcome} incomplete={cf.incomplete} />
+            <VerdictBadge outcome={cf.verdictOutcome} judgedByGate={cf.judgedByGate} incomplete={cf.incomplete} />
             <AbsoluteBadge absolute={cf.absolute} />
             <code className="text-xs text-muted-foreground">
               {cf.commitSha ? cf.commitSha.slice(0, 7) : "—"}

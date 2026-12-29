@@ -163,3 +163,17 @@ func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, failure.Validation, failure.Of(err))
 }
+
+func TestExecuteSaysWhetherAGateJudgedTheLatestRun(t *testing.T) {
+	for _, judged := range []bool{true, false} {
+		analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{"proj-1": {Verdict: "pass", JudgedByGate: judged}}}
+		h := getbykey.NewHandler(&fakeProjectKeyGetter{result: &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project", DefaultBranch: "main"}}, analyses)
+		query, err := getbykey.NewQuery(testTenant.String(), "my-project")
+		require.NoError(t, err)
+
+		result, err := h.Execute(context.Background(), query)
+
+		require.NoError(t, err)
+		assert.Equal(t, judged, result.JudgedByGate)
+	}
+}

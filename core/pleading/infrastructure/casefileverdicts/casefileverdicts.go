@@ -42,7 +42,7 @@ func (r *Resolver) VerdictsOf(ctx context.Context, tenantID tenant.TenantID, com
 		if !verdict.Judged() {
 			continue
 		}
-		gates[list.ProjectCommit{ProjectID: commit.ProjectID.String(), CommitSHA: commit.CommitSHA, Branch: commit.Branch.String()}] = list.GateResult{Passed: verdict.Approves(), CaseFileID: verdict.CaseFileID}
+		gates[list.ProjectCommit{ProjectID: commit.ProjectID.String(), CommitSHA: commit.CommitSHA, Branch: commit.Branch.String()}] = list.GateResult{Passed: verdict.Approves(), JudgedByGate: verdict.JudgedByGate, CaseFileID: verdict.CaseFileID}
 	}
 	return gates, nil
 }
@@ -61,7 +61,7 @@ func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, proj
 	if !found || !verdict.Judged() {
 		return nil, nil
 	}
-	gate := &get.GateResult{Passed: verdict.Approves(), CaseFileID: verdict.CaseFileID}
+	gate := &get.GateResult{Passed: verdict.Approves(), JudgedByGate: verdict.JudgedByGate, CaseFileID: verdict.CaseFileID}
 	for _, ruling := range verdict.Rulings {
 		gate.Conditions = append(gate.Conditions, conditionsOf(ruling)...)
 	}

@@ -26,6 +26,7 @@ func projectRefFromView(view gsget.ProjectRefView) gen.GavelspaceProject {
 		Name:          view.Name,
 		DefaultBranch: view.DefaultBranch,
 		LatestVerdict: view.LatestVerdict,
+		JudgedByGate:  view.JudgedByGate,
 	}
 }
 

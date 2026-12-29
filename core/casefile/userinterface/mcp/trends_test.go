@@ -167,3 +167,25 @@ func TestFormatTrendsOutput_PrintsTheSummaryTheCLIWorkedOutAndNeverItsOwn(t *tes
 	assert.Contains(t, result, "Findings: 20 (↑ +15 over 2 runs, worsening)")
 	assert.Contains(t, result, "Pass rate: 1/2")
 }
+
+func TestFormatTrendsOutput_PrintsTheNotesTheAnswerCarries(t *testing.T) {
+	input := `{"runs":[
+		{"commit_sha":"a","branch":"main","total_findings":1,"verdict_outcome":"pass","approved":true,"judged_by_gate":false,"created_at":"2026-06-14T10:00:00Z"}
+	],"summary":{"runs":1,"passed":1,"findings":{"latest":1,"change":0,"direction":"steady"}},"notes":["No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality."]}`
+
+	result, err := formatTrendsOutput([]byte(input), "core", trendScope{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality.")
+}
+
+func TestFormatTrendsOutput_DecidesNoNoteOfItsOwn(t *testing.T) {
+	input := `{"runs":[
+		{"commit_sha":"a","branch":"main","total_findings":1,"verdict_outcome":"pass","approved":true,"judged_by_gate":false,"created_at":"2026-06-14T10:00:00Z"}
+	],"summary":{"runs":1,"passed":1,"findings":{"latest":1,"change":0,"direction":"steady"}}}`
+
+	result, err := formatTrendsOutput([]byte(input), "core", trendScope{})
+
+	require.NoError(t, err)
+	assert.NotContains(t, result, "No quality gate")
+}

@@ -241,7 +241,7 @@ components:
     Project:
       description: Project summary as returned in lists.
       type: object
-      required: [id, key, name, default_branch, latest_verdict, total_findings, created_at]
+      required: [id, key, name, default_branch, latest_verdict, judged_by_gate, total_findings, created_at]
       properties:
         id:
           type: string
@@ -254,6 +254,12 @@ components:
           type: string
         latest_verdict:
           type: string
+        judged_by_gate:
+          type: boolean
+          description: >-
+            True when a quality gate judged the run that `latest_verdict` is
+            about. False when it was not judged by one (no gate, or no run yet):
+            `latest_verdict` `pass` then says nothing of its quality.
         total_findings:
           type: integer
           format: int32
@@ -273,6 +279,7 @@ components:
         - name
         - default_branch
         - latest_verdict
+        - judged_by_gate
         - total_findings
         - created_at
         - target_pattern
@@ -292,6 +299,12 @@ components:
           type: string
         latest_verdict:
           type: string
+        judged_by_gate:
+          type: boolean
+          description: >-
+            True when a quality gate judged the run that `latest_verdict` is
+            about. False when it was not judged by one (no gate, or no run yet):
+            `latest_verdict` `pass` then says nothing of its quality.
         total_findings:
           type: integer
           format: int32

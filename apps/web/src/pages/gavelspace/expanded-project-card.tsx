@@ -17,7 +17,7 @@ export function ExpandedProjectCard({ projectName, latest, previous, failedRulin
     <Card className="border-danger/40 p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <VerdictBadge outcome={latest.verdictOutcome} incomplete={latest.incomplete} />
+          <VerdictBadge outcome={latest.verdictOutcome} judgedByGate={latest.judgedByGate} incomplete={latest.incomplete} />
           <h4 className="text-sm font-semibold">{projectName}</h4>
         </div>
         <Link

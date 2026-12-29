@@ -119,6 +119,7 @@ type trendSummary struct {
 type trendsResponse struct {
 	Runs    []trendEntry  `json:"runs"`
 	Summary *trendSummary `json:"summary"`
+	Notes   []string      `json:"notes"`
 }
 
 func formatTrendsOutput(data []byte, project string, scope trendScope) (string, error) {
@@ -171,6 +172,9 @@ func formatTrendsOutput(data []byte, project string, scope trendScope) (string, 
 	}
 
 	builder.WriteString("\n")
+	for _, note := range resp.Notes {
+		builder.WriteString(note + "\n")
+	}
 	writeTrendSummary(&builder, resp.Summary)
 	return builder.String(), nil
 }

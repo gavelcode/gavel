@@ -22,6 +22,7 @@ export function toCaseFile(dto: CaseFileDTO): CaseFile {
     coveragePercent: dto.coverage_percent ?? null,
     absolute: dto.absolute,
     incomplete: dto.incomplete,
+    judgedByGate: dto.judged_by_gate,
     createdAt: dto.created_at,
     scope: toRunScope(dto.scope),
   };

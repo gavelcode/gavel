@@ -15,6 +15,7 @@ type RunView struct {
 	NewFindings      int
 	ResolvedFindings int
 	VerdictOutcome   string
+	JudgedByGate     bool
 	CreatedAt        time.Time
 }
 

@@ -159,3 +159,19 @@ func TestExecuteLeavesTheFindingsOfAProjectWhoseLastRunDidNotLookForThemUnknown(
 	assert.Equal(t, "pass", result.Items[0].LatestVerdict)
 	assert.Nil(t, result.Items[0].TotalFindings)
 }
+
+func TestExecuteSaysWhetherAGateJudgedTheLatestRunOfEachProject(t *testing.T) {
+	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
+		"gated":   {Verdict: "pass", JudgedByGate: true},
+		"ungated": {Verdict: "pass"},
+	}}
+	h := list.NewHandler(&fakeProjectLister{items: []list.ProjectSummary{{ID: "gated", DefaultBranch: "main"}, {ID: "ungated", DefaultBranch: "main"}}, total: 2}, analyses)
+	query, err := list.NewQuery(testTenant.String(), 10, 0)
+	require.NoError(t, err)
+
+	result, err := h.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.True(t, result.Items[0].JudgedByGate)
+	assert.False(t, result.Items[1].JudgedByGate)
+}

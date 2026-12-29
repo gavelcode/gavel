@@ -642,6 +642,7 @@ components:
         - branch
         - started_at
         - verdict_outcome
+        - judged_by_gate
         - total_findings
         - new_findings
         - existing_findings
@@ -671,6 +672,14 @@ components:
           format: date-time
         verdict_outcome:
           type: string
+        judged_by_gate:
+          type: boolean
+          description: >-
+            True when the run has a ruling that comes from the quality gate of
+            the project. False when no gate judged it: its verdict is then
+            `pass` only because nothing was demanded, and says nothing of its
+            quality. It is read from the rulings the run has, not from the gate
+            the project has today.
         total_findings:
           type: integer
           format: int32

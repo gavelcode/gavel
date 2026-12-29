@@ -121,6 +121,7 @@ func TestGetGavelspace_ReturnsDetail(t *testing.T) {
 	require.Len(t, jsonResp.Projects, 1)
 	assert.Equal(t, "core", jsonResp.Projects[0].Key)
 	assert.Equal(t, "pass", jsonResp.Projects[0].LatestVerdict)
+	assert.True(t, jsonResp.Projects[0].JudgedByGate)
 	assert.Equal(t, "trunk", jsonResp.Projects[0].DefaultBranch)
 }
 

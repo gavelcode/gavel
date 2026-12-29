@@ -85,3 +85,17 @@ func TestOfProjectsRejectsABlankBranch(t *testing.T) {
 }
 
 func counted(count int) *int { return &count }
+
+func TestOfProjectsKeepsWhetherAGateJudgedTheLatestRun(t *testing.T) {
+	judged, ungated := uuid.NewString(), uuid.NewString()
+	finder := &fakeFinder{analyses: map[string]latestanalyses.Analysis{
+		judged:  {Verdict: "pass", JudgedByGate: true},
+		ungated: {Verdict: "pass"},
+	}}
+
+	analyses, err := casefileanalyses.New(latestanalyses.NewHandler(finder)).OfProjects(context.Background(), testTenant, []latestanalysis.Followed{{ProjectID: judged, Branch: "main"}, {ProjectID: ungated, Branch: "main"}})
+
+	require.NoError(t, err)
+	assert.True(t, analyses[judged].JudgedByGate)
+	assert.False(t, analyses[ungated].JudgedByGate)
+}

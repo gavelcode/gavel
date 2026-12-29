@@ -42,6 +42,7 @@ type findingsDTO struct {
 type answerDTO struct {
 	Runs    []entry     `json:"runs"`
 	Summary *summaryDTO `json:"summary,omitempty"`
+	Notes   []string    `json:"notes,omitempty"`
 }
 
 func summaryOf(trend listserverruns.Trend) *summaryDTO {
@@ -72,6 +73,7 @@ type entry struct {
 	ResolvedFindings int       `json:"resolved_findings"`
 	VerdictOutcome   string    `json:"verdict_outcome"`
 	Approved         bool      `json:"approved"`
+	JudgedByGate     bool      `json:"judged_by_gate"`
 	CreatedAt        time.Time `json:"created_at"`
 }
 
@@ -175,7 +177,7 @@ func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, conne
 
 	writer := cmd.OutOrStdout()
 	if opts.JSONOutput {
-		return writeJSON(writer, answerDTO{Runs: entries, Summary: summaryOf(result.Trend)})
+		return writeJSON(writer, answerDTO{Runs: entries, Summary: summaryOf(result.Trend), Notes: result.Notes})
 	}
 	return writeTable(writer, entries, opts.Project, result)
 }
@@ -199,6 +201,7 @@ func entriesOf(runs []listserverruns.RunView) []entry {
 			ResolvedFindings: run.ResolvedFindings,
 			VerdictOutcome:   run.VerdictOutcome,
 			Approved:         run.Approved(),
+			JudgedByGate:     run.JudgedByGate,
 			CreatedAt:        run.CreatedAt,
 		})
 	}
@@ -266,6 +269,11 @@ func writeTable(writer io.Writer, entries []entry, project string, result listse
 	if _, err := fmt.Fprintln(writer); err != nil {
 		return err
 	}
+	for _, note := range result.Notes {
+		if _, err := fmt.Fprintln(writer, note); err != nil {
+			return fmt.Errorf("write a note of the trends: %w", err)
+		}
+	}
 	return writeSummary(writer, result.Trend)
 }
 
@@ -309,16 +317,16 @@ func writeSummary(writer io.Writer, trend listserverruns.Trend) error {
 	if summary := summaryOf(trend); summary != nil && summary.Coverage != nil {
 		if _, err := fmt.Fprintf(writer, "Coverage: %s (%s %s over %d runs, %s)\n",
 			figures.Figure(summary.Coverage.Latest).Text(), figures.Figure(summary.Coverage.Change).Direction().Arrow(), figures.Figure(summary.Coverage.Change).Signed(), trend.Runs, summary.Coverage.Direction); err != nil {
-			return err
+			return fmt.Errorf("write the coverage of the trends: %w", err)
 		}
 	}
 	if trend.LatestFindings == nil || trend.FindingsChange == nil {
 		if _, err := fmt.Fprintln(writer, "Findings: not measured"); err != nil {
-			return err
+			return fmt.Errorf("write the findings of the trends: %w", err)
 		}
 	} else if _, err := fmt.Fprintf(writer, "Findings: %d (%s %+d over %d runs, %s)\n",
 		*trend.LatestFindings, figures.Figure(float64(*trend.FindingsChange)).Direction().Arrow(), *trend.FindingsChange, trend.Runs, trend.FindingsDirection); err != nil {
-		return err
+		return fmt.Errorf("write the findings of the trends: %w", err)
 	}
 	if _, err := fmt.Fprintf(writer, "Pass rate: %d/%d\n", trend.Passed, trend.Runs); err != nil {
 		return fmt.Errorf("write the pass rate: %w", err)

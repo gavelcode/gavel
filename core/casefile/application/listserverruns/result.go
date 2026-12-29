@@ -5,4 +5,5 @@ type Result struct {
 	AllBranches bool
 	Runs        []RunView
 	Trend       Trend
+	Notes       []string
 }

@@ -248,3 +248,27 @@ func TestVerdictOfGivesTheFiguresAsCaseFileWroteThem(t *testing.T) {
 	assert.Equal(t, "79.9%", gate.Conditions[0].MeasuredText)
 	assert.Equal(t, "80.0%", gate.Conditions[0].LimitText)
 }
+
+func TestTheGateResultSaysWhetherAGateJudgedTheRun(t *testing.T) {
+	gated := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
+	ungated := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectTwo), CommitSHA: "sha", Branch: branchOf(t, "feature")}
+	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
+		gated:   {Outcome: "pass", JudgedByGate: true},
+		ungated: {Outcome: "pass"},
+	}}
+	resolver := newResolver(finder)
+
+	gates, err := resolver.VerdictsOf(context.Background(), testTenant, []list.ProjectCommit{
+		{ProjectID: projectOne, CommitSHA: "sha", Branch: "feature"}, {ProjectID: projectTwo, CommitSHA: "sha", Branch: "feature"},
+	})
+	require.NoError(t, err)
+	assert.True(t, gates[list.ProjectCommit{ProjectID: projectOne, CommitSHA: "sha", Branch: "feature"}].JudgedByGate)
+	assert.False(t, gates[list.ProjectCommit{ProjectID: projectTwo, CommitSHA: "sha", Branch: "feature"}].JudgedByGate)
+
+	gate, err := resolver.VerdictOf(context.Background(), testTenant, projectOne, "sha", "feature")
+	require.NoError(t, err)
+	assert.True(t, gate.JudgedByGate)
+	gate, err = resolver.VerdictOf(context.Background(), testTenant, projectTwo, "sha", "feature")
+	require.NoError(t, err)
+	assert.False(t, gate.JudgedByGate)
+}

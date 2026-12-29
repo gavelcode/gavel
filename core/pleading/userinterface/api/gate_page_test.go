@@ -56,7 +56,7 @@ func pageOf(t *testing.T, verdict latestverdicts.Verdict) string {
 
 func TestThePageOfAPleadingShowsEveryRulingAsItDoesToday(t *testing.T) {
 	caseFileID := uuid.MustParse("55555555-5555-5555-5555-555555555555").String()
-	page := pageOf(t, latestverdicts.Verdict{CaseFileID: caseFileID, Outcome: "fail", Rulings: []latestverdicts.Ruling{
+	page := pageOf(t, latestverdicts.Verdict{CaseFileID: caseFileID, Outcome: "fail", JudgedByGate: true, Rulings: []latestverdicts.Ruling{
 		{Subtype: "coverage", State: "failed", Detail: "88.0% coverage (min 90.0%)", Conditions: []latestverdicts.Condition{
 			{Name: "coverage", Operator: "at_least", Measured: 88, MeasuredText: "88.0%", Limit: 90, LimitText: "90.0%", Unit: "percent", Passed: false},
 			{Name: "coverage change", Operator: "at_least", Measured: 1, MeasuredText: "1.0%", Limit: 0, LimitText: "0.0%", Unit: "percent", Passed: true},
@@ -84,6 +84,7 @@ func TestThePageOfAPleadingShowsEveryRulingAsItDoesToday(t *testing.T) {
 		"updated_at": "2026-01-02T00:00:00Z",
 		"gate_result": {
 			"passed": false,
+			"judged_by_gate": true,
 			"conditions": [
 				{"label": "Coverage", "operator": ">=", "value": "88.0%", "threshold": "90.0%", "state": "failed"},
 				{"label": "Coverage change", "operator": ">=", "value": "1.0%", "threshold": "0.0%", "state": "passed"},
@@ -106,4 +107,19 @@ func TestThePageOfAPleadingWithAnApprovingVerdictIsPassed(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal([]byte(page), &decoded))
 	require.True(t, decoded.GateResult.Passed)
+}
+
+func TestThePageOfAPleadingSaysWhenNoGateJudgedIt(t *testing.T) {
+	page := pageOf(t, latestverdicts.Verdict{Outcome: "pass"})
+
+	var decoded struct {
+		GateResult struct {
+			Passed       bool `json:"passed"`
+			JudgedByGate bool `json:"judged_by_gate"`
+		} `json:"gate_result"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(page), &decoded))
+	require.True(t, decoded.GateResult.Passed)
+	require.False(t, decoded.GateResult.JudgedByGate)
+	require.Contains(t, page, `"judged_by_gate":false`)
 }

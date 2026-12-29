@@ -71,7 +71,7 @@ export function ProjectsTab() {
                       </Link>
                     </td>
                     <td className="px-4 py-3">
-                      <VerdictBadge outcome={p.latestVerdict} />
+                      <VerdictBadge outcome={p.latestVerdict} judgedByGate={p.judgedByGate} />
                     </td>
                     <td className="px-4 py-3">{p.latestVerdict === "" ? "—" : (p.totalFindings ?? "—")}</td>
                     <td className="px-4 py-3">{p.defaultBranch}</td>

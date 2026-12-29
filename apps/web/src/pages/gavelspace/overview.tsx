@@ -3,7 +3,7 @@ import { useOutletContext } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { FindingsDay, GavelspaceDetail } from "@/entities/gavelspace/model";
 import * as casefileApi from "@/entities/casefile/api";
-import { failingProjects as selectFailing, gavelspaceVerdict, pendingNote } from "@/entities/gavelspace/verdict";
+import { failingProjects as selectFailing, gavelspaceVerdict, passingWithoutGate, pendingNote } from "@/entities/gavelspace/verdict";
 import { getFindingsHistory } from "@/entities/gavelspace/api";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Button } from "@/shared/ui/button";
@@ -87,6 +87,7 @@ export function OverviewTab() {
 
   const verdict = gavelspaceVerdict(gavelspace.projects);
   const note = pendingNote(gavelspace.projects);
+  const withoutGate = passingWithoutGate(gavelspace.projects);
   const lastActivityAt = recent[0]?.createdAt;
   const failingProjects = useMemo(
     () => selectFailing(gavelspace.projects),
@@ -129,7 +130,7 @@ export function OverviewTab() {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div data-testid="overview-verdict-pill">
-            <VerdictBadge outcome={verdict} />
+            <VerdictBadge outcome={verdict} judgedByGate={withoutGate < gavelspace.projects.length} withoutGate={withoutGate} />
           </div>
           {note && (
             <span data-testid="overview-pending-note" className="text-xs text-muted-foreground">

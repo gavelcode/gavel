@@ -28,6 +28,7 @@ function gavelspace(projects: { id: string; verdict: string }[]) {
         key: p.id,
         name: p.id,
         latest_verdict: p.verdict,
+        judged_by_gate: true,
       })),
       created_at: "2025-01-15T10:00:00Z",
     }),

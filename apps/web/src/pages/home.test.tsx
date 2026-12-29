@@ -83,11 +83,25 @@ describe("HomePage (Phase 14)", () => {
     renderHome();
 
     const alphaCard = await screen.findByText("alpha");
-    await user.click(alphaCard.closest("[role='link']")!);
+    await user.click(alphaCard.closest("a")!);
 
     await waitFor(() => {
       expect(screen.getByTestId("gs-detail-stub")).toBeInTheDocument();
     });
+  });
+
+  it("each card is a real link that can be opened in a new tab", async () => {
+    server.use(
+      http.get("/api/v1/gavelspaces", () =>
+        HttpResponse.json(gavelspaceListResponse(["alpha", "beta c"])),
+      ),
+    );
+
+    renderHome();
+
+    const link = await screen.findByRole("link", { name: /beta c/ });
+    expect(link).toHaveAttribute("href", "/gavelspaces/beta%20c");
+    expect(link.tagName).toBe("A");
   });
 
   it("does not redirect when the first page holds one gavelspace and there is more", async () => {

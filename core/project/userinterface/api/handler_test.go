@@ -801,3 +801,15 @@ func TestAKeyThatCannotExistIsAProjectNotFoundOnEveryUpdate(t *testing.T) {
 	require.NoError(t, err)
 	assert.IsType(t, gen.UpdateProjectLanguages404JSONResponse{}, adopted)
 }
+
+func TestTheProjectsSayWhetherAGateJudgedTheirLatestRun(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{items: []projectlist.ProjectSummary{testProjectSummary()}, total: 1}, &fakeGetByKeyFinder{detail: testProjectDetail()})
+
+	listed, err := handler.ListProjects(authContext(), gen.ListProjectsRequestObject{})
+	require.NoError(t, err)
+	assert.True(t, listed.(gen.ListProjects200JSONResponse).Items[0].JudgedByGate)
+
+	got, err := handler.GetProject(authContext(), gen.GetProjectRequestObject{Key: "core"})
+	require.NoError(t, err)
+	assert.True(t, got.(gen.GetProject200JSONResponse).JudgedByGate)
+}

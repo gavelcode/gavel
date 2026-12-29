@@ -146,7 +146,6 @@ export function ProjectDetailPage() {
     }));
 
   const never = project.latestVerdict === "";
-  const noGate = !never && project.qualityGateRules.length === 0;
   const severityCounts = project.severityCounts ?? {};
   const chartData = [
     { name: "Error", value: severityCounts.error ?? 0, fill: "hsl(var(--danger))" },
@@ -171,13 +170,7 @@ export function ProjectDetailPage() {
             <h1 className="font-mono text-2xl font-semibold tracking-tight">
               {project.name}
             </h1>
-            {never ? (
-              <VerdictBadge outcome="" />
-            ) : noGate ? (
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">No quality gate</span>
-            ) : (
-              <VerdictBadge outcome={project.latestVerdict} incomplete={trendCasefiles[0]?.incomplete ?? false} />
-            )}
+            <VerdictBadge outcome={project.latestVerdict} judgedByGate={project.judgedByGate} incomplete={trendCasefiles[0]?.incomplete ?? false} />
           </div>
           <p className="max-w-xl text-label text-muted-foreground">
             {project.key} &middot; Created {timeAgo(project.createdAt)}
@@ -322,7 +315,7 @@ export function ProjectDetailPage() {
                     <span className="text-xs text-muted-foreground">
                       {cf.totalFindings === null ? NOBODY_LOOKED : `${cf.totalFindings} findings`}
                     </span>
-                    <VerdictBadge outcome={cf.verdictOutcome} incomplete={cf.incomplete} />
+                    <VerdictBadge outcome={cf.verdictOutcome} judgedByGate={cf.judgedByGate} incomplete={cf.incomplete} />
                     <AbsoluteBadge absolute={cf.absolute} />
                   </div>
                 </Link>

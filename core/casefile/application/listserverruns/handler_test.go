@@ -355,3 +355,33 @@ func TestHandler_WhenNobodyLookedInAnyRunTheTrendOfFindingsIsUnknownAndNotImprov
 	assert.Nil(t, result.Trend.FindingsChange)
 	assert.Equal(t, listserverruns.Steady, result.Trend.FindingsDirection)
 }
+
+const noGateNote = "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality."
+
+func TestHandler_SaysPassSaysNothingWhenAPassingRunWasJudgedByNoGate(t *testing.T) {
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "a", VerdictOutcome: "pass", JudgedByGate: true},
+		{CommitSHA: "b", VerdictOutcome: "pass"},
+	}}
+	query, err := listserverruns.NewQuery("core", 7)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{noGateNote}, result.Notes)
+}
+
+func TestHandler_HasNoNoteWhenEveryPassingRunWasJudgedByAGateOrFailed(t *testing.T) {
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
+		{CommitSHA: "a", VerdictOutcome: "pass", JudgedByGate: true},
+		{CommitSHA: "b", VerdictOutcome: "fail"},
+	}}
+	query, err := listserverruns.NewQuery("core", 7)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Notes)
+}

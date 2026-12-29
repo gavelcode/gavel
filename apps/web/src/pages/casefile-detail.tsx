@@ -89,7 +89,7 @@ export function CaseFileDetailPage() {
         <Link to={backLink.to} aria-label={backLink.label} className="text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-5 w-5" />
         </Link>
-        {caseFile && <VerdictBadge outcome={caseFile.verdictOutcome} incomplete={caseFile.rulings.some((ruling) => ruling.state === "incomplete")} />}
+        {caseFile && <VerdictBadge outcome={caseFile.verdictOutcome} judgedByGate={caseFile.judgedByGate} incomplete={caseFile.rulings.some((ruling) => ruling.state === "incomplete")} />}
         {caseFile && <AbsoluteBadge absolute={caseFile.absolute} />}
       </div>
 

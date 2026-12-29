@@ -37,6 +37,7 @@ type Verdict struct {
 	StartedAt    time.Time
 	CommitSeenAt time.Time
 	Outcome      string
+	JudgedByGate bool
 	Rulings      []Ruling
 }
 

@@ -445,9 +445,11 @@ type CaseFile struct {
 	ExistingFindings int32              `json:"existing_findings"`
 	Id               openapi_types.UUID `json:"id"`
 
-	Incomplete  bool               `json:"incomplete"`
-	NewFindings int32              `json:"new_findings"`
-	ProjectId   openapi_types.UUID `json:"project_id"`
+	Incomplete bool `json:"incomplete"`
+
+	JudgedByGate bool               `json:"judged_by_gate"`
+	NewFindings  int32              `json:"new_findings"`
+	ProjectId    openapi_types.UUID `json:"project_id"`
 
 	ProjectKey       string `json:"project_key"`
 	ResolvedFindings int32  `json:"resolved_findings"`
@@ -469,9 +471,11 @@ type CaseFileDetail struct {
 	ExistingFindings int32              `json:"existing_findings"`
 	Id               openapi_types.UUID `json:"id"`
 
-	Incomplete  bool               `json:"incomplete"`
-	NewFindings int32              `json:"new_findings"`
-	ProjectId   openapi_types.UUID `json:"project_id"`
+	Incomplete bool `json:"incomplete"`
+
+	JudgedByGate bool               `json:"judged_by_gate"`
+	NewFindings  int32              `json:"new_findings"`
+	ProjectId    openapi_types.UUID `json:"project_id"`
 
 	ProjectKey       string   `json:"project_key"`
 	ResolvedFindings int32    `json:"resolved_findings"`
@@ -687,7 +691,9 @@ type GateCondition struct {
 
 type GateResult struct {
 	Conditions *[]GateCondition `json:"conditions,omitempty"`
-	Passed     bool             `json:"passed"`
+
+	JudgedByGate bool `json:"judged_by_gate"`
+	Passed       bool `json:"passed"`
 }
 
 type Gavelspace struct {
@@ -710,9 +716,11 @@ type GavelspaceList struct {
 type GavelspaceProject struct {
 	DefaultBranch string             `json:"default_branch"`
 	Id            openapi_types.UUID `json:"id"`
-	Key           string             `json:"key"`
-	LatestVerdict string             `json:"latest_verdict"`
-	Name          string             `json:"name"`
+
+	JudgedByGate  bool   `json:"judged_by_gate"`
+	Key           string `json:"key"`
+	LatestVerdict string `json:"latest_verdict"`
+	Name          string `json:"name"`
 }
 
 type Health struct {
@@ -893,9 +901,11 @@ type Project struct {
 	CreatedAt     time.Time          `json:"created_at"`
 	DefaultBranch string             `json:"default_branch"`
 	Id            openapi_types.UUID `json:"id"`
-	Key           string             `json:"key"`
-	LatestVerdict string             `json:"latest_verdict"`
-	Name          string             `json:"name"`
+
+	JudgedByGate  bool   `json:"judged_by_gate"`
+	Key           string `json:"key"`
+	LatestVerdict string `json:"latest_verdict"`
+	Name          string `json:"name"`
 
 	TotalFindings *int32 `json:"total_findings"`
 }
@@ -904,10 +914,12 @@ type ProjectDetail struct {
 	CreatedAt     time.Time          `json:"created_at"`
 	DefaultBranch string             `json:"default_branch"`
 	Id            openapi_types.UUID `json:"id"`
-	Key           string             `json:"key"`
-	Languages     []string           `json:"languages"`
-	LatestVerdict string             `json:"latest_verdict"`
-	Name          string             `json:"name"`
+
+	JudgedByGate  bool     `json:"judged_by_gate"`
+	Key           string   `json:"key"`
+	Languages     []string `json:"languages"`
+	LatestVerdict string   `json:"latest_verdict"`
+	Name          string   `json:"name"`
 
 	QualityGateDecided bool              `json:"quality_gate_decided"`
 	QualityGateRules   []ProjectRuleView `json:"quality_gate_rules"`

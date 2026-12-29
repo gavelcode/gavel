@@ -144,17 +144,52 @@ test("an incomplete run says Incomplete next to its verdict, in the run and in i
   await expect(page.getByText("Incomplete", { exact: true })).toHaveCount(2);
 });
 
-test.describe("a project without a quality gate", () => {
-  test("says there is no gate instead of passing", async ({ page }) => {
+test.describe("a run that no gate judged", () => {
+  test("says there is no gate instead of passing, in the header and in each of its two recent runs", async ({ page }) => {
     await page.goto(`/projects/${UNGATED}`);
-    await expect(page.getByText("No quality gate", { exact: true })).toBeVisible();
+    await expect(page.getByText("No quality gate", { exact: true })).toHaveCount(3);
+    await expect(page.getByText("Passed", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Quality gate rules")).toHaveCount(0);
+  });
+
+  test("the page of its run says the same in its header", async ({ page }) => {
+    await page.goto(`/casefiles/${ids.ungated}`);
+    await expect(page.getByText("No quality gate", { exact: true })).toBeVisible();
   });
 
   test("and its pull request says the same, not that it passed", async ({ page }) => {
     await page.goto(`/pr-checks/${ids.pleading}`);
     await expect(page.getByText("No quality gate", { exact: true })).toBeVisible();
-    await expect(page.getByText("This project has no quality gate, so no rule judged this pull request.")).toBeVisible();
+    await expect(page.getByText("No quality gate judged this pull request, so nothing was demanded of it.")).toBeVisible();
     await expect(page.getByText("Quality gate passed")).toHaveCount(0);
+  });
+
+  test("PR Checks lists its pull request without Passed", async ({ page }) => {
+    await page.goto(`/gavelspaces/${SPACE}/pr-checks`);
+    const row = page.getByText("Round half even").locator("xpath=ancestor::a[1]");
+    await expect(row).toContainText("No quality gate");
+    await expect(row).not.toContainText("Passed");
+  });
+
+  test("Case Files lists its run without Passed, and a run a gate judged keeps Passed", async ({ page }) => {
+    await page.goto(`/gavelspaces/${SPACE}/case-files`);
+    const ungated = page.locator("tr", { hasText: hex(8005).slice(0, 7) });
+    await expect(ungated).toContainText("No quality gate");
+    await expect(ungated).not.toContainText("Passed");
+    await expect(page.locator("tr", { hasText: hex(8003).slice(0, 7) })).not.toContainText("No quality gate");
+  });
+
+  test("Projects lists its project without Passed", async ({ page }) => {
+    await page.goto(`/gavelspaces/${SPACE}/projects`);
+    const row = page.locator("tr", { hasText: UNGATED });
+    await expect(row).toContainText("No quality gate");
+    await expect(row).not.toContainText("Passed");
+  });
+
+  test("the overview, its pill and its recent activity do not say Passed for it", async ({ page }) => {
+    await page.goto(`/gavelspaces/${SPACE}`);
+    const feed = page.getByTestId("activity-feed-row").filter({ hasText: hex(8005).slice(0, 7) });
+    await expect(feed).toContainText("No quality gate");
+    await expect(page.getByTestId("project-strip-card").filter({ hasText: UNGATED })).toContainText("No quality gate");
   });
 });

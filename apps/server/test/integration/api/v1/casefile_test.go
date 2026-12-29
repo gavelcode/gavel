@@ -163,3 +163,17 @@ func TestFindingsHistory_AcceptsTheLimitsOfTheWindow(t *testing.T) {
 		require.Equal(t, http.StatusOK, res.Code, "days=%s: %s", days, res.Body.String())
 	}
 }
+
+func TestGetCaseFile_AlwaysSaysWhetherAGateJudgedTheRun(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	caseFileID := seedCaseFile(f, uuid.NewString())
+
+	res := f.do(t, http.MethodGet, "/casefiles/"+caseFileID, nil, cookie)
+
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var body map[string]any
+	mustDecode(t, res.Body.Bytes(), &body)
+	require.Contains(t, body, "judged_by_gate")
+	require.Equal(t, false, body["judged_by_gate"])
+}

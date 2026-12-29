@@ -87,7 +87,7 @@ export function CaseFilesTab() {
                     </td>
                     <td className="px-4 py-3">
                       <span className="inline-flex items-center gap-2">
-                        <VerdictBadge outcome={cf.verdictOutcome} incomplete={cf.incomplete} />
+                        <VerdictBadge outcome={cf.verdictOutcome} judgedByGate={cf.judgedByGate} incomplete={cf.incomplete} />
                         <AbsoluteBadge absolute={cf.absolute} />
                       </span>
                     </td>

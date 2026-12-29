@@ -16,6 +16,10 @@ export function gavelspaceVerdict(projects: ProjectRef[]): string {
   return "pass";
 }
 
+export function passingWithoutGate(projects: ProjectRef[]): number {
+  return projects.filter((p) => p.latestVerdict === "pass" && !p.judgedByGate).length;
+}
+
 export function pendingNote(projects: ProjectRef[]): string {
   const unjudged = withoutVerdict(projects);
   if (gavelspaceVerdict(projects) !== "" || unjudged.length === 0 || unjudged.length === projects.length) {

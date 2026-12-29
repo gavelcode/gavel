@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "condition.go",
         "errors.go",
+        "gate.go",
         "outcome.go",
         "result.go",
         "ruling.go",
@@ -24,6 +25,7 @@ go_test(
     srcs = [
         "accepts_test.go",
         "condition_test.go",
+        "gate_test.go",
         "outcome_test.go",
         "result_test.go",
         "ruling_test.go",

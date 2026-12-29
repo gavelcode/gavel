@@ -1,0 +1,71 @@
+contexts:
+  organization:
+    kind: generic
+    does: Keeps the organizations of a server, their people and what each one may do.
+    words:
+      Tenant: An organization. The web and the documents say organization.
+      User: A person of one tenant.
+      Role: The set of permissions a person has in their tenant.
+
+  authentication:
+    kind: generic
+    does: Knows who is asking, by password, session or API token.
+    words:
+      PasswordCredential: The password of a person, who set it and the failed attempts against it.
+      Session: A login in the web, tied to the password it was opened with.
+      APIToken: A secret with scopes and an end, for the CLI and for CI.
+    shares: [organization]
+    asks: [organization]
+
+  project:
+    kind: supporting
+    does: Registers projects, the gate in force for each one and the group it belongs to.
+    words:
+      Project: What a server knows of a part of a repository, with its pattern, its followed branch and its gate.
+      Gavelspace: A named group of projects. A project belongs to one at most.
+      TargetPattern: The Bazel pattern whose targets make a project.
+    shares: [organization]
+
+  workspace:
+    kind: supporting
+    does: Reads, creates and validates what a repository declares in gavel.yaml and architecture.yml.
+    words:
+      Declaration: What gavel.yaml says, with its projects as they are written there.
+      Workspace: What the file says of the whole repository, such as the server and the Bazel configs.
+      Plan: The tools, bridges and coverage options chosen to analyse one project.
+      Bridge: An analyzer of the repository itself whose findings Gavel reads.
+    shares: [organization, project]
+    asks: [project]
+
+  casefile:
+    kind: core
+    does: Collects the evidence of a run, compares it with what was accepted and gives a verdict.
+    words:
+      CaseFile: One run of one project over one commit, with its evidence and, once judged, its verdict.
+      Evidence: What one tool reported in a run.
+      Finding: One problem that a tool reports in a file.
+      Standing: What is known of a project at one moment, that is its findings, its violations and its coverage.
+      Baseline: The standing that was accepted for a branch. What is not in it is new.
+      Dossier: The evidence of a run put together by kind, ready to be judged.
+      Circumstances: What the judge must know of how the run was made, such as tests that failed or a run over part of the project.
+      Gate: The rules that decide whether a run passes.
+      Ruling: What the gate says of one kind of evidence.
+      Changes: What is new, what was already there and what was fixed since the baseline.
+      Offer: What a judged run proposes to the baseline.
+    shares: [organization, project]
+    asks: [project, workspace]
+
+  pleading:
+    kind: supporting
+    does: Follows a pull request and the run that judged it.
+    words:
+      Pleading: A pull request. The web, GitHub and the documents say pull request.
+      Proposal: What the pull request asks for, from which branch to which one and by whom.
+      JudgedRun: The run whose verdict the pull request shows.
+    shares: [organization, project]
+    asks: [project, casefile]
+
+reopen_when:
+  casefile: Evidence arrives by another way than the Gavel CLI, or the CLI stops judging.
+  project: The groups of projects get people, permissions or a gate of their own.
+  authentication: Single sign-on, or what comes after it, always changes organization too.

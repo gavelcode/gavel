@@ -251,6 +251,12 @@ func TestReasonOfAValidationKeepsTheMeaningOfTheRefusal(t *testing.T) {
 		"field and reason":   {"invalid pleading: has a control character", "pleading: has a control character"},
 		"a quoted value":     {`invalid role: "invalid x query" is not a role`, `role: "invalid x query" is not a role`},
 		"query then a field": {"invalid x query: invalid role: unknown", "role: unknown"},
+		"same field twice":   {"email: email: domain must contain a dot", "email: domain must contain a dot"},
+		"field then reason":  {"password: password: password must not be blank", "password: password must not be blank"},
+		"words before field": {"new user: user: display name has more than 100 characters", "user: display name has more than 100 characters"},
+		"project":            {"new project: project: key must be 1-64 characters", "project: key must be 1-64 characters"},
+		"invalid new user":   {"invalid new user: invalid user: display name is blank", "user: display name is blank"},
+		"alike ending only":  {"superuser: user: must exist", "superuser: user: must exist"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

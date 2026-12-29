@@ -74,7 +74,22 @@ func inTheWordsOfThePerson(text string) string {
 	if len(kept) == 0 {
 		return text
 	}
-	return strings.Join(kept, ": ")
+	return strings.Join(withoutRepeats(kept), ": ")
+}
+
+func withoutRepeats(segments []string) []string {
+	distinct := make([]string, 0, len(segments))
+	for at, segment := range segments {
+		if at < len(segments)-1 && endsWithWords(segment, segments[at+1]) {
+			continue
+		}
+		distinct = append(distinct, segment)
+	}
+	return distinct
+}
+
+func endsWithWords(segment, tail string) bool {
+	return segment == tail || strings.HasSuffix(segment, " "+tail)
 }
 
 func namesTheRequest(segment string) bool {

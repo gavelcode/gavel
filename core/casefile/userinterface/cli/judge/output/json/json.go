@@ -190,7 +190,7 @@ func Write(writer io.Writer, results []judgeworkspace.ProjectResult) error {
 
 func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 	var covPct *float64
-	if !result.CoverageSkipped && !result.NoCoverageData {
+	if result.CoverageMeasured() {
 		covPct = &result.CoveragePercent
 	}
 	var startedAt string
@@ -236,7 +236,7 @@ func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {
 }
 
 func toFileCoverageDTOs(result judgeworkspace.ProjectResult) []fileCoverageDTO {
-	if result.CoverageSkipped || result.NoCoverageData {
+	if !result.CoverageMeasured() {
 		return nil
 	}
 	previous := previousPercents(result.PreviousCoverageByFile)
@@ -329,7 +329,7 @@ func toViolationDTOs(result judgeworkspace.ProjectResult) []violationDTO {
 }
 
 func buildCoverageTree(result judgeworkspace.ProjectResult) *tree.CoverageNode {
-	if result.CoverageSkipped || result.NoCoverageData {
+	if !result.CoverageMeasured() {
 		return nil
 	}
 	files := make([]tree.FileCoverage, 0, len(result.CoverageByFile))

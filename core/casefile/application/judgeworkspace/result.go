@@ -54,6 +54,12 @@ type ProjectResult struct {
 	NotJudged                 string
 }
 
+func (r ProjectResult) Judged() bool { return r.NotJudged == "" }
+
+func (r ProjectResult) CoverageMeasured() bool {
+	return r.Judged() && !r.CoverageSkipped && !r.NoCoverageData
+}
+
 func (r ProjectResult) WithoutQualityGate() bool {
 	return !slices.ContainsFunc(r.Rulings, func(ruling finalize.RulingView) bool {
 		return ruling.Subtype != evidence.SubtypeToolExecution.String() && ruling.Subtype != evidence.SubtypeTests.String()
@@ -102,7 +108,7 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 	for _, note := range r.Notes() {
 		stored.Notes = append(stored.Notes, storedverdicts.Note{Code: string(note.Code()), Text: note.Text()})
 	}
-	if !r.CoverageSkipped && !r.NoCoverageData {
+	if r.CoverageMeasured() {
 		coverage := r.CoveragePercent
 		stored.CoveragePercent = &coverage
 	}

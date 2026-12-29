@@ -246,7 +246,7 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts 
 				return err
 			}
 		}
-		if projResult.NotJudged != "" {
+		if !projResult.Judged() {
 			if _, err := fmt.Fprint(writer, render.NotJudgedVerdict(projResult.Name, elapsed)); err != nil {
 				return err
 			}

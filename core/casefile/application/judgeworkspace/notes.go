@@ -68,7 +68,7 @@ const (
 )
 
 func (r ProjectResult) Notes() []Note {
-	if r.NotJudged != "" {
+	if !r.Judged() {
 		return []Note{{code: NoteNotJudged, text: sentence(fmt.Sprintf("Project %s was not judged: %s", r.Name, firstLine(r.NotJudged)))}}
 	}
 	var notes []Note

@@ -139,3 +139,27 @@ func TestAProjectSaysOnceWhetherItsAnalysisIsIncomplete(t *testing.T) {
 	assert.True(t, failed.Stored().AnalysisIncomplete)
 	assert.False(t, complete.Stored().AnalysisIncomplete)
 }
+
+func TestAProjectThatWasNotJudgedHasNoCoverageMeasured(t *testing.T) {
+	cases := map[string]struct {
+		result   judgeworkspace.ProjectResult
+		judged   bool
+		measured bool
+	}{
+		"judged with data":      {result: judgeworkspace.ProjectResult{CoveragePercent: 80}, judged: true, measured: true},
+		"judged with a zero":    {result: judgeworkspace.ProjectResult{}, judged: true, measured: true},
+		"quick":                 {result: judgeworkspace.ProjectResult{CoverageSkipped: true}, judged: true},
+		"judged without data":   {result: judgeworkspace.ProjectResult{NoCoverageData: true}, judged: true},
+		"not judged":            {result: judgeworkspace.ProjectResult{NotJudged: "no target"}},
+		"not judged, with data": {result: judgeworkspace.ProjectResult{NotJudged: "no target", CoveragePercent: 80}},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, each.judged, each.result.Judged())
+			assert.Equal(t, each.measured, each.result.CoverageMeasured())
+			if !each.measured {
+				assert.Nil(t, each.result.Stored().CoveragePercent)
+			}
+		})
+	}
+}

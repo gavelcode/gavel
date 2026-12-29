@@ -664,6 +664,16 @@ func TestRunLintFile_AFileNoBazelTargetBuildsIsAnAnswerNotAnError(t *testing.T) 
 	assert.Equal(t, message, result)
 }
 
+func TestRunLintFile_AFileNobodyAnalysesIsAnAnswerNotAnError(t *testing.T) {
+	message := "No analyzer of api-gateway looks at plain/x.txt: no finding is not a clean file."
+	document := `{"projects":[],"nobody_analyses":{"file":"plain/x.txt","message":"` + message + `"}}`
+
+	result, err := runLintFile(context.Background(), fakeCLIWithExitCode(t, document, 1), LintFileInput{File: "plain/x.txt"})
+
+	require.NoError(t, err)
+	assert.Equal(t, message, result)
+}
+
 func TestRunLintFile_AFailureThatWordsLookLikeNoTargetBuildsIsStillAnError(t *testing.T) {
 	_, err := runLintFile(context.Background(), fakeCLIFailing(t, "no Bazel target builds README.md: say anything"), LintFileInput{File: "README.md"})
 

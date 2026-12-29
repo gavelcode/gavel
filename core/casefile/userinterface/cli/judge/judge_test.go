@@ -2771,6 +2771,40 @@ func TestRun_AFileNoBazelTargetBuildsIsAnsweredAsAFieldOfTheJSONWithTheSameFailu
 	assert.Empty(t, document.Projects)
 }
 
+func TestRun_AFileNobodyAnalysesIsAnsweredAsAFieldOfTheJSONAndAsTheNoteSaysIt(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
+	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core:f"}
+	dependencies.collectEvH = collectevidence.NewHandler(nil, nil, nil, nil, nil, nil)
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(io.Discard)
+	cmd.SilenceUsage = true
+	cmd.SilenceErrors = true
+	cmd.SetArgs([]string{"--target-file=main.go", "--json"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err, "the exit code is the one of a failure, as for a file no target builds")
+	var document struct {
+		Projects       []any `json:"projects"`
+		NobodyAnalyses *struct {
+			File    string `json:"file"`
+			Message string `json:"message"`
+		} `json:"nobody_analyses"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &document))
+	require.NotNil(t, document.NobodyAnalyses)
+	assert.Equal(t, "main.go", document.NobodyAnalyses.File)
+	assert.Equal(t, "No analyzer of core looks at main.go: no finding is not a clean file.", document.NobodyAnalyses.Message)
+	assert.Equal(t, err.Error(), document.NobodyAnalyses.Message)
+	assert.Empty(t, document.Projects)
+}
+
 type deps struct {
 	submitH          *submit.Handler
 	collectEvH       *collectevidence.Handler

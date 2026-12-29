@@ -187,6 +187,10 @@
 
 ### CLI
 
+- **Fixed: `gavel lint --target-file` of a file that no analyzer looks at says
+  so** (`nobody_analyses` in the JSON, which `gavel_lint_file` prints) instead
+  of failing with "at least one evidence is required"; a project without
+  analyzers or tests says to enable tools for it in `gavel.yaml`.
 - **Fixed: a bridge with nothing to analyse in a `--target-file` run no longer
   fails the verdict**; in a whole run it still does, with the reason it gave.
   A file of the root package has the target `//:all`, so `gavel lint

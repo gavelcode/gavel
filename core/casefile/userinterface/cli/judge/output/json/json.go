@@ -148,19 +148,28 @@ type projectDTO struct {
 }
 
 type responseDTO struct {
-	Projects       []projectDTO       `json:"projects"`
-	NoTargetBuilds *noTargetBuildsDTO `json:"no_target_builds,omitempty"`
+	Projects       []projectDTO   `json:"projects"`
+	NoTargetBuilds *fileAnswerDTO `json:"no_target_builds,omitempty"`
+	NobodyAnalyses *fileAnswerDTO `json:"nobody_analyses,omitempty"`
 }
 
-type noTargetBuildsDTO struct {
+type fileAnswerDTO struct {
 	File    string `json:"file"`
 	Message string `json:"message"`
 }
 
 func WriteNoTargetBuilds(writer io.Writer, file, message string) error {
+	return writeFileAnswer(writer, file, responseDTO{Projects: []projectDTO{}, NoTargetBuilds: &fileAnswerDTO{File: file, Message: message}})
+}
+
+func WriteNobodyAnalyses(writer io.Writer, file, message string) error {
+	return writeFileAnswer(writer, file, responseDTO{Projects: []projectDTO{}, NobodyAnalyses: &fileAnswerDTO{File: file, Message: message}})
+}
+
+func writeFileAnswer(writer io.Writer, file string, answer responseDTO) error {
 	enc := encjson.NewEncoder(writer)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(responseDTO{Projects: []projectDTO{}, NoTargetBuilds: &noTargetBuildsDTO{File: file, Message: message}}); err != nil {
+	if err := enc.Encode(answer); err != nil {
 		return fmt.Errorf("write the answer for %s: %w", file, err)
 	}
 	return nil

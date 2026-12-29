@@ -103,6 +103,12 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 				return fmt.Errorf("write the answer for %s: %w", unbuilt.File, written)
 			}
 		}
+		var nobody judgeworkspace.NobodyAnalysesFileError
+		if opts.JSONOutput && errors.As(err, &nobody) {
+			if written := outputjson.WriteNobodyAnalyses(writer, nobody.File, err.Error()); written != nil {
+				return fmt.Errorf("write the answer for %s: %w", nobody.File, written)
+			}
+		}
 		return explained(err)
 	}
 

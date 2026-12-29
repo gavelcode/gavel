@@ -54,6 +54,7 @@ func isBridge(provenance string) bool { return evidencedto.IsBridge(provenance) 
 type lintResponse struct {
 	Projects       []lintProject   `json:"projects"`
 	NoTargetBuilds *noTargetBuilds `json:"no_target_builds,omitempty"`
+	NobodyAnalyses *noTargetBuilds `json:"nobody_analyses,omitempty"`
 }
 
 type noTargetBuilds struct {
@@ -99,6 +100,9 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 	}
 	if resp.NoTargetBuilds != nil {
 		return resp.NoTargetBuilds.Message, nil
+	}
+	if resp.NobodyAnalyses != nil {
+		return resp.NobodyAnalyses.Message, nil
 	}
 
 	file := input.File

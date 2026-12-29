@@ -5,6 +5,8 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strings"
+	"unicode"
 )
 
 const maxPercentage = 100
@@ -59,7 +61,7 @@ func (rule Rule) validateConditions() error {
 func (rule Rule) validateParameters() error {
 	for _, name := range slices.Sorted(maps.Keys(rule.thresholds)) {
 		if !slices.Contains(strategyThresholds[rule.strategy], name) {
-			return fmt.Errorf("%w: strategy %q does not use threshold %q", ErrInvalidRule, rule.strategy, name)
+			return fmt.Errorf("%w: strategy %q does not use threshold %q", ErrInvalidRule, rule.strategy, Vocabulary{}.PublishedName(name))
 		}
 	}
 	if rule.forbidden != nil && rule.strategy != StrategyForbiddenList {
@@ -72,7 +74,7 @@ func (rule Rule) validateSeverityCounts() error {
 	for _, name := range strategyThresholds[StrategyCountBySeverity] {
 		value, found := rule.thresholds[name]
 		if !found {
-			return fmt.Errorf("%w: threshold %q is required", ErrInvalidRule, name)
+			return fmt.Errorf("%w: threshold %q is required", ErrInvalidRule, Vocabulary{}.PublishedName(name))
 		}
 		if err := validateCount(name, value); err != nil {
 			return err
@@ -115,7 +117,21 @@ func (limit Limit) Whole() int { return limit.whole }
 
 func validateCount(name string, value float64) error {
 	if math.IsNaN(value) || value != math.Trunc(value) || value < 0 || value > math.MaxInt32 {
-		return fmt.Errorf("%w: threshold %q must be a whole number between 0 and %d", ErrInvalidRule, name, math.MaxInt32)
+		return fmt.Errorf("%w: threshold %q must be a whole number between 0 and %d", ErrInvalidRule, Vocabulary{}.PublishedName(name), math.MaxInt32)
 	}
 	return nil
+}
+
+func (Vocabulary) PublishedName(threshold string) string {
+	var named strings.Builder
+	for position, letter := range threshold {
+		if unicode.IsUpper(letter) {
+			if position > 0 {
+				named.WriteByte('_')
+			}
+			letter = unicode.ToLower(letter)
+		}
+		named.WriteRune(letter)
+	}
+	return named.String()
 }

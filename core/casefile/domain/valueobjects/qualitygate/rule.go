@@ -19,7 +19,7 @@ type RuleOption func(*Rule) error
 func WithMinResolved(n int) RuleOption {
 	return func(r *Rule) error {
 		if n < 0 {
-			return fmt.Errorf("%w: minResolved must not be negative", ErrInvalidRule)
+			return fmt.Errorf("%w: min_resolved must not be negative", ErrInvalidRule)
 		}
 		r.minResolved = &n
 		return nil

@@ -14,8 +14,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProjectList'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
     post:
       summary: Create a project (admin only)
       description: |
@@ -64,8 +68,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProjectDetail'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
 

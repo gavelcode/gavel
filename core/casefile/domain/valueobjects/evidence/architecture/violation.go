@@ -24,7 +24,7 @@ func NewViolation(rule, sourcePkg, targetPkg, message string, opts ...ViolationO
 		return Violation{}, fmt.Errorf("%w: rule must not be empty", ErrInvalidViolation)
 	}
 	if strings.TrimSpace(sourcePkg) == "" {
-		return Violation{}, fmt.Errorf("%w: sourcePkg must not be empty", ErrInvalidViolation)
+		return Violation{}, fmt.Errorf("%w: source_pkg must not be empty", ErrInvalidViolation)
 	}
 	if strings.TrimSpace(message) == "" {
 		return Violation{}, fmt.Errorf("%w: message must not be empty", ErrInvalidViolation)

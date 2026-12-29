@@ -122,10 +122,10 @@ func TestPolicyRefusesAParameterThatWasNotGiven(t *testing.T) {
 			input: gateinput.StrategyInput{Type: gateinput.StrategyTypeMaxViolations, MaxViolations: &gateinput.MaxViolations{}}, named: `"max" is required`},
 		{name: "count by severity without max error", subtype: "code_quality",
 			input: gateinput.StrategyInput{Type: gateinput.StrategyTypeCountBySeverity,
-				CountBySeverity: &gateinput.CountBySeverity{MaxWarning: whole(0), MaxNote: whole(0)}}, named: `"maxError" is required`},
+				CountBySeverity: &gateinput.CountBySeverity{MaxWarning: whole(0), MaxNote: whole(0)}}, named: `"max_error" is required`},
 		{name: "count by severity without max note", subtype: "code_quality",
 			input: gateinput.StrategyInput{Type: gateinput.StrategyTypeCountBySeverity,
-				CountBySeverity: &gateinput.CountBySeverity{MaxError: whole(0), MaxWarning: whole(0)}}, named: `"maxNote" is required`},
+				CountBySeverity: &gateinput.CountBySeverity{MaxError: whole(0), MaxWarning: whole(0)}}, named: `"max_note" is required`},
 	}
 
 	for _, testCase := range tests {

@@ -54,7 +54,7 @@ func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobject
 		return Project{}, fmt.Errorf("%w: name must not be empty", valueobjects.ErrInvalidProject)
 	}
 	if targetPattern.IsZero() {
-		return Project{}, fmt.Errorf("%w: targetPattern must not be empty", valueobjects.ErrInvalidProject)
+		return Project{}, fmt.Errorf("%w: target_pattern must not be empty", valueobjects.ErrInvalidProject)
 	}
 	if registeredAt.IsZero() {
 		return Project{}, fmt.Errorf("%w: registeredAt must not be zero", valueobjects.ErrInvalidProject)

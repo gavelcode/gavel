@@ -733,7 +733,7 @@ func TestAGateRuleThatLacksItsParametersIsRefusedAndNamed(t *testing.T) {
 		{name: "max violations without max", subtype: "architecture",
 			strategy: gen.QualityGateStrategy{Type: "max_violations", MaxViolations: &gen.MaxViolationsStrategy{}}, named: `"max" is required`},
 		{name: "count by severity with only max error", subtype: "code_quality",
-			strategy: gen.QualityGateStrategy{Type: "count_by_severity", CountBySeverity: &gen.CountBySeverityStrategy{MaxError: wire.Of(int32(3))}}, named: `"maxWarning" is required`},
+			strategy: gen.QualityGateStrategy{Type: "count_by_severity", CountBySeverity: &gen.CountBySeverityStrategy{MaxError: wire.Of(int32(3))}}, named: `"max_warning" is required`},
 		{name: "parameters of another strategy", subtype: "code_quality",
 			strategy: gen.QualityGateStrategy{Type: "zero_tolerance", MinPercentage: &gen.MinPercentageStrategy{Min: wire.Of(50.0)}}, named: "min_percentage does not belong"},
 	}

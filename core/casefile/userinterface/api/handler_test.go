@@ -1451,7 +1451,7 @@ func TestFinalizeCaseFile_ConcurrentChangeReturns409WithItsOwnText(t *testing.T)
 	require.NoError(t, err)
 	conflict, ok := resp.(gen.FinalizeCaseFile409JSONResponse)
 	require.True(t, ok, "expected 409, got %T", resp)
-	assert.Contains(t, conflict.Title, "changed concurrently")
+	assert.Contains(t, conflict.Title, "sending it again is safe")
 	assert.NotContains(t, conflict.Title, "already judged")
 }
 

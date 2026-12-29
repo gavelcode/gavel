@@ -52,7 +52,7 @@ func NewCommand(
 		return Command{}, fmt.Errorf("%w: project id: %w", ErrInvalidCommand, err)
 	}
 	if strings.TrimSpace(commitSHA) == "" {
-		return Command{}, fmt.Errorf("%w: commitSHA must not be empty", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: commit_sha must not be empty", ErrInvalidCommand)
 	}
 	if strings.TrimSpace(branch) == "" {
 		return Command{}, fmt.Errorf("%w: branch must not be empty", ErrInvalidCommand)

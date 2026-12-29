@@ -21,7 +21,7 @@ type TargetPattern struct {
 
 func NewTargetPattern(value string) (TargetPattern, error) {
 	if !isTargetPattern(value) {
-		return TargetPattern{}, fmt.Errorf("%w: targetPattern must be a valid Bazel pattern (e.g. //pkg/...)", ErrInvalidProject)
+		return TargetPattern{}, fmt.Errorf("%w: target_pattern must be a valid Bazel pattern (e.g. //pkg/...)", ErrInvalidProject)
 	}
 	return TargetPattern{value: value}, nil
 }

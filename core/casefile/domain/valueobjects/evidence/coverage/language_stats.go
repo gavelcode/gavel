@@ -15,13 +15,13 @@ type LanguageStats struct {
 
 func NewLanguageStats(lang language.Language, totalLines, coveredLines int) (LanguageStats, error) {
 	if totalLines < 0 {
-		return LanguageStats{}, fmt.Errorf("%w: totalLines must be >= 0", ErrInvalidLanguageStats)
+		return LanguageStats{}, fmt.Errorf("%w: total_lines must be >= 0", ErrInvalidLanguageStats)
 	}
 	if coveredLines < 0 {
-		return LanguageStats{}, fmt.Errorf("%w: coveredLines must be >= 0", ErrInvalidLanguageStats)
+		return LanguageStats{}, fmt.Errorf("%w: covered_lines must be >= 0", ErrInvalidLanguageStats)
 	}
 	if coveredLines > totalLines {
-		return LanguageStats{}, fmt.Errorf("%w: coveredLines must be <= totalLines", ErrInvalidLanguageStats)
+		return LanguageStats{}, fmt.Errorf("%w: covered_lines must be <= total_lines", ErrInvalidLanguageStats)
 	}
 
 	return LanguageStats{

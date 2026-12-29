@@ -24,7 +24,10 @@ func (h *Handler) ListMyTokens(ctx context.Context, req gen.ListMyTokensRequestO
 		return gen.ListMyTokens401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
 
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListMyTokens400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
+	}
 	q, err := listmytokens.NewQuery(principal.UserID, h.deps.Now(), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("build the query of my tokens: %w", err)
@@ -60,7 +63,7 @@ func (h *Handler) CreateMyToken(ctx context.Context, req gen.CreateMyTokenReques
 	if req.Body.ExpiresInDays != nil {
 		asked, err := issuetoken.DurationOfDays(*req.Body.ExpiresInDays)
 		if err != nil {
-			return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		}
 		duration = asked
 	}
@@ -71,13 +74,13 @@ func (h *Handler) CreateMyToken(ctx context.Context, req gen.CreateMyTokenReques
 	}
 	cmd, err := issuetoken.NewCommand(principal.UserID, req.Body.Name, scopes, now, duration, asker)
 	if err != nil {
-		return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	res, err := h.deps.IssueToken.Execute(ctx, cmd)
 	if err != nil {
 		switch apperr.Of(err) {
 		case apperr.Validation:
-			return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		case apperr.Forbidden:
 			_, reason, _ := apperr.ReasonOf(err)
 			return gen.CreateMyToken403JSONResponse(httpx.NewProblem(http.StatusForbidden, reason)), nil
@@ -96,14 +99,14 @@ func (h *Handler) DeleteMyToken(ctx context.Context, req gen.DeleteMyTokenReques
 
 	cmd, err := revoketoken.NewCommand(req.Id.String(), principal.UserID, h.deps.Now())
 	if err != nil {
-		return gen.DeleteMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.DeleteMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if _, err := h.deps.RevokeToken.Execute(ctx, cmd); err != nil {
 		switch apperr.Of(err) {
 		case apperr.NotFound:
 			return gen.DeleteMyToken404JSONResponse{NotFoundJSONResponse: httpx.NotFound("token not found")}, nil
 		case apperr.Validation:
-			return gen.DeleteMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.DeleteMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:
 			return nil, fmt.Errorf("revoke token: %w", err)
 		}
@@ -116,10 +119,13 @@ func (h *Handler) ListUserTokens(ctx context.Context, req gen.ListUserTokensRequ
 	if !ok {
 		return gen.ListUserTokens401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListUserTokens400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
+	}
 	query, err := listtokens.NewQuery(principal.TenantID, req.Id.String(), h.deps.Now(), limit, offset)
 	if err != nil {
-		return gen.ListUserTokens400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.ListUserTokens400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	res, err := h.deps.ListUserTokens.Execute(ctx, query)
 	if err != nil {
@@ -142,7 +148,7 @@ func (h *Handler) RevokeUserTokens(ctx context.Context, req gen.RevokeUserTokens
 	}
 	cmd, err := revokealltokens.NewCommand(principal.TenantID, req.Id.String(), h.deps.Now())
 	if err != nil {
-		return gen.RevokeUserTokens400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.RevokeUserTokens400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	res, err := h.deps.RevokeUserTokens.Execute(ctx, cmd)
 	if err != nil {

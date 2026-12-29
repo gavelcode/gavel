@@ -22,10 +22,13 @@ func (h *Handler) ListUsers(ctx context.Context, req gen.ListUsersRequestObject)
 	if req.Params.Q != nil {
 		text = *req.Params.Q
 	}
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListUsers400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
+	}
 	query, err := listmembers.NewQuery(principal.TenantID, text, limit, offset)
 	if err != nil {
-		return gen.ListUsers400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.ListUsers400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	found, err := h.deps.ListMembers.Execute(ctx, query)
 	if err != nil {
@@ -53,7 +56,7 @@ func (h *Handler) UpdateUser(ctx context.Context, req gen.UpdateUserRequestObjec
 	}
 	command, err := changemember.NewCommand(principal.TenantID, req.Id.String(), role, req.Body.IsActive, h.deps.Now())
 	if err != nil {
-		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	changed, err := h.deps.ChangeMember.Execute(ctx, command)
 	if err != nil {

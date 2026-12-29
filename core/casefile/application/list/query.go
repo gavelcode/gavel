@@ -32,7 +32,7 @@ func NewQuery(rawTenantID string, criteria Criteria, limit, offset int) (Query, 
 		return Query{}, fmt.Errorf("%w: the project is given by its id or by its key, not both", ErrInvalidQuery)
 	}
 	if !hasID && !hasKey && strings.TrimSpace(criteria.Gavelspace) == "" {
-		return Query{}, fmt.Errorf("%w: projectID, project key or gavelspace must be set", ErrInvalidQuery)
+		return Query{}, fmt.Errorf("%w: project_id, project key or gavelspace must be set", ErrInvalidQuery)
 	}
 	var filters Filters
 	var projectKey projectvo.Key

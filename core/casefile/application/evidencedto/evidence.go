@@ -41,7 +41,7 @@ func FromContent(subtype evidence.Subtype, source string, content evidence.Conte
 		return Evidence{}, fmt.Errorf("%w: content subtype %q does not match expected subtype %q", evidence.ErrInvalidEvidence, content.Subtype(), subtype)
 	}
 	if collectedAt.IsZero() {
-		return Evidence{}, fmt.Errorf("%w: collectedAt must not be zero", evidence.ErrInvalidEvidence)
+		return Evidence{}, fmt.Errorf("%w: collected_at must not be zero", evidence.ErrInvalidEvidence)
 	}
 	out := Evidence{
 		ID:          casefileagg.NewEvidenceID(uuid.New()).String(),

@@ -14,7 +14,9 @@ components:
       name: cursor
       in: query
       required: false
-      description: Opaque cursor returned by the previous page's `next_cursor`.
+      description: |
+        Opaque cursor returned by the previous page's `next_cursor`, sent
+        exactly as it came. A cursor that is not one is refused with 400.
       schema:
         type: string
 
@@ -32,7 +34,9 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Forbidden:
-      description: Caller is authenticated but lacks the required role or API token scope.
+      description: |
+        Caller is authenticated but lacks the required role or API token
+        scope, or still has a temporary password to change.
       content:
         application/json:
           schema:

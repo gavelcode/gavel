@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -45,6 +46,9 @@ func RegisterTrends(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runTrends(ctx context.Context, cli *executor.CLI, input TrendsInput) (string, error) {
+	if strings.TrimSpace(input.Project) == "" {
+		return "", errors.New("project must not be empty: name the project to show")
+	}
 	args := []string{"trends", "--project", input.Project}
 	limit := input.Limit
 	if limit == 0 {

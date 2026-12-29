@@ -2926,3 +2926,19 @@ func (f *fakeRemoteServer) FetchBaseline(_ context.Context, projectKey string) (
 	f.fetched = append(f.fetched, projectKey)
 	return &preparebaseline.RemoteBaseline{HasPrevious: true, Fingerprints: map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp1", "fp2"}}}, nil
 }
+
+func TestRun_AFlagGivenEmptyStopsTheRunBeforeAnyAnalysis(t *testing.T) {
+	for _, flag := range []string{"--target-file=", "--project=", "--branch=", "--commit="} {
+		t.Run(flag, func(t *testing.T) {
+			proj := newProject(t, "core", "//core/...")
+			finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
+
+			buf, err := newJudgeCommand(t, finder, flag)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), strings.TrimSuffix(flag, "="))
+			assert.Contains(t, err.Error(), "empty")
+			assert.NotContains(t, buf.String(), "PASS")
+		})
+	}
+}

@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -347,16 +345,6 @@ func TestExecute_ATargetFileOutsideTheWorkspaceStopsTheRunBeforeAnyProject(t *te
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "outside the workspace")
 	assert.NotContains(t, setup.progress.calls, "project started")
-}
-
-func TestExecute_ABlankTargetFileIsRefused(t *testing.T) {
-	setup := newFixture(t)
-	workspace := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a\n"), 0o600))
-
-	_, err := setup.execute(t, workspace, judgeworkspace.WithTargetFile("  "))
-
-	require.EqualError(t, err, "execute: target file must not be empty")
 }
 
 func TestExecute_TheProgressIsToldInOrderAndTheVerdictIsStored(t *testing.T) {

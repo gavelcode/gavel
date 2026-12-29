@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -90,6 +91,9 @@ func lintFileArgs(input LintFileInput) []string {
 }
 
 func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (string, error) {
+	if strings.TrimSpace(input.File) == "" {
+		return "", errors.New("file must not be empty: name the file that changed, relative to the workspace root")
+	}
 	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, lintFileArgs(input)...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel lint: %w", err)

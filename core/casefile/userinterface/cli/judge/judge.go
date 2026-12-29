@@ -91,7 +91,7 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	}
 	runner.log.Debug("resolved workspace", "path", workspace)
 
-	command, err := commandOf(workspace, opts, cmd.Flags().Changed("pr-number"))
+	command, err := commandOf(workspace, opts, cmd.Flags().Changed)
 	if err != nil {
 		return err
 	}
@@ -123,17 +123,13 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	return nil
 }
 
-func commandOf(workspace string, opts RunOptions, numberGiven bool) (judgeworkspace.Command, error) {
-	if numberGiven && opts.PRNumber == 0 {
+func commandOf(workspace string, opts RunOptions, changed func(string) bool) (judgeworkspace.Command, error) {
+	if changed("pr-number") && opts.PRNumber == 0 {
 		return judgeworkspace.Command{}, errors.New("--pr-number must be a positive number")
 	}
 	options := []judgeworkspace.CommandOption{
 		judgeworkspace.WithConfig(opts.Config),
-		judgeworkspace.WithProject(opts.Project),
-		judgeworkspace.WithTargetFile(opts.TargetFile),
 		judgeworkspace.WithServer(opts.ServerURL, opts.ServerToken),
-		judgeworkspace.WithCommit(opts.CommitSHA),
-		judgeworkspace.WithBranch(opts.Branch),
 		judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{
 			Number: opts.PRNumber,
 			Title:  opts.PRTitle,
@@ -142,6 +138,7 @@ func commandOf(workspace string, opts RunOptions, numberGiven bool) (judgeworksp
 			Target: opts.PRTarget,
 		}),
 	}
+	options = append(options, givenOptions(opts, changed)...)
 	if opts.Absolute {
 		options = append(options, judgeworkspace.Absolute())
 	}
@@ -155,6 +152,10 @@ func commandOf(workspace string, opts RunOptions, numberGiven bool) (judgeworksp
 		options = append(options, judgeworkspace.DryRun())
 	}
 	command, err := judgeworkspace.NewCommand(workspace, options...)
+	var empty judgeworkspace.EmptyOptionError
+	if errors.As(err, &empty) {
+		return judgeworkspace.Command{}, fmt.Errorf("--%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", empty.Option)
+	}
 	var invalid judgeworkspace.PullRequestError
 	if errors.As(err, &invalid) {
 		return judgeworkspace.Command{}, errors.New(pullRequestFlagMessage(invalid))
@@ -163,6 +164,23 @@ func commandOf(workspace string, opts RunOptions, numberGiven bool) (judgeworksp
 		return judgeworkspace.Command{}, fmt.Errorf("build the judge command: %w", err)
 	}
 	return command, nil
+}
+
+func givenOptions(opts RunOptions, changed func(string) bool) []judgeworkspace.CommandOption {
+	var given []judgeworkspace.CommandOption
+	if changed("project") || opts.Project != "" {
+		given = append(given, judgeworkspace.WithProject(opts.Project))
+	}
+	if changed("target-file") || opts.TargetFile != "" {
+		given = append(given, judgeworkspace.WithTargetFile(opts.TargetFile))
+	}
+	if changed("commit") || opts.CommitSHA != "" {
+		given = append(given, judgeworkspace.WithCommit(opts.CommitSHA))
+	}
+	if changed("branch") || opts.Branch != "" {
+		given = append(given, judgeworkspace.WithBranch(opts.Branch))
+	}
+	return given
 }
 
 func pullRequestFlagMessage(invalid judgeworkspace.PullRequestError) string {

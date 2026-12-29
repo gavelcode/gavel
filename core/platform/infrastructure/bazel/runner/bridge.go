@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 )
@@ -17,6 +18,7 @@ type BridgeConfig struct {
 	SARIFSuffix  string
 	BuildFlags   []string
 	BazelConfigs []string
+	Log          *slog.Logger
 }
 
 type SARIFFile struct {
@@ -45,7 +47,10 @@ func runBridge(ctx context.Context, cmd CommandRunner, config BridgeConfig) (*Br
 	}
 	_, stderr, runErr := cmd.Run(ctx, config.Workspace, "bazel", args...)
 	if runErr != nil {
-		return nil, fmt.Errorf("bazel build failed (%v):\n%s", runErr, tailLines(string(stderr), failureOutputTailLines))
+		if config.Log != nil {
+			config.Log.Debug("bazel output of the bridge that did not build", "aspect", config.Aspect, "output", tailLines(string(stderr), failureOutputTailLines))
+		}
+		return nil, fmt.Errorf("bazel build failed (%v): %s", runErr, firstErrorLineOf(string(stderr)))
 	}
 
 	reported, err := submissionFiles(bepPath)
@@ -111,4 +116,17 @@ func tailLines(text string, count int) string {
 		lines = lines[len(lines)-count:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+func firstErrorLineOf(output string) string {
+	lines := strings.Split(strings.TrimRight(output, "\n"), "\n")
+	for _, line := range lines {
+		if reason, isError := strings.CutPrefix(strings.TrimSpace(line), "ERROR: "); isError && reason != "" {
+			return reason
+		}
+	}
+	if last := strings.TrimSpace(lines[len(lines)-1]); last != "" {
+		return last
+	}
+	return "bazel said nothing"
 }

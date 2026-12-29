@@ -846,6 +846,63 @@ func TestIngestCaseFileEvidence_NewCodeCoverageKeepsTheFilesThatWereNotMeasured(
 	assert.Equal(t, unmeasured, patch.UnmeasuredFiles())
 }
 
+func TestIngestCaseFileEvidence_NewCodeCoverageKeepsTheFilesNoTestCovers(t *testing.T) {
+	handler, cfRepo, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	uncovered := []string{"core/a.go", "core/b.go"}
+
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.IngestEvidenceRequest{
+			Subtype:     gen.NewCodeCoverage,
+			Source:      "gavel",
+			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			NewCodeCoverage: &gen.IngestNewCodeCoverage{
+				CoveredLines:   wire.Of(int32(2)),
+				CoverableLines: wire.Of(int32(8)),
+				UncoveredFiles: &uncovered,
+			},
+		},
+	})
+
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	caseFileID, err := casefilevo.ParseCaseFileID(cfID)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), tenantID, caseFileID)
+	require.NoError(t, err)
+	patch, ok := stored.Evidences()[0].Content().(coverage.PatchContent)
+	require.True(t, ok)
+	assert.Equal(t, uncovered, patch.UncoveredFiles())
+}
+
+func TestFinalizeCaseFile_TheRulingNamesTheTestsThatFailed(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
+	failed := []string{"//core:a_test", "//core:b_test"}
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID), Body: &gen.FinalizeCaseFileRequest{Tests: gen.Failed, FailedTests: &failed},
+	})
+
+	require.NoError(t, err)
+	finalized, ok := resp.(gen.FinalizeCaseFile200JSONResponse)
+	require.True(t, ok, "expected 200 response, got %T", resp)
+	require.NotNil(t, finalized.Verdict.Rulings)
+	var detail string
+	for _, ruling := range *finalized.Verdict.Rulings {
+		if ruling.Subtype == "tests" {
+			detail = ruling.Detail
+		}
+	}
+	assert.Equal(t, "tests failed: //core:a_test, //core:b_test", detail)
+}
+
 func TestIngestCaseFileEvidence_EmptyContentReturns400(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)

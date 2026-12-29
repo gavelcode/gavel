@@ -307,6 +307,28 @@ func TestCaseFileRepoKeepsTheFilesThatNewCodeCoverageDidNotMeasure(t *testing.T)
 	assert.Equal(t, 12, loaded.CoverableLines())
 }
 
+func TestCaseFileRepoKeepsTheFilesNoTestCovers(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
+	patch, err := coverage.NewPatchContent(4, 12, coverage.Uncovered("core/b.go", "core/a.go"))
+	require.NoError(t, err)
+	held, err := casefileagg.NewEvidence(evidence.SubtypeNewCodeCoverage, casefiletest.Source(t, "gavel"), patch, time.Now().UTC())
+	require.NoError(t, err)
+	require.NoError(t, caseFile.AddEvidence(held, time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, caseFile))
+
+	found, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
+
+	require.NoError(t, err)
+	loaded, ok := found.Evidences()[0].Content().(coverage.PatchContent)
+	require.True(t, ok)
+	assert.Equal(t, []string{"core/a.go", "core/b.go"}, loaded.UncoveredFiles())
+	assert.True(t, patch.Equal(loaded), "what was stored must equal what was sent")
+}
+
 func TestCaseFileRepoLoadsNewCodeCoverageStoredWithoutAFileList(t *testing.T) {
 	db := setupDB(t)
 	project := insertTestProject(t, db)

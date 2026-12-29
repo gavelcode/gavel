@@ -603,6 +603,8 @@ type FiledPleading struct {
 type FinalizeCaseFileRequest struct {
 	CoverageGap *FinalizeCaseFileRequestCoverageGap `json:"coverage_gap,omitempty"`
 
+	FailedTests *[]string `json:"failed_tests,omitempty"`
+
 	NewCodeGap *bool                        `json:"new_code_gap,omitempty"`
 	Tests      FinalizeCaseFileRequestTests `json:"tests"`
 }
@@ -768,9 +770,11 @@ type IngestLicense struct {
 }
 
 type IngestNewCodeCoverage struct {
-	CoverableLines  wire.Required[int32] `json:"coverable_lines"`
-	CoveredLines    wire.Required[int32] `json:"covered_lines"`
-	UnmeasuredFiles *[]string            `json:"unmeasured_files,omitempty"`
+	CoverableLines wire.Required[int32] `json:"coverable_lines"`
+	CoveredLines   wire.Required[int32] `json:"covered_lines"`
+
+	UncoveredFiles  *[]string `json:"uncovered_files,omitempty"`
+	UnmeasuredFiles *[]string `json:"unmeasured_files,omitempty"`
 }
 
 type IngestToolExecution struct {

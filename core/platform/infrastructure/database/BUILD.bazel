@@ -52,6 +52,7 @@ go_library(
         "migrations/00035_pleading_commit_first_seen.sql",
         "migrations/00036_coverage_and_standing_report_kept_by_the_run.sql",
         "migrations/00037_run_moments_at_one_width.sql",
+        "migrations/00038_new_code_coverage_keeps_uncovered_files.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -127,6 +128,7 @@ go_test(
         "migrations/00035_pleading_commit_first_seen.sql",
         "migrations/00036_coverage_and_standing_report_kept_by_the_run.sql",
         "migrations/00037_run_moments_at_one_width.sql",
+        "migrations/00038_new_code_coverage_keeps_uncovered_files.sql",
     ],
     deps = [
         ":database",

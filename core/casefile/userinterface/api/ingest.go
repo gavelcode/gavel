@@ -126,6 +126,9 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	if req.Body.CoverageGap != nil {
 		reported.CoverageGap = string(*req.Body.CoverageGap)
 	}
+	if req.Body.FailedTests != nil {
+		reported.FailedTests = *req.Body.FailedTests
+	}
 	if req.Body.NewCodeGap != nil {
 		reported.NewCodeGap = *req.Body.NewCodeGap
 	}
@@ -232,6 +235,9 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		}
 		if input.NewCodeCoverage.UnmeasuredFiles != nil {
 			dto.NewCodeCoverage.UnmeasuredFiles = *input.NewCodeCoverage.UnmeasuredFiles
+		}
+		if input.NewCodeCoverage.UncoveredFiles != nil {
+			dto.NewCodeCoverage.UncoveredFiles = *input.NewCodeCoverage.UncoveredFiles
 		}
 	}
 	if input.License != nil {

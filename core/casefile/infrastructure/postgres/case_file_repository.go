@@ -429,11 +429,15 @@ func (r *Repository) saveNewCodeCoverage(ctx context.Context, transaction *datab
 	if err != nil {
 		return err
 	}
+	uncovered, err := fileListColumn(ncc.UncoveredFiles())
+	if err != nil {
+		return err
+	}
 	_, err = transaction.ExecContext(ctx, `
-		INSERT INTO new_code_coverage_data (evidence_id, covered_lines, coverable_lines, unmeasured_files)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO new_code_coverage_data (evidence_id, covered_lines, coverable_lines, unmeasured_files, uncovered_files)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(evidence_id) DO NOTHING
-	`, evidenceID, ncc.CoveredLines(), ncc.CoverableLines(), unmeasured)
+	`, evidenceID, ncc.CoveredLines(), ncc.CoverableLines(), unmeasured, uncovered)
 	return err
 }
 

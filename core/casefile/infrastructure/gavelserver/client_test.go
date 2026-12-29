@@ -587,6 +587,25 @@ func TestEvidenceToWire_NewCodeCoverage(t *testing.T) {
 	assert.Equal(t, []string{"core/a.go", "core/b.go"}, *wire.NewCodeCoverage.UnmeasuredFiles)
 }
 
+func TestEvidenceToWire_NewCodeCoverageSendsTheFilesNoTestCovers(t *testing.T) {
+	input := evidencedto.Evidence{
+		Subtype:     "new_code_coverage",
+		Source:      "gavel",
+		CollectedAt: time.Now().UTC(),
+		NewCodeCoverage: &evidencedto.NewCodeCoverage{
+			CoveredLines:   1,
+			CoverableLines: 3,
+			UncoveredFiles: []string{"core/a.go"},
+		},
+	}
+
+	wire := gavelserver.EvidenceToWire(input)
+
+	require.NotNil(t, wire.NewCodeCoverage)
+	require.NotNil(t, wire.NewCodeCoverage.UncoveredFiles)
+	assert.Equal(t, []string{"core/a.go"}, *wire.NewCodeCoverage.UncoveredFiles)
+}
+
 func TestEvidenceToWire_NewCodeCoverageWithEverythingMeasuredOmitsTheFileList(t *testing.T) {
 	input := evidencedto.Evidence{
 		Subtype:         "new_code_coverage",
@@ -599,6 +618,7 @@ func TestEvidenceToWire_NewCodeCoverageWithEverythingMeasuredOmitsTheFileList(t 
 
 	require.NotNil(t, wire.NewCodeCoverage)
 	assert.Nil(t, wire.NewCodeCoverage.UnmeasuredFiles)
+	assert.Nil(t, wire.NewCodeCoverage.UncoveredFiles)
 }
 
 func TestEvidenceToWire_MinimalEvidence(t *testing.T) {
@@ -1352,10 +1372,10 @@ func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T
 	defer srv.Close()
 
 	judgement, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003",
-		sendtoserver.Report{Tests: "failed", CoverageGap: "tests_failed", NewCodeGap: true})
+		sendtoserver.Report{Tests: "failed", FailedTests: []string{"//core:a_test"}, CoverageGap: "tests_failed", NewCodeGap: true})
 
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"tests": "failed", "coverage_gap": "tests_failed", "new_code_gap": true}, posted)
+	assert.Equal(t, map[string]any{"tests": "failed", "failed_tests": []any{"//core:a_test"}, "coverage_gap": "tests_failed", "new_code_gap": true}, posted)
 	assert.Equal(t, sendtoserver.Judgement{
 		Verdict: sendtoserver.Verdict{
 			Outcome: "fail", EvaluatedAt: now,

@@ -848,6 +848,7 @@ export interface components {
             tests: "passed" | "failed" | "incomplete" | "not_run";
             coverage_gap?: "tests_failed" | "no_tests" | "no_data";
             new_code_gap?: boolean;
+            failed_tests?: string[];
         };
         Pleading: {
             id: string;
@@ -970,6 +971,7 @@ export interface components {
             covered_lines: number;
             coverable_lines: number;
             unmeasured_files?: string[];
+            uncovered_files?: string[];
         };
         IngestLicense: {
             dependencies: components["schemas"]["IngestDependency"][];

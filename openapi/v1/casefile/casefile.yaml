@@ -1137,6 +1137,11 @@ components:
           type: array
           items:
             type: string
+        uncovered_files:
+          type: array
+          items:
+            type: string
+          description: Files with new lines that no test covers.
 
     IngestLicense:
       type: object
@@ -1277,3 +1282,8 @@ components:
         new_code_gap:
           type: boolean
           description: True when the client could not measure the coverage of the new code.
+        failed_tests:
+          type: array
+          items:
+            type: string
+          description: Names of the tests that failed; the ruling names them.

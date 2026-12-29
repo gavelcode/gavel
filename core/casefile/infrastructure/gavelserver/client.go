@@ -324,6 +324,10 @@ func (c *Client) Finalize(ctx context.Context, caseFileID string, report sendtos
 		gap := gavelapi.FinalizeCaseFileRequestCoverageGap(report.CoverageGap)
 		body.CoverageGap = &gap
 	}
+	if len(report.FailedTests) > 0 {
+		failed := append([]string(nil), report.FailedTests...)
+		body.FailedTests = &failed
+	}
 	if report.NewCodeGap {
 		newCodeGap := true
 		body.NewCodeGap = &newCodeGap
@@ -563,6 +567,10 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 		if len(input.NewCodeCoverage.UnmeasuredFiles) > 0 {
 			files := append([]string(nil), input.NewCodeCoverage.UnmeasuredFiles...)
 			out.NewCodeCoverage.UnmeasuredFiles = &files
+		}
+		if len(input.NewCodeCoverage.UncoveredFiles) > 0 {
+			files := append([]string(nil), input.NewCodeCoverage.UncoveredFiles...)
+			out.NewCodeCoverage.UncoveredFiles = &files
 		}
 	}
 	if input.License != nil {

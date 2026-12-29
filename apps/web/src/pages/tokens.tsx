@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/shared/ui/scroll-table";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -108,18 +109,18 @@ export function TokensPage() {
     }),
     columnHelper.accessor("createdAt", {
       header: "Created",
-      cell: (info) => formatDate(info.getValue()),
+      cell: (info) => <span className="whitespace-nowrap">{formatDate(info.getValue())}</span>,
     }),
     columnHelper.accessor("lastUsedAt", {
       header: "Last used",
       cell: (info) => {
         const v = info.getValue();
-        return v ? formatDate(v) : <span className="text-muted-foreground">never</span>;
+        return v ? <span className="whitespace-nowrap">{formatDate(v)}</span> : <span className="text-muted-foreground">never</span>;
       },
     }),
     columnHelper.accessor("expiresAt", {
       header: "Expires",
-      cell: (info) => formatDate(info.getValue()),
+      cell: (info) => <span className="whitespace-nowrap">{formatDate(info.getValue())}</span>,
     }),
     columnHelper.display({
       id: "actions",
@@ -215,7 +216,7 @@ export function TokensPage() {
               </p>
             }
           >
-              <table className="w-full text-sm">
+              <ScrollTable label="Tokens">
               <thead>
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id} className="border-b">
@@ -241,7 +242,7 @@ export function TokensPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ScrollTable>
           </LoadGate>
           <LoadMore
             shown={tokens.length}

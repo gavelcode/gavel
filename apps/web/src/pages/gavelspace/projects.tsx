@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/shared/ui/scroll-table";
 import { projectPath } from "@/entities/project/path";
 import { Fragment, useState } from "react";
 import { useOutletContext, Link } from "react-router-dom";
@@ -46,7 +47,7 @@ export function ProjectsTab() {
           ) : projects.length === 0 ? (
             <p className="p-6 text-sm text-muted-foreground">No projects yet.</p>
           ) : (
-            <table className="w-full text-sm">
+            <ScrollTable label="Projects">
               <thead>
                 <tr className="border-b border-border">
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">Project</th>
@@ -106,7 +107,7 @@ export function ProjectsTab() {
                   </Fragment>
                 ))}
               </tbody>
-            </table>
+            </ScrollTable>
           )}
         </CardContent>
       </Card>

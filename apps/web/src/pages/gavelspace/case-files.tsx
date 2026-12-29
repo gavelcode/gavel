@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/shared/ui/scroll-table";
 import { projectPath } from "@/entities/project/path";
 import { useParams, useLocation, Link } from "react-router-dom";
 import * as casefileApi from "@/entities/casefile/api";
@@ -42,7 +43,7 @@ export function CaseFilesTab() {
             isEmpty={casefiles.length === 0}
             empty={<p className="p-6 text-sm text-muted-foreground">No case files yet.</p>}
           >
-            <table className="w-full text-sm">
+            <ScrollTable label="Case files">
               <thead>
                 <tr className="border-b border-border">
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">#</th>
@@ -96,7 +97,7 @@ export function CaseFilesTab() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ScrollTable>
           </LoadGate>
           <LoadMore
             shown={casefiles.length}

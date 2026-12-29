@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/shared/ui/scroll-table";
 import {
   useTable,
   tableFeatures,
@@ -72,7 +73,7 @@ export function FindingsTable({ findings, isLoading, filtered, notMeasured }: Fi
   }
 
   return (
-    <table className="w-full text-sm">
+    <ScrollTable label="Findings">
       <thead>
         {table.getHeaderGroups().map((hg) => (
           <tr key={hg.id} className="border-b">
@@ -98,6 +99,6 @@ export function FindingsTable({ findings, isLoading, filtered, notMeasured }: Fi
           </tr>
         ))}
       </tbody>
-    </table>
+    </ScrollTable>
   );
 }

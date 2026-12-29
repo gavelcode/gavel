@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/shared/ui/scroll-table";
 import { useState, type FormEvent } from "react";
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
@@ -176,7 +177,7 @@ export function AdminUsersPage() {
                 description={searched ? "Nobody matches that search." : "There are no people yet."}
               />
             ) : (
-              <table className="w-full text-sm">
+              <ScrollTable label="People">
                 <thead>
                   <tr className="border-b">
                     {["Email", "Name", "Role", "Status", "Since", ""].map((heading) => (
@@ -201,7 +202,7 @@ export function AdminUsersPage() {
                     />
                   ))}
                 </tbody>
-              </table>
+              </ScrollTable>
             )}
             <LoadMore
               shown={rows.length}

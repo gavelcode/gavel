@@ -356,6 +356,14 @@ func TestMapSubmitResult_CoverageWarningsAreTheirOwnNotes(t *testing.T) {
 	}
 }
 
+func TestMapSubmitResult_TestsThatFailedAndLeftNoCoverageMakeTheCoverageIncomplete(t *testing.T) {
+	lost := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningTestsFailed, NoCoverageData: true}, "web", judgeworkspace.Options{})
+	noTests := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningNone, NoCoverageData: true}, "web", judgeworkspace.Options{})
+
+	assert.True(t, lost.CoverageIncomplete())
+	assert.False(t, noTests.CoverageIncomplete())
+}
+
 func TestMapSubmitResult_AReportWithNoLineToCountIsNotedBecauseNoRulingSaysIt(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageEmpty: true}, "web", judgeworkspace.Options{})
 

@@ -14,39 +14,40 @@ const (
 )
 
 type ProjectResult struct {
-	Name                   string
-	Verdict                string
-	CommitSHA              string
-	Branch                 string
-	StartedAt              time.Time
-	FindingsCount          int
-	ViolationsCount        int
-	CoveragePercent        float64
-	CoverageSkipped        bool
-	NewCodeCoveragePercent float64
-	NewCodeMeasured        bool
-	CoverageByFile         []evidencedto.FileCoverage
-	PreviousCoverageByFile []evidencedto.FileCoverage
-	Rulings                []finalize.RulingView
-	Findings               []evidencedto.Finding
-	Violations             []evidencedto.Violation
-	Delta                  Delta
-	Newness                Newness
-	FirstRun               bool
-	RawSARIFDocs           [][]byte
-	RawLCOV                []byte
-	JudgedBy               string
-	ServerURL              string
-	GateFrom               string
-	TargetFile             string
-	GateAdopted            bool
-	BuildWarning           string
-	CoverageNotes          []CoverageNote
-	NoCoverageData         bool
-	UnanalyzedTools        []string
-	ReportedTools          []string
-	ToolFailures           []evidencedto.ToolFailure
-	ArchitectureCollected  bool
+	Name                      string
+	Verdict                   string
+	CommitSHA                 string
+	Branch                    string
+	StartedAt                 time.Time
+	FindingsCount             int
+	ViolationsCount           int
+	CoveragePercent           float64
+	CoverageSkipped           bool
+	NewCodeCoveragePercent    float64
+	NewCodeMeasured           bool
+	CoverageByFile            []evidencedto.FileCoverage
+	PreviousCoverageByFile    []evidencedto.FileCoverage
+	Rulings                   []finalize.RulingView
+	Findings                  []evidencedto.Finding
+	Violations                []evidencedto.Violation
+	Delta                     Delta
+	Newness                   Newness
+	FirstRun                  bool
+	RawSARIFDocs              [][]byte
+	RawLCOV                   []byte
+	JudgedBy                  string
+	ServerURL                 string
+	GateFrom                  string
+	TargetFile                string
+	GateAdopted               bool
+	BuildWarning              string
+	CoverageNotes             []CoverageNote
+	NoCoverageData            bool
+	CoverageLostToFailedTests bool
+	UnanalyzedTools           []string
+	ReportedTools             []string
+	ToolFailures              []evidencedto.ToolFailure
+	ArchitectureCollected     bool
 }
 
 func (r ProjectResult) NobodyLooked() bool { return len(r.ReportedTools) == 0 }

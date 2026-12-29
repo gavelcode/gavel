@@ -116,6 +116,7 @@ func TestWhatMakesTheCoverageOfAProjectIncomplete(t *testing.T) {
 		"coverage run partial":    {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial}}}, true},
 		"test run incomplete":     {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.TestRunIncomplete}}}, true},
 		"build with failures":     {judgeworkspace.ProjectResult{BuildWarning: "//core:lib failed to build"}, true},
+		"tests failed and left no coverage": {judgeworkspace.ProjectResult{NoCoverageData: true, CoverageLostToFailedTests: true}, true},
 		"nothing to count":        {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNothingToCount}}}, false},
 		"changed lines unknown":   {judgeworkspace.ProjectResult{CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}}}, false},
 		"a tool failed to report": {judgeworkspace.ProjectResult{ToolFailures: []evidencedto.ToolFailure{{Tool: "semgrep", Reason: "crashed"}}}, false},

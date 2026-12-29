@@ -53,7 +53,7 @@ func TestNewPanicsOnNil(t *testing.T) {
 func TestOfProjectsTranslatesTheAnswerOfTheCaseFileContext(t *testing.T) {
 	first, second := uuid.NewString(), uuid.NewString()
 	finder := &fakeFinder{analyses: map[string]latestanalyses.Analysis{
-		first: {Verdict: "fail", TotalFindings: counted(4), SeverityCounts: map[string]int{"error": 1, "warning": 3}},
+		first: {Branch: "trunk", StandsIn: true, Verdict: "fail", TotalFindings: counted(4), SeverityCounts: map[string]int{"error": 1, "warning": 3}},
 	}}
 	resolver := casefileanalyses.New(latestanalyses.NewHandler(finder, noFormerBranches{}))
 
@@ -62,6 +62,8 @@ func TestOfProjectsTranslatesTheAnswerOfTheCaseFileContext(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, analyses, 1)
 	assert.Equal(t, "fail", analyses[first].Verdict)
+	assert.Equal(t, "trunk", analyses[first].Branch)
+	assert.Equal(t, "trunk", analyses[first].OtherBranch())
 	require.NotNil(t, analyses[first].TotalFindings)
 	assert.Equal(t, 4, *analyses[first].TotalFindings)
 	assert.Equal(t, map[string]int{"error": 1, "warning": 3}, analyses[first].SeverityCounts)

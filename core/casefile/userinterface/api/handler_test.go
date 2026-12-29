@@ -323,6 +323,7 @@ func TestListFindings_ReturnsItems(t *testing.T) {
 	assert.Equal(t, "fp1", jsonResp.Items[0].Fingerprint)
 	assert.Equal(t, "new", jsonResp.Items[0].Status)
 	assert.Equal(t, "core", jsonResp.Items[0].ProjectKey)
+	assert.Equal(t, "master", jsonResp.Items[0].Branch)
 }
 
 func TestListFindings_AnIdThatIsNotOneAnswers400(t *testing.T) {

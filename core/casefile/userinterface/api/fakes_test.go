@@ -126,6 +126,7 @@ func testFindingView() findinglist.FindingView {
 		Status:        "new",
 		Source:        "golangci-lint",
 		CommitSHA:     "abc123",
+		Branch:        "master",
 		ProjectKey:    "core",
 		CaseFileID:    "22222222-2222-2222-2222-222222222222",
 	}
@@ -158,15 +159,16 @@ func (fakeFollowedBranches) FollowedBranchesOf(_ context.Context, _ tenant.Tenan
 }
 
 type fakeHistoryFinder struct {
-	days []time.Time
-	err  error
+	days   []time.Time
+	err    error
+	former map[int][]string
 }
 
 func (f *fakeHistoryFinder) TotalsByDay(_ context.Context, _ tenant.TenantID, _ []findinglist.ProjectBranch, days []time.Time) ([]findingshistory.Day, error) {
 	f.days = days
 	items := make([]findingshistory.Day, 0, len(days))
 	for index, day := range days {
-		items = append(items, findingshistory.Day{Date: day, TotalFindings: countedFindings(index + 1)})
+		items = append(items, findingshistory.Day{Date: day, TotalFindings: countedFindings(index + 1), FormerBranches: f.former[index]})
 	}
 	return items, f.err
 }

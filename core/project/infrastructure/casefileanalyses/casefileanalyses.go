@@ -39,6 +39,8 @@ func (r *Resolver) OfProjects(ctx context.Context, tenantID tenant.TenantID, fol
 	translated := make(map[string]latestanalysis.Analysis, len(result.Analyses))
 	for projectID, analysis := range result.Analyses {
 		translated[projectID] = latestanalysis.Analysis{
+			Branch:         analysis.Branch,
+			StandsIn:       analysis.StandsIn,
 			Verdict:        analysis.Verdict,
 			JudgedByGate:   analysis.JudgedByGate,
 			TotalFindings:  analysis.TotalFindings,

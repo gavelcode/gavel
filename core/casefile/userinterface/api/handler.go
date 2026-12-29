@@ -249,7 +249,7 @@ func (h *Handler) GetFindingsHistory(ctx context.Context, req gen.GetFindingsHis
 	}
 	items := make([]gen.FindingsDay, 0, len(res.Items))
 	for _, day := range res.Items {
-		items = append(items, gen.FindingsDay{Day: openapi_types.Date{Time: day.Date}, TotalFindings: day.TotalFindings})
+		items = append(items, gen.FindingsDay{Day: openapi_types.Date{Time: day.Date}, TotalFindings: day.TotalFindings, FormerBranches: formerBranchesOf(day.FormerBranches)})
 	}
 	return gen.GetFindingsHistory200JSONResponse{Items: items}, nil
 }

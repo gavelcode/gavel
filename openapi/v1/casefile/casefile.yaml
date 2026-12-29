@@ -793,6 +793,7 @@ components:
         - status
         - source
         - commit_sha
+        - branch
         - project_key
         - casefile_id
       properties:
@@ -822,6 +823,12 @@ components:
           type: string
         commit_sha:
           type: string
+        branch:
+          type: string
+          description: |
+            The branch of the run the finding belongs to. After a change of
+            default branch it is the former branch until the new one has a
+            run, not the branch the project follows now.
         project_key:
           type: string
         casefile_id:
@@ -863,6 +870,14 @@ components:
             Null when no judged run of the day, or before it, looked for
             findings. A day without a measured run keeps the last figure that
             was measured.
+        former_branches:
+          type: array
+          items:
+            type: string
+          description: |
+            The former default branches whose runs stand in for the followed
+            one on that day, because it had no run yet. Absent when the
+            figure of the day is the one of the followed branch.
 
     Baseline:
       type: object

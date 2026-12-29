@@ -106,6 +106,7 @@ func findingFromView(view findinglist.FindingView) gen.Finding {
 		Status:      view.Status,
 		Source:      view.Source,
 		CommitSha:   view.CommitSHA,
+		Branch:      view.Branch,
 		ProjectKey:  view.ProjectKey,
 		CasefileId:  httpx.ParseUUIDOrZero(view.CaseFileID),
 	}
@@ -140,4 +141,12 @@ func findingsOf(count *int) *int32 {
 	}
 	narrowed := int32(*count)
 	return &narrowed
+}
+
+func formerBranchesOf(branches []string) *[]string {
+	if len(branches) == 0 {
+		return nil
+	}
+	published := slices.Clone(branches)
+	return &published
 }

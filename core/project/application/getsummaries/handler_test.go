@@ -84,6 +84,26 @@ func TestExecuteCompletesEverySummaryWithItsLatestAnalysisInOneCall(t *testing.T
 	assert.Equal(t, []latestanalysis.Followed{{ProjectID: first, Branch: "main"}, {ProjectID: second, Branch: "trunk"}}, analyses.asked)
 }
 
+func TestExecuteSaysWhichBranchEachSummaryIsOfWhenItIsNotTheFollowedOne(t *testing.T) {
+	former, followed := uuid.NewString(), uuid.NewString()
+	finder := &fakeFinder{summaries: []list.ProjectSummary{
+		{ID: former, Key: "core", DefaultBranch: "main"},
+		{ID: followed, Key: "web", DefaultBranch: "main"},
+	}}
+	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
+		former:   {Branch: "trunk", StandsIn: true, Verdict: "pass"},
+		followed: {Branch: "main", Verdict: "pass"},
+	}}
+	query, err := getsummaries.NewQuery(testTenant, []string{former, followed})
+	require.NoError(t, err)
+
+	result, err := getsummaries.NewHandler(finder, analyses).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "trunk", result.Summaries[0].AnalysedBranch)
+	assert.Empty(t, result.Summaries[1].AnalysedBranch)
+}
+
 func TestExecuteDoesNotAskWhenThereAreNoIds(t *testing.T) {
 	finder := &fakeFinder{}
 	analyses := &fakeAnalyses{}

@@ -642,6 +642,7 @@ type FinalizedCaseFile struct {
 }
 
 type Finding struct {
+	Branch      string             `json:"branch"`
 	CasefileId  openapi_types.UUID `json:"casefile_id"`
 	CommitSha   string             `json:"commit_sha"`
 	FilePath    string             `json:"file_path"`
@@ -670,6 +671,8 @@ type FindingOrigin struct {
 
 type FindingsDay struct {
 	Day openapi_types.Date `json:"day"`
+
+	FormerBranches *[]string `json:"former_branches,omitempty"`
 
 	TotalFindings *int `json:"total_findings"`
 }
@@ -716,6 +719,8 @@ type GavelspaceList struct {
 }
 
 type GavelspaceProject struct {
+	AnalysedBranch *string `json:"analysed_branch,omitempty"`
+
 	DefaultBranch string             `json:"default_branch"`
 	Id            openapi_types.UUID `json:"id"`
 
@@ -900,9 +905,10 @@ type Problem struct {
 }
 
 type Project struct {
-	CreatedAt     time.Time          `json:"created_at"`
-	DefaultBranch string             `json:"default_branch"`
-	Id            openapi_types.UUID `json:"id"`
+	AnalysedBranch *string            `json:"analysed_branch,omitempty"`
+	CreatedAt      time.Time          `json:"created_at"`
+	DefaultBranch  string             `json:"default_branch"`
+	Id             openapi_types.UUID `json:"id"`
 
 	JudgedByGate  bool   `json:"judged_by_gate"`
 	Key           string `json:"key"`
@@ -913,9 +919,10 @@ type Project struct {
 }
 
 type ProjectDetail struct {
-	CreatedAt     time.Time          `json:"created_at"`
-	DefaultBranch string             `json:"default_branch"`
-	Id            openapi_types.UUID `json:"id"`
+	AnalysedBranch *string            `json:"analysed_branch,omitempty"`
+	CreatedAt      time.Time          `json:"created_at"`
+	DefaultBranch  string             `json:"default_branch"`
+	Id             openapi_types.UUID `json:"id"`
 
 	JudgedByGate  bool     `json:"judged_by_gate"`
 	Key           string   `json:"key"`

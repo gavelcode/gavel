@@ -39,6 +39,15 @@ func TestProjectDetailFromView_NilLanguagesSerializesAsEmptyArray(t *testing.T) 
 	assert.Empty(t, arr, "languages must be empty when input is nil")
 }
 
+func TestProjectDetailFromViewSaysWhichBranchItIsAboutOnlyWhenItIsNotTheFollowedOne(t *testing.T) {
+	former := project.ProjectDetailFromView(&projectgetbykey.ProjectDetail{ID: "00000000-0000-0000-0000-000000000001", DefaultBranch: "main", AnalysedBranch: "master"})
+	followed := project.ProjectDetailFromView(&projectgetbykey.ProjectDetail{ID: "00000000-0000-0000-0000-000000000001", DefaultBranch: "main"})
+
+	require.NotNil(t, former.AnalysedBranch)
+	assert.Equal(t, "master", *former.AnalysedBranch)
+	assert.Nil(t, followed.AnalysedBranch)
+}
+
 func TestProjectDetailFromViewPublishesTheStrategyOfEveryRule(t *testing.T) {
 	resolved := 2
 	delta := -0.5

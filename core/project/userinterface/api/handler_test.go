@@ -59,6 +59,30 @@ func TestListProjects_ReturnsItems(t *testing.T) {
 	assert.Equal(t, int32(42), *jsonResp.Items[0].TotalFindings)
 }
 
+func TestListProjects_SaysWhichBranchTheAnalysisIsOfWhenItIsAFormerOne(t *testing.T) {
+	listFinder := &fakeListFinder{items: []projectlist.ProjectSummary{testProjectSummary()}, total: 1}
+	handler := project.New(project.Deps{ListProjects: projectlist.NewHandler(listFinder, formerBranchAnalyses{})})
+
+	resp, err := handler.ListProjects(authContext(), gen.ListProjectsRequestObject{})
+
+	require.NoError(t, err)
+	jsonResp, ok := resp.(gen.ListProjects200JSONResponse)
+	require.True(t, ok, "expected 200 JSON response, got %T", resp)
+	require.NotNil(t, jsonResp.Items[0].AnalysedBranch)
+	assert.Equal(t, "master", *jsonResp.Items[0].AnalysedBranch)
+}
+
+func TestListProjects_SaysNothingOfTheBranchWhenTheAnalysisIsOfTheFollowedOne(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{items: []projectlist.ProjectSummary{testProjectSummary()}, total: 1}, &fakeGetByKeyFinder{})
+
+	resp, err := handler.ListProjects(authContext(), gen.ListProjectsRequestObject{})
+
+	require.NoError(t, err)
+	jsonResp, ok := resp.(gen.ListProjects200JSONResponse)
+	require.True(t, ok, "expected 200 JSON response, got %T", resp)
+	assert.Nil(t, jsonResp.Items[0].AnalysedBranch)
+}
+
 func TestListProjects_EmptyList(t *testing.T) {
 	listFinder := &fakeListFinder{items: nil, total: 0}
 	handler := newTestHandler(listFinder, &fakeGetByKeyFinder{})

@@ -252,6 +252,13 @@ components:
           type: string
         default_branch:
           type: string
+        analysed_branch:
+          type: string
+          description: |
+            The branch `latest_verdict` and `total_findings` are about, only
+            when it is not `default_branch`: after a change of default branch
+            the former one stands in until the new one has a run. Absent when
+            they are about `default_branch`.
         latest_verdict:
           type: string
         judged_by_gate:
@@ -297,6 +304,13 @@ components:
           type: string
         default_branch:
           type: string
+        analysed_branch:
+          type: string
+          description: |
+            The branch `latest_verdict` and `total_findings` are about, only
+            when it is not `default_branch`: after a change of default branch
+            the former one stands in until the new one has a run. Absent when
+            they are about `default_branch`.
         latest_verdict:
           type: string
         judged_by_gate:

@@ -166,7 +166,7 @@ test.describe("a run that no gate judged", () => {
 
   test("PR Checks lists its pull request without Passed", async ({ page }) => {
     await page.goto(`/gavelspaces/${SPACE}/pr-checks`);
-    const row = page.getByText("Round half even").locator("xpath=ancestor::*[@role='link'][1]");
+    const row = page.getByText("Round half even").locator("xpath=ancestor::a[1]");
     await expect(row).toContainText("No quality gate");
     await expect(row).not.toContainText("Passed");
   });

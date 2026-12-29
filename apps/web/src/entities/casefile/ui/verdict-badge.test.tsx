@@ -29,4 +29,14 @@ describe("VerdictBadge says what a gate decided, and when none did", () => {
     render(<VerdictBadge outcome="pass" judgedByGate={false} />);
     expect(screen.getByText("No quality gate").className).not.toContain("success");
   });
+
+  it("a pass that a gate judged says how many other projects had no gate", () => {
+    render(<VerdictBadge outcome="pass" judgedByGate withoutGate={2} />);
+    expect(screen.getByText("Passed, 2 without a quality gate")).toBeInTheDocument();
+  });
+
+  it("says Passed alone when none lacked a gate", () => {
+    render(<VerdictBadge outcome="pass" judgedByGate withoutGate={0} />);
+    expect(screen.getByText("Passed")).toBeInTheDocument();
+  });
 });

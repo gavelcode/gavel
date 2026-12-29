@@ -32,12 +32,11 @@ describe("PRChecksTab (Phase 12)", () => {
     expect(screen.queryByText(/retry logic to payment webhook/i)).not.toBeInTheDocument();
   });
 
-  it("navigates to PR detail when clicking a PR card", async () => {
-    const user = userEvent.setup();
+  it("each PR card is a real link to the pull request", async () => {
     renderPRChecksTab("/gavelspaces/alpha/pr-checks");
     const prTitle = await screen.findByText(/posting pipeline/i);
-    await user.click(prTitle.closest("[role='link']")!);
-    expect(screen.getByTestId("pr-detail-stub")).toBeInTheDocument();
+    const link = prTitle.closest("a")!;
+    expect(link).toHaveAttribute("href", "/pr-checks/pr-aaa-111");
   });
 });
 
@@ -45,7 +44,7 @@ describe("PRChecksTab — what each pull request shows", () => {
   it("shows the verdict, number, project key, author, branches and when it was last amended, without the conditions", async () => {
     renderPRChecksTab("/gavelspaces/alpha/pr-checks");
 
-    const card = (await screen.findByText(/posting pipeline/i)).closest("[role='link']") as HTMLElement;
+    const card = (await screen.findByText(/posting pipeline/i)).closest("a") as HTMLElement;
 
     expect(card).toHaveTextContent("Passed");
     expect(card).toHaveTextContent("#482");
@@ -108,7 +107,7 @@ describe("PRChecksTab — what each pull request shows", () => {
     );
     renderPRChecksTab("/gavelspaces/alpha/pr-checks");
 
-    const card = (await screen.findByText("Anonymous work")).closest("[role='link']") as HTMLElement;
+    const card = (await screen.findByText("Anonymous work")).closest("a") as HTMLElement;
 
     expect(card).toHaveTextContent("Pending");
     expect(card).toHaveTextContent("feat/x");

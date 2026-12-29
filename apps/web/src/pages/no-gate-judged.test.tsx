@@ -65,10 +65,10 @@ describe("a run that no gate judged is never Passed", () => {
       ),
     );
     renderTab("pr-checks", <PRChecksTab />);
-    const ungated = (await screen.findByText("Round half even")).closest("[role='link']") as HTMLElement;
+    const ungated = (await screen.findByText("Round half even")).closest("a") as HTMLElement;
     expect(ungated).toHaveTextContent("No quality gate");
     expect(ungated).not.toHaveTextContent("Passed");
-    expect(screen.getByText("Break the tests").closest("[role='link']")).toHaveTextContent("Failed");
+    expect(screen.getByText("Break the tests").closest("a")).toHaveTextContent("Failed");
   });
 
   it("Case Files says No quality gate for a passed run nobody judged, and Failed for a failed one", async () => {
@@ -105,13 +105,13 @@ describe("a run that no gate judged is never Passed", () => {
     expect(screen.queryByText("Passed")).not.toBeInTheDocument();
   });
 
-  it("the overview pill stays Passed when a gate judged some project that passes", async () => {
+  it("the overview pill says how many passing projects had no gate when a gate judged the others", async () => {
     server.use(
       gavelspaceWith([project(), project({ id: "proj-2", key: "core", name: "Core", judged_by_gate: true })]),
       http.get("/api/v1/casefiles", () => list([run({ judged_by_gate: true })])),
     );
     renderTab("", <OverviewTab />);
-    await waitFor(() => expect(screen.getByTestId("overview-verdict-pill")).toHaveTextContent("Passed"));
+    await waitFor(() => expect(screen.getByTestId("overview-verdict-pill")).toHaveTextContent("Passed, 1 without a quality gate"));
   });
 
   it("the header and the recent runs of a project use the runs, not the gate the project has today", async () => {

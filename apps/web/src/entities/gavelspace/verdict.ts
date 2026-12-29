@@ -16,8 +16,8 @@ export function gavelspaceVerdict(projects: ProjectRef[]): string {
   return "pass";
 }
 
-export function gavelspaceJudgedByGate(projects: ProjectRef[]): boolean {
-  return projects.some((p) => p.latestVerdict !== "" && p.judgedByGate);
+export function passingWithoutGate(projects: ProjectRef[]): number {
+  return projects.filter((p) => p.latestVerdict === "pass" && !p.judgedByGate).length;
 }
 
 export function pendingNote(projects: ProjectRef[]): string {

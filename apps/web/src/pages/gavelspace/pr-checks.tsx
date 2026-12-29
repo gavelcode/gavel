@@ -1,4 +1,4 @@
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import type { Pleading } from "@/entities/pleading/model";
 import * as pleadingApi from "@/entities/pleading/api";
 import { Badge } from "@/shared/ui/badge";
@@ -27,7 +27,6 @@ function GateStatusBadge({ pr }: { pr: Pleading }) {
 
 export function PRChecksTab() {
   const { name } = useParams<{ name: string }>();
-  const navigate = useNavigate();
   const { items, isLoading, error, stale, reload, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
     queryKey: ["gavelspace-prs", name],
     fetchPage: (cursor) => pleadingApi.listPleadings({ gavelspace: name, cursor }),
@@ -52,36 +51,33 @@ export function PRChecksTab() {
       >
       <div className="space-y-3">
         {items.map((pr) => (
-          <Card
-            key={pr.id}
-            className="cursor-pointer p-4 transition-colors duration-fast hover:bg-muted/50"
-            onClick={() => void navigate(`/pr-checks/${pr.id}`)}
-            role="link"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex min-w-0 flex-1 basis-72 items-center gap-3">
-                <GateStatusBadge pr={pr} />
-                <span className="font-mono text-xs text-muted-foreground">
-                  #{pr.number}
-                </span>
-                <span className="min-w-0 truncate text-sm font-medium" title={pr.title}>{pr.title}</span>
-                <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{pr.projectKey}</span>
+          <Link key={pr.id} to={`/pr-checks/${pr.id}`} className="block">
+            <Card className="p-4 transition-colors duration-fast hover:bg-muted/50">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex min-w-0 flex-1 basis-72 items-center gap-3">
+                  <GateStatusBadge pr={pr} />
+                  <span className="font-mono text-xs text-muted-foreground">
+                    #{pr.number}
+                  </span>
+                  <span className="min-w-0 truncate text-sm font-medium" title={pr.title}>{pr.title}</span>
+                  <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{pr.projectKey}</span>
+                </div>
+                <div className="flex min-w-0 items-center gap-4 text-xs text-muted-foreground">
+                  {pr.petitioner !== "" && <span className="max-w-[10rem] truncate" title={pr.petitioner}>{pr.petitioner}</span>}
+                  <span className="max-w-[16rem] truncate rounded bg-muted px-2 py-0.5 font-mono text-foreground" title={pr.sourceBranch}>
+                    {pr.sourceBranch}
+                  </span>
+                  <span>→</span>
+                  <span className="max-w-[16rem] truncate rounded bg-muted px-2 py-0.5 font-mono text-foreground" title={pr.targetBranch}>
+                    {pr.targetBranch}
+                  </span>
+                </div>
               </div>
-              <div className="flex min-w-0 items-center gap-4 text-xs text-muted-foreground">
-                {pr.petitioner !== "" && <span className="max-w-[10rem] truncate" title={pr.petitioner}>{pr.petitioner}</span>}
-                <span className="max-w-[16rem] truncate rounded bg-muted px-2 py-0.5 font-mono text-foreground" title={pr.sourceBranch}>
-                  {pr.sourceBranch}
-                </span>
-                <span>→</span>
-                <span className="max-w-[16rem] truncate rounded bg-muted px-2 py-0.5 font-mono text-foreground" title={pr.targetBranch}>
-                  {pr.targetBranch}
-                </span>
+              <div className="mt-2 text-xs text-muted-foreground">
+                Last amended {timeAgo(pr.amendedAt)}
               </div>
-            </div>
-            <div className="mt-2 text-xs text-muted-foreground">
-              Last amended {timeAgo(pr.amendedAt)}
-            </div>
-          </Card>
+            </Card>
+          </Link>
         ))}
       </div>
       </LoadGate>

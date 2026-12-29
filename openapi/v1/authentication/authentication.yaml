@@ -164,7 +164,7 @@ paths:
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
-          description: Token does not belong to the current user, or the caller lacks the `admin` scope.
+          description: The caller holds an API token without the `admin` scope.
           content:
             application/json:
               schema:

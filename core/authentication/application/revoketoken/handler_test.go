@@ -66,8 +66,8 @@ func TestExecuteRejectsForeignToken(t *testing.T) {
 	require.NoError(t, err)
 	_, err = revoketoken.NewHandler(tokens).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	require.ErrorIs(t, err, revoketoken.ErrUnauthorized)
-	assert.Equal(t, failure.Forbidden, failure.Of(err))
+	require.ErrorIs(t, err, revoketoken.ErrTokenOfSomebodyElse)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
 func TestExecuteRejectsMissingToken(t *testing.T) {

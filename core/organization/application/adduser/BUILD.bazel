@@ -11,8 +11,10 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/organization/application/adduser",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/organization/domain/aggregates/tenant",
         "//core/organization/domain/aggregates/user",
         "//core/organization/domain/repositories",
+        "//core/organization/domain/services",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "//core/platform/application/event",

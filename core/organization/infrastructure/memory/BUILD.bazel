@@ -4,6 +4,7 @@ go_library(
     name = "memory",
     srcs = [
         "member_finder.go",
+        "member_lookup.go",
         "provisioner.go",
         "tenant_repository.go",
         "user_repository.go",
@@ -12,10 +13,16 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/organization/application/listmembers",
+        "//core/organization/application/memberbyemail",
+        "//core/organization/application/memberbyid",
+        "//core/organization/application/memberbyslug",
+        "//core/organization/application/memberview",
+        "//core/organization/application/population",
         "//core/organization/domain/aggregates/tenant",
         "//core/organization/domain/aggregates/user",
         "//core/organization/domain/repositories",
         "//core/organization/domain/services",
+        "//core/organization/domain/valueobjects/admittance",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
     ],
@@ -25,10 +32,12 @@ go_test(
     name = "memory_test",
     srcs = [
         "member_changes_test.go",
+        "member_lookup_test.go",
         "organization_test.go",
     ],
     deps = [
         ":memory",
+        "//core/organization/application/memberview",
         "//core/organization/domain/aggregates/tenant",
         "//core/organization/domain/aggregates/user",
         "//core/organization/domain/valueobjects/tenant",

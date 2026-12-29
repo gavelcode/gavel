@@ -47,10 +47,11 @@ type admission struct {
 func newAdmission(t *testing.T, pool *database.DB) admission {
 	t.Helper()
 	tenants, users := pgorg.NewTenantRepo(pool), pgorg.NewUserRepo(pool)
+	lookup := pgorg.NewMemberLookup(pool)
 	members := organizationmembers.New(
-		adduser.NewHandler(tenants, users), memberbyemail.NewHandler(tenants, users), memberbyid.NewHandler(tenants, users),
-		memberbyslug.NewHandler(tenants, users), provision.NewHandler(pgorg.NewTenantProvisioner(pool)),
-		admituser.NewHandler(users), population.NewHandler(tenants, users),
+		adduser.NewHandler(tenants, users), memberbyemail.NewHandler(lookup), memberbyid.NewHandler(lookup),
+		memberbyslug.NewHandler(lookup), provision.NewHandler(pgorg.NewTenantProvisioner(pool)),
+		admituser.NewHandler(users), population.NewHandler(lookup),
 	)
 	hasher := memauth.NewFakeHasher()
 	credentials, sessions, tokens := pgauth.NewPasswordCredentialRepo(pool), pgauth.NewSessionRepo(pool), pgauth.NewAPITokenRepo(pool)

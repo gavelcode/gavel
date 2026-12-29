@@ -279,13 +279,14 @@ func TestEvidenceWithTextThatCannotBeStoredIsARefusedRequest(t *testing.T) {
 }
 
 func newMembersFor(dbConn *database.DB, tenants *pgorg.TenantRepo, users *pgorg.UserRepo) *organizationmembers.Members {
+	lookup := pgorg.NewMemberLookup(dbConn)
 	return organizationmembers.New(
 		adduser.NewHandler(tenants, users),
-		memberbyemail.NewHandler(tenants, users),
-		memberbyid.NewHandler(tenants, users),
-		memberbyslug.NewHandler(tenants, users),
+		memberbyemail.NewHandler(lookup),
+		memberbyid.NewHandler(lookup),
+		memberbyslug.NewHandler(lookup),
 		provision.NewHandler(pgorg.NewTenantProvisioner(dbConn)),
-		admituser.NewHandler(users), population.NewHandler(tenants, users),
+		admituser.NewHandler(users), population.NewHandler(lookup),
 	)
 }
 

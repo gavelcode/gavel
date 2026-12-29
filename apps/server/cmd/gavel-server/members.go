@@ -26,14 +26,15 @@ import (
 func newMembers(dbConn *database.DB) *organizationmembers.Members {
 	tenants := pgorg.NewTenantRepo(dbConn)
 	users := pgorg.NewUserRepo(dbConn)
+	lookup := pgorg.NewMemberLookup(dbConn)
 	return organizationmembers.New(
 		adduser.NewHandler(tenants, users),
-		memberbyemail.NewHandler(tenants, users),
-		memberbyid.NewHandler(tenants, users),
-		memberbyslug.NewHandler(tenants, users),
+		memberbyemail.NewHandler(lookup),
+		memberbyid.NewHandler(lookup),
+		memberbyslug.NewHandler(lookup),
 		orgprovision.NewHandler(pgorg.NewTenantProvisioner(dbConn)),
 		admituser.NewHandler(users),
-		population.NewHandler(tenants, users),
+		population.NewHandler(lookup),
 	)
 }
 

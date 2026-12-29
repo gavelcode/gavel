@@ -59,15 +59,16 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	events := append(event.EventsFromDomain(tenantEvents), event.EventsFromDomain(userEvents)...)
+	admitted := services.AdmittanceOf(newTenant, adminUser)
 	return Result{
 		TenantID:                newTenant.ID().String(),
 		AdminUserID:             adminUser.ID().String(),
 		AdminRole:               adminUser.Role().String(),
-		AdminAdmitted:           newTenant.Admits(adminUser),
+		AdminAdmitted:           admitted.Admits(),
 		AdminPersonActive:       adminUser.IsActive(),
 		AdminOrganizationActive: newTenant.Status().IsActive(),
 		AdminPending:            adminUser.IsPending(),
-		AdminActiveSince:        newTenant.AdmittingSince(adminUser),
+		AdminActiveSince:        admitted.Since(),
 		Events:                  events,
 	}, nil
 }

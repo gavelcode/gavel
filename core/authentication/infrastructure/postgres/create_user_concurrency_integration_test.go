@@ -33,10 +33,11 @@ func creatingOverPostgres(t *testing.T) (create func(email, plain string) error,
 	database := setupDB(t)
 	tenant := seedTenant(t, database, "acme")
 	tenants, users := pgorg.NewTenantRepo(database), pgorg.NewUserRepo(database)
+	lookup := pgorg.NewMemberLookup(database)
 	organization := organizationmembers.New(
-		adduser.NewHandler(tenants, users), memberbyemail.NewHandler(tenants, users), memberbyid.NewHandler(tenants, users),
-		memberbyslug.NewHandler(tenants, users), provision.NewHandler(pgorg.NewTenantProvisioner(database)),
-		admituser.NewHandler(users), population.NewHandler(tenants, users),
+		adduser.NewHandler(tenants, users), memberbyemail.NewHandler(lookup), memberbyid.NewHandler(lookup),
+		memberbyslug.NewHandler(lookup), provision.NewHandler(pgorg.NewTenantProvisioner(database)),
+		admituser.NewHandler(users), population.NewHandler(lookup),
 	)
 	hasher := memauth.NewFakeHasher()
 	credentials, sessions := pgauth.NewPasswordCredentialRepo(database), pgauth.NewSessionRepo(database)

@@ -55,14 +55,15 @@ func NewSession(tb testing.TB, raw string, userID uservo.UserID, createdAt, expi
 }
 
 func Members(tenants *memorg.TenantRepository, users *memorg.UserRepository) members.Members {
+	lookup := memorg.NewMemberLookup(tenants, users)
 	return organizationmembers.New(
 		adduser.NewHandler(tenants, users),
-		memberbyemail.NewHandler(tenants, users),
-		memberbyid.NewHandler(tenants, users),
-		memberbyslug.NewHandler(tenants, users),
+		memberbyemail.NewHandler(lookup),
+		memberbyid.NewHandler(lookup),
+		memberbyslug.NewHandler(lookup),
 		provision.NewHandler(memorg.NewProvisioner(tenants, users)),
 		admituser.NewHandler(users),
-		population.NewHandler(tenants, users),
+		population.NewHandler(lookup),
 	)
 }
 

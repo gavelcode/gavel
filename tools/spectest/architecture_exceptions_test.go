@@ -1,4 +1,4 @@
-package spectest
+package spectest_test
 
 import (
 	"os"

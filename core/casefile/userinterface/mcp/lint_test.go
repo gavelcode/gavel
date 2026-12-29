@@ -1,59 +1,40 @@
-package mcp
+package mcp_test
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/userinterface/mcp"
 )
 
 func TestLintFiltering(t *testing.T) {
-	input := []byte(`{"projects":[{"name":"core","findings":[
+	input := `{"projects":[{"name":"core","findings":[
 		{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"main.go","line":10,"message":"unused var","fingerprint":"fp1"},
 		{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"other.go","line":5,"message":"unchecked error","fingerprint":"fp2"},
 		{"tool":"golangci-lint","rule_id":"govet","severity":"warning","file_path":"main.go","line":20,"message":"shadow","fingerprint":"fp3","status":"new"}
-	]}]}`)
+	]}]}`
 
-	var resp lintResponse
-	require.NoError(t, json.Unmarshal(input, &resp))
+	result, err := runLintFile(t, fakeCLI(t, input), mcp.LintFileInput{File: "main.go"})
 
-	var matched []lintFinding
-	for _, p := range resp.Projects {
-		for _, f := range p.Findings {
-			if f.FilePath == "main.go" {
-				matched = append(matched, f)
-			}
-		}
-	}
-
-	require.Len(t, matched, 2)
-	assert.Equal(t, 10, matched[0].Line)
-	assert.Equal(t, 20, matched[1].Line)
-	assert.Equal(t, "new", matched[1].Status)
+	require.NoError(t, err)
+	assert.Contains(t, result, "Line 10: [warning] unused var")
+	assert.Contains(t, result, "Line 20: [warning] shadow")
+	assert.NotContains(t, result, "unchecked error")
 }
 
 func TestLintFiltering_NoMatches(t *testing.T) {
-	input := []byte(`{"projects":[{"name":"core","findings":[
+	input := `{"projects":[{"name":"core","findings":[
 		{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"other.go","line":10,"message":"x","fingerprint":"fp1"}
-	]}]}`)
+	]}]}`
 
-	var resp lintResponse
-	require.NoError(t, json.Unmarshal(input, &resp))
+	result, err := runLintFile(t, fakeCLI(t, input), mcp.LintFileInput{File: "main.go"})
 
-	var matched []lintFinding
-	for _, p := range resp.Projects {
-		for _, f := range p.Findings {
-			if f.FilePath == "main.go" {
-				matched = append(matched, f)
-			}
-		}
-	}
-
-	assert.Empty(t, matched)
+	require.NoError(t, err)
+	assert.Contains(t, result, "No findings in main.go")
 }
 
 const failedBuildProject = `{"name":"core","findings":[],"violations_count":0,"violations":[],"analysis_incomplete":true,"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build, so they were not analyzed; this is not a pass, and an absence of findings does not mean the code is clean."}]}`
@@ -63,7 +44,7 @@ const degradedProject = `{"name":"core","findings":[],"violations_count":0,"anal
 func TestRunLintFile_AnIncompleteAnalysisIsNotReportedAsNoFindings(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, `{"projects":[`+failedBuildProject+`]}`, 1)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "main.go"})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No findings")
@@ -75,7 +56,7 @@ func TestRunLintFile_AnIncompleteAnalysisIsNotReportedAsNoFindings(t *testing.T)
 func TestRunLintFile_TheIncompleteNoticeComesBeforeTheFindingsThatWereFound(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"main.go","line":10,"message":"unused var","fingerprint":"fp1"}],"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`, 1)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "main.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Analysis incomplete")
@@ -86,7 +67,7 @@ func TestRunLintFile_TheIncompleteNoticeComesBeforeTheFindingsThatWereFound(t *t
 func TestRunLintFile_ADegradedToolIsIncompleteToo(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[`+degradedProject+`]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "main.go"})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No findings")
@@ -96,7 +77,7 @@ func TestRunLintFile_ADegradedToolIsIncompleteToo(t *testing.T) {
 func TestRunLintFile_ACompleteAnalysisWithoutFindingsStillSaysSo(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[{"name":"core","findings":[]}]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "main.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "No findings in main.go")
@@ -106,7 +87,7 @@ func TestRunLintFile_ACompleteAnalysisWithoutFindingsStillSaysSo(t *testing.T) {
 func TestRunFindings_AnIncompleteAnalysisIsNotReportedAsNoFindings(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, `{"projects":[`+failedBuildProject+`]}`, 1)
 
-	result, err := runFindings(context.Background(), cli, FindingsInput{})
+	result, err := runFindings(t, cli, mcp.FindingsInput{})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No findings")
@@ -117,7 +98,7 @@ func TestRunFindings_AnIncompleteAnalysisIsNotReportedAsNoFindings(t *testing.T)
 func TestRunFindings_TheIncompleteNoticeComesBeforeTheFindingsThatWereFound(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"main.go","line":10,"message":"unused var","fingerprint":"fp1"}],"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`, 1)
 
-	result, err := runFindings(context.Background(), cli, FindingsInput{})
+	result, err := runFindings(t, cli, mcp.FindingsInput{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Analysis incomplete")
@@ -127,7 +108,7 @@ func TestRunFindings_TheIncompleteNoticeComesBeforeTheFindingsThatWereFound(t *t
 func TestRunArch_AnIncompleteAnalysisIsNotReportedAsNoViolations(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, `{"projects":[`+failedBuildProject+`]}`, 1)
 
-	result, err := runArch(context.Background(), cli, ArchInput{})
+	result, err := runArch(t, cli, mcp.ArchInput{})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No architecture violations")
@@ -138,7 +119,7 @@ func TestRunArch_AnIncompleteAnalysisIsNotReportedAsNoViolations(t *testing.T) {
 func TestRunArch_TheIncompleteNoticeComesBeforeTheViolationsThatWereFound(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, `{"projects":[{"name":"core","violations_count":1,"newness":{"new_violations":1},"violations":[{"rule":"layer","source_pkg":"api","target_pkg":"domain","message":"forbidden"}],"notes":[{"code":"tool_failed","text":"Analysis incomplete — bazel did not report: some targets failed to build; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`, 1)
 
-	result, err := runArch(context.Background(), cli, ArchInput{})
+	result, err := runArch(t, cli, mcp.ArchInput{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Analysis incomplete")
@@ -165,7 +146,7 @@ func lintViolationsProject(name string, compared bool, existing int, violations 
 func TestRunLintFile_AnArchitectureViolationOfThePackageOfTheFileIsListed(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, violationOfThePackage, violationOfAnotherPackage)+`]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No findings in")
@@ -180,7 +161,7 @@ func TestRunLintFile_TheViolationsFollowTheFindings(t *testing.T) {
 	project := `{"name":"core","delta":{"has_previous":true},"newness":{"findings_compared":true,"violations_compared":true,"new_violations":1},"findings":[{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"internal/application/order/order.go","line":10,"message":"unused var","fingerprint":"fp1","status":"new"}],"violations":[` + violationOfThePackage + `]}`
 	cli := fakeCLI(t, `{"projects":[`+project+`]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
 	assert.Less(t, indexOf(result, "unused var"), indexOf(result, "New architecture violations of its package"))
@@ -189,7 +170,7 @@ func TestRunLintFile_TheViolationsFollowTheFindings(t *testing.T) {
 func TestRunLintFile_WithoutABaselineTheViolationsAreNotCalledNewAndTheNoteIsGiven(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", false, 0, violationOfThePackage)+`]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "No baseline of the architecture to compare with: every violation counts as new.")
@@ -201,7 +182,7 @@ func TestRunLintFile_TheViolationsOfTheRootPackageAreThoseOfTheRootFile(t *testi
 	root := `{"id":"r:root","rule":"r","source_pkg":".","target_pkg":"internal/x","message":"m","status":"new"}`
 	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, root)+`]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "main.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "New architecture violations of its package (1):")
@@ -210,7 +191,7 @@ func TestRunLintFile_TheViolationsOfTheRootPackageAreThoseOfTheRootFile(t *testi
 func TestRunLintFile_TheSameViolationOfTwoProjectsIsListedOnce(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, violationOfThePackage)+`,`+lintViolationsProject("cli", true, 0, violationOfThePackage)+`]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "New architecture violations of its package (1):")
@@ -222,7 +203,7 @@ func TestRunLintFile_AllTheMessagesOfAViolationAreListedAndThoseOfTheFileComeFir
 	second := `{"id":"layer:order:db","rule":"layer","source_pkg":"internal/order","target_pkg":"internal/db","message":"internal/order/b.go imports internal/db","status":"new"}`
 	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, first, second)+`]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/order/b.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "internal/order/b.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "New architecture violations of its package (1):")
@@ -234,7 +215,7 @@ func TestRunLintFile_AllTheMessagesOfAViolationAreListedAndThoseOfTheFileComeFir
 func TestRunLintFile_ViolationsAlreadyAcceptedAreCounted(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 2)+`]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "No findings in internal/application/order/order.go")
@@ -244,7 +225,7 @@ func TestRunLintFile_ViolationsAlreadyAcceptedAreCounted(t *testing.T) {
 func TestRunLintFile_OneViolationAlreadyAcceptedIsSingular(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 1, violationOfThePackage)+`]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "1 architecture violation of its target already accepted.")
@@ -254,7 +235,7 @@ func TestRunLintFile_OneViolationAlreadyAcceptedIsSingular(t *testing.T) {
 func TestRunLintFile_NoViolationsAndNoFindingsStillSaysNoFindings(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, violationOfAnotherPackage)+`]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
 	assert.Equal(t, "No findings in internal/application/order/order.go", result)
@@ -263,7 +244,7 @@ func TestRunLintFile_NoViolationsAndNoFindingsStillSaysNoFindings(t *testing.T) 
 func TestRunLintFile_ABlankLineSeparatesTheViolationsFromWhatPrecedes(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[`+lintViolationsProject("core", true, 0, violationOfThePackage)+`]}`)
 
-	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "internal/application/order/order.go"})
+	result, err := runLintFile(t, cli, mcp.LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "No new findings in internal/application/order/order.go\n\nNew architecture violations")
@@ -272,7 +253,7 @@ func TestRunLintFile_ABlankLineSeparatesTheViolationsFromWhatPrecedes(t *testing
 func TestRunLintFile_NoFindingsIsNotSaidWhenNoAnalyzerLookedAtTheFile(t *testing.T) {
 	document := `{"projects":[{"name":"core","target_file":"docs/notes.md","reported_tools":[],"nobody_looked":true,"findings":[],"notes":[{"code":"nobody_looked","text":"No analyzer of core looks at docs/notes.md: no finding is not a clean file."}]}]}`
 
-	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "docs/notes.md"})
+	result, err := runLintFile(t, fakeCLI(t, document), mcp.LintFileInput{File: "docs/notes.md"})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "No findings")
@@ -282,7 +263,7 @@ func TestRunLintFile_NoFindingsIsNotSaidWhenNoAnalyzerLookedAtTheFile(t *testing
 func TestRunLintFile_AFindingWithoutALineHasNoLineZero(t *testing.T) {
 	document := `{"projects":[{"name":"core","target_file":"main.go","reported_tools":["golangci-lint"],"nobody_looked":false,"findings":[{"tool":"golangci-lint","rule_id":"gofmt","severity":"warning","file_path":"main.go","line":0,"message":"not formatted"}]}]}`
 
-	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "main.go"})
+	result, err := runLintFile(t, fakeCLI(t, document), mcp.LintFileInput{File: "main.go"})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "Line 0")
@@ -292,7 +273,7 @@ func TestRunLintFile_AFindingWithoutALineHasNoLineZero(t *testing.T) {
 func TestRunLintFile_NoFindingsIsSaidWhenAnAnalyzerLooked(t *testing.T) {
 	document := `{"projects":[{"name":"core","target_file":"main.go","reported_tools":["golangci-lint"],"nobody_looked":false,"findings":[]}]}`
 
-	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "main.go"})
+	result, err := runLintFile(t, fakeCLI(t, document), mcp.LintFileInput{File: "main.go"})
 
 	require.NoError(t, err)
 	assert.Equal(t, "No findings in main.go", result)
@@ -301,7 +282,7 @@ func TestRunLintFile_NoFindingsIsSaidWhenAnAnalyzerLooked(t *testing.T) {
 func TestRunLintFile_NoFindingsIsSaidWhenAProjectLookedEvenIfAnotherDidNot(t *testing.T) {
 	document := `{"projects":[{"name":"core","target_file":"main.go","reported_tools":[],"nobody_looked":true,"findings":[]},{"name":"cli","target_file":"main.go","reported_tools":["golangci-lint"],"nobody_looked":false,"findings":[]}]}`
 
-	result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "main.go"})
+	result, err := runLintFile(t, fakeCLI(t, document), mcp.LintFileInput{File: "main.go"})
 
 	require.NoError(t, err)
 	assert.Equal(t, "No findings in main.go", result)
@@ -310,7 +291,7 @@ func TestRunLintFile_NoFindingsIsSaidWhenAProjectLookedEvenIfAnotherDidNot(t *te
 func TestRunLintFile_ABaselineThatKnowsFindingsButNoArchitectureSaysWhichKindHasNoBaseline(t *testing.T) {
 	project := `{"name":"core","delta":{"has_previous":true},"newness":{"findings_compared":true,"violations_compared":false,"new_violations":1},"notes":[{"code":"no_architecture_baseline","text":"No baseline of the architecture to compare with: every violation counts as new."}],"findings":[],"reported_tools":["golangci-lint"],"violations":[` + violationOfThePackage + `]}`
 
-	result, err := runLintFile(context.Background(), fakeCLI(t, `{"projects":[`+project+`]}`), LintFileInput{File: "internal/application/order/order.go"})
+	result, err := runLintFile(t, fakeCLI(t, `{"projects":[`+project+`]}`), mcp.LintFileInput{File: "internal/application/order/order.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "No baseline of the architecture to compare with: every violation counts as new.")
@@ -320,7 +301,7 @@ func TestRunLintFile_ABaselineThatKnowsFindingsButNoArchitectureSaysWhichKindHas
 func TestRunLintFile_AFileWithFindingsAndNoBaselineOfFindingsStillSaysEveryFindingCountsAsNew(t *testing.T) {
 	project := `{"name":"core","newness":{"findings_compared":false,"violations_compared":true},"notes":[{"code":"no_baseline","text":"No baseline to compare with: every finding counts as new."}],"findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":5,"message":"first","status":""}]}`
 
-	result, err := runLintFile(context.Background(), fakeCLI(t, `{"projects":[`+project+`]}`), LintFileInput{File: "core/a.go"})
+	result, err := runLintFile(t, fakeCLI(t, `{"projects":[`+project+`]}`), mcp.LintFileInput{File: "core/a.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "No baseline to compare with: every finding counts as new.")
@@ -337,13 +318,13 @@ func TestEveryAnswerBuiltOnALintRunSaysWhatItWasJudgedAgainst(t *testing.T) {
 		"violations":[{"id":"v1","rule":"layers","source_pkg":"core","target_pkg":"x","message":"core imports x","status":"new"}],"notes":[]}]}`
 	answers := map[string]func() (string, error){
 		"lint file": func() (string, error) {
-			return runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "core/a.go"})
+			return runLintFile(t, fakeCLI(t, document), mcp.LintFileInput{File: "core/a.go"})
 		},
 		"findings": func() (string, error) {
-			return runFindings(context.Background(), fakeCLI(t, document), FindingsInput{})
+			return runFindings(t, fakeCLI(t, document), mcp.FindingsInput{})
 		},
 		"architecture": func() (string, error) {
-			return runArch(context.Background(), fakeCLI(t, document), ArchInput{})
+			return runArch(t, fakeCLI(t, document), mcp.ArchInput{})
 		},
 	}
 	for name, answer := range answers {
@@ -361,7 +342,7 @@ func TestTheSentenceOfWhatItWasJudgedAgainstComesAfterTheNotesAndNamesTheProject
 		{"name":"core",` + judgedLocally + `,"findings":[],"notes":[{"code":"no_baseline","text":"No baseline to compare with: every finding counts as new."}]},
 		{"name":"web","judged_by":"local","gate_from":"server","server_url":"https://gavel.example","findings":[],"notes":[]}]}`
 
-	result, err := runFindings(context.Background(), fakeCLI(t, document), FindingsInput{})
+	result, err := runFindings(t, fakeCLI(t, document), mcp.FindingsInput{})
 
 	require.NoError(t, err)
 	assert.Less(t, indexOf(result, "No baseline to compare with"), indexOf(result, "core: "+sentenceOfTheLocalGate))
@@ -375,7 +356,7 @@ func TestRunLintFile_NewFindingsOfOtherFilesOfTheSameTargetAreCountedAndNamed(t 
 		{"tool":"t","rule_id":"r","severity":"error","file_path":"core/c.go","line":3,"message":"another","fingerprint":"f3","status":"new"},
 		{"tool":"t","rule_id":"r","severity":"error","file_path":"core/d.go","line":4,"message":"accepted","fingerprint":"f4","status":"existing"}]}`
 
-	result, err := runLintFile(context.Background(), fakeCLI(t, `{"projects":[`+project+`]}`), LintFileInput{File: "core/a.go"})
+	result, err := runLintFile(t, fakeCLI(t, `{"projects":[`+project+`]}`), mcp.LintFileInput{File: "core/a.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "mine")
@@ -387,7 +368,7 @@ func TestRunLintFile_WhenTheFileHasNoFindingsTheOthersOfItsTargetAreStillSaid(t 
 	project := `{"name":"core","target_file":"core/a.go","verdict":"fail","delta":{"has_previous":true},"newness":{"findings_compared":true,"violations_compared":true,"new_findings":1},"findings":[
 		{"tool":"t","rule_id":"r","severity":"error","file_path":"core/b.go","line":2,"message":"other","fingerprint":"f2","status":"new"}]}`
 
-	result, err := runLintFile(context.Background(), fakeCLI(t, `{"projects":[`+project+`]}`), LintFileInput{File: "core/a.go"})
+	result, err := runLintFile(t, fakeCLI(t, `{"projects":[`+project+`]}`), mcp.LintFileInput{File: "core/a.go"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "1 new finding in other files of the same target: core/b.go")
@@ -404,7 +385,7 @@ func TestTheToolsThatLintSayWhichProjectsWereNotLookedAt(t *testing.T) {
 			`{"projects":[{"name":"core","verdict":"pass","findings":[]}],` + skipped + `}`,
 			func(t *testing.T, document string) string {
 				t.Helper()
-				result, err := runFindings(context.Background(), fakeCLI(t, document), FindingsInput{})
+				result, err := runFindings(t, fakeCLI(t, document), mcp.FindingsInput{})
 				require.NoError(t, err)
 				return result
 			}, "No findings",
@@ -413,7 +394,7 @@ func TestTheToolsThatLintSayWhichProjectsWereNotLookedAt(t *testing.T) {
 			`{"projects":[{"name":"core","verdict":"pass","violations":[]}],` + skipped + `}`,
 			func(t *testing.T, document string) string {
 				t.Helper()
-				result, err := formatArchOutput([]byte(document), false)
+				result, err := runArch(t, fakeCLI(t, document), mcp.ArchInput{})
 				require.NoError(t, err)
 				return result
 			}, "## core",
@@ -422,7 +403,7 @@ func TestTheToolsThatLintSayWhichProjectsWereNotLookedAt(t *testing.T) {
 			`{"projects":[{"name":"core","verdict":"pass","target_file":"core/a.go","findings":[]}],` + skipped + `}`,
 			func(t *testing.T, document string) string {
 				t.Helper()
-				result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "core/a.go"})
+				result, err := runLintFile(t, fakeCLI(t, document), mcp.LintFileInput{File: "core/a.go"})
 				require.NoError(t, err)
 				return result
 			}, "core/a.go",
@@ -441,11 +422,11 @@ func TestTheToolsThatLintSayWhichProjectsWereNotLookedAt(t *testing.T) {
 func TestWhenEveryProjectWasSkippedTheAnswerIsThatNothingWasLookedAt(t *testing.T) {
 	document := `{"projects":[],"skipped":[{"name":"free","reason":"it has no analyzer to run"}]}`
 
-	findings, err := runFindings(context.Background(), fakeCLI(t, document), FindingsInput{})
+	findings, err := runFindings(t, fakeCLI(t, document), mcp.FindingsInput{})
 	require.NoError(t, err)
-	arch, err := formatArchOutput([]byte(document), false)
+	arch, err := runArch(t, fakeCLI(t, document), mcp.ArchInput{})
 	require.NoError(t, err)
-	file, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "core/a.go"})
+	file, err := runLintFile(t, fakeCLI(t, document), mcp.LintFileInput{File: "core/a.go"})
 	require.NoError(t, err)
 
 	for _, got := range []string{findings, arch, file} {

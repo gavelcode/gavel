@@ -151,7 +151,7 @@ func TestReconstitutePasswordCredentialKeepsWhatWasStored(t *testing.T) {
 	userID := uservo.NewUserID(uuid.New())
 	last := testTime.Add(time.Hour)
 
-	credential, err := passwordcredential.ReconstitutePasswordCredential(userID, hash(t, firstHash), true, testTime, 4, last, 7)
+	credential, err := passwordcredential.ReconstitutePasswordCredential(userID, hash(t, firstHash), password.TemporaryOrigin(), testTime, 4, last, 7)
 
 	require.NoError(t, err)
 	assert.True(t, userID.Equal(credential.UserID()))
@@ -160,6 +160,13 @@ func TestReconstitutePasswordCredentialKeepsWhatWasStored(t *testing.T) {
 	assert.Equal(t, last, credential.LastFailureAt())
 	assert.Equal(t, 7, credential.Version())
 	assert.Empty(t, credential.Events())
+}
+
+func TestReconstitutePasswordCredentialRefusesAnUnknownOrigin(t *testing.T) {
+	_, err := passwordcredential.ReconstitutePasswordCredential(
+		uservo.NewUserID(uuid.New()), hash(t, firstHash), password.Origin{}, testTime, 0, time.Time{}, 1)
+
+	require.ErrorIs(t, err, password.ErrInvalid)
 }
 
 func TestReconstitutePasswordCredentialRefusesWhatCannotBeStored(t *testing.T) {
@@ -180,7 +187,7 @@ func TestReconstitutePasswordCredentialRefusesWhatCannotBeStored(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := passwordcredential.ReconstitutePasswordCredential(tc.userID, tc.hash, false, tc.changed, tc.attempts, time.Time{}, tc.version)
+			_, err := passwordcredential.ReconstitutePasswordCredential(tc.userID, tc.hash, password.ChosenOrigin(), tc.changed, tc.attempts, time.Time{}, tc.version)
 			require.ErrorIs(t, err, password.ErrInvalid)
 		})
 	}
@@ -254,7 +261,7 @@ func TestNewPasswordCredentialRecordsThatAPasswordWasSet(t *testing.T) {
 
 func TestReconstitutePasswordCredentialRecordsNothing(t *testing.T) {
 	credential, err := passwordcredential.ReconstitutePasswordCredential(
-		uservo.NewUserID(uuid.New()), hash(t, firstHash), false, testTime, 0, time.Time{}, 1)
+		uservo.NewUserID(uuid.New()), hash(t, firstHash), password.ChosenOrigin(), testTime, 0, time.Time{}, 1)
 
 	require.NoError(t, err)
 	assert.Empty(t, credential.Events())

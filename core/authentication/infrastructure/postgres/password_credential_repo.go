@@ -84,8 +84,12 @@ func (r *PasswordCredentialRepo) ByUserID(ctx context.Context, userID uservo.Use
 	if err != nil {
 		return passwordcredential.PasswordCredential{}, database.Unreadable("password of user "+userID.String(), fmt.Errorf("hash: %w", err))
 	}
+	origin := password.ChosenOrigin()
+	if mustChange {
+		origin = password.TemporaryOrigin()
+	}
 	credential, err := passwordcredential.ReconstitutePasswordCredential(
-		uservo.NewUserID(userIDVal), hash, mustChange, changedAt.Time, attempts, lastAttempt.Time, version)
+		uservo.NewUserID(userIDVal), hash, origin, changedAt.Time, attempts, lastAttempt.Time, version)
 	if err != nil {
 		return passwordcredential.PasswordCredential{}, database.Unreadable("password of user "+userID.String(), fmt.Errorf("reconstitute: %w", err))
 	}

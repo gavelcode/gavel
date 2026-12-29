@@ -94,9 +94,6 @@ ddd:
   context_free: ["core/platform/..."]
 
   allow:
-    - rule: D8-raw-factory-parameter
-      path: core/authentication/domain/aggregates/passwordcredential
-      reason: the flag only says whether the password is temporary, and a value object would hold nothing else
     - rule: D12-foreign-context
       path: core/authentication/authenticationtest
       reason: the support for tests builds a world of both contexts to try one against the other

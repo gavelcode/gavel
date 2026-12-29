@@ -6,6 +6,7 @@ export interface RunScope {
 export interface CaseFile {
   id: string;
   projectId: string;
+  projectKey: string;
   commitSha: string;
   branch: string;
   startedAt: string;
@@ -16,6 +17,7 @@ export interface CaseFile {
   resolvedFindings: number;
   coveragePercent: number | null;
   absolute: boolean;
+  incomplete: boolean;
   createdAt: string;
   scope: RunScope | null;
 }

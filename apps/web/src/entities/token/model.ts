@@ -17,3 +17,11 @@ export interface CreateTokenResult {
   token: string;
   prefix: string;
 }
+
+export type TokenState = "working" | "revoked" | "expired";
+
+export function tokenState(token: Pick<Token, "isRevoked" | "isExpired">): TokenState {
+  if (token.isRevoked) return "revoked";
+  if (token.isExpired) return "expired";
+  return "working";
+}

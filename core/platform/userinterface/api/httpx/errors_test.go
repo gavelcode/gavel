@@ -214,10 +214,17 @@ func TestReasonOfAConflictIsWhatFollowsTheKindNotThePathToIt(t *testing.T) {
 	assert.Equal(t, "case file was changed: send the run again", httpx.Reason(err))
 }
 
-func TestReasonOfAValidationKeepsTheNameOfWhatIsWrong(t *testing.T) {
+func TestReasonOfAValidationKeepsTheFieldAndTheLastReasonOnly(t *testing.T) {
 	err := fmt.Errorf("run branch: %w: has a control character", failure.New("invalid pleading", failure.Validation))
 
-	assert.Equal(t, "run branch: invalid pleading: has a control character", httpx.Reason(err))
+	assert.Equal(t, "run branch: pleading: has a control character", httpx.Reason(err))
+}
+
+func TestReasonOfAValidationDropsTheNameOfTheCommand(t *testing.T) {
+	inner := fmt.Errorf("%w: must be member or admin", failure.New("invalid role", failure.Validation))
+	err := fmt.Errorf("%w: %w", failure.New("invalid change member command", failure.Validation), inner)
+
+	assert.Equal(t, "role: must be member or admin", httpx.Reason(err))
 }
 
 func TestReasonOfAnErrorWithoutKindIsItsText(t *testing.T) {

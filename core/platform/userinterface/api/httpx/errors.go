@@ -47,13 +47,28 @@ func whatIsWrong(err error, kindText string) string {
 
 func Reason(err error) string {
 	kind, reason, ok := apperr.ReasonOf(err)
-	if !ok || kind == apperr.Validation {
+	if !ok {
 		return err.Error()
+	}
+	if kind == apperr.Validation {
+		return inTheWordsOfThePerson(err.Error())
 	}
 	if at := strings.Index(err.Error(), reason); at >= 0 {
 		return err.Error()[at:]
 	}
 	return reason
+}
+
+func inTheWordsOfThePerson(text string) string {
+	segments := strings.Split(text, ": ")
+	kept := make([]string, 0, len(segments))
+	for _, segment := range segments {
+		if strings.HasPrefix(segment, "invalid ") && strings.HasSuffix(segment, " command") {
+			continue
+		}
+		kept = append(kept, strings.TrimPrefix(segment, "invalid "))
+	}
+	return strings.Join(kept, ": ")
 }
 
 func ResponseErrorHandler(logger *slog.Logger, isUnstorableText func(error) bool) func(http.ResponseWriter, *http.Request, error) {

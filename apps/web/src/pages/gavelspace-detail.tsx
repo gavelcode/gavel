@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as gsApi from "@/entities/gavelspace/api";
 import { TopBar } from "@/shared/ui/top-bar";
 import { Badge } from "@/shared/ui/badge";
-import { Spinner } from "@/shared/ui/spinner";
+import { LoadGate } from "@/shared/ui/load-gate";
 import { Button } from "@/shared/ui/button";
 import { ConfirmRemoval } from "@/entities/gavelspace/ui/confirm-removal";
 import { mayDo } from "@/entities/user/model";
@@ -25,27 +25,26 @@ export function GavelspaceDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["gavelspace", name],
     queryFn: () => gsApi.getGavelspace(name!),
     enabled: !!name,
   });
 
-  if (isLoading) {
-    return (
-      <div className="flex flex-col">
-        <TopBar crumbs={["Gavelspaces", name ?? ""]} />
-        <div className="flex-1 p-6"><Spinner /></div>
-      </div>
-    );
-  }
-
-  if (error || !data) {
+  if (!data) {
     return (
       <div className="flex flex-col">
         <TopBar crumbs={["Gavelspaces", name ?? ""]} />
         <div className="flex-1 p-6">
-          <p className="text-sm text-muted-foreground">Gavelspace not found.</p>
+          <LoadGate
+            what="gavelspace"
+            loading={isLoading}
+            error={error ?? undefined}
+            onRetry={() => void refetch()}
+            notFound={<p className="text-sm text-muted-foreground">Gavelspace not found.</p>}
+          >
+            {null}
+          </LoadGate>
         </div>
       </div>
     );

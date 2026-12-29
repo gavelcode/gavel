@@ -1,3 +1,4 @@
+import { projectPath } from "@/entities/project/path";
 import { Fragment, useState } from "react";
 import { useOutletContext, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -62,7 +63,7 @@ export function ProjectsTab() {
                   <tr className="border-b border-border last:border-0">
                     <td className="px-4 py-3">
                       <Link
-                        to={`/projects/${encodeURIComponent(p.key)}`}
+                        to={projectPath(p.key)}
                         className="font-medium text-primary underline-offset-4 hover:underline"
                       >
                         {p.name}
@@ -71,7 +72,7 @@ export function ProjectsTab() {
                     <td className="px-4 py-3">
                       <VerdictBadge outcome={p.latestVerdict} />
                     </td>
-                    <td className="px-4 py-3">{p.totalFindings ?? "—"}</td>
+                    <td className="px-4 py-3">{p.latestVerdict === "" ? "—" : (p.totalFindings ?? "—")}</td>
                     <td className="px-4 py-3">{p.defaultBranch}</td>
                     <td className="px-4 py-3">
                       <span title={p.createdAt}>{timeAgo(p.createdAt)}</span>

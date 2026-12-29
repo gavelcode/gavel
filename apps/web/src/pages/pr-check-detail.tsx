@@ -1,6 +1,8 @@
+import { projectPath } from "@/entities/project/path";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as pleadingApi from "@/entities/pleading/api";
+import * as projectApi from "@/entities/project/api";
 import { TopBar } from "@/shared/ui/top-bar";
 import { QualityGateBanner } from "@/shared/ui/quality-gate-banner";
 import { Avatar } from "@/shared/ui/avatar";
@@ -29,6 +31,12 @@ export function PRCheckDetailPage() {
     queryKey: ["pull-request", id],
     queryFn: () => pleadingApi.getPleading(id!),
     enabled: !!id,
+  });
+
+  const project = useQuery({
+    queryKey: ["project", pr?.projectKey],
+    queryFn: () => projectApi.getProject(pr!.projectKey),
+    enabled: !!pr?.gateResult,
   });
 
   if (isError) {
@@ -69,18 +77,26 @@ export function PRCheckDetailPage() {
   }
 
   const hasGate = !!pr.gateResult;
-  const gateStatus = !hasGate ? "pending" : pr.gateResult!.passed ? "pass" : "fail";
+  const projectHasNoGate = project.data !== undefined && project.data.qualityGateRules.length === 0;
+  const incomplete = (pr.gateResult?.conditions ?? []).some((c) => c.state === "incomplete");
+  const gateStatus = !hasGate || projectHasNoGate ? "pending" : pr.gateResult!.passed ? (incomplete ? "warn" : "pass") : "fail";
   const gateTitle = !hasGate
     ? "Pending"
-    : pr.gateResult!.passed
-      ? "Quality gate passed"
-      : "Quality gate failed";
+    : projectHasNoGate
+      ? "No quality gate"
+      : pr.gateResult!.passed
+        ? incomplete
+          ? "Quality gate passed, incomplete"
+          : "Quality gate passed"
+        : "Quality gate failed";
 
   const conditions = pr.gateResult?.conditions ?? [];
   const conditionCount = conditions.length;
   const gateDescription = !hasGate
     ? "The quality gate has no verdict for this pull request yet."
-    : conditionCount > 0
+    : projectHasNoGate
+      ? "This project has no quality gate, so no rule judged this pull request."
+      : conditionCount > 0
     ? conditionsSummary(conditions)
     : "No conditions evaluated.";
 
@@ -94,7 +110,7 @@ export function PRCheckDetailPage() {
               <span className="font-mono text-xs text-muted-foreground">
                 #{pr.number}
               </span>
-              <Link to={`/projects/${encodeURIComponent(pr.projectKey)}`} className="text-xs text-muted-foreground underline">
+              <Link to={projectPath(pr.projectKey)} className="text-xs text-muted-foreground underline">
                 {pr.projectKey}
               </Link>
             </div>

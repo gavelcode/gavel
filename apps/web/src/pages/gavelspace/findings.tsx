@@ -1,15 +1,17 @@
+import { projectPath } from "@/entities/project/path";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import type { Finding, FindingFilters, Severity as SeverityType } from "@/entities/finding/model";
 import * as findingApi from "@/entities/finding/api";
+import { placeOf, placeWithLineOf } from "@/entities/finding/place";
+import { findingPath, sameFinding } from "@/entities/finding/path";
 import { findingStatusText } from "@/entities/finding/status-text";
 import { Badge } from "@/shared/ui/badge";
 import { Severity } from "@/shared/ui/severity";
 import { Card } from "@/shared/ui/card";
-import { Spinner } from "@/shared/ui/spinner";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { LoadMore } from "@/shared/ui/load-more";
-import { LoadError } from "@/shared/ui/load-error";
+import { LoadGate } from "@/shared/ui/load-gate";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 import { cn } from "@/shared/lib/utils";
 
@@ -19,16 +21,19 @@ function IssueRow({
   finding,
   active,
   gavelspaceName,
+  from,
   onClick,
 }: {
   finding: Finding;
   active: boolean;
   gavelspaceName: string;
+  from: string;
   onClick: () => void;
 }) {
   return (
     <Link
-      to={`/gavelspaces/${encodeURIComponent(gavelspaceName)}/findings/${encodeURIComponent(finding.fingerprint)}`}
+      to={findingPath(gavelspaceName, finding)}
+      state={{ from }}
       onClick={onClick}
       className={cn(
         "block w-full border-b border-border px-3.5 py-3 text-left transition-colors duration-fast focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",
@@ -40,10 +45,11 @@ function IssueRow({
       <div className="mb-1.5 flex items-center gap-2">
         <Severity level={finding.severity} />
         <span className="font-mono text-2xs text-muted-foreground">{finding.tool}</span>
+        <span className="ml-auto truncate font-mono text-2xs text-muted-foreground">{finding.projectKey}</span>
       </div>
       <div className={cn("mb-1 text-xs", active ? "font-medium" : "")}>{finding.message}</div>
       <div className="truncate font-mono text-xs text-muted-foreground">
-        {finding.filePath}:{finding.line}
+        {placeOf(finding.filePath, finding.line)}
       </div>
     </Link>
   );
@@ -61,13 +67,19 @@ function IssueDetail({ finding }: { finding: Finding }) {
         </div>
         <h2 className="mb-1.5 text-xl font-semibold tracking-tight">{finding.message}</h2>
         <div className="mt-1.5 font-mono text-xs text-muted-foreground">
-          {finding.filePath} · line {finding.line}
+          {placeWithLineOf(finding.filePath, finding.line)}
         </div>
       </div>
 
       <Card className="p-4">
         <div className="mb-2 text-xs uppercase tracking-[0.08em] text-muted-foreground">Details</div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs">
+          <dt className="text-muted-foreground">Project</dt>
+          <dd>
+            <Link to={projectPath(finding.projectKey)} className="text-primary underline-offset-4 hover:underline">
+              {finding.projectKey}
+            </Link>
+          </dd>
           <dt className="text-muted-foreground">Tool</dt>
           <dd>{finding.tool}</dd>
           <dt className="text-muted-foreground">Rule</dt>
@@ -79,7 +91,7 @@ function IssueDetail({ finding }: { finding: Finding }) {
           <dt className="text-muted-foreground">File</dt>
           <dd className="truncate font-mono">{finding.filePath}</dd>
           <dt className="text-muted-foreground">Line</dt>
-          <dd className="font-mono">L{finding.line}</dd>
+          <dd className="font-mono">{finding.line > 0 ? `L${finding.line}` : "—"}</dd>
           <dt className="text-muted-foreground">Source</dt>
           <dd>{finding.source}</dd>
         </dl>
@@ -90,8 +102,22 @@ function IssueDetail({ finding }: { finding: Finding }) {
 
 export function FindingsTab() {
   const { name } = useParams<{ name: string }>();
-  const [selectedFingerprint, setSelectedFingerprint] = useState<string | null>(null);
-  const [filters, setFilters] = useState<FindingFilters>({});
+  const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const filters: FindingFilters = {
+    severity: (searchParams.get("severity") as SeverityType | null) ?? undefined,
+    tool: searchParams.get("tool") ?? undefined,
+    filePath: searchParams.get("file") ?? undefined,
+  };
+  const setFilters = (change: (previous: FindingFilters) => FindingFilters) => {
+    const next = change(filters);
+    const params = new URLSearchParams();
+    if (next.severity) params.set("severity", next.severity);
+    if (next.tool) params.set("tool", next.tool);
+    if (next.filePath) params.set("file", next.filePath);
+    setSearchParams(params, { replace: true });
+  };
 
   const effectiveFilters: FindingFilters = { ...filters, gavelspace: name };
 
@@ -99,6 +125,8 @@ export function FindingsTab() {
     items: findings,
     isLoading,
     failed,
+    error,
+    stale,
     reload,
     hasMore,
     loadMore,
@@ -110,7 +138,7 @@ export function FindingsTab() {
     enabled: !!name,
   });
   const selected =
-    findings.find((f) => f.fingerprint === selectedFingerprint) ?? findings[0] ?? null;
+    (selectedFinding && findings.find((f) => sameFinding(f, selectedFinding))) || findings[0] || null;
 
   function toggleSeverity(severity: SeverityType) {
     setFilters((prev) => ({
@@ -120,7 +148,7 @@ export function FindingsTab() {
   }
 
   function clearFilters() {
-    setFilters({});
+    setFilters(() => ({}));
   }
 
   const hasFilters = !!(filters.severity || filters.tool || filters.filePath);
@@ -163,23 +191,26 @@ export function FindingsTab() {
           </div>
         </div>
         <div className="flex-1 overflow-auto">
-          {isLoading ? (
-            <Spinner />
-          ) : failed ? (
-            <LoadError what="findings" onRetry={reload} />
-          ) : findings.length === 0 ? (
-            <EmptyState title="No findings" />
-          ) : (
-            findings.map((finding) => (
+          <LoadGate
+            what="findings"
+            loading={isLoading}
+            error={error}
+            stale={stale}
+            onRetry={reload}
+            isEmpty={findings.length === 0}
+            empty={<EmptyState title={hasFilters ? "No finding matches this filter" : "No findings"} />}
+          >
+            {findings.map((finding) => (
               <IssueRow
-                key={finding.fingerprint}
+                key={`${finding.projectKey}|${finding.fingerprint}`}
                 finding={finding}
-                active={finding.fingerprint === selected?.fingerprint}
+                active={!!selected && sameFinding(finding, selected)}
                 gavelspaceName={name ?? ""}
-                onClick={() => setSelectedFingerprint(finding.fingerprint)}
+                from={`${location.pathname}${location.search}`}
+                onClick={() => setSelectedFinding(finding)}
               />
-            ))
-          )}
+            ))}
+          </LoadGate>
           <LoadMore
             shown={findings.length}
             hasMore={hasMore}

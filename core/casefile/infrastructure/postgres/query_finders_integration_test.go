@@ -82,6 +82,31 @@ func TestCaseFileQueryGetByID(t *testing.T) {
 	assert.False(t, detail.Rulings[1].Passed)
 }
 
+func TestCaseFileQueryListSaysWhichRunsWereIncomplete(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	cfRepo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+
+	whole := newTestCaseFile(t, project.ID(), "whole", "main")
+	partial, err := judgedCaseFile(t, cfRepo, newTestCaseFile(t, project.ID(), "partial", "main"), newTestVerdict(t))
+	require.NoError(t, err)
+	require.NoError(t, cfRepo.Save(ctx, whole))
+	require.NoError(t, cfRepo.Save(ctx, partial))
+	_, err = db.ExecContext(ctx, "UPDATE rulings SET state = 'incomplete' WHERE casefile_id = $1", partial.ID().String())
+	require.NoError(t, err)
+
+	items, _, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
+
+	require.NoError(t, err)
+	incomplete := map[string]bool{}
+	for _, item := range items {
+		incomplete[item.CommitSHA] = item.Incomplete
+	}
+	assert.Equal(t, map[string]bool{"whole": false, "partial": true}, incomplete)
+}
+
 func TestCaseFileQueryGetByIDNotFound(t *testing.T) {
 	db := setupDB(t)
 	query := casefilepostgres.NewCaseFileFinder(db)
@@ -243,6 +268,22 @@ func TestFindingQueryListFilterByFilePath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
 	assert.Len(t, items, 2)
+
+	items, total, err = finder.List(ctx, testTenantID, findinglist.Filters{
+		CaseFileID: caseFile.ID(),
+		FilePath:   "OO.JAV",
+	}, 100, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 1, total, "any part of the path, whatever the case")
+	require.Len(t, items, 1)
+	assert.Equal(t, "src/Foo.java", items[0].FilePath)
+
+	_, total, err = finder.List(ctx, testTenantID, findinglist.Filters{
+		CaseFileID: caseFile.ID(),
+		FilePath:   "%",
+	}, 100, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 0, total, "a percent sign is a character of the path, not a wildcard")
 }
 
 func TestFindingQueryListFilterByProjectID(t *testing.T) {

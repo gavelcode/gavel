@@ -491,6 +491,9 @@ paths:
         - name: file_path
           in: query
           required: false
+          description: |
+            Any part of the path of the file, whatever the case: `HANDLER`
+            matches `services/payments/handler.go`.
           schema:
             type: string
         - name: fingerprint
@@ -634,6 +637,7 @@ components:
       required:
         - id
         - project_id
+        - project_key
         - commit_sha
         - branch
         - started_at
@@ -643,6 +647,7 @@ components:
         - existing_findings
         - resolved_findings
         - absolute
+        - incomplete
         - created_at
       properties:
         id:
@@ -651,6 +656,12 @@ components:
         project_id:
           type: string
           format: uuid
+        project_key:
+          type: string
+          description: The key of the project the run belongs to.
+        incomplete:
+          type: boolean
+          description: True when a rule of the run passed over an analysis that did not cover everything.
         commit_sha:
           type: string
         branch:

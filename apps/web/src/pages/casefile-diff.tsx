@@ -2,6 +2,7 @@ import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as casefileApi from "@/entities/casefile/api";
 import { useCaseFileFindings } from "@/entities/finding/use-casefile-findings";
+import { placeOf } from "@/entities/finding/place";
 import type { Finding } from "@/entities/finding/model";
 import { Severity } from "@/shared/ui/severity";
 import { Badge } from "@/shared/ui/badge";
@@ -50,7 +51,7 @@ function FindingsList({ findings, where }: { findings: Finding[]; where: string 
               {f.message}
             </p>
             <p className="mt-0.5 font-mono text-xs text-muted-foreground">
-              {f.filePath}:{f.line}
+              {placeOf(f.filePath, f.line)}
             </p>
           </div>
         </div>

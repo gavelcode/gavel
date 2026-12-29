@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import * as findingApi from "@/entities/finding/api";
+import { placeWithLineOf } from "@/entities/finding/place";
 import { findingStatusText } from "@/entities/finding/status-text";
 import { fetchSource, SourceNotFoundError } from "@/entities/source/api";
 import { CodeViewer } from "@/features/code-viewer/code-viewer";
@@ -15,17 +16,19 @@ import { LoadError } from "@/shared/ui/load-error";
 
 export function FindingDetailPage() {
   const { name, findingId } = useParams<{ name: string; findingId: string }>();
+  const projectKey = useSearchParams()[0].get("project");
   const viewerRef = useRef<HTMLDivElement>(null);
+  const cameFrom = (useLocation().state as { from?: string } | null)?.from;
 
   const findingsQuery = useQuery({
-    queryKey: ["gavelspace-finding", name, findingId],
+    queryKey: ["gavelspace-finding", name, findingId, projectKey],
     queryFn: () =>
       findingApi.listGlobalFindings({ gavelspace: name, fingerprint: findingId }),
     enabled: !!name && !!findingId,
   });
 
   const finding = findingsQuery.data?.items.find(
-    (f) => f.fingerprint === findingId,
+    (f) => f.fingerprint === findingId && (projectKey === null || f.projectKey === projectKey),
   );
 
   const casefileId = finding?.casefileId;
@@ -64,7 +67,7 @@ export function FindingDetailPage() {
   if (findingsQuery.isError) {
     return (
       <div className="flex flex-col gap-4 p-6">
-        <BackLink name={name} />
+        <BackLink name={name} cameFrom={cameFrom} />
         <LoadError what="finding" onRetry={() => void findingsQuery.refetch()} />
       </div>
     );
@@ -73,7 +76,7 @@ export function FindingDetailPage() {
   if (!finding) {
     return (
       <div className="flex flex-col gap-4 p-6">
-        <BackLink name={name} />
+        <BackLink name={name} cameFrom={cameFrom} />
         <EmptyState title="Finding not found" description="No finding matches this URL in the current gavelspace." />
       </div>
     );
@@ -81,7 +84,7 @@ export function FindingDetailPage() {
 
   return (
     <div className="flex flex-col gap-4 p-6">
-      <BackLink name={name} />
+      <BackLink name={name} cameFrom={cameFrom} />
 
       <div>
         <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -94,7 +97,7 @@ export function FindingDetailPage() {
         </div>
         <h2 className="text-xl font-semibold tracking-tight">{finding.message}</h2>
         <div className="mt-1.5 font-mono text-xs text-muted-foreground">
-          {finding.filePath} · line {finding.line}
+          {placeWithLineOf(finding.filePath, finding.line)}
         </div>
       </div>
 
@@ -106,10 +109,7 @@ export function FindingDetailPage() {
         (sourceQuery.error instanceof SourceNotFoundError ? (
           <SourceNotAvailable />
         ) : (
-          <EmptyState
-            title="Failed to load source"
-            description={sourceQuery.error instanceof Error ? sourceQuery.error.message : "Unknown error"}
-          />
+          <LoadError what="source" error={sourceQuery.error} onRetry={() => void sourceQuery.refetch()} />
         ))}
 
       {sourceContent !== undefined && (
@@ -136,10 +136,10 @@ function SourceNotAvailable() {
   );
 }
 
-function BackLink({ name }: { name: string | undefined }) {
+function BackLink({ name, cameFrom }: { name: string | undefined; cameFrom: string | undefined }) {
   return (
     <Link
-      to={`/gavelspaces/${encodeURIComponent(name ?? "")}/findings`}
+      to={cameFrom ?? `/gavelspaces/${encodeURIComponent(name ?? "")}/findings`}
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
     >
       <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />

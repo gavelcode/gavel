@@ -585,6 +585,7 @@ describe("AdminUsersPage — the people of the organization", () => {
     await user.click(within(rowOf("ben@example.com")).getByRole("button", { name: /deactivate ben/i }));
 
     expect(screen.getByRole("button", { name: /confirm/i })).toBeEnabled();
+    expect(await screen.findByText(/could not count the tokens of .*, so they may have some that stop working/i)).toBeInTheDocument();
   });
 
   it("asks who is signed in again after changing one's own role, and leaves one's own row without a temporary password", async () => {

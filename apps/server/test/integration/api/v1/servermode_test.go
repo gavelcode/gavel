@@ -231,7 +231,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 	cfFinder := &repoBackedCaseFileFinder{repo: cfRepo}
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), memcasefile.LocalRegistry{})
 	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
-	cfGetH := casefileget.NewHandler(cfFinder)
+	cfGetH := casefileget.NewHandler(cfFinder, everyProjectKnown{})
 	cfListH := casefilelist.NewHandler(emptyCaseFileSummaries{}, noGavelspaceProjects{}, casefileprojectids.New(projIDH), everyProjectKnown{})
 	findListH := findinglist.NewHandler(cfFinder, noGavelspaceProjects{}, everyProjectKnown{}, everyProjectOnMain{})
 	baselineRepo := memcasefile.NewBaselineRepository()

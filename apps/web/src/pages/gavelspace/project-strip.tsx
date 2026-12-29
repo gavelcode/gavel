@@ -1,3 +1,4 @@
+import { projectPath } from "@/entities/project/path";
 import { useNavigate } from "react-router-dom";
 import type { ProjectRef } from "@/entities/gavelspace/model";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
@@ -26,7 +27,7 @@ export function ProjectStrip({ projects }: ProjectStripProps) {
               "cursor-pointer p-3 transition-colors duration-fast hover:bg-muted/50",
               isCalm ? "calm border-muted" : "border-danger/40",
             )}
-            onClick={() => void navigate(`/projects/${encodeURIComponent(p.key)}`)}
+            onClick={() => void navigate(projectPath(p.key))}
             role="link"
           >
             <div className="flex items-center justify-between gap-2">

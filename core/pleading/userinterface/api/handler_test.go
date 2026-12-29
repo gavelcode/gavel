@@ -347,8 +347,8 @@ func TestFileProjectPleading_SaysWhatIsWrongWithTheTextOfTheDomainAlone(t *testi
 		change func(*gen.FilePleadingRequest)
 		want   string
 	}{
-		{"title", func(body *gen.FilePleadingRequest) { body.Title = " " }, "invalid pleading: title must not be empty"},
-		{"number", func(body *gen.FilePleadingRequest) { body.Number = 0 }, "invalid pleading: number must be from 1 to 2147483647, got 0"},
+		{"title", func(body *gen.FilePleadingRequest) { body.Title = " " }, "pleading: title must not be empty"},
+		{"number", func(body *gen.FilePleadingRequest) { body.Number = 0 }, "pleading: number must be from 1 to 2147483647, got 0"},
 		{"control character in the run branch", func(body *gen.FilePleadingRequest) { body.RunBranch = "fea\nture" }, "run branch: "},
 		{"HEAD as the source branch", func(body *gen.FilePleadingRequest) { body.SourceBranch = "HEAD" }, "source branch: "},
 	}

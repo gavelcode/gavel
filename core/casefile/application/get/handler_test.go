@@ -16,6 +16,8 @@ import (
 
 var caseFileID = uuid.NewString()
 
+const projectOne = "33333333-3333-3333-3333-333333333331"
+
 func TestNewQuery(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -42,7 +44,8 @@ func TestNewQuery(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { get.NewHandler(nil) })
+	assert.Panics(t, func() { get.NewHandler(nil, &fakeKeys{}) })
+	assert.Panics(t, func() { get.NewHandler(&fakeCaseFileGetter{}, nil) })
 }
 
 func TestExecuteReturnsResult(t *testing.T) {
@@ -50,7 +53,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 	coverage := 92.3
 	expected := &get.CaseFileDetail{
 		ID:               "cf-1",
-		ProjectID:        "proj-1",
+		ProjectID:        projectOne,
 		CommitSHA:        "abc123",
 		Branch:           "main",
 		StartedAt:        now,
@@ -78,7 +81,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 		},
 	}
 	fake := &fakeCaseFileGetter{result: expected}
-	h := get.NewHandler(fake)
+	h := get.NewHandler(fake, &fakeKeys{byProject: map[string]string{projectOne: "payments-api"}})
 
 	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", caseFileID)
 	require.NoError(t, err)
@@ -88,6 +91,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, expected.ID, result.ID)
 	assert.Equal(t, expected.ProjectID, result.ProjectID)
+	assert.Equal(t, "payments-api", result.ProjectKey)
 	assert.Equal(t, expected.VerdictOutcome, result.VerdictOutcome)
 	assert.Len(t, result.Evidences, 1)
 	assert.Equal(t, "ev-1", result.Evidences[0].ID)
@@ -98,7 +102,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 func TestExecutePropagatesError(t *testing.T) {
 	queryErr := errors.New("not found")
 	fake := &fakeCaseFileGetter{err: queryErr}
-	h := get.NewHandler(fake)
+	h := get.NewHandler(fake, &fakeKeys{byProject: map[string]string{projectOne: "payments-api"}})
 
 	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", caseFileID)
 	require.NoError(t, err)
@@ -106,6 +110,18 @@ func TestExecutePropagatesError(t *testing.T) {
 	_, err = h.Execute(context.Background(), query)
 
 	assert.ErrorIs(t, err, queryErr)
+}
+
+func TestExecuteFailsWhenTheKeyOfTheProjectCannotBeRead(t *testing.T) {
+	cause := errors.New("projects down")
+	fake := &fakeCaseFileGetter{result: &get.CaseFileDetail{ID: "cf-1", ProjectID: projectOne}}
+	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", caseFileID)
+	require.NoError(t, err)
+
+	_, err = get.NewHandler(fake, &fakeKeys{err: cause}).Execute(context.Background(), query)
+
+	assert.ErrorIs(t, err, cause)
+	assert.ErrorContains(t, err, "project key of the case file")
 }
 
 func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {

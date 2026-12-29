@@ -147,8 +147,8 @@ func buildFindingWhere(tenantID tenant.TenantID, filters findinglist.Filters) (s
 		args = append(args, filters.Status.String())
 	}
 	if filters.FilePath != "" {
-		conditions = append(conditions, "f.file_path LIKE ? ESCAPE '\\'")
-		args = append(args, database.EscapeLike(filters.FilePath)+"%")
+		conditions = append(conditions, "f.file_path ILIKE ? ESCAPE '\\'")
+		args = append(args, "%"+database.EscapeLike(filters.FilePath)+"%")
 	}
 
 	return " WHERE " + strings.Join(conditions, " AND "), args

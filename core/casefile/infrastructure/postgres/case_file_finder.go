@@ -53,7 +53,8 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 		       c.verdict_outcome, c.total_findings, c.new_findings, c.existing_findings,
 		       c.resolved_findings,
 		       c.covered_lines, c.total_lines,
-		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes
+		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes,
+		       EXISTS (SELECT 1 FROM rulings r WHERE r.casefile_id = c.id AND r.state = 'incomplete')
 		FROM casefiles c
 		`+where+`
 		ORDER BY `+listOrder(filters)+`
@@ -233,7 +234,7 @@ func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
 
 	err := rows.Scan(&summary.ID, &summary.ProjectID, &summary.CommitSHA, &summary.Branch, &startedAtStr,
 		&verdictOutcome, &totalFindings, &summary.NewFindings, &summary.ExistingFindings,
-		&summary.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &summary.Absolute, &scopePattern, &scopeExcludes)
+		&summary.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &summary.Absolute, &scopePattern, &scopeExcludes, &summary.Incomplete)
 	if err != nil {
 		return casefilelist.CaseFileSummary{}, err
 	}

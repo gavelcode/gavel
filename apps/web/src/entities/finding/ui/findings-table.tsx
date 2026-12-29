@@ -47,9 +47,10 @@ const columns = columnHelper.columns([
 interface FindingsTableProps {
   findings: Finding[];
   isLoading?: boolean;
+  filtered?: boolean;
 }
 
-export function FindingsTable({ findings, isLoading }: FindingsTableProps) {
+export function FindingsTable({ findings, isLoading, filtered }: FindingsTableProps) {
   const table = useTable({
     features,
     data: findings,
@@ -58,6 +59,10 @@ export function FindingsTable({ findings, isLoading }: FindingsTableProps) {
 
   if (isLoading) {
     return <Spinner />;
+  }
+
+  if (findings.length === 0 && filtered) {
+    return <EmptyState title="No finding matches this filter" />;
   }
 
   if (findings.length === 0) {

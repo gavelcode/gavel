@@ -2,9 +2,21 @@ import { CheckCircle2, XCircle, MinusCircle } from "lucide-react";
 
 interface VerdictBadgeProps {
   outcome: string;
+  incomplete?: boolean;
 }
 
-export function VerdictBadge({ outcome }: VerdictBadgeProps) {
+export function VerdictBadge({ outcome, incomplete = false }: VerdictBadgeProps) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Verdict outcome={outcome} />
+      {incomplete && (
+        <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">Incomplete</span>
+      )}
+    </span>
+  );
+}
+
+function Verdict({ outcome }: { outcome: string }) {
   if (outcome === "pass") {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-medium text-success">

@@ -6,15 +6,15 @@ import {
   flexRender,
   createColumnHelper,
 } from "@tanstack/react-table";
-import type { Token, CreateTokenResult } from "@/entities/token/model";
+import { tokenState, type Token, type CreateTokenResult } from "@/entities/token/model";
 import * as tokenApi from "@/entities/token/api";
 import { CreateTokenForm } from "@/entities/token/ui/create-token-form";
 import { TokenReveal } from "@/entities/token/ui/token-reveal";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
-import { Spinner } from "@/shared/ui/spinner";
 import { LoadMore } from "@/shared/ui/load-more";
-import { LoadError } from "@/shared/ui/load-error";
+import { LoadGate } from "@/shared/ui/load-gate";
+import { reasonOf } from "@/shared/api/client";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 import { TopBar } from "@/shared/ui/top-bar";
 import { Trash2, Plus } from "lucide-react";
@@ -22,6 +22,12 @@ import { Trash2, Plus } from "lucide-react";
 const features = tableFeatures({});
 
 const columnHelper = createColumnHelper<typeof features, Token>();
+
+const STATE_STYLES = {
+  working: { label: "Working", className: "bg-success/15 text-success" },
+  revoked: { label: "Revoked", className: "bg-danger/15 text-danger" },
+  expired: { label: "Expired", className: "bg-muted text-muted-foreground" },
+} as const;
 
 const SCOPE_COLORS: Record<string, string> = {
   ingest: "bg-primary/15 text-primary",
@@ -47,7 +53,8 @@ export function TokensPage() {
   const {
     items: tokens,
     isLoading,
-    failed,
+    error,
+    stale,
     reload,
     hasMore,
     loadMore,
@@ -58,16 +65,34 @@ export function TokensPage() {
     fetchPage: (cursor) => tokenApi.listTokens({ cursor }),
   });
 
+  const [revokeFailure, setRevokeFailure] = useState<string | null>(null);
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => tokenApi.deleteToken(id),
+    mutationFn: (token: Token) => tokenApi.deleteToken(token.id),
+    onMutate: () => setRevokeFailure(null),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["tokens"] });
+      setDeleteConfirm(null);
+    },
+    onError: (error, token) => {
+      setRevokeFailure(`Could not revoke ${token.name}: ${reasonOf(error)}`);
       setDeleteConfirm(null);
     },
   });
 
   const columns = columnHelper.columns([
     columnHelper.accessor("name", { header: "Name" }),
+    columnHelper.display({
+      id: "state",
+      header: "State",
+      cell: (info) => {
+        const style = STATE_STYLES[tokenState(info.row.original)];
+        return (
+          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${style.className}`}>
+            {style.label}
+          </span>
+        );
+      },
+    }),
     columnHelper.accessor("prefix", { header: "Prefix" }),
     columnHelper.accessor("scopes", {
       header: "Scopes",
@@ -99,14 +124,16 @@ export function TokensPage() {
     columnHelper.display({
       id: "actions",
       cell: (info) => {
-        const id = info.row.original.id;
+        const token = info.row.original;
+        const id = token.id;
+        if (tokenState(token) !== "working") return null;
         if (deleteConfirm === id) {
           return (
             <div className="flex items-center gap-2">
               <Button
                 variant="destructive"
                 size="sm"
-                onClick={() => deleteMutation.mutate(id)}
+                onClick={() => deleteMutation.mutate(token)}
                 disabled={deleteMutation.isPending}
               >
                 Confirm
@@ -125,6 +152,7 @@ export function TokensPage() {
           <Button
             variant="ghost"
             size="icon"
+            aria-label={`Revoke ${token.name}`}
             onClick={() => setDeleteConfirm(id)}
           >
             <Trash2 className="h-4 w-4 text-muted-foreground" />
@@ -166,18 +194,28 @@ export function TokensPage() {
 
       {newToken && <TokenReveal result={newToken} onDismiss={() => setNewToken(null)} />}
 
+      {revokeFailure && (
+        <div role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">
+          {revokeFailure}
+        </div>
+      )}
+
       <Card>
         <CardContent className="p-0">
-          {isLoading ? (
-            <Spinner />
-          ) : failed ? (
-            <LoadError what="API tokens" onRetry={reload} />
-          ) : tokens.length === 0 ? (
-            <p className="p-6 text-muted-foreground">
-              No API tokens yet. Create one to get started.
-            </p>
-          ) : (
-            <table className="w-full text-sm">
+          <LoadGate
+            what="API tokens"
+            loading={isLoading}
+            error={error}
+            stale={stale}
+            onRetry={reload}
+            isEmpty={tokens.length === 0}
+            empty={
+              <p className="p-6 text-muted-foreground">
+                No API tokens yet. Create one to get started.
+              </p>
+            }
+          >
+              <table className="w-full text-sm">
               <thead>
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id} className="border-b">
@@ -204,7 +242,7 @@ export function TokensPage() {
                 ))}
               </tbody>
             </table>
-          )}
+          </LoadGate>
           <LoadMore
             shown={tokens.length}
             hasMore={hasMore}

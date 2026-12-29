@@ -53,7 +53,7 @@ func newQueryHandler(
 ) *casefile.Handler {
 	return casefile.New(casefile.Deps{
 		ListCaseFiles: casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}, projectIDs, fakeProjectKeys{}),
-		GetCaseFile:   casefileget.NewHandler(getFinder),
+		GetCaseFile:   casefileget.NewHandler(getFinder, fakeProjectKeys{}),
 		ListFindings:  findinglist.NewHandler(findingFinder, fakeGavelspaceProjects{}, fakeProjectKeys{}, fakeFollowedBranches{}),
 	})
 }
@@ -91,6 +91,28 @@ func TestListCaseFiles_MissingProjectAndGavelspace(t *testing.T) {
 	assert.True(t, ok, "expected 400 response, got %T", resp)
 }
 
+func TestListCaseFiles_SaysWhenTheAnalysisDidNotCoverEverything(t *testing.T) {
+	summary := testCaseFileSummary()
+	summary.Incomplete = true
+	handler := newQueryHandler(
+		&fakeListFinder{items: []casefilelist.CaseFileSummary{summary}, total: 1},
+		&fakeGetFinder{},
+		&fakeFindingFinder{},
+		&fakeProjectIDs{},
+	)
+
+	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
+	resp, err := handler.ListCaseFiles(authContext(), gen.ListCaseFilesRequestObject{
+		Params: gen.ListCaseFilesParams{ProjectId: &projectUUID},
+	})
+
+	require.NoError(t, err)
+	jsonResp, ok := resp.(gen.ListCaseFiles200JSONResponse)
+	require.True(t, ok, "expected 200 JSON response, got %T", resp)
+	require.Len(t, jsonResp.Items, 1)
+	assert.True(t, jsonResp.Items[0].Incomplete)
+}
+
 func TestListCaseFiles_WithProjectID(t *testing.T) {
 	summary := testCaseFileSummary()
 	handler := newQueryHandler(
@@ -110,6 +132,7 @@ func TestListCaseFiles_WithProjectID(t *testing.T) {
 	require.True(t, ok, "expected 200 JSON response, got %T", resp)
 	require.Len(t, jsonResp.Items, 1)
 	assert.Equal(t, "abc123", jsonResp.Items[0].CommitSha)
+	assert.Equal(t, "payments-api", jsonResp.Items[0].ProjectKey)
 	assert.Equal(t, "main", jsonResp.Items[0].Branch)
 	assert.Equal(t, "pass", jsonResp.Items[0].VerdictOutcome)
 	require.NotNil(t, jsonResp.Items[0].TotalFindings)
@@ -220,6 +243,7 @@ func TestGetCaseFile_ReturnsDetail(t *testing.T) {
 	jsonResp, ok := resp.(gen.GetCaseFile200JSONResponse)
 	require.True(t, ok, "expected 200 JSON response, got %T", resp)
 	assert.Equal(t, "abc123", jsonResp.CommitSha)
+	assert.Equal(t, "payments-api", jsonResp.ProjectKey)
 	assert.Equal(t, "main", jsonResp.Branch)
 	assert.Equal(t, "pass", jsonResp.VerdictOutcome)
 	require.NotNil(t, jsonResp.TotalFindings)

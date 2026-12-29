@@ -197,7 +197,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfRepo := memcasefile.NewCaseFileRepository()
 	cfSaves := &failingCaseFileSaves{CaseFileRepository: cfRepo}
 	cfListH := casefilelist.NewHandler(casefileSummaries{store: cfStore}, noGavelspaceProjects{}, casefileprojectids.New(projIDH), everyProjectKnown{})
-	cfGetH := casefileget.NewHandler(cfStore)
+	cfGetH := casefileget.NewHandler(cfStore, everyProjectKnown{})
 	findListH := findinglist.NewHandler(cfStore, noGavelspaceProjects{}, everyProjectKnown{}, everyProjectOnMain{})
 	findHistoryH := findingshistory.NewHandler(noFindingsHistory{}, oneGavelspaceProject{}, everyProjectOnMain{}, clock)
 	gavelspaceCheck := checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(gsStore)), keyOfEveryProject{})

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/projectids"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -64,5 +65,38 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	items, err = h.nameProjects(ctx, tenantID, items)
+	if err != nil {
+		return Result{}, err
+	}
 	return Result{Items: items, Total: total}, nil
+}
+
+func (h *Handler) nameProjects(ctx context.Context, tenantID tenant.TenantID, items []CaseFileSummary) ([]CaseFileSummary, error) {
+	if len(items) == 0 {
+		return items, nil
+	}
+	seen := make(map[string]struct{}, len(items))
+	projectIDs := make([]projectvo.ProjectID, 0, len(items))
+	for _, item := range items {
+		if _, dup := seen[item.ProjectID]; dup {
+			continue
+		}
+		seen[item.ProjectID] = struct{}{}
+		projectID, err := projectvo.ParseProjectID(item.ProjectID)
+		if err != nil {
+			return nil, fmt.Errorf("project of case file %s: %w", item.ID, err)
+		}
+		projectIDs = append(projectIDs, projectID)
+	}
+	keys, err := h.keys.KeysOf(ctx, tenantID, projectIDs)
+	if err != nil {
+		return nil, fmt.Errorf("project keys of the runs: %w", err)
+	}
+	named := make([]CaseFileSummary, len(items))
+	for index, item := range items {
+		item.ProjectKey = keys[item.ProjectID]
+		named[index] = item
+	}
+	return named, nil
 }

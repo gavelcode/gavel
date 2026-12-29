@@ -294,3 +294,27 @@ describe("CaseFile Detail — a run that is no longer there", () => {
     expect(screen.queryByText(/no findings/i)).not.toBeInTheDocument();
   });
 });
+
+describe("CaseFile Detail — the file path filter", () => {
+  it("matches any part of the path, whatever the case", async () => {
+    const user = userEvent.setup();
+    renderDetailPage();
+    await screen.findByText("UnusedVariable");
+
+    await user.type(screen.getByLabelText("Filter by file path"), "PAYMENT/HAND");
+
+    expect(screen.getAllByText(/services\/payment\/handler\.go/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/services\/auth\/login\.go/)).not.toBeInTheDocument();
+  });
+
+  it("says no finding matches the filter, not that there are none", async () => {
+    const user = userEvent.setup();
+    renderDetailPage();
+    await screen.findByText("UnusedVariable");
+
+    await user.type(screen.getByLabelText("Filter by file path"), "nothing-like-this");
+
+    expect(await screen.findByText("No finding matches this filter")).toBeInTheDocument();
+    expect(screen.queryByText("No findings")).not.toBeInTheDocument();
+  });
+});

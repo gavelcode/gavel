@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import userEvent from "@testing-library/user-event";
 import { Routes, Route } from "react-router-dom";
 import { renderApp } from "@/test/render";
@@ -141,5 +142,30 @@ describe("FindingsTab — pagination", () => {
       expect(screen.getByTestId("finding-count")).toHaveTextContent(/^120 findings$/),
     );
     expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("FindingsTab — a filter that matches nothing", () => {
+  it("says no finding matches this filter, not 'No findings'", async () => {
+    server.use(
+      http.get("/api/v1/findings", ({ request }) => {
+        const filePath = new URL(request.url).searchParams.get("file_path");
+        return HttpResponse.json({ items: filePath ? [] : wireFindings(2), next_cursor: null });
+      }),
+    );
+    const user = userEvent.setup();
+    renderFindingsTab("/gavelspaces/alpha/findings");
+    await screen.findAllByText("message 0");
+
+    await user.type(screen.getByLabelText("Filter by file path"), "zzz");
+
+    expect(await screen.findByText("No finding matches this filter")).toBeInTheDocument();
+    expect(screen.queryByText("No findings")).not.toBeInTheDocument();
+  });
+
+  it("still says 'No findings' when nothing is filtered and there are none", async () => {
+    server.use(http.get("/api/v1/findings", () => HttpResponse.json({ items: [], next_cursor: null })));
+    renderFindingsTab("/gavelspaces/alpha/findings");
+    expect(await screen.findByText("No findings")).toBeInTheDocument();
   });
 });

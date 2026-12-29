@@ -111,6 +111,9 @@ func (r ProjectResult) toolNotes() []Note {
 }
 
 func (r ProjectResult) unanalysedNote() []Note {
+	if r.TargetFile != "" {
+		return nil
+	}
 	var tools []string
 	for _, tool := range r.UnanalyzedTools {
 		if !slices.ContainsFunc(r.ToolFailures, func(failed evidencedto.ToolFailure) bool { return failed.Tool == tool }) {

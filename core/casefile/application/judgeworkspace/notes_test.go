@@ -220,3 +220,14 @@ func TestTheReasonOfTheCoverageIsSaidOnceWhenTheTestRunDidNotComplete(t *testing
 
 	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.TestRunIncomplete, Reason: "interrupted"}}, got.CoverageNotes)
 }
+
+func TestARunOverOneFileDoesNotSayThatTheOtherToolsHadNoTargets(t *testing.T) {
+	whole := lookedAt(func(result *judgeworkspace.ProjectResult) { result.UnanalyzedTools = []string{"eslint"} })
+	file := lookedAt(func(result *judgeworkspace.ProjectResult) {
+		result.UnanalyzedTools = []string{"eslint"}
+		result.TargetFile = "core/a.go"
+	})
+
+	assert.Equal(t, []judgeworkspace.NoteCode{judgeworkspace.NoteToolAnalysedNothing}, codes(whole.Notes()))
+	assert.Empty(t, file.Notes())
+}

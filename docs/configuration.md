@@ -306,6 +306,13 @@ another kind), the resolved count cannot be compared: the ruling is
 `incomplete` with `resolved count not compared: the baseline has no
 <kind>`, as with `min_delta`.
 
+`min_resolved` needs a server. With the committed baseline of `.gavel/baseline/`
+the run that fixes a finding already takes it out of the baseline it writes, so
+the CI, which judges the committed state, counts 0 resolved and fails. With a
+server the baseline is the one of the default branch, which only a passing run
+on that branch updates, so a pull request compares with what was there before
+it (see [Baseline with server mode](baseline.md#baseline-with-server-mode)).
+
 **`coverage`** — minimum test coverage percentage. The `min` field is
 required when this rule is present: without it the file is refused, and
 `min: 0` is a minimum that was written. Optional `min_delta` requires coverage
@@ -383,7 +390,7 @@ violations. The `max` field is required when this rule is present.
 Requires `architecture.yml` to be configured. Optional `min_resolved`
 requires a minimum number of violations to be resolved per run. A baseline
 that never recorded violations leaves it `incomplete`, like `min_resolved` of
-`findings`.
+`findings`, and like it needs a server.
 
 **`license`** — fails when a dependency carries a license listed in
 `forbidden`. Gavel does not collect licenses by itself: the rule is evaluated
@@ -455,7 +462,9 @@ projects:
         min: 60
 ```
 
-Legacy codebase adoption (require progress, don't block on existing debt):
+Legacy codebase adoption (require progress, don't block on existing debt).
+`min_resolved` needs a server (`--server`, `GAVEL_SERVER_URL` or `server.url`):
+without one the CI can only see 0 resolved, see `findings` above.
 
 ```yaml
 name: legacy-monorepo

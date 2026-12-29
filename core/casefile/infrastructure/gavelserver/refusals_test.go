@@ -19,13 +19,18 @@ const refusalProblem = `{"title":"Forbidden","detail":"missing scope: write"}`
 
 func answering(t *testing.T, status int) *gavelserver.Client {
 	t.Helper()
+	return answeringWithToken(t, status, "tok")
+}
+
+func answeringWithToken(t *testing.T, status int, token string) *gavelserver.Client {
+	t.Helper()
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/problem+json")
 		writer.WriteHeader(status)
 		writeBody(t, writer, refusalProblem)
 	}))
 	t.Cleanup(testSrv.Close)
-	client, err := gavelserver.New(testSrv.URL, "tok", gavelserver.WithFinalizePause(0))
+	client, err := gavelserver.New(testSrv.URL, token, gavelserver.WithFinalizePause(0))
 	require.NoError(t, err)
 	return client
 }
@@ -151,5 +156,37 @@ func TestEveryCallSaysThatAnAddressIsNotAGavelServerWhateverItAnswers(t *testing
 				assert.NotContains(t, err.Error(), "status 200")
 			})
 		}
+	}
+}
+
+func TestEveryCallSaysWhatToDoWhenTheServerDoesNotKnowWhoAsks(t *testing.T) {
+	ctx := context.Background()
+	calls := callsOfTheServer()
+	calls["DefaultBranch"] = func(client *gavelserver.Client) error {
+		_, err := client.DefaultBranch(ctx, "core")
+		return fmt.Errorf("DefaultBranch: %w", err)
+	}
+	calls["ListRuns"] = func(client *gavelserver.Client) error {
+		_, err := client.ListRuns(ctx, "core", "", 10)
+		return fmt.Errorf("ListRuns: %w", err)
+	}
+	for name, call := range calls {
+		t.Run(name+" without a token", func(t *testing.T) {
+			err := call(answeringWithToken(t, http.StatusUnauthorized, ""))
+
+			require.ErrorIs(t, err, sendtoserver.ErrNotAuthenticated)
+			require.ErrorIs(t, err, listserverruns.ErrNotAuthenticated)
+			require.NotErrorIs(t, err, sendtoserver.ErrForbidden)
+			assert.Contains(t, err.Error(), "no token was given")
+			assert.Contains(t, err.Error(), "GAVEL_TOKEN or --token")
+		})
+		t.Run(name+" with a token", func(t *testing.T) {
+			err := call(answeringWithToken(t, http.StatusUnauthorized, "tok"))
+
+			require.ErrorIs(t, err, sendtoserver.ErrNotAuthenticated)
+			require.ErrorIs(t, err, listserverruns.ErrNotAuthenticated)
+			assert.Contains(t, err.Error(), "does not accept the token")
+			assert.Contains(t, err.Error(), "revoked, expired or of another server")
+		})
 	}
 }

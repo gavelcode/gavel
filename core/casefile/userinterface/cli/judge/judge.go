@@ -14,6 +14,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
@@ -341,6 +342,8 @@ func explained(err error) error {
 	var baseline judgeworkspace.BaselineOnServerUnreadableError
 	var gate judgeworkspace.GateOnServerUnreadableError
 	switch {
+	case errors.Is(err, sendtoserver.ErrNotAuthenticated):
+		return err
 	case errors.Is(err, judgeworkspace.ErrStructureInvalid):
 		return errors.New("gavel structure invalid — run `gavel init` first")
 	case errors.As(err, &baseline):

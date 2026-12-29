@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { LoadMore } from "@/shared/ui/load-more";
 import { LoadError } from "@/shared/ui/load-error";
+import { ApiErrorResponse } from "@/shared/api/client";
 import { useVisibleRows } from "@/shared/lib/use-visible-rows";
 import { TopBar } from "@/shared/ui/top-bar";
 import { ArrowLeft, GitCommit, GitBranch, Calendar, Target } from "lucide-react";
@@ -28,14 +29,17 @@ export function CaseFileDetailPage() {
   const [toolFilter, setToolFilter] = useState("");
   const [fileFilter, setFileFilter] = useState("");
 
-  const { data: caseFile } = useQuery({
+  const { data: caseFile, error: caseFileError } = useQuery({
     queryKey: ["casefile", casefileId],
     queryFn: () => casefileApi.getCaseFile(casefileId),
   });
 
-  const { data, isLoading, isError, refetch } = useCaseFileFindings(casefileId);
+  const { data, isLoading, isError, error: findingsError, refetch } = useCaseFileFindings(casefileId);
 
   const findings = useMemo(() => data ?? [], [data]);
+  const runIsGone = [caseFileError, findingsError].some(
+    (error) => error instanceof ApiErrorResponse && error.status === 404,
+  );
 
   const tools = useMemo(
     () => [...new Set(findings.map((f) => f.tool))].sort(),
@@ -54,6 +58,18 @@ export function CaseFileDetailPage() {
     filteredFindings,
     `${severityFilter}|${toolFilter}|${fileFilter}`,
   );
+
+  if (runIsGone) {
+    return (
+      <div className="flex flex-col">
+        <TopBar crumbs={["Case Files", `#${id?.slice(0, 8)}`]} />
+        <div className="flex flex-col gap-3 p-d-page">
+          <p className="text-sm text-muted-foreground">This run is no longer there.</p>
+          <Link to="/casefiles" className="text-sm underline">Back to case files</Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col">

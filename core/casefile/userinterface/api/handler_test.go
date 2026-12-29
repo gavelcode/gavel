@@ -51,7 +51,7 @@ func newQueryHandler(
 	projectIDs *fakeProjectIDs,
 ) *casefile.Handler {
 	return casefile.New(casefile.Deps{
-		ListCaseFiles: casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}, projectIDs),
+		ListCaseFiles: casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}, projectIDs, fakeProjectKeys{}),
 		GetCaseFile:   casefileget.NewHandler(getFinder),
 		ListFindings:  findinglist.NewHandler(findingFinder, fakeGavelspaceProjects{}, fakeProjectKeys{}, fakeFollowedBranches{}),
 	})

@@ -193,7 +193,7 @@ paths:
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "404":
-          description: The gavelspace does not exist.
+          description: The gavelspace or the project does not exist.
           content:
             application/json:
               schema:
@@ -480,7 +480,7 @@ paths:
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "404":
-          description: The gavelspace does not exist.
+          description: The gavelspace, the project or the run does not exist.
           content:
             application/json:
               schema:

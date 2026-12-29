@@ -108,6 +108,15 @@ func TestFindingQueryList(t *testing.T) {
 	assert.Len(t, items, 2)
 }
 
+func TestFindingQueryListOfARunThatIsNotStoredIsNotFound(t *testing.T) {
+	db := setupDB(t)
+	query := casefilepostgres.NewFindingFinder(db)
+
+	_, _, err := query.List(context.Background(), testTenantID, findinglist.Filters{CaseFileID: casefilevo.NewCaseFileID(uuid.New())}, 100, 0)
+
+	require.ErrorIs(t, err, findinglist.ErrUnknownRun)
+}
+
 func TestFindingQueryList_IncludesCommitAndProjectID(t *testing.T) {
 	db := setupDB(t)
 	project := insertTestProject(t, db)

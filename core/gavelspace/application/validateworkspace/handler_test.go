@@ -333,7 +333,7 @@ func TestNewQuery_AConfigPathGivenIsCarried(t *testing.T) {
 }
 
 func projectsWith(unreadable map[string]string, names ...string) *fakeProjects {
-	var projects []showprojects.Project
+	projects := make([]showprojects.Project, 0, len(names))
 	for _, name := range names {
 		projects = append(projects, showprojects.Project{Project: loadgavelspace.ProjectView{Name: name}, Baseline: showprojects.Baseline{Unreadable: unreadable[name]}})
 	}

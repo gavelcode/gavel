@@ -1,7 +1,9 @@
 package installer
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,8 +32,10 @@ func (s StructureOnly) VerifyStructure(workspacePath string) ([]string, error) {
 }
 
 func (s StructureOnly) VerifyTooling(workspacePath string, selection map[string][]string) ([]string, error) {
-	if _, err := os.Stat(filepath.Join(workspacePath, "MODULE.bazel")); err != nil {
+	if _, err := os.Stat(filepath.Join(workspacePath, "MODULE.bazel")); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("read MODULE.bazel to know the declared dependencies: %w", err)
 	}
 	deps, err := moduledeps.Detect(workspacePath)
 	if err != nil {

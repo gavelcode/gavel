@@ -25,7 +25,7 @@ var wholeLimits = map[string][]string{
 func refuseFractionalLimits(data []byte) error {
 	var document limitsDocument
 	if err := yaml.Unmarshal(data, &document); err != nil {
-		return nil
+		return fmt.Errorf("read the limits of the gates: %w", err)
 	}
 	for index, project := range document.Projects {
 		rules := map[string]map[string]yaml.Node{"findings": project.Gate.Findings, "architecture_violations": project.Gate.Violations}

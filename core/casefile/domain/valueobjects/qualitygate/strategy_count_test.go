@@ -96,7 +96,16 @@ func TestCountBySeverityEvaluate(t *testing.T) {
 			maxNote:    0,
 			findings:   append(append(buildFindingsFrom(t, 0, 3, finding.SeverityError), buildFindingsFrom(t, 10, 2, finding.SeverityWarning)...), buildFindingsFrom(t, 20, 1, finding.SeverityNote)...),
 			wantPass:   false,
-			wantDetail: "3 errors (max 0); 2 warnings (max 1); 1 notes (max 0)",
+			wantDetail: "3 errors (max 0); 2 warnings (max 1); 1 note (max 0)",
+		},
+		{
+			name:       "oneErrorIsSingular",
+			maxError:   0,
+			maxWarning: 10,
+			maxNote:    10,
+			findings:   buildFindings(t, 1, finding.SeverityError),
+			wantPass:   false,
+			wantDetail: "1 error (max 0)",
 		},
 		{
 			name:       "aboveNoteThreshold",

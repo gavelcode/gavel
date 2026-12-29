@@ -114,6 +114,14 @@ func WithTargetFile(file string) CommandOption {
 	return func(c *Command) { c.keep("target-file", file, &c.targetFile) }
 }
 
+func WithServerAddress(address string) CommandOption {
+	return func(c *Command) { c.keep("server", address, &c.serverAddress) }
+}
+
+func WithServerToken(token string) CommandOption {
+	return func(c *Command) { c.keep("token", token, &c.serverToken) }
+}
+
 func WithServer(address, token string) CommandOption {
 	return func(c *Command) {
 		c.serverAddress = address

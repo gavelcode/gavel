@@ -364,6 +364,8 @@ func TestAnUnreadableBaselineFileStopsTheRead(t *testing.T) {
 			require.ErrorIs(t, err, baseline.ErrBaselineUnreadable)
 			assert.Contains(t, err.Error(), ".gavel/baseline/backend/"+testCase.file)
 			assert.Contains(t, err.Error(), "restore it from git")
+			assert.NotContains(t, err.Error(), "load baseline files")
+			assert.NotContains(t, err.Error(), "read baseline files")
 		})
 	}
 }

@@ -107,6 +107,15 @@ file. Put the token in GAVEL_TOKEN: do not write it in a file that is committed.
 
 func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, connect RunsConnector) error {
 	changed := cmd.Flags().Changed
+	for _, name := range []string{"server", "token"} {
+		value := opts.ServerURL
+		if name == "token" {
+			value = opts.ServerToken
+		}
+		if changed(name) && strings.TrimSpace(value) == "" {
+			return emptyOption(name)
+		}
+	}
 	if changed("project") && strings.TrimSpace(opts.Project) == "" {
 		return emptyOption("project")
 	}

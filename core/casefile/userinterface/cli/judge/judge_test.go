@@ -2466,6 +2466,34 @@ func TestRun_APullRequestNumberWithoutAServerIsANoteThatItWasNotFiledAndNoWarnin
 	assert.Empty(t, logged.String())
 }
 
+func TestRun_AServerOrATokenGivenEmptyIsRefusedNotReadAsLocal(t *testing.T) {
+	for _, flag := range []string{"--server", "--token"} {
+		t.Run(flag, func(t *testing.T) {
+			proj := newProject(t, "web", "//apps/web/...")
+			var logged bytes.Buffer
+
+			err := runLocalLogging(t, proj, &logged, flag, "")
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), flag+" was given empty")
+		})
+	}
+}
+
+func TestRun_ATimeoutThatIsNotPositiveIsRefused(t *testing.T) {
+	for _, given := range []string{"0", "-1s", "0s"} {
+		t.Run(given, func(t *testing.T) {
+			proj := newProject(t, "web", "//apps/web/...")
+			var logged bytes.Buffer
+
+			err := runLocalLogging(t, proj, &logged, "--timeout="+given)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "--timeout must be longer than zero")
+		})
+	}
+}
+
 func TestRun_AConfigGivenEmptyIsRefusedNotReadAsTheDefault(t *testing.T) {
 	proj := newProject(t, "web", "//apps/web/...")
 	var logged bytes.Buffer

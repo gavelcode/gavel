@@ -180,7 +180,7 @@ func (r ProjectResult) whyCoverageWasNotMeasured() string {
 	for _, subtype := range []string{"tests", "coverage"} {
 		for _, ruling := range r.Rulings {
 			if ruling.Subtype == subtype && !ruling.Passed && ruling.Detail != "" {
-				return ruling.Detail
+				return strings.TrimPrefix(ruling.Detail, "coverage was not measured: ")
 			}
 		}
 	}

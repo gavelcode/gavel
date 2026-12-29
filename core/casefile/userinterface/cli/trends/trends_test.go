@@ -922,10 +922,17 @@ func TestNewCommand_AnOptionGivenEmptyIsRefusedNotReadAsTheDefault(t *testing.T)
 		"--branch":  {"--project", "core", "--branch", ""},
 		"--project": {"--project", ""},
 	}
+	for _, flag := range []string{"--server", "--token"} {
+		cases[flag] = []string{"--project", "core", flag, ""}
+	}
 	for flag, args := range cases {
 		t.Run(flag, func(t *testing.T) {
 			cmd := trends.NewCommand(echoServers{}, unusedConnector)
-			cmd.SetArgs(append(args, "--server", "http://localhost:8080", "--token", "tok"))
+			given := append([]string{"--server", "http://localhost:8080", "--token", "tok"}, args...)
+			if flag == "--server" || flag == "--token" {
+				given = args
+			}
+			cmd.SetArgs(given)
 
 			err := cmd.Execute()
 

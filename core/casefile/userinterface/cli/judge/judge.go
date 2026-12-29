@@ -82,6 +82,9 @@ Exit code 0 means all projects passed. Exit code 1 means one or more failed.`,
 }
 
 func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
+	if opts.Timeout <= 0 {
+		return fmt.Errorf("--timeout must be longer than zero, got %s", opts.Timeout)
+	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), opts.Timeout)
 	defer cancel()
 	writer := cmd.OutOrStdout()
@@ -129,7 +132,6 @@ func commandOf(workspace string, opts RunOptions, changed func(string) bool) (ju
 		return judgeworkspace.Command{}, errors.New("--pr-number must be a positive number")
 	}
 	options := []judgeworkspace.CommandOption{
-		judgeworkspace.WithServer(opts.ServerURL, opts.ServerToken),
 		judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{
 			Number: opts.PRNumber,
 			Title:  opts.PRTitle,
@@ -168,6 +170,12 @@ func commandOf(workspace string, opts RunOptions, changed func(string) bool) (ju
 
 func givenOptions(opts RunOptions, changed func(string) bool) []judgeworkspace.CommandOption {
 	var given []judgeworkspace.CommandOption
+	if changed("server") || opts.ServerURL != "" {
+		given = append(given, judgeworkspace.WithServerAddress(opts.ServerURL))
+	}
+	if changed("token") || opts.ServerToken != "" {
+		given = append(given, judgeworkspace.WithServerToken(opts.ServerToken))
+	}
 	if changed("config") || opts.Config != "" {
 		given = append(given, judgeworkspace.WithConfig(opts.Config))
 	}

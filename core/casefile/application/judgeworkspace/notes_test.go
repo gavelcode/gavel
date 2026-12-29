@@ -152,6 +152,10 @@ func TestCoverageThatWasNotMeasuredSaysWhyWithTheRealReason(t *testing.T) {
 			result.NoCoverageData = true
 			result.Rulings = []finalize.RulingView{{Subtype: "tests", Passed: false, Detail: "2 tests failed"}}
 		}, "Coverage was not measured: 2 tests failed."},
+		"the ruling that already says it": {func(result *judgeworkspace.ProjectResult) {
+			result.NoCoverageData = true
+			result.Rulings = []finalize.RulingView{{Subtype: "coverage", Passed: false, Detail: "coverage was not measured: no coverage data"}}
+		}, "Coverage was not measured: no coverage data."},
 		"a report with no line to count": {func(result *judgeworkspace.ProjectResult) {
 			result.NoCoverageData = true
 			result.CoverageNotes = []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNothingToCount}}

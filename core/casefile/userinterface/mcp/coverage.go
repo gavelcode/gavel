@@ -288,7 +288,7 @@ func formatCoverage(resp judgeResponse, files []string) string {
 		builder.WriteString(coverageLine(proj))
 		for _, ruling := range proj.Rulings {
 			if strings.Contains(ruling.Subtype, "coverage") {
-				fmt.Fprintf(&builder, "Rule %s: %s — %s\n", ruling.Subtype, ruling.status(), ruling.Detail)
+				fmt.Fprintf(&builder, "Rule %s: %s%s\n", ruling.Subtype, ruling.status(), detailAfterDash(ruling.Detail))
 			}
 		}
 		if files != nil {
@@ -379,4 +379,11 @@ func compressRanges(lines []int) string {
 	}
 	flush()
 	return strings.Join(parts, ", ")
+}
+
+func detailAfterDash(detail string) string {
+	if detail == "" {
+		return ""
+	}
+	return " — " + detail
 }

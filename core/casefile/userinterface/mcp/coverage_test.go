@@ -440,3 +440,14 @@ func TestRunCoverage_AFileOrAPackageIsTakenAsTheWorkspaceWritesItOrAsAPathOfItDo
 		})
 	}
 }
+
+func TestRunCoverage_ARulingWithoutDetailDoesNotEndInADash(t *testing.T) {
+	document := `{"projects":[{"name":"core","verdict":"pass","coverage_percent":95.0,
+		"rulings":[{"subtype":"coverage","passed":true,"detail":""}]}]}`
+
+	result, err := runCoverageOn(t, document, CoverageInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Rule coverage: PASS\n")
+	assert.NotContains(t, result, "PASS —")
+}

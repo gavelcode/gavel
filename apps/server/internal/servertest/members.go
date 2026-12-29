@@ -1,4 +1,4 @@
-package v1integration_test
+package servertest
 
 import (
 	"github.com/usegavel/gavel/core/authentication/application/members"
@@ -13,7 +13,7 @@ import (
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 )
 
-func memoryMembers(tenants *memorg.TenantRepository, users *memorg.UserRepository) members.Members {
+func Members(tenants *memorg.TenantRepository, users *memorg.UserRepository) members.Members {
 	lookup := memorg.NewMemberLookup(tenants, users)
 	return organizationmembers.New(
 		adduser.NewHandler(tenants, users),

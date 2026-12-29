@@ -150,6 +150,7 @@ go_test(
     ],
     embed = [":gavel-server_lib"],
     deps = [
+        "//apps/server/internal/servertest",
         "//core/authentication/application/listmytokens",
         "//core/authentication/application/revokealltokens",
         "//core/authentication/application/setpassword",

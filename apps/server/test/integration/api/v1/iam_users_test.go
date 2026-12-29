@@ -477,7 +477,7 @@ func (f *testFixture) otherOrganization(t *testing.T) user.User {
 	require.NoError(t, err)
 	home.ClearEvents()
 	require.NoError(t, f.tenants.Save(ctx, home))
-	made := seedUser(ctx, t, f.users, f.credentials, f.hasher, home, "stranger@elsewhere.test", "Stranger", uservo.RoleAdmin, "stranger-password!")
+	made := seedUser(t, f.users, f.credentials, f.hasher, home, "stranger@elsewhere.test", "Stranger", uservo.RoleAdmin, "stranger-password!")
 	return made
 }
 

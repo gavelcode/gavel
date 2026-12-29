@@ -93,7 +93,3 @@ ddd:
   published: ["core/organization/domain/valueobjects/...", "core/project/domain/valueobjects/..."]
   context_free: ["core/platform/..."]
 
-  allow:
-    - rule: D13-context-in-shared-code
-      path: core/platform/infrastructure/database/testkit
-      reason: test code that creates the tenant and the administrator the tests of every context start from

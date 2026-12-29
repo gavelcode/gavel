@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	"github.com/usegavel/gavel/apps/server/internal/servertest"
 	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
@@ -115,7 +116,7 @@ type storedServer struct {
 func serverOverPostgres(t *testing.T) storedServer {
 	t.Helper()
 	ctx := context.Background()
-	dbConn := testkit.TestDB(t)
+	dbConn := servertest.SeededDB(t)
 	logs := &strings.Builder{}
 	logger := slog.New(slog.NewTextHandler(logs, nil))
 	now := func() time.Time { return time.Now().UTC() }
@@ -130,8 +131,8 @@ func serverOverPostgres(t *testing.T) storedServer {
 		require.NoError(t, err)
 		return opened
 	}
-	first := signIn(testkit.SeedAdminPassword)
-	change, err := authchangepw.NewCommand(first.UserID, testkit.SeedAdminPassword, "settled-password-1", now())
+	first := signIn(servertest.SeedAdminPassword)
+	change, err := authchangepw.NewCommand(first.UserID, servertest.SeedAdminPassword, "settled-password-1", now())
 	require.NoError(t, err)
 	_, err = authchangepw.NewHandler(credentials, sessions, hasher, time.Now, slog.New(slog.DiscardHandler)).Execute(ctx, change)
 	require.NoError(t, err)
@@ -302,7 +303,7 @@ type authenticationOverPostgres struct {
 
 func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	t.Helper()
-	testkit.TestDB(t)
+	servertest.SeededDB(t)
 	store, err := database.Open(context.Background(), testkit.TestDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, store.Close()) })
@@ -380,7 +381,7 @@ func TestElevenAttemptsThroughTheAPIRefuseTheRightPasswordToo(t *testing.T) {
 		require.Equal(t, http.StatusUnauthorized, rec.Code, "attempt %d: %s", attempt, rec.Body.String())
 	}
 
-	refused := server.loginAs(t, testkit.SeedAdminPassword)
+	refused := server.loginAs(t, servertest.SeedAdminPassword)
 
 	assert.Equal(t, http.StatusUnauthorized, refused.Code, refused.Body.String())
 	assert.Contains(t, refused.Body.String(), "too many attempts")
@@ -388,8 +389,8 @@ func TestElevenAttemptsThroughTheAPIRefuseTheRightPasswordToo(t *testing.T) {
 
 func TestAStoreThatIsDownIsAnInternalErrorForLoginSessionTokenAndLogout(t *testing.T) {
 	server := newAuthenticationOverPostgres(t)
-	first := sessionCookieOf(t, server.loginAs(t, testkit.SeedAdminPassword))
-	changed := server.send(t, http.MethodPost, "/me/password", `{"current_password":"`+testkit.SeedAdminPassword+`","new_password":"settled-password-1"}`, first, "")
+	first := sessionCookieOf(t, server.loginAs(t, servertest.SeedAdminPassword))
+	changed := server.send(t, http.MethodPost, "/me/password", `{"current_password":"`+servertest.SeedAdminPassword+`","new_password":"settled-password-1"}`, first, "")
 	require.Equal(t, http.StatusNoContent, changed.Code, changed.Body.String())
 	cookie := sessionCookieOf(t, server.loginAs(t, "settled-password-1"))
 	issued := server.send(t, http.MethodPost, "/me/tokens", `{"name":"ci","scopes":["read"]}`, cookie, "")

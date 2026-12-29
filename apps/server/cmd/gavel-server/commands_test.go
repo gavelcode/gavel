@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/apps/server/internal/servertest"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
@@ -43,7 +44,7 @@ func freeAddress(t *testing.T) string {
 
 func configured(t *testing.T) serverEnv {
 	t.Helper()
-	pool := testkit.TestDB(t)
+	pool := servertest.SeededDB(t)
 	address := freeAddress(t)
 	t.Setenv("GAVEL_DATABASE_URL", testkit.TestDSN(t))
 	t.Setenv("GAVEL_ADDR", address)
@@ -209,7 +210,7 @@ func TestServeKeepsTheAdministratorThatAlreadyExists(t *testing.T) {
 	started := startServer(t, env)
 	defer func() { require.NoError(t, started.shutDown(t)) }()
 
-	answer := login(t, env, "", bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword)
+	answer := login(t, env, "", bootstrap.DefaultAdminEmail, servertest.SeedAdminPassword)
 
 	assert.Equal(t, http.StatusOK, answer.status, answer.body)
 }
@@ -220,7 +221,7 @@ func TestARouteOfTheApiNeedsASession(t *testing.T) {
 	defer func() { require.NoError(t, started.shutDown(t)) }()
 
 	anonymous := get(t, env, "/api/v1/me")
-	loggedIn := login(t, env, "", bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword)
+	loggedIn := login(t, env, "", bootstrap.DefaultAdminEmail, servertest.SeedAdminPassword)
 	withSession := get(t, env, "/api/v1/me", sessionOf(t, loggedIn))
 
 	assert.Equal(t, http.StatusUnauthorized, anonymous.status)
@@ -551,7 +552,7 @@ func TestServeGeneratesAnAdministratorPasswordWhenNoneIsConfigured(t *testing.T)
 	started := startServer(t, env)
 	defer func() { require.NoError(t, started.shutDown(t)) }()
 
-	guessed := login(t, env, "", bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword)
+	guessed := login(t, env, "", bootstrap.DefaultAdminEmail, servertest.SeedAdminPassword)
 
 	assert.Equal(t, http.StatusUnauthorized, guessed.status)
 }

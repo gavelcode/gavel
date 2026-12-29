@@ -87,7 +87,6 @@ go_test(
         "quality_gate_decided_migration_integration_test.go",
         "run_moments_migration_integration_test.go",
         "run_totals_migration_integration_test.go",
-        "seed_integration_test.go",
         "source_migration_integration_test.go",
         "tenant_active_since_migration_integration_test.go",
         "unique_violation_test.go",

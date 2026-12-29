@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "servertest",
+    srcs = [
+        "members.go",
+        "servertest.go",
+    ],
+    importpath = "github.com/usegavel/gavel/apps/server/internal/servertest",
+    visibility = ["//apps/server:__subpackages__"],
+    deps = [
+        "//core/authentication/application/members",
+        "//core/authentication/domain/aggregates/passwordcredential",
+        "//core/authentication/domain/valueobjects/password",
+        "//core/authentication/infrastructure/argon2",
+        "//core/authentication/infrastructure/organizationmembers",
+        "//core/authentication/infrastructure/postgres",
+        "//core/organization/application/adduser",
+        "//core/organization/application/admituser",
+        "//core/organization/application/memberbyemail",
+        "//core/organization/application/memberbyid",
+        "//core/organization/application/memberbyslug",
+        "//core/organization/application/population",
+        "//core/organization/application/tenant/provision",
+        "//core/organization/domain/valueobjects/user",
+        "//core/organization/infrastructure/bootstrap",
+        "//core/organization/infrastructure/memory",
+        "//core/organization/infrastructure/postgres",
+        "//core/platform/infrastructure/database",
+        "//core/platform/infrastructure/database/testkit",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	"github.com/usegavel/gavel/apps/server/internal/servertest"
 	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
@@ -151,22 +152,22 @@ func newTestFixture(t *testing.T) *testFixture {
 	defaultTenant.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, defaultTenant))
 
-	admin := seedUser(ctx, t, users, credentials, hasher, defaultTenant, adminEmail, "Admin", uservo.RoleAdmin, adminPassword)
-	viewer := seedUser(ctx, t, users, credentials, hasher, defaultTenant, viewerEmail, "Viewer", uservo.RoleViewer, viewerPassword)
+	admin := seedUser(t, users, credentials, hasher, defaultTenant, adminEmail, "Admin", uservo.RoleAdmin, adminPassword)
+	viewer := seedUser(t, users, credentials, hasher, defaultTenant, viewerEmail, "Viewer", uservo.RoleViewer, viewerPassword)
 
-	loginH := authlogin.NewHandler(context.Background(), realMembers(tenants, users), credentials, sessions, hasher, secrets, time.Now)
+	loginH := authlogin.NewHandler(context.Background(), servertest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now)
 	logoutH := authlogout.NewHandler(sessions)
 	changePwH := authchangepw.NewHandler(credentials, sessions, hasher, time.Now, slog.New(slog.DiscardHandler))
-	issueTokenH := authissuetoken.NewHandler(realMembers(tenants, users), credentials, tokens, secrets)
+	issueTokenH := authissuetoken.NewHandler(servertest.Members(tenants, users), credentials, tokens, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	limits := &limitRecorder{}
 	listTokensH := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
-	createUserH := authcreateuser.NewHandler(realMembers(tenants, users), unfinishedmember.NewFinder(realMembers(tenants, users)), temporarypassword.NewGiver(realMembers(tenants, users), credentials, sessions, hasher))
+	createUserH := authcreateuser.NewHandler(servertest.Members(tenants, users), unfinishedmember.NewFinder(servertest.Members(tenants, users)), temporarypassword.NewGiver(servertest.Members(tenants, users), credentials, sessions, hasher))
 	tokenLister := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
-	listUserTokensH := authlisttokens.NewHandler(realMembers(tenants, users), tokenLister)
-	revokeUserTokensH := authrevokealltokens.NewHandler(realMembers(tenants, users), tokenLister, revokeTokenH)
-	resetPasswordH := authresetpassword.NewHandler(realMembers(tenants, users), credentials, sessions, hasher)
-	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(realMembers(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
+	listUserTokensH := authlisttokens.NewHandler(servertest.Members(tenants, users), tokenLister)
+	revokeUserTokensH := authrevokealltokens.NewHandler(servertest.Members(tenants, users), tokenLister, revokeTokenH)
+	resetPasswordH := authresetpassword.NewHandler(servertest.Members(tenants, users), credentials, sessions, hasher)
+	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(servertest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 
 	ticking := &movingClock{now: testNow}
 	clock := ticking.Now
@@ -315,14 +316,14 @@ func newTestFixture(t *testing.T) *testFixture {
 	}
 }
 
-func seedUser(ctx context.Context, t *testing.T, users *memorg.UserRepository, credentials *memauth.PasswordCredentialRepository, hasher *memauth.FakeHasher, ownerTenant tenant.Tenant, emailStr, displayName string, role uservo.Role, password string) user.User {
+func seedUser(t *testing.T, users *memorg.UserRepository, credentials *memauth.PasswordCredentialRepository, hasher *memauth.FakeHasher, ownerTenant tenant.Tenant, emailStr, displayName string, role uservo.Role, password string) user.User {
 	t.Helper()
 	email, err := uservo.NewEmail(emailStr)
 	require.NoError(t, err)
 	u, err := user.NewUser(ownerTenant.ID(), email, organizationtest.UserDisplayName(t, displayName), role, testNow)
 	require.NoError(t, err)
 	u.ClearEvents()
-	require.NoError(t, users.Save(ctx, u))
+	require.NoError(t, users.Save(t.Context(), u))
 	authenticationtest.Credential(t, credentials, hasher, u.ID(), password, false, testNow)
 	return u
 }

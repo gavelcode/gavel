@@ -2,10 +2,10 @@ package testkit
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,37 +16,24 @@ import (
 	tcpg "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
-	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
-	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
-	"github.com/usegavel/gavel/core/organization/application/admituser"
-	tenantprovision "github.com/usegavel/gavel/core/organization/application/tenant/provision"
-	useragg "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
-	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
-const SeedAdminPassword = "changeme"
-
 var (
-	once          sync.Once
-	sharedDB      *database.DB
-	sharedDSN     string
-	seedAdminHash password.PasswordHash
-	initErr       error
-	seedTime      = time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	once       sync.Once
+	sharedDB   *database.DB
+	sharedDSN  string
+	errStartup error
 )
 
 var errRuntimeUnavailable = errors.New("container runtime unavailable")
 
 func skipOrFail(t *testing.T) {
 	t.Helper()
-	if errors.Is(initErr, errRuntimeUnavailable) {
-		t.Skip("database: " + initErr.Error())
+	if errors.Is(errStartup, errRuntimeUnavailable) {
+		t.Skip("database: " + errStartup.Error())
 	}
-	t.Fatal("database: " + initErr.Error())
+	t.Fatal("database: " + errStartup.Error())
 }
 
 const (
@@ -56,22 +43,40 @@ const (
 	testIsolationAdvisoryLock = 8723451
 )
 
-const truncateSQL = `
-	TRUNCATE gavelspace_version_marks, gavelspace_projects, gavelspaces,
-	         pleadings,
-	         rulings,
-	         architecture_violations, tool_execution_failures, license_dependencies, new_code_coverage_data,
-	         coverage_by_language, coverage_data,
-	         findings, evidences, casefile_file_coverage, casefile_sources, casefiles,
-	         project_baselines, project_quality_gate_rules, project_languages, projects,
-	         authentication_password_credentials, iam_api_tokens, iam_sessions, iam_users, iam_tenants
-	CASCADE
-`
+const tablesSQL = `
+	SELECT quote_ident(c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+	WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> 'goose_db_version'
+	ORDER BY c.relname`
+
+func emptyEveryTable(ctx context.Context, pool *database.DB) error {
+	rows, err := pool.QueryContext(ctx, tablesSQL)
+	if err != nil {
+		return fmt.Errorf("list tables: %w", err)
+	}
+	var tables []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return fmt.Errorf("read table name: %w", err)
+		}
+		tables = append(tables, name)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return fmt.Errorf("list tables: %w", err)
+	}
+	if len(tables) == 0 {
+		return nil
+	}
+	if _, err := pool.ExecContext(ctx, "TRUNCATE "+strings.Join(tables, ", ")+" CASCADE"); err != nil {
+		return fmt.Errorf("empty the tables: %w", err)
+	}
+	return nil
+}
 
 func TestDB(t *testing.T) *database.DB {
 	t.Helper()
 	once.Do(initialize)
-	if initErr != nil {
+	if errStartup != nil {
 		skipOrFail(t)
 	}
 	ctx := context.Background()
@@ -83,31 +88,14 @@ func TestDB(t *testing.T) *database.DB {
 		_, _ = conn.ExecContext(ctx, "SELECT pg_advisory_unlock($1)", testIsolationAdvisoryLock)
 		_ = conn.Close()
 	})
-	_, err = sharedDB.ExecContext(ctx, truncateSQL)
-	require.NoError(t, err)
-
-	cmd, err := tenantprovision.NewCommand(
-		bootstrap.DefaultTenantSlug, bootstrap.DefaultTenantDisplayName, bootstrap.DefaultAdminEmail,
-		bootstrap.DefaultAdminDisplayName, seedTime)
-	require.NoError(t, err)
-	provisioned, err := tenantprovision.NewHandler(pgorg.NewTenantProvisioner(sharedDB)).Execute(ctx, cmd)
-	require.NoError(t, err)
-	adminID, err := useragg.ParseUserID(provisioned.AdminUserID)
-	require.NoError(t, err)
-	credential, err := passwordcredential.NewTemporaryPasswordCredential(adminID, seedAdminHash, seedTime)
-	require.NoError(t, err)
-	require.NoError(t, pgauth.NewPasswordCredentialRepo(sharedDB).Save(ctx, credential))
-	admit, err := admituser.NewCommand(provisioned.TenantID, provisioned.AdminUserID, seedTime)
-	require.NoError(t, err)
-	_, err = admituser.NewHandler(pgorg.NewUserRepo(sharedDB)).Execute(ctx, admit)
-	require.NoError(t, err)
+	require.NoError(t, emptyEveryTable(ctx, sharedDB))
 	return sharedDB
 }
 
 func TestDSN(t *testing.T) string {
 	t.Helper()
 	once.Do(initialize)
-	if initErr != nil {
+	if errStartup != nil {
 		skipOrFail(t)
 	}
 	return sharedDSN
@@ -118,17 +106,11 @@ func OwnDatabaseName(purpose string) string {
 }
 
 func initialize() {
-	sharedDB, sharedDSN, initErr = startPostgresContainer(context.Background())
-	if initErr != nil {
-		fmt.Fprintf(os.Stderr, "WARN: %v\n", initErr)
+	sharedDB, sharedDSN, errStartup = startPostgresContainer(context.Background())
+	if errStartup != nil {
+		fmt.Fprintf(os.Stderr, "WARN: %v\n", errStartup)
 		return
 	}
-	seedPassword, err := password.NewPassword(SeedAdminPassword)
-	if err != nil {
-		initErr = err
-		return
-	}
-	seedAdminHash, initErr = argon2.New(rand.Reader).Hash(context.Background(), seedPassword)
 }
 
 func startPostgresContainer(ctx context.Context) (*database.DB, string, error) {

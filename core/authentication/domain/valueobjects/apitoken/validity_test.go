@@ -9,6 +9,15 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 )
 
+func TestValidityPastEndIgnoresRevocation(t *testing.T) {
+	expiresAt := time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
+
+	assert.False(t, apitoken.NewValidity(time.Time{}, true).PastEnd(expiresAt))
+	assert.False(t, apitoken.NewValidity(expiresAt, true).PastEnd(expiresAt.Add(-time.Hour)))
+	assert.True(t, apitoken.NewValidity(expiresAt, true).PastEnd(expiresAt))
+	assert.False(t, apitoken.NewValidity(expiresAt, false).PastEnd(expiresAt.Add(-time.Nanosecond)))
+}
+
 func TestValidityHasEnded(t *testing.T) {
 	expiresAt := time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 	tests := []struct {

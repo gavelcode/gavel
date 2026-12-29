@@ -21,6 +21,9 @@ func NewPolicy(layers []Layer, denyRules []DenyRule, detectCycles bool) (Policy,
 	if err := validateNoDuplicateLayerNames(layers); err != nil {
 		return Policy{}, err
 	}
+	if err := validateNoSharedPattern(layers); err != nil {
+		return Policy{}, err
+	}
 	layerNames := buildLayerNameSet(layers)
 	if err := validateRulesReferenceExistingLayers(denyRules, layerNames); err != nil {
 		return Policy{}, err
@@ -61,6 +64,19 @@ func validateNoDuplicateLayerNames(layers []Layer) error {
 			return fmt.Errorf("%w: duplicate layer name %q", ErrInvalidPolicy, l.name)
 		}
 		seen[l.name] = true
+	}
+	return nil
+}
+
+func validateNoSharedPattern(layers []Layer) error {
+	claimedBy := make(map[string]string)
+	for _, layer := range layers {
+		for _, value := range layer.patterns {
+			if first, claimed := claimedBy[value]; claimed && first != layer.name {
+				return fmt.Errorf("%w: pattern %q is claimed by the layers %q and %q, and a folder would belong to both", ErrInvalidPolicy, value, first, layer.name)
+			}
+			claimedBy[value] = layer.name
+		}
 	}
 	return nil
 }

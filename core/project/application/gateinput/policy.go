@@ -117,7 +117,7 @@ func wholeNumber(value *int) *float64 {
 func CountOf(name string, value float64) (int, error) {
 	limit, err := gatepolicy.NewLimit(name, value)
 	if err != nil {
-		return 0, fmt.Errorf("limit %s: %w", gatepolicy.Vocabulary{}.PublishedName(name), err)
+		return 0, err
 	}
 	return limit.Whole(), nil
 }

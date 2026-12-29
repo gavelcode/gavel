@@ -231,14 +231,14 @@ func TestReasonOfAnErrorWithoutKindIsItsText(t *testing.T) {
 	assert.Equal(t, "plain", httpx.Reason(errors.New("plain")))
 }
 
-func TestStatusOfAValidationSaysWhatIsWrongThatFollowsTheKind(t *testing.T) {
+func TestStatusOfAValidationSaysItInTheWordsOfThePerson(t *testing.T) {
 	err := fmt.Errorf("build the query: %w: gavelspace name: must not be a dot", failure.New("invalid query", failure.Validation))
 
 	status, detail, ok := httpx.StatusOf(err)
 
 	assert.True(t, ok)
 	assert.Equal(t, http.StatusBadRequest, status)
-	assert.Equal(t, "invalid query: gavelspace name: must not be a dot", detail)
+	assert.Equal(t, "gavelspace name: must not be a dot", detail)
 }
 
 func TestReasonOfAValidationKeepsTheMeaningOfTheRefusal(t *testing.T) {

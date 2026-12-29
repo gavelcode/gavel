@@ -25,7 +25,7 @@ func StatusOf(err error) (int, string, bool) {
 	}
 	switch kind {
 	case apperr.Validation:
-		return http.StatusBadRequest, whatIsWrong(err, reason), true
+		return http.StatusBadRequest, inTheWordsOfThePerson(whatIsWrong(err, reason)), true
 	case apperr.NotFound:
 		return http.StatusNotFound, reason, true
 	case apperr.Conflict:

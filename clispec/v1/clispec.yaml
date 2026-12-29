@@ -352,7 +352,7 @@ commands:
                           description: One of compared, no_baseline (the baseline knows no finding) or absolute (the run was not compared on purpose).
                         violations_comparison:
                           type: string
-                          description: One of compared, no_baseline (the baseline knows no architecture violation) or absolute.
+                          description: One of compared, no_baseline (the baseline knows no architecture violation), absolute (the run was not compared on purpose) or not_collected (the run collected no architecture, so there were no violations to compare, whatever the baseline holds).
                         findings_compared:
                           type: bool
                         new_findings:

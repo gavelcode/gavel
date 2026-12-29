@@ -3,7 +3,6 @@ package judgeworkspace
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
@@ -131,6 +130,6 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		ReportedTools:   collected.ReportedTools,
 		ToolFailures:    evidencedto.ExtractToolFailures(collected.Evidences),
 
-		ArchitectureCollected: slices.ContainsFunc(collected.Evidences, func(evidence evidencedto.Evidence) bool { return evidence.Architecture != nil }),
+		ArchitectureCollected: architectureCollectedIn(collected),
 	}
 }

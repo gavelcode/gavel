@@ -15,8 +15,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PleadingList'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
     post:
@@ -98,8 +102,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PleadingList'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           description: The project or the gavelspace does not exist.
           content:
@@ -121,8 +129,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Pleading'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
 

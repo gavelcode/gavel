@@ -25,7 +25,7 @@ func NewCommand(userID, currentPassword, newPassword string, occurredAt time.Tim
 	}
 	next, err := password.NewPassword(newPassword)
 	if err != nil {
-		return Command{}, fmt.Errorf("%w: newPassword: %w", ErrInvalidCommand, err)
+		return Command{}, fmt.Errorf("%w: new_password: %w", ErrInvalidCommand, err)
 	}
 	change, err := password.NewPasswordChange(currentPassword, next)
 	if err != nil {

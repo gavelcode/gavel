@@ -39,8 +39,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CaseFileList'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
 
@@ -85,8 +89,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Baseline'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
         "409":
@@ -192,6 +200,8 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           description: The gavelspace does not exist.
           content:
@@ -343,6 +353,8 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
         "409":
@@ -379,6 +391,8 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
 
@@ -396,8 +410,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CaseFileDetail'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
 
@@ -479,6 +497,8 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           description: The gavelspace does not exist.
           content:
@@ -524,6 +544,8 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           description: The gavelspace does not exist.
           content:

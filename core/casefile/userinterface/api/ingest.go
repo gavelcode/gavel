@@ -55,7 +55,7 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 		opts...,
 	)
 	if err != nil {
-		return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 
 	res, err := h.deps.CreateCaseFile.Execute(ctx, cmd)
@@ -67,7 +67,7 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 			reason, _ := conflictOf(err)
 			return gen.CreateCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
 		case apperr.Validation:
-			return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:
 			return nil, err
 		}
@@ -86,12 +86,12 @@ func (h *Handler) IngestCaseFileEvidence(ctx context.Context, req gen.IngestCase
 
 	dto, err := wireEvidenceToDTO(*req.Body)
 	if err != nil {
-		return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 
 	cmd, err := ingestevidence.NewCommand(principal.TenantID, req.Id.String(), []evidencedto.Evidence{dto})
 	if err != nil {
-		return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	res, err := h.deps.IngestEvidence.Execute(ctx, cmd)
 	if err != nil {
@@ -99,9 +99,9 @@ func (h *Handler) IngestCaseFileEvidence(ctx context.Context, req gen.IngestCase
 		case apperr.NotFound:
 			return gen.IngestCaseFileEvidence404JSONResponse{NotFoundJSONResponse: httpx.NotFound("case file not found")}, nil
 		case apperr.Validation:
-			return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		case apperr.Conflict:
-			return gen.IngestCaseFileEvidence409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+			return gen.IngestCaseFileEvidence409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		default:
 			return nil, err
 		}
@@ -134,7 +134,7 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(outdatedClientMessage)}, nil
 	}
 	if err != nil {
-		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 
 	res, err := h.deps.FinalizeCaseFile.Execute(ctx, cmd)
@@ -174,9 +174,9 @@ func mapFinalizeError(err error) (gen.FinalizeCaseFileResponseObject, error) {
 	case apperr.NotFound:
 		return gen.FinalizeCaseFile404JSONResponse{NotFoundJSONResponse: httpx.NotFound("case file not found")}, nil
 	case apperr.Conflict:
-		return gen.FinalizeCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+		return gen.FinalizeCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 	case apperr.Validation:
-		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	default:
 		return nil, err
 	}

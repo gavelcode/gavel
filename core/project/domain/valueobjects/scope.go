@@ -13,7 +13,7 @@ type Scope struct {
 
 func NewScope(pattern TargetPattern, excludes []TargetPattern) (Scope, error) {
 	if pattern.IsZero() {
-		return Scope{}, fmt.Errorf("%w: targetPattern must not be empty", ErrInvalidProject)
+		return Scope{}, fmt.Errorf("%w: target_pattern must not be empty", ErrInvalidProject)
 	}
 	for _, exclude := range excludes {
 		if exclude.IsZero() {

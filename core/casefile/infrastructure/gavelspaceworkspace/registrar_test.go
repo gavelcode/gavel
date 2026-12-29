@@ -128,7 +128,7 @@ func TestRegisterSaysAFileThatCannotBeLoadedInTheWordsOfTheFile(t *testing.T) {
 	_, err := realRegistrar().Register(context.Background(), declaredworkspace.Request{Workspace: t.TempDir(), ConfigPath: config})
 
 	require.Error(t, err)
-	assert.Equal(t, `load workspace: parse gavel config: projects[0] "web": pattern: invalid project: targetPattern must be a valid Bazel pattern (e.g. //pkg/...)`, err.Error())
+	assert.Equal(t, `load workspace: parse gavel config: projects[0] "web": pattern: invalid project: target_pattern must be a valid Bazel pattern (e.g. //pkg/...)`, err.Error())
 }
 
 func TestRegisterSaysAProjectThatCannotBeRegisteredInTheWordsOfTheRegistry(t *testing.T) {

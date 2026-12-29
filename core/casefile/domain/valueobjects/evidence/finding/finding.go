@@ -23,10 +23,10 @@ func NewFinding(tool, ruleID string, severity Severity, filePath string, line in
 		return Finding{}, fmt.Errorf("%w: tool must not be empty", ErrInvalidFinding)
 	}
 	if strings.TrimSpace(ruleID) == "" {
-		return Finding{}, fmt.Errorf("%w: ruleID must not be empty", ErrInvalidFinding)
+		return Finding{}, fmt.Errorf("%w: rule_id must not be empty", ErrInvalidFinding)
 	}
 	if strings.TrimSpace(filePath) == "" {
-		return Finding{}, fmt.Errorf("%w: filePath must not be empty", ErrInvalidFinding)
+		return Finding{}, fmt.Errorf("%w: file_path must not be empty", ErrInvalidFinding)
 	}
 	if line < 0 {
 		return Finding{}, fmt.Errorf("%w: line must be >= 0", ErrInvalidFinding)

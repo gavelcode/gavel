@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -43,6 +44,7 @@ import (
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/savesource"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceowner"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
@@ -119,6 +121,7 @@ type testFixture struct {
 	projRepo    *keyIndexedProjects
 	baselines   *memcasefile.BaselineRepository
 	cfRepo      *memcasefile.CaseFileRepository
+	saves       *failingCaseFileSaves
 	casefiles   *casefileStore
 	pleadings   *pleadingStore
 	limits      *limitRecorder
@@ -192,6 +195,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfStore := newCaseFileStore()
 	cfStore.limits = limits
 	cfRepo := memcasefile.NewCaseFileRepository()
+	cfSaves := &failingCaseFileSaves{CaseFileRepository: cfRepo}
 	cfListH := casefilelist.NewHandler(casefileSummaries{store: cfStore}, noGavelspaceProjects{}, casefileprojectids.New(projIDH))
 	cfGetH := casefileget.NewHandler(cfStore)
 	findListH := findinglist.NewHandler(cfStore, noGavelspaceProjects{}, noProjectKeys{}, everyProjectOnMain{})
@@ -200,7 +204,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), gavelspaceCheck)
 	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	baselineRepo := memcasefile.NewBaselineRepository()
-	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
+	cfFinalizeH := finalize.NewHandler(cfSaves, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
 
 	plStore := newPleadingStore()
 	plStore.limits = limits
@@ -299,6 +303,7 @@ func newTestFixture(t *testing.T) *testFixture {
 		projRepo:    projRepo,
 		baselines:   baselineRepo,
 		cfRepo:      cfRepo,
+		saves:       cfSaves,
 		casefiles:   cfStore,
 		pleadings:   plStore,
 		limits:      limits,
@@ -405,4 +410,19 @@ func (c *movingClock) advance(by time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.now = c.now.Add(by)
+}
+
+type failingCaseFileSaves struct {
+	*memcasefile.CaseFileRepository
+	err error
+}
+
+func (saves *failingCaseFileSaves) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {
+	if saves.err != nil {
+		return saves.err
+	}
+	if err := saves.CaseFileRepository.Save(ctx, caseFile); err != nil {
+		return fmt.Errorf("save the case file of the fixture: %w", err)
+	}
+	return nil
 }

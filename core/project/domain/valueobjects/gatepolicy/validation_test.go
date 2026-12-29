@@ -193,7 +193,7 @@ func TestNewRuleRefusesAParameterItsStrategyDoesNotUse(t *testing.T) {
 		{name: "empty forbidden list on zero tolerance", subtype: "sast", strategy: gatepolicy.StrategyZeroTolerance,
 			opts: []gatepolicy.RuleOption{gatepolicy.WithForbidden([]string{})}, named: "forbidden list"},
 		{name: "severity limit on min percentage", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage,
-			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), threshold(gatepolicy.ThresholdMaxError, 0)}, named: `"maxError"`},
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), threshold(gatepolicy.ThresholdMaxError, 0)}, named: `"max_error"`},
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
@@ -204,4 +204,34 @@ func TestNewRuleRefusesAParameterItsStrategyDoesNotUse(t *testing.T) {
 			assert.Contains(t, err.Error(), tcase.strategy)
 		})
 	}
+}
+
+func TestAThresholdIsRefusedWithTheNameTheContractGivesIt(t *testing.T) {
+	tests := []struct {
+		name      string
+		threshold string
+		want      string
+	}{
+		{name: "maxError", threshold: gatepolicy.ThresholdMaxError, want: "max_error"},
+		{name: "maxWarning", threshold: gatepolicy.ThresholdMaxWarning, want: "max_warning"},
+		{name: "maxNote", threshold: gatepolicy.ThresholdMaxNote, want: "max_note"},
+		{name: "min", threshold: gatepolicy.ThresholdMin, want: "min"},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			_, err := gatepolicy.NewLimit(tcase.threshold, -1)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), `"`+tcase.want+`"`)
+		})
+	}
+}
+
+func TestARuleThatLacksAThresholdNamesItAsTheContractDoes(t *testing.T) {
+	_, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,
+		threshold(gatepolicy.ThresholdMaxError, 0), threshold(gatepolicy.ThresholdMaxNote, 0))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"max_warning"`)
+	assert.NotContains(t, err.Error(), "maxWarning")
 }

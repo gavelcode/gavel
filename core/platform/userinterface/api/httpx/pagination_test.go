@@ -10,31 +10,35 @@ import (
 )
 
 func TestPageFromCursorDefaults(t *testing.T) {
-	limit, offset := httpx.PageFromCursor(nil, nil)
+	limit, offset, err := httpx.PageFromCursor(nil, nil)
 
+	require.NoError(t, err)
 	assert.Equal(t, 50, limit)
 	assert.Equal(t, 0, offset)
 }
 
 func TestPageFromCursorCustomLimit(t *testing.T) {
 	lim := 20
-	limit, offset := httpx.PageFromCursor(&lim, nil)
+	limit, offset, err := httpx.PageFromCursor(&lim, nil)
 
+	require.NoError(t, err)
 	assert.Equal(t, 20, limit)
 	assert.Equal(t, 0, offset)
 }
 
 func TestPageFromCursorZeroLimitFallsToDefault(t *testing.T) {
 	lim := 0
-	limit, _ := httpx.PageFromCursor(&lim, nil)
+	limit, _, err := httpx.PageFromCursor(&lim, nil)
 
+	require.NoError(t, err)
 	assert.Equal(t, 50, limit)
 }
 
 func TestPageFromCursorNegativeLimitFallsToDefault(t *testing.T) {
 	lim := -5
-	limit, _ := httpx.PageFromCursor(&lim, nil)
+	limit, _, err := httpx.PageFromCursor(&lim, nil)
 
+	require.NoError(t, err)
 	assert.Equal(t, 50, limit)
 }
 
@@ -43,24 +47,40 @@ func TestPageFromCursorValidCursor(t *testing.T) {
 	cursor := httpx.NextCursor(0, 100)
 	require.NotNil(t, cursor)
 
-	limit, offset := httpx.PageFromCursor(&lim, cursor)
+	limit, offset, err := httpx.PageFromCursor(&lim, cursor)
 
+	require.NoError(t, err)
 	assert.Equal(t, 10, limit)
 	assert.Equal(t, 0, offset)
 }
 
 func TestPageFromCursorEmptyCursor(t *testing.T) {
 	empty := ""
-	_, offset := httpx.PageFromCursor(nil, &empty)
+	_, offset, err := httpx.PageFromCursor(nil, &empty)
 
+	require.NoError(t, err)
 	assert.Equal(t, 0, offset)
 }
 
-func TestPageFromCursorInvalidCursor(t *testing.T) {
-	bad := "not-valid-base64!!!"
-	_, offset := httpx.PageFromCursor(nil, &bad)
+func TestPageFromCursorRefusesACursorThatIsNotANextCursor(t *testing.T) {
+	good := httpx.NextCursor(25, 100)
+	require.NotNil(t, good)
+	tests := map[string]string{
+		"notBase64":      "not-valid-base64!!!",
+		"decodesToText":  "zzz",
+		"repadded":       *good + "==",
+		"negativeOffset": "LTU",
+		"leadingZero":    "MDI1",
+		"nonCanonical":   "MjZ",
+	}
+	for name, cursor := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := httpx.PageFromCursor(nil, &cursor)
 
-	assert.Equal(t, 0, offset)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "next_cursor")
+		})
+	}
 }
 
 func TestNextCursorReturnsNilWhenExhausted(t *testing.T) {
@@ -86,22 +106,25 @@ func TestCursorRoundTrip(t *testing.T) {
 	cursor := httpx.NextCursor(25, 100)
 	require.NotNil(t, cursor)
 
-	_, offset := httpx.PageFromCursor(nil, cursor)
+	_, offset, err := httpx.PageFromCursor(nil, cursor)
 
+	require.NoError(t, err)
 	assert.Equal(t, 25, offset)
 }
 
 func TestPageFromCursorCapsTheLimitAtWhatTheContractSays(t *testing.T) {
 	lim := 5000
-	limit, _ := httpx.PageFromCursor(&lim, nil)
+	limit, _, err := httpx.PageFromCursor(&lim, nil)
 
+	require.NoError(t, err)
 	assert.Equal(t, 200, limit)
 }
 
 func TestPageFromCursorKeepsTheMaximumItself(t *testing.T) {
 	lim := 200
-	limit, _ := httpx.PageFromCursor(&lim, nil)
+	limit, _, err := httpx.PageFromCursor(&lim, nil)
 
+	require.NoError(t, err)
 	assert.Equal(t, 200, limit)
 }
 

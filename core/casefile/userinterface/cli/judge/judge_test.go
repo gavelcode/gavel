@@ -2423,7 +2423,7 @@ func TestRun_APullRequestNumberWithoutAServerIsANoteThatItWasNotFiledAndNoWarnin
 
 	run := runOneErrorFinding(t, nil, proj, false, "--json", "--pr-number", "7", "--pr-title", "fix")
 	plain := runOneErrorFinding(t, nil, proj, false, "--json")
-	runLocalLogging(t, proj, &logged, "--absolute", "--no-baseline-update", "--pr-number", "7", "--pr-title", "fix")
+	require.NoError(t, runLocalLogging(t, proj, &logged, "--absolute", "--no-baseline-update", "--pr-number", "7", "--pr-title", "fix"))
 
 	require.NoError(t, run.err)
 	assert.Contains(t, run.projectJSON(t)["notes"], map[string]any{"code": "pull_request_not_filed", "text": "The pull request was not filed: there is no server to file it on."})

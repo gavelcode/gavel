@@ -1,6 +1,8 @@
 package latestanalyses
 
 type Analysis struct {
+	Branch         string
+	StandsIn       bool
 	Verdict        string
 	JudgedByGate   bool
 	TotalFindings  *int

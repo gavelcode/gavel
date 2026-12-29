@@ -4,11 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	"github.com/usegavel/gavel/core/casefile/application/listfindings"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
@@ -23,17 +26,22 @@ func NewFindingsHistoryFinder(db *database.DB) *FindingsHistoryFinder {
 	return &FindingsHistoryFinder{db: db}
 }
 
+type measuredBranch struct {
+	branch casefilevo.Branch
+	total  int
+}
+
 func (f *FindingsHistoryFinder) TotalsByDay(ctx context.Context, tenantID tenant.TenantID, followed []listfindings.ProjectBranch, days []time.Time) (items []findingshistory.Day, err error) {
 	items = make([]findingshistory.Day, 0, len(days))
 	for _, day := range days {
 		items = append(items, findingshistory.Day{Date: day})
 	}
 	if len(days) == 0 || len(followed) == 0 {
-		for position := range items {
-			none := 0
-			items[position].TotalFindings = &none
-		}
 		return items, nil
+	}
+	rules, err := followedRulesOf(followed)
+	if err != nil {
+		return nil, err
 	}
 
 	args := make([]any, 0, 2*len(days)+2*len(followed)+1)
@@ -44,44 +52,29 @@ func (f *FindingsHistoryFinder) TotalsByDay(ctx context.Context, tenantID tenant
 	}
 	scopeRows := make([]string, 0, len(followed))
 	for _, pair := range followed {
-		scopeRows = append(scopeRows, "(CAST(? AS UUID), CAST(? AS TEXT), FALSE)")
-		args = append(args, pair.ProjectID.String(), pair.Branch.String())
-		for _, former := range pair.Former {
-			scopeRows = append(scopeRows, "(CAST(? AS UUID), CAST(? AS TEXT), TRUE)")
-			args = append(args, pair.ProjectID.String(), former.String())
+		for _, branch := range append([]casefilevo.Branch{pair.Branch}, pair.Former...) {
+			scopeRows = append(scopeRows, "(CAST(? AS UUID), CAST(? AS TEXT))")
+			args = append(args, pair.ProjectID.String(), branch.String())
 		}
 	}
-	args = append(args, tenantID.UUID(), tenantID.UUID(), tenantID.UUID())
+	args = append(args, tenantID.UUID())
 
 	rows, err := f.db.QueryContext(ctx, `
 		WITH days(position, day_end) AS (VALUES `+strings.Join(dayRows, ", ")+`),
-		     scope(project_id, branch, former) AS (VALUES `+strings.Join(scopeRows, ", ")+`)
-		SELECT d.position, SUM(latest.total_findings),
-		       EXISTS (
-		           SELECT 1 FROM casefiles c
-		           JOIN scope s ON s.project_id = c.project_id AND s.branch = c.branch
-		           WHERE c.tenant_id = ? AND `+runThatIsTheStateOfTheProject+`
-		             AND c.commit_seen_at < d.day_end
-		       )
+		     scope(project_id, branch) AS (VALUES `+strings.Join(scopeRows, ", ")+`)
+		SELECT d.position, s.project_id, s.branch, latest.total_findings
 		FROM days d
-		LEFT JOIN LATERAL (
-		    SELECT DISTINCT ON (c.project_id) c.project_id, c.total_findings
+		CROSS JOIN scope s
+		JOIN LATERAL (
+		    SELECT c.total_findings
 		    FROM casefiles c
-		    JOIN scope s ON s.project_id = c.project_id AND s.branch = c.branch
-		    WHERE c.tenant_id = ? AND `+runThatIsTheStateOfTheProject+`
+		    WHERE c.tenant_id = ? AND c.project_id = s.project_id AND c.branch = s.branch
+		      AND `+runThatIsTheStateOfTheProject+`
 		      AND c.total_findings IS NOT NULL
 		      AND c.commit_seen_at < d.day_end
-		      AND (NOT s.former OR NOT EXISTS (
-		          SELECT 1 FROM casefiles newest_run
-		          JOIN scope cs ON cs.project_id = newest_run.project_id AND cs.branch = newest_run.branch AND NOT cs.former
-		          WHERE newest_run.tenant_id = ? AND newest_run.project_id = c.project_id
-		            AND `+strings.ReplaceAll(runThatIsTheStateOfTheProject, "c.", "newest_run.")+`
-		            AND newest_run.total_findings IS NOT NULL
-		            AND newest_run.commit_seen_at < d.day_end
-		      ))
-		    ORDER BY c.project_id, `+newestSeenCommitFirst("c")+`
+		    ORDER BY `+newestSeenCommitFirst("c")+`
+		    LIMIT 1
 		) latest ON TRUE
-		GROUP BY d.position, d.day_end
 		ORDER BY d.position
 	`, args...)
 	if err != nil {
@@ -93,27 +86,72 @@ func (f *FindingsHistoryFinder) TotalsByDay(ctx context.Context, tenantID tenant
 		}
 	}()
 
+	measured := make([]map[string][]measuredBranch, len(items))
 	for rows.Next() {
 		var position int
+		var projectID, branchName string
 		var total sql.NullInt64
-		var anyRun bool
-		if scanErr := rows.Scan(&position, &total, &anyRun); scanErr != nil {
+		if scanErr := rows.Scan(&position, &projectID, &branchName, &total); scanErr != nil {
 			return nil, fmt.Errorf("scan findings history: %w", scanErr)
 		}
 		if position < 0 || position >= len(items) {
 			return nil, fmt.Errorf("findings history answered day %d of %d", position, len(items))
 		}
-		switch {
-		case total.Valid:
-			count := int(total.Int64)
-			items[position].TotalFindings = &count
-		case !anyRun:
-			none := 0
-			items[position].TotalFindings = &none
+		branch, parseErr := casefilevo.NewBranch(branchName)
+		if parseErr != nil || !total.Valid {
+			return nil, database.Unreadable("findings history", fmt.Errorf("branch %q of project %s with total %v", branchName, projectID, total))
 		}
+		if measured[position] == nil {
+			measured[position] = make(map[string][]measuredBranch)
+		}
+		measured[position][projectID] = append(measured[position][projectID], measuredBranch{branch: branch, total: int(total.Int64)})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read findings history: %w", err)
 	}
+
+	for position := range items {
+		fillDay(&items[position], rules, measured[position])
+	}
 	return items, nil
+}
+
+func followedRulesOf(followed []listfindings.ProjectBranch) (map[string]judgingpolicy.Followed, error) {
+	rules := make(map[string]judgingpolicy.Followed, len(followed))
+	for _, pair := range followed {
+		rule, err := judgingpolicy.Follow(pair.Branch, pair.Former...)
+		if err != nil {
+			return nil, fmt.Errorf("branches followed by project %s: %w", pair.ProjectID, err)
+		}
+		rules[pair.ProjectID.String()] = rule
+	}
+	return rules, nil
+}
+
+func fillDay(day *findingshistory.Day, rules map[string]judgingpolicy.Followed, measured map[string][]measuredBranch) {
+	var sum int
+	var looked bool
+	for projectID, rule := range rules {
+		withRuns := make([]casefilevo.Branch, 0, len(measured[projectID]))
+		for _, each := range measured[projectID] {
+			withRuns = append(withRuns, each.branch)
+		}
+		shown, found := rule.Showing(withRuns)
+		if !found {
+			continue
+		}
+		for _, each := range measured[projectID] {
+			if each.branch.Equal(shown.Branch()) {
+				sum += each.total
+				looked = true
+			}
+		}
+		if shown.StandsIn() && !slices.Contains(day.FormerBranches, shown.Branch().String()) {
+			day.FormerBranches = append(day.FormerBranches, shown.Branch().String())
+		}
+	}
+	slices.Sort(day.FormerBranches)
+	if looked {
+		day.TotalFindings = &sum
+	}
 }

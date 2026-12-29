@@ -11,6 +11,7 @@ type FindingView struct {
 	Status        string
 	Source        string
 	CommitSHA     string
+	Branch        string
 	ProjectID     string
 	ProjectKey    string
 	CaseFileID    string

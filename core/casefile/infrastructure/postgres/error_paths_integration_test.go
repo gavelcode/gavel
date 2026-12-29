@@ -310,14 +310,13 @@ func TestRepoFindByIDReturnsErrorOnRulingsQueryFailure(t *testing.T) {
 func TestFindingFinderListReturnsErrorOnDataQueryFailure(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
-	cfRepo := casefilepostgres.NewRepository(testDB)
 	finder := casefilepostgres.NewFindingFinder(testDB)
 	ctx := context.Background()
 
 	caseFile := newTestCaseFile(t, project.ID(), "query-fail", "main")
 	ev := newFindingsEvidence(t)
 	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
+	saveJudgedRun(t, testDB, caseFile)
 
 	_, err := testDB.ExecContext(ctx,
 		"ALTER TABLE findings RENAME COLUMN severity TO severity_corrupted")

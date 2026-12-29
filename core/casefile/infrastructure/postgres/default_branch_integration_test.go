@@ -131,6 +131,32 @@ func TestFindingFinderAnswersNothingForAProjectNeverAnalysedOnItsBranch(t *testi
 	assert.Empty(t, items)
 }
 
+func TestFindingFinderShowsTheFormerBranchUntilTheNewOneHasARun(t *testing.T) {
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	saveRunOn(t, database, project.ID(), "master", "old-master", branchEpoch, true, newFindingsEvidence(t))
+	renamed := followed(t, project.ID(), "main")
+	renamed.Former = []casefilevo.Branch{branchNamed(t, "master")}
+	finder := casefilepostgres.NewFindingFinder(database)
+
+	before, _, err := finder.List(context.Background(), testTenantID, findinglist.Filters{Followed: []findinglist.ProjectBranch{renamed}}, 100, 0)
+	require.NoError(t, err)
+	saveRunOn(t, database, project.ID(), "main", "new-main", branchEpoch.Add(time.Hour), true, newFindingsEvidence(t))
+	after, _, err := finder.List(context.Background(), testTenantID, findinglist.Filters{Followed: []findinglist.ProjectBranch{renamed}}, 100, 0)
+	require.NoError(t, err)
+
+	require.NotEmpty(t, before)
+	for _, item := range before {
+		assert.Equal(t, "old-master", item.CommitSHA)
+		assert.Equal(t, "master", item.Branch, "the answer says which branch it comes from")
+	}
+	require.NotEmpty(t, after)
+	for _, item := range after {
+		assert.Equal(t, "new-main", item.CommitSHA)
+		assert.Equal(t, "main", item.Branch)
+	}
+}
+
 func TestFindingFinderAnswersNothingWithoutAnyFollowedBranch(t *testing.T) {
 	database := setupDB(t)
 	project := insertTestProject(t, database)

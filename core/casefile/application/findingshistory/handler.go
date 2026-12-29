@@ -47,7 +47,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		return Result{}, fmt.Errorf("branches followed by the projects of gavelspace %s: %w", query.Gavelspace(), err)
 	}
 	if len(followed) == 0 {
-		return emptyWindow(days), nil
+		return unknownWindow(days), nil
 	}
 	items, err := h.finder.TotalsByDay(ctx, tenantID, followed, days)
 	if err != nil {
@@ -71,6 +71,14 @@ func emptyWindow(days []time.Time) Result {
 	for _, day := range days {
 		none := 0
 		items = append(items, Day{Date: day, TotalFindings: &none})
+	}
+	return Result{Items: items}
+}
+
+func unknownWindow(days []time.Time) Result {
+	items := make([]Day, 0, len(days))
+	for _, day := range days {
+		items = append(items, Day{Date: day})
 	}
 	return Result{Items: items}
 }

@@ -70,7 +70,7 @@ func TestFindingsHistoryFinderTakesTheLastJudgedRunOfTheDayAndNotTheSum(t *testi
 	items, err := finder.TotalsByDay(context.Background(), testTenantID, followedOn(t, "main", project.ID()), historyDays("2026-03-01", 3))
 
 	require.NoError(t, err)
-	assert.Equal(t, []int{0, 7, 7}, totalsOf(items))
+	assert.Equal(t, []int{-1, 7, 7}, totalsOf(items))
 	assert.Equal(t, []string{"2026-03-01", "2026-03-02", "2026-03-03"}, []string{
 		items[0].Date.Format(time.DateOnly), items[1].Date.Format(time.DateOnly), items[2].Date.Format(time.DateOnly),
 	})
@@ -176,7 +176,7 @@ func TestFindingsHistoryFinderPutsARunAtMidnightInTheDayThatStartsThere(t *testi
 	assert.Equal(t, []int{1, 8}, totalsOf(items))
 }
 
-func TestFindingsHistoryFinderAnswersZeroForEveryDayWhenNoRunExists(t *testing.T) {
+func TestFindingsHistoryFinderSaysUnknownForEveryDayOfAProjectNeverAnalysed(t *testing.T) {
 	testDB := setupDB(t)
 	finder := casefilepostgres.NewFindingsHistoryFinder(testDB)
 	project := insertProjectNamed(t, testDB, testTenantID, "empty")
@@ -184,7 +184,7 @@ func TestFindingsHistoryFinderAnswersZeroForEveryDayWhenNoRunExists(t *testing.T
 	items, err := finder.TotalsByDay(context.Background(), testTenantID, followedOn(t, "main", project.ID()), historyDays("2026-03-01", 3))
 
 	require.NoError(t, err)
-	assert.Equal(t, []int{0, 0, 0}, totalsOf(items))
+	assert.Equal(t, []int{-1, -1, -1}, totalsOf(items))
 }
 
 func TestFindingsHistoryFinderNeverCountsTheRunsOfAnotherTenant(t *testing.T) {
@@ -227,7 +227,7 @@ func TestFindingsHistoryFinderSaysUnknownForADayWhoseOnlyRunsDidNotLookForFindin
 	items, err := finder.TotalsByDay(context.Background(), testTenantID, followedOn(t, "main", project.ID()), historyDays("2026-03-01", 3))
 
 	require.NoError(t, err)
-	assert.Equal(t, []int{0, -1, -1}, totalsOf(items))
+	assert.Equal(t, []int{-1, -1, -1}, totalsOf(items))
 }
 
 func followedAfterRename(t *testing.T, branch, former string, id projectvo.ProjectID) []listfindings.ProjectBranch {
@@ -250,4 +250,13 @@ func TestFindingsHistoryFinderKeepsThePastOfAFormerDefaultBranchUntilTheNewOneHa
 
 	require.NoError(t, err)
 	assert.Equal(t, []int{9, 9, 2, 2, 2}, totalsOf(items))
+	assert.Equal(t, [][]string{{"master"}, {"master"}, nil, nil, nil}, formerBranchesOf(items), "the answer says which branch stands in")
+}
+
+func formerBranchesOf(items []findingshistory.Day) [][]string {
+	former := make([][]string, 0, len(items))
+	for _, item := range items {
+		former = append(former, item.FormerBranches)
+	}
+	return former
 }

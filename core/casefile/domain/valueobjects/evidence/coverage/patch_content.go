@@ -120,6 +120,10 @@ func (c PatchContent) UncoveredFiles() []string {
 	return slices.Clone(c.uncoveredFiles)
 }
 
+func (c PatchContent) Measured() bool {
+	return c.coverableLines > 0
+}
+
 func (c PatchContent) Percent() float64 {
 	return percent.Of(c.coveredLines, c.coverableLines).Float()
 }

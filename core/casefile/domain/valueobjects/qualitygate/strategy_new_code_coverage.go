@@ -29,7 +29,7 @@ func (m MinNewCodeCoverage) Evaluate(content evidence.Content) Outcome {
 	if !ok {
 		return foreignEvidence(content)
 	}
-	if ncc.CoverableLines() == 0 {
+	if !ncc.Measured() {
 		return NewOutcome(true, "")
 	}
 	pct := ncc.Percent()

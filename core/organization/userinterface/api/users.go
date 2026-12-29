@@ -22,7 +22,10 @@ func (h *Handler) ListUsers(ctx context.Context, req gen.ListUsersRequestObject)
 	if req.Params.Q != nil {
 		text = *req.Params.Q
 	}
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListUsers400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+	}
 	query, err := listmembers.NewQuery(principal.TenantID, text, limit, offset)
 	if err != nil {
 		return gen.ListUsers400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil

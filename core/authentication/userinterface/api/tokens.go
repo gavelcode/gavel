@@ -24,7 +24,10 @@ func (h *Handler) ListMyTokens(ctx context.Context, req gen.ListMyTokensRequestO
 		return gen.ListMyTokens401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
 
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListMyTokens400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+	}
 	q, err := listmytokens.NewQuery(principal.UserID, h.deps.Now(), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("build the query of my tokens: %w", err)
@@ -118,7 +121,10 @@ func (h *Handler) ListUserTokens(ctx context.Context, req gen.ListUserTokensRequ
 	if !ok {
 		return gen.ListUserTokens401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListUserTokens400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+	}
 	query, err := listtokens.NewQuery(principal.TenantID, req.Id.String(), h.deps.Now(), limit, offset)
 	if err != nil {
 		return gen.ListUserTokens400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil

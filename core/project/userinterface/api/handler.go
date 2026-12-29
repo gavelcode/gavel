@@ -47,7 +47,10 @@ func (h *Handler) ListProjects(ctx context.Context, req gen.ListProjectsRequestO
 		return gen.ListProjects401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
 
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListProjects400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+	}
 
 	q, err := projectlist.NewQuery(principal.TenantID, limit, offset)
 	if err != nil {

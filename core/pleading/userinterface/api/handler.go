@@ -33,7 +33,10 @@ func (h *Handler) ListPleadings(ctx context.Context, req gen.ListPleadingsReques
 	if !ok {
 		return gen.ListPleadings401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListPleadings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+	}
 	projectID := ""
 	if req.Params.ProjectId != nil {
 		projectID = req.Params.ProjectId.String()
@@ -81,7 +84,10 @@ func (h *Handler) ListProjectPleadings(ctx context.Context, req gen.ListProjectP
 	if !ok {
 		return gen.ListProjectPleadings401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListProjectPleadings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(cursorErr.Error())}, nil
+	}
 	query, err := pleadinglist.NewQueryByKey(principal.TenantID, string(req.Key), limit, offset)
 	if apperr.Of(err) == apperr.NotFound {
 		return gen.ListProjectPleadings404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil

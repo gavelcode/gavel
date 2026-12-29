@@ -3,12 +3,16 @@ package httpx
 import (
 	"encoding/base64"
 	"strconv"
+
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
 const (
 	DefaultPageLimit = 50
 	MaxPageLimit     = 200
 )
+
+var errUnreadableCursor = failure.New("the cursor is not one this list gave: send the next_cursor of the previous page exactly as it came", failure.Validation)
 
 func PageLimit(limit *int, fallback int) int {
 	if limit == nil || *limit <= 0 {
@@ -20,15 +24,16 @@ func PageLimit(limit *int, fallback int) int {
 	return *limit
 }
 
-func PageFromCursor(limit *int, cursor *string) (int, int) {
+func PageFromCursor(limit *int, cursor *string) (int, int, error) {
 	lim := PageLimit(limit, DefaultPageLimit)
-	offset := 0
-	if cursor != nil && *cursor != "" {
-		if v := decodeOffset(*cursor); v >= 0 {
-			offset = v
-		}
+	if cursor == nil || *cursor == "" {
+		return lim, 0, nil
 	}
-	return lim, offset
+	offset := decodeOffset(*cursor)
+	if offset < 0 {
+		return 0, 0, errUnreadableCursor
+	}
+	return lim, offset, nil
 }
 
 func NextCursor(consumed, total int) *string {
@@ -49,7 +54,7 @@ func decodeOffset(cursor string) int {
 		return -1
 	}
 	n, err := strconv.Atoi(string(raw))
-	if err != nil || n < 0 {
+	if err != nil || n < 0 || encodeOffset(n) != cursor {
 		return -1
 	}
 	return n

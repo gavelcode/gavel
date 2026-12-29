@@ -6,6 +6,7 @@ go_test(
         "casefile_ingest_test.go",
         "casefile_source_http_test.go",
         "casefile_test.go",
+        "cursor_http_test.go",
         "failing_server_test.go",
         "fakes_finders_test.go",
         "fakes_gavelspace_test.go",

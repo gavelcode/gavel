@@ -4617,6 +4617,20 @@ func (response ListGavelspaces200JSONResponse) VisitListGavelspacesResponse(w ht
 	return err
 }
 
+type ListGavelspaces400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListGavelspaces400JSONResponse) VisitListGavelspacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListGavelspaces401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListGavelspaces401JSONResponse) VisitListGavelspacesResponse(w http.ResponseWriter) error {
@@ -5222,6 +5236,20 @@ func (response ListMyTokens200JSONResponse) VisitListMyTokensResponse(w http.Res
 	return err
 }
 
+type ListMyTokens400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListMyTokens400JSONResponse) VisitListMyTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyTokens401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListMyTokens401JSONResponse) VisitListMyTokensResponse(w http.ResponseWriter) error {
@@ -5394,6 +5422,20 @@ func (response ListPleadings200JSONResponse) VisitListPleadingsResponse(w http.R
 	return err
 }
 
+type ListPleadings400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListPleadings400JSONResponse) VisitListPleadingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPleadings401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListPleadings401JSONResponse) VisitListPleadingsResponse(w http.ResponseWriter) error {
@@ -5490,6 +5532,20 @@ func (response ListProjects200JSONResponse) VisitListProjectsResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProjects400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListProjects400JSONResponse) VisitListProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5724,6 +5780,20 @@ func (response ListProjectCaseFiles200JSONResponse) VisitListProjectCaseFilesRes
 	return err
 }
 
+type ListProjectCaseFiles400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListProjectCaseFiles400JSONResponse) VisitListProjectCaseFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectCaseFiles401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListProjectCaseFiles401JSONResponse) VisitListProjectCaseFilesResponse(w http.ResponseWriter) error {
@@ -5945,6 +6015,20 @@ func (response ListProjectPleadings200JSONResponse) VisitListProjectPleadingsRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProjectPleadings400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListProjectPleadings400JSONResponse) VisitListProjectPleadingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }

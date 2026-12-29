@@ -14,7 +14,9 @@ components:
       name: cursor
       in: query
       required: false
-      description: Opaque cursor returned by the previous page's `next_cursor`.
+      description: |
+        Opaque cursor returned by the previous page's `next_cursor`, sent
+        exactly as it came. A cursor that is not one is refused with 400.
       schema:
         type: string
 

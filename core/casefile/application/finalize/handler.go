@@ -93,6 +93,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if cmd.recordsBaseline() {
 		result = h.recordBaseline(ctx, cmd, result)
 	}
+	h.replaceEarlierRuns(ctx, run.caseFile)
 	return result, nil
 }
 
@@ -139,8 +140,6 @@ func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verd
 	if err != nil {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
 	}
-	h.replaceEarlierRuns(ctx, run.caseFile)
-
 	percent, measured := observed.Coverage().Percent()
 	found, compared := run.caseFile.Changes()
 	return Result{

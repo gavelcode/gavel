@@ -30,6 +30,7 @@ type fakeCaseFileRepo struct {
 	replaceErr      error
 	replaced        []string
 	vanishOnReplace bool
+	vanishOnSave    bool
 	saveCalls       int
 }
 
@@ -45,6 +46,10 @@ func (r *fakeCaseFileRepo) Save(_ context.Context, caseFile casefileagg.CaseFile
 	r.saveCalls++
 	if r.saveErr != nil {
 		return r.saveErr
+	}
+	if r.vanishOnSave {
+		delete(r.store, caseFile.ID().String())
+		return nil
 	}
 	r.store[caseFile.ID().String()] = caseFile
 	return nil

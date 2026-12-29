@@ -26,7 +26,6 @@ func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, judg
 	if err := h.caseFiles.Save(ctx, *caseFile); err != nil {
 		return ruling{}, fmt.Errorf("judge: save case file: %w", err)
 	}
-	h.replaceEarlierRuns(ctx, *caseFile)
 	return ruling{verdict: judged, compared: compared, events: events}, nil
 }
 

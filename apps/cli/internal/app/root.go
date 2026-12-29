@@ -24,15 +24,15 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/lint"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/trends"
-	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
-	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/config"
-	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/initgavel"
-	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/projects"
-	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/validate"
+	"github.com/usegavel/gavel/core/workspace/application/initworkspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
+	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
+	"github.com/usegavel/gavel/core/workspace/application/showprojects"
+	"github.com/usegavel/gavel/core/workspace/application/validateworkspace"
+	"github.com/usegavel/gavel/core/workspace/userinterface/cli/config"
+	"github.com/usegavel/gavel/core/workspace/userinterface/cli/initgavel"
+	"github.com/usegavel/gavel/core/workspace/userinterface/cli/projects"
+	"github.com/usegavel/gavel/core/workspace/userinterface/cli/validate"
 )
 
 type Deps struct {
@@ -46,7 +46,7 @@ type Deps struct {
 	CoverageHandler    *parsecov.Handler
 	SubmitHandler      *submit.Handler
 	CollectEvHandler   *collectevidence.Handler
-	LoadWsHandler      *loadgavelspace.Handler
+	LoadWsHandler      *loaddeclaration.Handler
 	ValidateWorkspace  *validateworkspace.Handler
 	InitWorkspace      *initworkspace.Handler
 	OpenWorkspace      *openworkspace.Handler

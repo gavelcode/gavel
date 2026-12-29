@@ -8,20 +8,21 @@ import (
 	"sync"
 	"time"
 
-	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
-	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
-	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
-	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
+	gsget "github.com/usegavel/gavel/core/project/application/gavelspace/get"
+	gslist "github.com/usegavel/gavel/core/project/application/gavelspace/list"
+	projectlist "github.com/usegavel/gavel/core/project/application/list"
+	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
+	memgavelspace "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
 type gavelspaceStore struct {
 	*memgavelspace.GavelspaceRepository
 	mu        sync.Mutex
-	byName    map[string]aggregates.Gavelspace
+	byName    map[string]gavelspaceagg.Gavelspace
 	createdAt map[string]time.Time
 	clock     func() time.Time
 	limits    *limitRecorder
@@ -30,13 +31,13 @@ type gavelspaceStore struct {
 func newGavelspaceStore(clock func() time.Time) *gavelspaceStore {
 	return &gavelspaceStore{
 		GavelspaceRepository: memgavelspace.NewGavelspaceRepository(),
-		byName:               make(map[string]aggregates.Gavelspace),
+		byName:               make(map[string]gavelspaceagg.Gavelspace),
 		createdAt:            make(map[string]time.Time),
 		clock:                clock,
 	}
 }
 
-func (s *gavelspaceStore) Save(ctx context.Context, saved aggregates.Gavelspace) error {
+func (s *gavelspaceStore) Save(ctx context.Context, saved gavelspaceagg.Gavelspace) error {
 	if err := s.GavelspaceRepository.Save(ctx, saved); err != nil {
 		return fmt.Errorf("save gavelspace in the fake store: %w", err)
 	}
@@ -50,7 +51,7 @@ func (s *gavelspaceStore) Save(ctx context.Context, saved aggregates.Gavelspace)
 	return nil
 }
 
-func (s *gavelspaceStore) Delete(ctx context.Context, tenantID tenant.TenantID, name valueobjects.GavelspaceID) error {
+func (s *gavelspaceStore) Delete(ctx context.Context, tenantID tenant.TenantID, name gavelspacevo.GavelspaceID) error {
 	if err := s.GavelspaceRepository.Delete(ctx, tenantID, name); err != nil {
 		return fmt.Errorf("delete gavelspace in the fake store: %w", err)
 	}
@@ -108,12 +109,12 @@ func (s *gavelspaceStore) GetByName(_ context.Context, _ tenant.TenantID, name s
 	return &gsget.Record{Name: name, ProjectIDs: ids, CreatedAt: s.createdAt[name]}, nil
 }
 
-func (s *gavelspaceStore) RefsOf(_ context.Context, _ tenant.TenantID, projectIDs []string) ([]gsget.ProjectRefView, error) {
-	refs := make([]gsget.ProjectRefView, 0, len(projectIDs))
+func (s *gavelspaceStore) SummariesOrderedByName(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) ([]projectlist.ProjectSummary, error) {
+	summaries := make([]projectlist.ProjectSummary, 0, len(projectIDs))
 	for _, id := range projectIDs {
-		refs = append(refs, gsget.ProjectRefView{ID: id, Key: id, Name: id})
+		summaries = append(summaries, projectlist.ProjectSummary{ID: id.String(), Key: id.String(), Name: id.String()})
 	}
-	return refs, nil
+	return summaries, nil
 }
 
 func (s *gavelspaceStore) OwnerOf(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID) (string, bool, error) {

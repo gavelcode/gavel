@@ -19,7 +19,7 @@ import (
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"

@@ -10,7 +10,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -32,9 +32,9 @@ func seedTenant(t *testing.T, testDB *database.DB) {
 	require.NoError(t, err)
 }
 
-func insertTestProject(t *testing.T, db *database.DB) aggregates.Project {
+func insertTestProject(t *testing.T, db *database.DB) projectagg.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "test-project"), projecttest.Name(t, "Test Project"), projecttest.TargetPattern(t, "//test/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "test-project"), projecttest.Name(t, "Test Project"), projecttest.TargetPattern(t, "//test/..."), projecttest.Moment)
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), project))

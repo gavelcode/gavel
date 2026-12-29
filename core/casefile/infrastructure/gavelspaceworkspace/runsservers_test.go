@@ -10,8 +10,8 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/resolveserver"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
+	"github.com/usegavel/gavel/core/workspace/application/resolveserver"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/gavelconfig"
 )
 
 var _ listserverruns.Servers = (*gavelspaceworkspace.RunsServers)(nil)

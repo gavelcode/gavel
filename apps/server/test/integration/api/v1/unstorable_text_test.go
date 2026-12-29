@@ -63,8 +63,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	sourcev1 "github.com/usegavel/gavel/core/casefile/userinterface/api/source"
-	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
-	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
 	"github.com/usegavel/gavel/core/organization/application/admituser"
 	"github.com/usegavel/gavel/core/organization/application/changemember"
@@ -93,6 +91,7 @@ import (
 	pleadingprojectkeys "github.com/usegavel/gavel/core/pleading/infrastructure/projectkeys"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
+	gsgetprojectids "github.com/usegavel/gavel/core/project/application/gavelspace/getprojectids"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectgetfollowedbranches "github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	projectgetid "github.com/usegavel/gavel/core/project/application/getid"
@@ -149,7 +148,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	baselines := casefilepostgres.NewBaselineRepository(dbConn)
 	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(dbConn)))
 	projectIDs := projectgetid.NewHandler(projectQuery)
-	gavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
+	gavelspaceQuery := projectpostgres.NewGavelspaceFinder(dbConn)
 	spaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(gavelspaceQuery))
 	recordBaseline := recordbaseline.NewHandler(caseFiles, policies, baselines)
 	sourceStore := casefilepostgres.NewSourceStore(dbConn)

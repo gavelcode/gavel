@@ -45,27 +45,27 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
-	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
-	declarationvo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
-	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
+	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
+	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
+	declarationvo "github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaration"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/workspace"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/projectregistry"
+	"github.com/usegavel/gavel/core/workspace/workspacetest"
 )
 
 const (
@@ -247,19 +247,19 @@ func TestNewRunner_PanicsOnNilHandler(t *testing.T) {
 type fakeFinder struct {
 	gavelspace  gavelspaceagg.Gavelspace
 	projects    []projectagg.Project
-	server      gavelspacevo.ServerConfig
+	server      valueobjects.ServerConfig
 	plans       map[projectvo.ProjectID]analysisplan.Plan
-	declaration *loadgavelspace.Found
+	declaration *loaddeclaration.Found
 	err         error
 }
 
-func (f fakeFinder) Load(_, _ string) (loadgavelspace.Found, error) {
+func (f fakeFinder) Load(_, _ string) (loaddeclaration.Found, error) {
 	if f.declaration != nil {
 		return *f.declaration, f.err
 	}
 	declared, err := workspace.New(f.server, nil)
 	if err != nil {
-		return loadgavelspace.Found{}, fmt.Errorf("fake workspace: %w", err)
+		return loaddeclaration.Found{}, fmt.Errorf("fake workspace: %w", err)
 	}
 	listed := make([]declaredproject.Project, 0, len(f.projects))
 	for _, fixture := range f.projects {
@@ -267,16 +267,16 @@ func (f fakeFinder) Load(_, _ string) (loadgavelspace.Found, error) {
 		if !planned {
 			scope, err := projectvo.NewScope(fixture.Pattern(), nil)
 			if err != nil {
-				return loadgavelspace.Found{}, fmt.Errorf("fake scope: %w", err)
+				return loaddeclaration.Found{}, fmt.Errorf("fake scope: %w", err)
 			}
 			plan, err = analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
 			if err != nil {
-				return loadgavelspace.Found{}, fmt.Errorf("fake plan: %w", err)
+				return loaddeclaration.Found{}, fmt.Errorf("fake plan: %w", err)
 			}
 		}
 		project, err := declaredproject.New(fixture.Name().String(), fixture.Pattern(), nil, nil, plan)
 		if err != nil {
-			return loadgavelspace.Found{}, fmt.Errorf("fake declared project: %w", err)
+			return loaddeclaration.Found{}, fmt.Errorf("fake declared project: %w", err)
 		}
 		listed = append(listed, project)
 	}
@@ -285,14 +285,14 @@ func (f fakeFinder) Load(_, _ string) (loadgavelspace.Found, error) {
 		var err error
 		projects, err = projects.Add(project)
 		if err != nil {
-			return loadgavelspace.Found{}, fmt.Errorf("fake declared projects: %w", err)
+			return loaddeclaration.Found{}, fmt.Errorf("fake declared projects: %w", err)
 		}
 	}
 	built, err := declarationvo.New(f.gavelspace.ID(), projects, declared)
 	if err != nil {
-		return loadgavelspace.Found{}, fmt.Errorf("fake declaration: %w", err)
+		return loaddeclaration.Found{}, fmt.Errorf("fake declaration: %w", err)
 	}
-	return loadgavelspace.Found{TenantID: f.gavelspace.TenantID(), Declaration: built}, f.err
+	return loaddeclaration.Found{TenantID: f.gavelspace.TenantID(), Declaration: built}, f.err
 }
 
 type fixtureProjects struct {
@@ -313,12 +313,12 @@ func newFixtureProjects(repository *projectmemory.ProjectRepository, fixtures []
 	}
 }
 
-func (f fixtureProjects) Preview(tenantID tenant.TenantID, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+func (f fixtureProjects) Preview(tenantID tenant.TenantID, declared declaredproject.Project) (loaddeclaration.ProjectDraft, error) {
 	fixture, known := f.byName[declared.Name()]
 	if !known {
 		draft, err := f.fallback.Preview(tenantID, declared)
 		if err != nil {
-			return loadgavelspace.ProjectDraft{}, fmt.Errorf("preview with the real rules: %w", err)
+			return loaddeclaration.ProjectDraft{}, fmt.Errorf("preview with the real rules: %w", err)
 		}
 		return draft, nil
 	}
@@ -326,14 +326,14 @@ func (f fixtureProjects) Preview(tenantID tenant.TenantID, declared declaredproj
 	for _, language := range fixture.Languages() {
 		languages = append(languages, language.String())
 	}
-	var rules []loadgavelspace.GateRuleView
+	var rules []loaddeclaration.GateRuleView
 	for _, rule := range fixture.GatePolicy().Rules() {
-		rules = append(rules, loadgavelspace.GateRuleView{
+		rules = append(rules, loaddeclaration.GateRuleView{
 			Subtype: rule.Subtype(), Strategy: rule.Strategy(), Thresholds: rule.Thresholds(),
 			Forbidden: rule.Forbidden(), MinResolved: rule.MinResolved(), MinDelta: rule.MinDelta(),
 		})
 	}
-	return loadgavelspace.ProjectDraft{Key: fixture.Key().String(), DefaultBranch: fixture.DefaultBranch().String(), Languages: languages, GateRules: rules}, nil
+	return loaddeclaration.ProjectDraft{Key: fixture.Key().String(), DefaultBranch: fixture.DefaultBranch().String(), Languages: languages, GateRules: rules}, nil
 }
 
 func (f fixtureProjects) Register(ctx context.Context, tenantID tenant.TenantID, declared declaredproject.Project) (registerdeclared.Registered, error) {
@@ -374,7 +374,7 @@ func (s *stubTargetResolver) ReadsFile(context.Context, string, string, string, 
 
 func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name), gavelspacetest.Moment)
+	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, projecttest.GavelspaceID(t, name), projecttest.Moment)
 	require.NoError(t, err)
 	return gs
 }
@@ -427,7 +427,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	)
 
 	fixtures := newFixtureProjects(projectRepo, finder.projects)
-	loadWsH := loadgavelspace.NewHandler(finder, fixtures, gavelspacetest.Tools{})
+	loadWsH := loaddeclaration.NewHandler(finder, fixtures, workspacetest.Tools{})
 	registerH := registerdeclared.NewHandler(fixtures)
 
 	for _, p := range finder.projects {
@@ -461,7 +461,7 @@ func TestRun_ARefusedRegistrationStopsTheRunBeforeAnyAnalysis(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
 	dependencies := newRunDeps(t, finder)
-	dependencies.registrar = gavelspaceworkspace.New(openworkspace.NewHandler(loadgavelspace.NewHandler(finder, newFixtureProjects(projectmemory.NewProjectRepository(), finder.projects), gavelspacetest.Tools{}), registerdeclared.NewHandler(refusingRegistry{err: errors.New("duplicate project key: core")})))
+	dependencies.registrar = gavelspaceworkspace.New(openworkspace.NewHandler(loaddeclaration.NewHandler(finder, newFixtureProjects(projectmemory.NewProjectRepository(), finder.projects), workspacetest.Tools{}), registerdeclared.NewHandler(refusingRegistry{err: errors.New("duplicate project key: core")})))
 	dependencies.collectEvH = nil
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1048,7 +1048,7 @@ func TestRun_ServerURLFromConfig(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
 
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1069,7 +1069,7 @@ func TestRun_ServerURLFromConfig(t *testing.T) {
 func TestRun_ServerConnectionErrorAbortsTheRun(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	errConnect := errors.New("cannot connect")
 	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return nil, errConnect }
 	workspace := t.TempDir()
@@ -1134,7 +1134,7 @@ func connectedWith(t *testing.T, declaredURL, declaredToken string, args ...stri
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
 	if declaredURL != "" {
-		finder.server = gavelspacetest.Server(t, declaredURL, declaredToken)
+		finder.server = workspacetest.Server(t, declaredURL, declaredToken)
 	}
 	dependencies := newRunDeps(t, finder)
 	var seen serverSeen
@@ -1211,7 +1211,7 @@ func TestRun_ATokenWithoutAnyServerConnectsToNothing(t *testing.T) {
 func TestRun_ConnectsToTheServerNamingTheGavelspaceOfGavelYaml(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	var named string
 	errStop := errors.New("stop here")
 	dependencies.connect = func(_, _, gavelspace string) (judgeworkspace.RemoteServer, error) {
@@ -1742,7 +1742,7 @@ func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Pro
 func runDelegatedAt(t *testing.T, workspace string, server *judgingServer, proj projectagg.Project, seed func(*deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
 	t.Helper()
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	if seed != nil {
 		seed(&dependencies)
 	}
@@ -1892,7 +1892,7 @@ func TestRun_ADryRunWritesNoVerdictAndSendsNothingWhereNoBaselineUpdateKeepsTheV
 func TestRun_ATargetFileRunWithAServerIsJudgedLocallyAndSendsNothing(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail"}}}
 	proj := newProject(t, "core", "//core/...")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return server, nil }
 	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/lib:lib"}
 	workspace := t.TempDir()
@@ -2022,7 +2022,7 @@ func TestRun_ALocalRunNeverComparesAgainstTheLocalBaselineWhenAServerIsConfigure
 
 func TestRun_ALintOfTheWholeProjectWithAServerNeverWritesTheBaselineFiles(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
-	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}}
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}}
 	dependencies := newRunDeps(t, finder)
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -2333,7 +2333,7 @@ func runOneErrorFinding(t *testing.T, server *judgingServer, yamlProject project
 	t.Helper()
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{yamlProject}}
 	if server != nil {
-		finder.server = gavelspacetest.Server(t, gateServerURL, "tok")
+		finder.server = workspacetest.Server(t, gateServerURL, "tok")
 	}
 	dependencies := newRunDeps(t, finder)
 	if server != nil {

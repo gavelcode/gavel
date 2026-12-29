@@ -24,7 +24,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	projectgetfollowedbranches "github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )

@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
-	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
+	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
+	gavelspacepostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
 
 const gavelspaceOwnerMigrationDatabase = "test_gavelspace_owner_migration"
@@ -56,7 +56,7 @@ func TestAProjectInSeveralGavelspacesStaysInTheOldestOneAndCannotBeInTwoAgain(t 
 	_, err = provider.UpTo(ctx, 34)
 	require.NoError(t, err)
 
-	repository := gavelspacepostgres.NewRepository(migrated)
+	repository := gavelspacepostgres.NewGavelspaceRepository(migrated)
 	projectsOf := func(tenantKey uuid.UUID, name string) []string {
 		id, idErr := gavelspacevo.NewGavelspaceID(name)
 		require.NoError(t, idErr)

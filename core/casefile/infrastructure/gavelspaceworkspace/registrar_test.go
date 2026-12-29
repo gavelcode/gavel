@@ -12,17 +12,17 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/create"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
+	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
+	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/archconfig"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/gavelconfig"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/installer"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/projectregistry"
 )
 
 var _ declaredworkspace.Registrar = (*gavelspaceworkspace.Registrar)(nil)
@@ -53,9 +53,9 @@ func writeConfig(t *testing.T, data string) string {
 	return path
 }
 
-func registrar(registry registerdeclared.ProjectRegistry, rules loadgavelspace.ProjectRules) *gavelspaceworkspace.Registrar {
+func registrar(registry registerdeclared.ProjectRegistry, rules loaddeclaration.ProjectRules) *gavelspaceworkspace.Registrar {
 	return gavelspaceworkspace.New(openworkspace.NewHandler(
-		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), rules, installer.NewInstaller()),
+		loaddeclaration.NewHandler(gavelconfig.NewWorkspaceFinder(), rules, installer.NewInstaller()),
 		registerdeclared.NewHandler(registry),
 	))
 }
@@ -154,7 +154,7 @@ func writeArchitecture(t *testing.T, content string) string {
 func registrarReadingArchitecture() *gavelspaceworkspace.Registrar {
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
 	return gavelspaceworkspace.New(openworkspace.NewHandler(
-		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller(), loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader())),
+		loaddeclaration.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller(), loaddeclaration.WithArchPolicyLoader(archconfig.NewPolicyLoader())),
 		registerdeclared.NewHandler(registry),
 	))
 }

@@ -1,0 +1,47 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "initgavel",
+    srcs = [
+        "advice.go",
+        "flags.gen.go",
+        "initialize.go",
+        "output.go",
+        "prompt.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/workspace/userinterface/cli/initgavel",
+    deps = [
+        "//core/platform/userinterface/cli/ui",
+        "//core/workspace/application/checkpattern",
+        "//core/workspace/application/initworkspace",
+        "//core/workspace/application/loaddeclaration",
+        "@com_github_charmbracelet_huh//:huh",
+        "@com_github_spf13_cobra//:cobra",
+    ],
+)
+
+go_test(
+    name = "initgavel_test",
+    srcs = [
+        "initialize_test.go",
+        "prompt_test.go",
+    ],
+    deps = [
+        ":initgavel",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gavelspace",
+        "//core/workspace/application/initworkspace",
+        "//core/workspace/application/loaddeclaration",
+        "//core/workspace/domain/valueobjects/analysisplan",
+        "//core/workspace/domain/valueobjects/archpolicy",
+        "//core/workspace/domain/valueobjects/declaration",
+        "//core/workspace/domain/valueobjects/declaredproject",
+        "//core/workspace/domain/valueobjects/workspace",
+        "@com_github_spf13_cobra//:cobra",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

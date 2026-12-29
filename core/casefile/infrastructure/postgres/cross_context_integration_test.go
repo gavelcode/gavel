@@ -15,15 +15,14 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
-	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
-	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
-	gspostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
+	"github.com/usegavel/gavel/core/project/application/gavelspace/getprojectids"
 	"github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	"github.com/usegavel/gavel/core/project/application/getkeys"
+	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testing.T) {
@@ -32,10 +31,10 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	inside := insertProjectKeyed(t, database, "inside")
 	outside := insertProjectKeyed(t, database, "outside")
 
-	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "mine"), time.Now().UTC())
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, projecttest.GavelspaceID(t, "mine"), time.Now().UTC())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.Register(inside.ID(), time.Now().UTC()))
-	require.NoError(t, gspostgres.NewRepository(database).Save(ctx, gavelspace))
+	require.NoError(t, projectpostgres.NewGavelspaceRepository(database).Save(ctx, gavelspace))
 
 	saveCaseFileOf := func(projectID projectvo.ProjectID) string {
 		caseFile := newTestCaseFile(t, projectID, "abc123", "main")
@@ -46,7 +45,7 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	insideCaseFile := saveCaseFileOf(inside.ID())
 	saveCaseFileOf(outside.ID())
 
-	resolver := gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database)))
+	resolver := gavelspaceprojects.New(getprojectids.NewHandler(projectpostgres.NewGavelspaceFinder(database)))
 	keys := projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database)))
 	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), resolver, memory.LocalRegistry{}, keys)
 	listFindings := findinglist.NewHandler(casefilepostgres.NewFindingFinder(database), resolver, keys, followedbranches.New(getfollowedbranches.NewHandler(projectpostgres.NewProjectFinder(database))))

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
-	"github.com/usegavel/gavel/core/gavelspace/application/resolveserver"
+	"github.com/usegavel/gavel/core/workspace/application/resolveserver"
 )
 
 var _ listserverruns.Servers = (*RunsServers)(nil)

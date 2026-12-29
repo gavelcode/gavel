@@ -1,0 +1,30 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "revisegavelspace",
+    srcs = ["reviser.go"],
+    importpath = "github.com/usegavel/gavel/core/project/application/gavelspace/revisegavelspace",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/application/event",
+        "//core/project/domain/aggregates/gavelspace",
+        "//core/project/domain/repositories",
+        "//core/project/domain/valueobjects/gavelspace",
+    ],
+)
+
+go_test(
+    name = "revisegavelspace_test",
+    srcs = ["reviser_test.go"],
+    deps = [
+        ":revisegavelspace",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/project/domain/aggregates/gavelspace",
+        "//core/project/domain/valueobjects",
+        "//core/project/projecttest",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -27,7 +27,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -93,7 +93,7 @@ func minimalEvidence() evidencedto.Evidence {
 func TestRunLocal_PassVerdict(t *testing.T) {
 	deps, projectRepo := newTestDeps(t)
 
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 
@@ -119,7 +119,7 @@ func TestRunLocal_PassVerdict(t *testing.T) {
 
 func TestRunLocal_AFailureToRecordTheBaselineFailsTheRun(t *testing.T) {
 	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	baselines.SaveErr = errors.New("disk full")
@@ -138,7 +138,7 @@ func TestRunLocal_AFailureToRecordTheBaselineFailsTheRun(t *testing.T) {
 func TestRunLocal_WithFindings(t *testing.T) {
 	deps, projectRepo := newTestDeps(t)
 
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 
@@ -167,7 +167,7 @@ func TestRunLocal_WithFindings(t *testing.T) {
 func TestRunLocal_WithCoverage(t *testing.T) {
 	deps, projectRepo := newTestDeps(t)
 
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 
@@ -192,7 +192,7 @@ func TestRunLocal_WithCoverage(t *testing.T) {
 
 func TestRunLocal_ABaselineThatNeverMeasuredCoverageHasNoCoverageDelta(t *testing.T) {
 	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-1"}, nil))
@@ -208,7 +208,7 @@ func TestRunLocal_ABaselineThatNeverMeasuredCoverageHasNoCoverageDelta(t *testin
 func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
 	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
 
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	previous := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), casefiletest.Measured(t, 80.0, casefiletest.File(t, "pkg/a.go", []int{1, 2}, []int{3, 4})))
@@ -282,7 +282,7 @@ func TestRunLocal_SubmitExecuteError(t *testing.T) {
 func TestRunProject_NoServerDelegatesToLocal(t *testing.T) {
 	deps, projectRepo := newTestDeps(t)
 
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 
@@ -314,7 +314,7 @@ func TestMapSubmitResult_ExposesToolFailuresWithProvenance(t *testing.T) {
 func runLocalWithOptions(t *testing.T, opts judgeworkspace.Options) judgeworkspace.ProjectResult {
 	t.Helper()
 	deps, projectRepo := newTestDeps(t)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}}
@@ -423,9 +423,9 @@ func TestMapSubmitResult_CarriesNoCoverageData(t *testing.T) {
 	assert.True(t, got.NoCoverageData)
 }
 
-func projectWithCoverageGate(t *testing.T, projectRepo *projectmemory.ProjectRepository) aggregates.Project {
+func projectWithCoverageGate(t *testing.T, projectRepo *projectmemory.ProjectRepository) projectagg.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
 	require.NoError(t, err)
 	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 90))
@@ -515,7 +515,7 @@ func TestRunLocal_FailedTestsFailAProjectWithoutAnyCoverageRule(t *testing.T) {
 	for name, opts := range map[string]judgeworkspace.Options{"delta": {}, "absolute": {Absolute: true}} {
 		t.Run(name, func(t *testing.T) {
 			deps, projectRepo := newTestDeps(t)
-			project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
+			project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
 			require.NoError(t, err)
 			require.NoError(t, projectRepo.Save(context.Background(), project))
 			collected := collectevidence.Result{
@@ -542,7 +542,7 @@ func TestRunLocal_FailedTestsFailAProjectWithoutAnyCoverageRule(t *testing.T) {
 
 func TestRunLocal_NoTestsFoundDoesNotFailTheTestsRuling(t *testing.T) {
 	deps, projectRepo := newTestDeps(t)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NoCoverageData: true, CoverageWarning: collectevidence.CoverageWarningNoTests}
@@ -558,7 +558,7 @@ func TestRunLocal_NoTestsFoundDoesNotFailTheTestsRuling(t *testing.T) {
 
 func TestRunLocal_AnIncompleteTestRunFailsTheTestsRuling(t *testing.T) {
 	deps, projectRepo := newTestDeps(t)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, Tests: collectevidence.TestsIncomplete}
@@ -573,9 +573,9 @@ func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Tran
 	return projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 }
 
-func projectWithNewCodeCoverageGate(t *testing.T, projectRepo *projectmemory.ProjectRepository) aggregates.Project {
+func projectWithNewCodeCoverageGate(t *testing.T, projectRepo *projectmemory.ProjectRepository) projectagg.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
 	require.NoError(t, err)
 	rule, err := gatepolicy.NewRule("new_code_coverage", gatepolicy.StrategyMinNewCodeCoverage,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 100))
@@ -679,7 +679,7 @@ func TestMapSubmitResult_ViolationsDeltaIsZeroWithoutAnArchitectureBaseline(t *t
 
 func TestRunLocal_ARunOverPartOfTheProjectFixesNothingWhateverTheBaselineHad(t *testing.T) {
 	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-1", "fp-2", "fp-3"}, nil))
@@ -710,7 +710,7 @@ func TestMapSubmitResult_CarriesWhyWhatWasFixedIsNotKnown(t *testing.T) {
 
 func TestRunLocal_AWholeProjectRunStillCountsWhatItFixed(t *testing.T) {
 	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-1", "fp-2", "fp-3"}, nil))
@@ -753,7 +753,7 @@ func TestMapSubmitResult_EveryViolationIsKeptAndCountedOnceWhateverTheFilesAndTh
 	}
 }
 
-func runLookingAt(t *testing.T, deps judgeworkspace.Deps, project aggregates.Project, commit string, pattern string, evidences ...evidencedto.Evidence) judgeworkspace.ProjectResult {
+func runLookingAt(t *testing.T, deps judgeworkspace.Deps, project projectagg.Project, commit string, pattern string, evidences ...evidencedto.Evidence) judgeworkspace.ProjectResult {
 	t.Helper()
 	result, err := judgeworkspace.RunLocal(
 		context.Background(), deps, "/workspace",
@@ -772,7 +772,7 @@ func findingIn(file, fingerprint string) evidencedto.Evidence {
 
 func TestRunLocal_APatternNarrowerThanTheBaselineResolvesNothingOutsideIt(t *testing.T) {
 	deps, projectRepo := newTestDeps(t)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	runLookingAt(t, deps, project, "c1", "//backend/...", findingIn("backend/web/page.go", "fp-web"), findingIn("backend/api/handler.go", "fp-api"))
@@ -789,7 +789,7 @@ func TestRunLocal_APatternNarrowerThanTheBaselineResolvesNothingOutsideIt(t *tes
 
 func TestRunLocal_AFindingFixedInsideThePatternIsResolved(t *testing.T) {
 	deps, projectRepo := newTestDeps(t)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	runLookingAt(t, deps, project, "c1", "//backend/...", findingIn("backend/web/page.go", "fp-web"), findingIn("backend/api/handler.go", "fp-api"))
@@ -810,7 +810,7 @@ func (circlesOnlyArchitecture) CollectViolations(context.Context, string, []stri
 
 func TestRunLocal_DetectCyclesWithoutAnArchitectureToolDoesNotApproveTheArchitectureRule(t *testing.T) {
 	deps, projectRepo := newTestDeps(t)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
 	require.NoError(t, err)
 	rule, err := gatepolicy.NewRule("architecture", gatepolicy.StrategyMaxViolations, gatepolicy.WithThreshold(gatepolicy.ThresholdMax, 0))
 	require.NoError(t, err)

@@ -21,7 +21,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -163,9 +163,9 @@ func serverDeps(t *testing.T, server *recordingServer) (judgeworkspace.Deps, *pr
 	return deps, projectRepo, baselines, logs
 }
 
-func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) aggregates.Project {
+func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) projectagg.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project
@@ -249,7 +249,7 @@ func TestRunServer_TellsTheServerWhatTheRunLookedAt(t *testing.T) {
 func TestRunServer_APassingServerVerdictPassesEvenWhenTheLocalGateWouldFail(t *testing.T) {
 	server := newRecordingServer()
 	deps, projectRepo, _, _ := serverDeps(t, server)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	projecttest.EnforceGate(t, &project, failingGate(t), time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))

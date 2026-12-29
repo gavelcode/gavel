@@ -12,7 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
@@ -115,7 +115,7 @@ func projectDetailIn(ctx context.Context, transaction *database.Tx, query string
 		&detail.id, &detail.key, &detail.name, &detail.targetPattern, &detail.defaultBranch, &createdAtStr, &detail.gateDecided)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, param)
+			return nil, fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, param)
 		}
 		return nil, fmt.Errorf("query project %s: %w", param, err)
 	}

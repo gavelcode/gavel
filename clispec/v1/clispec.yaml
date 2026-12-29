@@ -533,7 +533,7 @@ commands:
             A verdict file that cannot be read is named in a warning before it.
 
   init:
-    package: core/gavelspace/userinterface/cli/initgavel
+    package: core/workspace/userinterface/cli/initgavel
     summary: Initialize Gavel configuration for this Bazel workspace
     description: >
       Creates gavel.yaml, registers analysis aspects in .bazelrc, and
@@ -585,7 +585,7 @@ commands:
             Step-by-step progress output (CONFIG, BAZEL, MODULE phases).
 
   config:
-    package: core/gavelspace/userinterface/cli/config
+    package: core/workspace/userinterface/cli/config
     summary: Show workspace configuration
     description: >
       Read gavel.yaml and output the parsed workspace configuration as JSON.
@@ -622,7 +622,7 @@ commands:
           description: Parsed workspace configuration.
 
   projects:
-    package: core/gavelspace/userinterface/cli/projects
+    package: core/workspace/userinterface/cli/projects
     summary: List configured projects with quality gates and baselines
     description: >
       Read gavel.yaml and baseline data, output project details as JSON.
@@ -745,7 +745,7 @@ commands:
           description: A JSON object, runs (the runs, newest first) and summary (runs, passed, coverage and findings with their latest value, their change over the runs and their direction improving, worsening or steady). summary is absent when there are no runs; coverage is absent when it was not measured at both ends.
 
   validate:
-    package: core/gavelspace/userinterface/cli/validate
+    package: core/workspace/userinterface/cli/validate
     summary: Check gavel.yaml, the Bazel files and architecture.yml
     description: >
       Reads gavel.yaml as a run does, checks that the Bazel files gavel

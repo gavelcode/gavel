@@ -1,0 +1,38 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "openworkspace",
+    srcs = [
+        "errors.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+        "verbatim.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/workspace/application/openworkspace",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/platform/domain/failure",
+        "//core/workspace/application/loaddeclaration",
+        "//core/workspace/application/registerdeclared",
+    ],
+)
+
+go_test(
+    name = "openworkspace_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":openworkspace",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+        "//core/project/projecttest",
+        "//core/workspace/application/loaddeclaration",
+        "//core/workspace/application/registerdeclared",
+        "//core/workspace/domain/valueobjects/analysisplan",
+        "//core/workspace/domain/valueobjects/declaredproject",
+        "//core/workspace/domain/valueobjects/workspace",
+        "//core/workspace/workspacetest",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

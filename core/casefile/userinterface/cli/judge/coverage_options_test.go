@@ -14,8 +14,8 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/gavelconfig"
 )
 
 const fakeBazelScript = `#!/bin/sh

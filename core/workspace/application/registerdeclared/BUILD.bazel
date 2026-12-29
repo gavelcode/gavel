@@ -1,0 +1,39 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "registerdeclared",
+    srcs = [
+        "command.go",
+        "errors.go",
+        "handler.go",
+        "project_registry.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/workspace/application/registerdeclared",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
+        "//core/workspace/application/loaddeclaration",
+        "//core/workspace/domain/valueobjects/declaredproject",
+    ],
+)
+
+go_test(
+    name = "registerdeclared_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":registerdeclared",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
+        "//core/project/domain/valueobjects",
+        "//core/project/projecttest",
+        "//core/workspace/application/loaddeclaration",
+        "//core/workspace/domain/valueobjects/analysisplan",
+        "//core/workspace/domain/valueobjects/declaredproject",
+        "//core/workspace/domain/valueobjects/workspace",
+        "//core/workspace/workspacetest",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
+	"github.com/usegavel/gavel/apps/cli/internal/projectbaselines"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
@@ -44,19 +45,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
-	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
-	"github.com/usegavel/gavel/core/gavelspace/application/resolveserver"
-	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
-	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectbaselines"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/workspacefolders"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 	"github.com/usegavel/gavel/core/platform/infrastructure/git"
@@ -64,6 +52,18 @@ import (
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/workspace/application/initworkspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
+	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
+	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/workspace/application/resolveserver"
+	"github.com/usegavel/gavel/core/workspace/application/showprojects"
+	"github.com/usegavel/gavel/core/workspace/application/validateworkspace"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/archconfig"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/gavelconfig"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/installer"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/projectregistry"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/workspacefolders"
 )
 
 var version = "dev"
@@ -159,9 +159,9 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	inst := installer.NewInstaller()
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, submit.WithLogger(logger))
 	projectRegistry := projectregistry.New(projectcreate.NewHandler(projectRepo))
-	loadWsHandler := loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), projectRegistry, inst,
-		loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader()),
-		loadgavelspace.WithLogger(logger),
+	loadWsHandler := loaddeclaration.NewHandler(gavelconfig.NewWorkspaceFinder(), projectRegistry, inst,
+		loaddeclaration.WithArchPolicyLoader(archconfig.NewPolicyLoader()),
+		loaddeclaration.WithLogger(logger),
 	)
 	registerDeclaredHandler := registerdeclared.NewHandler(projectRegistry)
 	openWorkspaceHandler := openworkspace.NewHandler(loadWsHandler, registerDeclaredHandler)

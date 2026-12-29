@@ -1,0 +1,31 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "validate",
+    srcs = [
+        "flags.gen.go",
+        "output.go",
+        "validate.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/workspace/userinterface/cli/validate",
+    deps = [
+        "//core/platform/userinterface/cli/ui",
+        "//core/workspace/application/validateworkspace",
+        "@com_github_spf13_cobra//:cobra",
+    ],
+)
+
+go_test(
+    name = "validate_test",
+    srcs = ["validate_test.go"],
+    deps = [
+        ":validate",
+        "//core/workspace/application/loaddeclaration",
+        "//core/workspace/application/showprojects",
+        "//core/workspace/application/validateworkspace",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

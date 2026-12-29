@@ -37,7 +37,7 @@ go_test(
         "//core/platform/infrastructure/database/testkit",
         "//core/project/application/getfollowedbranches",
         "//core/project/application/latestanalysis",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/valueobjects",
         "//core/project/infrastructure/postgres",
         "//core/project/projecttest",

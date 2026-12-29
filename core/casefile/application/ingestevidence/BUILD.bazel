@@ -47,7 +47,7 @@ go_test(
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
         "//core/project/application/getpolicy",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
         "//core/project/infrastructure/memory",

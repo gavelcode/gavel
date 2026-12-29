@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
@@ -25,7 +25,7 @@ func NewRepository(db *database.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) Save(ctx context.Context, project aggregates.Project) (err error) {
+func (r *Repository) Save(ctx context.Context, project projectagg.Project) (err error) {
 	transaction, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -54,7 +54,7 @@ func (r *Repository) Save(ctx context.Context, project aggregates.Project) (err 
 	return nil
 }
 
-func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
+func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx, project projectagg.Project) error {
 	var result sql.Result
 	former, err := formerBranchesColumn(project)
 	if err != nil {
@@ -77,7 +77,7 @@ func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx,
 	}
 	if err != nil {
 		if database.IsUniqueViolation(err, "projects_tenant_key_key") {
-			return fmt.Errorf("%w: %s", aggregates.ErrDuplicateProjectKey, project.Key())
+			return fmt.Errorf("%w: %s", projectagg.ErrDuplicateProjectKey, project.Key())
 		}
 		return fmt.Errorf("upsert project: %w", err)
 	}
@@ -86,12 +86,12 @@ func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx,
 		return fmt.Errorf("upsert project: %w", err)
 	}
 	if affected == 0 {
-		return fmt.Errorf("%w: %s at version %d", aggregates.ErrConcurrentUpdate, project.ID(), project.Version())
+		return fmt.Errorf("%w: %s at version %d", projectagg.ErrConcurrentUpdate, project.ID(), project.Version())
 	}
 	return nil
 }
 
-func (r *Repository) replaceLanguages(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
+func (r *Repository) replaceLanguages(ctx context.Context, transaction *database.Tx, project projectagg.Project) error {
 	_, err := transaction.ExecContext(ctx, "DELETE FROM project_languages WHERE project_id = ?", project.ID().UUID())
 	if err != nil {
 		return fmt.Errorf("delete the languages of project %s: %w", project.ID(), err)
@@ -108,7 +108,7 @@ func (r *Repository) replaceLanguages(ctx context.Context, transaction *database
 	return nil
 }
 
-func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
+func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *database.Tx, project projectagg.Project) error {
 	_, err := transaction.ExecContext(ctx, "DELETE FROM project_quality_gate_rules WHERE project_id = ?", project.ID().UUID())
 	if err != nil {
 		return fmt.Errorf("delete the quality gate rules of project %s: %w", project.ID(), err)
@@ -132,27 +132,27 @@ func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *d
 	return nil
 }
 
-func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (aggregates.Project, error) {
-	var found aggregates.Project
+func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (projectagg.Project, error) {
+	var found projectagg.Project
 	err := database.ReadInOneView(ctx, r.db, "project "+projectID.String(), func(transaction *database.Tx) error {
 		var err error
 		found, err = reading{transaction: transaction}.project(ctx, tenantID, projectID)
 		return err
 	})
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("read the project: %w", err)
+		return projectagg.Project{}, fmt.Errorf("read the project: %w", err)
 	}
 	return found, nil
 }
 
-func (r *Repository) FindByKey(ctx context.Context, tenantID tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {
-	var found aggregates.Project
+func (r *Repository) FindByKey(ctx context.Context, tenantID tenant.TenantID, key valueobjects.Key) (projectagg.Project, error) {
+	var found projectagg.Project
 	err := database.ReadInOneView(ctx, r.db, "project "+key.String(), func(transaction *database.Tx) error {
 		var projectID uuid.UUID
 		err := transaction.QueryRowContext(ctx,
 			"SELECT id FROM projects WHERE key = ? AND tenant_id = ?", key.String(), tenantID.UUID()).Scan(&projectID)
 		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, key.String())
+			return fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, key.String())
 		}
 		if err != nil {
 			return fmt.Errorf("query the id of project %s: %w", key.String(), err)
@@ -161,7 +161,7 @@ func (r *Repository) FindByKey(ctx context.Context, tenantID tenant.TenantID, ke
 		return err
 	})
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("read the project: %w", err)
+		return projectagg.Project{}, fmt.Errorf("read the project: %w", err)
 	}
 	return found, nil
 }
@@ -170,7 +170,7 @@ type reading struct {
 	transaction *database.Tx
 }
 
-func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (aggregates.Project, error) {
+func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (projectagg.Project, error) {
 	var idVal uuid.UUID
 	var key, name, targetPattern, branch string
 	var formerColumn string
@@ -181,44 +181,44 @@ func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectI
 		projectID.UUID(), tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &formerColumn, &gateDecided, &version)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return aggregates.Project{}, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, projectID.String())
+			return projectagg.Project{}, fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, projectID.String())
 		}
-		return aggregates.Project{}, fmt.Errorf("query project: %w", err)
+		return projectagg.Project{}, fmt.Errorf("query project: %w", err)
 	}
 
 	languages, err := r.loadLanguages(ctx, idVal)
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("load languages of project %s: %w", projectID.String(), err)
+		return projectagg.Project{}, fmt.Errorf("load languages of project %s: %w", projectID.String(), err)
 	}
 
 	gatePolicy, err := r.loadGatePolicy(ctx, idVal)
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("load quality gate of project %s: %w", projectID.String(), err)
+		return projectagg.Project{}, fmt.Errorf("load quality gate of project %s: %w", projectID.String(), err)
 	}
 
 	pattern, err := valueobjects.NewTargetPattern(targetPattern)
 	if err != nil {
-		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("target pattern: %w", err))
+		return projectagg.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("target pattern: %w", err))
 	}
 	keyValue, err := valueobjects.NewKey(key)
 	if err != nil {
-		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("key: %w", err))
+		return projectagg.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("key: %w", err))
 	}
 	nameValue, err := valueobjects.ReconstituteName(name)
 	if err != nil {
-		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("name: %w", err))
+		return projectagg.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("name: %w", err))
 	}
 	branchValue, err := valueobjects.NewBranch(branch)
 	if err != nil {
-		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("default branch: %w", err))
+		return projectagg.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("default branch: %w", err))
 	}
 	former, err := formerBranchesFrom(formerColumn)
 	if err != nil {
-		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("former default branches: %w", err))
+		return projectagg.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("former default branches: %w", err))
 	}
-	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(idVal), tenantID, keyValue, nameValue, branchValue, pattern, languages, gatePolicy, gateDecided, former, version)
+	project, err := projectagg.ReconstituteProject(valueobjects.NewProjectID(idVal), tenantID, keyValue, nameValue, branchValue, pattern, languages, gatePolicy, gateDecided, former, version)
 	if err != nil {
-		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("reconstitute: %w", err))
+		return projectagg.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("reconstitute: %w", err))
 	}
 	return project, nil
 }
@@ -300,7 +300,7 @@ func (r reading) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (polic
 	return built, nil
 }
 
-func formerBranchesColumn(project aggregates.Project) (string, error) {
+func formerBranchesColumn(project projectagg.Project) (string, error) {
 	former := project.FormerDefaultBranches()
 	names := make([]string, 0, len(former))
 	for _, branch := range former {

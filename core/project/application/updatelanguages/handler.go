@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/project/application/reviseproject"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 )
 
@@ -22,7 +22,7 @@ func NewHandler(projects repositories.ProjectRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	revision, err := h.reviser.Revise(ctx, cmd.TenantID(), cmd.Target(), func(project *aggregates.Project, now time.Time) (bool, error) {
+	revision, err := h.reviser.Revise(ctx, cmd.TenantID(), cmd.Target(), func(project *projectagg.Project, now time.Time) (bool, error) {
 		return project.AdoptLanguages(cmd.Languages(), now)
 	})
 	if err != nil {

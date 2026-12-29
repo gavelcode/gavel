@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
@@ -25,7 +25,7 @@ func TestProjectRepositorySaveAndFindByID(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, project))
@@ -41,34 +41,34 @@ func TestProjectRepositoryFindByIDNotFound(t *testing.T) {
 	ctx := context.Background()
 	id := valueobjects.NewProjectID(uuid.New())
 	_, err := repo.FindByID(ctx, testTenantID, id)
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
 func TestProjectRepositorySaveRefusesAnotherProjectOfTheTenantWithTheSameKey(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
-	first, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "One"), projecttest.TargetPattern(t, "//one/..."), projecttest.Moment)
+	first, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "One"), projecttest.TargetPattern(t, "//one/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, first))
-	second, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "Two"), projecttest.TargetPattern(t, "//two/..."), projecttest.Moment)
+	second, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "Two"), projecttest.TargetPattern(t, "//two/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	err = repo.Save(ctx, second)
 
-	require.ErrorIs(t, err, aggregates.ErrDuplicateProjectKey)
+	require.ErrorIs(t, err, projectagg.ErrDuplicateProjectKey)
 	assert.Equal(t, failure.Conflict, failure.Of(err))
 	_, err = repo.FindByID(ctx, testTenantID, second.ID())
-	assert.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 }
 
 func TestProjectRepositorySaveAllowsTheSameKeyInAnotherTenant(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 	otherTenant := tenant.NewTenantID(uuid.MustParse("33333333-3333-3333-3333-333333333333"))
-	first, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "One"), projecttest.TargetPattern(t, "//one/..."), projecttest.Moment)
+	first, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "One"), projecttest.TargetPattern(t, "//one/..."), projecttest.Moment)
 	require.NoError(t, err)
-	second, err := aggregates.NewProject(otherTenant, projecttest.Key(t, "shared"), projecttest.Name(t, "Two"), projecttest.TargetPattern(t, "//two/..."), projecttest.Moment)
+	second, err := projectagg.NewProject(otherTenant, projecttest.Key(t, "shared"), projecttest.Name(t, "Two"), projecttest.TargetPattern(t, "//two/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, first))
@@ -136,7 +136,7 @@ func TestProjectRepositorySaveRejectsTheSecondWriterOfAStaleCopy(t *testing.T) {
 	err = repo.Save(ctx, languageEditor)
 
 	require.Error(t, err)
-	require.ErrorIs(t, err, aggregates.ErrConcurrentUpdate)
+	require.ErrorIs(t, err, projectagg.ErrConcurrentUpdate)
 	assert.Equal(t, failure.Conflict, failure.Of(err))
 	found, err := repo.FindByID(ctx, testTenantID, created.ID())
 	require.NoError(t, err)
@@ -152,7 +152,7 @@ func TestProjectRepositorySaveRejectsCreatingAProjectThatAlreadyExists(t *testin
 
 	err := repo.Save(ctx, project)
 
-	assert.ErrorIs(t, err, aggregates.ErrConcurrentUpdate)
+	assert.ErrorIs(t, err, projectagg.ErrConcurrentUpdate)
 }
 
 func TestProjectRepositorySaveRejectsUpdatingAProjectThatWasNeverStored(t *testing.T) {
@@ -161,7 +161,7 @@ func TestProjectRepositorySaveRejectsUpdatingAProjectThatWasNeverStored(t *testi
 
 	err := repo.Save(context.Background(), stored)
 
-	assert.ErrorIs(t, err, aggregates.ErrConcurrentUpdate)
+	assert.ErrorIs(t, err, projectagg.ErrConcurrentUpdate)
 }
 
 func TestProjectRepositoryKeepsEveryPartOfTheProjectAndNoPendingEvents(t *testing.T) {
@@ -181,17 +181,17 @@ func TestProjectRepositoryKeepsEveryPartOfTheProjectAndNoPendingEvents(t *testin
 	assert.True(t, gate.Equal(found.GatePolicy()))
 	assert.Empty(t, found.Events(), "a stored project carries no pending events")
 }
-func newProject(t *testing.T) aggregates.Project {
+func newProject(t *testing.T) projectagg.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	return project
 }
 
-func storedProject(t *testing.T) aggregates.Project {
+func storedProject(t *testing.T) projectagg.Project {
 	t.Helper()
 	project := newProject(t)
-	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), project.GateDecided(), nil, 1)
+	stored, err := projectagg.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), project.GateDecided(), nil, 1)
 	require.NoError(t, err)
 	return stored
 }
@@ -215,7 +215,7 @@ func mustLanguage(t *testing.T, name string) language.Language {
 func TestProjectRepositoryKeepsTheBranchesTheProjectFollowedBefore(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "former"), projecttest.Name(t, "former"), projecttest.TargetPattern(t, "//former/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "former"), projecttest.Name(t, "former"), projecttest.TargetPattern(t, "//former/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
 	stored, err := repo.FindByID(ctx, testTenantID, project.ID())
@@ -240,7 +240,7 @@ func TestProjectRepositoryKeepsTheBranchesTheProjectFollowedBefore(t *testing.T)
 func TestProjectRepositoryFindByKeyOfTheTenant(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
 
@@ -253,14 +253,14 @@ func TestProjectRepositoryFindByKeyOfTheTenant(t *testing.T) {
 func TestProjectRepositoryFindByKeyDoesNotSeeTheProjectsOfAnotherTenant(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
 
 	_, err = repo.FindByKey(ctx, tenant.NewTenantID(uuid.New()), projecttest.Key(t, "backend"))
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 
 	_, err = repo.FindByKey(ctx, testTenantID, projecttest.Key(t, "missing"))
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }

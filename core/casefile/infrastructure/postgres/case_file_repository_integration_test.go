@@ -26,7 +26,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 

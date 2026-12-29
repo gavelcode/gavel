@@ -12,7 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -25,7 +25,7 @@ func TestConcurrentUseCasesOnTheSameProjectKeepBothChanges(t *testing.T) {
 	changeLanguages := updatelanguages.NewHandler(repo)
 
 	for round := 0; round < 10; round++ {
-		created, err := aggregates.NewProject(testTenantID, projecttest.Key(t, fmt.Sprintf("round-%d", round)), projecttest.Name(t, fmt.Sprintf("Round %d", round)), projecttest.TargetPattern(t, "//round/..."), projecttest.Moment)
+		created, err := projectagg.NewProject(testTenantID, projecttest.Key(t, fmt.Sprintf("round-%d", round)), projecttest.Name(t, fmt.Sprintf("Round %d", round)), projecttest.TargetPattern(t, "//round/..."), projecttest.Moment)
 		require.NoError(t, err)
 		require.NoError(t, repo.Save(ctx, created))
 
@@ -71,7 +71,7 @@ func TestUpdateLanguagesStoresARepeatedLanguageOnce(t *testing.T) {
 	ctx := context.Background()
 	handler := updatelanguages.NewHandler(repo)
 
-	created, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "repeated"), projecttest.Name(t, "Repeated"), projecttest.TargetPattern(t, "//r/..."), projecttest.Moment)
+	created, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "repeated"), projecttest.Name(t, "Repeated"), projecttest.TargetPattern(t, "//r/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, created))
 	command, err := updatelanguages.NewCommand(testTenantID.String(), created.ID().String(), []string{"go", "Go"})

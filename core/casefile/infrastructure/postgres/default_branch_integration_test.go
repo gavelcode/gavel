@@ -17,9 +17,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
-	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
-	gspostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
+	"github.com/usegavel/gavel/core/project/application/gavelspace/getprojectids"
 	"github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	"github.com/usegavel/gavel/core/project/application/getkeys"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -186,7 +185,7 @@ func TestFindingsOfAProjectAreThoseOfItsDefaultBranchWhileAPullRequestIsRed(t *t
 	saveRunOn(t, database, project.ID(), "feature/x", "red-pull-request", branchEpoch.Add(time.Hour), true, newFindingsEvidence(t), repeatedFindingEvidence(t, "eslint", "fp-pr-only"))
 	keys := projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database)))
 	followedResolver := followedbranches.New(getfollowedbranches.NewHandler(projectpostgres.NewProjectFinder(database)))
-	listFindings := findinglist.NewHandler(casefilepostgres.NewFindingFinder(database), gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database))), keys, followedResolver)
+	listFindings := findinglist.NewHandler(casefilepostgres.NewFindingFinder(database), gavelspaceprojects.New(getprojectids.NewHandler(projectpostgres.NewGavelspaceFinder(database))), keys, followedResolver)
 
 	byProject, err := findinglist.NewQuery(testTenantID.String(), findinglist.Criteria{ProjectID: project.ID().String()}, 100, 0)
 	require.NoError(t, err)
@@ -211,7 +210,7 @@ func TestCaseFilesCanBeListedByBranchThroughTheHandler(t *testing.T) {
 	project := insertProjectKeyed(t, database, "service")
 	saveRunOn(t, database, project.ID(), "main", "on-main", branchEpoch, true)
 	saveRunOn(t, database, project.ID(), "feature/x", "on-feature", branchEpoch.Add(time.Hour), true)
-	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database))), memory.LocalRegistry{}, projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database))))
+	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), gavelspaceprojects.New(getprojectids.NewHandler(projectpostgres.NewGavelspaceFinder(database))), memory.LocalRegistry{}, projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database))))
 
 	query, err := casefilelist.NewQuery(testTenantID.String(), casefilelist.Criteria{ProjectID: project.ID().String(), Branch: "feature/x"}, 10, 0)
 	require.NoError(t, err)
@@ -231,7 +230,7 @@ func TestFindingsOfTheTenantSurviveAProjectStoredWithABranchTheDomainRefuses(t *
 	_, err := database.ExecContext(context.Background(), "UPDATE projects SET default_branch = 'HEAD' WHERE id = ?", detached.ID().UUID())
 	require.NoError(t, err)
 	listFindings := findinglist.NewHandler(casefilepostgres.NewFindingFinder(database),
-		gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database))),
+		gavelspaceprojects.New(getprojectids.NewHandler(projectpostgres.NewGavelspaceFinder(database))),
 		projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database))),
 		followedbranches.New(getfollowedbranches.NewHandler(projectpostgres.NewProjectFinder(database))))
 

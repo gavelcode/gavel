@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/project/application/reviseproject"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -28,7 +28,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("update default branch: %w", err)
 	}
 
-	revision, err := h.reviser.Revise(ctx, cmd.TenantID(), cmd.Target(), func(project *aggregates.Project, now time.Time) (bool, error) {
+	revision, err := h.reviser.Revise(ctx, cmd.TenantID(), cmd.Target(), func(project *projectagg.Project, now time.Time) (bool, error) {
 		changed, err := project.FollowDefaultBranch(branch, now)
 		if err != nil {
 			return false, fmt.Errorf("update default branch: %w", err)

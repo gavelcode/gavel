@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "memory",
     srcs = [
+        "gavelspace_repository.go",
         "policy_finder.go",
         "project_repository.go",
     ],
@@ -11,20 +12,26 @@ go_library(
     deps = [
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getpolicy",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/gavelspace",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gavelspace",
     ],
 )
 
 go_test(
     name = "memory_test",
-    srcs = ["project_repository_test.go"],
+    srcs = [
+        "gavelspace_repository_test.go",
+        "project_repository_test.go",
+    ],
     deps = [
         ":memory",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/gavelspace",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/domain/valueobjects/language",

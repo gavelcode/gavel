@@ -12,7 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/getid"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 )
 
 const testTenant = "22222222-2222-2222-2222-222222222222"
@@ -57,13 +57,13 @@ func TestExecuteAnswersTheIdOfTheKey(t *testing.T) {
 }
 
 func TestExecuteKeepsTheKindOfAnUnknownProject(t *testing.T) {
-	finder := &fakeFinder{err: fmt.Errorf("%w: core", aggregates.ErrProjectNotFound)}
+	finder := &fakeFinder{err: fmt.Errorf("%w: core", projectagg.ErrProjectNotFound)}
 	query, err := getid.NewQuery(testTenant, "core")
 	require.NoError(t, err)
 
 	_, err = getid.NewHandler(finder).Execute(context.Background(), query)
 
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 

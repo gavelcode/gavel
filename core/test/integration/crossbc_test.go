@@ -17,30 +17,30 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
-	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
-	gsregister "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
-	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
-	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/gateinput"
+	gscreate "github.com/usegavel/gavel/core/project/application/gavelspace/create"
+	gsregister "github.com/usegavel/gavel/core/project/application/gavelspace/registerproject"
+	"github.com/usegavel/gavel/core/project/application/getkeys"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 type crossBCFixture struct {
 	projectRepo    *memproject.ProjectRepository
 	caseFileRepo   *fakeCaseFileRepo
-	gavelspaceRepo *memgavelspace.GavelspaceRepository
+	gavelspaceRepo *memproject.GavelspaceRepository
 
 	createProject   *projectcreate.Handler
 	updateGate      *updatequalitygate.Handler
 	submitCaseFile  *submit.Handler
 	createGS        *gscreate.Handler
 	registerProject *gsregister.Handler
-	knownProjects   *gavelspacetest.KnownProjects
+	knownProjects   *projecttest.KnownProjects
 }
 
 func newCrossBCFixture(t *testing.T) crossBCFixture {
@@ -48,7 +48,7 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 
 	projectRepo := memproject.NewProjectRepository()
 	caseFileRepo := newFakeCaseFileRepo()
-	gavelspaceRepo := memgavelspace.NewGavelspaceRepository()
+	gavelspaceRepo := memproject.NewGavelspaceRepository()
 
 	createProject := projectcreate.NewHandler(projectRepo)
 	updateGate := updatequalitygate.NewHandler(projectRepo)
@@ -60,8 +60,8 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
 
 	createGS := gscreate.NewHandler(gavelspaceRepo)
-	known := gavelspacetest.NewKnownProjects()
-	registerH := gsregister.NewHandler(gavelspaceRepo, known)
+	known := projecttest.NewKnownProjects()
+	registerH := gsregister.NewHandler(gavelspaceRepo, getkeys.NewHandler(known))
 
 	return crossBCFixture{
 		projectRepo:    projectRepo,
@@ -158,7 +158,7 @@ func TestCrossBC_GavelspaceProjectRegistration(t *testing.T) {
 	_, err = fixture.registerProject.Execute(ctx, regCmd)
 	require.NoError(t, err)
 
-	gsID, err := valueobjects.NewGavelspaceID("test-monorepo")
+	gsID, err := gavelspacevo.NewGavelspaceID("test-monorepo")
 	require.NoError(t, err)
 	gs, err := fixture.gavelspaceRepo.FindByName(ctx, testTenantID, gsID)
 	require.NoError(t, err)

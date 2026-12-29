@@ -10,13 +10,13 @@ import (
 
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
-func mustProject(t *testing.T) aggregates.Project {
+func mustProject(t *testing.T) projectagg.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	return project
 }
@@ -41,7 +41,7 @@ func TestHandlerFollowsTheRequestedBranch(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "master", persisted.DefaultBranch().String())
 	require.NotEmpty(t, result.Events)
-	assert.Equal(t, aggregates.EventNameDefaultBranchChanged, result.Events[len(result.Events)-1].Name)
+	assert.Equal(t, projectagg.EventNameDefaultBranchChanged, result.Events[len(result.Events)-1].Name)
 }
 
 func TestHandlerIsANoOpForTheBranchAlreadyFollowed(t *testing.T) {
@@ -76,7 +76,7 @@ func TestHandlerReportsAnUnknownProject(t *testing.T) {
 
 	_, err := handler.Execute(context.Background(), mustCommand(t, "11111111-1111-1111-1111-111111111111", "master"))
 
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
@@ -130,14 +130,14 @@ func TestHandlerExecuteByAKeyThatDoesNotExistIsNotFound(t *testing.T) {
 
 	_, err = updatedefaultbranch.NewHandler(projects).Execute(context.Background(), cmd)
 
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
 func TestNewCommandByKeyRefusesWhatCannotBeAKeyAsAProjectThatDoesNotExist(t *testing.T) {
 	_, err := updatedefaultbranch.NewCommandByKey(testTenant.String(), "Not A Key", "master")
 
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 

@@ -19,7 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/application/apperr"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -38,9 +38,9 @@ func newWorld() world {
 	return world{repo: repo, translator: projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(repo)))}
 }
 
-func (w world) seed(t *testing.T, policy gatepolicy.Policy) aggregates.Project {
+func (w world) seed(t *testing.T, policy gatepolicy.Policy) projectagg.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc-"+uuid.NewString()), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "svc-"+uuid.NewString()), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	projecttest.EnforceGate(t, &project, policy, time.Now().UTC())
 	project.ClearEvents()

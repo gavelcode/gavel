@@ -4,17 +4,17 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 )
 
 type ProjectKeys struct {
-	load      *loadgavelspace.Handler
+	load      *loaddeclaration.Handler
 	workspace func() (string, error)
 }
 
-func NewProjectKeys(load *loadgavelspace.Handler, workspace func() (string, error)) *ProjectKeys {
+func NewProjectKeys(load *loaddeclaration.Handler, workspace func() (string, error)) *ProjectKeys {
 	if load == nil {
-		panic("gavelspaceworkspace: loadgavelspace handler must not be nil")
+		panic("gavelspaceworkspace: loaddeclaration handler must not be nil")
 	}
 	if workspace == nil {
 		panic("gavelspaceworkspace: workspace resolver must not be nil")
@@ -27,7 +27,7 @@ func (k *ProjectKeys) KeyOf(ctx context.Context, name string) (string, bool, err
 	if err != nil {
 		return "", false, fmt.Errorf("find the workspace: %w", err)
 	}
-	query, err := loadgavelspace.NewQuery(root)
+	query, err := loaddeclaration.NewQuery(root)
 	if err != nil {
 		return "", false, fmt.Errorf("read the projects of gavel.yaml: %w", err)
 	}

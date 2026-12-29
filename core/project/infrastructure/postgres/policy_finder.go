@@ -9,7 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -43,7 +43,7 @@ func policyIn(ctx context.Context, transaction *database.Tx, tenantID tenant.Ten
 		projectID.UUID(), tenantID.UUID()).Scan(&name, &branch, &formerColumn)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return getpolicy.Result{}, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, projectID)
+			return getpolicy.Result{}, fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, projectID)
 		}
 		return getpolicy.Result{}, fmt.Errorf("scan project policy: %w", err)
 	}

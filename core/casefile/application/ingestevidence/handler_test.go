@@ -23,7 +23,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -70,7 +70,7 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 
 func seedCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, projects *projectmemory.ProjectRepository) string {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenantExternal, projecttest.Key(t, "p-"+uuid.NewString()), projecttest.Name(t, "P"), projecttest.TargetPattern(t, "//..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenantExternal, projecttest.Key(t, "p-"+uuid.NewString()), projecttest.Name(t, "P"), projecttest.TargetPattern(t, "//..."), projecttest.Moment)
 	require.NoError(t, err)
 	project.ClearEvents()
 	require.NoError(t, projects.Save(context.Background(), project))

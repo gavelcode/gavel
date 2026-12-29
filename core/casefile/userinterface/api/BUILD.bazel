@@ -91,7 +91,7 @@ go_test(
         "//core/platform/userinterface/api/httpx/auth",
         "//core/platform/wire",
         "//core/project/application/getpolicy",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",

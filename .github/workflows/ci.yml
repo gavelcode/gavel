@@ -118,7 +118,9 @@ jobs:
         run: make baseline-check
 
       - name: Context map
-        run: make context-map-check
+        run: |
+          make context-map-check
+          make context-map-code
 
   onboarding:
     strategy:

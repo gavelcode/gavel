@@ -15,7 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -31,13 +31,13 @@ func ptr[T any](value T) *T { return &value }
 type world struct {
 	repo    *projectmemory.ProjectRepository
 	gates   *projectgate.Gates
-	project aggregates.Project
+	project projectagg.Project
 }
 
 func newWorld(t *testing.T) world {
 	t.Helper()
 	repo := projectmemory.NewProjectRepository()
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 	declared, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
 	require.NoError(t, err)

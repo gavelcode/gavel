@@ -22,7 +22,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -150,12 +150,12 @@ func coverageEvidence() evidencedto.Evidence {
 	}
 }
 
-func submitWithFileCoverage(t *testing.T, evidences []evidencedto.Evidence) (*casefiletest.Baselines, aggregates.Project) {
+func submitWithFileCoverage(t *testing.T, evidences []evidencedto.Evidence) (*casefiletest.Baselines, projectagg.Project) {
 	t.Helper()
 	return submitWithCoverageOf(t, evidences, []evidencedto.FileCoverage{{FilePath: "file.go", Covered: []int{1, 2}, Uncovered: []int{3}}})
 }
 
-func submitWithCoverageOf(t *testing.T, evidences []evidencedto.Evidence, files []evidencedto.FileCoverage) (*casefiletest.Baselines, aggregates.Project) {
+func submitWithCoverageOf(t *testing.T, evidences []evidencedto.Evidence, files []evidencedto.FileCoverage) (*casefiletest.Baselines, projectagg.Project) {
 	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := projectmemory.NewProjectRepository()
@@ -243,7 +243,7 @@ func findingsOfTool(tool string, fingerprints ...string) evidencedto.Evidence {
 	return collected
 }
 
-func submitAgain(t *testing.T, handler *submit.Handler, project aggregates.Project, commit string, evidences []evidencedto.Evidence) submit.Result {
+func submitAgain(t *testing.T, handler *submit.Handler, project projectagg.Project, commit string, evidences []evidencedto.Evidence) submit.Result {
 	t.Helper()
 	result, err := handler.Execute(context.Background(), mustCommand(t, project.ID().String(), commit, "main", evidences, false))
 	require.NoError(t, err)
@@ -478,14 +478,14 @@ func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectR
 	return submit.NewHandler(createH, ingestH, finalizeH)
 }
 
-func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, project aggregates.Project) {
+func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, project projectagg.Project) {
 	t.Helper()
 	require.NoError(t, repo.Save(context.Background(), project))
 }
 
-func mustProject(t *testing.T) aggregates.Project {
+func mustProject(t *testing.T) projectagg.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."), projecttest.Moment)
+	p, err := projectagg.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."), projecttest.Moment)
 	require.NoError(t, err)
 	return p
 }

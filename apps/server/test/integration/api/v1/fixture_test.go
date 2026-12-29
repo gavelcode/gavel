@@ -55,16 +55,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	sourcev1 "github.com/usegavel/gavel/core/casefile/userinterface/api/source"
-	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
-	gsdeclare "github.com/usegavel/gavel/core/gavelspace/application/declare"
-	gsdelete "github.com/usegavel/gavel/core/gavelspace/application/deletegavelspace"
-	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
-	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
-	gsownerofproject "github.com/usegavel/gavel/core/gavelspace/application/ownerofproject"
-	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
-	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectcatalog"
-	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
 	"github.com/usegavel/gavel/core/organization/application/changemember"
 	"github.com/usegavel/gavel/core/organization/application/listmembers"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
@@ -84,10 +74,19 @@ import (
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
+	gscreate "github.com/usegavel/gavel/core/project/application/gavelspace/create"
+	gsdeclare "github.com/usegavel/gavel/core/project/application/gavelspace/declare"
+	gsdelete "github.com/usegavel/gavel/core/project/application/gavelspace/deletegavelspace"
+	gsget "github.com/usegavel/gavel/core/project/application/gavelspace/get"
+	gslist "github.com/usegavel/gavel/core/project/application/gavelspace/list"
+	gsownerofproject "github.com/usegavel/gavel/core/project/application/gavelspace/ownerofproject"
+	gsregisterproject "github.com/usegavel/gavel/core/project/application/gavelspace/registerproject"
+	gsremoveproject "github.com/usegavel/gavel/core/project/application/gavelspace/removeproject"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectgetid "github.com/usegavel/gavel/core/project/application/getid"
 	projectgetkeys "github.com/usegavel/gavel/core/project/application/getkeys"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
+	projectgetsummaries "github.com/usegavel/gavel/core/project/application/getsummaries"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
@@ -95,6 +94,7 @@ import (
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
+	gavelspacev1 "github.com/usegavel/gavel/core/project/userinterface/api/gavelspace"
 )
 
 const (
@@ -177,7 +177,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	gsRemoveH := gsremoveproject.NewHandler(gsStore)
 	gsDeleteH := gsdelete.NewHandler(gsStore)
 	gsListH := gslist.NewHandler(gsStore)
-	gsGetH := gsget.NewHandler(gsStore, gsStore)
+	gsGetH := gsget.NewHandler(gsStore, projectgetsummaries.NewHandler(gsStore, noAnalyses{}))
 
 	projStore := newProjectStore(clock)
 	projStore.limits = limits
@@ -185,9 +185,8 @@ func newTestFixture(t *testing.T) *testFixture {
 	projListH := projectlist.NewHandler(projStore, noAnalyses{})
 	projGetH := projectgetbykey.NewHandler(projStore, noAnalyses{})
 	projIDH := projectgetid.NewHandler(projStore)
-	gsProjects := projectcatalog.New(projectgetkeys.NewHandler(projStore), projIDH)
-	gsRegisterH := gsregisterproject.NewHandler(gsStore, gsProjects)
-	gsDeclareH := gsdeclare.NewHandler(gsStore, gsProjects)
+	gsRegisterH := gsregisterproject.NewHandler(gsStore, projectgetkeys.NewHandler(projStore))
+	gsDeclareH := gsdeclare.NewHandler(gsStore, projIDH)
 	projCreateH := projectcreate.NewHandler(projRepo)
 	projAdoptGateH := adoptinitialgate.NewHandler(projRepo)
 	projUpdDefaultBranchH := updatedefaultbranch.NewHandler(projRepo)

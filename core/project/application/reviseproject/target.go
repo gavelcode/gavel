@@ -3,7 +3,7 @@ package reviseproject
 import (
 	"fmt"
 
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -23,7 +23,7 @@ func (t Target) Key() valueobjects.Key { return t.key }
 func ByKeyText(raw string) (Target, error) {
 	key, err := valueobjects.NewKey(raw)
 	if err != nil {
-		return Target{}, fmt.Errorf("%w: %q is not a project key: %w", aggregates.ErrProjectNotFound, raw, err)
+		return Target{}, fmt.Errorf("%w: %q is not a project key: %w", projectagg.ErrProjectNotFound, raw, err)
 	}
 	return ByKey(key), nil
 }

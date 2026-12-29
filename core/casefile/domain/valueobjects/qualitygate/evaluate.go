@@ -68,7 +68,7 @@ func measuredNothing(content evidence.Content) bool {
 }
 
 func unmeasuredReasonFor(circumstance circumstances.Circumstances, subtype evidence.Subtype) (casefilevo.CoverageGapReason, bool) {
-	if reason, gap := circumstance.CoverageGap(); gap && (subtype == evidence.SubtypeCoverage || subtype == evidence.SubtypeNewCodeCoverage) {
+	if reason, gap := circumstance.CoverageGap(); gap && subtype.NeedsTests() {
 		return reason, true
 	}
 	if subtype == evidence.SubtypeNewCodeCoverage {

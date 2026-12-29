@@ -57,7 +57,7 @@ func NewRule(subtype evidence.Subtype, strategy Strategy, opts ...RuleOption) (R
 
 var conditionSubjects = map[string]func(evidence.Subtype) bool{
 	"min_resolved": func(subtype evidence.Subtype) bool {
-		return subtype.IsFindingBased() || subtype == evidence.SubtypeArchitecture
+		return subtype.CountsWhatIsNew()
 	},
 	"min_delta": func(subtype evidence.Subtype) bool {
 		return subtype == evidence.SubtypeCoverage

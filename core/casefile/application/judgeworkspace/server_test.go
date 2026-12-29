@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -793,4 +794,41 @@ func TestRunServer_ACheckoutWithoutABranchFilesThePullRequestWhenTheSourceIsGive
 	require.Len(t, server.filings, 1)
 	assert.Equal(t, "feat/fix", server.filings[0].SourceBranch)
 	assert.Equal(t, "HEAD", server.filings[0].RunBranch)
+}
+
+type serverDownFromTheSecondProject struct {
+	*recordingServer
+	*scriptedServer
+	found int
+}
+
+func (s *serverDownFromTheSecondProject) FindProject(ctx context.Context, key string) (sendtoserver.ProjectInfo, error) {
+	s.found++
+	if s.found > 1 {
+		return sendtoserver.ProjectInfo{}, errServerDown
+	}
+	return s.recordingServer.FindProject(ctx, key)
+}
+
+func TestExecute_AServerThatFailsOnTheSecondProjectLeavesTheFirstJudgedAndNamesTheOtherNotJudged(t *testing.T) {
+	setup := newFixture(t)
+	setup.deps.Collect = collectevidence.NewHandler(failsForTarget{target: "//nowhere/...", err: errors.New("unused")}, nil, nil, parsefind.NewHandler(map[string]parsefind.Parser{"sarif": noFindings{}}), nil, nil)
+	setup.declare(t, theProject("a"))
+	second := theProject("b")
+	second.ID = setup.registrar.view.Projects[0].ID
+	setup.registrar.view.Projects = append(setup.registrar.view.Projects, second)
+	setup.registrar.view.ServerURL = "https://gavel.example.com"
+	remote := &serverDownFromTheSecondProject{recordingServer: newRecordingServer(), scriptedServer: &scriptedServer{}}
+	setup.deps.Connector = func(string, string, string) (judgeworkspace.RemoteServer, error) { return remote, nil }
+
+	result, err := setup.execute(t, t.TempDir())
+
+	require.NoError(t, err)
+	require.Len(t, result.Projects, 2)
+	assert.Equal(t, "pass", result.Projects[0].Verdict)
+	assert.Equal(t, judgeworkspace.JudgedByServer, result.Projects[0].JudgedBy)
+	assert.Equal(t, "fail", result.Projects[1].Verdict)
+	assert.Contains(t, result.Projects[1].NotJudged, "https://gavel.example.com")
+	assert.Contains(t, result.Projects[1].NotJudged, "server down")
+	assert.True(t, result.Unapproved())
 }

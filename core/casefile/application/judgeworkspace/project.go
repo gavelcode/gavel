@@ -75,6 +75,10 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 	finished = progress.Working(StepEvaluatingGate)
 	result, err := runProject(ctx, deps, cmd.workspace, collected, current.view.TenantID, project.ID, project.Name, current.commit, current.branch, current.startedAt, opts)
 	finished()
+	var unjudged ServerCouldNotJudgeError
+	if errors.As(err, &unjudged) && ctx.Err() == nil {
+		return ProjectResult{}, NotJudgedError{Project: project.Name, Reason: unjudged.Error(), Cause: err}
+	}
 	return result, err
 }
 

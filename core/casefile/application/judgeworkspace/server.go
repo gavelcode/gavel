@@ -43,7 +43,7 @@ func runServer(
 	}
 	sent, err := deps.Server.Execute(ctx, cmd)
 	if err != nil {
-		return ProjectResult{}, fmt.Errorf("the quality gate of %s could not judge the run: %w", opts.ServerURL, err)
+		return ProjectResult{}, ServerCouldNotJudgeError{Server: opts.ServerURL, Cause: err}
 	}
 	if sent.ServerDefaultBranch != "" {
 		deps.Notices.DefaultBranchDiffers(ctx, projectName, DefaultBranchDifference{ProjectKey: opts.ProjectKey, Server: sent.ServerDefaultBranch, Declared: opts.DefaultBranch})
@@ -59,6 +59,17 @@ func runServer(
 	delegated.GateAdopted = sent.GateAdopted
 	return delegated, nil
 }
+
+type ServerCouldNotJudgeError struct {
+	Server string
+	Cause  error
+}
+
+func (e ServerCouldNotJudgeError) Error() string {
+	return fmt.Sprintf("the quality gate of %s could not judge the run: %v", e.Server, e.Cause)
+}
+
+func (e ServerCouldNotJudgeError) Unwrap() error { return e.Cause }
 
 func judgedByServer(compared ProjectResult, judgement sendtoserver.Judgement, opts runOptions) ProjectResult {
 	compared.Verdict = judgement.Verdict.Outcome

@@ -2069,15 +2069,15 @@ func TestRun_AServerJudgesTheRunAndFailsTheCommand(t *testing.T) {
 	assert.Zero(t, dependencies.baselines.(*casefiletest.Baselines).SaveAttempts["main"])
 }
 
-func TestRun_AServerThatCannotJudgeFailsTheCommandWithItsReasonAndNoVerdict(t *testing.T) {
+func TestRun_AServerThatCannotJudgeLeavesTheProjectNotJudgedWithItsReasonAndFailsTheCommand(t *testing.T) {
 	server := &judgingServer{hasGate: true, failAt: errors.New("connection refused")}
 
 	buf, _, err := newDelegatedCommand(t, server, newProjectWithGate(t, "core", "//core/..."))
 
-	require.Error(t, err)
-	require.NotErrorIs(t, err, ErrVerdictFail)
-	assert.Contains(t, err.Error(), "http://gavel.example.com")
-	assert.Contains(t, err.Error(), "connection refused")
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, buf.String(), "http://gavel.example.com")
+	assert.Contains(t, buf.String(), "connection refused")
+	assert.Contains(t, buf.String(), "was not judged")
 	assert.NotContains(t, buf.String(), "PASS")
 	assert.NotContains(t, buf.String(), "judged by the quality gate of")
 }

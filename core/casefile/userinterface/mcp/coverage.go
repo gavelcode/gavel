@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -28,7 +29,7 @@ const (
 type CoverageInput struct {
 	Gavelspace string   `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
 	Project    string   `json:"project,omitempty"    jsonschema:"Project name (analyzes all projects if omitted)"`
-	Files      []string `json:"files,omitempty"      jsonschema:"Filter the per-file breakdown to these file paths (relative to workspace root). When set, uncovered line ranges are listed for each file."`
+	Files      []string `json:"files,omitempty"      jsonschema:"Filter the per-file breakdown to these file paths (relative to workspace root, or absolute inside it). When set, uncovered line ranges are listed for each file."`
 	Packages   []string `json:"packages,omitempty"   jsonschema:"Filter the per-file breakdown to whole package trees (relative to workspace root). A trailing '/...' matches the package and its subpackages; without it, only files directly in that package. Mutually exclusive with 'files'. Same output as 'files', with uncovered line ranges."`
 	Diff       bool     `json:"diff,omitempty"       jsonschema:"Show per-file coverage change since the last green baseline (only files whose coverage moved, plus files with no baseline marked '(new)'). Reports 'No previous baseline' on the first run."`
 	given      given
@@ -69,7 +70,7 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 		return "", fmt.Errorf("parse judge output: %w", err)
 	}
 
-	asked, err := askedFiles(resp, input)
+	asked, err := askedFiles(resp, inWorkspace(input, cli.Workspace(input.Gavelspace)))
 	if err != nil {
 		return "", err
 	}
@@ -93,6 +94,41 @@ func (asked askedCoverage) unanswered() string {
 		fmt.Fprintf(&builder, "No coverage data for %s (a typo, no production code, or a project that was not measured: see its notes).\n", what)
 	}
 	return builder.String()
+}
+
+func inWorkspace(input CoverageInput, root string) CoverageInput {
+	input.Files = relativeTo(root, input.Files)
+	input.Packages = relativeTo(root, input.Packages)
+	return input
+}
+
+func relativeTo(root string, given []string) []string {
+	if given == nil {
+		return nil
+	}
+	relative := make([]string, 0, len(given))
+	for _, each := range given {
+		relative = append(relative, relativePath(root, each))
+	}
+	return relative
+}
+
+func relativePath(root, given string) string {
+	if given == "" {
+		return given
+	}
+	tree := strings.HasSuffix(given, "/...")
+	trimmed := strings.TrimSuffix(given, "/...")
+	cleaned := filepath.ToSlash(filepath.Clean(trimmed))
+	if filepath.IsAbs(trimmed) && root != "" {
+		if inside, err := filepath.Rel(root, trimmed); err == nil && !strings.HasPrefix(inside, "..") {
+			cleaned = filepath.ToSlash(inside)
+		}
+	}
+	if tree {
+		return cleaned + "/..."
+	}
+	return cleaned
 }
 
 func askedFiles(resp judgeResponse, input CoverageInput) (askedCoverage, error) {

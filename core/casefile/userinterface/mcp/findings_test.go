@@ -299,3 +299,27 @@ func TestRunLintFile_NoNewFindingsOfAnIncompleteAnalysisSaysItIsOfThePartThatRan
 	require.NoError(t, err)
 	assert.Contains(t, result, "No new findings in a.go (1 already accepted) by the part of the analysis that ran")
 }
+
+func TestRunFindings_ARuleIsTakenAsTheAnswersPrintItWithItsToolOrWithoutIt(t *testing.T) {
+	document := `{"projects":[{"name":"core","findings":[
+		{"tool":"ruff","rule_id":"F401","severity":"error","file_path":"a.py","line":1,"message":"unused","fingerprint":"f1","status":"new"},
+		{"tool":"golangci-lint","rule_id":"F401","severity":"error","file_path":"b.go","line":1,"message":"other tool","fingerprint":"f2","status":"new"}]}]}`
+	cases := map[string]struct {
+		rule  string
+		wantA bool
+		wantB bool
+	}{
+		"bare":       {"F401", true, true},
+		"with tool":  {"ruff:F401", true, false},
+		"other tool": {"golangci-lint:F401", false, true},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			result, err := runFindings(context.Background(), fakeCLI(t, document), FindingsInput{Rule: each.rule})
+
+			require.NoError(t, err)
+			assert.Equal(t, each.wantA, strings.Contains(result, "a.py"))
+			assert.Equal(t, each.wantB, strings.Contains(result, "b.go"))
+		})
+	}
+}

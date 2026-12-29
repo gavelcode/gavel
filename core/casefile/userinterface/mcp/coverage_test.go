@@ -3,11 +3,15 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
 const coverageJSON = `{"projects":[{"name":"core","verdict":"fail","coverage_percent":50.0,
@@ -412,4 +416,27 @@ func TestRunCoverage_TheRulingsOfTheCoverageSayWhoseGateTheyAre(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, result, "Judged with the quality gate of gavel.yaml and the baseline in .gavel/baseline.\n")
 	assert.Less(t, indexOf(result, "Judged with"), indexOf(result, "Rule coverage"))
+}
+
+func TestRunCoverage_AFileOrAPackageIsTakenAsTheWorkspaceWritesItOrAsAPathOfItDoes(t *testing.T) {
+	workspace := t.TempDir()
+	script := filepath.Join(workspace, "fake-gavel")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\ncat <<'ENDJSON'\n"+packagesJSON+"\nENDJSON\n"), 0o755))
+	cli := executor.NewWithBinary(script, workspace)
+	cases := map[string]CoverageInput{
+		"dot slash file":    {Files: []string{"./core/a/x.go"}},
+		"absolute file":     {Files: []string{filepath.Join(workspace, "core/a/x.go")}},
+		"dot slash package": {Packages: []string{"./core/a"}},
+		"absolute package":  {Packages: []string{filepath.Join(workspace, "core/a")}},
+		"dot slash tree":    {Packages: []string{"./core/a/..."}},
+	}
+	for name, input := range cases {
+		t.Run(name, func(t *testing.T) {
+			result, err := runCoverage(context.Background(), cli, input)
+
+			require.NoError(t, err)
+			assert.Contains(t, result, "core/a/x.go")
+			assert.NotContains(t, result, "No coverage data")
+		})
+	}
 }

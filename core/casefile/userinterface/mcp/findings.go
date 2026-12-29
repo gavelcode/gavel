@@ -19,7 +19,7 @@ const defaultFindingsLimit = 100
 type FindingsInput struct {
 	Gavelspace string `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
 	Project    string `json:"project,omitempty"    jsonschema:"Analyze only this project (omit for all projects)"`
-	Rule       string `json:"rule,omitempty"       jsonschema:"Keep only findings whose rule id matches (omit for all rules)"`
+	Rule       string `json:"rule,omitempty"       jsonschema:"Keep only findings whose rule id matches, as F401 or as the answers print it, ruff:F401 (omit for all rules)"`
 	Severity   string `json:"severity,omitempty"   jsonschema:"Keep only findings of this severity: error, warning, note (omit for all)"`
 	Limit      int    `json:"limit,omitempty"      jsonschema:"Maximum findings to list in detail; the by-rule summary always counts all matches (default 100)"`
 
@@ -169,7 +169,7 @@ func filterFindings(resp lintResponse, rule, severity string) sortedFindings {
 	for _, project := range resp.Projects {
 		uncompared := !project.compared()
 		for _, finding := range project.Findings {
-			if rule != "" && finding.RuleID != rule {
+			if rule != "" && finding.RuleID != rule && finding.Tool+":"+finding.RuleID != rule {
 				continue
 			}
 			if severity != "" && finding.Severity != severity {

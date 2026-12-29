@@ -306,10 +306,10 @@ func TestTheChangedLinesNoteNamesTheBranchThatWasLookedForAndWhereToChangeIt(t *
 		"the branch is there and git failed": {
 			note: judgeworkspace.CoverageNote{Kind: judgeworkspace.ChangedLinesUndetermined, Reason: "no common history"},
 			set: func(result *judgeworkspace.ProjectResult) {
-				result.ComparedBranch = "trunk"
+				result.ComparedBranch = "develop"
 				result.ServerProjectKey = "core"
 			},
-			want: "The lines changed since the default branch (trunk) could not be determined: no common history.",
+			want: "The lines changed since the default branch (develop) could not be determined: no common history.",
 		},
 	}
 	for name, each := range cases {

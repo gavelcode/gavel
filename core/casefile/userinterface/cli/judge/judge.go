@@ -208,8 +208,9 @@ func summariesOf(results []judgeworkspace.ProjectResult) []render.ProjectSummary
 			Coverage:    projResult.CoveragePercent,
 			Violations:  projResult.Newness.TotalViolations,
 
-			NewViolations: projResult.Newness.NewViolations,
-			NotCompared:   notComparedOf(projResult.Newness),
+			NewViolations:        projResult.Newness.NewViolations,
+			ArchitectureMeasured: projResult.ArchitectureCollected,
+			NotCompared:          notComparedOf(projResult.Newness),
 
 			NotJudged: !projResult.Judged(),
 

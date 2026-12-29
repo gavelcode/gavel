@@ -272,3 +272,22 @@ func TestSummaryTableAProjectThatWasNotJudgedHasNoFiguresAndSaysSo(t *testing.T)
 	assert.NotContains(t, row, "%")
 	assert.Contains(t, got, "1/2 FAILED")
 }
+
+func TestSummaryTableADashIsAnArchitectureThatWasNotMeasuredAndZeroIsOneMeasuredClean(t *testing.T) {
+	projects := []render.ProjectSummary{
+		{Name: "measured", Verdict: "pass", Coverage: 90.0, ArchitectureMeasured: true, CoverageDisplay: render.CoverageShown},
+		{Name: "missing", Verdict: "pass", Coverage: 90.0, CoverageDisplay: render.CoverageShown},
+	}
+
+	got := render.SummaryTable(projects, time.Second)
+
+	rows := map[string]string{}
+	for _, line := range strings.Split(got, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 1 && (fields[0] == "measured" || fields[0] == "missing") {
+			rows[fields[0]] = fields[len(fields)-1]
+		}
+	}
+	assert.Equal(t, "0", rows["measured"])
+	assert.Equal(t, "—", rows["missing"])
+}

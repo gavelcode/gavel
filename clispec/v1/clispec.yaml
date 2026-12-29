@@ -494,8 +494,10 @@ commands:
       formats:
         text:
           description: >
-            Human-readable delivery summary: sink, check run conclusion, and
-            annotation count.
+            One line: the number of projects reported, the sink, the URL of the
+            check run and whether the check passed or failed, as in
+            "Reported 2 project(s) to github-checks: <url> (the check failed)".
+            A verdict file that cannot be read is named in a warning before it.
 
   init:
     package: core/gavelspace/userinterface/cli/initgavel

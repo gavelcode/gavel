@@ -234,6 +234,13 @@
 
 ### CLI
 
+- **Fixed: `gavel validate` and `gavel init` read a workspace as it is.** A
+  project named `team/app` keeps its baseline in `.gavel/baseline/team/app`,
+  and `validate` no longer advises to delete `team`. A `.bazelrc` that is
+  imported and cannot be read (not one that does not exist) stops `init`
+  instead of writing the registry lines again, and `validate` says it cannot
+  read it instead of saying the registry is not set.
+
 - **Fixed: one answer about the pull request, and a server that fails on one
   project no longer hides the others.** The warning of a checkout without a
   branch and the note `pull_request_not_filed` agree, also for a run that is not
@@ -627,6 +634,16 @@
   in `judge` and `lint`.
 
 ### Server
+
+- **Fixed: what is stored is held to what can be created, and a refusal has
+  one text.** A tenant, user, API token, session, password or project that was
+  stored without what a new one needs (an id, an organization, a hash, an
+  empty language, a session that ends before it starts, ten failed passwords
+  and no time of the last) is data that cannot be read, not a valid object;
+  `AdoptLanguages`, a gate or a default branch given no moment are refused. A
+  person who is not of the organization is `member not found` (or `user not
+  found` when changing a person) and a taken email is `email already in use`
+  over HTTP, as in `gavel-server`.
 
 - **A request that cannot be read is told in the words of the contract.**
   A body or a parameter of the wrong kind says the field and what was

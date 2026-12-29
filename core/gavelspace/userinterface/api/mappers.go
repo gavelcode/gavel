@@ -2,11 +2,11 @@ package api
 
 import (
 	"errors"
-	"strings"
+	"regexp"
 
+	gsdeclare "github.com/usegavel/gavel/core/gavelspace/application/declare"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
-	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 )
@@ -29,10 +29,11 @@ func projectRefFromView(view gsget.ProjectRefView) gen.GavelspaceProject {
 	}
 }
 
+var projectIDInText = regexp.MustCompile(`the project [0-9a-fA-F-]{36}`)
+
 func adviseOnTaken(err error, reason string) string {
-	var taken *aggregates.ProjectTakenError
-	if errors.As(err, &taken) {
-		return strings.Replace(reason, "the project "+taken.Project().String(), "that project", 1)
+	if errors.Is(err, gsdeclare.ErrProjectInAnotherGavelspace) {
+		return projectIDInText.ReplaceAllString(reason, "that project")
 	}
 	return reason
 }

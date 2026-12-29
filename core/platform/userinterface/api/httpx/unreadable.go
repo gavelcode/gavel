@@ -3,8 +3,8 @@ package httpx
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -16,6 +16,7 @@ const (
 	emptyBody       = "the body is empty: send a JSON document"
 	notJSON         = "the body is not valid JSON"
 	invalidEmailEnd = ": failed to pass regex validation"
+	notValid        = "valid"
 )
 
 func Unreadable(err error) string {
@@ -47,8 +48,8 @@ func unreadableBodyText(err error) string {
 		return emptyBody
 	case errors.Is(err, io.ErrUnexpectedEOF), errors.As(err, &syntax):
 		return notJSON
-	case errors.As(err, &wrongType):
-		return fieldOf(wrongType.Field) + " must be " + kindExpected(wrongType.Type)
+	case errors.As(err, &wrongType) && wrongType.Type != nil:
+		return fieldOf(wrongType.Field) + " must be " + kindExpected(wrongType.Type.Kind())
 	}
 	if name, found := strings.CutSuffix(innermost(err).Error(), invalidEmailEnd); found {
 		return fieldOf(name) + " is not a valid email"
@@ -88,28 +89,24 @@ func expectedBy(err error) string {
 	if strings.Contains(err.Error(), "UUID") {
 		return "an id"
 	}
-	return "valid"
+	return notValid
 }
 
-func kindExpected(kind reflect.Type) string {
-	if kind == nil {
-		return "valid"
-	}
-	switch kind.Kind() {
-	case reflect.String:
+func kindExpected(kind fmt.Stringer) string {
+	switch kind.String() {
+	case "string":
 		return "text"
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+	case "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64":
 		return "a whole number"
-	case reflect.Float32, reflect.Float64:
+	case "float32", "float64":
 		return "a number"
-	case reflect.Bool:
+	case "bool":
 		return "true or false"
-	case reflect.Slice, reflect.Array:
+	case "slice", "array":
 		return "a list"
-	case reflect.Struct, reflect.Map:
+	case "struct", "map":
 		return "an object"
 	default:
-		return "valid"
+		return notValid
 	}
 }

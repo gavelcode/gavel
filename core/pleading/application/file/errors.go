@@ -18,17 +18,17 @@ func noJudgedRun(commit, branch string) error {
 	return fmt.Errorf("%w of commit %s on branch %s: run `gavel judge` for that commit on that branch and send it to the server first (a run made with --absolute does not count)", ErrNoJudgedRun, commit, branch)
 }
 
-type branchRefusal struct {
+type branchRefusedError struct {
 	field string
 	cause error
 }
 
 func refusedBranch(field string, cause error) error {
-	return &branchRefusal{field: field, cause: cause}
+	return &branchRefusedError{field: field, cause: cause}
 }
 
-func (e *branchRefusal) Error() string {
+func (e *branchRefusedError) Error() string {
 	return e.field + ": " + strings.TrimPrefix(e.cause.Error(), projectvo.ErrInvalidProject.Error()+": ")
 }
 
-func (e *branchRefusal) Unwrap() error { return e.cause }
+func (e *branchRefusedError) Unwrap() error { return e.cause }

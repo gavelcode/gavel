@@ -159,9 +159,9 @@ func TestAuthenticateWithValidBearerSetsAPITokenPrincipal(t *testing.T) {
 
 func TestAuthenticateTakesTheBearerSchemeInAnyCase(t *testing.T) {
 	for _, header := range []string{"bearer valid-token", "BEARER valid-token", "Bearer  valid-token"} {
-		mw, _ := newAuthFixture(t)
+		middleware, _ := newAuthFixture(t)
 		var captured *auth.Principal
-		handler := mw.Authenticate(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+		handler := middleware.Authenticate(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
 			captured, _ = auth.PrincipalFromContext(req.Context())
 		}))
 		req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
@@ -178,14 +178,14 @@ func TestAuthenticateTakesTheBearerSchemeInAnyCase(t *testing.T) {
 
 func TestAuthenticateTakesAnotherSchemeOrNoTokenAsNoCredential(t *testing.T) {
 	for _, header := range []string{"Basic valid-token", "Bearer", "Bearer  ", "Bearervalid-token", "valid-token", ""} {
-		mw, _ := newAuthFixture(t)
+		middleware, _ := newAuthFixture(t)
 		req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
 		if header != "" {
 			req.Header.Set("Authorization", header)
 		}
 		rec := httptest.NewRecorder()
 
-		mw.Authenticate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, req)
+		middleware.Authenticate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, req)
 
 		assert.Equal(t, http.StatusUnauthorized, rec.Code, header)
 	}

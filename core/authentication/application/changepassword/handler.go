@@ -63,7 +63,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, err
 	}
 	if err := h.sessions.DeleteAllForUser(ctx, cmd.UserID()); err != nil {
-		h.logger.Warn("end the sessions of the person after the password changed; the sessions opened before the change are refused anyway", "user_id", cmd.UserID().String(), "err", err)
+		h.logger.WarnContext(ctx, "end the sessions of the person after the password changed; the sessions opened before the change are refused anyway", "user_id", cmd.UserID().String(), "err", err)
 	}
 
 	return Result{

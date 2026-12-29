@@ -247,7 +247,8 @@ func judgedAgainst(proj judgeProject) string {
 }
 
 func failedGateAdvice(anythingNew bool, failedRules []judgeRuling) string {
-	var names, fromNew, fromElsewhere []string
+	names := make([]string, 0, len(failedRules))
+	var fromNew, fromElsewhere []string
 	for _, rule := range failedRules {
 		names = append(names, rule.Subtype)
 		if rule.CountsWhatIsNew {

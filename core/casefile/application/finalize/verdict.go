@@ -29,7 +29,7 @@ func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, judg
 	return ruling{verdict: judged, compared: compared, events: events}, nil
 }
 
-func toVerdictView(declared verdict.Result, absolute bool) VerdictView {
+func toVerdictView(declared verdict.Result, caseFile *casefileagg.CaseFile) VerdictView {
 	rulings := declared.Rulings()
 	out := make([]RulingView, 0, len(rulings))
 	for _, judgedRuling := range rulings {
@@ -39,7 +39,7 @@ func toVerdictView(declared verdict.Result, absolute bool) VerdictView {
 			Detail:  judgedRuling.Detail(),
 			State:   judgedRuling.State().String(),
 
-			FailedForWhatIsNew: !absolute && judgedRuling.FailedForWhatIsNew(),
+			FailedForWhatIsNew: caseFile.FailedForWhatIsNew(judgedRuling),
 		})
 	}
 	return VerdictView{

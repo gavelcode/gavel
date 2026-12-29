@@ -397,6 +397,10 @@ func (cf *CaseFile) Version() int { return cf.version }
 
 func (cf *CaseFile) IsAbsolute() bool { return cf.absolute }
 
+func (cf *CaseFile) FailedForWhatIsNew(ruling verdict.Ruling) bool {
+	return verdict.FailedForWhatIsNewIn(cf.absolute, ruling.FailedForWhatIsNew())
+}
+
 func (cf *CaseFile) Events() []event.DomainEvent {
 	copied := make([]event.DomainEvent, len(cf.events))
 	copy(copied, cf.events)

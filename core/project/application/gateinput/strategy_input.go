@@ -24,11 +24,6 @@ type StrategyInput struct {
 	MinNewCodeCoverage *MinNewCodeCoverage
 }
 
-var knownTypes = []string{
-	StrategyTypeCountBySeverity, StrategyTypeZeroTolerance, StrategyTypeMinPercentage,
-	StrategyTypeForbiddenList, StrategyTypeMaxViolations, StrategyTypeMinNewCodeCoverage,
-}
-
 func (input StrategyInput) refuseForeignPayloads() error {
 	given := map[string]bool{
 		StrategyTypeCountBySeverity:    input.CountBySeverity != nil,
@@ -37,7 +32,7 @@ func (input StrategyInput) refuseForeignPayloads() error {
 		StrategyTypeMaxViolations:      input.MaxViolations != nil,
 		StrategyTypeMinNewCodeCoverage: input.MinNewCodeCoverage != nil,
 	}
-	for _, name := range knownTypes {
+	for _, name := range (gatepolicy.Vocabulary{}).Strategies() {
 		if given[name] && name != input.Type {
 			return fmt.Errorf("%s does not belong to the strategy %s", name, input.Type)
 		}

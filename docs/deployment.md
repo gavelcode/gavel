@@ -33,7 +33,7 @@ createdb gavel
 | `GAVEL_ADDR` | `:8080` | HTTP listen address |
 | `GAVEL_DATABASE_URL` | `postgres://localhost:5432/gavel?sslmode=disable` | PostgreSQL connection string |
 | `GAVEL_ADMIN_PASSWORD` | *(generated)* | Initial admin password, used only on first boot. If unset, a strong random one is generated and logged once. |
-| `GAVEL_SESSION_TTL_HOURS` | `168` (7 days) | Session expiration, a whole number of at least 1 |
+| `GAVEL_SESSION_TTL_HOURS` | `168` (7 days) | Session expiration, a whole number of hours from 1 to 8760 (one year) |
 | `GAVEL_SECURE_COOKIES` | `false` | Set to `true` in production (requires HTTPS) |
 | `GAVEL_DATA_DIR` | `./data` | Data directory for file storage |
 

@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -63,6 +64,8 @@ func TestLoadRefusesASettingItCannotReadAndNamesIt(t *testing.T) {
 		{"ttl not a number", "GAVEL_SESSION_TTL_HOURS", "a week"},
 		{"ttl zero", "GAVEL_SESSION_TTL_HOURS", "0"},
 		{"ttl negative", "GAVEL_SESSION_TTL_HOURS", "-3"},
+		{"ttl beyond a year", "GAVEL_SESSION_TTL_HOURS", "8761"},
+		{"ttl that overflows", "GAVEL_SESSION_TTL_HOURS", "9999999999"},
 		{"cookies not a boolean", "GAVEL_SECURE_COOKIES", "of course"},
 	}
 	for _, setting := range tests {
@@ -77,6 +80,26 @@ func TestLoadRefusesASettingItCannotReadAndNamesIt(t *testing.T) {
 			assert.Contains(t, err.Error(), `"`+setting.value+`"`)
 		})
 	}
+}
+
+func TestLoadNamesTheBoundOfTheSessionTTL(t *testing.T) {
+	t.Setenv("GAVEL_DATA_DIR", t.TempDir())
+	t.Setenv("GAVEL_SESSION_TTL_HOURS", "8761")
+
+	_, err := config.Load()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "8760")
+}
+
+func TestLoadAcceptsASessionOfOneYear(t *testing.T) {
+	t.Setenv("GAVEL_DATA_DIR", t.TempDir())
+	t.Setenv("GAVEL_SESSION_TTL_HOURS", "8760")
+
+	cfg, err := config.Load()
+
+	require.NoError(t, err)
+	assert.Equal(t, 8760*time.Hour, cfg.SessionTTL)
 }
 
 func TestLoadAcceptsTheUsualWaysToWriteABoolean(t *testing.T) {

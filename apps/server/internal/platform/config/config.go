@@ -10,6 +10,7 @@ import (
 const (
 	defaultSessionCookie  = "gavel_session"
 	defaultAPITokenPrefix = "gav_"
+	maxSessionTTLHours    = 24 * 365
 	dirPermissions        = 0o755
 )
 
@@ -41,8 +42,8 @@ func Load() (*Config, error) {
 
 	ttlText := getenv("GAVEL_SESSION_TTL_HOURS", "168")
 	ttlHours, err := strconv.Atoi(ttlText)
-	if err != nil || ttlHours < 1 {
-		return nil, fmt.Errorf("GAVEL_SESSION_TTL_HOURS %q is not a whole number of hours of at least 1", ttlText)
+	if err != nil || ttlHours < 1 || ttlHours > maxSessionTTLHours {
+		return nil, fmt.Errorf("GAVEL_SESSION_TTL_HOURS %q is not a whole number of hours from 1 to %d", ttlText, maxSessionTTLHours)
 	}
 	secureText := getenv("GAVEL_SECURE_COOKIES", "false")
 	secure, err := strconv.ParseBool(secureText)

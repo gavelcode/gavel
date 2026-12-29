@@ -60,6 +60,14 @@ func (r ProjectResult) CoverageMeasured() bool {
 	return r.Judged() && !r.CoverageSkipped && !r.NoCoverageData
 }
 
+func (r ProjectResult) MeasuredCoverage() *float64 {
+	if !r.CoverageMeasured() {
+		return nil
+	}
+	percent := r.CoveragePercent
+	return &percent
+}
+
 func (r ProjectResult) WithoutQualityGate() bool {
 	subtypes := make([]string, 0, len(r.Rulings))
 	for _, ruling := range r.Rulings {

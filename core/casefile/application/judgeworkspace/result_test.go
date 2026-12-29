@@ -163,3 +163,16 @@ func TestAProjectThatWasNotJudgedHasNoCoverageMeasured(t *testing.T) {
 		})
 	}
 }
+
+func TestAProjectSaysItsMeasuredCoverageAndNothingWhenNobodyMeasuredIt(t *testing.T) {
+	zero := judgeworkspace.ProjectResult{Name: "core", CoveragePercent: 0}.MeasuredCoverage()
+	quick := judgeworkspace.ProjectResult{Name: "core", CoveragePercent: 80, CoverageSkipped: true}.MeasuredCoverage()
+	noData := judgeworkspace.ProjectResult{Name: "core", NoCoverageData: true}.MeasuredCoverage()
+	notJudged := judgeworkspace.ProjectResult{Name: "core", CoveragePercent: 80, NotJudged: "nothing to judge"}.MeasuredCoverage()
+
+	require.NotNil(t, zero)
+	assert.Zero(t, *zero)
+	assert.Nil(t, quick)
+	assert.Nil(t, noData)
+	assert.Nil(t, notJudged)
+}

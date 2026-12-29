@@ -139,14 +139,14 @@ type ArchSummary struct {
 	Existing int
 }
 
-func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64, coverageDelta *float64, newCount, fixedCount, existingCount int, hasPrevious bool, notCompared string, arch ArchSummary) string {
+func DeltaSummary(findingsCount int, findingsDelta int, coverage *float64, coverageDelta *float64, newCount, fixedCount, existingCount int, hasPrevious bool, notCompared string, arch ArchSummary) string {
 	if !hasPrevious && !arch.Compared {
 		return ""
 	}
 
 	var builder strings.Builder
 	if hasPrevious {
-		builder.WriteString(findingsLines(findingsCount, findingsDelta, coveragePercent, coverageDelta, newCount, fixedCount, existingCount, notCompared))
+		builder.WriteString(findingsLines(findingsCount, findingsDelta, coverage, coverageDelta, newCount, fixedCount, existingCount, notCompared))
 	}
 	if arch.Compared {
 		builder.WriteString(violationsLines(arch, notCompared))
@@ -154,17 +154,19 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64,
 	return builder.String()
 }
 
-func findingsLines(findingsCount, findingsDelta int, coveragePercent float64, coverageDelta *float64, newCount, fixedCount, existingCount int, notCompared string) string {
+func findingsLines(findingsCount, findingsDelta int, coverage *float64, coverageDelta *float64, newCount, fixedCount, existingCount int, notCompared string) string {
 	var builder strings.Builder
 	if notCompared != "" {
 		fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(fmt.Sprintf("%d findings, %d new (%s, so what was fixed is not known)", findingsCount, newCount, notCompared)))
 	} else {
 		fmt.Fprintf(&builder, "  %s\n", deltaLine("findings", findingsCount, findingsDelta, newCount, fixedCount))
 	}
-	if coverageDelta != nil {
-		fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(coverageLine(coveragePercent, *coverageDelta)))
-	} else if coveragePercent > 0 {
-		fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render("coverage: "+figures.Figure(coveragePercent).Text()))
+	switch {
+	case coverage == nil:
+	case coverageDelta != nil:
+		fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(coverageLine(*coverage, *coverageDelta)))
+	default:
+		fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render("coverage: "+figures.Figure(*coverage).Text()))
 	}
 	if notCompared == "" {
 		fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(fmt.Sprintf("%d new · %d fixed · %d existing", newCount, fixedCount, existingCount)))

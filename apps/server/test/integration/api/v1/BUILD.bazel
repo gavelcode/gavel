@@ -28,6 +28,8 @@ go_test(
     data = ["//openapi/v1:specs"],
     deps = [
         "//apps/server/internal/api/v1",
+        "//apps/server/internal/servertest",
+        "//core/authentication/application/admit",
         "//core/authentication/application/changepassword",
         "//core/authentication/application/createuser",
         "//core/authentication/application/issuetoken",
@@ -36,7 +38,6 @@ go_test(
         "//core/authentication/application/login",
         "//core/authentication/application/logout",
         "//core/authentication/application/resetpassword",
-        "//core/authentication/application/resolveprincipal",
         "//core/authentication/application/revokealltokens",
         "//core/authentication/application/revoketoken",
         "//core/authentication/application/temporarypassword",

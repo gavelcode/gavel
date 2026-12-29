@@ -103,7 +103,7 @@ func newFindings(t *testing.T) evidencedto.Evidence {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 }
 
 type conflictingCaseFiles struct {

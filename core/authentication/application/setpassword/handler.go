@@ -26,8 +26,8 @@ type Handler struct {
 
 func NewHandler(
 	organization members.Members, credentials repositories.PasswordCredentialRepository,
-	sessions repositories.SessionRepository, hasher services.PasswordHasher,
-	tokens repositories.APITokenRepository, finder listmytokens.Finder,
+	hasher services.PasswordHasher,
+	tokens repositories.APITokenRepository, finder listmytokens.Finder, origins tokenstanding.Finder,
 ) *Handler {
 	if organization == nil {
 		panic("authentication/setpassword: members must not be nil")
@@ -38,12 +38,15 @@ func NewHandler(
 	if finder == nil {
 		panic("authentication/setpassword: the finder of tokens must not be nil")
 	}
+	if origins == nil {
+		panic("authentication/setpassword: the finder of password origins must not be nil")
+	}
 	lister := listmytokens.NewHandler(finder)
 	return &Handler{
 		members:  organization,
-		giver:    temporarypassword.NewGiver(organization, credentials, sessions, hasher),
+		giver:    temporarypassword.NewGiver(organization, credentials, hasher),
 		revoker:  revokealltokens.NewHandler(organization, lister, revoketoken.NewHandler(tokens)),
-		standing: tokenstanding.NewHandler(organization, credentials, tokens, lister),
+		standing: tokenstanding.NewHandler(organization, origins, lister),
 	}
 }
 

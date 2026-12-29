@@ -29,7 +29,7 @@ var finalizeEpoch = time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
 func finalizerOver(testDB *dbpkg.DB) *finalize.Handler {
 	caseFiles := casefilepostgres.NewRepository(testDB)
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
-	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewRepository(testDB)))
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(testDB)))
 	return finalize.NewHandler(caseFiles, policies, baselines, recordbaseline.NewHandler(caseFiles, policies, baselines))
 }
 

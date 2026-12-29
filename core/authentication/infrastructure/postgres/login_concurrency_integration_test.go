@@ -34,12 +34,13 @@ func loginAgainstPostgres(t *testing.T) (*login.Handler, func(plain string) (log
 	hasher := memauth.NewFakeHasher()
 	credentials := pgauth.NewPasswordCredentialRepo(database)
 	tenants, users := pgorg.NewTenantRepo(database), pgorg.NewUserRepo(database)
+	lookup := pgorg.NewMemberLookup(database)
 	authenticationtest.Credential(t, credentials, hasher, member.ID(), "hunter22", false, testTime)
 	handler := login.NewHandler(context.Background(),
 		organizationmembers.New(
-			adduser.NewHandler(tenants, users), memberbyemail.NewHandler(tenants, users), memberbyid.NewHandler(tenants, users),
-			memberbyslug.NewHandler(tenants, users), provision.NewHandler(pgorg.NewTenantProvisioner(database)),
-			admituser.NewHandler(users), population.NewHandler(tenants, users),
+			adduser.NewHandler(tenants, users), memberbyemail.NewHandler(lookup), memberbyid.NewHandler(lookup),
+			memberbyslug.NewHandler(lookup), provision.NewHandler(pgorg.NewTenantProvisioner(database)),
+			admituser.NewHandler(users), population.NewHandler(lookup),
 		),
 		credentials, pgauth.NewSessionRepo(database), hasher, memauth.NewFakeSecretGenerator(), time.Now,
 	)

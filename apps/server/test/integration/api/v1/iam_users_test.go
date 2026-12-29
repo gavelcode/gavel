@@ -372,6 +372,7 @@ func TestAnAdministratorGivesATemporaryPasswordThatEndsTheSessionsAndMustBeChang
 	viewer := fixture.loginCookie(t, viewerEmail, viewerPassword)
 	asViewer := func(req *http.Request) { req.AddCookie(viewer) }
 	path := "/admin/users/" + fixture.viewer.ID().String() + "/password"
+	fixture.clock.advance(time.Minute)
 
 	res := fixture.mounted(t, http.MethodPost, path, map[string]string{"password": "Temporary-pass-9"}, admin)
 
@@ -477,7 +478,7 @@ func (f *testFixture) otherOrganization(t *testing.T) user.User {
 	require.NoError(t, err)
 	home.ClearEvents()
 	require.NoError(t, f.tenants.Save(ctx, home))
-	made := seedUser(ctx, t, f.users, f.credentials, f.hasher, home, "stranger@elsewhere.test", "Stranger", uservo.RoleAdmin, "stranger-password!")
+	made := seedUser(t, f.users, f.credentials, f.hasher, home, "stranger@elsewhere.test", "Stranger", uservo.RoleAdmin, "stranger-password!")
 	return made
 }
 

@@ -4,6 +4,7 @@ go_library(
     name = "tokenstanding",
     srcs = [
         "errors.go",
+        "finder.go",
         "handler.go",
         "query.go",
         "result.go",
@@ -13,9 +14,9 @@ go_library(
     deps = [
         "//core/authentication/application/listmytokens",
         "//core/authentication/application/members",
-        "//core/authentication/domain/repositories",
         "//core/authentication/domain/services",
         "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/domain/valueobjects/password",
         "//core/organization/domain/valueobjects/user",
         "//core/platform/domain/failure",
     ],
@@ -31,7 +32,6 @@ go_test(
         "//core/authentication/domain/aggregates/apitoken",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/infrastructure/memory",
-        "//core/organization/domain/aggregates/user",
         "//core/organization/domain/valueobjects/user",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

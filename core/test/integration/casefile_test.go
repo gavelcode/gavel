@@ -337,5 +337,5 @@ func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, id cas
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 }

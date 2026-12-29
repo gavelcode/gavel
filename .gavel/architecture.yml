@@ -93,34 +93,3 @@ ddd:
   published: ["core/organization/domain/valueobjects/...", "core/project/domain/valueobjects/..."]
   context_free: ["core/platform/..."]
 
-  allow:
-    - rule: D8-raw-factory-parameter
-      path: core/authentication/domain/aggregates/passwordcredential
-      reason: the flag only says whether the password is temporary, and a value object would hold nothing else
-    - rule: D12-foreign-context
-      path: core/authentication/authenticationtest
-      reason: the support for tests builds a world of both contexts to try one against the other
-    - rule: D11-query-loads-aggregates
-      path: core/authentication/application/resolveprincipal
-      reason: who may enter is decided by the rules of the user, the session and the token, and a view would copy them
-    - rule: D11-query-loads-aggregates
-      path: core/authentication/application/tokenstanding
-      reason: whether a token works is what AdmitToken says of the token, the person and the password, and a view would copy it
-    - rule: D11-query-loads-aggregates
-      path: core/organization/application/population
-      reason: whoever is counted is the people the repository holds for the organization, and a view would count them a second way
-    - rule: D11-query-loads-aggregates
-      path: core/organization/application/memberbyemail
-      reason: a member is read through the rules of the user, and a view would copy them
-    - rule: D11-query-loads-aggregates
-      path: core/organization/application/memberbyslug
-      reason: a member is read through the rules of the tenant and the user, and a view would copy them
-    - rule: D11-query-loads-aggregates
-      path: core/organization/application/memberbyid
-      reason: a member is read through the rules of the tenant and the user, and a view would copy them
-    - rule: D11-query-loads-aggregates
-      path: core/project/application/getpolicy
-      reason: the gate that judges is the one the project holds, and a finder would build it a second way
-    - rule: D13-context-in-shared-code
-      path: core/platform/infrastructure/database/testkit
-      reason: test code that creates the tenant and the administrator the tests of every context start from

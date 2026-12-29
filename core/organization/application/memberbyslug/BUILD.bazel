@@ -4,6 +4,7 @@ go_library(
     name = "memberbyslug",
     srcs = [
         "errors.go",
+        "finder.go",
         "handler.go",
         "query.go",
         "result.go",
@@ -11,7 +12,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/organization/application/memberbyslug",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/organization/domain/repositories",
+        "//core/organization/application/memberview",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "//core/platform/domain/failure",
@@ -23,9 +24,8 @@ go_test(
     srcs = ["handler_test.go"],
     deps = [
         ":memberbyslug",
+        "//core/organization/application/memberview",
         "//core/organization/application/tenant/provision",
-        "//core/organization/domain/aggregates/tenant",
-        "//core/organization/domain/aggregates/user",
         "//core/organization/infrastructure/memory",
         "//core/organization/organizationtest",
         "@com_github_stretchr_testify//assert",

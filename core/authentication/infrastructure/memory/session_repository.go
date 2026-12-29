@@ -9,7 +9,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 var _ repositories.SessionRepository = (*SessionRepository)(nil)
@@ -47,20 +46,6 @@ func (r *SessionRepository) ByTokenHash(_ context.Context, hash sessionvo.TokenH
 		return session.Session{}, fmt.Errorf("%w: %s", session.ErrNotFound, hash.String())
 	}
 	return sess, nil
-}
-
-func (r *SessionRepository) DeleteAllForUser(_ context.Context, userID user.UserID) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	hashes, ok := r.hashByUser[userID.String()]
-	if !ok {
-		return nil
-	}
-	for _, hash := range hashes {
-		delete(r.byHash, hash)
-	}
-	delete(r.hashByUser, userID.String())
-	return nil
 }
 
 func (r *SessionRepository) DeleteExpired(_ context.Context, before time.Time) (int64, error) {

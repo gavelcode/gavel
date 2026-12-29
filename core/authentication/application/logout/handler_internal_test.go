@@ -55,7 +55,6 @@ func (r *stubSessionRepo) Save(_ context.Context, _ session.Session) error { ret
 func (r *stubSessionRepo) ByTokenHash(_ context.Context, _ sessionvo.TokenHash) (session.Session, error) {
 	return r.session, nil
 }
-func (r *stubSessionRepo) DeleteAllForUser(_ context.Context, _ user.UserID) error { return nil }
 func (r *stubSessionRepo) DeleteExpired(_ context.Context, _ time.Time) (int64, error) {
 	return 0, nil
 }

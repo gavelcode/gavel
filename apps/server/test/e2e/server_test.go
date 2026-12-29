@@ -19,13 +19,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/apps/server/internal/servertest"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 )
 
 const (
 	adminEmail    = "admin@gavel.local"
-	adminPassword = testkit.SeedAdminPassword
+	adminPassword = servertest.SeedAdminPassword
 	newPassword   = "e2e-test-password-123!"
 )
 
@@ -106,7 +107,7 @@ type serverInstance struct {
 
 func startRealServer(t *testing.T) *serverInstance {
 	t.Helper()
-	return startServerOn(t, testkit.TestDSN(t), testkit.TestDB(t))
+	return startServerOn(t, testkit.TestDSN(t), servertest.SeededDB(t))
 }
 
 func startServerOn(t *testing.T, dsn string, db *database.DB) *serverInstance {

@@ -37,7 +37,7 @@ import (
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 
 func newHandler(cfRepo *fakeCaseFileRepo, env *environment, opts ...finalize.HandlerOption) *finalize.Handler {
-	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(env.projects))
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(env.projects)))
 	recorder := recordbaseline.NewHandler(cfRepo, policies, env.baselines)
 	return finalize.NewHandler(cfRepo, policies, env.baselines, recorder, opts...)
 }
@@ -860,7 +860,7 @@ func TestExecuteFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 }
 
 func executeFinalizeOutcome(t *testing.T, env *environment, project projectagg.Project, caseF casefileagg.CaseFile) finalize.Result {

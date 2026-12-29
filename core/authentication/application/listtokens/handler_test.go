@@ -15,7 +15,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
@@ -24,7 +23,7 @@ var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 type setup struct {
 	world   authenticationtest.World
 	tokens  *memauth.APITokenRepository
-	member  user.User
+	member  authenticationtest.Person
 	handler *listtokens.Handler
 }
 
@@ -39,7 +38,7 @@ func newSetup(t *testing.T) *setup {
 	}
 }
 
-func (s *setup) issue(t *testing.T, owner user.User, secret string) apitoken.APIToken {
+func (s *setup) issue(t *testing.T, owner authenticationtest.Person, secret string) apitoken.APIToken {
 	t.Helper()
 	token, err := apitoken.NewAPIToken(authenticationtest.APITokenSecret(t, secret), owner.TenantID(), owner.ID(),
 		authenticationtest.APITokenName(t, "ci-bot"), apitokenvo.Scopes{apitokenvo.ScopeIngest}, testTime, time.Time{})

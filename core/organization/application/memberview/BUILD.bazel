@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "memberview",
+    srcs = [
+        "errors.go",
+        "member.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/organization/application/memberview",
+    visibility = ["//visibility:public"],
+    deps = ["//core/platform/domain/failure"],
+)

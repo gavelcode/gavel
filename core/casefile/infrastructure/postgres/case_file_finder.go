@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/runscope"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/percent"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -54,12 +55,12 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 		       c.resolved_findings,
 		       c.covered_lines, c.total_lines,
 		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes,
-		       EXISTS (SELECT 1 FROM rulings r WHERE r.casefile_id = c.id AND r.state = 'incomplete')
+		       EXISTS (SELECT 1 FROM rulings r WHERE r.casefile_id = c.id AND r.state = ?)
 		FROM casefiles c
 		`+where+`
 		ORDER BY `+listOrder(filters)+`
 		LIMIT ? OFFSET ?
-	`, append(args, limit, offset)...)
+	`, append(append([]any{verdict.StateIncomplete.String()}, args...), limit, offset)...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list case files: %w", err)
 	}

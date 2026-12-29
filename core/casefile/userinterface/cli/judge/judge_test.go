@@ -1862,7 +1862,7 @@ func TestNewCommand_HasOutputLCOVFlag(t *testing.T) {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 }
 
 func testFindingsHandler() *parsefind.Handler {
@@ -2271,7 +2271,7 @@ func TestRun_ALintOfTheWholeProjectWithAServerNeverWritesTheBaselineFiles(t *tes
 	projects := projectmemory.NewProjectRepository()
 	require.NoError(t, projects.Save(context.Background(), proj))
 	policies := judgingPolicies(projects)
-	baselines := baselinefile.NewRepository(workspace, getpolicy.NewHandler(projects))
+	baselines := baselinefile.NewRepository(workspace, getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 	caseFiles := casefilememory.NewCaseFileRepository()
 	dependencies.baselines = baselines
 	dependencies.submitH = submit.NewHandler(

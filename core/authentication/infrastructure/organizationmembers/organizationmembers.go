@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
 	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/memberview"
 	"github.com/usegavel/gavel/core/organization/application/population"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -188,11 +189,11 @@ func translate(err error) error {
 	switch {
 	case errors.Is(err, adduser.ErrEmailAlreadyInUse):
 		return fmt.Errorf("%w: %w", members.ErrEmailTaken, err)
-	case errors.Is(err, memberbyid.ErrUserNotFound):
+	case errors.Is(err, memberview.ErrUserNotFound), errors.Is(err, admituser.ErrUserNotFound):
 		return fmt.Errorf("%w: %w", members.ErrMemberNotFound, err)
 	case errors.Is(err, provision.ErrSlugTaken):
 		return fmt.Errorf("%w: %w", members.ErrSlugTaken, err)
-	case errors.Is(err, memberbyid.ErrTenantNotFound):
+	case errors.Is(err, memberview.ErrTenantNotFound), errors.Is(err, adduser.ErrTenantNotFound):
 		return fmt.Errorf("%w: %w", members.ErrTenantNotFound, err)
 	default:
 		return err

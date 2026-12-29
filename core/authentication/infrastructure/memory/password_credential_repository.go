@@ -33,7 +33,7 @@ func (r *PasswordCredentialRepository) Save(_ context.Context, credential passwo
 		return fmt.Errorf("%w: %s at version %d", passwordcredential.ErrConcurrentUpdate, credential.UserID(), credential.Version())
 	}
 	next, err := passwordcredential.ReconstitutePasswordCredential(
-		credential.UserID(), credential.Hash(), credential.MustChange(), credential.ChangedAt(),
+		credential.UserID(), credential.Hash(), credential.Origin(), credential.ChangedAt(),
 		credential.FailedAttempts(), credential.LastFailureAt(), credential.Version()+1)
 	if err != nil {
 		return fmt.Errorf("advance password credential version: %w", err)

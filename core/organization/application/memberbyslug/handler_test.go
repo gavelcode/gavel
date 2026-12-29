@@ -9,9 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/memberview"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
@@ -26,7 +25,7 @@ func provisioned(t *testing.T) (*memberbyslug.Handler, provision.Result, *memorg
 	require.NoError(t, err)
 	result, err := provision.NewHandler(memorg.NewProvisioner(tenants, users)).Execute(context.Background(), cmd)
 	require.NoError(t, err)
-	return memberbyslug.NewHandler(tenants, users), result, users
+	return memberbyslug.NewHandler(memorg.NewMemberLookup(tenants, users)), result, users
 }
 
 func TestExecuteFindsTheMemberOfTheOrganizationByEmail(t *testing.T) {
@@ -54,12 +53,12 @@ func TestExecuteSaysWhichPartIsMissing(t *testing.T) {
 	noTenant, err := memberbyslug.NewQuery("other", "admin@acme.com")
 	require.NoError(t, err)
 	_, err = handler.Execute(context.Background(), noTenant)
-	require.ErrorIs(t, err, tenant.ErrTenantNotFound)
+	require.ErrorIs(t, err, memberview.ErrTenantNotFound)
 
 	noUser, err := memberbyslug.NewQuery("acme", "nobody@acme.com")
 	require.NoError(t, err)
 	_, err = handler.Execute(context.Background(), noUser)
-	require.ErrorIs(t, err, user.ErrUserNotFound)
+	require.ErrorIs(t, err, memberview.ErrUserNotFound)
 }
 
 func TestNewQueryRefusesEmptyParts(t *testing.T) {
@@ -79,4 +78,8 @@ func TestExecuteDoesNotAdmitAMemberWhoHasNoPasswordYetAndSaysSo(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, found.Admitted)
 	assert.True(t, found.Pending)
+}
+
+func TestNewHandlerPanicsOnNilFinder(t *testing.T) {
+	assert.Panics(t, func() { memberbyslug.NewHandler(nil) })
 }

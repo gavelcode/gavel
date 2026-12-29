@@ -19,7 +19,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
@@ -35,7 +34,7 @@ var secrets = []string{
 type setup struct {
 	world  authenticationtest.World
 	tokens *memauth.APITokenRepository
-	member user.User
+	member authenticationtest.Person
 }
 
 func newSetup(t *testing.T) *setup {
@@ -48,7 +47,7 @@ func (s *setup) handler(tokens repositories.APITokenRepository) *revokealltokens
 	return revokealltokens.NewHandler(s.world.Members, listmytokens.NewHandler(memauth.NewAPITokenFinder(s.tokens)), revoketoken.NewHandler(tokens))
 }
 
-func (s *setup) issue(t *testing.T, owner user.User, secret, name string, expires time.Time) apitoken.APIToken {
+func (s *setup) issue(t *testing.T, owner authenticationtest.Person, secret, name string, expires time.Time) apitoken.APIToken {
 	t.Helper()
 	token, err := apitoken.NewAPIToken(authenticationtest.APITokenSecret(t, secret), owner.TenantID(), owner.ID(),
 		authenticationtest.APITokenName(t, name), apitokenvo.Scopes{apitokenvo.ScopeIngest}, testTime, expires)
@@ -58,7 +57,7 @@ func (s *setup) issue(t *testing.T, owner user.User, secret, name string, expire
 	return token
 }
 
-func (s *setup) command(t *testing.T, target user.User) revokealltokens.Command {
+func (s *setup) command(t *testing.T, target authenticationtest.Person) revokealltokens.Command {
 	t.Helper()
 	cmd, err := revokealltokens.NewCommand(s.world.Tenant.ID().String(), target.ID().String(), testTime.Add(time.Hour))
 	require.NoError(t, err)

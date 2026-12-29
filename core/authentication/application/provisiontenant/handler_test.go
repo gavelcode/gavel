@@ -18,35 +18,34 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	tenantagg "github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	useragg "github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
 type setup struct {
-	tenants      *memorg.TenantRepository
-	users        *memorg.UserRepository
+	fake         *authenticationtest.FakeMembers
 	credentials  *memauth.PasswordCredentialRepository
 	organization members.Members
 }
 
 func newSetup() *setup {
-	tenants := memorg.NewTenantRepository()
-	users := memorg.NewUserRepository()
-	return &setup{
-		tenants: tenants, users: users, credentials: memauth.NewPasswordCredentialRepository(),
-		organization: authenticationtest.Members(tenants, users),
-	}
+	fake := authenticationtest.NewFakeMembers()
+	return &setup{fake: fake, credentials: memauth.NewPasswordCredentialRepository(), organization: fake}
+}
+
+func (s *setup) member(t *testing.T, slug, email string) members.Member {
+	t.Helper()
+	found, err := s.fake.BySlugAndEmail(context.Background(), organizationtest.TenantSlug(t, slug), organizationtest.UserEmail(t, email))
+	require.NoError(t, err)
+	return found
 }
 
 func (s *setup) handler(credentials *failingCredentials) *provisiontenant.Handler {
 	credentials.PasswordCredentialRepository = s.credentials
-	giver := temporarypassword.NewGiver(s.organization, credentials, memauth.NewSessionRepository(), memauth.NewFakeHasher())
+	giver := temporarypassword.NewGiver(s.organization, credentials, memauth.NewFakeHasher())
 	return provisiontenant.NewHandler(s.organization, unfinishedmember.NewFinder(s.organization), giver)
 }
 
@@ -60,32 +59,12 @@ func TestExecuteProvisionsTenantWithAdminAndItsCredential(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, result.TenantID)
 	assert.NotEmpty(t, result.AdminUserID)
-	slug := organizationtest.TenantSlug(t, "acme")
-	savedTenant, err := world.tenants.BySlug(context.Background(), slug)
-	require.NoError(t, err)
-	assert.True(t, savedTenant.Status().IsActive())
-	email := organizationtest.UserEmail(t, "admin@acme.com")
-	admin, err := world.users.ByEmail(context.Background(), savedTenant.ID(), email)
-	require.NoError(t, err)
-	assert.Equal(t, uservo.RoleAdmin, admin.Role())
-	credential, err := world.credentials.ByUserID(context.Background(), admin.ID())
+	admin := world.member(t, "acme", "admin@acme.com")
+	assert.True(t, admin.OrganizationActive)
+	assert.Equal(t, uservo.RoleAdmin, admin.Role)
+	credential, err := world.credentials.ByUserID(context.Background(), admin.UserID)
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange(), "the provisioned admin must rotate its password on first login")
-}
-
-func TestExecuteSaysThatTheOrganizationAndItsAdministratorWereCreatedAndGotAPassword(t *testing.T) {
-	world := newSetup()
-	cmd, err := provisiontenant.NewCommand("acme", "Acme Corp", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
-	require.NoError(t, err)
-
-	result, err := world.handler(&failingCredentials{}).Execute(context.Background(), cmd)
-
-	require.NoError(t, err)
-	names := make([]string, 0, len(result.Events))
-	for _, each := range result.Events {
-		names = append(names, each.Name)
-	}
-	assert.Equal(t, []string{tenantagg.EventNameTenantCreated, useragg.EventNameUserCreated, passwordcredential.EventNamePasswordSet, useragg.EventNameUserActivated}, names)
 }
 
 func TestExecuteRejectsDuplicateSlug(t *testing.T) {
@@ -127,10 +106,7 @@ func TestExecuteGivesACredentialToTheAdministratorLeftWithoutOne(t *testing.T) {
 	result, err := handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err, "repeating the request completes it")
-	slug := organizationtest.TenantSlug(t, "acme")
-	savedTenant, err := world.tenants.BySlug(context.Background(), slug)
-	require.NoError(t, err)
-	assert.Equal(t, savedTenant.ID().String(), result.TenantID)
+	assert.Equal(t, world.member(t, "acme", "admin@acme.com").TenantID.String(), result.TenantID)
 	uid, err := uservo.ParseUserID(result.AdminUserID)
 	require.NoError(t, err)
 	_, err = world.credentials.ByUserID(context.Background(), uid)
@@ -193,7 +169,7 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	world := newSetup()
 	finder := unfinishedmember.NewFinder(world.organization)
-	giver := temporarypassword.NewGiver(world.organization, world.credentials, memauth.NewSessionRepository(), memauth.NewFakeHasher())
+	giver := temporarypassword.NewGiver(world.organization, world.credentials, memauth.NewFakeHasher())
 	assert.Panics(t, func() { provisiontenant.NewHandler(nil, finder, giver) })
 	assert.Panics(t, func() { provisiontenant.NewHandler(world.organization, nil, giver) })
 	assert.Panics(t, func() { provisiontenant.NewHandler(world.organization, finder, nil) })
@@ -222,20 +198,22 @@ func TestExecuteDoesNotMakeAnAdministratorOfAMemberWhoIsNotOne(t *testing.T) {
 	handler := world.handler(&failingCredentials{})
 	_, err = handler.Execute(context.Background(), first)
 	require.NoError(t, err)
-	savedTenant, err := world.tenants.BySlug(context.Background(), organizationtest.TenantSlug(t, "acme"))
+	owner := world.member(t, "acme", "owner@acme.com")
+	added, err := world.fake.Add(context.Background(), members.NewMember{
+		TenantID: owner.TenantID, Email: organizationtest.UserEmail(t, "admin@acme.com"),
+		DisplayName: organizationtest.UserDisplayName(t, "Viewer"), Role: uservo.RoleViewer, OccurredAt: testTime,
+	})
 	require.NoError(t, err)
-	viewer, err := useragg.NewUser(savedTenant.ID(), organizationtest.UserEmail(t, "admin@acme.com"),
-		organizationtest.UserDisplayName(t, "Viewer"), uservo.RoleViewer, testTime)
+	viewer := added.Member
+	_, err = world.fake.Admit(context.Background(), viewer, testTime)
 	require.NoError(t, err)
-	viewer.ClearEvents()
-	require.NoError(t, world.users.Save(context.Background(), viewer))
 	repeat, err := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), repeat)
 
 	require.ErrorIs(t, err, members.ErrSlugTaken)
-	_, err = world.credentials.ByUserID(context.Background(), viewer.ID())
+	_, err = world.credentials.ByUserID(context.Background(), viewer.UserID)
 	require.ErrorIs(t, err, passwordcredential.ErrNotFound)
 }
 
@@ -254,7 +232,5 @@ func TestExecuteRefusesToCompleteAnOrganizationUnderAnotherDisplayNameSayingTheS
 	require.ErrorIs(t, err, provisiontenant.ErrOrganizationNamed)
 	assert.Contains(t, err.Error(), "exists without the password of its administrator")
 	assert.Contains(t, err.Error(), "named Acme:")
-	savedTenant, err := world.tenants.BySlug(context.Background(), organizationtest.TenantSlug(t, "acme"))
-	require.NoError(t, err)
-	assert.Equal(t, "Acme", savedTenant.DisplayName())
+	assert.Equal(t, "Acme", world.member(t, "acme", "admin@acme.com").OrganizationName)
 }

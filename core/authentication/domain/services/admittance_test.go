@@ -110,7 +110,7 @@ func TestAdmitTokenSurvivesAPasswordChange(t *testing.T) {
 	userID := uservo.NewUserID(uuid.New())
 	token := tokenOf(t, userID, time.Time{})
 
-	verdict := services.AdmitToken(true, credentialChangedAt(t, userID, false, admittanceNow), token, admittanceNow)
+	verdict := services.AdmitToken(true, password.ChosenOrigin(), token.Validity(), admittanceNow)
 
 	assert.Equal(t, services.Admitted, verdict, "the password changed after the token was issued")
 }
@@ -120,21 +120,21 @@ func TestAdmitToken(t *testing.T) {
 	revoked := tokenOf(t, userID, time.Time{})
 	require.NoError(t, revoked.Revoke(admittanceNow.Add(-time.Minute)))
 	tests := []struct {
-		name       string
-		admitted   bool
-		credential passwordcredential.PasswordCredential
-		token      apitoken.APIToken
-		want       services.Verdict
+		name     string
+		admitted bool
+		origin   password.Origin
+		token    apitoken.APIToken
+		want     services.Verdict
 	}{
-		{"admitted", true, credentialChangedAt(t, userID, false, admittanceNow), tokenOf(t, userID, admittanceNow.Add(time.Hour)), services.Admitted},
-		{"member not admitted", false, credentialChangedAt(t, userID, false, admittanceNow), tokenOf(t, userID, time.Time{}), services.Refused},
-		{"expired", true, credentialChangedAt(t, userID, false, admittanceNow), tokenOf(t, userID, admittanceNow.Add(-time.Minute)), services.Refused},
-		{"revoked", true, credentialChangedAt(t, userID, false, admittanceNow), revoked, services.Refused},
-		{"must change the password", true, credentialChangedAt(t, userID, true, admittanceNow), tokenOf(t, userID, time.Time{}), services.ChangePasswordOnly},
+		{"admitted", true, password.ChosenOrigin(), tokenOf(t, userID, admittanceNow.Add(time.Hour)), services.Admitted},
+		{"member not admitted", false, password.ChosenOrigin(), tokenOf(t, userID, time.Time{}), services.Refused},
+		{"expired", true, password.ChosenOrigin(), tokenOf(t, userID, admittanceNow.Add(-time.Minute)), services.Refused},
+		{"revoked", true, password.ChosenOrigin(), revoked, services.Refused},
+		{"must change the password", true, password.TemporaryOrigin(), tokenOf(t, userID, time.Time{}), services.ChangePasswordOnly},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, services.AdmitToken(tc.admitted, tc.credential, tc.token, admittanceNow))
+			assert.Equal(t, tc.want, services.AdmitToken(tc.admitted, tc.origin, tc.token.Validity(), admittanceNow))
 		})
 	}
 }
@@ -184,5 +184,5 @@ func TestWhatAlreadyWorksKeepsWorkingWhileTheCredentialRefusesAttempts(t *testin
 	issued := tokenOf(t, credential.UserID(), time.Time{})
 
 	assert.Equal(t, services.Admitted, services.AdmitSession(true, admittanceNow.Add(-24*time.Hour), credential, opened, admittanceNow.Add(time.Minute)))
-	assert.Equal(t, services.Admitted, services.AdmitToken(true, credential, issued, admittanceNow.Add(time.Minute)))
+	assert.Equal(t, services.Admitted, services.AdmitToken(true, credential.Origin(), issued.Validity(), admittanceNow.Add(time.Minute)))
 }

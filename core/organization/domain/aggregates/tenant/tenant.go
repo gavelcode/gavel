@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/event"
 )
@@ -70,17 +69,6 @@ func (t *Tenant) DisplayName() string     { return t.displayName.String() }
 func (t *Tenant) Status() tenantvo.Status { return t.status }
 func (t *Tenant) CreatedAt() time.Time    { return t.createdAt }
 func (t *Tenant) ActiveSince() time.Time  { return t.activeSince }
-
-func (t *Tenant) Admits(member user.User) bool {
-	return t.status.IsActive() && member.IsActive() && member.TenantID().Equal(t.id)
-}
-
-func (t *Tenant) AdmittingSince(member user.User) time.Time {
-	if member.ActiveSince().After(t.activeSince) {
-		return member.ActiveSince()
-	}
-	return t.activeSince
-}
 
 func (t *Tenant) Suspend(occurredAt time.Time) error {
 	if !t.status.IsActive() {

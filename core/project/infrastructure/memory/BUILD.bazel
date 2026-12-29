@@ -2,11 +2,15 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "memory",
-    srcs = ["project_repository.go"],
+    srcs = [
+        "policy_finder.go",
+        "project_repository.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/project/infrastructure/memory",
     visibility = ["//visibility:public"],
     deps = [
         "//core/organization/domain/valueobjects/tenant",
+        "//core/project/application/getpolicy",
         "//core/project/domain/aggregates",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",

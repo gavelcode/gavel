@@ -8,72 +8,88 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/application/members"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 const MemberPassword = "hunter22"
 
+type Organization struct {
+	id          tenantvo.TenantID
+	slug        tenantvo.Slug
+	displayName string
+}
+
+func (o Organization) ID() tenantvo.TenantID { return o.id }
+func (o Organization) Slug() tenantvo.Slug   { return o.slug }
+func (o Organization) DisplayName() string   { return o.displayName }
+
+type Person struct {
+	member members.Member
+}
+
+func (p Person) ID() uservo.UserID           { return p.member.UserID }
+func (p Person) TenantID() tenantvo.TenantID { return p.member.TenantID }
+func (p Person) Email() uservo.Email         { return p.member.Email }
+func (p Person) DisplayName() string         { return p.member.DisplayName }
+func (p Person) Role() uservo.Role           { return p.member.Role }
+func (p Person) ActiveSince() time.Time      { return p.member.ActiveSince }
+func (p Person) Member() members.Member      { return p.member }
+
 type World struct {
-	Tenants     *memorg.TenantRepository
-	Users       *memorg.UserRepository
+	Fake        *FakeMembers
 	Credentials *memauth.PasswordCredentialRepository
 	Hasher      *memauth.FakeHasher
 	Members     members.Members
-	Tenant      tenant.Tenant
+	Tenant      Organization
 	At          time.Time
 }
 
 func NewWorld(tb testing.TB, now time.Time) World {
 	tb.Helper()
-	tenants := memorg.NewTenantRepository()
-	users := memorg.NewUserRepository()
+	fake := NewFakeMembers()
 	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(tb, err)
-	home, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(tb, "Acme"), now)
+	name, err := tenantvo.NewDisplayName("Acme")
 	require.NoError(tb, err)
-	home.ClearEvents()
-	require.NoError(tb, tenants.Save(tb.Context(), home))
-	home, err = tenants.ByID(tb.Context(), home.ID())
+	adminEmail, err := uservo.NewEmail("founder@acme.invalid")
+	require.NoError(tb, err)
+	adminName, err := uservo.NewDisplayName("Founder")
+	require.NoError(tb, err)
+	created, err := fake.Provision(tb.Context(), members.NewOrganization{
+		Slug: slug, DisplayName: name, AdminEmail: adminEmail, AdminDisplayName: adminName, OccurredAt: now,
+	})
 	require.NoError(tb, err)
 	return World{
-		Tenants: tenants, Users: users, Credentials: memauth.NewPasswordCredentialRepository(),
-		Hasher: memauth.NewFakeHasher(), Members: Members(tenants, users), Tenant: home, At: now,
+		Fake: fake, Credentials: memauth.NewPasswordCredentialRepository(), Hasher: memauth.NewFakeHasher(), Members: fake,
+		Tenant: Organization{id: created.TenantID, slug: slug, displayName: name.String()}, At: now,
 	}
 }
 
-func (w World) Member(tb testing.TB, email string, role uservo.Role, mustChange bool) user.User {
+func (w World) Member(tb testing.TB, email string, role uservo.Role, mustChange bool) Person {
 	tb.Helper()
 	address, err := uservo.NewEmail(email)
 	require.NoError(tb, err)
-	created, err := user.NewUser(w.Tenant.ID(), address, organizationtest.UserDisplayName(tb, "Alice"), role, w.At)
+	name, err := uservo.NewDisplayName("Alice")
 	require.NoError(tb, err)
-	created.ClearEvents()
-	require.NoError(tb, w.Users.Save(tb.Context(), created))
-	stored, err := w.Users.ByID(tb.Context(), created.ID())
+	added, err := w.Fake.Add(tb.Context(), members.NewMember{
+		TenantID: w.Tenant.ID(), Email: address, DisplayName: name, Role: role, OccurredAt: w.At,
+	})
 	require.NoError(tb, err)
-	Credential(tb, w.Credentials, w.Hasher, stored.ID(), MemberPassword, mustChange, w.At)
-	return stored
+	_, err = w.Fake.Admit(tb.Context(), added.Member, w.At)
+	require.NoError(tb, err)
+	stored, err := w.Fake.ByID(tb.Context(), added.Member.UserID)
+	require.NoError(tb, err)
+	Credential(tb, w.Credentials, w.Hasher, stored.UserID, MemberPassword, mustChange, w.At)
+	return Person{member: stored}
 }
 
 func (w World) Suspend(tb testing.TB) {
 	tb.Helper()
-	current, err := w.Tenants.ByID(tb.Context(), w.Tenant.ID())
-	require.NoError(tb, err)
-	require.NoError(tb, current.Suspend(w.At.Add(time.Minute)))
-	current.ClearEvents()
-	require.NoError(tb, w.Tenants.Save(tb.Context(), current))
+	w.Fake.Suspend(tb, w.Tenant.ID(), w.At.Add(time.Minute))
 }
 
-func (w World) Deactivate(tb testing.TB, member user.User) {
+func (w World) Deactivate(tb testing.TB, member Person) {
 	tb.Helper()
-	current, err := w.Users.ByID(tb.Context(), member.ID())
-	require.NoError(tb, err)
-	require.NoError(tb, current.Deactivate(organizationtest.OtherAdministrators(tb, 1), w.At.Add(time.Minute)))
-	current.ClearEvents()
-	require.NoError(tb, w.Users.Save(tb.Context(), current))
+	w.Fake.Deactivate(tb, member.ID(), w.At.Add(time.Minute))
 }

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bazelbuild/rules_go/go/runfiles"
 	"github.com/go-chi/chi/v5"
@@ -489,9 +490,9 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	require.NoError(t, err)
 	home, err := fixture.tenants.BySlug(ctx, slug)
 	require.NoError(t, err)
-	seedUser(ctx, t, fixture.users, fixture.credentials, fixture.hasher, home, "maintainer@example.com", "Maintainer", uservo.RoleMaintainer, "maintainerpw!")
-	former := seedUser(ctx, t, fixture.users, fixture.credentials, fixture.hasher, home, "former@example.com", "Former", uservo.RoleAdmin, "formerpw!!")
-	lowered := seedUser(ctx, t, fixture.users, fixture.credentials, fixture.hasher, home, "lowered@example.com", "Lowered", uservo.RoleAdmin, "loweredpw!")
+	seedUser(t, fixture.users, fixture.credentials, fixture.hasher, home, "maintainer@example.com", "Maintainer", uservo.RoleMaintainer, "maintainerpw!")
+	former := seedUser(t, fixture.users, fixture.credentials, fixture.hasher, home, "former@example.com", "Former", uservo.RoleAdmin, "formerpw!!")
+	lowered := seedUser(t, fixture.users, fixture.credentials, fixture.hasher, home, "lowered@example.com", "Lowered", uservo.RoleAdmin, "loweredpw!")
 
 	set := callerSet{credentials: map[string]credential{}}
 	add := func(who caller, apply credential) {
@@ -600,7 +601,7 @@ func TestWhoMustChangeThePasswordIsRefusedOnEveryRouteButThreeWithASessionAndWit
 	require.NoError(t, err)
 	home, err := fixture.tenants.BySlug(ctx, slug)
 	require.NoError(t, err)
-	member := seedUser(ctx, t, fixture.users, fixture.credentials, fixture.hasher, home, "temporary@example.com", "Temporary", uservo.RoleAdmin, "temporarypw!")
+	member := seedUser(t, fixture.users, fixture.credentials, fixture.hasher, home, "temporary@example.com", "Temporary", uservo.RoleAdmin, "temporarypw!")
 	settledCookie := fixture.loginCookie(t, "temporary@example.com", "temporarypw!")
 	secret := fixture.issueToken(t, settledCookie, "admin", "read", "ingest", "project_sync")
 
@@ -648,7 +649,7 @@ func TestWhoMustChangeThePasswordCannotCreateATokenThroughTheAPI(t *testing.T) {
 	require.NoError(t, err)
 	home, err := fixture.tenants.BySlug(ctx, slug)
 	require.NoError(t, err)
-	seedUser(ctx, t, fixture.users, fixture.credentials, fixture.hasher, home, "must@example.com", "Must", uservo.RoleAdmin, "temporarypw!")
+	seedUser(t, fixture.users, fixture.credentials, fixture.hasher, home, "must@example.com", "Must", uservo.RoleAdmin, "temporarypw!")
 	member, err := fixture.users.ByEmail(ctx, home.ID(), mustEmail(t, "must@example.com"))
 	require.NoError(t, err)
 	stored, err := fixture.credentials.ByUserID(ctx, member.ID())
@@ -680,7 +681,7 @@ func TestWhoMustChangeThePasswordCanDoItAndThenWorkNormallyThroughTheMountedServ
 	require.NoError(t, err)
 	home, err := fixture.tenants.BySlug(ctx, slug)
 	require.NoError(t, err)
-	member := seedUser(ctx, t, fixture.users, fixture.credentials, fixture.hasher, home, "flow@example.com", "Flow", uservo.RoleAdmin, "temporarypw!")
+	member := seedUser(t, fixture.users, fixture.credentials, fixture.hasher, home, "flow@example.com", "Flow", uservo.RoleAdmin, "temporarypw!")
 	stored, err := fixture.credentials.ByUserID(ctx, member.ID())
 	require.NoError(t, err)
 	hash, err := fixture.hasher.Hash(context.Background(), authenticationtest.Password(t, "replacedpw!"))
@@ -707,6 +708,7 @@ func TestWhoMustChangeThePasswordCanDoItAndThenWorkNormallyThroughTheMountedServ
 	assert.Equal(t, http.StatusForbidden, refused.Code)
 	assert.Contains(t, refused.Body.String(), mustChangeTitle)
 
+	fixture.clock.advance(time.Minute)
 	changed := callMounted(t, fixture.router, http.MethodPost, "/me/password", map[string]string{"current_password": "replacedpw!", "new_password": "brandnewpw1!"}, asCookie(cookie))
 	require.Less(t, changed.Code, 300, changed.Body.String())
 	assert.Equal(t, http.StatusUnauthorized, callMounted(t, fixture.router, http.MethodGet, "/me", nil, asCookie(cookie)).Code, "the old session is refused")

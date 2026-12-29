@@ -17,6 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	"github.com/usegavel/gavel/apps/server/internal/servertest"
+	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
 	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
@@ -24,7 +26,6 @@ import (
 	authlisttokens "github.com/usegavel/gavel/core/authentication/application/listtokens"
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
-	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
 	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
@@ -115,7 +116,7 @@ type storedServer struct {
 func serverOverPostgres(t *testing.T) storedServer {
 	t.Helper()
 	ctx := context.Background()
-	dbConn := testkit.TestDB(t)
+	dbConn := servertest.SeededDB(t)
 	logs := &strings.Builder{}
 	logger := slog.New(slog.NewTextHandler(logs, nil))
 	now := func() time.Time { return time.Now().UTC() }
@@ -130,14 +131,14 @@ func serverOverPostgres(t *testing.T) storedServer {
 		require.NoError(t, err)
 		return opened
 	}
-	first := signIn(testkit.SeedAdminPassword)
-	change, err := authchangepw.NewCommand(first.UserID, testkit.SeedAdminPassword, "settled-password-1", now())
+	first := signIn(servertest.SeedAdminPassword)
+	change, err := authchangepw.NewCommand(first.UserID, servertest.SeedAdminPassword, "settled-password-1", now())
 	require.NoError(t, err)
-	_, err = authchangepw.NewHandler(credentials, sessions, hasher, time.Now, slog.New(slog.DiscardHandler)).Execute(ctx, change)
+	_, err = authchangepw.NewHandler(credentials, hasher, time.Now).Execute(ctx, change)
 	require.NoError(t, err)
 	session := signIn("settled-password-1")
 	cookie := auth.SessionCookie{Name: "gavel_session"}
-	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens, slog.New(slog.DiscardHandler))), cookie, now, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authadmit.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens, slog.New(slog.DiscardHandler))), cookie, now, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	projects := projectpostgres.NewRepository(dbConn)
 	caseFiles := casefilepostgres.NewRepository(dbConn)
@@ -146,14 +147,14 @@ func serverOverPostgres(t *testing.T) storedServer {
 	findingQuery := casefilepostgres.NewFindingFinder(dbConn)
 	analyses := projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn)))
 	baselines := casefilepostgres.NewBaselineRepository(dbConn)
-	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(dbConn)))
 	projectIDs := projectgetid.NewHandler(projectQuery)
 	gavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
 	spaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(gavelspaceQuery))
 	recordBaseline := recordbaseline.NewHandler(caseFiles, policies, baselines)
 	sourceStore := casefilepostgres.NewSourceStore(dbConn)
 	members := newMembersFor(dbConn, tenants, users)
-	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, sessions, hasher))
+	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, hasher))
 	myTokens := authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
 	latestVerdicts := latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(dbConn))
 	pleadingFinder := pleadingpostgres.NewPleadingFinder(dbConn)
@@ -279,13 +280,14 @@ func TestEvidenceWithTextThatCannotBeStoredIsARefusedRequest(t *testing.T) {
 }
 
 func newMembersFor(dbConn *database.DB, tenants *pgorg.TenantRepo, users *pgorg.UserRepo) *organizationmembers.Members {
+	lookup := pgorg.NewMemberLookup(dbConn)
 	return organizationmembers.New(
 		adduser.NewHandler(tenants, users),
-		memberbyemail.NewHandler(tenants, users),
-		memberbyid.NewHandler(tenants, users),
-		memberbyslug.NewHandler(tenants, users),
+		memberbyemail.NewHandler(lookup),
+		memberbyid.NewHandler(lookup),
+		memberbyslug.NewHandler(lookup),
 		provision.NewHandler(pgorg.NewTenantProvisioner(dbConn)),
-		admituser.NewHandler(users), population.NewHandler(tenants, users),
+		admituser.NewHandler(users), population.NewHandler(lookup),
 	)
 }
 
@@ -301,7 +303,7 @@ type authenticationOverPostgres struct {
 
 func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	t.Helper()
-	testkit.TestDB(t)
+	servertest.SeededDB(t)
 	store, err := database.Open(context.Background(), testkit.TestDSN(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, store.Close()) })
@@ -311,13 +313,13 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	hasher, secrets := argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)
 	members := newMembersFor(store, tenants, users)
 	cookie := auth.SessionCookie{Name: "gavel_session"}
-	resolver := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
+	resolver := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(members, credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	middleware := auth.NewMiddleware(resolver, cookie, now, logger, authenticationv1.PasswordChangeGate{})
 	home, err := tenants.BySlug(context.Background(), tenantSlugOf(t, bootstrap.DefaultTenantSlug))
 	require.NoError(t, err)
-	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, sessions, hasher))
-	changePw := authchangepw.NewHandler(credentials, sessions, hasher, now, slog.New(slog.DiscardHandler))
+	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, hasher))
+	changePw := authchangepw.NewHandler(credentials, hasher, now)
 	server := &apiv1.Server{AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
 		Login:          authlogin.NewHandler(context.Background(), members, credentials, sessions, hasher, secrets, now),
 		Logout:         authlogout.NewHandler(sessions),
@@ -379,7 +381,7 @@ func TestElevenAttemptsThroughTheAPIRefuseTheRightPasswordToo(t *testing.T) {
 		require.Equal(t, http.StatusUnauthorized, rec.Code, "attempt %d: %s", attempt, rec.Body.String())
 	}
 
-	refused := server.loginAs(t, testkit.SeedAdminPassword)
+	refused := server.loginAs(t, servertest.SeedAdminPassword)
 
 	assert.Equal(t, http.StatusUnauthorized, refused.Code, refused.Body.String())
 	assert.Contains(t, refused.Body.String(), "too many attempts")
@@ -387,8 +389,8 @@ func TestElevenAttemptsThroughTheAPIRefuseTheRightPasswordToo(t *testing.T) {
 
 func TestAStoreThatIsDownIsAnInternalErrorForLoginSessionTokenAndLogout(t *testing.T) {
 	server := newAuthenticationOverPostgres(t)
-	first := sessionCookieOf(t, server.loginAs(t, testkit.SeedAdminPassword))
-	changed := server.send(t, http.MethodPost, "/me/password", `{"current_password":"`+testkit.SeedAdminPassword+`","new_password":"settled-password-1"}`, first, "")
+	first := sessionCookieOf(t, server.loginAs(t, servertest.SeedAdminPassword))
+	changed := server.send(t, http.MethodPost, "/me/password", `{"current_password":"`+servertest.SeedAdminPassword+`","new_password":"settled-password-1"}`, first, "")
 	require.Equal(t, http.StatusNoContent, changed.Code, changed.Body.String())
 	cookie := sessionCookieOf(t, server.loginAs(t, "settled-password-1"))
 	issued := server.send(t, http.MethodPost, "/me/tokens", `{"name":"ci","scopes":["read"]}`, cookie, "")

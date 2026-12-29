@@ -19,7 +19,7 @@ var LockAdvice = fmt.Sprintf("try again in %d minutes", int(LockDuration/time.Mi
 type PasswordCredential struct {
 	userID         uservo.UserID
 	hash           password.PasswordHash
-	mustChange     bool
+	origin         password.Origin
 	changedAt      time.Time
 	failedAttempts int
 	lastFailureAt  time.Time
@@ -28,29 +28,32 @@ type PasswordCredential struct {
 }
 
 func NewTemporaryPasswordCredential(userID uservo.UserID, hash password.PasswordHash, changedAt time.Time) (PasswordCredential, error) {
-	return newCredential(userID, hash, true, changedAt)
+	return newCredential(userID, hash, password.TemporaryOrigin(), changedAt)
 }
 
 func NewChosenPasswordCredential(userID uservo.UserID, hash password.PasswordHash, changedAt time.Time) (PasswordCredential, error) {
-	return newCredential(userID, hash, false, changedAt)
+	return newCredential(userID, hash, password.ChosenOrigin(), changedAt)
 }
 
-func newCredential(userID uservo.UserID, hash password.PasswordHash, mustChange bool, changedAt time.Time) (PasswordCredential, error) {
+func newCredential(userID uservo.UserID, hash password.PasswordHash, origin password.Origin, changedAt time.Time) (PasswordCredential, error) {
 	if err := validate(userID, hash, changedAt); err != nil {
 		return PasswordCredential{}, err
 	}
 	return PasswordCredential{
-		userID: userID, hash: hash, mustChange: mustChange, changedAt: changedAt,
+		userID: userID, hash: hash, origin: origin, changedAt: changedAt,
 		events: []event.DomainEvent{NewPasswordSet(userID, changedAt)},
 	}, nil
 }
 
 func ReconstitutePasswordCredential(
-	userID uservo.UserID, hash password.PasswordHash, mustChange bool, changedAt time.Time,
+	userID uservo.UserID, hash password.PasswordHash, origin password.Origin, changedAt time.Time,
 	failedAttempts int, lastFailureAt time.Time, version int,
 ) (PasswordCredential, error) {
 	if err := validate(userID, hash, changedAt); err != nil {
 		return PasswordCredential{}, err
+	}
+	if origin.IsZero() {
+		return PasswordCredential{}, fmt.Errorf("%w: a stored credential says who set its password", password.ErrInvalid)
 	}
 	if failedAttempts < 0 {
 		return PasswordCredential{}, fmt.Errorf("%w: failed attempts cannot be negative, got %d", password.ErrInvalid, failedAttempts)
@@ -59,7 +62,7 @@ func ReconstitutePasswordCredential(
 		return PasswordCredential{}, fmt.Errorf("%w: a stored credential has a version of at least 1, got %d", password.ErrInvalid, version)
 	}
 	return PasswordCredential{
-		userID: userID, hash: hash, mustChange: mustChange, changedAt: changedAt,
+		userID: userID, hash: hash, origin: origin, changedAt: changedAt,
 		failedAttempts: failedAttempts, lastFailureAt: lastFailureAt, version: version,
 	}, nil
 }
@@ -79,7 +82,8 @@ func validate(userID uservo.UserID, hash password.PasswordHash, changedAt time.T
 
 func (c *PasswordCredential) UserID() uservo.UserID       { return c.userID }
 func (c *PasswordCredential) Hash() password.PasswordHash { return c.hash }
-func (c *PasswordCredential) MustChange() bool            { return c.mustChange }
+func (c *PasswordCredential) MustChange() bool            { return c.origin.MustBeChanged() }
+func (c *PasswordCredential) Origin() password.Origin     { return c.origin }
 func (c *PasswordCredential) ChangedAt() time.Time        { return c.changedAt }
 func (c *PasswordCredential) FailedAttempts() int         { return c.failedAttempts }
 func (c *PasswordCredential) LastFailureAt() time.Time    { return c.lastFailureAt }
@@ -93,7 +97,7 @@ func (c *PasswordCredential) Change(newHash password.PasswordHash, changedAt tim
 		return fmt.Errorf("%w: the new hash must differ from the current one", password.ErrInvalid)
 	}
 	c.hash = newHash
-	c.mustChange = false
+	c.origin = password.ChosenOrigin()
 	c.changedAt = changedAt
 	c.ClearAttempts()
 	c.events = append(c.events, NewPasswordChanged(c.userID, changedAt))
@@ -105,7 +109,7 @@ func (c *PasswordCredential) ReplaceWithTemporary(newHash password.PasswordHash,
 		return err
 	}
 	c.hash = newHash
-	c.mustChange = true
+	c.origin = password.TemporaryOrigin()
 	c.changedAt = changedAt
 	c.ClearAttempts()
 	c.events = append(c.events, NewPasswordReplaced(c.userID, changedAt))

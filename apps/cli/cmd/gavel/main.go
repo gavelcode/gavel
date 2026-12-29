@@ -108,7 +108,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	workspace, wsErr := bazel.WorkspaceDir()
 
 	projectRepo := projectmemory.NewProjectRepository()
-	projectPolicies := getpolicy.NewHandler(projectRepo)
+	projectPolicies := getpolicy.NewHandler(projectmemory.NewPolicyFinder(projectRepo))
 	var baselineRepo preparebaseline.BaselineRepository
 	if wsErr == nil {
 		baselineRepo = baselinefile.NewRepository(workspace, projectPolicies)

@@ -17,12 +17,12 @@ type Handler struct {
 
 func NewHandler(
 	organization members.Members, credentials repositories.PasswordCredentialRepository,
-	sessions repositories.SessionRepository, hasher services.PasswordHasher,
+	hasher services.PasswordHasher,
 ) *Handler {
 	if organization == nil {
 		panic("authentication/resetpassword: members must not be nil")
 	}
-	return &Handler{members: organization, giver: temporarypassword.NewGiver(organization, credentials, sessions, hasher)}
+	return &Handler{members: organization, giver: temporarypassword.NewGiver(organization, credentials, hasher)}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {

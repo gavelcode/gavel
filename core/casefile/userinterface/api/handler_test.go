@@ -1319,7 +1319,7 @@ func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(memproject.NewPolicyFinder(projects)))
 }
 
 type failingSaves struct {

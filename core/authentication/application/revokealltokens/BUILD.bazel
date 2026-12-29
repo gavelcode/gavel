@@ -34,7 +34,6 @@ go_test(
         "//core/authentication/domain/repositories",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/infrastructure/memory",
-        "//core/organization/domain/aggregates/user",
         "//core/organization/domain/valueobjects/user",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

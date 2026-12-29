@@ -2,6 +2,9 @@
 
 ### Breaking
 
+- **`total_findings` and `severity_counts` are `null` when nobody looked.**
+  A run whose tools did not run no longer answers 0 findings. Update the CLI
+  and the server together.
 - **The thresholds of `gavel config` and `gavel projects` have the names of
   `gavel.yaml`**: `max_error`, `max_warning`, not `maxError`, `maxWarning`.
 - **An empty flag or input is an error, and a file nobody reads has no "no
@@ -232,8 +235,11 @@
 - **Fixed: `--timeout` and Ctrl-C stop the whole of Bazel**, its server and
   its children, and the queries that choose the targets share the time of the
   run instead of a limit of two minutes of their own.
-- `--sarif` writes one SARIF document with every run, and `--lcov` the
-  coverage that the JSON reports.
+- **Fixed: `--output-sarif` and `--output-lcov` say what the run says.** The
+  SARIF has one run for each tool that looked, also when it found nothing, so
+  the alerts of the last finding that was fixed are closed, and a tool that
+  failed is written as failed. The LCOV holds the coverage that the JSON
+  reports.
 - A pull request number that does not fit is refused. The coverage run that
   does not build says why in a note, a bridge that does not build says it in
   one line, and the reason the changed lines are unknown is told.
@@ -242,7 +248,6 @@
 - The trends and the MCP tools show "—" or "Findings: not measured" for a run
   where nobody looked, not 0.
 - The coverage of a run is compared only with a baseline of the same scope.
-
 - A build that fails says which target and why: the note `build_failed` names
   the targets and the first lines of the compiler error (a BUILD file that
   cannot be read, with its file and line), the ruling of `tests` names the
@@ -616,9 +621,6 @@
   default.** `POST /admin/users` with `"role": ""` and `POST /sessions` with
   `"tenant": ""` are 400s that name the field; the default is for what was not
   sent.
-- **`total_findings` and `severity_counts` are `null` when nobody looked.**
-  A run whose tools did not run no longer answers 0 findings. Update the CLI
-  and the server together.
 - The failed tests and the uncovered files of a run are sent to the server and
   stored.
 - The baseline of a commit is that of the complete run that started last, and

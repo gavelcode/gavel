@@ -25,7 +25,10 @@ make openapi-check                 # Fail if generated artifacts are stale
 
 Dependency direction is inward only: userinterface → application → domain.
 Infrastructure implements domain and application interfaces. `gavel judge`
-enforces the import rules declared in `.gavel/architecture.yml`.
+enforces the import rules declared in `.gavel/architecture.yml`. The contexts,
+their words and which ones may use which are in
+[`.gavel/context-map.yml`](.gavel/context-map.yml), drawn in
+[`docs/context-map.md`](docs/context-map.md).
 
 ## Code conventions
 

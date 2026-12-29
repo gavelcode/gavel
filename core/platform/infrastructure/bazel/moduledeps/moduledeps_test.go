@@ -117,3 +117,39 @@ func TestDetect_AnIncludedFileThatDoesNotExistIsNotAnError(t *testing.T) {
 
 	assert.True(t, detected(t, root)["rules_rs"])
 }
+
+func TestDeclarations_SaysInWhichFileEachModuleIsDeclared(t *testing.T) {
+	root := workspaceWith(t, map[string]string{
+		"MODULE.bazel":           `bazel_dep(name = "rules_go", version = "1")` + "\n" + `include("//:deps/rust.MODULE.bazel")` + "\n",
+		"deps/rust.MODULE.bazel": `bazel_dep(name = "rules_rs", version = "1")` + "\n",
+	})
+
+	declarations, err := moduledeps.Declarations(root)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"MODULE.bazel"}, declarations["rules_go"])
+	assert.Equal(t, []string{"deps/rust.MODULE.bazel"}, declarations["rules_rs"])
+}
+
+func TestDeclarations_ListsEveryDeclarationOfAModuleDeclaredMoreThanOnce(t *testing.T) {
+	root := workspaceWith(t, map[string]string{
+		"MODULE.bazel": `bazel_dep(name = "rules_go", version = "1")` + "\n" +
+			`bazel_dep(name = "rules_go", version = "2")` + "\n" +
+			`include("//:deps/go.MODULE.bazel")` + "\n",
+		"deps/go.MODULE.bazel": `bazel_dep(name = "rules_go", version = "1")` + "\n",
+	})
+
+	declarations, err := moduledeps.Declarations(root)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"MODULE.bazel", "MODULE.bazel", "deps/go.MODULE.bazel"}, declarations["rules_go"])
+}
+
+func TestDeclarations_AModuleFileThatCannotBeReadIsAnError(t *testing.T) {
+	root := workspaceWith(t, map[string]string{"MODULE.bazel/inside": "x"})
+
+	declarations, err := moduledeps.Declarations(root)
+
+	require.Error(t, err)
+	assert.Nil(t, declarations)
+}

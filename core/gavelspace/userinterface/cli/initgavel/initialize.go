@@ -20,7 +20,6 @@ const (
 	gavelBazelrc        = ".gavel/gavel.bazelrc"
 	gavelModule         = ".gavel/gavel.MODULE.bazel"
 	architectureFile    = ".gavel/architecture.yml"
-	defaultConfigPath   = ".gavel/gavel.yaml"
 	totalPhases         = 3
 	defaultProjectLabel = "gavel-project"
 )
@@ -66,20 +65,17 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	if err != nil {
 		return err
 	}
-	configPath := opts.Config
-	if configPath == "" {
-		configPath = defaultConfigPath
-	}
+	placement := handler.Declaration(workspace, opts.Config)
 
 	var command initworkspace.Command
 	if opts.From != "" {
 		command, err = reapplying(workspace, opts)
 	} else {
-		if declaredAt, declared := handler.IsDeclared(workspace, opts.Config); declared && !opts.Force {
+		if placement.Declared && !opts.Force {
 			if err := printConfigPhase(writer); err != nil {
 				return err
 			}
-			return write(writer, ui.ExistingConfig(declaredAt, writtenByForce(declaredAt, opts.Config)))
+			return write(writer, ui.ExistingConfig(placement.DeclaredAt, placement.WrittenTo))
 		}
 		command, err = asking(workspace, opts, questions)
 	}
@@ -92,22 +88,15 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	}
 	result, err := handler.Execute(cmd.Context(), command)
 	if err != nil {
-		if wErr := write(writer, ui.PhaseItem(configPath, "FAILED", false)); wErr != nil {
+		if wErr := write(writer, ui.PhaseItem(placement.WrittenTo, "FAILED", false)); wErr != nil {
 			return wErr
 		}
 		return err
 	}
 	if result.AlreadyDeclared {
-		return write(writer, ui.ExistingConfig(result.ConfigPath, writtenByForce(result.ConfigPath, opts.Config)))
+		return write(writer, ui.ExistingConfig(result.ConfigPath, result.WrittenWithForce))
 	}
 	return printResult(writer, result)
-}
-
-func writtenByForce(declaredAt, explicit string) string {
-	if explicit != "" {
-		return declaredAt
-	}
-	return defaultConfigPath
 }
 
 func reapplying(workspace string, opts Options) (initworkspace.Command, error) {
@@ -194,8 +183,8 @@ func printResult(writer io.Writer, result initworkspace.Result) error {
 	if err := write(writer, ui.PhaseItem("MODULE.bazel", fileStatus(result.Modified, "MODULE.bazel", "WRITTEN"), true)); err != nil {
 		return err
 	}
-	for _, binary := range result.Binaries {
-		if err := write(writer, ui.PhaseItem(binary, "ADDED", true)); err != nil {
+	for _, module := range result.Modules {
+		if err := write(writer, ui.PhaseItem(module, "ADDED", true)); err != nil {
 			return err
 		}
 	}

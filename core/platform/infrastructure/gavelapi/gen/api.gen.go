@@ -537,9 +537,9 @@ type CreatedToken struct {
 }
 
 type CreatedUser struct {
-	Email openapi_types.Email `json:"email"`
-	Id    openapi_types.UUID  `json:"id"`
-	Role  CreatedUserRole     `json:"role"`
+	Email string             `json:"email"`
+	Id    openapi_types.UUID `json:"id"`
+	Role  CreatedUserRole    `json:"role"`
 }
 
 type CreatedUserRole string
@@ -794,10 +794,11 @@ type MaxViolationsStrategy struct {
 }
 
 type Me struct {
-	DisplayName        string              `json:"display_name"`
-	Email              openapi_types.Email `json:"email"`
-	Id                 openapi_types.UUID  `json:"id"`
-	MustChangePassword bool                `json:"must_change_password"`
+	DisplayName string `json:"display_name"`
+
+	Email              string             `json:"email"`
+	Id                 openapi_types.UUID `json:"id"`
+	MustChangePassword bool               `json:"must_change_password"`
 
 	Permissions []MePermissions    `json:"permissions"`
 	Role        MeRole             `json:"role"`
@@ -1003,11 +1004,12 @@ type UserList struct {
 }
 
 type UserSummary struct {
-	CreatedAt   time.Time           `json:"created_at"`
-	DisplayName string              `json:"display_name"`
-	Email       openapi_types.Email `json:"email"`
-	Id          openapi_types.UUID  `json:"id"`
-	IsActive    bool                `json:"is_active"`
+	CreatedAt   time.Time `json:"created_at"`
+	DisplayName string    `json:"display_name"`
+
+	Email    string             `json:"email"`
+	Id       openapi_types.UUID `json:"id"`
+	IsActive bool               `json:"is_active"`
 
 	Pending bool            `json:"pending"`
 	Role    UserSummaryRole `json:"role"`

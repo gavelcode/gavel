@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 )
@@ -109,7 +110,21 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		view.UnjudgeableProjects = need.Projects()
 		view.ArchPolicyError = "it does not exist, and " + need.Sentence() + ": write it, or " + need.TakeOut()
 	}
+	if view.ArchPolicyError != "" {
+		view.ArchPolicyStops = stoppedRuns(view.UnjudgeableProjects, len(view.Projects))
+	}
 	return Result{ConfigPath: found.ConfigPath, View: view, Declaration: declared}, nil
+}
+
+func stoppedRuns(unjudgeable []string, projects int) string {
+	switch {
+	case len(unjudgeable) == 0:
+		return "gavel judge does not run until it is fixed"
+	case len(unjudgeable) >= projects:
+		return "gavel judge does not run for any project until it is fixed"
+	default:
+		return "gavel judge does not run for " + strings.Join(unjudgeable, ", ") + " until it is fixed, nor without --project; the other projects can be judged one at a time with --project"
+	}
 }
 
 func indexByName(projects []declaredproject.Project, name string) int {

@@ -24,10 +24,11 @@ type UncheckedLanguage struct {
 type Result struct {
 	AlreadyDeclared     bool
 	ConfigPath          string
+	WrittenWithForce    string
 	Name                string
 	Projects            []ProjectSummary
 	Aspects             []string
-	Binaries            []string
+	Modules             []string
 	Modified            map[string]bool
 	Architecture        ArchitectureState
 	WithoutArchitecture []UncheckedLanguage

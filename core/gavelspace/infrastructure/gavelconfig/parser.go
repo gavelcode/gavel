@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
+	"github.com/usegavel/gavel/core/platform/infrastructure/yamldocument"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -32,6 +33,9 @@ func Parse(data []byte) (declaration.Declaration, error) {
 	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&dto); err != nil {
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+	}
+	if err := yamldocument.RefuseMore(decoder); err != nil {
 		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}
 	if err := noteWrittenGates(data, &dto); err != nil {

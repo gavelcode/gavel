@@ -55,14 +55,16 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("save user: %w", err)
 	}
 	return Result{
-		UserID:      newUser.ID().String(),
-		TenantID:    newUser.TenantID().String(),
-		Email:       newUser.Email().String(),
-		DisplayName: newUser.DisplayName(),
-		Role:        newUser.Role().String(),
-		Admitted:    foundTenant.Admits(newUser),
-		Pending:     newUser.IsPending(),
-		ActiveSince: foundTenant.AdmittingSince(newUser),
-		Events:      event.EventsFromDomain(events),
+		UserID:             newUser.ID().String(),
+		TenantID:           newUser.TenantID().String(),
+		Email:              newUser.Email().String(),
+		DisplayName:        newUser.DisplayName(),
+		Role:               newUser.Role().String(),
+		Admitted:           foundTenant.Admits(newUser),
+		PersonActive:       newUser.IsActive(),
+		OrganizationActive: foundTenant.Status().IsActive(),
+		Pending:            newUser.IsPending(),
+		ActiveSince:        foundTenant.AdmittingSince(newUser),
+		Events:             event.EventsFromDomain(events),
 	}, nil
 }

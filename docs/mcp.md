@@ -85,7 +85,7 @@ and the GitHub check print; the codes are in `clispec/v1/clispec.yaml`.
 | `gavel_validate` | Check that `gavel.yaml`, the Bazel files and `architecture.yml` can be used, with what to do for each problem |
 | `gavel_trends` | Show analysis history (coverage and findings over time); the server token needs the `read` scope |
 | `gavel_arch` | Report architecture (layer) violations for a project |
-| `gavel_init` | Initialize Gavel in a workspace |
+| `gavel_init` | Initialize Gavel from an existing `gavel.yaml`: replaces `.gavel/gavel.yaml` (or the file named by `config`) and may create `.gavel/architecture.yml`; `from` and `config` both set to the root `gavel.yaml` re-apply it in place |
 
 ## Exposed resources
 

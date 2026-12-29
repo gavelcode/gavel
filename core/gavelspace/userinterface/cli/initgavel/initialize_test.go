@@ -134,10 +134,14 @@ func (i installer) Install(string, []string, ...loadgavelspace.BridgeView) (map[
 	return modified, i.installErr
 }
 
+func (installer) ModulesFor(string, []string) ([]string, error) {
+	return []string{"gavel_tools_go"}, nil
+}
+
 type catalog struct{}
 
-func (catalog) Catalog([]string) ([]string, []string) {
-	return []string{"golangci_lint_aspect"}, []string{"golangci_lint_binary"}
+func (catalog) Catalog([]string) []string {
+	return []string{"golangci_lint_aspect"}
 }
 func (catalog) ToolsForLanguage(language string) []string {
 	if language == "go" {
@@ -207,7 +211,8 @@ func TestRun_FromConfig(t *testing.T) {
 	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
 
 	require.NoError(t, err)
-	for _, wanted := range []string{"INIT", "CONFIG", "WRITTEN", "BAZEL", "MODULE", "test-project", "api", "//api/...", "SO ORDERED", "golangci_lint_aspect", "golangci_lint_binary", ".bazelrc", "WRITTEN"} {
+	assert.NotContains(t, output, "golangci_lint_binary")
+	for _, wanted := range []string{"INIT", "CONFIG", "WRITTEN", "BAZEL", "MODULE", "test-project", "api", "//api/...", "SO ORDERED", "golangci_lint_aspect", "gavel_tools_go", ".bazelrc", "WRITTEN"} {
 		assert.Contains(t, output, wanted)
 	}
 	assert.Empty(t, env.asked)

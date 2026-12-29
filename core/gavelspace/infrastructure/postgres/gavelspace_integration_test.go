@@ -275,7 +275,7 @@ func TestFinderListReturnsErrorOnCancelledContext(t *testing.T) {
 
 	_, _, err := finder.List(ctx, testTenantID, 10, 0)
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "count gavelspaces")
+	assert.Contains(t, err.Error(), "read of the gavelspace list")
 }
 
 func TestFinderGetByName(t *testing.T) {

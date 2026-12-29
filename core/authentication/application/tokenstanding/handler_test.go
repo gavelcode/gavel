@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
@@ -157,4 +158,50 @@ func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, nil, scene.tokens, lister) })
 	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, scene.world.Credentials, nil, lister) })
 	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, scene.world.Credentials, scene.tokens, nil) })
+}
+
+func TestExecuteSaysWhatTheTokensOfThePersonAreWaitingFor(t *testing.T) {
+	cases := map[string]struct {
+		prepare func(t *testing.T, world authenticationtest.World, owner user.User)
+		want    tokenstanding.Missing
+	}{
+		"nothing": {
+			prepare: func(*testing.T, authenticationtest.World, user.User) {},
+		},
+		"the person is not active": {
+			prepare: func(t *testing.T, world authenticationtest.World, owner user.User) {
+				t.Helper()
+				world.Deactivate(t, owner)
+			},
+			want: tokenstanding.Missing{PersonNotActive: true},
+		},
+		"the organization is not active": {
+			prepare: func(t *testing.T, world authenticationtest.World, _ user.User) {
+				t.Helper()
+				world.Suspend(t)
+			},
+			want: tokenstanding.Missing{OrganizationNotActive: true},
+		},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			scene := newScene(t)
+			owner := scene.world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
+			scenario.prepare(t, scene.world, owner)
+
+			result := scene.ask(t, owner.ID(), testTime.Add(time.Minute))
+
+			assert.Equal(t, scenario.want, result.Missing)
+		})
+	}
+}
+
+func TestExecuteSaysThatThePasswordIsWhatTheTokensWaitFor(t *testing.T) {
+	scene := newScene(t)
+	owner := scene.world.Member(t, "alice@example.com", uservo.RoleAdmin, true)
+	scene.world.Suspend(t)
+
+	result := scene.ask(t, owner.ID(), testTime.Add(time.Minute))
+
+	assert.Equal(t, tokenstanding.Missing{OrganizationNotActive: true, PasswordToChange: true}, result.Missing)
 }

@@ -35,6 +35,8 @@ func TestExecuteFindsTheMemberOfATenantByEmail(t *testing.T) {
 	assert.Equal(t, created.AdminUserID, found.UserID)
 	assert.Equal(t, "admin", found.Role)
 	assert.True(t, found.Admitted)
+	assert.True(t, found.PersonActive)
+	assert.True(t, found.OrganizationActive)
 	assert.Equal(t, testTime, found.ActiveSince)
 }
 

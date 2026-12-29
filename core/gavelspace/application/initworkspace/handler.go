@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 )
 
 type Handler struct {
@@ -32,9 +33,19 @@ func NewHandler(deps Dependencies) *Handler {
 	return &Handler{deps: deps}
 }
 
-func (h *Handler) IsDeclared(workspace, configPath string) (string, bool) {
+type Placement struct {
+	Declared   bool
+	DeclaredAt string
+	WrittenTo  string
+}
+
+func (h *Handler) Declaration(workspace, configPath string) Placement {
 	path, exists := h.deps.Files.Locate(workspace, configPath)
-	return shown(workspace, path), exists
+	return Placement{
+		Declared:   exists,
+		DeclaredAt: shown(workspace, path),
+		WrittenTo:  shown(workspace, h.target(workspace, configPath)),
+	}
 }
 
 func (h *Handler) Execute(ctx context.Context, command Command) (Result, error) {
@@ -45,9 +56,9 @@ func (h *Handler) Execute(ctx context.Context, command Command) (Result, error) 
 }
 
 func (h *Handler) start(command Command) (Result, error) {
-	declaredAt, exists := h.IsDeclared(command.workspace, command.configPath)
-	if exists && !command.overwriting {
-		return Result{AlreadyDeclared: true, ConfigPath: declaredAt, Name: command.name.String()}, nil
+	placement := h.Declaration(command.workspace, command.configPath)
+	if placement.Declared && !command.overwriting {
+		return Result{AlreadyDeclared: true, ConfigPath: placement.DeclaredAt, WrittenWithForce: placement.WrittenTo, Name: command.name.String()}, nil
 	}
 	path := h.target(command.workspace, command.configPath)
 
@@ -61,7 +72,7 @@ func (h *Handler) start(command Command) (Result, error) {
 		return Result{}, err
 	}
 
-	modified, err := h.install(command.workspace, languages, nil)
+	modified, modules, err := h.install(command.workspace, languages, nil)
 	if err != nil {
 		return Result{}, err
 	}
@@ -71,7 +82,7 @@ func (h *Handler) start(command Command) (Result, error) {
 	if err := h.deps.Files.Write(path, proposed); err != nil {
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, shown(command.workspace, path), err)
 	}
-	return h.report(command.workspace, path, command.name.String(), summaries, languages, modified, plan, true), nil
+	return h.report(command.workspace, path, command.name.String(), summaries, languages, modified, modules, plan, true), nil
 }
 
 func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) {
@@ -92,7 +103,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 	}
 
 	tooling := declared.Tooling()
-	modified, err := h.install(command.workspace, tooling, bridgesOf(loaded.View))
+	modified, modules, err := h.install(command.workspace, tooling, bridgesOf(loaded.View))
 	if err != nil {
 		return Result{}, err
 	}
@@ -102,7 +113,7 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 	if err := h.deps.Files.Copy(command.source, path); err != nil {
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, shown(command.workspace, path), err)
 	}
-	return h.report(command.workspace, path, loaded.View.GavelspaceName, summariesOf(loaded.View), tooling, modified, plan, false), nil
+	return h.report(command.workspace, path, loaded.View.GavelspaceName, summariesOf(loaded.View), tooling, modified, modules, plan, false), nil
 }
 
 func (h *Handler) load(ctx context.Context, command Command) (loadgavelspace.Result, error) {
@@ -117,23 +128,27 @@ func (h *Handler) load(ctx context.Context, command Command) (loadgavelspace.Res
 	return loaded, nil
 }
 
-func (h *Handler) install(workspace string, tooling []string, bridges []loadgavelspace.BridgeView) (map[string]bool, error) {
+func (h *Handler) install(workspace string, tooling []string, bridges []loadgavelspace.BridgeView) (map[string]bool, []string, error) {
 	modified, err := h.deps.Installer.Install(workspace, tooling, bridges...)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInstallBazelFiles, err)
+		return nil, nil, fmt.Errorf("%w: %w", ErrInstallBazelFiles, err)
 	}
-	return modified, nil
+	modules, err := h.deps.Installer.ModulesFor(workspace, tooling)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: the modules written: %w", ErrInstallBazelFiles, err)
+	}
+	return modified, modules, nil
 }
 
-func (h *Handler) report(workspace, path, name string, projects []ProjectSummary, tooling []string, modified map[string]bool, plan architecturePlan, leavingOut bool) Result {
-	aspects, binaries := h.deps.Catalog.Catalog(tooling)
+func (h *Handler) report(workspace, path, name string, projects []ProjectSummary, tooling []string, modified map[string]bool, modules []string, plan architecturePlan, leavingOut bool) Result {
+	aspects := h.deps.Catalog.Catalog(tooling)
 	without, leftOut := h.unchecked(plan, leavingOut)
 	return Result{
 		ConfigPath:          shown(workspace, path),
 		Name:                name,
 		Projects:            projects,
 		Aspects:             aspects,
-		Binaries:            binaries,
+		Modules:             modules,
 		Modified:            modified,
 		Architecture:        plan.state(),
 		WithoutArchitecture: without,
@@ -143,7 +158,7 @@ func (h *Handler) report(workspace, path, name string, projects []ProjectSummary
 
 func (h *Handler) target(workspace, configPath string) string {
 	if configPath == "" {
-		return filepath.Join(workspace, filepath.FromSlash(defaultDeclaration))
+		return filepath.Join(workspace, filepath.FromSlash(declaration.DefaultPath))
 	}
 	path, _ := h.deps.Files.Locate(workspace, configPath)
 	return path

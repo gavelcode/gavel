@@ -10,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
 )
 
 //go:embed bazelrc.tmpl
@@ -36,8 +37,16 @@ func NewInstaller() *Installer {
 	return &Installer{}
 }
 
-func (i *Installer) Catalog(tooling []string) ([]string, []string) {
-	return catalog.AspectNames(tooling), catalog.BinaryNames(tooling)
+func (i *Installer) Catalog(tooling []string) []string {
+	return catalog.AspectNames(tooling)
+}
+
+func (i *Installer) ModulesFor(workspace string, tooling []string) ([]string, error) {
+	declarations, err := moduledeps.Declarations(workspace)
+	if err != nil {
+		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+	}
+	return modulesToWrite(tooling, declarations), nil
 }
 
 func (i *Installer) Languages() []string {

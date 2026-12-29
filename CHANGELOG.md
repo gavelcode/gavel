@@ -194,6 +194,21 @@
   judged workspace, not from where `gavel` was started. "No test ran" names the
   size and tag filters in force. A `verdict.json` that is not a verdict is
   unreadable, not a pass.
+- **A module is declared once.** `gavel init` writes in
+  `.gavel/gavel.MODULE.bazel` only the `bazel_dep` that no other module file
+  declares, and no longer adds `gavel_tools` when an included file has it;
+  `gavel validate` reports a module declared twice, naming the files, where
+  Bazel would refuse the workspace. `gavel init` lists the modules it wrote,
+  not the tool binaries it adds nowhere.
+- **`gavel validate --config=<file>` advises creating that file,** and
+  `gavel init` and `gavel validate` agree on where the declaration goes. An
+  unreadable folder no longer turns a layer into a library; a second YAML
+  document in `gavel.yaml` or `architecture.yml` is refused instead of ignored.
+- **`gavel projects` answers when a baseline cannot be read.** The project says
+  `baseline_error`, the others are answered, the document is printed and the
+  exit code is still a failure. `gavel config` and `gavel projects` say in
+  `architecture_stops` which runs an unusable `architecture.yml` stops. The
+  help of `gavel` names the languages of the catalog.
 
 - **The output says why nothing is new, and who looked.** An absolute run
   writes "not compared: absolute run" instead of "0 new" (`newness` has
@@ -456,6 +471,15 @@
   worked again once the person was active. It now revokes every token that is
   not revoked or expired and says how many, which could not be revoked and how
   the rest stand (working, on hold, refused).
+- **`user set-password` says only what it knows about the tokens.** When it
+  could not count or revoke them it printed that there was no token next to
+  the error; now it says they could not be counted and, with `--revoke-tokens`,
+  that some may still be alive. For refused tokens it says exactly what they
+  wait for: the person active, the organization active and the password
+  changed.
+- **Fixed: one person with an email that is no longer valid does not take
+  `GET /admin/users` down,** nor `PATCH /admin/users/{id}`, `GET /me` or the
+  other answers that carry a stored email: they answer the email as stored.
 - **Fixed: the lists of projects and pleadings answer 500, not 400,** when a
   stored default branch, commit or run branch cannot be read.
 - **Fixed: the total and the page of a list agree.** Pleadings, members and
@@ -931,6 +955,10 @@
   Same `read` scope as `GET /findings`.
 
 ### MCP
+
+- **`gavel_init` says what it replaces and takes a `config`.** A workspace
+  declared by the root `gavel.yaml` is re-applied in place with `from` and
+  `config` both set to it.
 
 - **A finding without a line is shown as its path,** in the MCP tools and in
   the search results of the API, not as `path:0`.

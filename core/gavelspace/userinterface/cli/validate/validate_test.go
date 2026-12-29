@@ -134,6 +134,17 @@ func TestValidateDoesNotMentionLibrariesWhenThereAreIssues(t *testing.T) {
 	assert.NotContains(t, out, "matches no folder")
 }
 
+func TestValidateOfAMissingDeclarationThatWasAskedForAdvisesInitForThatFile(t *testing.T) {
+	path := "/repo/ci/gavel.yaml"
+	read := &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+	loader := &stubLoader{err: fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError(path, read))}
+
+	out, err := execute(t, stubVerifier{}, loader, "--config", "ci/gavel.yaml")
+
+	require.Error(t, err)
+	assert.Contains(t, out, "Run gavel init --config=ci/gavel.yaml to create it.")
+}
+
 func TestValidateOfAMissingDeclarationAdvisesInit(t *testing.T) {
 	out, err := execute(t, stubVerifier{}, missingLoader())
 

@@ -17,6 +17,7 @@ type Issue struct {
 
 type Result struct {
 	ConfigPath string
+	Repair     string
 	Issues     []Issue
 	Libraries  []string
 }

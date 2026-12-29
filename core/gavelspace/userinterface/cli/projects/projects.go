@@ -1,34 +1,23 @@
 package projects
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
 )
 
 type WorkspaceResolver func() (string, error)
-
-type BaselineCounts struct {
-	Findings        int
-	Violations      int
-	Known           bool
-	FindingsKnown   bool
-	ViolationsKnown bool
-}
-
-type BaselineSummary interface {
-	CountsOf(ctx context.Context, tenantID, projectID string) (BaselineCounts, error)
-}
 
 type outputDTO struct {
 	Server            string           `json:"server,omitempty"`
 	Projects          []projectDTO     `json:"projects"`
 	Architecture      *architectureDTO `json:"architecture,omitempty"`
 	Unjudgeable       []string         `json:"unjudgeable_projects,omitempty"`
+	ArchitectureStops string           `json:"architecture_stops,omitempty"`
 	ArchitectureError string           `json:"architecture_error,omitempty"`
 }
 
@@ -39,6 +28,8 @@ type projectDTO struct {
 	Languages []string    `json:"languages"`
 	Gate      gateDTO     `json:"quality_gate"`
 	Baseline  baselineDTO `json:"baseline"`
+
+	BaselineError string `json:"baseline_error,omitempty"`
 }
 
 type gateDTO struct {
@@ -80,12 +71,9 @@ type denyDTO struct {
 	Deny   []string `json:"deny"`
 }
 
-func NewCommand(resolveWorkspace WorkspaceResolver, open *openworkspace.Handler, summary BaselineSummary) *cobra.Command {
-	if open == nil {
-		panic("projects: openworkspace handler must not be nil")
-	}
-	if summary == nil {
-		panic("projects: baseline summary must not be nil")
+func NewCommand(resolveWorkspace WorkspaceResolver, show *showprojects.Handler) *cobra.Command {
+	if show == nil {
+		panic("projects: showprojects handler must not be nil")
 	}
 	var opts Options
 	cmd := &cobra.Command{
@@ -93,31 +81,32 @@ func NewCommand(resolveWorkspace WorkspaceResolver, open *openworkspace.Handler,
 		Short: "List configured projects with quality gates and baselines",
 		Long:  `Read gavel.yaml and baseline data, output project details as JSON.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, opts, resolveWorkspace, open, summary)
+			return run(cmd, opts, resolveWorkspace, show)
 		},
 	}
 	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
-func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, open *openworkspace.Handler, summary BaselineSummary) error {
+func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, show *showprojects.Handler) error {
 	workspace, err := resolveWorkspace()
 	if err != nil {
 		return err
 	}
 
-	query, err := openworkspace.NewQuery(workspace, openworkspace.WithConfigPath(opts.Config), openworkspace.WithServer(opts.ServerURL, opts.ServerToken))
+	query, err := showprojects.NewQuery(workspace, showprojects.WithConfigPath(opts.Config), showprojects.WithServer(opts.ServerURL, opts.ServerToken))
 	if err != nil {
 		return err
 	}
-	opened, err := open.Execute(cmd.Context(), query)
+	shown, err := show.Execute(cmd.Context(), query)
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	view := opened.View
+	view := shown.View
 	var projects []projectDTO
-	for _, proj := range view.Projects {
+	for _, entry := range shown.Projects {
+		proj := entry.Project
 		var rules []ruleDTO
 		for _, gate := range proj.GateRules {
 			rules = append(rules, ruleDTO{
@@ -129,10 +118,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, o
 				MinDelta:    gate.MinDelta,
 			})
 		}
-		counts, err := summary.CountsOf(cmd.Context(), view.TenantID, proj.ID)
-		if err != nil {
-			return fmt.Errorf("baseline of %s: %w", proj.Name, err)
-		}
+		counts := entry.Baseline.Counts
 		projects = append(projects, projectDTO{
 			Name:      proj.Name,
 			Pattern:   proj.TargetPattern,
@@ -146,10 +132,11 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, o
 				FindingsCount:   counts.Findings,
 				ViolationsCount: counts.Violations,
 			},
+			BaselineError: entry.Baseline.Unreadable,
 		})
 	}
 
-	out := outputDTO{Server: view.ServerURL, Projects: projects, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects}
+	out := outputDTO{Server: view.ServerURL, Projects: projects, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects, ArchitectureStops: view.ArchPolicyStops}
 	if len(view.Projects) > 0 && view.ArchPolicy != nil {
 		activeProj := view.ArchPolicy
 		var layers []layerDTO
@@ -165,5 +152,11 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, o
 
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	enc.SetIndent("", "  ")
-	return enc.Encode(out)
+	if err := enc.Encode(out); err != nil {
+		return fmt.Errorf("write the projects: %w", err)
+	}
+	if unreadable := shown.UnreadableBaselines(); len(unreadable) > 0 {
+		return fmt.Errorf("the baseline cannot be read of %s", strings.Join(unreadable, "; "))
+	}
+	return nil
 }

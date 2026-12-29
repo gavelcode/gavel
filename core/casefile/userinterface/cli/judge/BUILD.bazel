@@ -71,6 +71,7 @@ go_test(
         "//core/gavelspace/infrastructure/gavelconfig",
         "//core/gavelspace/infrastructure/projectregistry",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/infrastructure/bazel/runner",
         "//core/project/application/create",
         "//core/project/application/getpolicy",
         "//core/project/application/updatequalitygate",

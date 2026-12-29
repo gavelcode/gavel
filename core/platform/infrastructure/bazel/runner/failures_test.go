@@ -1,4 +1,4 @@
-package runner
+package runner_test
 
 import (
 	"context"
@@ -12,6 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
 func failureStream(t *testing.T, events ...map[string]any) func(string, []string) {
@@ -48,10 +50,10 @@ func TestRunAnalysis_ABuildThatFailedNamesTheTargetAndTheFirstErrorsOfTheCompile
 		runHook: failureStream(t, failedAction("//internal/domain/customer:customer", "file://"+stderr)),
 	}
 
-	result, err := runAnalysis(t.Context(), fake, analysisConfig("//internal/..."))
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//internal/..."))
 
 	require.NoError(t, err, "a build that failed is a result that says what failed")
-	var failed BuildFailedError
+	var failed runner.BuildFailedError
 	require.ErrorAs(t, result.BuildWarning, &failed)
 	require.Len(t, failed.Targets, 1)
 	assert.Equal(t, "//internal/domain/customer:customer", failed.Targets[0].Label)
@@ -79,10 +81,10 @@ func TestRunAnalysis_ABuildFileThatCannotBeReadIsNamedWithItsFileAndLine(t *test
 		runHook: failureStream(t, progress, consequence),
 	}
 
-	result, err := runAnalysis(t.Context(), fake, analysisConfig("//core/..."))
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
 
 	require.NoError(t, err)
-	var failed BuildFailedError
+	var failed runner.BuildFailedError
 	require.ErrorAs(t, result.BuildWarning, &failed)
 	assert.Equal(t, []string{"/ws/core/BUILD.bazel:14:1: name 'go_librari' is not defined (did you mean 'go_library'?)"}, failed.Problems)
 	assert.Equal(t, "the build failed: /ws/core/BUILD.bazel:14:1: name 'go_librari' is not defined (did you mean 'go_library'?)", result.BuildWarning.Error())
@@ -99,10 +101,10 @@ func TestRunAnalysis_ATargetThatFailedInSeveralActionsIsNamedOnce(t *testing.T) 
 		runHook: failureStream(t, failedAction("//a:lib", "file://"+first), failedAction("//a:lib", "file://"+second)),
 	}
 
-	result, err := runAnalysis(t.Context(), fake, analysisConfig("//a/..."))
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//a/..."))
 
 	require.NoError(t, err)
-	var failed BuildFailedError
+	var failed runner.BuildFailedError
 	require.ErrorAs(t, result.BuildWarning, &failed)
 	require.Len(t, failed.Targets, 1)
 	assert.Equal(t, []string{"a.go:1:1: first", "b.go:2:2: second"}, failed.Targets[0].Errors)
@@ -120,7 +122,7 @@ func TestRunAnalysis_ATestThatFailedIsNamed(t *testing.T) {
 	config := analysisConfig("//core/...")
 	config.IncludeCoverage = true
 
-	result, err := runAnalysis(t.Context(), fake, config)
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), config)
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"//core:a_test", "//core:b_test"}, result.FailedTests)
@@ -135,9 +137,9 @@ func TestRunAnalysis_APatternThatMatchesNothingIsAProblemOfTheProject(t *testing
 		}),
 	}
 
-	_, err := runAnalysis(t.Context(), fake, analysisConfig("//nothing/...", "-//nothing/gen/..."))
+	_, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//nothing/...", "-//nothing/gen/..."))
 
-	var failed RunFailedError
+	var failed runner.RunFailedError
 	require.ErrorAs(t, err, &failed)
 	assert.False(t, failed.OfTheWorkspace())
 	assert.Equal(t, "no target matches //nothing/...: check the pattern of the project in gavel.yaml", err.Error())
@@ -148,9 +150,9 @@ func TestRunAnalysis_APatternThatMatchesNothingIsAProblemOfTheProject(t *testing
 func TestRunAnalysis_WithoutBazelInThePathTheErrorSaysSo(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Err: fmt.Errorf("fork/exec: %w", exec.ErrNotFound)}}}
 
-	_, err := runAnalysis(t.Context(), fake, analysisConfig("//core/..."))
+	_, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
 
-	var failed RunFailedError
+	var failed runner.RunFailedError
 	require.ErrorAs(t, err, &failed)
 	assert.True(t, failed.OfTheWorkspace())
 	assert.Equal(t, "bazel was not found in the PATH: install Bazel (or Bazelisk) and try again", err.Error())
@@ -171,7 +173,7 @@ func TestRunAnalysis_ARunThatReachedItsTimeoutOrWasInterruptedSaysThat(t *testin
 		t.Run(name, func(t *testing.T) {
 			fake := &fakeRunner{results: []fakeResult{{Err: errors.New("signal: killed")}}}
 
-			_, err := runAnalysis(each.ctx(), fake, analysisConfig("//core/..."))
+			_, err := bazelOf(fake).RunAnalysis(each.ctx(), analysisConfig("//core/..."))
 
 			assert.EqualError(t, err, each.want)
 		})
@@ -181,9 +183,9 @@ func TestRunAnalysis_ARunThatReachedItsTimeoutOrWasInterruptedSaysThat(t *testin
 func TestRunAnalysis_AnyOtherFailureNamesTheFirstErrorOfBazelAndKeepsTheCommandForTheDetail(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("INFO: x\nERROR: something broke in the loading phase\nERROR: second\n"), Err: exitStatusError{2}}}}
 
-	_, err := runAnalysis(t.Context(), fake, analysisConfig("//core/..."))
+	_, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
 
-	var failed RunFailedError
+	var failed runner.RunFailedError
 	require.ErrorAs(t, err, &failed)
 	assert.Equal(t, "bazel failed: something broke in the loading phase", err.Error())
 	assert.Contains(t, failed.Detail(), "bazel build")

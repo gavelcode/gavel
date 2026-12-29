@@ -3,17 +3,27 @@ package runner
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 )
 
-type BazelTargetResolver struct {
+type Bazel struct {
 	runner CommandRunner
+	log    *slog.Logger
 }
 
-func NewBazelTargetResolver(cr CommandRunner) *BazelTargetResolver {
-	return &BazelTargetResolver{runner: cr}
+func NewBazel(commandRunner CommandRunner, log *slog.Logger) *Bazel {
+	if commandRunner == nil {
+		panic("runner: command runner must not be nil")
+	}
+	if log == nil {
+		panic("runner: logger must not be nil")
+	}
+	return &Bazel{runner: commandRunner, log: log}
 }
 
 func quoteQueryWord(word string) (string, bool) {
@@ -58,14 +68,14 @@ func containsAny(line string, messages []string) bool {
 	return false
 }
 
-func (r *BazelTargetResolver) FindOwnerTarget(ctx context.Context, workspace, file string) (string, error) {
+func (b *Bazel) FindOwnerTarget(ctx context.Context, workspace, file string) (string, error) {
 	word, ok := quoteQueryWord(file)
 	if !ok {
 		return "", fmt.Errorf("bazel query owner: %s contains both quote characters and cannot be written in a Bazel query", file)
 	}
 
 	queryArgs := withPlainText("query", word, "--output=package")
-	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", queryArgs...)
+	stdout, stderr, err := b.runner.Run(ctx, workspace, "bazel", queryArgs...)
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", runFailure(ctx, AnalysisConfig{}, queryArgs, err, string(stderr), buildFailures{})
@@ -84,7 +94,7 @@ func buildOwnerTarget(pkg string) string {
 	return "//" + pkg + ":all"
 }
 
-func (r *BazelTargetResolver) ReadsFile(ctx context.Context, workspace, ownerTarget, file string, selection map[string][]string, bridged bool) (bool, error) {
+func (b *Bazel) ReadsFile(ctx context.Context, workspace, ownerTarget, file string, selection map[string][]string, bridged bool) (bool, error) {
 	if bridged {
 		return true, nil
 	}
@@ -101,7 +111,7 @@ func (r *BazelTargetResolver) ReadsFile(ctx context.Context, workspace, ownerTar
 	}
 
 	queryArgs := withPlainText("query", fmt.Sprintf("%s intersect %s", listedIn(attributes, owner), label), "--output=label")
-	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", queryArgs...)
+	stdout, stderr, err := b.runner.Run(ctx, workspace, "bazel", queryArgs...)
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, runFailure(ctx, AnalysisConfig{}, queryArgs, err, string(stderr), buildFailures{})
@@ -120,4 +130,11 @@ func listedIn(attributes []string, owner string) string {
 		return listed[0]
 	}
 	return "(" + strings.Join(listed, " union ") + ")"
+}
+
+func (b *Bazel) removeScratch(ctx context.Context, buildEventFile string) {
+	folder := filepath.Dir(buildEventFile)
+	if err := os.RemoveAll(folder); err != nil {
+		b.log.WarnContext(ctx, "could not remove the scratch folder of a bazel run", "folder", folder, "error", err)
+	}
 }

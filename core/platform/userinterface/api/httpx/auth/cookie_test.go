@@ -50,7 +50,7 @@ func TestSessionCookieClear(t *testing.T) {
 
 func TestSessionCookieRead(t *testing.T) {
 	cookie := auth.SessionCookie{Name: "session"}
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	req.AddCookie(&http.Cookie{Name: "session", Value: "my-token"})
 
 	assert.Equal(t, "my-token", cookie.Read(req))
@@ -58,7 +58,7 @@ func TestSessionCookieRead(t *testing.T) {
 
 func TestSessionCookieReadMissing(t *testing.T) {
 	cookie := auth.SessionCookie{Name: "session"}
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 
 	assert.Equal(t, "", cookie.Read(req))
 }

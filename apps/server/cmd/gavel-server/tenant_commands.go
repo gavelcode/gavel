@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"log/slog"
 	"os"
 	"time"
@@ -44,18 +45,18 @@ func provisionTenantCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer func() { _ = dbConn.Close() }()
+			defer closeDatabase(logger, dbConn)
 
 			password, generated, err := firstadmin.ResolvePassword(adminPassword, rand.Reader)
 			if err != nil {
-				return err
+				return fmt.Errorf("resolve the password of the first administrator: %w", err)
 			}
 
 			handler := newProvisioning(dbConn)
 			provisionCmd, err := tenantprovision.NewCommand(
 				tenantSlug, displayName, adminEmail, adminName, password, time.Now().UTC())
 			if err != nil {
-				return err
+				return fmt.Errorf("build the provision-tenant command: %w", err)
 			}
 			result, err := handler.Execute(cmd.Context(), provisionCmd)
 			if err != nil {
@@ -91,11 +92,11 @@ func suspendTenantCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer func() { _ = dbConn.Close() }()
+			defer closeDatabase(logger, dbConn)
 
 			suspendCmd, err := tenantsuspend.NewCommand(tenantSlug, time.Now().UTC())
 			if err != nil {
-				return err
+				return fmt.Errorf("build the suspend-tenant command: %w", err)
 			}
 			result, err := tenantsuspend.NewHandler(pgorg.NewTenantRepo(dbConn)).Execute(cmd.Context(), suspendCmd)
 			if err != nil {
@@ -121,11 +122,11 @@ func activateTenantCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer func() { _ = dbConn.Close() }()
+			defer closeDatabase(logger, dbConn)
 
 			activateCmd, err := tenantactivate.NewCommand(tenantSlug, time.Now().UTC())
 			if err != nil {
-				return err
+				return fmt.Errorf("build the activate-tenant command: %w", err)
 			}
 			result, err := tenantactivate.NewHandler(pgorg.NewTenantRepo(dbConn)).Execute(cmd.Context(), activateCmd)
 			if err != nil {
@@ -143,17 +144,20 @@ func activateTenantCmd() *cobra.Command {
 func openOperatorDB(ctx context.Context) (*database.DB, *slog.Logger, error) {
 	cfg, err := config.Load()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("load the server configuration: %w", err)
 	}
-	dbConn, err := openAndMigrateDB(ctx, cfg)
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	dbConn, err := openAndMigrateDB(ctx, cfg, logger)
 	if err != nil {
 		return nil, nil, err
 	}
-	return dbConn, slog.New(slog.NewTextHandler(os.Stderr, nil)), nil
+	return dbConn, logger, nil
 }
 
 func mustMarkRequired(command *cobra.Command, names ...string) {
 	for _, flagName := range names {
-		_ = command.MarkFlagRequired(flagName)
+		if err := command.MarkFlagRequired(flagName); err != nil {
+			panic(fmt.Sprintf("mark the flag %q of %q as required: %v", flagName, command.Name(), err))
+		}
 	}
 }

@@ -157,7 +157,7 @@ func TestSelectedAspects_OrdersLanguagesDeterministically(t *testing.T) {
 func TestSelectedAspects_ErrorsOnUnknownTool(t *testing.T) {
 	_, err := catalog.SelectedAspects(map[string][]string{"go": {"clang-tidy"}}, nil)
 
-	assert.ErrorContains(t, err, "clang-tidy")
+	require.ErrorContains(t, err, "clang-tidy")
 	assert.ErrorContains(t, err, "go")
 }
 
@@ -289,7 +289,7 @@ func TestParseCatalog_RejectsVariantMissingRequiredField(t *testing.T) {
 
 			_, err := catalog.ParseCatalog([]byte(yaml))
 
-			assert.ErrorContains(t, err, "variant")
+			require.ErrorContains(t, err, "variant")
 			assert.ErrorContains(t, err, missing)
 		})
 	}
@@ -435,7 +435,7 @@ func TestParseCatalog_RejectsALanguageNamedCommon(t *testing.T) {
 
 	_, err := catalog.ParseCatalog([]byte(yaml))
 
-	assert.ErrorContains(t, err, "common")
+	require.ErrorContains(t, err, "common")
 	assert.ErrorContains(t, err, "reserved")
 }
 
@@ -444,7 +444,7 @@ func TestParseCatalog_RejectsCommonToolWithVariants(t *testing.T) {
 
 	_, err := catalog.ParseCatalog([]byte(yaml))
 
-	assert.ErrorContains(t, err, "nocomments")
+	require.ErrorContains(t, err, "nocomments")
 	assert.ErrorContains(t, err, "variants")
 }
 

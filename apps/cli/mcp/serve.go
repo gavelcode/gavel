@@ -8,9 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/spf13/cobra"
 
 	casefilemcp "github.com/usegavel/gavel/core/casefile/userinterface/mcp"
 	gavelspacemcp "github.com/usegavel/gavel/core/gavelspace/userinterface/mcp"
@@ -82,7 +81,10 @@ func run(cmd *cobra.Command, version string) error {
 	workspace := os.Getenv("GAVEL_WORKSPACE")
 	cli := executor.New(workspace)
 	server := NewServer(cli, version)
-	return server.Run(cmd.Context(), &mcpsdk.StdioTransport{})
+	if err := server.Run(cmd.Context(), &mcpsdk.StdioTransport{}); err != nil {
+		return fmt.Errorf("serve the MCP server on stdio: %w", err)
+	}
+	return nil
 }
 
 func implementation(version string) *mcpsdk.Implementation {

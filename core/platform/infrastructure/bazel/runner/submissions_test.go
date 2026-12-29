@@ -1,70 +1,82 @@
-package runner
+package runner_test
 
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestNewBuildEventFileCreatesAScratchDirThatCleanupRemoves(t *testing.T) {
-	bepPath, cleanup, err := newBuildEventFile("gavel-test-")
+func TestRunBridgeUsesAScratchDirThatIsRemovedWhenTheRunEnds(t *testing.T) {
+	dir := t.TempDir()
+	var scratch string
+	stream := bepStream{dir: dir}.hook(t)
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: func(workdir string, args []string) {
+		stream(workdir, args)
+		for _, arg := range args {
+			if value, ok := strings.CutPrefix(arg, "--build_event_json_file="); ok {
+				scratch = filepath.Dir(value)
+				assert.Equal(t, "bep.json", filepath.Base(value))
+				info, err := os.Stat(scratch)
+				require.NoError(t, err)
+				assert.True(t, info.IsDir())
+			}
+		}
+	}}
 
-	require.NoError(t, err)
-	dir := filepath.Dir(bepPath)
-	info, statErr := os.Stat(dir)
-	require.NoError(t, statErr)
-	assert.True(t, info.IsDir())
-	assert.Equal(t, "bep.json", filepath.Base(bepPath))
+	_, err := bazelOf(fake).RunBridge(t.Context(), bridgeConfig())
 
-	cleanup()
-
-	_, statErr = os.Stat(dir)
+	require.Error(t, err)
+	require.NotEmpty(t, scratch)
+	_, statErr := os.Stat(scratch)
 	assert.True(t, os.IsNotExist(statErr))
 }
 
-func TestSubmissionFilesNonLocalURIWithoutExecRootIsAnError(t *testing.T) {
+func TestRunBridgeFilesThatAreNotLocalAndHaveNoExecRootAreAnError(t *testing.T) {
 	dir := t.TempDir()
-	bepPath := filepath.Join(dir, "bep.json")
-	stream := bepStream{dir: dir, reported: []string{"a.sarif"}, bytestream: true}
-	stream.hook(t)("", []string{"--build_event_json_file=" + bepPath})
+	stream := bepStream{dir: dir, reported: []string{"a.todo.sarif"}, bytestream: true}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
 
-	_, err := submissionFiles(bepPath)
+	_, err := bazelOf(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not a local file")
 }
 
-func TestSubmissionFilesResolveThroughTheExecRootWhateverTheEventOrder(t *testing.T) {
+func TestRunBridgeResolvesFilesThroughTheExecRootWhateverTheEventOrder(t *testing.T) {
 	for _, last := range []bool{false, true} {
 		dir := t.TempDir()
-		bepPath := filepath.Join(dir, "bep.json")
-		stream := bepStream{dir: dir, reported: []string{"a/b.sarif"}, bytestream: true, execRoot: true, workspaceLast: last}
-		stream.hook(t)("", []string{"--build_event_json_file=" + bepPath})
+		writeFile(t, filepath.Join(dir, "bazel-out", "k8-fastbuild", "bin"), "a/b.todo.sarif", `{"runs":[]}`)
+		stream := bepStream{dir: dir, reported: []string{"a/b.todo.sarif"}, bytestream: true, execRoot: true, workspaceLast: last}
+		fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
 
-		files, err := submissionFiles(bepPath)
+		result, err := bazelOf(fake).RunBridge(t.Context(), bridgeConfig())
 
 		require.NoError(t, err)
-		require.Len(t, files, 1)
-		assert.Equal(t, filepath.Join(dir, "bazel-out", "k8-fastbuild", "bin", "a", "b.sarif"), files[0].path)
-		assert.Equal(t, "a/b.sarif", files[0].name)
+		require.Len(t, result.Files, 1)
+		assert.Equal(t, "a/b.todo.sarif", result.Files[0].Name)
+		assert.Equal(t, `{"runs":[]}`, string(result.Files[0].Data))
 	}
 }
 
-func TestSubmissionFilesComeBackInNameOrderWhateverTheBuildReported(t *testing.T) {
+func TestRunBridgeFilesComeBackInNameOrderWhateverTheBuildReported(t *testing.T) {
 	dir := t.TempDir()
-	bepPath := filepath.Join(dir, "bep.json")
-	stream := bepStream{dir: dir, reported: []string{"b/z.sarif", "a/y.sarif", "b/a.sarif"}}
-	stream.hook(t)("", []string{"--build_event_json_file=" + bepPath})
+	reported := []string{"b/z.todo.sarif", "a/y.todo.sarif", "b/a.todo.sarif"}
+	for _, name := range reported {
+		writeFile(t, dir, name, `{}`)
+	}
+	stream := bepStream{dir: dir, reported: reported}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
 
-	files, err := submissionFiles(bepPath)
+	result, err := bazelOf(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.NoError(t, err)
-	names := make([]string, 0, len(files))
-	for _, file := range files {
-		names = append(names, file.name)
+	names := make([]string, 0, len(result.Files))
+	for _, file := range result.Files {
+		names = append(names, file.Name)
 	}
-	assert.Equal(t, []string{"a/y.sarif", "b/a.sarif", "b/z.sarif"}, names)
+	assert.Equal(t, []string{"a/y.todo.sarif", "b/a.todo.sarif", "b/z.todo.sarif"}, names)
 }

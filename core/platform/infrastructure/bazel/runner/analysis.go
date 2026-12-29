@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -36,7 +35,6 @@ type AnalysisConfig struct {
 	TestTagFilters        string
 	BazelConfigs          []string
 	InstrumentationFilter string
-	Log                   *slog.Logger
 }
 
 type TestOutcome int
@@ -57,16 +55,13 @@ type AnalysisResult struct {
 	FailedTests     []string
 }
 
-func RunAnalysis(ctx context.Context, config AnalysisConfig) (*AnalysisResult, error) {
-	return runAnalysis(ctx, &ExecRunner{}, config)
-}
-
-func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) (*AnalysisResult, error) {
-	bepPath, cleanup, err := newBuildEventFile("gavel-analysis-")
+func (b *Bazel) RunAnalysis(ctx context.Context, config AnalysisConfig) (*AnalysisResult, error) {
+	cmd := b.runner
+	bepPath, err := newBuildEventFile("gavel-analysis-")
 	if err != nil {
 		return nil, err
 	}
-	defer cleanup()
+	defer b.removeScratch(ctx, bepPath)
 
 	args := buildBazelArgs(config, bepPath)
 
@@ -266,7 +261,7 @@ func reportingName(asp catalog.Aspect) string {
 }
 
 func longestSuffixOwners(name string, aspects []catalog.Aspect) []catalog.Aspect {
-	var owners []catalog.Aspect
+	owners := make([]catalog.Aspect, 0, len(aspects))
 	longest := 0
 	for _, asp := range aspects {
 		suffix := sarifSuffix(asp)
@@ -276,7 +271,7 @@ func longestSuffixOwners(name string, aspects []catalog.Aspect) []catalog.Aspect
 		switch {
 		case len(suffix) > longest:
 			longest = len(suffix)
-			owners = []catalog.Aspect{asp}
+			owners = append(owners[:0], asp)
 		case len(suffix) == longest:
 			owners = append(owners, asp)
 		}

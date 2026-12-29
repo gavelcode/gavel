@@ -162,15 +162,15 @@ func serveCmd() *cobra.Command {
 			cmd.SilenceUsage = true
 			cfg, err := config.Load()
 			if err != nil {
-				return err
+				return fmt.Errorf("load the server configuration: %w", err)
 			}
 
 			logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-			dbConn, err := openAndMigrateDB(cmd.Context(), cfg)
+			dbConn, err := openAndMigrateDB(cmd.Context(), cfg, logger)
 			if err != nil {
 				return err
 			}
-			defer func() { _ = dbConn.Close() }()
+			defer closeDatabase(logger, dbConn)
 
 			if err := seedFirstAdmin(cmd.Context(), dbConn, cfg, logger); err != nil {
 				return err
@@ -192,28 +192,38 @@ func migrateCmd() *cobra.Command {
 			cmd.SilenceUsage = true
 			cfg, err := config.Load()
 			if err != nil {
-				return err
+				return fmt.Errorf("load the server configuration: %w", err)
 			}
-			dbConn, err := openAndMigrateDB(cmd.Context(), cfg)
+			logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+			dbConn, err := openAndMigrateDB(cmd.Context(), cfg, logger)
 			if err != nil {
 				return err
 			}
-			defer func() { _ = dbConn.Close() }()
+			closeDatabase(logger, dbConn)
 			return nil
 		},
 	}
 }
 
-func openAndMigrateDB(ctx context.Context, cfg *config.Config) (*database.DB, error) {
+func openAndMigrateDB(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*database.DB, error) {
 	dbConn, err := database.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("connect to the database of GAVEL_DATABASE_URL: %w", err)
 	}
-	if err := database.Migrate(ctx, dbConn); err != nil {
-		_ = dbConn.Close()
-		return nil, err
+	if err := database.Migrate(ctx, dbConn, logger); err != nil {
+		migrateErr := fmt.Errorf("migrate the database: %w", err)
+		if closeErr := dbConn.Close(); closeErr != nil {
+			return nil, errors.Join(migrateErr, fmt.Errorf("close the database: %w", closeErr))
+		}
+		return nil, migrateErr
 	}
 	return dbConn, nil
+}
+
+func closeDatabase(logger *slog.Logger, dbConn *database.DB) {
+	if err := dbConn.Close(); err != nil {
+		logger.Warn("close the database", "error", err)
+	}
 }
 
 func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config, logger *slog.Logger) error {
@@ -221,11 +231,15 @@ func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config
 	if err != nil {
 		return err
 	}
-	defer release()
+	defer func() {
+		if releaseErr := release(); releaseErr != nil {
+			logger.Warn("release the seed lock", "error", releaseErr)
+		}
+	}()
 
 	password, generated, err := firstadmin.ResolvePassword(cfg.AdminPassword, rand.Reader)
 	if err != nil {
-		return err
+		return fmt.Errorf("resolve the password of the first administrator: %w", err)
 	}
 	cmd, err := firstadministrator.NewCommand(
 		bootstrap.DefaultTenantSlug, bootstrap.DefaultTenantDisplayName, bootstrap.DefaultAdminEmail,
@@ -243,18 +257,28 @@ func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config
 	return nil
 }
 
-func acquireSeedLock(ctx context.Context, dbConn *database.DB) (func(), error) {
+func acquireSeedLock(ctx context.Context, dbConn *database.DB) (func() error, error) {
 	seedConn, err := dbConn.Conn(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("acquire seed conn: %w", err)
 	}
 	if _, err := seedConn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", seedAdvisoryLock); err != nil {
-		_ = seedConn.Close()
-		return nil, fmt.Errorf("acquire seed lock: %w", err)
+		lockErr := fmt.Errorf("acquire seed lock: %w", err)
+		if closeErr := seedConn.Close(); closeErr != nil {
+			return nil, errors.Join(lockErr, fmt.Errorf("close the seed conn: %w", closeErr))
+		}
+		return nil, lockErr
 	}
-	return func() {
-		_, _ = seedConn.ExecContext(context.Background(), "SELECT pg_advisory_unlock($1)", seedAdvisoryLock)
-		_ = seedConn.Close()
+	unlockCtx := context.WithoutCancel(ctx)
+	return func() error {
+		var unlockErr error
+		if _, err := seedConn.ExecContext(unlockCtx, "SELECT pg_advisory_unlock($1)", seedAdvisoryLock); err != nil {
+			unlockErr = fmt.Errorf("unlock the seed lock: %w", err)
+		}
+		if err := seedConn.Close(); err != nil {
+			return errors.Join(unlockErr, fmt.Errorf("close the seed conn: %w", err))
+		}
+		return unlockErr
 	}, nil
 }
 
@@ -417,7 +441,7 @@ func frontendHandler(logger *slog.Logger) http.Handler {
 		logger.Warn("frontend assets not found, serving API only", "err", err)
 		return nil
 	}
-	return spa.Handler(frontendFS)
+	return spa.Handler(frontendFS, logger)
 }
 
 func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, expiredSessions *removeexpiredsessions.Handler, logger *slog.Logger) error {
@@ -457,7 +481,10 @@ func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, exp
 	cleanupCancel()
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
-	return httpSrv.Shutdown(shutdownCtx)
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shut the HTTP server down: %w", err)
+	}
+	return nil
 }
 
 func runSessionCleanup(ctx context.Context, expiredSessions *removeexpiredsessions.Handler, logger *slog.Logger) {

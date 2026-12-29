@@ -105,12 +105,16 @@ func ResponseErrorHandler(logger *slog.Logger, isUnstorableText func(error) bool
 	return func(writer http.ResponseWriter, req *http.Request, err error) {
 		if status, detail, ok := StatusOf(err); ok {
 			logger.Warn("request refused", "status", status, "method", req.Method, "path", req.URL.Path, "err", err)
-			WriteProblem(writer, status, detail)
+			if writeErr := WriteProblem(writer, status, detail); writeErr != nil {
+				LogUndelivered(logger, req, writeErr)
+			}
 			return
 		}
 		if isUnstorableText(err) {
 			logger.Warn("request refused", "status", http.StatusBadRequest, "method", req.Method, "path", req.URL.Path, "err", err)
-			WriteProblem(writer, http.StatusBadRequest, unstorableTextDetail)
+			if writeErr := WriteProblem(writer, http.StatusBadRequest, unstorableTextDetail); writeErr != nil {
+				LogUndelivered(logger, req, writeErr)
+			}
 			return
 		}
 		WriteInternal(logger, writer, req, err)
@@ -121,12 +125,16 @@ func WriteInternal(logger *slog.Logger, writer http.ResponseWriter, req *http.Re
 	requireLogger(logger)
 	if errors.Is(err, context.Canceled) && req.Context().Err() != nil {
 		logger.Debug("request cancelled", "method", req.Method, "path", req.URL.Path)
-		WriteProblem(writer, statusClientClosedRequest, "request cancelled")
+		if writeErr := WriteProblem(writer, statusClientClosedRequest, "request cancelled"); writeErr != nil {
+			LogUndelivered(logger, req, writeErr)
+		}
 		return
 	}
 	reference := newReference()
 	logger.Error("internal error", "reference", reference, "method", req.Method, "path", req.URL.Path, "err", err)
-	writeInternal(writer, reference)
+	if writeErr := writeInternal(writer, reference); writeErr != nil {
+		LogUndelivered(logger, req, writeErr)
+	}
 }
 
 func Recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
@@ -144,15 +152,17 @@ func Recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 				reference := newReference()
 				logger.Error("panic in handler", "reference", reference, "method", req.Method, "path", req.URL.Path,
 					"panic", recovered, "stack", string(debug.Stack()))
-				writeInternal(writer, reference)
+				if writeErr := writeInternal(writer, reference); writeErr != nil {
+					LogUndelivered(logger, req, writeErr)
+				}
 			}()
 			next.ServeHTTP(writer, req)
 		})
 	}
 }
 
-func writeInternal(writer http.ResponseWriter, reference string) {
-	WriteProblem(writer, http.StatusInternalServerError, "internal error, reference "+reference)
+func writeInternal(writer http.ResponseWriter, reference string) error {
+	return WriteProblem(writer, http.StatusInternalServerError, "internal error, reference "+reference)
 }
 
 func requireLogger(logger *slog.Logger) {

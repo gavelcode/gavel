@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
 const fakeBazelScript = `#!/bin/sh
@@ -64,7 +65,7 @@ func judgeAgainstFakeBazel(t *testing.T, gavelYAML string, batched bool) [][]str
 	dependencies := newRunDeps(t, fakeFinder{declaration: &declaration})
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	bazel := collector.NewBatchRunner(collector.NewBazelRunner(slog.New(slog.NewTextHandler(io.Discard, nil))))
+	bazel := collector.NewBatchRunner(collector.NewBazelRunner(runner.NewBazel(runner.NewExecRunner(slog.New(slog.NewTextHandler(io.Discard, nil))), slog.New(slog.NewTextHandler(io.Discard, nil)))))
 	var options []collectevidence.HandlerOption
 	if batched {
 		options = append(options, collectevidence.WithBatcher(bazel))

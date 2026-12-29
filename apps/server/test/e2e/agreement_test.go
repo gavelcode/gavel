@@ -18,6 +18,7 @@ func copiedExample(t *testing.T) string {
 	t.Helper()
 	source := filepath.Join(projectRoot(t), "examples", "go-repo")
 	target := t.TempDir()
+	bazelRuns.ExpungeWhenDone(t, projectRoot(t), target)
 	err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -46,6 +47,7 @@ func copiedExample(t *testing.T) string {
 		return os.WriteFile(destination, data, 0o644)
 	})
 	require.NoError(t, err)
+	require.NoError(t, diskCache.Use(target))
 	return target
 }
 

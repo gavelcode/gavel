@@ -43,7 +43,7 @@ func NewSpinnerWithMessage(w io.Writer, message string) *Spinner {
 	}
 }
 
-func (s *Spinner) Run() {
+func (s *Spinner) Run() error {
 	ticker := time.NewTicker(spinnerTickInterval)
 	defer ticker.Stop()
 	defer close(s.stopped)
@@ -52,8 +52,10 @@ func (s *Spinner) Run() {
 	for {
 		select {
 		case <-s.stop:
-			_, _ = fmt.Fprint(s.w, "\r\033[K")
-			return
+			if _, err := fmt.Fprint(s.w, "\r\033[K"); err != nil {
+				return fmt.Errorf("clear the spinner: %w", err)
+			}
+			return nil
 		case <-ticker.C:
 			elapsed := time.Since(s.start).Truncate(time.Second)
 			spin := GoldBar.Render(spinnerFrames[frame%len(spinnerFrames)])
@@ -64,7 +66,7 @@ func (s *Spinner) Run() {
 				_, err = fmt.Fprintf(s.w, "\r  %s %s", spin, Dim.Render(FormatDuration(elapsed)))
 			}
 			if err != nil {
-				return
+				return fmt.Errorf("draw the spinner: %w", err)
 			}
 			frame++
 		}

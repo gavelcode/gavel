@@ -41,10 +41,12 @@ func TestSpinnerRunAndStop(t *testing.T) {
 	var buf bytes.Buffer
 	spinner := ui.NewSpinnerWithMessage(&buf, "working")
 
-	go spinner.Run()
+	done := make(chan error, 1)
+	go func() { done <- spinner.Run() }()
 	time.Sleep(250 * time.Millisecond)
 	spinner.Stop()
 
+	require.NoError(t, <-done)
 	assert.True(t, buf.Len() > 0)
 }
 
@@ -52,10 +54,12 @@ func TestSpinnerElapsed(t *testing.T) {
 	var buf bytes.Buffer
 	spinner := ui.NewSpinner(&buf)
 
-	go spinner.Run()
+	done := make(chan error, 1)
+	go func() { done <- spinner.Run() }()
 	time.Sleep(150 * time.Millisecond)
 	spinner.Stop()
 
+	require.NoError(t, <-done)
 	assert.GreaterOrEqual(t, spinner.Elapsed(), time.Duration(0))
 }
 
@@ -63,9 +67,12 @@ func TestSpinnerRunWriteError(t *testing.T) {
 	w := &failAfterNWriter{max: 1}
 	spinner := ui.NewSpinner(w)
 
-	go spinner.Run()
+	done := make(chan error, 1)
+	go func() { done <- spinner.Run() }()
 	time.Sleep(350 * time.Millisecond)
 	spinner.Stop()
+
+	require.Error(t, <-done)
 }
 
 type failAfterNWriter struct {

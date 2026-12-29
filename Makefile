@@ -10,7 +10,7 @@ V1_BUNDLE := /tmp/gavel-openapi-bundled.yaml
 
 CATALOG_DST := core/platform/infrastructure/bazel/catalog/catalog.yaml
 
-.PHONY: openapi-bundle openapi-gen openapi-gen-ts openapi-check clispec-gen clispec-check catalog-sync catalog-check e2e e2e-web e2e-server e2e-cli release
+.PHONY: openapi-bundle openapi-gen openapi-gen-ts openapi-check clispec-gen clispec-check catalog-sync catalog-check baseline-check e2e e2e-web e2e-server e2e-cli release
 
 openapi-bundle:
 	cd apps/web && npx redocly bundle ../../$(V1_SPEC) -o $(V1_BUNDLE)
@@ -43,6 +43,14 @@ catalog-sync:
 catalog-check: catalog-sync
 	@git diff --exit-code -- $(CATALOG_DST) \
 		|| (echo "catalog drift detected: run 'make catalog-sync' and commit"; exit 1)
+
+baseline-check:
+	@for project in $$(awk '/^  - name:/ {print $$3}' .gavel/gavel.yaml); do \
+		test -f .gavel/baseline/$$project/findings \
+			|| { echo "$$project has no baseline: its first run would accept every finding"; exit 1; }; \
+	done
+	@! grep -c . .gavel/baseline/*/findings .gavel/baseline/*/architecture | grep -v ':0$$' \
+		|| { echo "the baseline accepts findings: correct them in the code"; exit 1; }
 
 e2e: e2e-cli e2e-server e2e-web
 

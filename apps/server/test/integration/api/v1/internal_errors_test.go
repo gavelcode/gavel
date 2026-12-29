@@ -46,7 +46,7 @@ var (
 	leakedText     = []string{"secret_table", "pq:", "storage.go", "/srv/gavel"}
 )
 
-func administrator(t *testing.T) (*auth.Middleware, *http.Cookie) {
+func administratorSession(t *testing.T) (*auth.Middleware, *http.Cookie) {
 	t.Helper()
 	ctx := context.Background()
 	tenants, users, sessions, tokens := memorg.NewTenantRepository(), memorg.NewUserRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()
@@ -88,7 +88,7 @@ func concreteGuardPath(pattern string) string {
 }
 
 func TestNoRouteShowsAnInternalErrorToTheCaller(t *testing.T) {
-	middleware, admin := administrator(t)
+	middleware, admin := administratorSession(t)
 	var logs strings.Builder
 	mux := apiv1.NewMux(failingServer{}, middleware, slog.New(slog.NewTextHandler(&logs, nil)))
 	routes, ok := mux.(chi.Routes)
@@ -125,7 +125,7 @@ func TestNoRouteShowsAnInternalErrorToTheCaller(t *testing.T) {
 }
 
 func TestARouteAnswersTheStatusOfTheKindOfItsError(t *testing.T) {
-	middleware, admin := administrator(t)
+	middleware, admin := administratorSession(t)
 	scenarios := []struct {
 		name string
 		kind failure.Kind

@@ -7,14 +7,12 @@ import (
 	"runtime"
 	"testing"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
-
 	gavelmcp "github.com/usegavel/gavel/apps/cli/mcp"
+	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
 func fakeGavelPath(t *testing.T) string {

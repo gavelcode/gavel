@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
@@ -91,8 +92,9 @@ func TestDB(t *testing.T) *database.DB {
 	_, err = conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", testIsolationAdvisoryLock)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = conn.ExecContext(ctx, "SELECT pg_advisory_unlock($1)", testIsolationAdvisoryLock)
-		_ = conn.Close()
+		_, unlockErr := conn.ExecContext(ctx, "SELECT pg_advisory_unlock($1)", testIsolationAdvisoryLock)
+		require.NoError(t, unlockErr)
+		require.NoError(t, conn.Close())
 	})
 	require.NoError(t, emptyEveryTable(ctx, sharedDB))
 	return sharedDB
@@ -112,14 +114,14 @@ func OwnDatabaseName(purpose string) string {
 }
 
 func initialize() {
-	sharedDB, sharedDSN, errStartup = startPostgresContainer(context.Background())
+	sharedDB, sharedDSN, errStartup = StartPostgresContainer(context.Background())
 	if errStartup != nil {
 		fmt.Fprintf(os.Stderr, "WARN: %v\n", errStartup)
 		return
 	}
 }
 
-func startPostgresContainer(ctx context.Context) (*database.DB, string, error) {
+func StartPostgresContainer(ctx context.Context) (*database.DB, string, error) {
 	container, err := tcpg.Run(ctx,
 		"postgres:16-alpine",
 		tcpg.WithDatabase("gaveltest"),
@@ -143,7 +145,7 @@ func startPostgresContainer(ctx context.Context) (*database.DB, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("open database: %w", err)
 	}
-	if err := database.Migrate(ctx, pgDB); err != nil {
+	if err := database.Migrate(ctx, pgDB, slog.New(slog.DiscardHandler)); err != nil {
 		return nil, "", fmt.Errorf("migrate: %w", err)
 	}
 	return pgDB, dsn, nil

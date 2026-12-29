@@ -1,4 +1,4 @@
-package v1integration
+package v1integration_test
 
 import (
 	"bytes"
@@ -262,7 +262,7 @@ func TestIngestCaseFileEvidence_BodyTooLarge(t *testing.T) {
 	oversized.Write(bytes.Repeat([]byte("A"), 11<<20))
 	oversized.WriteString(`"}`)
 
-	req := httptest.NewRequest(http.MethodPost, "/casefiles/"+created.CaseFileID+"/evidence", &oversized)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/casefiles/"+created.CaseFileID+"/evidence", &oversized)
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()

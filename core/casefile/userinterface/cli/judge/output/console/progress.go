@@ -72,7 +72,11 @@ func (t Progress) Working(step judgeworkspace.Step) func() {
 		return func() {}
 	}
 	spinner := ui.NewSpinnerWithMessage(t.writer, string(step))
-	go spinner.Run()
+	go func() {
+		if err := spinner.Run(); err != nil {
+			t.log.Warn("the progress indicator stopped drawing", "error", err)
+		}
+	}()
 	return spinner.Stop
 }
 

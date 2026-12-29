@@ -67,7 +67,7 @@ func TestAuthenticateWithValidCookieSetsPrincipal(t *testing.T) {
 	})
 
 	handler := middleware.Authenticate(inner)
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	req.AddCookie(&http.Cookie{Name: "session", Value: sessionToken})
 	rec := httptest.NewRecorder()
 
@@ -87,7 +87,7 @@ func TestAuthenticateWithNoCredentialsReturns401(t *testing.T) {
 	})
 
 	handler := mw.Authenticate(inner)
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	rec := httptest.NewRecorder()
 
 	handler.ServeHTTP(rec, req)
@@ -102,7 +102,7 @@ func TestAuthenticateWithInvalidCookieReturns401(t *testing.T) {
 	})
 
 	handler := mw.Authenticate(inner)
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	req.AddCookie(&http.Cookie{Name: "session", Value: "invalid-token"})
 	rec := httptest.NewRecorder()
 
@@ -118,7 +118,7 @@ func TestAuthenticateWithInvalidBearerReturns401(t *testing.T) {
 	})
 
 	handler := mw.Authenticate(inner)
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	req.Header.Set("Authorization", "Bearer invalid-token-here")
 	rec := httptest.NewRecorder()
 

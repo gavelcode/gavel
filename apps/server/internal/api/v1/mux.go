@@ -23,10 +23,10 @@ const (
 func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, logger *slog.Logger) http.Handler {
 	wrap := &gen.ServerInterfaceWrapper{
 		Handler: gen.NewStrictHandlerWithOptions(server, nil, gen.StrictHTTPServerOptions{
-			RequestErrorHandlerFunc:  requestErrorHandler,
+			RequestErrorHandlerFunc:  requestErrorHandler(logger),
 			ResponseErrorHandlerFunc: httpx.ResponseErrorHandler(logger, database.IsUnstorableText),
 		}),
-		ErrorHandlerFunc:   badRequestProblem,
+		ErrorHandlerFunc:   badRequestProblem(logger),
 		HandlerMiddlewares: nil,
 	}
 
@@ -137,15 +137,23 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 	return router
 }
 
-func badRequestProblem(writer http.ResponseWriter, _ *http.Request, err error) {
-	httpx.WriteProblem(writer, http.StatusBadRequest, httpx.Unreadable(err))
+func badRequestProblem(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
+	return func(writer http.ResponseWriter, req *http.Request, err error) {
+		if writeErr := httpx.WriteProblem(writer, http.StatusBadRequest, httpx.Unreadable(err)); writeErr != nil {
+			httpx.LogUndelivered(logger, req, writeErr)
+		}
+	}
 }
 
-func requestErrorHandler(writer http.ResponseWriter, _ *http.Request, err error) {
-	var maxBytesErr *http.MaxBytesError
-	if errors.As(err, &maxBytesErr) {
-		httpx.WriteProblem(writer, http.StatusRequestEntityTooLarge, "request body too large")
-		return
+func requestErrorHandler(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
+	return func(writer http.ResponseWriter, req *http.Request, err error) {
+		status, detail := http.StatusBadRequest, httpx.Unreadable(err)
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			status, detail = http.StatusRequestEntityTooLarge, "request body too large"
+		}
+		if writeErr := httpx.WriteProblem(writer, status, detail); writeErr != nil {
+			httpx.LogUndelivered(logger, req, writeErr)
+		}
 	}
-	httpx.WriteProblem(writer, http.StatusBadRequest, httpx.Unreadable(err))
 }

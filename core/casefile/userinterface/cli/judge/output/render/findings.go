@@ -157,7 +157,7 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64,
 func findingsLines(findingsCount, findingsDelta int, coveragePercent float64, coverageDelta *float64, newCount, fixedCount, existingCount int, notCompared string) string {
 	var builder strings.Builder
 	if notCompared != "" {
-		fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(fmt.Sprintf("%d findings (not compared: %s)", findingsCount, notCompared)))
+		fmt.Fprintf(&builder, "  %s\n", ui.Dim.Render(fmt.Sprintf("%d findings, %d new (%s, so what was fixed is not known)", findingsCount, newCount, notCompared)))
 	} else {
 		fmt.Fprintf(&builder, "  %s\n", deltaLine("findings", findingsCount, findingsDelta, newCount, fixedCount))
 	}
@@ -174,7 +174,7 @@ func findingsLines(findingsCount, findingsDelta int, coveragePercent float64, co
 
 func violationsLines(arch ArchSummary, notCompared string) string {
 	if notCompared != "" {
-		return fmt.Sprintf("  %s\n", ui.Dim.Render(fmt.Sprintf("%d violations (not compared: %s)", arch.Total, notCompared)))
+		return fmt.Sprintf("  %s\n", ui.Dim.Render(fmt.Sprintf("%d violations, %d new (%s, so what was fixed is not known)", arch.Total, arch.New, notCompared)))
 	}
 	return fmt.Sprintf("  %s\n  %s\n",
 		deltaLine("violations", arch.Total, arch.Net, arch.New, arch.Fixed),

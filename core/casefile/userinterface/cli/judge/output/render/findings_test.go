@@ -258,11 +258,11 @@ func TestViolationsBlockOfACircleHasNoArrowToNowhere(t *testing.T) {
 	assert.NotContains(t, got, "→")
 }
 
-func TestDeltaSummary_AnIncompleteAnalysisIsNotComparedAndSaysNothingOfWhatChanged(t *testing.T) {
-	got := render.DeltaSummary(0, 0, 80.0, nil, 0, 0, 0, true, "the analysis is incomplete", render.ArchSummary{Compared: true})
+func TestDeltaSummary_AnIncompleteAnalysisSaysWhatIsNewAndNotWhatWasFixed(t *testing.T) {
+	got := render.DeltaSummary(3, 0, 80.0, nil, 2, 0, 0, true, "the analysis is incomplete", render.ArchSummary{Compared: true, Total: 1, New: 1})
 
-	assert.Contains(t, got, "0 findings (not compared: the analysis is incomplete)")
-	assert.Contains(t, got, "0 violations (not compared: the analysis is incomplete)")
+	assert.Contains(t, got, "3 findings, 2 new (the analysis is incomplete, so what was fixed is not known)")
+	assert.Contains(t, got, "1 violations, 1 new (the analysis is incomplete, so what was fixed is not known)")
 	assert.NotContains(t, got, "no change")
 	assert.NotContains(t, got, "0 new")
 	assert.NotContains(t, got, "0 existing")

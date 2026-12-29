@@ -37,15 +37,19 @@ func TestExtractFindings_Empty(t *testing.T) {
 	assert.Nil(t, got)
 }
 
+func reported(rule, fingerprint, file string, line int, severity string) evidencedto.Finding {
+	return evidencedto.Finding{Tool: "revive", RuleID: rule, Severity: severity, FilePath: file, Line: line, Message: "m", FingerprintID: fingerprint}
+}
+
 func TestExtractFindingsDeduplicatesByFingerprint(t *testing.T) {
 	evidences := []evidencedto.Evidence{
 		{Findings: []evidencedto.Finding{
-			{RuleID: "errcheck", FingerprintID: "aaa", FilePath: "handler.go", Line: 10},
-			{RuleID: "revive", FingerprintID: "bbb", FilePath: "handler.go", Line: 1},
+			reported("errcheck", "aaa", "handler.go", 10, "error"),
+			reported("revive", "bbb", "handler.go", 1, "error"),
 		}},
 		{Findings: []evidencedto.Finding{
-			{RuleID: "errcheck", FingerprintID: "aaa", FilePath: "handler.go", Line: 10},
-			{RuleID: "errcheck", FingerprintID: "ccc", FilePath: "handler_test.go", Line: 5},
+			reported("errcheck", "aaa", "handler.go", 10, "error"),
+			reported("errcheck", "ccc", "handler_test.go", 5, "error"),
 		}},
 	}
 
@@ -62,21 +66,33 @@ func TestExtractFindingsDeduplicatesByFingerprint(t *testing.T) {
 func TestExtractFindingsPreservesOrderFirstSeen(t *testing.T) {
 	evidences := []evidencedto.Evidence{
 		{Findings: []evidencedto.Finding{
-			{RuleID: "r1", FingerprintID: "fp1"},
-			{RuleID: "r2", FingerprintID: "fp2"},
+			reported("r1", "fp1", "a.go", 1, "error"),
+			reported("r2", "fp2", "a.go", 2, "error"),
 		}},
 		{Findings: []evidencedto.Finding{
-			{RuleID: "r1-dup", FingerprintID: "fp1"},
-			{RuleID: "r3", FingerprintID: "fp3"},
+			reported("r1", "fp1", "a.go", 1, "error"),
+			reported("r3", "fp3", "a.go", 3, "error"),
 		}},
 	}
 
 	got := evidencedto.ExtractFindings(evidences)
 
 	require.Len(t, got, 3)
-	assert.Equal(t, "r1", got[0].RuleID, "first-seen wins for duplicate fingerprint")
+	assert.Equal(t, "r1", got[0].RuleID)
 	assert.Equal(t, "r2", got[1].RuleID)
 	assert.Equal(t, "r3", got[2].RuleID)
+}
+
+func TestExtractFindingsKeepsTheSameOneThatTheDomainKeepsWhenTheSeverityIsEqual(t *testing.T) {
+	evidences := []evidencedto.Evidence{
+		{Findings: []evidencedto.Finding{reported("r1", "fp1", "a.go", 20, "warning")}},
+		{Findings: []evidencedto.Finding{reported("r1", "fp1", "a.go", 10, "warning")}},
+	}
+
+	got := evidencedto.ExtractFindings(evidences)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, 10, got[0].Line, "the finding that comes first in the file, as the server keeps it")
 }
 
 func TestExtractViolations_NilEvidence(t *testing.T) {
@@ -118,8 +134,8 @@ func TestExtractFindingsKeepsTheWorstSeverityOfOneFingerprint(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			evidences := []evidencedto.Evidence{
-				{Findings: []evidencedto.Finding{{RuleID: "r", FingerprintID: "aaa", Severity: severities[0]}, {RuleID: "other", FingerprintID: "bbb", Severity: "warning"}}},
-				{Findings: []evidencedto.Finding{{RuleID: "r", FingerprintID: "aaa", Severity: severities[1]}}},
+				{Findings: []evidencedto.Finding{reported("r", "aaa", "a.go", 1, severities[0]), reported("other", "bbb", "a.go", 2, "warning")}},
+				{Findings: []evidencedto.Finding{reported("r", "aaa", "a.go", 1, severities[1])}},
 			}
 
 			got := evidencedto.ExtractFindings(evidences)

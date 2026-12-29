@@ -22,9 +22,13 @@ func TestRunsFromBeforeKeepTheirMomentsAtTheWidthOfTheNewOnes(t *testing.T) {
 	_, err = migrated.DB.ExecContext(ctx,
 		`UPDATE casefiles SET started_at = '2026-03-01T10:00:07Z', commit_seen_at = '2026-03-01T10:00:05Z', created_at = '2026-03-01T10:00:08Z' WHERE id = $1`, older.id)
 	require.NoError(t, err)
+	broken := seedRun(t, migrated.DB, tenantID, projectID, "broken")
+	_, err = migrated.DB.ExecContext(ctx,
+		`UPDATE casefiles SET started_at = '', commit_seen_at = 'yesterday', created_at = '2026-13-45 10:00:08' WHERE id = $1`, broken.id)
+	require.NoError(t, err)
 
 	_, err = provider.UpTo(ctx, 37)
-	require.NoError(t, err)
+	require.NoError(t, err, "a moment that cannot be read does not stop the server")
 
 	var startedAt, seenAt, createdAt string
 	require.NoError(t, migrated.DB.QueryRowContext(ctx,
@@ -32,6 +36,10 @@ func TestRunsFromBeforeKeepTheirMomentsAtTheWidthOfTheNewOnes(t *testing.T) {
 	assert.Equal(t, "2026-03-01T10:00:07.000000Z", startedAt)
 	assert.Equal(t, "2026-03-01T10:00:05.000000Z", seenAt)
 	assert.Equal(t, "2026-03-01T10:00:08.000000Z", createdAt)
+
+	require.NoError(t, migrated.DB.QueryRowContext(ctx,
+		`SELECT started_at, commit_seen_at, created_at FROM casefiles WHERE id = $1`, broken.id).Scan(&startedAt, &seenAt, &createdAt))
+	assert.Equal(t, []string{"", "yesterday", "2026-13-45 10:00:08"}, []string{startedAt, seenAt, createdAt})
 
 	newer := seedRun(t, migrated.DB, tenantID, projectID, "newer")
 	require.NoError(t, migrated.DB.QueryRowContext(ctx, `SELECT created_at FROM casefiles WHERE id = $1`, newer.id).Scan(&createdAt))

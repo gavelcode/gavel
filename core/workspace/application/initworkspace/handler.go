@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaration"
 )
 
@@ -114,22 +114,22 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 	if err := h.deps.Files.Copy(command.source, path); err != nil {
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, shown(command.workspace, path), err)
 	}
-	return h.report(command.workspace, path, loaded.View.GavelspaceName, summariesOf(loaded.View), selection, modified, modules, byHand, plan, false), nil
+	return h.report(command.workspace, path, loaded.View.DeclarationName, summariesOf(loaded.View), selection, modified, modules, byHand, plan, false), nil
 }
 
-func (h *Handler) load(ctx context.Context, command Command) (loadgavelspace.Result, error) {
-	query, err := loadgavelspace.NewQuery(command.workspace, loadgavelspace.WithConfigPath(command.source))
+func (h *Handler) load(ctx context.Context, command Command) (loaddeclaration.Result, error) {
+	query, err := loaddeclaration.NewQuery(command.workspace, loaddeclaration.WithConfigPath(command.source))
 	if err != nil {
-		return loadgavelspace.Result{}, fmt.Errorf("%w: %w", ErrInvalidCommand, err)
+		return loaddeclaration.Result{}, fmt.Errorf("%w: %w", ErrInvalidCommand, err)
 	}
 	loaded, err := h.deps.Loader.Execute(ctx, query)
 	if err != nil {
-		return loadgavelspace.Result{}, fmt.Errorf("%w: %s: %w", ErrUnreadableSource, command.source, err)
+		return loaddeclaration.Result{}, fmt.Errorf("%w: %s: %w", ErrUnreadableSource, command.source, err)
 	}
 	return loaded, nil
 }
 
-func (h *Handler) install(workspace string, selection map[string][]string, bridges []loadgavelspace.BridgeView) (map[string]bool, []string, []string, error) {
+func (h *Handler) install(workspace string, selection map[string][]string, bridges []loaddeclaration.BridgeView) (map[string]bool, []string, []string, error) {
 	modified, err := h.deps.Installer.Install(workspace, selection, bridges...)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("%w: %w", ErrInstallBazelFiles, err)

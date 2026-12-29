@@ -47,7 +47,7 @@ go_library(
         "//core/project/application/updatequalitygate",
         "//core/project/infrastructure/memory",
         "//core/workspace/application/initworkspace",
-        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/application/loaddeclaration",
         "//core/workspace/application/openworkspace",
         "//core/workspace/application/registerdeclared",
         "//core/workspace/application/resolveserver",

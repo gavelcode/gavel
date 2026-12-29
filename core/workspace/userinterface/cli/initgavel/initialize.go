@@ -12,7 +12,7 @@ import (
 
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 	"github.com/usegavel/gavel/core/workspace/application/initworkspace"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 )
 
 type WorkspaceResolver func() (string, error)
@@ -79,7 +79,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 			if err := printConfigPhase(writer); err != nil {
 				return err
 			}
-			return write(writer, existingConfig(placement.DeclaredAt, placement.WrittenTo)+repairAdvice(loadgavelspace.ReapplyCommand(placement.DeclaredAt)))
+			return write(writer, existingConfig(placement.DeclaredAt, placement.WrittenTo)+repairAdvice(loaddeclaration.ReapplyCommand(placement.DeclaredAt)))
 		}
 		command, err = asking(workspace, opts, cmd.Flags().Changed("config"), questions)
 	}
@@ -98,7 +98,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		return fmt.Errorf("write %s: %w", placement.WrittenTo, err)
 	}
 	if result.AlreadyDeclared {
-		return write(writer, existingConfig(result.ConfigPath, result.WrittenWithForce)+repairAdvice(loadgavelspace.ReapplyCommand(result.ConfigPath)))
+		return write(writer, existingConfig(result.ConfigPath, result.WrittenWithForce)+repairAdvice(loaddeclaration.ReapplyCommand(result.ConfigPath)))
 	}
 	return printResult(writer, result)
 }

@@ -1,7 +1,7 @@
 package openworkspace
 
-import "github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+import "github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 
 type Result struct {
-	View loadgavelspace.WorkspaceView
+	View loaddeclaration.WorkspaceView
 }

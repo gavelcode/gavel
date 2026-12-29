@@ -22,7 +22,7 @@ go_library(
     deps = [
         "//core/platform/infrastructure/bazel/catalog",
         "//core/platform/infrastructure/bazel/moduledeps",
-        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/application/loaddeclaration",
     ],
 )
 
@@ -40,7 +40,7 @@ go_test(
     deps = [
         ":installer",
         "//core/platform/infrastructure/bazel/catalog",
-        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/application/loaddeclaration",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
         "@rules_go//go/runfiles",

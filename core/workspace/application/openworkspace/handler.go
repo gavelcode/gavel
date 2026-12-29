@@ -3,12 +3,12 @@ package openworkspace
 import (
 	"context"
 
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
 )
 
 type Loader interface {
-	Execute(ctx context.Context, query loadgavelspace.Query) (loadgavelspace.Result, error)
+	Execute(ctx context.Context, query loaddeclaration.Query) (loaddeclaration.Result, error)
 }
 
 type Registrar interface {
@@ -31,14 +31,14 @@ func NewHandler(loader Loader, registrar Registrar) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	options := []loadgavelspace.QueryOption{
-		loadgavelspace.WithConfigPath(query.ConfigPath()),
-		loadgavelspace.WithServer(query.ServerAddress(), query.ServerToken()),
+	options := []loaddeclaration.QueryOption{
+		loaddeclaration.WithConfigPath(query.ConfigPath()),
+		loaddeclaration.WithServer(query.ServerAddress(), query.ServerToken()),
 	}
 	if query.Project() != "" {
-		options = append(options, loadgavelspace.WithProjectFilter(query.Project()))
+		options = append(options, loaddeclaration.WithProjectFilter(query.Project()))
 	}
-	loadQuery, err := loadgavelspace.NewQuery(query.Workspace(), options...)
+	loadQuery, err := loaddeclaration.NewQuery(query.Workspace(), options...)
 	if err != nil {
 		return Result{}, asItIs(err)
 	}

@@ -16,7 +16,7 @@ import (
 	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
@@ -26,11 +26,11 @@ import (
 )
 
 type fakeFinder struct {
-	declaration loadgavelspace.Found
+	declaration loaddeclaration.Found
 	err         error
 }
 
-func (f fakeFinder) Load(_, explicit string) (loadgavelspace.Found, error) {
+func (f fakeFinder) Load(_, explicit string) (loaddeclaration.Found, error) {
 	declaration := f.declaration
 	if explicit != "" {
 		declaration.ConfigPath = explicit
@@ -49,11 +49,11 @@ func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 }
 
 type fakeRules struct {
-	gate map[string][]loadgavelspace.GateRuleView
+	gate map[string][]loaddeclaration.GateRuleView
 }
 
-func (f fakeRules) Preview(_ tenant.TenantID, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
-	return loadgavelspace.ProjectDraft{Key: declared.Key(), DefaultBranch: "main", GateRules: f.gate[declared.Name()]}, nil
+func (f fakeRules) Preview(_ tenant.TenantID, declared declaredproject.Project) (loaddeclaration.ProjectDraft, error) {
+	return loaddeclaration.ProjectDraft{Key: declared.Key(), DefaultBranch: "main", GateRules: f.gate[declared.Name()]}, nil
 }
 
 func newProject(t *testing.T, name, pattern string) declaredproject.Project {
@@ -67,15 +67,15 @@ func newProject(t *testing.T, name, pattern string) declaredproject.Project {
 	return project
 }
 
-var codeQualityGate = map[string][]loadgavelspace.GateRuleView{
+var codeQualityGate = map[string][]loaddeclaration.GateRuleView{
 	"core": {{Subtype: "code_quality", Strategy: "count_by_severity"}},
 }
 
 func TestConfigOutputsJSON(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
-	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{gate: codeQualityGate}, workspacetest.Tools{})
+	finder := fakeFinder{declaration: loaddeclaration.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
+	handler := loaddeclaration.NewHandler(finder, fakeRules{gate: codeQualityGate}, workspacetest.Tools{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -101,7 +101,7 @@ func TestConfigOutputsJSON(t *testing.T) {
 }
 
 func TestConfigWorkspaceResolverError(t *testing.T) {
-	handler := loadgavelspace.NewHandler(fakeFinder{}, fakeRules{}, workspacetest.Tools{})
+	handler := loaddeclaration.NewHandler(fakeFinder{}, fakeRules{}, workspacetest.Tools{})
 	cmd := config.NewCommand(workspaceFail, handler)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -115,7 +115,7 @@ func TestConfigWorkspaceResolverError(t *testing.T) {
 
 func TestConfigHandlerError(t *testing.T) {
 	finder := fakeFinder{err: errors.New("bad config")}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
+	handler := loaddeclaration.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -130,8 +130,8 @@ func TestConfigHandlerError(t *testing.T) {
 
 func TestConfigShowsTheFileTheFinderReadWhenNoPathWasGiven(t *testing.T) {
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{declaration: loadgavelspace.Found{ConfigPath: "/ws/.gavel/gavel.yaml", TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
+	finder := fakeFinder{declaration: loaddeclaration.Found{ConfigPath: "/ws/.gavel/gavel.yaml", TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
+	handler := loaddeclaration.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -148,7 +148,7 @@ func TestConfigFallsBackToGavelDirPath(t *testing.T) {
 	dir := t.TempDir()
 
 	finder := fakeFinder{err: errors.New("not found")}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
+	handler := loaddeclaration.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
 
 	resolver := func() (string, error) { return dir, nil }
 	cmd := config.NewCommand(resolver, handler)
@@ -164,7 +164,7 @@ func TestConfigFallsBackToGavelDirPath(t *testing.T) {
 
 func TestConfigOmitsEmptyGavelspaceAndServer(t *testing.T) {
 	finder := fakeFinder{}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
+	handler := loaddeclaration.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -187,8 +187,8 @@ func TestConfigIncludesServerURL(t *testing.T) {
 	declared, err := workspace.New(workspacetest.Server(t, "https://gavel.example.com", "tok"), nil)
 	require.NoError(t, err)
 
-	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), declared, newProject(t, "core", "//core/..."))}}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
+	finder := fakeFinder{declaration: loaddeclaration.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), declared, newProject(t, "core", "//core/..."))}}
+	handler := loaddeclaration.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -220,8 +220,8 @@ func (l failingArchLoader) LoadPolicy(string) (archpolicy.Policy, error) {
 
 func TestConfigTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
-	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{}, workspacetest.Tools{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: errors.New("field deny_rules not found")}))
+	finder := fakeFinder{declaration: loaddeclaration.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
+	handler := loaddeclaration.NewHandler(finder, fakeRules{}, workspacetest.Tools{}, loaddeclaration.WithArchPolicyLoader(failingArchLoader{err: errors.New("field deny_rules not found")}))
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -241,14 +241,14 @@ func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	resolved := 3
 	delta := -0.5
-	gate := map[string][]loadgavelspace.GateRuleView{"core": {
+	gate := map[string][]loaddeclaration.GateRuleView{"core": {
 		{Subtype: "code_quality", Strategy: "count_by_severity", Thresholds: map[string]float64{"maxError": 0, "maxWarning": 10}, MinResolved: &resolved},
 		{Subtype: "coverage", Strategy: "min_percentage", Thresholds: map[string]float64{"min": 80.5}, MinDelta: &delta},
 		{Subtype: "license", Strategy: "forbidden_list", Forbidden: []string{"GPL-3.0", "AGPL-3.0"}},
 		{Subtype: "violations", Strategy: "max_violations"},
 	}}
-	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: space.TenantID(), Declaration: workspacetest.Declaration(t, space.ID().String(), workspace.Workspace{}, proj)}}
-	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(finder, fakeRules{gate: gate}, workspacetest.Tools{}))
+	finder := fakeFinder{declaration: loaddeclaration.Found{TenantID: space.TenantID(), Declaration: workspacetest.Declaration(t, space.ID().String(), workspace.Workspace{}, proj)}}
+	cmd := config.NewCommand(workspaceOK, loaddeclaration.NewHandler(finder, fakeRules{gate: gate}, workspacetest.Tools{}))
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -278,9 +278,9 @@ func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 
 func TestConfigSaysThatARuleWithoutLimitsAllowsNoFinding(t *testing.T) {
 	space := newGavelspace(t, "myrepo")
-	gate := map[string][]loadgavelspace.GateRuleView{"core": {{Subtype: "code_quality", Strategy: "zero_tolerance"}}}
-	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: space.TenantID(), Declaration: workspacetest.Declaration(t, space.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
-	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(finder, fakeRules{gate: gate}, workspacetest.Tools{}))
+	gate := map[string][]loaddeclaration.GateRuleView{"core": {{Subtype: "code_quality", Strategy: "zero_tolerance"}}}
+	finder := fakeFinder{declaration: loaddeclaration.Found{TenantID: space.TenantID(), Declaration: workspacetest.Declaration(t, space.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
+	cmd := config.NewCommand(workspaceOK, loaddeclaration.NewHandler(finder, fakeRules{gate: gate}, workspacetest.Tools{}))
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -294,7 +294,7 @@ func TestConfigSaysThatARuleWithoutLimitsAllowsNoFinding(t *testing.T) {
 }
 
 func TestRegisterFlagsGivesTheCommandItsConfigFlagFromTheGeneratedOptions(t *testing.T) {
-	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(fakeFinder{}, fakeRules{}, workspacetest.Tools{}))
+	cmd := config.NewCommand(workspaceOK, loaddeclaration.NewHandler(fakeFinder{}, fakeRules{}, workspacetest.Tools{}))
 
 	flag := cmd.Flags().Lookup("config")
 
@@ -305,8 +305,8 @@ func TestRegisterFlagsGivesTheCommandItsConfigFlagFromTheGeneratedOptions(t *tes
 func configOutputWith(t *testing.T, declared workspace.Workspace, args ...string) (map[string]any, string) {
 	t.Helper()
 	gs := newGavelspace(t, "myrepo")
-	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), declared, newProject(t, "core", "//core/..."))}}
-	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(finder, fakeRules{}, workspacetest.Tools{}))
+	finder := fakeFinder{declaration: loaddeclaration.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), declared, newProject(t, "core", "//core/..."))}}
+	cmd := config.NewCommand(workspaceOK, loaddeclaration.NewHandler(finder, fakeRules{}, workspacetest.Tools{}))
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs(append([]string{"--config", "/tmp/gavel.yaml"}, args...))
@@ -345,8 +345,8 @@ func TestNewCommandPanicsWithoutTheHandler(t *testing.T) {
 
 func TestConfigOfAWorkspaceWithoutADeclarationSaysItIsNotDeclared(t *testing.T) {
 	read := &fs.PathError{Op: "open", Path: "/tmp/ws/.gavel/gavel.yaml", Err: fs.ErrNotExist}
-	finder := fakeFinder{err: loadgavelspace.NewDeclarationError("/tmp/ws/.gavel/gavel.yaml", fmt.Errorf("read gavel config: /tmp/ws/.gavel/gavel.yaml: %w", read))}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
+	finder := fakeFinder{err: loaddeclaration.NewDeclarationError("/tmp/ws/.gavel/gavel.yaml", fmt.Errorf("read gavel config: /tmp/ws/.gavel/gavel.yaml: %w", read))}
+	handler := loaddeclaration.NewHandler(finder, fakeRules{}, workspacetest.Tools{})
 	cmd := config.NewCommand(workspaceOK, handler)
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetArgs([]string{})
@@ -360,8 +360,8 @@ func TestConfigOfAWorkspaceWithoutADeclarationSaysItIsNotDeclared(t *testing.T) 
 func TestConfigRefusesAnEmptyConfigPath(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
-	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{gate: codeQualityGate}, workspacetest.Tools{})
+	finder := fakeFinder{declaration: loaddeclaration.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
+	handler := loaddeclaration.NewHandler(finder, fakeRules{gate: codeQualityGate}, workspacetest.Tools{})
 	cmd := config.NewCommand(workspaceOK, handler)
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetArgs([]string{"--config", ""})

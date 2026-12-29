@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/showprojects"
 	"github.com/usegavel/gavel/core/workspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/workspace/userinterface/cli/validate"
@@ -52,12 +52,12 @@ func (s stubVerifier) VerifyStructureWithoutTooling(string) ([]string, error) {
 }
 
 type stubLoader struct {
-	result loadgavelspace.Result
+	result loaddeclaration.Result
 	err    error
-	query  *loadgavelspace.Query
+	query  *loaddeclaration.Query
 }
 
-func (s *stubLoader) Execute(_ context.Context, query loadgavelspace.Query) (loadgavelspace.Result, error) {
+func (s *stubLoader) Execute(_ context.Context, query loaddeclaration.Query) (loaddeclaration.Result, error) {
 	if s.query != nil {
 		*s.query = query
 	}
@@ -65,22 +65,22 @@ func (s *stubLoader) Execute(_ context.Context, query loadgavelspace.Query) (loa
 }
 
 func goodLoader() *stubLoader {
-	return &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml"}}
+	return &stubLoader{result: loaddeclaration.Result{ConfigPath: "/repo/.gavel/gavel.yaml"}}
 }
 
 func missingLoader() *stubLoader {
 	path := "/repo/.gavel/gavel.yaml"
 	read := &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
-	return &stubLoader{err: fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError(path, read))}
+	return &stubLoader{err: fmt.Errorf("load workspace: %w", loaddeclaration.NewDeclarationError(path, read))}
 }
 
 func brokenLoader() *stubLoader {
-	cause := fmt.Errorf("%w: projects[0] %q: boom", loadgavelspace.ErrInvalidDeclaration, "api")
-	return &stubLoader{err: fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError("/repo/.gavel/gavel.yaml", cause))}
+	cause := fmt.Errorf("%w: projects[0] %q: boom", loaddeclaration.ErrInvalidDeclaration, "api")
+	return &stubLoader{err: fmt.Errorf("load workspace: %w", loaddeclaration.NewDeclarationError("/repo/.gavel/gavel.yaml", cause))}
 }
 
 func architectureLoader() *stubLoader {
-	return &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: `unknown layer "domein"`}}}
+	return &stubLoader{result: loaddeclaration.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loaddeclaration.WorkspaceView{ArchPolicyError: `unknown layer "domein"`}}}
 }
 
 func execute(t *testing.T, verifier stubVerifier, loader *stubLoader, args ...string) (string, error) {
@@ -121,7 +121,7 @@ func TestValidateShowsValidWhenNoIssues(t *testing.T) {
 
 func TestValidatePassesTheConfigFlagToTheLoader(t *testing.T) {
 	loader := goodLoader()
-	loader.query = &loadgavelspace.Query{}
+	loader.query = &loaddeclaration.Query{}
 
 	_, err := execute(t, stubVerifier{}, loader, "--config", "ci/gavel.yaml")
 
@@ -132,7 +132,7 @@ func TestValidatePassesTheConfigFlagToTheLoader(t *testing.T) {
 
 func TestValidateSaysThatALayerThatMatchesNoFolderIsALibraryWhenAllIsValid(t *testing.T) {
 	loader := goodLoader()
-	loader.result.View.ArchPolicy = &loadgavelspace.ArchPolicyView{Layers: []loadgavelspace.ArchLayerView{
+	loader.result.View.ArchPolicy = &loaddeclaration.ArchPolicyView{Layers: []loaddeclaration.ArchLayerView{
 		{Name: "domain", Patterns: []string{"internal/domain/..."}},
 		{Name: "spring", Patterns: []string{"org/springframework/..."}, Library: true},
 	}}
@@ -146,7 +146,7 @@ func TestValidateSaysThatALayerThatMatchesNoFolderIsALibraryWhenAllIsValid(t *te
 
 func TestValidateDoesNotMentionLibrariesWhenThereAreIssues(t *testing.T) {
 	loader := architectureLoader()
-	loader.result.View.ArchPolicy = &loadgavelspace.ArchPolicyView{Layers: []loadgavelspace.ArchLayerView{{Name: "spring", Library: true}}}
+	loader.result.View.ArchPolicy = &loaddeclaration.ArchPolicyView{Layers: []loaddeclaration.ArchLayerView{{Name: "spring", Library: true}}}
 
 	out, err := execute(t, stubVerifier{}, loader)
 
@@ -157,7 +157,7 @@ func TestValidateDoesNotMentionLibrariesWhenThereAreIssues(t *testing.T) {
 func TestValidateOfAMissingDeclarationThatWasAskedForAdvisesInitForThatFile(t *testing.T) {
 	path := "/repo/ci/gavel.yaml"
 	read := &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
-	loader := &stubLoader{err: fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError(path, read))}
+	loader := &stubLoader{err: fmt.Errorf("load workspace: %w", loaddeclaration.NewDeclarationError(path, read))}
 
 	out, err := execute(t, stubVerifier{}, loader, "--config", "ci/gavel.yaml")
 
@@ -263,7 +263,7 @@ func TestNewCommandPanicsWithoutItsHandler(t *testing.T) {
 }
 
 func TestValidateAdvisesWritingAnArchitectureFileThatDoesNotExist(t *testing.T) {
-	loader := &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: `it does not exist, and project "api" selects archtest: write it, or take archtest out of its tooling`, ArchPolicyMissing: true}}}
+	loader := &stubLoader{result: loaddeclaration.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loaddeclaration.WorkspaceView{ArchPolicyError: `it does not exist, and project "api" selects archtest: write it, or take archtest out of its tooling`, ArchPolicyMissing: true}}}
 
 	out, err := execute(t, stubVerifier{}, loader)
 
@@ -274,7 +274,7 @@ func TestValidateAdvisesWritingAnArchitectureFileThatDoesNotExist(t *testing.T) 
 
 func TestValidateAdvisesReapplyingTheFileItReadsIntoTheSameFile(t *testing.T) {
 	for _, declared := range []string{"ci/gavel.yaml", "gavel.yaml"} {
-		loader := &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/" + declared}}
+		loader := &stubLoader{result: loaddeclaration.Result{ConfigPath: "/repo/" + declared}}
 
 		out, err := execute(t, stubVerifier{issues: []string{"gavel.bazelrc not found"}}, loader)
 
@@ -284,7 +284,7 @@ func TestValidateAdvisesReapplyingTheFileItReadsIntoTheSameFile(t *testing.T) {
 }
 
 func TestValidateAdvisesProposingTheArchitectureWithoutMovingTheDeclaration(t *testing.T) {
-	loader := &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: "it does not exist", ArchPolicyMissing: true}}}
+	loader := &stubLoader{result: loaddeclaration.Result{ConfigPath: "/repo/gavel.yaml", View: loaddeclaration.WorkspaceView{ArchPolicyError: "it does not exist", ArchPolicyMissing: true}}}
 
 	out, err := execute(t, stubVerifier{}, loader)
 

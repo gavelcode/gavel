@@ -6,17 +6,17 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
 )
 
 type Command struct {
 	tenantID tenant.TenantID
-	view     loadgavelspace.WorkspaceView
+	view     loaddeclaration.WorkspaceView
 	declared []declaredproject.Project
 }
 
-func NewCommand(loaded loadgavelspace.Result) (Command, error) {
+func NewCommand(loaded loaddeclaration.Result) (Command, error) {
 	if strings.TrimSpace(loaded.View.TenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenant must not be empty", ErrInvalidCommand)
 	}
@@ -38,7 +38,7 @@ func NewCommand(loaded loadgavelspace.Result) (Command, error) {
 
 func (c Command) TenantID() tenant.TenantID { return c.tenantID }
 
-func (c Command) View() loadgavelspace.WorkspaceView {
+func (c Command) View() loaddeclaration.WorkspaceView {
 	view := c.view
 	view.Projects = slices.Clone(c.view.Projects)
 	return view

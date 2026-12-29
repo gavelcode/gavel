@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/showprojects"
 )
 
@@ -106,7 +106,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, s
 	}
 	shown, err := show.Execute(cmd.Context(), query)
 	if err != nil {
-		if explained, found := loadgavelspace.Explain(workspace, opts.Config, err); found {
+		if explained, found := loaddeclaration.Explain(workspace, opts.Config, err); found {
 			return errors.New(explained)
 		}
 		return fmt.Errorf("load config: %w", err)

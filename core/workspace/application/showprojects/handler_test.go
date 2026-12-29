@@ -12,7 +12,7 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/workspace/application/showprojects"
 )
@@ -24,7 +24,7 @@ var (
 )
 
 type fakeOpener struct {
-	view  loadgavelspace.WorkspaceView
+	view  loaddeclaration.WorkspaceView
 	err   error
 	query openworkspace.Query
 }
@@ -48,12 +48,12 @@ func (f *fakeBaselines) CountsOf(_ context.Context, tenantID tenant.TenantID, pr
 	return f.counts[projectID.String()], nil
 }
 
-func twoProjects() loadgavelspace.WorkspaceView {
-	return loadgavelspace.WorkspaceView{
-		TenantID:       someTenant.String(),
-		GavelspaceName: "mono",
-		ServerURL:      "https://gavel.example",
-		Projects: []loadgavelspace.ProjectView{
+func twoProjects() loaddeclaration.WorkspaceView {
+	return loaddeclaration.WorkspaceView{
+		TenantID:        someTenant.String(),
+		DeclarationName: "mono",
+		ServerURL:       "https://gavel.example",
+		Projects: []loaddeclaration.ProjectView{
 			{ID: coreID.String(), Name: "core"},
 			{ID: webID.String(), Name: "web"},
 		},
@@ -97,7 +97,7 @@ func TestExecute_PairsEachProjectWithItsBaseline(t *testing.T) {
 	assert.Equal(t, showprojects.Counts{Findings: 2, Violations: 1, Known: true, FindingsKnown: true, ViolationsKnown: true}, result.Projects[0].Baseline.Counts)
 	assert.Equal(t, "web", result.Projects[1].Project.Name)
 	assert.False(t, result.Projects[1].Baseline.Counts.Known)
-	assert.Equal(t, "mono", result.View.GavelspaceName)
+	assert.Equal(t, "mono", result.View.DeclarationName)
 	assert.Equal(t, []string{someTenant.String() + "/" + coreID.String(), someTenant.String() + "/" + webID.String()}, baselines.asked)
 }
 

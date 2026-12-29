@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/infrastructure/gavelconfig"
 )
 
@@ -97,7 +97,7 @@ func TestWorkspaceFinderNamesTheFileInEveryError(t *testing.T) {
 
 			_, err := gavelconfig.NewWorkspaceFinder().Load(workspace, "")
 
-			var fault *loadgavelspace.DeclarationError
+			var fault *loaddeclaration.DeclarationError
 			require.ErrorAs(t, err, &fault)
 			assert.Equal(t, path, fault.Path())
 			assert.Equal(t, scenario.missing, errors.Is(err, fs.ErrNotExist))

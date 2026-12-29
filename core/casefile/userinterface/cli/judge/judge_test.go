@@ -56,7 +56,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects"
@@ -249,17 +249,17 @@ type fakeFinder struct {
 	projects    []projectagg.Project
 	server      valueobjects.ServerConfig
 	plans       map[projectvo.ProjectID]analysisplan.Plan
-	declaration *loadgavelspace.Found
+	declaration *loaddeclaration.Found
 	err         error
 }
 
-func (f fakeFinder) Load(_, _ string) (loadgavelspace.Found, error) {
+func (f fakeFinder) Load(_, _ string) (loaddeclaration.Found, error) {
 	if f.declaration != nil {
 		return *f.declaration, f.err
 	}
 	declared, err := workspace.New(f.server, nil)
 	if err != nil {
-		return loadgavelspace.Found{}, fmt.Errorf("fake workspace: %w", err)
+		return loaddeclaration.Found{}, fmt.Errorf("fake workspace: %w", err)
 	}
 	listed := make([]declaredproject.Project, 0, len(f.projects))
 	for _, fixture := range f.projects {
@@ -267,16 +267,16 @@ func (f fakeFinder) Load(_, _ string) (loadgavelspace.Found, error) {
 		if !planned {
 			scope, err := projectvo.NewScope(fixture.Pattern(), nil)
 			if err != nil {
-				return loadgavelspace.Found{}, fmt.Errorf("fake scope: %w", err)
+				return loaddeclaration.Found{}, fmt.Errorf("fake scope: %w", err)
 			}
 			plan, err = analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
 			if err != nil {
-				return loadgavelspace.Found{}, fmt.Errorf("fake plan: %w", err)
+				return loaddeclaration.Found{}, fmt.Errorf("fake plan: %w", err)
 			}
 		}
 		project, err := declaredproject.New(fixture.Name().String(), fixture.Pattern(), nil, nil, plan)
 		if err != nil {
-			return loadgavelspace.Found{}, fmt.Errorf("fake declared project: %w", err)
+			return loaddeclaration.Found{}, fmt.Errorf("fake declared project: %w", err)
 		}
 		listed = append(listed, project)
 	}
@@ -285,14 +285,14 @@ func (f fakeFinder) Load(_, _ string) (loadgavelspace.Found, error) {
 		var err error
 		projects, err = projects.Add(project)
 		if err != nil {
-			return loadgavelspace.Found{}, fmt.Errorf("fake declared projects: %w", err)
+			return loaddeclaration.Found{}, fmt.Errorf("fake declared projects: %w", err)
 		}
 	}
 	built, err := declarationvo.New(f.gavelspace.ID(), projects, declared)
 	if err != nil {
-		return loadgavelspace.Found{}, fmt.Errorf("fake declaration: %w", err)
+		return loaddeclaration.Found{}, fmt.Errorf("fake declaration: %w", err)
 	}
-	return loadgavelspace.Found{TenantID: f.gavelspace.TenantID(), Declaration: built}, f.err
+	return loaddeclaration.Found{TenantID: f.gavelspace.TenantID(), Declaration: built}, f.err
 }
 
 type fixtureProjects struct {
@@ -313,12 +313,12 @@ func newFixtureProjects(repository *projectmemory.ProjectRepository, fixtures []
 	}
 }
 
-func (f fixtureProjects) Preview(tenantID tenant.TenantID, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+func (f fixtureProjects) Preview(tenantID tenant.TenantID, declared declaredproject.Project) (loaddeclaration.ProjectDraft, error) {
 	fixture, known := f.byName[declared.Name()]
 	if !known {
 		draft, err := f.fallback.Preview(tenantID, declared)
 		if err != nil {
-			return loadgavelspace.ProjectDraft{}, fmt.Errorf("preview with the real rules: %w", err)
+			return loaddeclaration.ProjectDraft{}, fmt.Errorf("preview with the real rules: %w", err)
 		}
 		return draft, nil
 	}
@@ -326,14 +326,14 @@ func (f fixtureProjects) Preview(tenantID tenant.TenantID, declared declaredproj
 	for _, language := range fixture.Languages() {
 		languages = append(languages, language.String())
 	}
-	var rules []loadgavelspace.GateRuleView
+	var rules []loaddeclaration.GateRuleView
 	for _, rule := range fixture.GatePolicy().Rules() {
-		rules = append(rules, loadgavelspace.GateRuleView{
+		rules = append(rules, loaddeclaration.GateRuleView{
 			Subtype: rule.Subtype(), Strategy: rule.Strategy(), Thresholds: rule.Thresholds(),
 			Forbidden: rule.Forbidden(), MinResolved: rule.MinResolved(), MinDelta: rule.MinDelta(),
 		})
 	}
-	return loadgavelspace.ProjectDraft{Key: fixture.Key().String(), DefaultBranch: fixture.DefaultBranch().String(), Languages: languages, GateRules: rules}, nil
+	return loaddeclaration.ProjectDraft{Key: fixture.Key().String(), DefaultBranch: fixture.DefaultBranch().String(), Languages: languages, GateRules: rules}, nil
 }
 
 func (f fixtureProjects) Register(ctx context.Context, tenantID tenant.TenantID, declared declaredproject.Project) (registerdeclared.Registered, error) {
@@ -427,7 +427,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	)
 
 	fixtures := newFixtureProjects(projectRepo, finder.projects)
-	loadWsH := loadgavelspace.NewHandler(finder, fixtures, workspacetest.Tools{})
+	loadWsH := loaddeclaration.NewHandler(finder, fixtures, workspacetest.Tools{})
 	registerH := registerdeclared.NewHandler(fixtures)
 
 	for _, p := range finder.projects {
@@ -461,7 +461,7 @@ func TestRun_ARefusedRegistrationStopsTheRunBeforeAnyAnalysis(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
 	dependencies := newRunDeps(t, finder)
-	dependencies.registrar = gavelspaceworkspace.New(openworkspace.NewHandler(loadgavelspace.NewHandler(finder, newFixtureProjects(projectmemory.NewProjectRepository(), finder.projects), workspacetest.Tools{}), registerdeclared.NewHandler(refusingRegistry{err: errors.New("duplicate project key: core")})))
+	dependencies.registrar = gavelspaceworkspace.New(openworkspace.NewHandler(loaddeclaration.NewHandler(finder, newFixtureProjects(projectmemory.NewProjectRepository(), finder.projects), workspacetest.Tools{}), registerdeclared.NewHandler(refusingRegistry{err: errors.New("duplicate project key: core")})))
 	dependencies.collectEvH = nil
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)

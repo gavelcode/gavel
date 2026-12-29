@@ -13,7 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
@@ -53,13 +53,13 @@ func declared(t *testing.T, name, pattern string) declaredproject.Project {
 	return project
 }
 
-func loaded(t *testing.T, names ...string) loadgavelspace.Result {
+func loaded(t *testing.T, names ...string) loaddeclaration.Result {
 	t.Helper()
-	result := loadgavelspace.Result{View: loadgavelspace.WorkspaceView{TenantID: testTenant, GavelspaceName: "repo"}}
+	result := loaddeclaration.Result{View: loaddeclaration.WorkspaceView{TenantID: testTenant, DeclarationName: "repo"}}
 	projects := make([]declaredproject.Project, 0, len(names))
 	for _, name := range names {
 		projects = append(projects, declared(t, name, "//"+name+"/..."))
-		result.View.Projects = append(result.View.Projects, loadgavelspace.ProjectView{Name: name, Key: name, TargetPattern: "//" + name + "/..."})
+		result.View.Projects = append(result.View.Projects, loaddeclaration.ProjectView{Name: name, Key: name, TargetPattern: "//" + name + "/..."})
 	}
 	result.Declaration = workspacetest.Declaration(t, "repo", workspace.Workspace{}, projects...)
 	return result
@@ -89,7 +89,7 @@ func TestExecuteGivesTheViewTheIdentityTheProjectsWereBornWith(t *testing.T) {
 	assert.Equal(t, "id-of-web", result.View.Projects[1].ID)
 	assert.Equal(t, "core", result.View.Projects[0].Name)
 	assert.Equal(t, "//web/...", result.View.Projects[1].TargetPattern)
-	assert.Equal(t, "repo", result.View.GavelspaceName)
+	assert.Equal(t, "repo", result.View.DeclarationName)
 }
 
 func TestExecuteLeavesTheLoadedViewAsItWas(t *testing.T) {
@@ -120,24 +120,24 @@ func TestExecuteSaysWhichProjectCouldNotBeRegistered(t *testing.T) {
 func TestNewCommandRefusesWhatDoesNotAddUp(t *testing.T) {
 	tests := []struct {
 		name   string
-		loaded func() loadgavelspace.Result
+		loaded func() loaddeclaration.Result
 	}{
-		{name: "no tenant", loaded: func() loadgavelspace.Result {
+		{name: "no tenant", loaded: func() loaddeclaration.Result {
 			result := loaded(t, "core")
 			result.View.TenantID = " "
 			return result
 		}},
-		{name: "a tenant that is not an id", loaded: func() loadgavelspace.Result {
+		{name: "a tenant that is not an id", loaded: func() loaddeclaration.Result {
 			result := loaded(t, "core")
 			result.View.TenantID = "not-a-uuid"
 			return result
 		}},
-		{name: "fewer declared projects than in the view", loaded: func() loadgavelspace.Result {
+		{name: "fewer declared projects than in the view", loaded: func() loaddeclaration.Result {
 			result := loaded(t, "core", "web")
 			result.Declaration = workspacetest.Declaration(t, "repo", workspace.Workspace{}, declared(t, "core", "//core/..."))
 			return result
 		}},
-		{name: "names that differ", loaded: func() loadgavelspace.Result {
+		{name: "names that differ", loaded: func() loaddeclaration.Result {
 			result := loaded(t, "core")
 			result.View.Projects[0].Name = "other"
 			return result

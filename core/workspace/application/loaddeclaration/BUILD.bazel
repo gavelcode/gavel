@@ -1,7 +1,7 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
-    name = "loadgavelspace",
+    name = "loaddeclaration",
     srcs = [
         "arch_policy_loader.go",
         "declaration_error.go",
@@ -15,7 +15,7 @@ go_library(
         "result.go",
         "tooling.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/workspace/application/loadgavelspace",
+    importpath = "github.com/usegavel/gavel/core/workspace/application/loaddeclaration",
     visibility = ["//visibility:public"],
     deps = [
         "//core/organization/domain/valueobjects/tenant",
@@ -38,7 +38,29 @@ go_test(
         "handler_test.go",
     ],
     deps = [
-        ":loadgavelspace",
+        ":loaddeclaration",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+        "//core/project/projecttest",
+        "//core/workspace/domain/valueobjects",
+        "//core/workspace/domain/valueobjects/analysisplan",
+        "//core/workspace/domain/valueobjects/archpolicy",
+        "//core/workspace/domain/valueobjects/declaredproject",
+        "//core/workspace/domain/valueobjects/workspace",
+        "//core/workspace/workspacetest",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)
+
+go_test(
+    name = "loaddeclaration_test",
+    srcs = [
+        "explain_test.go",
+        "handler_test.go",
+    ],
+    deps = [
+        ":loaddeclaration",
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/project/projecttest",

@@ -1,4 +1,4 @@
-package loadgavelspace
+package loaddeclaration
 
 import "github.com/usegavel/gavel/core/platform/domain/failure"
 

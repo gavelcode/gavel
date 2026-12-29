@@ -38,7 +38,7 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/workspace/application/initworkspace"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/workspace/application/showprojects"
@@ -140,7 +140,7 @@ func minimalDeps() app.Deps {
 		RunsConnector:       func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
 		RunsServers:         stubServers{},
 		Languages:           stubLanguages{},
-		LoadWsHandler:       loadgavelspace.NewHandler(stubFinder{}, stubProjectRules{}, stubLanguages{}),
+		LoadWsHandler:       loaddeclaration.NewHandler(stubFinder{}, stubProjectRules{}, stubLanguages{}),
 		OpenWorkspace:       openWorkspace,
 		ShowProjects:        showProjects,
 	}
@@ -193,8 +193,8 @@ func (stubWorkspaceVerifier) VerifyStructureWithoutTooling(string) ([]string, er
 
 type stubLoader struct{}
 
-func (stubLoader) Execute(context.Context, loadgavelspace.Query) (loadgavelspace.Result, error) {
-	return loadgavelspace.Result{}, errors.New("no config")
+func (stubLoader) Execute(context.Context, loaddeclaration.Query) (loaddeclaration.Result, error) {
+	return loaddeclaration.Result{}, errors.New("no config")
 }
 
 type stubFiles struct{}
@@ -205,14 +205,14 @@ func (stubFiles) Copy(string, string) error                   { return nil }
 
 type stubRules struct{}
 
-func (stubRules) Preview(tenant.TenantID, declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
-	return loadgavelspace.ProjectDraft{}, nil
+func (stubRules) Preview(tenant.TenantID, declaredproject.Project) (loaddeclaration.ProjectDraft, error) {
+	return loaddeclaration.ProjectDraft{}, nil
 }
 
 type stubArchitectureFile struct{}
 
 func (stubArchitectureFile) LoadPolicy(string) (archpolicy.Policy, error) {
-	return archpolicy.Policy{}, loadgavelspace.ErrNoArchPolicy
+	return archpolicy.Policy{}, loaddeclaration.ErrNoArchPolicy
 }
 func (stubArchitectureFile) Write(string, archpolicy.Policy) error { return nil }
 
@@ -227,7 +227,7 @@ func (stubFolders) Walk(string) initworkspace.FolderWalk { return stubWalk{} }
 
 type stubInstaller struct{}
 
-func (stubInstaller) Install(string, map[string][]string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (stubInstaller) Install(string, map[string][]string, ...loaddeclaration.BridgeView) (map[string]bool, error) {
 	return nil, nil
 }
 
@@ -274,14 +274,14 @@ func (stubOwners) ReadsFile(context.Context, string, string, string, map[string]
 
 type stubFinder struct{}
 
-func (stubFinder) Load(string, string) (loadgavelspace.Found, error) {
-	return loadgavelspace.Found{}, errors.New("no config")
+func (stubFinder) Load(string, string) (loaddeclaration.Found, error) {
+	return loaddeclaration.Found{}, errors.New("no config")
 }
 
 type stubProjectRules struct{}
 
-func (stubProjectRules) Preview(tenant.TenantID, declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
-	return loadgavelspace.ProjectDraft{}, nil
+func (stubProjectRules) Preview(tenant.TenantID, declaredproject.Project) (loaddeclaration.ProjectDraft, error) {
+	return loaddeclaration.ProjectDraft{}, nil
 }
 
 type stubRegisterDeclared struct{}

@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/infrastructure/gavelconfig"
 )
 
@@ -91,7 +91,7 @@ func TestParseShouldRejectInvalidBridges(t *testing.T) {
 			_, err := gavelconfig.Parse(bridgesConfig(tcase.bridges))
 
 			require.Error(t, err)
-			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+			require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 			assert.Contains(t, err.Error(), "bridges[")
 			assert.Contains(t, err.Error(), tcase.message)
 		})
@@ -128,7 +128,7 @@ func TestParseShouldRejectOneBridgeNameGivenToTwoAspectsInTwoProjects(t *testing
 		"{name: shared, aspect: '//t:one.bzl%one', sarif_suffix: .shared.sarif}",
 		"{name: shared, aspect: '//t:two.bzl%two', sarif_suffix: .shared.sarif}"))
 
-	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 	assert.Contains(t, err.Error(), `bridge "shared" is declared with different aspects or build_flags in different projects`)
 }
 

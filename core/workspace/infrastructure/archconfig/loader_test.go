@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/workspace/infrastructure/archconfig"
 )
@@ -49,7 +49,7 @@ func TestLoadPolicyOfAWorkspaceThatDoesNotExistIsNoPolicy(t *testing.T) {
 	loader := archconfig.NewPolicyLoader()
 	_, err := loader.LoadPolicy("/nonexistent/workspace")
 	require.Error(t, err)
-	assert.ErrorIs(t, err, loadgavelspace.ErrNoArchPolicy)
+	assert.ErrorIs(t, err, loaddeclaration.ErrNoArchPolicy)
 }
 
 func writeSource(t *testing.T, workspace, relative string) {
@@ -71,7 +71,7 @@ func writePolicy(t *testing.T, content string) string {
 func TestLoadPolicyWithoutAFileIsNoPolicyNotAFailure(t *testing.T) {
 	_, err := archconfig.NewPolicyLoader().LoadPolicy(t.TempDir())
 
-	require.ErrorIs(t, err, loadgavelspace.ErrNoArchPolicy)
+	require.ErrorIs(t, err, loaddeclaration.ErrNoArchPolicy)
 }
 
 func TestLoadPolicyThatCannotBeUsedSaysWhy(t *testing.T) {
@@ -88,7 +88,7 @@ func TestLoadPolicyThatCannotBeUsedSaysWhy(t *testing.T) {
 			_, err := archconfig.NewPolicyLoader().LoadPolicy(writePolicy(t, scenario.content))
 
 			require.Error(t, err)
-			require.NotErrorIs(t, err, loadgavelspace.ErrNoArchPolicy)
+			require.NotErrorIs(t, err, loaddeclaration.ErrNoArchPolicy)
 			assert.Contains(t, err.Error(), scenario.reason)
 		})
 	}
@@ -100,7 +100,7 @@ func TestLoadPolicyOfALayerThatMatchesNoFolderIsAnErrorOfTheFile(t *testing.T) {
 	_, err := archconfig.NewPolicyLoader().LoadPolicy(workspace)
 
 	require.ErrorIs(t, err, archpolicy.ErrLayerWithoutFolder)
-	require.NotErrorIs(t, err, loadgavelspace.ErrNoArchPolicy)
+	require.NotErrorIs(t, err, loaddeclaration.ErrNoArchPolicy)
 	assert.Contains(t, err.Error(), "domain (internal/domian/...)")
 	assert.NotContains(t, err.Error(), "other (")
 	assert.True(t, strings.HasSuffix(err.Error(), ": correct the pattern or take the layer out"), err.Error())

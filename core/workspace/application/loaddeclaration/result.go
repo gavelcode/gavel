@@ -1,4 +1,4 @@
-package loadgavelspace
+package loaddeclaration
 
 import (
 	"slices"
@@ -20,7 +20,7 @@ type Result struct {
 
 type WorkspaceView struct {
 	TenantID            string
-	GavelspaceName      string
+	DeclarationName     string
 	ServerURL           string
 	ServerToken         string
 	BazelConfigs        []string
@@ -100,10 +100,10 @@ type ArchDenyRuleView struct {
 
 func buildView(tenantID tenant.TenantID, declared declaration.Declaration, server valueobjects.ServerConfig, drafts []ProjectDraft) WorkspaceView {
 	view := WorkspaceView{
-		TenantID:       tenantID.String(),
-		GavelspaceName: declared.Name().String(),
-		BazelConfigs:   declared.Workspace().BazelConfigs(),
-		ArchPolicy:     archPolicyView(declared.Workspace()),
+		TenantID:        tenantID.String(),
+		DeclarationName: declared.Name().String(),
+		BazelConfigs:    declared.Workspace().BazelConfigs(),
+		ArchPolicy:      archPolicyView(declared.Workspace()),
 	}
 	if server.IsConfigured() {
 		view.ServerURL = server.URL()

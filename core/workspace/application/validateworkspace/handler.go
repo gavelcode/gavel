@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/showprojects"
 )
 
@@ -19,7 +19,7 @@ type StructureVerifier interface {
 }
 
 type Loader interface {
-	Execute(ctx context.Context, query loadgavelspace.Query) (loadgavelspace.Result, error)
+	Execute(ctx context.Context, query loaddeclaration.Query) (loaddeclaration.Result, error)
 }
 
 type Projects interface {
@@ -55,22 +55,22 @@ func NewHandler(verifier StructureVerifier, loader Loader, projects Projects, fo
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	var result Result
-	var options []loadgavelspace.QueryOption
+	var options []loaddeclaration.QueryOption
 	if query.ConfigPath() != "" {
-		options = append(options, loadgavelspace.WithConfigPath(query.ConfigPath()))
+		options = append(options, loaddeclaration.WithConfigPath(query.ConfigPath()))
 	}
-	loadQuery, err := loadgavelspace.NewQuery(query.Workspace(), options...)
+	loadQuery, err := loaddeclaration.NewQuery(query.Workspace(), options...)
 	if err != nil {
 		return Result{}, fmt.Errorf("validate the workspace: %w", err)
 	}
 	loaded, loadErr := h.loader.Execute(ctx, loadQuery)
 	if loadErr != nil {
-		result.ConfigPath = loadgavelspace.DeclarationPath(query.Workspace(), query.ConfigPath(), loadErr)
-		result.Repair = loadgavelspace.CreateCommand(result.ConfigPath)
+		result.ConfigPath = loaddeclaration.DeclarationPath(query.Workspace(), query.ConfigPath(), loadErr)
+		result.Repair = loaddeclaration.CreateCommand(result.ConfigPath)
 		result.Issues = append(result.Issues, declarationIssue(result.ConfigPath, loadErr))
 	} else {
 		result.ConfigPath = relativeTo(query.Workspace(), loaded.ConfigPath)
-		result.Repair = loadgavelspace.ReapplyCommand(result.ConfigPath)
+		result.Repair = loaddeclaration.ReapplyCommand(result.ConfigPath)
 	}
 
 	structure, err := h.verifyStructure(query.Workspace(), loaded, loadErr)
@@ -129,7 +129,7 @@ func (h *Handler) checkBaselines(ctx context.Context, query Query, result *Resul
 	return nil
 }
 
-func (h *Handler) verifyStructure(workspace string, loaded loadgavelspace.Result, loadErr error) ([]string, error) {
+func (h *Handler) verifyStructure(workspace string, loaded loaddeclaration.Result, loadErr error) ([]string, error) {
 	if loadErr != nil {
 		issues, err := h.verifier.VerifyStructureWithoutTooling(workspace)
 		if err != nil {
@@ -148,7 +148,7 @@ func declarationIssue(shown string, err error) Issue {
 	if errors.Is(err, fs.ErrNotExist) {
 		return Issue{Kind: MissingDeclaration, Text: shown + " not found"}
 	}
-	return Issue{Kind: Declaration, Text: shown + " cannot be used: " + loadgavelspace.Reason(err)}
+	return Issue{Kind: Declaration, Text: shown + " cannot be used: " + loaddeclaration.Reason(err)}
 }
 
 func relativeTo(workspace, path string) string {
@@ -159,7 +159,7 @@ func relativeTo(workspace, path string) string {
 	return filepath.ToSlash(relative)
 }
 
-func architectureIssues(view loadgavelspace.WorkspaceView) []Issue {
+func architectureIssues(view loaddeclaration.WorkspaceView) []Issue {
 	if view.ArchPolicyError == "" {
 		return nil
 	}
@@ -170,7 +170,7 @@ func architectureIssues(view loadgavelspace.WorkspaceView) []Issue {
 	return []Issue{{Kind: kind, Text: ".gavel/architecture.yml cannot be used: " + view.ArchPolicyError}}
 }
 
-func libraryLayers(view loadgavelspace.WorkspaceView) []string {
+func libraryLayers(view loaddeclaration.WorkspaceView) []string {
 	if view.ArchPolicy == nil {
 		return nil
 	}

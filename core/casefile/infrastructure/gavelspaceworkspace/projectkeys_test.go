@@ -14,7 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace"
 	"github.com/usegavel/gavel/core/project/application/create"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/workspace/infrastructure/installer"
 	"github.com/usegavel/gavel/core/workspace/infrastructure/projectregistry"
@@ -33,7 +33,7 @@ projects:
 
 func projectKeysOver(workspace func() (string, error)) *gavelspaceworkspace.ProjectKeys {
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
-	return gavelspaceworkspace.NewProjectKeys(loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller()), workspace)
+	return gavelspaceworkspace.NewProjectKeys(loaddeclaration.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller()), workspace)
 }
 
 func workspaceWith(t *testing.T, relativeConfig, data string) func() (string, error) {
@@ -49,7 +49,7 @@ func TestProjectKeysPanicsOnNil(t *testing.T) {
 	assert.Panics(t, func() { gavelspaceworkspace.NewProjectKeys(nil, func() (string, error) { return "", nil }) })
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
 	assert.Panics(t, func() {
-		gavelspaceworkspace.NewProjectKeys(loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller()), nil)
+		gavelspaceworkspace.NewProjectKeys(loaddeclaration.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller()), nil)
 	})
 }
 

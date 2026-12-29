@@ -19,7 +19,7 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
 	"github.com/usegavel/gavel/core/workspace/application/initworkspace"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaration"
@@ -61,12 +61,12 @@ func (w *world) Locate(_, explicit string) (string, bool) {
 }
 func (w *world) Write(string, declaration.Declaration) error { w.declared = true; return nil }
 func (w *world) Copy(string, string) error                   { w.declared = true; return nil }
-func (w *world) Execute(context.Context, loadgavelspace.Query) (loadgavelspace.Result, error) {
-	return loadgavelspace.Result{
+func (w *world) Execute(context.Context, loaddeclaration.Query) (loaddeclaration.Result, error) {
+	return loaddeclaration.Result{
 		Declaration: w.declarationOf(),
-		View: loadgavelspace.WorkspaceView{
-			GavelspaceName: "test-project",
-			Projects:       []loadgavelspace.ProjectView{{Name: "api", TargetPattern: "//api/...", ToolSelection: w.selection}},
+		View: loaddeclaration.WorkspaceView{
+			DeclarationName: "test-project",
+			Projects:        []loaddeclaration.ProjectView{{Name: "api", TargetPattern: "//api/...", ToolSelection: w.selection}},
 		},
 	}, w.loadErr
 }
@@ -102,15 +102,15 @@ func (w *world) declarationOf() declaration.Declaration {
 	}
 	return declared
 }
-func (w *world) Preview(tenant.TenantID, declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
-	return loadgavelspace.ProjectDraft{}, nil
+func (w *world) Preview(tenant.TenantID, declaredproject.Project) (loaddeclaration.ProjectDraft, error) {
+	return loaddeclaration.ProjectDraft{}, nil
 }
 
 type architecture struct{ *world }
 
 func (a architecture) LoadPolicy(string) (archpolicy.Policy, error) {
 	if a.policy == nil {
-		return archpolicy.Policy{}, loadgavelspace.ErrNoArchPolicy
+		return archpolicy.Policy{}, loaddeclaration.ErrNoArchPolicy
 	}
 	return *a.policy, nil
 }
@@ -127,7 +127,7 @@ func (f folders) Walk(string) initworkspace.FolderWalk { return walk(f) }
 
 type installer struct{ *world }
 
-func (i installer) Install(string, map[string][]string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (i installer) Install(string, map[string][]string, ...loaddeclaration.BridgeView) (map[string]bool, error) {
 	i.installCalls++
 	modified := map[string]bool{".bazelrc": true}
 	for name := range i.changed {

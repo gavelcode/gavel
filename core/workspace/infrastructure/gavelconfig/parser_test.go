@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
@@ -127,7 +127,7 @@ func TestParseShouldRejectAToolingEntryWithNoTools(t *testing.T) {
 			_, err := gavelconfig.Parse(data)
 
 			require.Error(t, err)
-			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+			require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 			assert.Contains(t, err.Error(), `projects[0] "backend": tooling: language`)
 			assert.Contains(t, err.Error(), "must list at least one tool")
 		})
@@ -194,7 +194,7 @@ func TestParseShouldRefuseAGateWithNoRules(t *testing.T) {
 	for _, written := range []string{"    quality_gate:\n", "    quality_gate: {}\n", "    quality_gate: ~\n"} {
 		_, err := gavelconfig.Parse([]byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n" + written))
 
-		require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration, written)
+		require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration, written)
 		assert.Contains(t, err.Error(), `projects[0] "backend": quality_gate: has no rules`)
 	}
 }
@@ -308,7 +308,7 @@ func TestParseShouldRejectAServerAddressThatIsNotHttp(t *testing.T) {
 
 			_, err := gavelconfig.Parse(data)
 
-			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+			require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 			require.EqualError(t, err, scenario.message)
 			assert.NotContains(t, err.Error(), "secret")
 		})
@@ -362,7 +362,7 @@ projects:
 
 	_, err := gavelconfig.Parse(data)
 
-	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 	require.ErrorIs(t, err, declaredproject.ErrDuplicateTargetPattern)
 	assert.Contains(t, err.Error(), `projects[1] "backend-copy"`)
 }
@@ -379,7 +379,7 @@ projects:
 
 	_, err := gavelconfig.Parse(data)
 
-	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 	assert.Contains(t, err.Error(), `projects[1] "back_end"`)
 	assert.Contains(t, err.Error(), `projects[0] "Back End"`)
 	assert.Contains(t, err.Error(), "back-end")
@@ -431,7 +431,7 @@ func TestParseShouldRejectInvalidCoverageOptions(t *testing.T) {
 
 			_, err := gavelconfig.Parse(data)
 
-			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+			require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 			require.ErrorIs(t, err, analysisplan.ErrInvalidCoverageOptions)
 			assert.Contains(t, err.Error(), tcase.message)
 			assert.Contains(t, err.Error(), "backend")
@@ -447,7 +447,7 @@ func TestParseShouldRejectRemovedFindingsSource(t *testing.T) {
 			_, err := gavelconfig.Parse(data)
 
 			require.Error(t, err)
-			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+			require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 			assert.Contains(t, err.Error(), "findings_source was removed")
 			assert.Contains(t, err.Error(), "docs/configuration.md#bridges")
 		})
@@ -486,7 +486,7 @@ func TestParseFileNonexistentPathReturnsReadConfigError(t *testing.T) {
 func TestParseInvalidYAMLReturnsParseConfigError(t *testing.T) {
 	_, err := gavelconfig.Parse([]byte(`{invalid yaml`))
 	require.Error(t, err)
-	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 	assert.Equal(t, failure.Validation, failure.Of(err))
 }
 
@@ -503,7 +503,7 @@ func TestParseDeclarationErrorsAreClassifiedAsParseConfig(t *testing.T) {
 			_, err := gavelconfig.Parse([]byte(data))
 
 			require.Error(t, err)
-			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration, "every error path out of Parse must wrap ErrParseConfig")
+			require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration, "every error path out of Parse must wrap ErrParseConfig")
 			assert.Equal(t, failure.Validation, failure.Of(err))
 		})
 	}
@@ -578,7 +578,7 @@ func TestParseShouldRefuseASecondYAMLDocument(t *testing.T) {
 
 	_, err := gavelconfig.Parse(data)
 
-	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 	assert.Contains(t, err.Error(), "second YAML document")
 }
 
@@ -593,7 +593,7 @@ func TestParseShouldAcceptAFileThatStartsWithTheDocumentMarker(t *testing.T) {
 func TestParse_AMisspelledKeySaysTheLineAndTheKey(t *testing.T) {
 	_, err := gavelconfig.Parse([]byte("nme: repo\nprojects: []\n"))
 
-	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 	assert.Contains(t, err.Error(), `line 1: the key "nme" is not one this file knows`)
 	assert.NotContains(t, err.Error(), "configDTO")
 	assert.NotContains(t, err.Error(), "unmarshal")
@@ -610,7 +610,7 @@ func TestParse_AnEmptyFileIsAnEmptyFile(t *testing.T) {
 	for _, text := range []string{"", "\n", "# nothing\n"} {
 		_, err := gavelconfig.Parse([]byte(text))
 
-		require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+		require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 		assert.Contains(t, err.Error(), "the file is empty")
 		assert.NotContains(t, err.Error(), "EOF")
 	}

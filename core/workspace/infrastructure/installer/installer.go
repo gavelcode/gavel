@@ -10,7 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 )
 
 //go:embed bazelrc.tmpl
@@ -135,7 +135,7 @@ type moduleData struct {
 	Modules []string
 }
 
-func toBazelrcData(selection map[string][]string, bridges []loadgavelspace.BridgeView, deps catalog.Deps) bazelrcData {
+func toBazelrcData(selection map[string][]string, bridges []loaddeclaration.BridgeView, deps catalog.Deps) bazelrcData {
 	var data bazelrcData
 	for _, language := range orderedLanguages(selection) {
 		var group []bazelrcEntry
@@ -188,10 +188,10 @@ func renderTemplate(tmpl *template.Template, data any) (string, error) {
 	return buf.String(), nil
 }
 
-func distinctBridges(bridges []loadgavelspace.BridgeView) []loadgavelspace.BridgeView {
-	var distinct []loadgavelspace.BridgeView
+func distinctBridges(bridges []loaddeclaration.BridgeView) []loaddeclaration.BridgeView {
+	var distinct []loaddeclaration.BridgeView
 	for _, bridge := range bridges {
-		if !slices.ContainsFunc(distinct, func(seen loadgavelspace.BridgeView) bool { return seen.Name == bridge.Name }) {
+		if !slices.ContainsFunc(distinct, func(seen loaddeclaration.BridgeView) bool { return seen.Name == bridge.Name }) {
 			distinct = append(distinct, bridge)
 		}
 	}

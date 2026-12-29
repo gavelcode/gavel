@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
 )
 
@@ -37,8 +37,8 @@ func (s *Registrar) Register(ctx context.Context, request declaredworkspace.Requ
 	}
 	opened, err := s.open.Execute(ctx, query)
 	if err != nil {
-		if errors.Is(err, loadgavelspace.ErrInvalidQuery) {
-			if explained, found := loadgavelspace.Explain(request.Workspace, request.ConfigPath, err); found {
+		if errors.Is(err, loaddeclaration.ErrInvalidQuery) {
+			if explained, found := loaddeclaration.Explain(request.Workspace, request.ConfigPath, err); found {
 				return declaredworkspace.Workspace{}, gavelspaceError{cause: errors.New(explained)}
 			}
 		}
@@ -47,7 +47,7 @@ func (s *Registrar) Register(ctx context.Context, request declaredworkspace.Requ
 	return workspaceOf(opened.View), nil
 }
 
-func workspaceOf(view loadgavelspace.WorkspaceView) declaredworkspace.Workspace {
+func workspaceOf(view loaddeclaration.WorkspaceView) declaredworkspace.Workspace {
 	projects := make([]declaredworkspace.Project, 0, len(view.Projects))
 	detectsCycles := view.ArchPolicy != nil && view.ArchPolicy.DetectCycles
 	for _, project := range view.Projects {
@@ -57,14 +57,14 @@ func workspaceOf(view loadgavelspace.WorkspaceView) declaredworkspace.Workspace 
 	}
 	return declaredworkspace.Workspace{
 		TenantID:    view.TenantID,
-		Gavelspace:  view.GavelspaceName,
+		Gavelspace:  view.DeclarationName,
 		ServerURL:   view.ServerURL,
 		ServerToken: view.ServerToken,
 		Projects:    projects,
 	}
 }
 
-func projectOf(project loadgavelspace.ProjectView) declaredworkspace.Project {
+func projectOf(project loaddeclaration.ProjectView) declaredworkspace.Project {
 	rules := make([]declaredworkspace.GateRule, 0, len(project.GateRules))
 	for _, rule := range project.GateRules {
 		rules = append(rules, declaredworkspace.GateRule{

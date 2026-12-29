@@ -22,7 +22,7 @@ go_test(
     srcs = ["validate_test.go"],
     deps = [
         ":validate",
-        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/application/loaddeclaration",
         "//core/workspace/application/showprojects",
         "//core/workspace/application/validateworkspace",
         "@com_github_stretchr_testify//assert",

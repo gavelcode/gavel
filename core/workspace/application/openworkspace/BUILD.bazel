@@ -13,7 +13,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/platform/domain/failure",
-        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/application/loaddeclaration",
         "//core/workspace/application/registerdeclared",
     ],
 )
@@ -26,7 +26,7 @@ go_test(
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/project/projecttest",
-        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/application/loaddeclaration",
         "//core/workspace/application/registerdeclared",
         "//core/workspace/domain/valueobjects/analysisplan",
         "//core/workspace/domain/valueobjects/declaredproject",

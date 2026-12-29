@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 )
 
 type WorkspaceFinder struct{}
@@ -14,13 +14,13 @@ func NewWorkspaceFinder() *WorkspaceFinder {
 	return &WorkspaceFinder{}
 }
 
-func (f *WorkspaceFinder) Load(workspace, explicitConfig string) (loadgavelspace.Found, error) {
+func (f *WorkspaceFinder) Load(workspace, explicitConfig string) (loaddeclaration.Found, error) {
 	configPath, _ := Locate(workspace, explicitConfig)
 	declared, err := ParseFile(configPath)
 	if err != nil {
-		return loadgavelspace.Found{}, loadgavelspace.NewDeclarationError(configPath, err)
+		return loaddeclaration.Found{}, loaddeclaration.NewDeclarationError(configPath, err)
 	}
-	return loadgavelspace.Found{ConfigPath: configPath, TenantID: tenant.LocalTenantID, Declaration: declared}, nil
+	return loaddeclaration.Found{ConfigPath: configPath, TenantID: tenant.LocalTenantID, Declaration: declared}, nil
 }
 
 func Locate(workspace, explicit string) (string, bool) {

@@ -16,7 +16,7 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
 	"github.com/usegavel/gavel/core/workspace/application/initworkspace"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaration"
@@ -42,9 +42,9 @@ type world struct {
 	copiedTo      string
 	writeErr      error
 	copyErr       error
-	loadResult    loadgavelspace.Result
+	loadResult    loaddeclaration.Result
 	loadErr       error
-	loadedWith    loadgavelspace.Query
+	loadedWith    loaddeclaration.Query
 	refused       map[string]error
 	policy        *archpolicy.Policy
 	policyErr     error
@@ -56,7 +56,7 @@ type world struct {
 	modulesErr    error
 	byHand        []string
 	installTool   map[string][]string
-	installBridge []loadgavelspace.BridgeView
+	installBridge []loaddeclaration.BridgeView
 	modified      map[string]bool
 	tools         map[string][]string
 }
@@ -108,16 +108,16 @@ func (w *world) Copy(source, path string) error {
 	return w.copyErr
 }
 
-func (w *world) Execute(_ context.Context, query loadgavelspace.Query) (loadgavelspace.Result, error) {
+func (w *world) Execute(_ context.Context, query loaddeclaration.Query) (loaddeclaration.Result, error) {
 	w.loadedWith = query
 	return w.loadResult, w.loadErr
 }
 
-func (w *world) Preview(_ tenant.TenantID, project declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+func (w *world) Preview(_ tenant.TenantID, project declaredproject.Project) (loaddeclaration.ProjectDraft, error) {
 	if err := w.refused[project.Name()]; err != nil {
-		return loadgavelspace.ProjectDraft{}, err
+		return loaddeclaration.ProjectDraft{}, err
 	}
-	return loadgavelspace.ProjectDraft{Key: project.Key()}, nil
+	return loaddeclaration.ProjectDraft{Key: project.Key()}, nil
 }
 
 type architectureFile struct{ *world }
@@ -128,7 +128,7 @@ func (a architectureFile) LoadPolicy(string) (archpolicy.Policy, error) {
 		return archpolicy.Policy{}, a.policyErr
 	}
 	if a.policy == nil {
-		return archpolicy.Policy{}, loadgavelspace.ErrNoArchPolicy
+		return archpolicy.Policy{}, loaddeclaration.ErrNoArchPolicy
 	}
 	return *a.policy, nil
 }
@@ -150,7 +150,7 @@ func (f folders) Walk(string) initworkspace.FolderWalk { return walk(f) }
 
 type installer struct{ *world }
 
-func (i installer) Install(_ string, selection map[string][]string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (i installer) Install(_ string, selection map[string][]string, bridges ...loaddeclaration.BridgeView) (map[string]bool, error) {
 	i.log("install")
 	i.installTool, i.installBridge = selection, bridges
 	return i.modified, i.installErr
@@ -586,7 +586,7 @@ func TestStart_AnExplicitRelativePathIsTakenFromWhereTheCommandRuns(t *testing.T
 
 var selectingArchtest = map[string][]string{"go": {"golangci-lint", "archtest"}, "common": {"nocomments"}}
 
-func reappliedWith(t *testing.T, selection map[string][]string) loadgavelspace.Result {
+func reappliedWith(t *testing.T, selection map[string][]string) loaddeclaration.Result {
 	t.Helper()
 	pattern := projecttest.TargetPattern(t, "//backend/...")
 	scope, err := projectvo.NewScope(pattern, nil)
@@ -597,22 +597,22 @@ func reappliedWith(t *testing.T, selection map[string][]string) loadgavelspace.R
 	require.NoError(t, err)
 	project, err := declaredproject.New("backend", pattern, nil, nil, plan)
 	require.NoError(t, err)
-	return loadgavelspace.Result{
+	return loaddeclaration.Result{
 		ConfigPath:  "/src/gavel.yaml",
 		Declaration: workspacetest.Declaration(t, "my-repo", workspacevo.Workspace{}, project),
-		View: loadgavelspace.WorkspaceView{
-			GavelspaceName: "my-repo",
-			Projects: []loadgavelspace.ProjectView{{
+		View: loaddeclaration.WorkspaceView{
+			DeclarationName: "my-repo",
+			Projects: []loaddeclaration.ProjectView{{
 				Name:          "backend",
 				TargetPattern: "//backend/...",
 				ToolSelection: selection,
-				Bridges:       []loadgavelspace.BridgeView{{Name: "external", Aspect: "//t:a.bzl%x", SARIFSuffix: ".external.sarif"}},
+				Bridges:       []loaddeclaration.BridgeView{{Name: "external", Aspect: "//t:a.bzl%x", SARIFSuffix: ".external.sarif"}},
 			}},
 		},
 	}
 }
 
-func reappliedView(t *testing.T) loadgavelspace.Result {
+func reappliedView(t *testing.T) loaddeclaration.Result {
 	t.Helper()
 	return reappliedWith(t, selectingArchtest)
 }

@@ -16,7 +16,7 @@ go_library(
     deps = [
         "//core/platform/domain/failure",
         "//core/platform/infrastructure/yamldocument",
-        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/application/loaddeclaration",
         "//core/workspace/domain/valueobjects/archpolicy",
         "//core/workspace/infrastructure/workspacefolders",
         "@in_gopkg_yaml_v3//:yaml_v3",
@@ -34,7 +34,7 @@ go_test(
     deps = [
         ":archconfig",
         "//core/platform/domain/failure",
-        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/application/loaddeclaration",
         "//core/workspace/domain/valueobjects/archpolicy",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

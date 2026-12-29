@@ -12,17 +12,17 @@ import (
 
 	"github.com/usegavel/gavel/core/project/application/create"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/workspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/workspace/infrastructure/installer"
 	"github.com/usegavel/gavel/core/workspace/infrastructure/projectregistry"
 )
 
-func loadHandler(t *testing.T) (*loadgavelspace.Handler, *registerdeclared.Handler) {
+func loadHandler(t *testing.T) (*loaddeclaration.Handler, *registerdeclared.Handler) {
 	t.Helper()
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
-	return loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller()), registerdeclared.NewHandler(registry)
+	return loaddeclaration.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, installer.NewInstaller()), registerdeclared.NewHandler(registry)
 }
 
 func writeConfig(t *testing.T, data string) string {
@@ -32,14 +32,14 @@ func writeConfig(t *testing.T, data string) string {
 	return path
 }
 
-func load(t *testing.T, data string, opts ...loadgavelspace.QueryOption) (loadgavelspace.Result, error) {
+func load(t *testing.T, data string, opts ...loaddeclaration.QueryOption) (loaddeclaration.Result, error) {
 	t.Helper()
 	handler, _ := loadHandler(t)
-	query, err := loadgavelspace.NewQuery(t.TempDir(), append([]loadgavelspace.QueryOption{loadgavelspace.WithConfigPath(writeConfig(t, data))}, opts...)...)
+	query, err := loaddeclaration.NewQuery(t.TempDir(), append([]loaddeclaration.QueryOption{loaddeclaration.WithConfigPath(writeConfig(t, data))}, opts...)...)
 	require.NoError(t, err)
 	result, err := handler.Execute(context.Background(), query)
 	if err != nil {
-		return loadgavelspace.Result{}, fmt.Errorf("load the declared projects: %w", err)
+		return loaddeclaration.Result{}, fmt.Errorf("load the declared projects: %w", err)
 	}
 	return result, nil
 }
@@ -94,7 +94,7 @@ projects:
 
 func TestLoadingDoesNotRegisterAnything(t *testing.T) {
 	handler, register := loadHandler(t)
-	query, err := loadgavelspace.NewQuery(t.TempDir(), loadgavelspace.WithConfigPath(writeConfig(t, "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n")))
+	query, err := loaddeclaration.NewQuery(t.TempDir(), loaddeclaration.WithConfigPath(writeConfig(t, "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n")))
 	require.NoError(t, err)
 
 	first, err := handler.Execute(context.Background(), query)
@@ -115,7 +115,7 @@ func TestLoadingDoesNotRegisterAnything(t *testing.T) {
 
 func TestRegisteringTheLoadedProjectsGivesTheViewTheirIdentity(t *testing.T) {
 	handler, register := loadHandler(t)
-	query, err := loadgavelspace.NewQuery(t.TempDir(), loadgavelspace.WithConfigPath(writeConfig(t, "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n  - name: web\n    pattern: //web/...\n")))
+	query, err := loaddeclaration.NewQuery(t.TempDir(), loaddeclaration.WithConfigPath(writeConfig(t, "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n  - name: web\n    pattern: //web/...\n")))
 	require.NoError(t, err)
 	loaded, err := handler.Execute(context.Background(), query)
 	require.NoError(t, err)
@@ -199,7 +199,7 @@ func TestLoadingRefusesWithTheWordsOfTheFile(t *testing.T) {
 func TestLoadingWithAFilterStillRefusesABrokenProjectThatIsNotTheFilteredOne(t *testing.T) {
 	data := "name: my-monorepo\nprojects:\n  - name: core\n    pattern: //core/...\n  - name: web\n    pattern: //web/...\n    quality_gate:\n      coverage:\n        min: 150\n"
 
-	_, err := load(t, data, loadgavelspace.WithProjectFilter("core"))
+	_, err := load(t, data, loaddeclaration.WithProjectFilter("core"))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `projects[1] "web"`)
@@ -248,7 +248,7 @@ func TestLoadingShouldRejectAToolThatTheCatalogDoesNotKnow(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, err := load(t, "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n    tooling: "+scenario.tooling+"\n")
 
-			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+			require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 			assert.Contains(t, err.Error(), `projects[0] "backend": `+scenario.message)
 		})
 	}

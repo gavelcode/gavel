@@ -13,7 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/yamldocument"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaration"
@@ -34,24 +34,24 @@ func Parse(data []byte) (declaration.Declaration, error) {
 	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&dto); err != nil {
-		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, yamldocument.Describe(err))
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loaddeclaration.ErrInvalidDeclaration, yamldocument.Describe(err))
 	}
 	if err := yamldocument.RefuseMore(decoder); err != nil {
-		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loaddeclaration.ErrInvalidDeclaration, err)
 	}
 	if err := refuseFractionalLimits(data); err != nil {
-		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loaddeclaration.ErrInvalidDeclaration, err)
 	}
 	if err := noteWrittenGates(data, &dto); err != nil {
-		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loaddeclaration.ErrInvalidDeclaration, err)
 	}
 	parts, err := mapToDomain(dto)
 	if err != nil {
-		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loaddeclaration.ErrInvalidDeclaration, err)
 	}
 	declared, err := declaration.New(parts.name, parts.projects, parts.workspace)
 	if err != nil {
-		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loaddeclaration.ErrInvalidDeclaration, err)
 	}
 	return declared, nil
 }
@@ -63,7 +63,7 @@ type declarationParts struct {
 }
 
 func mapToDomain(dto configDTO) (declarationParts, error) {
-	gavelspaceID, err := gavelspacevo.NewGavelspaceID(dto.Name)
+	declarationName, err := gavelspacevo.NewGavelspaceID(dto.Name)
 	if err != nil {
 		return declarationParts{}, fmt.Errorf("name: %w", err)
 	}
@@ -93,7 +93,7 @@ func mapToDomain(dto configDTO) (declarationParts, error) {
 		return declarationParts{}, fmt.Errorf("bazel_config: %w", err)
 	}
 
-	return declarationParts{name: gavelspaceID, projects: projects, workspace: workspaceDeclared}, nil
+	return declarationParts{name: declarationName, projects: projects, workspace: workspaceDeclared}, nil
 }
 
 func buildProject(dto projectDTO, defaultBranch *string) (declaredproject.Project, error) {

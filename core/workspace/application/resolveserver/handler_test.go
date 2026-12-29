@@ -12,7 +12,7 @@ import (
 
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/resolveserver"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
@@ -22,12 +22,12 @@ import (
 )
 
 type fakeFinder struct {
-	declaration loadgavelspace.Found
+	declaration loaddeclaration.Found
 	err         error
 	asked       []string
 }
 
-func (f *fakeFinder) Load(workspace, explicit string) (loadgavelspace.Found, error) {
+func (f *fakeFinder) Load(workspace, explicit string) (loaddeclaration.Found, error) {
 	f.asked = append(f.asked, workspace+"|"+explicit)
 	return f.declaration, f.err
 }
@@ -36,7 +36,7 @@ func declaring(t *testing.T, address, token string) *fakeFinder {
 	t.Helper()
 	declared, err := workspace.New(workspacetest.Server(t, address, token), nil)
 	require.NoError(t, err)
-	return &fakeFinder{declaration: loadgavelspace.Found{Declaration: workspacetest.Declaration(t, "mono", declared, onlyProject(t))}}
+	return &fakeFinder{declaration: loaddeclaration.Found{Declaration: workspacetest.Declaration(t, "mono", declared, onlyProject(t))}}
 }
 
 func onlyProject(t *testing.T) declaredproject.Project {

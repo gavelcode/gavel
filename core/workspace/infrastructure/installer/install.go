@@ -10,7 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 )
 
 const (
@@ -23,7 +23,7 @@ var (
 	depVersionValueRe = regexp.MustCompile(`(\bversion\s*=\s*["'])[^"']*(["'])`)
 )
 
-func (i *Installer) Install(workspace string, selection map[string][]string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (i *Installer) Install(workspace string, selection map[string][]string, bridges ...loaddeclaration.BridgeView) (map[string]bool, error) {
 	declared := distinctBridges(bridges)
 
 	modified := make(map[string]bool)
@@ -68,7 +68,7 @@ func (i *Installer) Install(workspace string, selection map[string][]string, bri
 	return modified, nil
 }
 
-func (i *Installer) installBazelrc(root string, selection map[string][]string, bridges []loadgavelspace.BridgeView, deps catalog.Deps) (map[string]bool, error) {
+func (i *Installer) installBazelrc(root string, selection map[string][]string, bridges []loaddeclaration.BridgeView, deps catalog.Deps) (map[string]bool, error) {
 	block, err := renderTemplate(bazelrcTmpl, toBazelrcData(selection, bridges, deps))
 	if err != nil {
 		return nil, err

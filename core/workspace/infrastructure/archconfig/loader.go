@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"path/filepath"
 
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/workspace/infrastructure/workspacefolders"
 )
@@ -21,7 +21,7 @@ func (l *PolicyLoader) LoadPolicy(workspace string) (archpolicy.Policy, error) {
 	configPath := filepath.Join(workspace, ".gavel", "architecture.yml")
 	policy, err := ParseFile(configPath)
 	if errors.Is(err, fs.ErrNotExist) {
-		return archpolicy.Policy{}, fmt.Errorf("%s: %w", configPath, loadgavelspace.ErrNoArchPolicy)
+		return archpolicy.Policy{}, fmt.Errorf("%s: %w", configPath, loaddeclaration.ErrNoArchPolicy)
 	}
 	if err != nil {
 		return archpolicy.Policy{}, err

@@ -1,5 +1,5 @@
 package resolveserver
 
-import "github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+import "github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 
-type Finder = loadgavelspace.Finder
+type Finder = loaddeclaration.Finder

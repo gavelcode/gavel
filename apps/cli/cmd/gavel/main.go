@@ -53,7 +53,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/workspace/application/initworkspace"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/workspace/application/resolveserver"
@@ -159,9 +159,9 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	inst := installer.NewInstaller()
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, submit.WithLogger(logger))
 	projectRegistry := projectregistry.New(projectcreate.NewHandler(projectRepo))
-	loadWsHandler := loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), projectRegistry, inst,
-		loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader()),
-		loadgavelspace.WithLogger(logger),
+	loadWsHandler := loaddeclaration.NewHandler(gavelconfig.NewWorkspaceFinder(), projectRegistry, inst,
+		loaddeclaration.WithArchPolicyLoader(archconfig.NewPolicyLoader()),
+		loaddeclaration.WithLogger(logger),
 	)
 	registerDeclaredHandler := registerdeclared.NewHandler(projectRegistry)
 	openWorkspaceHandler := openworkspace.NewHandler(loadWsHandler, registerDeclaredHandler)

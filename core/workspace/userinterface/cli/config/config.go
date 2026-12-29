@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 )
 
 type WorkspaceResolver func() (string, error)
@@ -43,7 +43,7 @@ type ruleDTO struct {
 	MinDelta    *float64           `json:"min_delta,omitempty"`
 }
 
-func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler) *cobra.Command {
+func NewCommand(resolveWorkspace WorkspaceResolver, handler *loaddeclaration.Handler) *cobra.Command {
 	if handler == nil {
 		panic("config: handler must not be nil")
 	}
@@ -60,23 +60,23 @@ func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Hand
 	return cmd
 }
 
-func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler) error {
+func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, handler *loaddeclaration.Handler) error {
 	workspace, err := resolveWorkspace()
 	if err != nil {
 		return err
 	}
 
-	queryOptions := []loadgavelspace.QueryOption{loadgavelspace.WithServer(opts.ServerURL, opts.ServerToken)}
+	queryOptions := []loaddeclaration.QueryOption{loaddeclaration.WithServer(opts.ServerURL, opts.ServerToken)}
 	if cmd.Flags().Changed("config") {
-		queryOptions = append(queryOptions, loadgavelspace.WithGivenConfigPath(opts.Config))
+		queryOptions = append(queryOptions, loaddeclaration.WithGivenConfigPath(opts.Config))
 	}
-	q, err := loadgavelspace.NewQuery(workspace, queryOptions...)
+	q, err := loaddeclaration.NewQuery(workspace, queryOptions...)
 	if err != nil {
 		return fmt.Errorf("build the query to load the config of %s: %w", workspace, err)
 	}
 	result, err := handler.Execute(cmd.Context(), q)
 	if err != nil {
-		if explained, found := loadgavelspace.Explain(workspace, opts.Config, err); found {
+		if explained, found := loaddeclaration.Explain(workspace, opts.Config, err); found {
 			return errors.New(explained)
 		}
 		return fmt.Errorf("load config: %w", err)
@@ -84,8 +84,8 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 
 	view := result.View
 	out := outputDTO{ConfigPath: result.ConfigPath, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects, ArchitectureStops: view.ArchPolicyStops}
-	if view.GavelspaceName != "" {
-		out.Gavelspace = view.GavelspaceName
+	if view.DeclarationName != "" {
+		out.Gavelspace = view.DeclarationName
 	}
 	if view.ServerURL != "" {
 		out.Server = view.ServerURL

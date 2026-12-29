@@ -13,7 +13,7 @@ import (
 
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/showprojects"
 	"github.com/usegavel/gavel/core/workspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
@@ -71,12 +71,12 @@ func (f *fakeFolders) OfNobody(_ string, declared []string) ([]string, error) {
 }
 
 type fakeLoader struct {
-	result loadgavelspace.Result
+	result loaddeclaration.Result
 	err    error
-	query  loadgavelspace.Query
+	query  loaddeclaration.Query
 }
 
-func (f *fakeLoader) Execute(_ context.Context, query loadgavelspace.Query) (loadgavelspace.Result, error) {
+func (f *fakeLoader) Execute(_ context.Context, query loaddeclaration.Query) (loaddeclaration.Result, error) {
 	f.query = query
 	return f.result, f.err
 }
@@ -92,13 +92,13 @@ func run(t *testing.T, verifier *fakeVerifier, loader *fakeLoader, opts ...valid
 	return result
 }
 
-func declared(path string) loadgavelspace.Result {
-	return loadgavelspace.Result{ConfigPath: path}
+func declared(path string) loaddeclaration.Result {
+	return loaddeclaration.Result{ConfigPath: path}
 }
 
 func missingFile(path string) error {
 	read := &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
-	return fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError(path, fmt.Errorf("read gavel config: %s: %w", path, read)))
+	return fmt.Errorf("load workspace: %w", loaddeclaration.NewDeclarationError(path, fmt.Errorf("read gavel config: %s: %w", path, read)))
 }
 
 func texts(result validateworkspace.Result) []string {
@@ -151,8 +151,8 @@ func TestExecute_AMissingFileOutsideTheWorkspaceKeepsItsWholePath(t *testing.T) 
 }
 
 func TestExecute_AFileThatCannotBeUsedSaysWhyWithoutTheLoadingPrefixes(t *testing.T) {
-	cause := fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError("/repo/.gavel/gavel.yaml",
-		fmt.Errorf("%w: projects[1] %q: tooling: language %q: unknown tool %q (known: golangci-lint)", loadgavelspace.ErrInvalidDeclaration, "api", "go", "golangci-lnt")))
+	cause := fmt.Errorf("load workspace: %w", loaddeclaration.NewDeclarationError("/repo/.gavel/gavel.yaml",
+		fmt.Errorf("%w: projects[1] %q: tooling: language %q: unknown tool %q (known: golangci-lint)", loaddeclaration.ErrInvalidDeclaration, "api", "go", "golangci-lnt")))
 
 	result := run(t, &fakeVerifier{}, &fakeLoader{err: cause})
 
@@ -163,7 +163,7 @@ func TestExecute_AFileThatCannotBeUsedSaysWhyWithoutTheLoadingPrefixes(t *testin
 
 func TestExecute_AFileThatCannotBeReadAtAllIsNotCalledMissing(t *testing.T) {
 	denied := &fs.PathError{Op: "open", Path: "/repo/.gavel/gavel.yaml", Err: fs.ErrPermission}
-	cause := fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError("/repo/.gavel/gavel.yaml", denied))
+	cause := fmt.Errorf("load workspace: %w", loaddeclaration.NewDeclarationError("/repo/.gavel/gavel.yaml", denied))
 
 	result := run(t, &fakeVerifier{}, &fakeLoader{err: cause})
 
@@ -190,7 +190,7 @@ func TestExecute_ABrokenDeclarationDoesNotHideTheStructure(t *testing.T) {
 }
 
 func TestExecute_TheArchitectureFileThatCannotBeUsedIsAnIssueAfterTheStructure(t *testing.T) {
-	loader := &fakeLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: `unknown layer "domein"`}}}
+	loader := &fakeLoader{result: loaddeclaration.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loaddeclaration.WorkspaceView{ArchPolicyError: `unknown layer "domein"`}}}
 
 	result := run(t, &fakeVerifier{issues: []string{"MODULE.bazel not found"}}, loader)
 
@@ -199,13 +199,13 @@ func TestExecute_TheArchitectureFileThatCannotBeUsedIsAnIssueAfterTheStructure(t
 }
 
 func TestExecute_LibraryLayersAreReportedInTheOrderOfTheFile(t *testing.T) {
-	view := loadgavelspace.WorkspaceView{ArchPolicy: &loadgavelspace.ArchPolicyView{Layers: []loadgavelspace.ArchLayerView{
+	view := loaddeclaration.WorkspaceView{ArchPolicy: &loaddeclaration.ArchPolicyView{Layers: []loaddeclaration.ArchLayerView{
 		{Name: "domain", Patterns: []string{"internal/domain/..."}},
 		{Name: "spring", Patterns: []string{"org/springframework/..."}, Library: true},
 		{Name: "sql", Patterns: []string{"database/sql/..."}, Library: true},
 	}}}
 
-	result := run(t, &fakeVerifier{}, &fakeLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: view}})
+	result := run(t, &fakeVerifier{}, &fakeLoader{result: loaddeclaration.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: view}})
 
 	assert.Equal(t, []string{"spring", "sql"}, result.Libraries)
 	assert.Empty(t, result.Issues)
@@ -237,8 +237,8 @@ func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 }
 
 func TestExecute_TheReasonStartsFromTheCauseOfTheDeclarationErrorAndKeepsItsOwnWords(t *testing.T) {
-	cause := fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError("/repo/.gavel/gavel.yaml",
-		fmt.Errorf("%w: %w: load workspace: the bridge is wrong", loadgavelspace.ErrInvalidDeclaration, loadgavelspace.ErrInvalidDeclaration)))
+	cause := fmt.Errorf("load workspace: %w", loaddeclaration.NewDeclarationError("/repo/.gavel/gavel.yaml",
+		fmt.Errorf("%w: %w: load workspace: the bridge is wrong", loaddeclaration.ErrInvalidDeclaration, loaddeclaration.ErrInvalidDeclaration)))
 
 	result := run(t, &fakeVerifier{}, &fakeLoader{err: cause})
 
@@ -259,7 +259,7 @@ func projectWithTooling(t *testing.T, selection map[string][]string) declaration
 
 func TestExecute_TheStructureIsCheckedForTheToolingTheDeclarationNames(t *testing.T) {
 	verifier := &fakeVerifier{}
-	loaded := loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", Declaration: projectWithTooling(t, map[string][]string{"go": {"golangci-lint"}, "python": {"ruff"}})}
+	loaded := loaddeclaration.Result{ConfigPath: "/repo/.gavel/gavel.yaml", Declaration: projectWithTooling(t, map[string][]string{"go": {"golangci-lint"}, "python": {"ruff"}})}
 
 	run(t, verifier, &fakeLoader{result: loaded})
 
@@ -278,7 +278,7 @@ func TestExecute_WhenTheDeclarationCannotBeReadOnlyWhatDoesNotDependOnTheTooling
 }
 
 func TestExecute_AMissingArchitectureFileIsNotOneThatCannotBeCorrected(t *testing.T) {
-	loader := &fakeLoader{result: loadgavelspace.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: "it does not exist, and project \"api\" selects archtest", ArchPolicyMissing: true}}}
+	loader := &fakeLoader{result: loaddeclaration.Result{ConfigPath: "/repo/.gavel/gavel.yaml", View: loaddeclaration.WorkspaceView{ArchPolicyError: "it does not exist, and project \"api\" selects archtest", ArchPolicyMissing: true}}}
 
 	result := run(t, &fakeVerifier{}, loader)
 
@@ -339,7 +339,7 @@ func TestNewQuery_AConfigPathGivenIsCarried(t *testing.T) {
 func projectsWith(unreadable map[string]string, names ...string) *fakeProjects {
 	projects := make([]showprojects.Project, 0, len(names))
 	for _, name := range names {
-		projects = append(projects, showprojects.Project{Project: loadgavelspace.ProjectView{Name: name}, Baseline: showprojects.Baseline{Unreadable: unreadable[name]}})
+		projects = append(projects, showprojects.Project{Project: loaddeclaration.ProjectView{Name: name}, Baseline: showprojects.Baseline{Unreadable: unreadable[name]}})
 	}
 	return &fakeProjects{result: showprojects.Result{Projects: projects}}
 }

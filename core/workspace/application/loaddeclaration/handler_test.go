@@ -1,4 +1,4 @@
-package loadgavelspace_test
+package loaddeclaration_test
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/archpolicy"
@@ -25,32 +25,32 @@ import (
 )
 
 type fakeFinder struct {
-	declaration loadgavelspace.Found
+	declaration loaddeclaration.Found
 	err         error
 	workspace   string
 	explicit    string
 }
 
-func (f *fakeFinder) Load(workspace, explicit string) (loadgavelspace.Found, error) {
+func (f *fakeFinder) Load(workspace, explicit string) (loaddeclaration.Found, error) {
 	f.workspace, f.explicit = workspace, explicit
 	return f.declaration, f.err
 }
 
 type fakeRules struct {
-	drafts  map[string]loadgavelspace.ProjectDraft
+	drafts  map[string]loaddeclaration.ProjectDraft
 	refused map[string]error
 	tenants []string
 }
 
-func (f *fakeRules) Preview(tenantID tenant.TenantID, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+func (f *fakeRules) Preview(tenantID tenant.TenantID, declared declaredproject.Project) (loaddeclaration.ProjectDraft, error) {
 	f.tenants = append(f.tenants, tenantID.String())
 	if err, refused := f.refused[declared.Name()]; refused {
-		return loadgavelspace.ProjectDraft{}, err
+		return loaddeclaration.ProjectDraft{}, err
 	}
 	if draft, known := f.drafts[declared.Name()]; known {
 		return draft, nil
 	}
-	return loadgavelspace.ProjectDraft{Key: declared.Key(), DefaultBranch: "main"}, nil
+	return loaddeclaration.ProjectDraft{Key: declared.Key(), DefaultBranch: "main"}, nil
 }
 
 type declaredOption func(*declaredSpec)
@@ -97,12 +97,12 @@ func declared(t *testing.T, name, pattern string, opts ...declaredOption) declar
 	return project
 }
 
-func declaration(t *testing.T, name string, projects ...declaredproject.Project) loadgavelspace.Found {
+func declaration(t *testing.T, name string, projects ...declaredproject.Project) loaddeclaration.Found {
 	t.Helper()
-	return loadgavelspace.Found{TenantID: tenant.LocalTenantID, Declaration: workspacetest.Declaration(t, name, workspace.Workspace{}, projects...)}
+	return loaddeclaration.Found{TenantID: tenant.LocalTenantID, Declaration: workspacetest.Declaration(t, name, workspace.Workspace{}, projects...)}
 }
 
-func withWorkspace(t *testing.T, found loadgavelspace.Found, server valueobjects.ServerConfig, bazelConfigs []string) loadgavelspace.Found {
+func withWorkspace(t *testing.T, found loaddeclaration.Found, server valueobjects.ServerConfig, bazelConfigs []string) loaddeclaration.Found {
 	t.Helper()
 	declared, err := workspace.New(server, bazelConfigs)
 	require.NoError(t, err)
@@ -110,9 +110,9 @@ func withWorkspace(t *testing.T, found loadgavelspace.Found, server valueobjects
 	return found
 }
 
-func query(t *testing.T, opts ...loadgavelspace.QueryOption) loadgavelspace.Query {
+func query(t *testing.T, opts ...loaddeclaration.QueryOption) loaddeclaration.Query {
 	t.Helper()
-	q, err := loadgavelspace.NewQuery("/workspace", opts...)
+	q, err := loaddeclaration.NewQuery("/workspace", opts...)
 	require.NoError(t, err)
 	return q
 }
@@ -124,8 +124,8 @@ var knownTools = workspacetest.Tools{
 	"common":     {"nocomments"},
 }
 
-func handlerOf(finder loadgavelspace.Finder, rules loadgavelspace.ProjectRules, opts ...loadgavelspace.HandlerOption) *loadgavelspace.Handler {
-	return loadgavelspace.NewHandler(finder, rules, knownTools, opts...)
+func handlerOf(finder loaddeclaration.Finder, rules loaddeclaration.ProjectRules, opts ...loaddeclaration.HandlerOption) *loaddeclaration.Handler {
+	return loaddeclaration.NewHandler(finder, rules, knownTools, opts...)
 }
 
 func TestExecute_ViewCarriesTheGavelspaceAndTheProjects(t *testing.T) {
@@ -135,7 +135,7 @@ func TestExecute_ViewCarriesTheGavelspaceAndTheProjects(t *testing.T) {
 	result, err := h.Execute(context.Background(), query(t))
 
 	require.NoError(t, err)
-	assert.Equal(t, "myrepo", result.View.GavelspaceName)
+	assert.Equal(t, "myrepo", result.View.DeclarationName)
 	assert.Equal(t, tenant.LocalTenantID.String(), result.View.TenantID)
 	assert.Equal(t, "https://gavel.dev", result.View.ServerURL)
 	assert.Equal(t, "tok", result.View.ServerToken)
@@ -159,11 +159,11 @@ func TestExecute_LoadingDoesNotGiveTheProjectsAnIdentity(t *testing.T) {
 func TestExecute_ViewTakesWhatTheProjectWouldBeBornWith(t *testing.T) {
 	minResolved := 2
 	minDelta := -1.5
-	rules := &fakeRules{drafts: map[string]loadgavelspace.ProjectDraft{"core": {
+	rules := &fakeRules{drafts: map[string]loaddeclaration.ProjectDraft{"core": {
 		Key:           "core",
 		DefaultBranch: "develop",
 		Languages:     []string{"go", "java"},
-		GateRules: []loadgavelspace.GateRuleView{
+		GateRules: []loaddeclaration.GateRuleView{
 			{
 				Subtype: "code_quality", Strategy: "count_by_severity",
 				Thresholds:  map[string]float64{"maxError": 0, "maxWarning": 500, "maxNote": 500},
@@ -231,7 +231,7 @@ func TestExecute_ViewExposesProjectBridges(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, result.View.Projects[0].Bridges, 1)
-	assert.Equal(t, loadgavelspace.BridgeView{
+	assert.Equal(t, loaddeclaration.BridgeView{
 		Name: "shellcheck", Aspect: "//tools/lint:shellcheck.bzl%shellcheck_gavel", SARIFSuffix: ".shellcheck.sarif", BuildFlags: []string{"--flag"},
 	}, result.View.Projects[0].Bridges[0])
 }
@@ -244,7 +244,7 @@ func TestExecute_ViewExposesTheCoverageOptionsOfThePlan(t *testing.T) {
 	result, err := h.Execute(context.Background(), query(t))
 
 	require.NoError(t, err)
-	assert.Equal(t, loadgavelspace.CoverageOptionsView{TestSizeFilters: "small,large", TestTagFilters: "-slow", InstrumentationFilter: "//core/..."}, result.View.Projects[0].CoverageOptions)
+	assert.Equal(t, loaddeclaration.CoverageOptionsView{TestSizeFilters: "small,large", TestTagFilters: "-slow", InstrumentationFilter: "//core/..."}, result.View.Projects[0].CoverageOptions)
 }
 
 func TestExecute_ViewWithoutCoverageOptionsLeavesThemEmpty(t *testing.T) {
@@ -253,7 +253,7 @@ func TestExecute_ViewWithoutCoverageOptionsLeavesThemEmpty(t *testing.T) {
 	result, err := h.Execute(context.Background(), query(t))
 
 	require.NoError(t, err)
-	assert.Equal(t, loadgavelspace.CoverageOptionsView{}, result.View.Projects[0].CoverageOptions)
+	assert.Equal(t, loaddeclaration.CoverageOptionsView{}, result.View.Projects[0].CoverageOptions)
 }
 
 func TestExecute_FinderError(t *testing.T) {
@@ -266,8 +266,8 @@ func TestExecute_FinderError(t *testing.T) {
 }
 
 func TestNewQuery_EmptyWorkspace(t *testing.T) {
-	_, err := loadgavelspace.NewQuery("")
-	require.ErrorIs(t, err, loadgavelspace.ErrInvalidQuery)
+	_, err := loaddeclaration.NewQuery("")
+	require.ErrorIs(t, err, loaddeclaration.ErrInvalidQuery)
 }
 
 type fakeArchLoader struct {
@@ -284,7 +284,7 @@ func TestExecute_AppliesArchPolicyWhenLoaderProvided(t *testing.T) {
 	require.NoError(t, err)
 	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, false)
 	require.NoError(t, err)
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(&fakeArchLoader{policy: policy}))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(&fakeArchLoader{policy: policy}))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -296,8 +296,8 @@ func TestExecute_AppliesArchPolicyWhenLoaderProvided(t *testing.T) {
 }
 
 func TestExecute_NoArchitectureFileIsNoPolicyAndNoError(t *testing.T) {
-	loader := &fakeArchLoader{err: fmt.Errorf("read /w/.gavel/architecture.yml: %w", loadgavelspace.ErrNoArchPolicy)}
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader))
+	loader := &fakeArchLoader{err: fmt.Errorf("read /w/.gavel/architecture.yml: %w", loaddeclaration.ErrNoArchPolicy)}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(loader))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -307,7 +307,7 @@ func TestExecute_NoArchitectureFileIsNoPolicyAndNoError(t *testing.T) {
 }
 
 func noArchitectureFile() *fakeArchLoader {
-	return &fakeArchLoader{err: fmt.Errorf("read /w/.gavel/architecture.yml: %w", loadgavelspace.ErrNoArchPolicy)}
+	return &fakeArchLoader{err: fmt.Errorf("read /w/.gavel/architecture.yml: %w", loaddeclaration.ErrNoArchPolicy)}
 }
 
 func TestExecute_NoArchitectureFileWhileAProjectSelectsArchtestIsTold(t *testing.T) {
@@ -315,7 +315,7 @@ func TestExecute_NoArchitectureFileWhileAProjectSelectsArchtestIsTold(t *testing
 		declared(t, "api", "//api/...", withSelection(map[string][]string{"go": {"golangci-lint", "archtest"}})),
 		declared(t, "web", "//web/...", withSelection(map[string][]string{"typescript": {"eslint"}})),
 	}
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(noArchitectureFile()))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -331,7 +331,7 @@ func TestExecute_NoArchitectureFileNamesEveryProjectThatSelectsArchtest(t *testi
 		declared(t, "plain", "//plain/..."),
 		declared(t, "b", "//b/...", withSelection(archtest)),
 	}
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(noArchitectureFile()))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -342,11 +342,11 @@ func TestExecute_NoArchitectureFileNamesEveryProjectThatSelectsArchtest(t *testi
 func TestExecute_NoArchitectureFileNamesTheToolsThatNeedIt(t *testing.T) {
 	one := map[string][]string{"go": {"golangci-lint", "dddcheck"}}
 	both := map[string][]string{"go": {"archtest", "dddcheck"}}
-	single := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "api", "//api/...", withSelection(one)))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	single := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "api", "//api/...", withSelection(one)))}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(noArchitectureFile()))
 	several := handlerOf(&fakeFinder{declaration: declaration(t, "test",
 		declared(t, "a", "//a/...", withSelection(map[string][]string{"go": {"archtest"}})),
-		declared(t, "b", "//b/...", withSelection(one)))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
-	twoTools := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "api", "//api/...", withSelection(both)))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+		declared(t, "b", "//b/...", withSelection(one)))}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(noArchitectureFile()))
+	twoTools := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "api", "//api/...", withSelection(both)))}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(noArchitectureFile()))
 
 	one1, err := single.Execute(context.Background(), query(t))
 	require.NoError(t, err)
@@ -366,10 +366,10 @@ func TestExecute_NoArchitectureFileOnlyMattersForTheProjectsTheQueryKeeps(t *tes
 		declared(t, "api", "//api/...", withSelection(archtest)),
 		declared(t, "web", "//web/..."),
 	}
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(noArchitectureFile()))
 
-	kept, err := h.Execute(context.Background(), query(t, loadgavelspace.WithProjectFilter("web")))
-	dropped, errDropped := h.Execute(context.Background(), query(t, loadgavelspace.WithProjectFilter("api")))
+	kept, err := h.Execute(context.Background(), query(t, loaddeclaration.WithProjectFilter("web")))
+	dropped, errDropped := h.Execute(context.Background(), query(t, loaddeclaration.WithProjectFilter("api")))
 
 	require.NoError(t, err)
 	require.NoError(t, errDropped)
@@ -388,7 +388,7 @@ func TestExecute_ALibraryLayerIsMarkedInTheView(t *testing.T) {
 	require.NoError(t, err)
 	applied, err := policy.AppliedTo(func(yield func(string) bool) { yield("internal/domain") })
 	require.NoError(t, err)
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(&fakeArchLoader{policy: applied}))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(&fakeArchLoader{policy: applied}))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -401,7 +401,7 @@ func TestExecute_ALibraryLayerIsMarkedInTheView(t *testing.T) {
 
 func TestExecute_AnArchitectureFileThatCannotBeReadIsTold(t *testing.T) {
 	loader := &fakeArchLoader{err: fmt.Errorf("parse architecture config: rule domain-purity: unknown layer %q", "domein")}
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(loader))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -425,7 +425,7 @@ func TestExecute_PassesTheWorkspaceAndTheExplicitPathToTheFinder(t *testing.T) {
 	finder := &fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}
 	h := handlerOf(finder, &fakeRules{})
 
-	_, err := h.Execute(context.Background(), query(t, loadgavelspace.WithConfigPath("/elsewhere.yaml")))
+	_, err := h.Execute(context.Background(), query(t, loaddeclaration.WithConfigPath("/elsewhere.yaml")))
 
 	require.NoError(t, err)
 	assert.Equal(t, "/workspace", finder.workspace)
@@ -436,7 +436,7 @@ func TestExecute_FiltersProjectByName(t *testing.T) {
 	d := declaration(t, "test", declared(t, "core", "//core/..."), declared(t, "web", "//web/..."))
 	h := handlerOf(&fakeFinder{declaration: d}, &fakeRules{})
 
-	result, err := h.Execute(context.Background(), query(t, loadgavelspace.WithProjectFilter("web")))
+	result, err := h.Execute(context.Background(), query(t, loaddeclaration.WithProjectFilter("web")))
 
 	require.NoError(t, err)
 	require.Len(t, result.View.Projects, 1)
@@ -462,9 +462,9 @@ func TestExecute_WithoutFilterDeclaresEveryProjectInTheOrderOfTheFile(t *testing
 func TestExecute_FilterNotFoundReturnsError(t *testing.T) {
 	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."), declared(t, "web", "//web/..."))}, &fakeRules{})
 
-	_, err := h.Execute(context.Background(), query(t, loadgavelspace.WithProjectFilter("nonexistent")))
+	_, err := h.Execute(context.Background(), query(t, loaddeclaration.WithProjectFilter("nonexistent")))
 
-	require.ErrorIs(t, err, loadgavelspace.ErrInvalidQuery)
+	require.ErrorIs(t, err, loaddeclaration.ErrInvalidQuery)
 	assert.Contains(t, err.Error(), `project "nonexistent" is not declared`)
 	assert.Contains(t, err.Error(), "the declared projects are: core, web")
 }
@@ -477,7 +477,7 @@ func TestExecute_AProjectTheProjectRulesRefuseIsAnErrorOfTheFile(t *testing.T) {
 	_, err := h.Execute(context.Background(), query(t))
 
 	require.Error(t, err)
-	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 	assert.EqualError(t, err, `load workspace: parse gavel config: projects[1] "web": gate: boom`)
 }
 
@@ -486,22 +486,22 @@ func TestExecute_AProjectTheProjectRulesRefuseIsRefusedEvenWhenAnotherOneIsFilte
 	d := declaration(t, "test", declared(t, "core", "//core/..."), declared(t, "web", "//web/..."))
 	h := handlerOf(&fakeFinder{declaration: d}, rules)
 
-	_, err := h.Execute(context.Background(), query(t, loadgavelspace.WithProjectFilter("core")))
+	_, err := h.Execute(context.Background(), query(t, loaddeclaration.WithProjectFilter("core")))
 
 	require.Error(t, err)
-	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 	assert.Contains(t, err.Error(), `projects[1] "web"`)
 }
 
 func TestExecute_AFaultOfTheWholeFileIsSaidOnceWithoutBlamingAProject(t *testing.T) {
-	fault := loadgavelspace.NewFileError("default_branch", errors.New("branch must not be empty"))
+	fault := loaddeclaration.NewFileError("default_branch", errors.New("branch must not be empty"))
 	rules := &fakeRules{refused: map[string]error{"core": fault, "web": fault}}
 	d := declaration(t, "test", declared(t, "core", "//core/..."), declared(t, "web", "//web/..."))
 	h := handlerOf(&fakeFinder{declaration: d}, rules)
 
 	_, err := h.Execute(context.Background(), query(t))
 
-	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 	assert.EqualError(t, err, "load workspace: parse gavel config: default_branch: branch must not be empty")
 }
 
@@ -513,7 +513,7 @@ func TestExecute_AProjectTheProjectRulesRefuseNamesTheFileItCameFrom(t *testing.
 
 	_, err := h.Execute(context.Background(), query(t))
 
-	var fault *loadgavelspace.DeclarationError
+	var fault *loaddeclaration.DeclarationError
 	require.ErrorAs(t, err, &fault)
 	assert.Equal(t, "/repo/.gavel/gavel.yaml", fault.Path())
 	assert.EqualError(t, err, `load workspace: parse gavel config: projects[0] "web": gate: boom`)
@@ -522,7 +522,7 @@ func TestExecute_AProjectTheProjectRulesRefuseNamesTheFileItCameFrom(t *testing.
 func TestDeclarationErrorSaysTheSameAsItsCauseAndKeepsIt(t *testing.T) {
 	cause := errors.New("boom")
 
-	fault := loadgavelspace.NewDeclarationError("/repo/gavel.yaml", cause)
+	fault := loaddeclaration.NewDeclarationError("/repo/gavel.yaml", cause)
 
 	require.ErrorIs(t, fault, cause)
 	assert.Equal(t, "boom", fault.Error())
@@ -532,20 +532,20 @@ func TestDeclarationErrorSaysTheSameAsItsCauseAndKeepsIt(t *testing.T) {
 func TestFileErrorKeepsItsCause(t *testing.T) {
 	cause := errors.New("boom")
 
-	fault := loadgavelspace.NewFileError("default_branch", cause)
+	fault := loaddeclaration.NewFileError("default_branch", cause)
 
 	require.ErrorIs(t, fault, cause)
 	assert.Equal(t, "default_branch", fault.Section())
 }
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
-	assert.Panics(t, func() { loadgavelspace.NewHandler(nil, &fakeRules{}, knownTools) })
-	assert.Panics(t, func() { loadgavelspace.NewHandler(&fakeFinder{}, nil, knownTools) })
-	assert.Panics(t, func() { loadgavelspace.NewHandler(&fakeFinder{}, &fakeRules{}, nil) })
+	assert.Panics(t, func() { loaddeclaration.NewHandler(nil, &fakeRules{}, knownTools) })
+	assert.Panics(t, func() { loaddeclaration.NewHandler(&fakeFinder{}, nil, knownTools) })
+	assert.Panics(t, func() { loaddeclaration.NewHandler(&fakeFinder{}, &fakeRules{}, nil) })
 }
 
 func TestExecute_WithLoggerOption(t *testing.T) {
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loaddeclaration.WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -557,7 +557,7 @@ func TestExecute_AnArchitectureFileThatCannotBeUsedIsReportedInTheResultNotAtWar
 	var logged bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	loader := &fakeArchLoader{err: errors.New("layers that match no folder of the repository: domain (x/...)")}
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader), loadgavelspace.WithLogger(logger))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(loader), loaddeclaration.WithLogger(logger))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -566,18 +566,18 @@ func TestExecute_AnArchitectureFileThatCannotBeUsedIsReportedInTheResultNotAtWar
 	assert.Empty(t, logged.String())
 }
 
-func serverView(t *testing.T, declaredURL, declaredToken string, opts ...loadgavelspace.QueryOption) (loadgavelspace.WorkspaceView, error) {
+func serverView(t *testing.T, declaredURL, declaredToken string, opts ...loaddeclaration.QueryOption) (loaddeclaration.WorkspaceView, error) {
 	t.Helper()
 	d := withWorkspace(t, declaration(t, "myrepo", declared(t, "core", "//core/...")), workspacetest.Server(t, declaredURL, declaredToken), nil)
 	result, err := handlerOf(&fakeFinder{declaration: d}, &fakeRules{}).Execute(context.Background(), query(t, opts...))
 	if err != nil {
-		return loadgavelspace.WorkspaceView{}, fmt.Errorf("execute: %w", err)
+		return loaddeclaration.WorkspaceView{}, fmt.Errorf("execute: %w", err)
 	}
 	return result.View, nil
 }
 
 func TestExecute_WithoutAServerGivenTheViewKeepsTheDeclaredOne(t *testing.T) {
-	view, err := serverView(t, "https://gavel.dev", "file-token", loadgavelspace.WithServer("", ""))
+	view, err := serverView(t, "https://gavel.dev", "file-token", loaddeclaration.WithServer("", ""))
 
 	require.NoError(t, err)
 	assert.Equal(t, "https://gavel.dev", view.ServerURL)
@@ -585,7 +585,7 @@ func TestExecute_WithoutAServerGivenTheViewKeepsTheDeclaredOne(t *testing.T) {
 }
 
 func TestExecute_ATokenGivenGoesWithTheDeclaredServer(t *testing.T) {
-	view, err := serverView(t, "https://gavel.dev", "", loadgavelspace.WithServer("", "hand-token"))
+	view, err := serverView(t, "https://gavel.dev", "", loaddeclaration.WithServer("", "hand-token"))
 
 	require.NoError(t, err)
 	assert.Equal(t, "https://gavel.dev", view.ServerURL)
@@ -593,21 +593,21 @@ func TestExecute_ATokenGivenGoesWithTheDeclaredServer(t *testing.T) {
 }
 
 func TestExecute_ATokenGivenWinsOverTheDeclaredOne(t *testing.T) {
-	view, err := serverView(t, "https://gavel.dev", "file-token", loadgavelspace.WithServer("", "hand-token"))
+	view, err := serverView(t, "https://gavel.dev", "file-token", loaddeclaration.WithServer("", "hand-token"))
 
 	require.NoError(t, err)
 	assert.Equal(t, "hand-token", view.ServerToken)
 }
 
 func TestExecute_TheSameServerGivenKeepsTheDeclaredToken(t *testing.T) {
-	view, err := serverView(t, "https://gavel.dev", "file-token", loadgavelspace.WithServer("https://gavel.dev/", ""))
+	view, err := serverView(t, "https://gavel.dev", "file-token", loaddeclaration.WithServer("https://gavel.dev/", ""))
 
 	require.NoError(t, err)
 	assert.Equal(t, "file-token", view.ServerToken)
 }
 
 func TestExecute_AnotherServerGivenNeverGetsTheDeclaredToken(t *testing.T) {
-	view, err := serverView(t, "https://gavel.dev", "file-token", loadgavelspace.WithServer("https://other.dev", ""))
+	view, err := serverView(t, "https://gavel.dev", "file-token", loaddeclaration.WithServer("https://other.dev", ""))
 
 	require.NoError(t, err)
 	assert.Equal(t, "https://other.dev", view.ServerURL)
@@ -615,7 +615,7 @@ func TestExecute_AnotherServerGivenNeverGetsTheDeclaredToken(t *testing.T) {
 }
 
 func TestExecute_ATokenGivenWithoutAnyServerLeavesTheViewWithoutOne(t *testing.T) {
-	view, err := serverView(t, "", "", loadgavelspace.WithServer("", "hand-token"))
+	view, err := serverView(t, "", "", loaddeclaration.WithServer("", "hand-token"))
 
 	require.NoError(t, err)
 	assert.Empty(t, view.ServerURL)
@@ -623,11 +623,11 @@ func TestExecute_ATokenGivenWithoutAnyServerLeavesTheViewWithoutOne(t *testing.T
 }
 
 func TestExecute_AServerGivenThatIsNotAnAddressIsNotAFaultOfTheFile(t *testing.T) {
-	_, err := serverView(t, "https://gavel.dev", "file-token", loadgavelspace.WithServer("localhost:8080", "hand-token"))
+	_, err := serverView(t, "https://gavel.dev", "file-token", loaddeclaration.WithServer("localhost:8080", "hand-token"))
 
 	require.ErrorIs(t, err, valueobjects.ErrInvalidServer)
-	require.NotErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
-	var fault *loadgavelspace.DeclarationError
+	require.NotErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
+	var fault *loaddeclaration.DeclarationError
 	require.NotErrorAs(t, err, &fault)
 	require.EqualError(t, err, `execute: load workspace: --server: invalid server: the address "localhost:8080" must start with http:// or https://`)
 	assert.NotContains(t, err.Error(), "hand-token")
@@ -652,7 +652,7 @@ func TestExecute_RefusesAToolTheCatalogDoesNotKnow(t *testing.T) {
 
 			_, err := h.Execute(context.Background(), query(t))
 
-			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+			require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration)
 			assert.Equal(t, `load workspace: parse gavel config: projects[1] "backend": `+scenario.message, err.Error())
 		})
 	}
@@ -683,7 +683,7 @@ func TestExecute_NoArchitectureFileStopsOnlyTheProjectsThatSelectTheToolsThatRea
 		declared(t, "plain", "//plain/..."),
 		declared(t, "b", "//b/...", withSelection(archtest)),
 	}
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(noArchitectureFile()))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -697,8 +697,8 @@ func TestExecute_NoArchitectureFileStopsNobodyWhenTheProjectAskedForDoesNotNeedI
 		declared(t, "a", "//a/...", withSelection(archtest)),
 		declared(t, "plain", "//plain/..."),
 	}
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
-	asked := query(t, loadgavelspace.WithProjectFilter("plain"))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(noArchitectureFile()))
+	asked := query(t, loaddeclaration.WithProjectFilter("plain"))
 
 	result, err := h.Execute(context.Background(), asked)
 
@@ -713,7 +713,7 @@ func TestExecute_AnArchitectureFileThatCannotBeReadStopsEveryProject(t *testing.
 		declared(t, "a", "//a/...", withSelection(map[string][]string{"go": {"archtest"}})),
 		declared(t, "plain", "//plain/..."),
 	}
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(loader))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -727,7 +727,7 @@ func TestExecute_AUsableArchitectureFileStopsNobody(t *testing.T) {
 	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, false)
 	require.NoError(t, err)
 	loader := &fakeArchLoader{policy: policy}
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "a", "//a/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "a", "//a/..."))}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(loader))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -750,7 +750,7 @@ func TestExecute_SaysWhichRunsAnUnusableArchitectureStops(t *testing.T) {
 	}
 	for _, scenario := range cases {
 		t.Run(scenario.name, func(t *testing.T) {
-			h := handlerOf(&fakeFinder{declaration: declaration(t, "test", scenario.projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+			h := handlerOf(&fakeFinder{declaration: declaration(t, "test", scenario.projects...)}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(noArchitectureFile()))
 
 			result, err := h.Execute(context.Background(), query(t))
 
@@ -761,7 +761,7 @@ func TestExecute_SaysWhichRunsAnUnusableArchitectureStops(t *testing.T) {
 }
 
 func TestExecute_AnArchitectureThatCanBeUsedStopsNothing(t *testing.T) {
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "a", "//a/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "a", "//a/..."))}, &fakeRules{}, loaddeclaration.WithArchPolicyLoader(noArchitectureFile()))
 
 	result, err := h.Execute(context.Background(), query(t))
 
@@ -771,23 +771,23 @@ func TestExecute_AnArchitectureThatCanBeUsedStopsNothing(t *testing.T) {
 
 func TestNewQuery_RefusesAConfigPathGivenEmpty(t *testing.T) {
 	for _, path := range []string{"", "  "} {
-		_, err := loadgavelspace.NewQuery("/repo", loadgavelspace.WithGivenConfigPath(path))
+		_, err := loaddeclaration.NewQuery("/repo", loaddeclaration.WithGivenConfigPath(path))
 
-		require.ErrorIs(t, err, loadgavelspace.ErrInvalidQuery)
+		require.ErrorIs(t, err, loaddeclaration.ErrInvalidQuery)
 		assert.Contains(t, err.Error(), "config")
 	}
 }
 
 func TestNewQuery_AConfigPathGivenIsCarried(t *testing.T) {
-	query, err := loadgavelspace.NewQuery("/repo", loadgavelspace.WithGivenConfigPath("ci/gavel.yaml"))
+	query, err := loaddeclaration.NewQuery("/repo", loaddeclaration.WithGivenConfigPath("ci/gavel.yaml"))
 
 	require.NoError(t, err)
 	assert.Equal(t, "ci/gavel.yaml", query.ConfigPath())
 }
 
 func TestGateRuleView_PublishesTheThresholdsUnderTheNamesTheVocabularyGivesThem(t *testing.T) {
-	view := loadgavelspace.GateRuleView{Thresholds: map[string]float64{"maxError": 0, "maxWarning": 10, "min": 80.5}}
+	view := loaddeclaration.GateRuleView{Thresholds: map[string]float64{"maxError": 0, "maxWarning": 10, "min": 80.5}}
 
 	assert.Equal(t, map[string]float64{"max_error": 0, "max_warning": 10, "min": 80.5}, view.PublishedThresholds())
-	assert.Nil(t, loadgavelspace.GateRuleView{}.PublishedThresholds())
+	assert.Nil(t, loaddeclaration.GateRuleView{}.PublishedThresholds())
 }

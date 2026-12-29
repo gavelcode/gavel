@@ -70,7 +70,7 @@ go_test(
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/infrastructure/memory",
         "//core/project/projecttest",
-        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/application/loaddeclaration",
         "//core/workspace/application/openworkspace",
         "//core/workspace/application/registerdeclared",
         "//core/workspace/domain/valueobjects",

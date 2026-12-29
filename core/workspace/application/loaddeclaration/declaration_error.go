@@ -1,4 +1,4 @@
-package loadgavelspace
+package loaddeclaration
 
 type DeclarationError struct {
 	path  string

@@ -11,7 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
@@ -21,12 +21,12 @@ import (
 )
 
 type fakeLoader struct {
-	result loadgavelspace.Result
+	result loaddeclaration.Result
 	err    error
-	query  loadgavelspace.Query
+	query  loaddeclaration.Query
 }
 
-func (f *fakeLoader) Execute(_ context.Context, query loadgavelspace.Query) (loadgavelspace.Result, error) {
+func (f *fakeLoader) Execute(_ context.Context, query loaddeclaration.Query) (loaddeclaration.Result, error) {
 	f.query = query
 	return f.result, f.err
 }
@@ -48,7 +48,7 @@ func (f *fakeRegistrar) Execute(_ context.Context, command registerdeclared.Comm
 	return registerdeclared.Result{View: view}, nil
 }
 
-func loaded(t *testing.T, architectureError string) loadgavelspace.Result {
+func loaded(t *testing.T, architectureError string) loaddeclaration.Result {
 	t.Helper()
 	pattern := projecttest.TargetPattern(t, "//core/...")
 	scope, err := projectvo.NewScope(pattern, nil)
@@ -57,14 +57,14 @@ func loaded(t *testing.T, architectureError string) loadgavelspace.Result {
 	require.NoError(t, err)
 	project, err := declaredproject.New("core", pattern, nil, nil, plan)
 	require.NoError(t, err)
-	return loadgavelspace.Result{
+	return loaddeclaration.Result{
 		ConfigPath:  "/repo/.gavel/gavel.yaml",
 		Declaration: workspacetest.Declaration(t, "my-monorepo", workspacevo.Workspace{}, project),
-		View: loadgavelspace.WorkspaceView{
+		View: loaddeclaration.WorkspaceView{
 			TenantID:        tenant.LocalTenantID.String(),
-			GavelspaceName:  "my-monorepo",
+			DeclarationName: "my-monorepo",
 			ArchPolicyError: architectureError,
-			Projects:        []loadgavelspace.ProjectView{{Name: "core"}},
+			Projects:        []loaddeclaration.ProjectView{{Name: "core"}},
 		},
 	}
 }

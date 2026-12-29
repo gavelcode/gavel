@@ -1,7 +1,7 @@
 package showprojects
 
 import (
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 )
 
 type Counts struct {
@@ -18,12 +18,12 @@ type Baseline struct {
 }
 
 type Project struct {
-	Project  loadgavelspace.ProjectView
+	Project  loaddeclaration.ProjectView
 	Baseline Baseline
 }
 
 type Result struct {
-	View     loadgavelspace.WorkspaceView
+	View     loaddeclaration.WorkspaceView
 	Projects []Project
 }
 

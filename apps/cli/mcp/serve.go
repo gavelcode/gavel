@@ -13,7 +13,7 @@ import (
 
 	casefilemcp "github.com/usegavel/gavel/core/casefile/userinterface/mcp"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
-	gavelspacemcp "github.com/usegavel/gavel/core/workspace/userinterface/mcp"
+	workspacemcp "github.com/usegavel/gavel/core/workspace/userinterface/mcp"
 )
 
 const instructions = "Gavel judges this Bazel workspace with the quality gate that CI uses. " +
@@ -97,16 +97,16 @@ func implementation(version string) *mcpsdk.Implementation {
 func NewServer(cli *executor.CLI, version string) *mcpsdk.Server {
 	server := mcpsdk.NewServer(implementation(version), &mcpsdk.ServerOptions{Instructions: instructions})
 
-	gavelspacemcp.RegisterConfig(server, cli)
-	gavelspacemcp.RegisterProjects(server, cli)
+	workspacemcp.RegisterConfig(server, cli)
+	workspacemcp.RegisterProjects(server, cli)
 	casefilemcp.RegisterArchitecture(server, cli)
 
-	gavelspacemcp.RegisterInit(server, cli)
+	workspacemcp.RegisterInit(server, cli)
 	casefilemcp.RegisterJudge(server, cli)
 	casefilemcp.RegisterFindings(server, cli)
 	casefilemcp.RegisterLintFile(server, cli)
 	casefilemcp.RegisterCoverage(server, cli)
-	gavelspacemcp.RegisterValidate(server, cli)
+	workspacemcp.RegisterValidate(server, cli)
 	casefilemcp.RegisterTrends(server, cli)
 	casefilemcp.RegisterArch(server, cli)
 

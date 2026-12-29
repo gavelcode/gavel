@@ -1,4 +1,4 @@
-package loadgavelspace
+package loaddeclaration
 
 import (
 	"errors"

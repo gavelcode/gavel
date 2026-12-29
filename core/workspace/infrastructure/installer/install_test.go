@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/infrastructure/installer"
 )
 
@@ -576,8 +576,8 @@ func readRaw(t *testing.T, path string) string {
 	return string(data)
 }
 
-func shellcheckBridge() loadgavelspace.BridgeView {
-	return loadgavelspace.BridgeView{
+func shellcheckBridge() loaddeclaration.BridgeView {
+	return loaddeclaration.BridgeView{
 		Name: "shellcheck", Aspect: "//tools/lint:shellcheck.bzl%shellcheck_gavel", SARIFSuffix: ".shellcheck.sarif",
 		BuildFlags: []string{"--some=flag", "--other"},
 	}

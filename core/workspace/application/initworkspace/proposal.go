@@ -6,7 +6,7 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaration"
@@ -79,7 +79,7 @@ func answeredLanguages(projects []ProjectAnswer) []string {
 	return languages
 }
 
-func summariesOf(view loadgavelspace.WorkspaceView) []ProjectSummary {
+func summariesOf(view loaddeclaration.WorkspaceView) []ProjectSummary {
 	summaries := make([]ProjectSummary, 0, len(view.Projects))
 	for _, project := range view.Projects {
 		languages := make([]string, 0, len(project.ToolSelection))
@@ -92,8 +92,8 @@ func summariesOf(view loadgavelspace.WorkspaceView) []ProjectSummary {
 	return summaries
 }
 
-func bridgesOf(view loadgavelspace.WorkspaceView) []loadgavelspace.BridgeView {
-	var bridges []loadgavelspace.BridgeView
+func bridgesOf(view loaddeclaration.WorkspaceView) []loaddeclaration.BridgeView {
+	var bridges []loaddeclaration.BridgeView
 	for _, project := range view.Projects {
 		bridges = append(bridges, project.Bridges...)
 	}

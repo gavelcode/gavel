@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaration"
@@ -53,7 +53,7 @@ func (h *Handler) architectureFor(workspace string, needing []string) (architect
 		plan.kept = true
 		plan.covered = slices.Clone(needing)
 		return plan, nil
-	case !errors.Is(err, loadgavelspace.ErrNoArchPolicy):
+	case !errors.Is(err, loaddeclaration.ErrNoArchPolicy):
 		return architecturePlan{}, fmt.Errorf("%w: %w", ErrUnusableArchitecture, err)
 	}
 

@@ -13,7 +13,7 @@ go_library(
     deps = [
         "//core/casefile/application/declaredworkspace",
         "//core/casefile/application/listserverruns",
-        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/application/loaddeclaration",
         "//core/workspace/application/openworkspace",
         "//core/workspace/application/resolveserver",
     ],
@@ -33,7 +33,7 @@ go_test(
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/create",
         "//core/project/infrastructure/memory",
-        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/application/loaddeclaration",
         "//core/workspace/application/openworkspace",
         "//core/workspace/application/registerdeclared",
         "//core/workspace/application/resolveserver",

@@ -15,7 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
@@ -23,7 +23,7 @@ import (
 )
 
 var (
-	_ loadgavelspace.ProjectRules      = (*projectregistry.Registry)(nil)
+	_ loaddeclaration.ProjectRules     = (*projectregistry.Registry)(nil)
 	_ registerdeclared.ProjectRegistry = (*projectregistry.Registry)(nil)
 )
 
@@ -147,12 +147,12 @@ func TestPreviewTranslatesEveryKindOfRuleToWhatTheProjectWouldHold(t *testing.T)
 
 	require.NoError(t, err)
 	require.Len(t, draft.GateRules, 5)
-	assert.Equal(t, loadgavelspace.GateRuleView{
+	assert.Equal(t, loaddeclaration.GateRuleView{
 		Subtype: "code_quality", Strategy: "count_by_severity",
 		Thresholds:  map[string]float64{"maxError": 1, "maxWarning": 2, "maxNote": 0},
 		MinResolved: intp(3),
 	}, draft.GateRules[0])
-	assert.Equal(t, loadgavelspace.GateRuleView{
+	assert.Equal(t, loaddeclaration.GateRuleView{
 		Subtype: "coverage", Strategy: "min_percentage",
 		Thresholds: map[string]float64{"min": 80}, MinDelta: &minDelta,
 	}, draft.GateRules[1])
@@ -366,7 +366,7 @@ func TestARefusedBranchIsAFaultOfTheFileNotOfTheProject(t *testing.T) {
 			_, registerErr := registry.Register(context.Background(), tenant.LocalTenantID, project)
 
 			for _, err := range []error{previewErr, registerErr} {
-				var fault *loadgavelspace.FileError
+				var fault *loaddeclaration.FileError
 				require.ErrorAs(t, err, &fault)
 				assert.Equal(t, "default_branch", fault.Section())
 				assert.Equal(t, testCase.want, err.Error())

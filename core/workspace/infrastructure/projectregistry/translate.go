@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/project/application/create"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
 )
 
@@ -29,7 +29,7 @@ func translate(err error, declared declaredproject.Project) error {
 	case create.FieldLanguages:
 		return fmt.Errorf("%s: %w", sectionTooling, wrong.Cause())
 	case create.FieldDefaultBranch:
-		return loadgavelspace.NewFileError(sectionDefaultBranch, wrong.Cause())
+		return loaddeclaration.NewFileError(sectionDefaultBranch, wrong.Cause())
 	case create.FieldGate:
 		return gateFault(wrong, declared)
 	default:

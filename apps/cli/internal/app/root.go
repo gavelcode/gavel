@@ -25,7 +25,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/trends"
 	"github.com/usegavel/gavel/core/workspace/application/initworkspace"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/workspace/application/showprojects"
 	"github.com/usegavel/gavel/core/workspace/application/validateworkspace"
@@ -46,7 +46,7 @@ type Deps struct {
 	CoverageHandler    *parsecov.Handler
 	SubmitHandler      *submit.Handler
 	CollectEvHandler   *collectevidence.Handler
-	LoadWsHandler      *loadgavelspace.Handler
+	LoadWsHandler      *loaddeclaration.Handler
 	ValidateWorkspace  *validateworkspace.Handler
 	InitWorkspace      *initworkspace.Handler
 	OpenWorkspace      *openworkspace.Handler

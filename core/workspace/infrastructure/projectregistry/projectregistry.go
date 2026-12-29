@@ -5,13 +5,13 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/create"
-	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
 )
 
 var (
-	_ loadgavelspace.ProjectRules      = (*Registry)(nil)
+	_ loaddeclaration.ProjectRules     = (*Registry)(nil)
 	_ registerdeclared.ProjectRegistry = (*Registry)(nil)
 )
 
@@ -38,16 +38,16 @@ func (r *Registry) Register(ctx context.Context, tenantID tenant.TenantID, decla
 	return registerdeclared.Registered{ID: result.ProjectID, Key: cmd.Key()}, nil
 }
 
-func (r *Registry) Preview(tenantID tenant.TenantID, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+func (r *Registry) Preview(tenantID tenant.TenantID, declared declaredproject.Project) (loaddeclaration.ProjectDraft, error) {
 	cmd, err := commandOf(tenantID, declared)
 	if err != nil {
-		return loadgavelspace.ProjectDraft{}, err
+		return loaddeclaration.ProjectDraft{}, err
 	}
 	draft, err := create.Preview(cmd)
 	if err != nil {
-		return loadgavelspace.ProjectDraft{}, translate(err, declared)
+		return loaddeclaration.ProjectDraft{}, translate(err, declared)
 	}
-	return loadgavelspace.ProjectDraft{
+	return loaddeclaration.ProjectDraft{
 		Key:           draft.Key,
 		DefaultBranch: draft.DefaultBranch,
 		Languages:     draft.Languages,
@@ -73,13 +73,13 @@ func commandOf(tenantID tenant.TenantID, declared declaredproject.Project) (crea
 	return cmd, nil
 }
 
-func gateRuleViews(rules []create.GateRule) []loadgavelspace.GateRuleView {
+func gateRuleViews(rules []create.GateRule) []loaddeclaration.GateRuleView {
 	if len(rules) == 0 {
 		return nil
 	}
-	views := make([]loadgavelspace.GateRuleView, 0, len(rules))
+	views := make([]loaddeclaration.GateRuleView, 0, len(rules))
 	for _, rule := range rules {
-		views = append(views, loadgavelspace.GateRuleView{
+		views = append(views, loaddeclaration.GateRuleView{
 			Subtype:     rule.Subtype,
 			Strategy:    rule.Strategy,
 			Thresholds:  rule.Thresholds,

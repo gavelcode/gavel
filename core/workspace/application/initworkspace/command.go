@@ -41,7 +41,7 @@ func NewStartCommand(workspace, name string, projects []ProjectAnswer, opts ...O
 	if strings.TrimSpace(workspace) == "" {
 		return Command{}, fmt.Errorf("%w: workspace must not be empty", ErrInvalidCommand)
 	}
-	gavelspaceID, err := gavelspacevo.NewGavelspaceID(name)
+	declarationName, err := gavelspacevo.NewGavelspaceID(name)
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: %w", ErrInvalidCommand, err)
 	}
@@ -60,7 +60,7 @@ func NewStartCommand(workspace, name string, projects []ProjectAnswer, opts ...O
 		}
 		trimmed = append(trimmed, project)
 	}
-	command := Command{workspace: workspace, name: gavelspaceID, projects: trimmed}
+	command := Command{workspace: workspace, name: declarationName, projects: trimmed}
 	for _, opt := range opts {
 		opt(&command)
 	}

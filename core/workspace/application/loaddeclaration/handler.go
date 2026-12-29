@@ -1,4 +1,4 @@
-package loadgavelspace
+package loaddeclaration
 
 import (
 	"context"
@@ -21,13 +21,13 @@ type Handler struct {
 
 func NewHandler(finder Finder, rules ProjectRules, tools KnownTools, opts ...HandlerOption) *Handler {
 	if finder == nil {
-		panic("loadgavelspace: finder must not be nil")
+		panic("loaddeclaration: finder must not be nil")
 	}
 	if rules == nil {
-		panic("loadgavelspace: project rules must not be nil")
+		panic("loaddeclaration: project rules must not be nil")
 	}
 	if tools == nil {
-		panic("loadgavelspace: known tools must not be nil")
+		panic("loaddeclaration: known tools must not be nil")
 	}
 	h := &Handler{finder: finder, rules: rules, tools: tools, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	for _, opt := range opts {

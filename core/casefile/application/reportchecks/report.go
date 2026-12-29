@@ -50,6 +50,8 @@ type Finding struct {
 	Provenance string
 }
 
+func (r Report) HasDefaultName() bool { return r.Name == "" || r.Name == DefaultCheckName }
+
 type Report struct {
 	Name       string
 	HeadSHA    string

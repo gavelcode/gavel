@@ -36,3 +36,16 @@ func TestNewCommand_AnOptionThatIsGivenIsKept(t *testing.T) {
 	assert.Equal(t, "core", command.Project())
 	assert.Equal(t, "abc", command.Commit())
 }
+
+func TestAReportSaysWhetherItsCheckHasTheDefaultName(t *testing.T) {
+	assert.True(t, reportchecks.Report{}.HasDefaultName())
+	assert.True(t, reportchecks.Report{Name: reportchecks.DefaultCheckName}.HasDefaultName())
+	assert.False(t, reportchecks.Report{Name: "gavel-web"}.HasDefaultName())
+}
+
+func TestTheCheckOfACommandWithoutNameHasTheDefaultName(t *testing.T) {
+	command, err := reportchecks.NewCommand("/workspace")
+	require.NoError(t, err)
+
+	assert.Equal(t, reportchecks.DefaultCheckName, command.CheckName())
+}

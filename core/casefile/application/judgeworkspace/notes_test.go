@@ -267,3 +267,32 @@ func TestAStoredVerdictSaysWhetherTheRunWasComparedWithTheBaseline(t *testing.T)
 		})
 	}
 }
+
+func TestTheChangedLinesNoteNamesTheBranchThatWasLookedForAndWhereToChangeIt(t *testing.T) {
+	cases := map[string]struct {
+		set  func(*judgeworkspace.ProjectResult)
+		want string
+	}{
+		"local": {
+			set:  func(result *judgeworkspace.ProjectResult) { result.ComparedBranch = "main" },
+			want: "The lines changed since the default branch (main) could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml.",
+		},
+		"with a server": {
+			set: func(result *judgeworkspace.ProjectResult) {
+				result.ComparedBranch = "trunk"
+				result.ServerProjectKey = "core"
+			},
+			want: "The lines changed since the default branch (trunk) could not be determined: fetch that branch (fetch-depth: 0 in CI) or change it on the server, which follows it and not gavel.yaml: PUT /api/v1/projects/core/default-branch.",
+		},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			result := lookedAt(func(result *judgeworkspace.ProjectResult) {
+				result.CoverageNotes = []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}}
+				each.set(result)
+			})
+
+			assert.Equal(t, []string{each.want}, texts(result.Notes()))
+		})
+	}
+}

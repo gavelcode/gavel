@@ -64,9 +64,16 @@ const (
 	noCoverageData = "the run produced no coverage data"
 )
 
-const (
-	changedLinesText = "The lines changed since the default branch could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml."
-)
+func (r ProjectResult) changedLinesText() string {
+	if r.ComparedBranch == "" {
+		return "The lines changed since the default branch could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml."
+	}
+	text := fmt.Sprintf("The lines changed since the default branch (%s) could not be determined: fetch that branch (fetch-depth: 0 in CI) or ", r.ComparedBranch)
+	if r.ServerProjectKey != "" {
+		return text + fmt.Sprintf("change it on the server, which follows it and not gavel.yaml: PUT /api/v1/projects/%s/default-branch.", r.ServerProjectKey)
+	}
+	return text + "set default_branch in gavel.yaml."
+}
 
 func (r ProjectResult) Notes() []Note {
 	if !r.Judged() {
@@ -154,7 +161,7 @@ func (r ProjectResult) coverageNotes() []Note {
 	}
 	for _, note := range r.CoverageNotes {
 		if note.Kind == ChangedLinesUndetermined {
-			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: changedLinesText})
+			notes = append(notes, Note{code: NoteChangedLinesUnknown, text: r.changedLinesText()})
 		}
 	}
 	return notes

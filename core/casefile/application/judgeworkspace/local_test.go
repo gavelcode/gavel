@@ -790,3 +790,12 @@ func TestRunLocal_DetectCyclesWithoutAnArchitectureToolDoesNotApproveTheArchitec
 	}
 	assert.Equal(t, "no architecture evidence was submitted", detail)
 }
+
+func TestMapSubmitResult_RemembersTheBranchItComparedWithAndTheProjectOfTheServerThatFollowsIt(t *testing.T) {
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{}, "web", judgeworkspace.Options{ComparedBranch: "trunk", ServerURL: "https://gavel.example", ProjectKey: "web-key"})
+
+	assert.Equal(t, "trunk", got.ComparedBranch)
+	assert.Equal(t, "web-key", got.ServerProjectKey)
+	local := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{}, "web", judgeworkspace.Options{ComparedBranch: "main", ProjectKey: "web-key"})
+	assert.Empty(t, local.ServerProjectKey)
+}

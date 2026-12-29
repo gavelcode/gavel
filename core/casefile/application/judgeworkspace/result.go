@@ -39,6 +39,8 @@ type ProjectResult struct {
 	RawLCOV                   []byte
 	JudgedBy                  string
 	ServerURL                 string
+	ComparedBranch            string
+	ServerProjectKey          string
 	GateFrom                  string
 	PullRequestNotFiled       string
 	TargetFile                string

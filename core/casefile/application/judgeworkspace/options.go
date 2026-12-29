@@ -9,6 +9,7 @@ type runOptions struct {
 	NoBaselineUpdate bool
 	PartOfTheProject bool
 	PRNumber         int
+	ComparedBranch   string
 	PRTitle          string
 	PRAuthor         string
 	PRBranch         string

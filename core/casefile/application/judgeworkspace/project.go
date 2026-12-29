@@ -56,6 +56,7 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 	deps := runDeps{Log: h.deps.Log, Notices: progress, Submit: h.deps.Submit, Server: current.sendToServer}
 	opts := runOptions{
 		ProjectKey:       project.Key,
+		ComparedBranch:   compared,
 		Quick:            cmd.findingsOnly,
 		Absolute:         cmd.absolute,
 		NoBaselineUpdate: cmd.withoutBaselineUpdate,

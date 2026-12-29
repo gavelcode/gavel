@@ -28,8 +28,8 @@ go_test(
         "initialize_test.go",
         "prompt_test.go",
     ],
-    embed = [":initgavel"],
     deps = [
+        ":initgavel",
         "//core/gavelspace/application/initworkspace",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/domain/valueobjects",

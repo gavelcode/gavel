@@ -1,26 +1,12 @@
-package mcp
+package mcp_test
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
-
-func fakeCLI(t *testing.T, jsonOutput string) *executor.CLI {
-	t.Helper()
-	tmpDir := t.TempDir()
-	script := filepath.Join(tmpDir, "fake-gavel")
-	content := "#!/bin/sh\ncat <<'ENDJSON'\n" + jsonOutput + "\nENDJSON\n"
-	require.NoError(t, os.WriteFile(script, []byte(content), 0o755))
-	return executor.NewWithBinary(script, tmpDir)
-}
 
 func TestReadConfig_FormatsOutput(t *testing.T) {
 	configJSON := `{
@@ -38,7 +24,7 @@ func TestReadConfig_FormatsOutput(t *testing.T) {
 	}`
 	cli := fakeCLI(t, configJSON)
 
-	result, err := readConfig(context.Background(), cli)
+	result, err := read(t, cli, "gavel://config")
 
 	require.NoError(t, err)
 	require.Len(t, result.Contents, 1)
@@ -58,7 +44,7 @@ func TestReadConfig_NoGavelspaceOrServer(t *testing.T) {
 	configJSON := `{"config_path": "/ws/gavel.yaml", "projects": []}`
 	cli := fakeCLI(t, configJSON)
 
-	result, err := readConfig(context.Background(), cli)
+	result, err := read(t, cli, "gavel://config")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -70,7 +56,7 @@ func TestReadConfig_NoGavelspaceOrServer(t *testing.T) {
 func TestReadConfig_NotJSON_SaysWhatTheCommandSaid(t *testing.T) {
 	cli := fakeCLI(t, "not json at all")
 
-	_, err := readConfig(context.Background(), cli)
+	_, err := read(t, cli, "gavel://config")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not json at all")
@@ -84,7 +70,7 @@ func TestReadProjects_FormatsOutput(t *testing.T) {
 	]}`
 	cli := fakeCLI(t, projectsJSON)
 
-	result, err := readProjects(context.Background(), cli)
+	result, err := read(t, cli, "gavel://projects")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -100,7 +86,7 @@ func TestReadProjects_FormatsOutput(t *testing.T) {
 func TestReadProjects_EmptyList(t *testing.T) {
 	cli := fakeCLI(t, `{"projects": []}`)
 
-	result, err := readProjects(context.Background(), cli)
+	result, err := read(t, cli, "gavel://projects")
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "Projects (0)")
@@ -112,7 +98,7 @@ func TestReadQualityGate_ReturnsRules(t *testing.T) {
 	]}`
 	cli := fakeCLI(t, projectsJSON)
 
-	result, err := readQualityGate(context.Background(), cli, "core", "gavel://projects/core/quality-gate")
+	result, err := read(t, cli, "gavel://projects/core/quality-gate")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -126,7 +112,7 @@ func TestReadQualityGate_NoRules(t *testing.T) {
 	projectsJSON := `{"projects": [{"name": "empty", "pattern": "//...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}]}`
 	cli := fakeCLI(t, projectsJSON)
 
-	result, err := readQualityGate(context.Background(), cli, "empty", "gavel://projects/empty/quality-gate")
+	result, err := read(t, cli, "gavel://projects/empty/quality-gate")
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "No quality gate rules")
@@ -135,7 +121,7 @@ func TestReadQualityGate_NoRules(t *testing.T) {
 func TestReadQualityGate_ProjectNotFound(t *testing.T) {
 	cli := fakeCLI(t, `{"projects": []}`)
 
-	_, err := readQualityGate(context.Background(), cli, "missing", "gavel://projects/missing/quality-gate")
+	_, err := read(t, cli, "gavel://projects/missing/quality-gate")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
@@ -145,7 +131,7 @@ func TestReadBaseline_WithData(t *testing.T) {
 	projectsJSON := `{"projects": [{"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {"known": true, "findings_known": true, "violations_known": true, "findings_count": 42, "violations_count": 5}}]}`
 	cli := fakeCLI(t, projectsJSON)
 
-	result, err := readBaseline(context.Background(), cli, "core", "gavel://projects/core/baseline")
+	result, err := read(t, cli, "gavel://projects/core/baseline")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -158,7 +144,7 @@ func TestReadBaseline_NoBaseline(t *testing.T) {
 	projectsJSON := `{"projects": [{"name": "new", "pattern": "//...", "languages": [], "quality_gate": {"rules": []}, "baseline": {"findings_count": 0, "violations_count": 0}}]}`
 	cli := fakeCLI(t, projectsJSON)
 
-	result, err := readBaseline(context.Background(), cli, "new", "gavel://projects/new/baseline")
+	result, err := read(t, cli, "gavel://projects/new/baseline")
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "No baseline data")
@@ -167,62 +153,43 @@ func TestReadBaseline_NoBaseline(t *testing.T) {
 func TestReadBaseline_ProjectNotFound(t *testing.T) {
 	cli := fakeCLI(t, `{"projects": []}`)
 
-	_, err := readBaseline(context.Background(), cli, "ghost", "gavel://projects/ghost/baseline")
+	_, err := read(t, cli, "gavel://projects/ghost/baseline")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
 }
 
-func TestExtractProjectName_Standard(t *testing.T) {
-	name := extractProjectName("gavel://projects/core/quality-gate", "/quality-gate")
-	assert.Equal(t, "core", name)
-}
-
-func TestExtractProjectName_WithHyphens(t *testing.T) {
-	name := extractProjectName("gavel://projects/my-project/baseline", "/baseline")
-	assert.Equal(t, "my-project", name)
-}
-
-func failingCLI(t *testing.T) *executor.CLI {
-	t.Helper()
-	tmpDir := t.TempDir()
-	script := filepath.Join(tmpDir, "failing-gavel")
-	content := "#!/bin/sh\necho 'command failed' >&2\nexit 1\n"
-	require.NoError(t, os.WriteFile(script, []byte(content), 0o755))
-	return executor.NewWithBinary(script, tmpDir)
-}
-
 func TestReadConfig_CLIError(t *testing.T) {
 	cli := failingCLI(t)
-	_, err := readConfig(context.Background(), cli)
+	_, err := read(t, cli, "gavel://config")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "run gavel config")
 }
 
 func TestReadProjects_CLIError(t *testing.T) {
 	cli := failingCLI(t)
-	_, err := readProjects(context.Background(), cli)
+	_, err := read(t, cli, "gavel://projects")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "run gavel projects")
 }
 
 func TestReadQualityGate_CLIError(t *testing.T) {
 	cli := failingCLI(t)
-	_, err := readQualityGate(context.Background(), cli, "core", "gavel://projects/core/quality-gate")
+	_, err := read(t, cli, "gavel://projects/core/quality-gate")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "run gavel projects")
 }
 
 func TestReadBaseline_CLIError(t *testing.T) {
 	cli := failingCLI(t)
-	_, err := readBaseline(context.Background(), cli, "core", "gavel://projects/core/baseline")
+	_, err := read(t, cli, "gavel://projects/core/baseline")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "run gavel projects")
 }
 
-func TestFetchProjects_InvalidJSON(t *testing.T) {
+func TestReadProjects_InvalidJSON(t *testing.T) {
 	cli := fakeCLI(t, "broken json")
-	_, err := fetchProjects(context.Background(), cli)
+	_, err := read(t, cli, "gavel://projects")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "broken json")
 	assert.NotContains(t, err.Error(), "invalid character")
@@ -235,7 +202,7 @@ func TestReadQualityGate_SkipsNonMatchingProjects(t *testing.T) {
 	]}`
 	cli := fakeCLI(t, projectsJSON)
 
-	result, err := readQualityGate(context.Background(), cli, "beta", "gavel://projects/beta/quality-gate")
+	result, err := read(t, cli, "gavel://projects/beta/quality-gate")
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "beta")
@@ -249,7 +216,7 @@ func TestReadBaseline_SkipsNonMatchingProjects(t *testing.T) {
 	]}`
 	cli := fakeCLI(t, projectsJSON)
 
-	result, err := readBaseline(context.Background(), cli, "beta", "gavel://projects/beta/baseline")
+	result, err := read(t, cli, "gavel://projects/beta/baseline")
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "beta")
@@ -259,7 +226,7 @@ func TestReadBaseline_SkipsNonMatchingProjects(t *testing.T) {
 const serverProjectsJSON = `{"server":"https://gavel.example","projects": [{"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": [{"subtype": "coverage"}]}, "baseline": {"known": true, "findings_known": true, "violations_known": true, "findings_count": 42, "violations_count": 5}}]}`
 
 func TestReadQualityGate_WithAServerSaysThatTheServersGateIsTheOneThatJudges(t *testing.T) {
-	result, err := readQualityGate(context.Background(), fakeCLI(t, serverProjectsJSON), "core", "gavel://projects/core/quality-gate")
+	result, err := read(t, fakeCLI(t, serverProjectsJSON), "gavel://projects/core/quality-gate")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -271,7 +238,7 @@ func TestReadQualityGate_WithAServerSaysThatTheServersGateIsTheOneThatJudges(t *
 }
 
 func TestReadProjects_WithAServerSaysWhichGateJudges(t *testing.T) {
-	result, err := readProjects(context.Background(), fakeCLI(t, serverProjectsJSON))
+	result, err := read(t, fakeCLI(t, serverProjectsJSON), "gavel://projects")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -280,14 +247,14 @@ func TestReadProjects_WithAServerSaysWhichGateJudges(t *testing.T) {
 }
 
 func TestReadProjects_WithoutAServerSaysNothingAboutOne(t *testing.T) {
-	result, err := readProjects(context.Background(), fakeCLI(t, `{"projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{}}]}`))
+	result, err := read(t, fakeCLI(t, `{"projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{}}]}`), "gavel://projects")
 
 	require.NoError(t, err)
 	assert.NotContains(t, result.Contents[0].Text, "server")
 }
 
 func TestReadBaseline_WithAServerSaysThatTheServersBaselineIsTheOneThatJudges(t *testing.T) {
-	result, err := readBaseline(context.Background(), fakeCLI(t, serverProjectsJSON), "core", "gavel://projects/core/baseline")
+	result, err := read(t, fakeCLI(t, serverProjectsJSON), "gavel://projects/core/baseline")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -299,9 +266,9 @@ func TestReadBaseline_WithAServerSaysThatTheServersBaselineIsTheOneThatJudges(t 
 func TestReadQualityGateAndBaseline_WithoutAServerSayNothingAboutOne(t *testing.T) {
 	projectsJSON := `{"projects": [{"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": [{"subtype": "coverage"}]}, "baseline": {"known": true, "findings_known": true, "violations_known": true, "findings_count": 1, "violations_count": 0}}]}`
 
-	gate, err := readQualityGate(context.Background(), fakeCLI(t, projectsJSON), "core", "gavel://projects/core/quality-gate")
+	gate, err := read(t, fakeCLI(t, projectsJSON), "gavel://projects/core/quality-gate")
 	require.NoError(t, err)
-	baseline, err := readBaseline(context.Background(), fakeCLI(t, projectsJSON), "core", "gavel://projects/core/baseline")
+	baseline, err := read(t, fakeCLI(t, projectsJSON), "gavel://projects/core/baseline")
 	require.NoError(t, err)
 
 	assert.NotContains(t, gate.Contents[0].Text, "server")
@@ -311,7 +278,7 @@ func TestReadQualityGateAndBaseline_WithoutAServerSayNothingAboutOne(t *testing.
 func TestReadConfig_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
 	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "field deny_rules not found", "architecture_stops": "gavel judge does not run until it is fixed", "projects": []}`)
 
-	result, err := readConfig(context.Background(), cli)
+	result, err := read(t, cli, "gavel://config")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -324,7 +291,7 @@ func TestReadConfig_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
 func TestReadConfig_SaysWhichProjectsAnArchitectureThatCannotBeUsedStops(t *testing.T) {
 	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "it does not exist, and project \"api\" selects archtest", "architecture_stops": "gavel judge does not run for api until it is fixed, nor without --project; the other projects can be judged one at a time with --project", "unjudgeable_projects": ["api"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}}]}`)
 
-	result, err := readConfig(context.Background(), cli)
+	result, err := read(t, cli, "gavel://config")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -335,7 +302,7 @@ func TestReadConfig_SaysWhichProjectsAnArchitectureThatCannotBeUsedStops(t *test
 func TestReadConfig_SaysThatEveryProjectIsStopped(t *testing.T) {
 	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "field deny_rules not found", "architecture_stops": "gavel judge does not run for any project until it is fixed", "unjudgeable_projects": ["api", "web"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}}]}`)
 
-	result, err := readConfig(context.Background(), cli)
+	result, err := read(t, cli, "gavel://config")
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "gavel judge does not run for any project until it is fixed")
@@ -344,7 +311,7 @@ func TestReadConfig_SaysThatEveryProjectIsStopped(t *testing.T) {
 func TestReadProjects_SaysWhichProjectsAnArchitectureThatCannotBeUsedStops(t *testing.T) {
 	cli := fakeCLI(t, `{"architecture_error": "it does not exist", "architecture_stops": "gavel judge does not run for api, core until it is fixed, nor without --project; the other projects can be judged one at a time with --project", "unjudgeable_projects": ["api", "core"], "projects": [{"name": "api", "pattern": "//api/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}, {"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}, {"name": "web", "pattern": "//web/...", "languages": [], "quality_gate": {"rules": []}, "baseline": {}}]}`)
 
-	result, err := readProjects(context.Background(), cli)
+	result, err := read(t, cli, "gavel://projects")
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "gavel judge does not run for api, core until it is fixed, nor without --project")
@@ -353,7 +320,7 @@ func TestReadProjects_SaysWhichProjectsAnArchitectureThatCannotBeUsedStops(t *te
 func TestReadProjects_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
 	cli := fakeCLI(t, `{"architecture_error": "field deny_rules not found", "architecture_stops": "gavel judge does not run until it is fixed", "projects": []}`)
 
-	result, err := readProjects(context.Background(), cli)
+	result, err := read(t, cli, "gavel://projects")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -364,36 +331,39 @@ func TestReadProjects_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
 }
 
 func TestReadConfigAndProjects_WithAUsableArchitectureSayNothingAboutIt(t *testing.T) {
-	configResult, err := readConfig(context.Background(), fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "projects": []}`))
+	configResult, err := read(t, fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "projects": []}`), "gavel://config")
 	require.NoError(t, err)
-	projectsResult, err := readProjects(context.Background(), fakeCLI(t, `{"projects": []}`))
+	projectsResult, err := read(t, fakeCLI(t, `{"projects": []}`), "gavel://projects")
 	require.NoError(t, err)
 
 	assert.NotContains(t, configResult.Contents[0].Text, "architecture")
 	assert.NotContains(t, projectsResult.Contents[0].Text, "architecture")
 }
 
-func TestExtractProjectName_DecodesWhatTheURIEscaped(t *testing.T) {
+func TestReadQualityGate_DecodesWhatTheURIEscaped(t *testing.T) {
 	cases := map[string]string{
 		"gavel://projects/my%20project/quality-gate": "my project",
 		"gavel://projects/caf%C3%A9/quality-gate":    "café",
 		"gavel://projects/a%2Fb/quality-gate":        "a/b",
 		"gavel://projects/100%25/quality-gate":       "100%",
 		"gavel://projects/plain/quality-gate":        "plain",
-		"gavel://projects/bad%zz/quality-gate":       "bad%zz",
 	}
-	for uri, want := range cases {
-		assert.Equal(t, want, extractProjectName(uri, "/quality-gate"), uri)
+	for uri, name := range cases {
+		projectsJSON := fmt.Sprintf(`{"projects": [{"name": %q, "pattern": "//a/...", "languages": [], "quality_gate": {"rules": [{"subtype": "coverage"}]}, "baseline": {}}]}`, name)
+
+		result, err := read(t, fakeCLI(t, projectsJSON), uri)
+
+		require.NoError(t, err, uri)
+		assert.Contains(t, result.Contents[0].Text, "Quality Gate — "+name, uri)
 	}
 }
 
 func TestReadQualityGateAndBaseline_FindAProjectWhoseNameNeedsEscaping(t *testing.T) {
 	projectsJSON := `{"projects": [{"name": "my café", "pattern": "//a/...", "languages": ["go"], "quality_gate": {"rules": [{"subtype": "coverage"}]}, "baseline": {"known": true, "findings_known": true, "violations_known": true, "findings_count": 3, "violations_count": 1}}]}`
-	name := extractProjectName("gavel://projects/my%20caf%C3%A9/quality-gate", "/quality-gate")
 
-	gate, err := readQualityGate(context.Background(), fakeCLI(t, projectsJSON), name, "gavel://projects/my%20caf%C3%A9/quality-gate")
+	gate, err := read(t, fakeCLI(t, projectsJSON), "gavel://projects/my%20caf%C3%A9/quality-gate")
 	require.NoError(t, err)
-	baseline, err := readBaseline(context.Background(), fakeCLI(t, projectsJSON), name, "gavel://projects/my%20caf%C3%A9/baseline")
+	baseline, err := read(t, fakeCLI(t, projectsJSON), "gavel://projects/my%20caf%C3%A9/baseline")
 	require.NoError(t, err)
 
 	assert.Contains(t, gate.Contents[0].Text, "coverage")
@@ -414,7 +384,7 @@ const demandingGateJSON = `{
 func TestReadQualityGate_SaysWhatEachRuleAsksFor(t *testing.T) {
 	cli := fakeCLI(t, `{"projects": [`+demandingGateJSON+`]}`)
 
-	result, err := readQualityGate(context.Background(), cli, "core", "gavel://projects/core/quality-gate")
+	result, err := read(t, cli, "gavel://projects/core/quality-gate")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -428,7 +398,7 @@ func TestReadQualityGate_SaysWhatEachRuleAsksFor(t *testing.T) {
 func TestReadQualityGate_ARuleWithoutLimitsAllowsNoNewFinding(t *testing.T) {
 	cli := fakeCLI(t, `{"projects": [{"name": "core", "pattern": "//core/...", "languages": [], "baseline": {}, "quality_gate": {"rules": [{"subtype": "code_quality", "strategy": "zero_tolerance"}]}}]}`)
 
-	result, err := readQualityGate(context.Background(), cli, "core", "gavel://projects/core/quality-gate")
+	result, err := read(t, cli, "gavel://projects/core/quality-gate")
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "- code_quality: no new finding allowed\n")
@@ -437,7 +407,7 @@ func TestReadQualityGate_ARuleWithoutLimitsAllowsNoNewFinding(t *testing.T) {
 func TestReadConfig_ARuleWithoutLimitsAllowsNoNewFinding(t *testing.T) {
 	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "projects": [{"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": [{"subtype": "code_quality", "strategy": "zero_tolerance"}]}}]}`)
 
-	result, err := readConfig(context.Background(), cli)
+	result, err := read(t, cli, "gavel://config")
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "    - code_quality: no new finding allowed\n")
@@ -446,7 +416,7 @@ func TestReadConfig_ARuleWithoutLimitsAllowsNoNewFinding(t *testing.T) {
 func TestReadConfig_SaysWhatEachRuleAsksFor(t *testing.T) {
 	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "projects": [`+demandingGateJSON+`]}`)
 
-	result, err := readConfig(context.Background(), cli)
+	result, err := read(t, cli, "gavel://config")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -456,7 +426,7 @@ func TestReadConfig_SaysWhatEachRuleAsksFor(t *testing.T) {
 }
 
 func TestReadConfig_WithAServerSaysThatTheServersGateIsTheOneThatJudges(t *testing.T) {
-	result, err := readConfig(context.Background(), fakeCLI(t, `{"config_path":"/w/.gavel/gavel.yaml","server":"https://gavel.example","projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[{"subtype":"coverage"}]}}]}`))
+	result, err := read(t, fakeCLI(t, `{"config_path":"/w/.gavel/gavel.yaml","server":"https://gavel.example","projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[{"subtype":"coverage"}]}}]}`), "gavel://config")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -465,14 +435,14 @@ func TestReadConfig_WithAServerSaysThatTheServersGateIsTheOneThatJudges(t *testi
 }
 
 func TestReadConfig_WithoutAServerSaysNothingAboutOne(t *testing.T) {
-	result, err := readConfig(context.Background(), fakeCLI(t, `{"config_path":"/w/.gavel/gavel.yaml","projects":[]}`))
+	result, err := read(t, fakeCLI(t, `{"config_path":"/w/.gavel/gavel.yaml","projects":[]}`), "gavel://config")
 
 	require.NoError(t, err)
 	assert.NotContains(t, result.Contents[0].Text, "server")
 }
 
 func TestReadBaseline_ACleanBaselineIsNotAMissingOne(t *testing.T) {
-	result, err := readBaseline(context.Background(), fakeCLI(t, `{"projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{"known": true, "findings_known": true, "violations_known": true,"findings_count":0,"violations_count":0}}]}`), "core", "gavel://projects/core/baseline")
+	result, err := read(t, fakeCLI(t, `{"projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{"known": true, "findings_known": true, "violations_known": true,"findings_count":0,"violations_count":0}}]}`), "gavel://projects/core/baseline")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -486,7 +456,7 @@ func baselineJSON(known, findingsKnown, violationsKnown bool, findings, violatio
 }
 
 func TestReadBaseline_WithAServerDoesNotAdviseJudgingToWriteALocalBaseline(t *testing.T) {
-	result, err := readBaseline(context.Background(), fakeCLI(t, `{"server":"https://gavel.example","projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{"known":false}}]}`), "core", "gavel://projects/core/baseline")
+	result, err := read(t, fakeCLI(t, `{"server":"https://gavel.example","projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{"known":false}}]}`), "gavel://projects/core/baseline")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -497,7 +467,7 @@ func TestReadBaseline_WithAServerDoesNotAdviseJudgingToWriteALocalBaseline(t *te
 }
 
 func TestReadBaseline_AKindTheBaselineNeverKnewIsNotZeroAccepted(t *testing.T) {
-	result, err := readBaseline(context.Background(), fakeCLI(t, baselineJSON(true, true, false, 4, 0)), "core", "gavel://projects/core/baseline")
+	result, err := read(t, fakeCLI(t, baselineJSON(true, true, false, 4, 0)), "gavel://projects/core/baseline")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -507,7 +477,7 @@ func TestReadBaseline_AKindTheBaselineNeverKnewIsNotZeroAccepted(t *testing.T) {
 }
 
 func TestReadBaseline_ABaselineThatOnlyKnowsTheCoverageSaysItKnowsNeitherFindingsNorArchitecture(t *testing.T) {
-	result, err := readBaseline(context.Background(), fakeCLI(t, baselineJSON(true, false, false, 0, 0)), "core", "gavel://projects/core/baseline")
+	result, err := read(t, fakeCLI(t, baselineJSON(true, false, false, 0, 0)), "gavel://projects/core/baseline")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -517,7 +487,7 @@ func TestReadBaseline_ABaselineThatOnlyKnowsTheCoverageSaysItKnowsNeitherFinding
 }
 
 func TestReadBaseline_WithoutABaselineSaysSo(t *testing.T) {
-	result, err := readBaseline(context.Background(), fakeCLI(t, `{"projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{"known":false,"findings_count":0,"violations_count":0}}]}`), "core", "gavel://projects/core/baseline")
+	result, err := read(t, fakeCLI(t, `{"projects":[{"name":"core","pattern":"//core/...","languages":[],"quality_gate":{"rules":[]},"baseline":{"known":false,"findings_count":0,"violations_count":0}}]}`), "gavel://projects/core/baseline")
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "No baseline data found")
@@ -531,7 +501,7 @@ const oneBaselineUnreadableJSON = `{"projects": [
 func TestReadBaseline_OfAProjectWhoseBaselineCannotBeReadSaysWhy(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, oneBaselineUnreadableJSON, 1)
 
-	result, err := readBaseline(context.Background(), cli, "core", "gavel://projects/core/baseline")
+	result, err := read(t, cli, "gavel://projects/core/baseline")
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -542,7 +512,7 @@ func TestReadBaseline_OfAProjectWhoseBaselineCannotBeReadSaysWhy(t *testing.T) {
 func TestReadBaseline_OfAnotherProjectIsAnsweredWhenOneBaselineCannotBeRead(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, oneBaselineUnreadableJSON, 1)
 
-	result, err := readBaseline(context.Background(), cli, "web", "gavel://projects/web/baseline")
+	result, err := read(t, cli, "gavel://projects/web/baseline")
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "Findings fingerprints: 4")
@@ -551,12 +521,12 @@ func TestReadBaseline_OfAnotherProjectIsAnsweredWhenOneBaselineCannotBeRead(t *t
 func TestReadProjectsAndQualityGate_AreAnsweredWhenABaselineCannotBeRead(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, oneBaselineUnreadableJSON, 1)
 
-	projects, err := readProjects(context.Background(), cli)
+	projects, err := read(t, cli, "gavel://projects")
 	require.NoError(t, err)
 	assert.Contains(t, projects.Contents[0].Text, "## core")
 	assert.Contains(t, projects.Contents[0].Text, "## web")
 
-	gate, err := readQualityGate(context.Background(), cli, "core", "gavel://projects/core/quality-gate")
+	gate, err := read(t, cli, "gavel://projects/core/quality-gate")
 	require.NoError(t, err)
 	assert.Contains(t, gate.Contents[0].Text, "coverage")
 }

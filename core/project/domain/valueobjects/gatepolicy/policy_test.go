@@ -79,3 +79,12 @@ func TestNewPolicyRejectsRuleWithoutSubjectOrStrategy(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, gatepolicy.ErrInvalidPolicy)
 }
+
+func TestAGateIsDecidedWhenItWasStoredAsDecidedOrHasRules(t *testing.T) {
+	withRules, err := gatepolicy.NewPolicy([]gatepolicy.Rule{mustRule(t, "code_quality", gatepolicy.StrategyZeroTolerance)})
+	require.NoError(t, err)
+
+	assert.False(t, gatepolicy.Policy{}.GateDecided(false))
+	assert.True(t, gatepolicy.Policy{}.GateDecided(true))
+	assert.True(t, withRules.GateDecided(false))
+}

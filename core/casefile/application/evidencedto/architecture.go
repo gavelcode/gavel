@@ -35,5 +35,9 @@ func toDomainArchitecture(in Architecture) (architecture.Content, error) {
 		}
 		violations = append(violations, av)
 	}
-	return architecture.NewContent(violations)
+	content, err := architecture.NewContent(violations)
+	if err != nil {
+		return architecture.Content{}, fmt.Errorf("architecture evidence: %w", err)
+	}
+	return content, nil
 }

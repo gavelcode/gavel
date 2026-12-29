@@ -190,6 +190,9 @@ function CommandPaletteInner({ onClose }: { onClose: () => void }) {
                         <span className="font-medium text-foreground">{item.title}</span>
                         <span className="ml-2 text-xs text-muted-foreground">{item.subtitle}</span>
                       </span>
+                      {item.type !== "project" && (
+                        <span className="shrink-0 font-mono text-2xs text-muted-foreground">{item.projectKey}</span>
+                      )}
                     </button>
                   );
                 })}

@@ -1,7 +1,10 @@
 package spa_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,7 +20,7 @@ func TestHandlerServesExistingFile(t *testing.T) {
 		"index.html":       {Data: []byte("<html>app</html>")},
 		"assets/style.css": {Data: []byte("body{}")},
 	}
-	handler := spa.Handler(frontend)
+	handler := spa.Handler(frontend, slog.New(slog.DiscardHandler))
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/assets/style.css", nil)
 	rec := httptest.NewRecorder()
@@ -31,7 +34,7 @@ func TestHandlerFallsBackToIndex(t *testing.T) {
 	frontend := fstest.MapFS{
 		"index.html": {Data: []byte("<html>app</html>")},
 	}
-	handler := spa.Handler(frontend)
+	handler := spa.Handler(frontend, slog.New(slog.DiscardHandler))
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/some/deep/route", nil)
 	rec := httptest.NewRecorder()
@@ -45,7 +48,7 @@ func TestHandlerServesRootAsIndex(t *testing.T) {
 	frontend := fstest.MapFS{
 		"index.html": {Data: []byte("<html>root</html>")},
 	}
-	handler := spa.Handler(frontend)
+	handler := spa.Handler(frontend, slog.New(slog.DiscardHandler))
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
@@ -75,7 +78,7 @@ func TestHandlerFixesTheTypeOfEachAssetTheBuildProduces(t *testing.T) {
 	for name := range types {
 		frontend[name] = &fstest.MapFile{Data: []byte("x")}
 	}
-	handler := spa.Handler(frontend)
+	handler := spa.Handler(frontend, slog.New(slog.DiscardHandler))
 
 	for name, want := range types {
 		rec := httptest.NewRecorder()
@@ -87,10 +90,80 @@ func TestHandlerFixesTheTypeOfEachAssetTheBuildProduces(t *testing.T) {
 }
 
 func TestHandlerFallbackIsHTML(t *testing.T) {
-	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}})
+	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, slog.New(slog.DiscardHandler))
 	rec := httptest.NewRecorder()
 
 	handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/some/route", nil))
 
 	assert.Equal(t, "text/html; charset=utf-8", rec.Header().Get("Content-Type"))
+}
+
+func TestHandlerRefusesAWriteInsteadOfAnsweringThePage(t *testing.T) {
+	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, slog.New(slog.DiscardHandler))
+
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		for _, target := range []string{"/projects", "/gavelspaces/x", "/"} {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), method, target, nil))
+
+			assert.Equal(t, http.StatusMethodNotAllowed, rec.Code, method+" "+target)
+			assert.Equal(t, "GET, HEAD", rec.Header().Get("Allow"), method+" "+target)
+		}
+	}
+}
+
+func TestHandlerAnswersHeadOfAPage(t *testing.T) {
+	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, slog.New(slog.DiscardHandler))
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodHead, "/some/route", nil))
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestHandlerDoesNotAnswerTheApiWithThePage(t *testing.T) {
+	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, slog.New(slog.DiscardHandler))
+
+	for _, target := range []string{"/api", "/api/", "/api/v1/nothing", "/api/v9/projects"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, nil))
+
+		assert.Equal(t, http.StatusNotFound, rec.Code, target)
+		assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"), target)
+		assert.NotContains(t, rec.Body.String(), "<html>", target)
+	}
+}
+
+func TestHandlerDoesNotAnswerAMissingAssetWithThePage(t *testing.T) {
+	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, slog.New(slog.DiscardHandler))
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/assets/old-hash.js", nil))
+
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "<html>")
+}
+
+type goneClient struct{ header http.Header }
+
+func (c *goneClient) Header() http.Header       { return c.header }
+func (c *goneClient) WriteHeader(int)           {}
+func (c *goneClient) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+func TestHandlerLogsARefusalThatNobodyReceived(t *testing.T) {
+	var logged bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}}, logger)
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/anything", nil)
+	handler.ServeHTTP(&goneClient{header: http.Header{}}, req)
+
+	assert.Contains(t, logged.String(), "the response was not delivered")
+	assert.Contains(t, logged.String(), "broken pipe")
+}
+
+func TestHandlerRequiresALogger(t *testing.T) {
+	assert.PanicsWithValue(t, "spa: logger is required", func() {
+		spa.Handler(fstest.MapFS{}, nil)
+	})
 }

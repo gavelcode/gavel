@@ -18,7 +18,9 @@ export function toProjectSummary(dto: ProjectSummaryDTO): ProjectSummary {
     key: dto.key,
     name: dto.name,
     defaultBranch: dto.default_branch,
+    analysedBranch: dto.analysed_branch ?? null,
     latestVerdict: dto.latest_verdict,
+    judgedByGate: dto.judged_by_gate,
     totalFindings: dto.total_findings,
     createdAt: dto.created_at,
   };

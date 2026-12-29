@@ -9,10 +9,19 @@ go_library(
         "query.go",
         "result.go",
         "servers.go",
+        "trend.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/application/listserverruns",
     visibility = ["//visibility:public"],
-    deps = ["//core/platform/domain/failure"],
+    deps = [
+        "//core/casefile/application/judgeworkspace",
+        "//core/casefile/application/runscope",
+        "//core/casefile/domain/valueobjects/standing",
+        "//core/casefile/domain/valueobjects/verdict",
+        "//core/platform/application/figures",
+        "//core/platform/domain/failure",
+        "//core/project/domain/valueobjects",
+    ],
 )
 
 go_test(
@@ -20,9 +29,11 @@ go_test(
     srcs = [
         "fakes_test.go",
         "handler_test.go",
+        "run_view_test.go",
     ],
     deps = [
         ":listserverruns",
+        "//core/casefile/application/runscope",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

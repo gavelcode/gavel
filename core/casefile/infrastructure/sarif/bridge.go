@@ -122,7 +122,11 @@ func TagRuns(data []byte, properties map[string]any) ([]byte, error) {
 		return nil, fmt.Errorf("encode runs: %w", err)
 	}
 	doc["runs"] = encodedRuns
-	return json.Marshal(doc)
+	tagged, err := json.Marshal(doc)
+	if err != nil {
+		return nil, fmt.Errorf("encode tagged document: %w", err)
+	}
+	return tagged, nil
 }
 
 type bridgeDocument struct {

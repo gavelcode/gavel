@@ -1,6 +1,7 @@
 package render
 
 import (
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
 )
@@ -16,7 +17,7 @@ func Findings(projResult judgeworkspace.ProjectResult) string {
 			Tool:     finding.Tool,
 			RuleID:   finding.RuleID,
 			IsNew:    projResult.Delta.NewFingerprints[finding.FingerprintID],
-			IsBridge: finding.Provenance == "bridge",
+			IsBridge: evidencedto.IsBridge(finding.Provenance),
 		})
 	}
 	vItems := make([]ViolationItem, 0, len(projResult.Violations))
@@ -40,8 +41,9 @@ func CoverageSummary(projResult judgeworkspace.ProjectResult) string {
 	for _, fc := range projResult.CoverageByFile {
 		files = append(files, tree.FileCoverage{
 			FilePath:     fc.FilePath,
-			CoveredLines: len(fc.Covered),
-			TotalLines:   len(fc.Covered) + len(fc.Uncovered),
+			CoveredLines: fc.CoveredLines(),
+			TotalLines:   fc.TotalLines(),
+			Percent:      fc.Percent(),
 		})
 	}
 	root := tree.BuildCoverageTree(files)

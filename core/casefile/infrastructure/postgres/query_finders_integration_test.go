@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"testing"
 	"time"
@@ -81,6 +82,38 @@ func TestCaseFileQueryGetByID(t *testing.T) {
 	assert.False(t, detail.Rulings[1].Passed)
 }
 
+func TestCaseFileQueryListSaysWhichRunsWereIncomplete(t *testing.T) {
+	conn := setupDB(t)
+	project := insertTestProject(t, conn)
+	cfRepo := casefilepostgres.NewRepository(conn)
+	query := casefilepostgres.NewCaseFileFinder(conn)
+	ctx := context.Background()
+
+	whole := newTestCaseFile(t, project.ID(), "whole", "main")
+	partial, err := judgedCaseFile(t, cfRepo, newTestCaseFile(t, project.ID(), "partial", "main"), newTestVerdict(t))
+	require.NoError(t, err)
+	require.NoError(t, cfRepo.Save(ctx, whole))
+	require.NoError(t, cfRepo.Save(ctx, partial))
+	_, err = conn.ExecContext(ctx, "UPDATE rulings SET state = 'incomplete' WHERE casefile_id = $1", partial.ID().String())
+	require.NoError(t, err)
+
+	items, _, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
+
+	require.NoError(t, err)
+	incomplete := map[string]bool{}
+	for _, item := range items {
+		incomplete[item.CommitSHA] = item.Incomplete
+	}
+	assert.Equal(t, map[string]bool{"whole": false, "partial": true}, incomplete)
+
+	detail, err := query.GetByID(ctx, testTenantID, partial.ID())
+	require.NoError(t, err)
+	assert.True(t, detail.Incomplete, "the detail of a run says what its list entry says")
+	detail, err = query.GetByID(ctx, testTenantID, whole.ID())
+	require.NoError(t, err)
+	assert.False(t, detail.Incomplete)
+}
+
 func TestCaseFileQueryGetByIDNotFound(t *testing.T) {
 	db := setupDB(t)
 	query := casefilepostgres.NewCaseFileFinder(db)
@@ -105,6 +138,15 @@ func TestFindingQueryList(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
 	assert.Len(t, items, 2)
+}
+
+func TestFindingQueryListOfARunThatIsNotStoredIsNotFound(t *testing.T) {
+	db := setupDB(t)
+	query := casefilepostgres.NewFindingFinder(db)
+
+	_, _, err := query.List(context.Background(), testTenantID, findinglist.Filters{CaseFileID: casefilevo.NewCaseFileID(uuid.New())}, 100, 0)
+
+	require.ErrorIs(t, err, findinglist.ErrUnknownRun)
 }
 
 func TestFindingQueryList_IncludesCommitAndProjectID(t *testing.T) {
@@ -233,6 +275,22 @@ func TestFindingQueryListFilterByFilePath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
 	assert.Len(t, items, 2)
+
+	items, total, err = finder.List(ctx, testTenantID, findinglist.Filters{
+		CaseFileID: caseFile.ID(),
+		FilePath:   "OO.JAV",
+	}, 100, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 1, total, "any part of the path, whatever the case")
+	require.Len(t, items, 1)
+	assert.Equal(t, "src/Foo.java", items[0].FilePath)
+
+	_, total, err = finder.List(ctx, testTenantID, findinglist.Filters{
+		CaseFileID: caseFile.ID(),
+		FilePath:   "%",
+	}, 100, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 0, total, "a percent sign is a character of the path, not a wildcard")
 }
 
 func TestFindingQueryListFilterByProjectID(t *testing.T) {
@@ -368,6 +426,62 @@ func TestCaseFileFinderSumsEveryCoverageEvidenceIntoOneRow(t *testing.T) {
 	assert.InDelta(t, 50.0, *items[0].CoveragePercent, 0.001)
 	require.NotNil(t, detail.CoveragePercent)
 	assert.InDelta(t, 50.0, *detail.CoveragePercent, 0.001)
+}
+
+func storedLinesOfTheRun(t *testing.T, testDB *dbpkg.DB, caseFile casefileagg.CaseFile) (sql.NullInt64, sql.NullInt64) {
+	t.Helper()
+	var covered, total sql.NullInt64
+	require.NoError(t, testDB.QueryRowContext(context.Background(),
+		`SELECT covered_lines, total_lines FROM casefiles WHERE id = ?`, caseFile.ID().String()).Scan(&covered, &total))
+	return covered, total
+}
+
+func TestTheRepositoryStoresTheLinesThatTheDomainCountsWhenItSavesTheRun(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewRepository(testDB)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "stored-lines-of-the-run", "main")
+	require.NoError(t, repo.Save(ctx, caseFile))
+
+	covered, total := storedLinesOfTheRun(t, testDB, caseFile)
+	assert.False(t, covered.Valid, "a run without coverage stores that nothing was measured")
+	assert.False(t, total.Valid)
+
+	for _, lines := range [][2]int{{10, 8}, {5, 1}} {
+		reloaded, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
+		require.NoError(t, err)
+		require.NoError(t, reloaded.AddEvidence(coverageEvidenceOf(t, lines[0], lines[1]), time.Now().UTC()))
+		require.NoError(t, repo.Save(ctx, reloaded))
+	}
+
+	covered, total = storedLinesOfTheRun(t, testDB, caseFile)
+	assert.Equal(t, sql.NullInt64{Int64: 9, Valid: true}, covered)
+	assert.Equal(t, sql.NullInt64{Int64: 15, Valid: true}, total)
+}
+
+func TestTheFindersReadTheLinesThatWereStoredNotTheSumOfTheEvidence(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewRepository(testDB)
+	query := casefilepostgres.NewCaseFileFinder(testDB)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "finder-reads-stored", "main")
+	require.NoError(t, caseFile.AddEvidence(coverageEvidenceOf(t, 100, 100), time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, caseFile))
+	_, err := testDB.ExecContext(ctx, `UPDATE coverage_data SET covered_lines = 0`)
+	require.NoError(t, err)
+
+	items, _, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
+	require.NoError(t, err)
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID())
+	require.NoError(t, err)
+
+	require.Len(t, items, 1)
+	require.NotNil(t, items[0].CoveragePercent)
+	assert.InDelta(t, 100.0, *items[0].CoveragePercent, 0.001)
+	require.NotNil(t, detail.CoveragePercent)
+	assert.InDelta(t, 100.0, *detail.CoveragePercent, 0.001)
 }
 
 func TestCaseFileFinderReportsNoCoverageWithoutCoverageEvidence(t *testing.T) {

@@ -31,10 +31,10 @@ func (sc *SourceContext) ChangedLines(ctx context.Context, workspace, baseRef st
 	diffOut, err := exec.CommandContext(ctx, "git", "-C", workspace,
 		"-c", "core.quotePath=false",
 		"diff", "--no-ext-diff", "--no-textconv", "--no-color",
-		"--src-prefix=a/", "--dst-prefix=b/", "--relative", "--unified=0",
+		"--src-prefix=a/", "--dst-prefix=b/", "--relative", "--unified=0", "--inter-hunk-context=0", "--find-renames",
 		mergeBase).Output()
 	if err != nil {
-		return nil, fmt.Errorf("git diff: %w", err)
+		return nil, commandFailure("diff", err)
 	}
 
 	changed, err := parseDiffOutput(string(diffOut))
@@ -51,7 +51,7 @@ func addUntrackedFiles(ctx context.Context, workspace string, changed map[string
 	listed, err := exec.CommandContext(ctx, "git", "-C", workspace,
 		"ls-files", "--others", "--exclude-standard", "-z").Output()
 	if err != nil {
-		return fmt.Errorf("git ls-files: %w", err)
+		return commandFailure("ls-files", err)
 	}
 	for _, name := range strings.Split(string(listed), "\x00") {
 		if name == "" || strings.HasSuffix(name, "/") {
@@ -124,16 +124,46 @@ func linesOfTextFile(path string) (lines []int, err error) {
 
 func resolveMergeBase(ctx context.Context, workspace, baseRef string) (string, error) {
 	candidates := []string{"refs/heads/" + baseRef, "refs/remotes/origin/" + baseRef}
+	nearest, nearestDistance := "", -1
 	for _, ref := range candidates {
-		if err := exec.CommandContext(ctx, "git", "-C", workspace, "show-ref", "--verify", "--quiet", ref).Run(); err != nil {
-			continue
+		if _, err := exec.CommandContext(ctx, "git", "-C", workspace, "show-ref", "--verify", "--quiet", ref).Output(); err != nil {
+			if exitedWith(err, 1) {
+				continue
+			}
+			return "", commandFailure("show-ref", err)
 		}
 		out, err := exec.CommandContext(ctx, "git", "-C", workspace, "merge-base", "--end-of-options", ref, "HEAD").Output()
-		if err == nil {
-			return strings.TrimSpace(string(out)), nil
+		if err != nil {
+			if exitedWith(err, 1) {
+				continue
+			}
+			return "", commandFailure("merge-base", err)
+		}
+		base := strings.TrimSpace(string(out))
+		distance, err := commitsBetween(ctx, workspace, base)
+		if err != nil {
+			return "", err
+		}
+		if nearestDistance < 0 || distance < nearestDistance {
+			nearest, nearestDistance = base, distance
 		}
 	}
-	return "", fmt.Errorf("git merge-base: no common history between HEAD and %q or %q", candidates[0], candidates[1])
+	if nearest == "" {
+		return "", BranchNotFoundError{message: fmt.Sprintf("git merge-base: no common history between HEAD and %q or %q", candidates[0], candidates[1])}
+	}
+	return nearest, nil
+}
+
+func commitsBetween(ctx context.Context, workspace, base string) (int, error) {
+	out, err := exec.CommandContext(ctx, "git", "-C", workspace, "rev-list", "--count", base+"..HEAD").Output()
+	if err != nil {
+		return 0, fmt.Errorf("count the commits since the merge base %s: %w", base, commandFailure("rev-list", err))
+	}
+	count, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		return 0, fmt.Errorf("git rev-list: %q is not a count of commits: %w", strings.TrimSpace(string(out)), err)
+	}
+	return count, nil
 }
 
 func parseDiffOutput(output string) (map[string][]int, error) {
@@ -205,4 +235,44 @@ func diffTargetName(raw string) string {
 		name = unquoted
 	}
 	return strings.TrimPrefix(name, "b/")
+}
+
+type BranchNotFoundError struct{ message string }
+
+func (e BranchNotFoundError) Error() string { return e.message }
+
+func (BranchNotFoundError) BranchNotFound() bool { return true }
+
+type commandError struct {
+	command string
+	stderr  string
+	err     error
+}
+
+func (e commandError) Error() string {
+	if e.stderr == "" {
+		return fmt.Sprintf("git %s: %v", e.command, e.err)
+	}
+	return fmt.Sprintf("git %s: %s", e.command, e.stderr)
+}
+
+func (e commandError) Unwrap() error { return e.err }
+
+func commandFailure(command string, err error) error {
+	failure := commandError{command: command, err: err}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		failure.stderr = firstLineOf(string(exit.Stderr))
+	}
+	return failure
+}
+
+func firstLineOf(text string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return strings.TrimSpace(first)
+}
+
+func exitedWith(err error, code int) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == code
 }

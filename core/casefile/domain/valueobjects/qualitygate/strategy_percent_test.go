@@ -108,9 +108,9 @@ func TestMinPercentageNamesTheFilesWithoutAnyTestWhenItFails(t *testing.T) {
 		want  string
 	}{
 		{"none", nil, "46.8% coverage (min 90.0%)"},
-		{"one", []string{"cmd/main.go"}, "46.8% coverage (min 90.0%); not run by any test: cmd/main.go"},
-		{"three", []string{"cmd/main.go", "b.go", "c.go"}, "46.8% coverage (min 90.0%); not run by any test: b.go, c.go, cmd/main.go"},
-		{"more than three", []string{"a.go", "b.go", "c.go", "d.go", "e.go", "f.go", "g.go"}, "46.8% coverage (min 90.0%); not run by any test: a.go, b.go, c.go and 4 more"},
+		{"one", []string{"cmd/main.go"}, "46.8% coverage (min 90.0%); no coverage was recorded for: cmd/main.go"},
+		{"three", []string{"cmd/main.go", "b.go", "c.go"}, "46.8% coverage (min 90.0%); no coverage was recorded for: b.go, c.go, cmd/main.go"},
+		{"more than three", []string{"a.go", "b.go", "c.go", "d.go", "e.go", "f.go", "g.go"}, "46.8% coverage (min 90.0%); no coverage was recorded for: a.go, b.go, c.go and 4 more"},
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {

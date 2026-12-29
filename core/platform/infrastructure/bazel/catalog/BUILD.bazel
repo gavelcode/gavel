@@ -8,6 +8,7 @@ go_library(
         "aspect.go",
         "catalog.go",
         "load.go",
+        "reading.go",
         "tool_repo.go",
     ],
     embedsrcs = ["catalog.yaml"],
@@ -21,9 +22,10 @@ go_test(
     srcs = [
         "catalog_test.go",
         "load_test.go",
+        "reading_test.go",
     ],
-    embed = [":catalog"],
     deps = [
+        ":catalog",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

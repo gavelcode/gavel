@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -230,6 +232,8 @@ func TestConfigTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 	assert.Contains(t, out["architecture_error"], "deny_rules")
+	assert.Equal(t, []any{"core"}, out["unjudgeable_projects"])
+	assert.Equal(t, "gavel judge does not run for any project until it is fixed", out["architecture_stops"])
 }
 
 func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
@@ -256,7 +260,7 @@ func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 	rules := out["projects"].([]any)[0].(map[string]any)["quality_gate"].(map[string]any)["rules"].([]any)
 	require.Len(t, rules, 4)
 	quality := rules[0].(map[string]any)
-	assert.Equal(t, map[string]any{"maxError": float64(0), "maxWarning": float64(10)}, quality["thresholds"])
+	assert.Equal(t, map[string]any{"max_error": float64(0), "max_warning": float64(10)}, quality["thresholds"])
 	assert.Equal(t, float64(3), quality["min_resolved"])
 	assert.NotContains(t, quality, "forbidden")
 	assert.NotContains(t, quality, "min_delta")
@@ -267,7 +271,26 @@ func TestConfigTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 	assert.Equal(t, []any{"GPL-3.0", "AGPL-3.0"}, license["forbidden"])
 	assert.NotContains(t, license, "thresholds")
 	bare := rules[3].(map[string]any)
-	assert.Equal(t, map[string]any{"subtype": "violations"}, bare)
+	assert.Equal(t, map[string]any{"subtype": "violations", "strategy": "max_violations"}, bare)
+	assert.Equal(t, "count_by_severity", quality["strategy"])
+	assert.Equal(t, "forbidden_list", license["strategy"])
+}
+
+func TestConfigSaysThatARuleWithoutLimitsAllowsNoFinding(t *testing.T) {
+	space := newGavelspace(t, "myrepo")
+	gate := map[string][]loadgavelspace.GateRuleView{"core": {{Subtype: "code_quality", Strategy: "zero_tolerance"}}}
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: space.TenantID(), Declaration: gavelspacetest.Declaration(t, space.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."))}}
+	cmd := config.NewCommand(workspaceOK, loadgavelspace.NewHandler(finder, fakeRules{gate: gate}, gavelspacetest.Tools{}))
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{})
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	rules := out["projects"].([]any)[0].(map[string]any)["quality_gate"].(map[string]any)["rules"].([]any)
+	assert.Equal(t, "zero_tolerance", rules[0].(map[string]any)["strategy"])
 }
 
 func TestRegisterFlagsGivesTheCommandItsConfigFlagFromTheGeneratedOptions(t *testing.T) {
@@ -318,4 +341,33 @@ func TestConfigSaysTheServerOfTheEnvironmentWhenGavelYamlNamesNone(t *testing.T)
 
 func TestNewCommandPanicsWithoutTheHandler(t *testing.T) {
 	assert.Panics(t, func() { config.NewCommand(workspaceOK, nil) })
+}
+
+func TestConfigOfAWorkspaceWithoutADeclarationSaysItIsNotDeclared(t *testing.T) {
+	read := &fs.PathError{Op: "open", Path: "/tmp/ws/.gavel/gavel.yaml", Err: fs.ErrNotExist}
+	finder := fakeFinder{err: loadgavelspace.NewDeclarationError("/tmp/ws/.gavel/gavel.yaml", fmt.Errorf("read gavel config: /tmp/ws/.gavel/gavel.yaml: %w", read))}
+	handler := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{})
+	cmd := config.NewCommand(workspaceOK, handler)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Equal(t, ".gavel/gavel.yaml not found: this workspace is not declared; run gavel init to create it", err.Error())
+}
+
+func TestConfigRefusesAnEmptyConfigPath(t *testing.T) {
+	gs := newGavelspace(t, "myrepo")
+	proj := newProject(t, "core", "//core/...")
+	finder := fakeFinder{declaration: loadgavelspace.Found{TenantID: gs.TenantID(), Declaration: gavelspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}
+	handler := loadgavelspace.NewHandler(finder, fakeRules{gate: codeQualityGate}, gavelspacetest.Tools{})
+	cmd := config.NewCommand(workspaceOK, handler)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--config", ""})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "config path was given empty")
 }

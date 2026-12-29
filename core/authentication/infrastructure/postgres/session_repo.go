@@ -63,23 +63,15 @@ func (r *SessionRepo) ByTokenHash(ctx context.Context, hash sessionvo.TokenHash)
 
 	tokenHash, err := sessionvo.NewTokenHash(tokenHashRaw)
 	if err != nil {
-		return session.Session{}, fmt.Errorf("hydrate token hash: %w", err)
+		return session.Session{}, database.Unreadable("session "+idVal.String(), fmt.Errorf("token hash: %w", err))
 	}
 	id := sessionvo.NewSessionID(idVal)
 	userID := user.NewUserID(userIDVal)
 	sess, err := session.ReconstituteSession(id, tokenHash, userID, createdAt.Time, expiresAt.Time, passwordSetAt.Time, isRevoked)
 	if err != nil {
-		return session.Session{}, fmt.Errorf("reconstitute session: %w", err)
+		return session.Session{}, database.Unreadable("session "+idVal.String(), fmt.Errorf("reconstitute: %w", err))
 	}
 	return sess, nil
-}
-
-func (r *SessionRepo) DeleteAllForUser(ctx context.Context, userID user.UserID) error {
-	_, err := r.db.ExecContext(ctx, `DELETE FROM iam_sessions WHERE user_id = ?`, userID.UUID())
-	if err != nil {
-		return fmt.Errorf("delete sessions for user: %w", err)
-	}
-	return nil
 }
 
 func (r *SessionRepo) DeleteExpired(ctx context.Context, before time.Time) (int64, error) {

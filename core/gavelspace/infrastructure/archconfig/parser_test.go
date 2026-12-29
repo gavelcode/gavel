@@ -296,3 +296,33 @@ func TestParseGivesTheLayersInTheOrderOfTheirNames(t *testing.T) {
 		require.Equal(t, []string{"alpha", "beta", "mid", "zeta"}, names)
 	}
 }
+
+func TestParseShouldRefuseASecondYAMLDocument(t *testing.T) {
+	data := []byte("layers:\n  domain: [\"internal/domain/...\"]\n---\nlayers:\n  other: [\"x/...\"]\n")
+
+	_, err := archconfig.Parse(data)
+
+	require.ErrorIs(t, err, archconfig.ErrParseConfig)
+	assert.Contains(t, err.Error(), "second YAML document")
+}
+
+func TestParseShouldAcceptAFileThatStartsWithTheDocumentMarker(t *testing.T) {
+	_, err := archconfig.Parse([]byte("---\nlayers:\n  domain: [\"internal/domain/...\"]\n"))
+
+	require.NoError(t, err)
+}
+
+func TestParseAMisspelledKeySaysTheLineAndTheKey(t *testing.T) {
+	_, err := archconfig.Parse([]byte("layrs:\n  domain: [\"internal/domain/...\"]\n"))
+
+	require.ErrorIs(t, err, archconfig.ErrParseConfig)
+	assert.Contains(t, err.Error(), `line 1: the key "layrs" is not one this file knows`)
+	assert.NotContains(t, err.Error(), "configDTO")
+}
+
+func TestParseAnEmptyFileIsAnEmptyFile(t *testing.T) {
+	_, err := archconfig.Parse([]byte(""))
+
+	require.ErrorIs(t, err, archconfig.ErrParseConfig)
+	assert.Contains(t, err.Error(), "the file is empty")
+}

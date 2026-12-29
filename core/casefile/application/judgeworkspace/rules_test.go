@@ -25,7 +25,31 @@ func TestBranchToCompareWith(t *testing.T) {
 	}
 }
 
-func TestFilesPullRequestFromACheckoutWithoutABranch(t *testing.T) {
+func TestTheReasonAPullRequestIsNotFiledIsDecidedOnce(t *testing.T) {
+	cases := map[string]struct {
+		opts      judgeworkspace.Options
+		connected bool
+		branch    string
+		want      string
+	}{
+		"no pull request, nothing to say":        {opts: judgeworkspace.Options{}, connected: true, branch: "HEAD", want: ""},
+		"filed from a branch":                    {opts: judgeworkspace.Options{PRNumber: 7}, connected: true, branch: "feature", want: ""},
+		"filed from a detached checkout by flag": {opts: judgeworkspace.Options{PRNumber: 7, PRBranch: "feature"}, connected: true, branch: "HEAD", want: ""},
+		"no server":                              {opts: judgeworkspace.Options{PRNumber: 7}, connected: false, branch: "feature", want: "there is no server to file it on"},
+		"no baseline update":                     {opts: judgeworkspace.Options{PRNumber: 7, NoBaselineUpdate: true}, connected: true, branch: "feature", want: "the run was not sent to the server (a run that does not update the baseline, a quick one or one over part of the project is judged here)"},
+		"quick":                                  {opts: judgeworkspace.Options{PRNumber: 7, Quick: true}, connected: true, branch: "feature", want: "the run was not sent to the server (a run that does not update the baseline, a quick one or one over part of the project is judged here)"},
+		"part of the project":                    {opts: judgeworkspace.Options{PRNumber: 7, PartOfTheProject: true}, connected: true, branch: "feature", want: "the run was not sent to the server (a run that does not update the baseline, a quick one or one over part of the project is judged here)"},
+		"detached without the source":            {opts: judgeworkspace.Options{PRNumber: 7}, connected: true, branch: "HEAD", want: "the checkout has no branch, so the source branch of the pull request is unknown: pass --pr-branch"},
+		"detached and not sent says not sent":    {opts: judgeworkspace.Options{PRNumber: 7, NoBaselineUpdate: true}, connected: true, branch: "HEAD", want: "the run was not sent to the server (a run that does not update the baseline, a quick one or one over part of the project is judged here)"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, each.want, judgeworkspace.PullRequestNotFiled(each.opts, each.connected, each.branch))
+		})
+	}
+}
+
+func TestACheckoutWithoutABranchIsWarnedOfWhenTheRunIsSentWithoutAnyBranchGiven(t *testing.T) {
 	cases := map[string]struct {
 		sent      bool
 		requested string
@@ -40,14 +64,15 @@ func TestFilesPullRequestFromACheckoutWithoutABranch(t *testing.T) {
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, each.want, judgeworkspace.PullRequestHasNoBranch(each.sent, each.requested, each.resolved))
+			assert.Equal(t, each.want, judgeworkspace.CheckoutHasNoBranch(each.sent, each.requested, each.resolved))
 		})
 	}
 }
 
 func TestStoresTheVerdictOfARun(t *testing.T) {
-	assert.True(t, judgeworkspace.StoresVerdict(false), "a full run keeps what gavel report reads")
-	assert.False(t, judgeworkspace.StoresVerdict(true), "a findings-only run has no verdict to keep")
+	assert.True(t, judgeworkspace.StoresVerdict(false, false), "a full run keeps what gavel report reads")
+	assert.False(t, judgeworkspace.StoresVerdict(true, false), "a findings-only run has no verdict to keep")
+	assert.False(t, judgeworkspace.StoresVerdict(false, true), "a dry run writes nothing")
 }
 
 func resultOf(verdicts ...string) judgeworkspace.Result {

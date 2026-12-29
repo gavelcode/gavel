@@ -8,6 +8,7 @@ go_library(
     deps = [
         "//core/casefile/application/latestverdicts",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/infrastructure/database",
         "//core/pleading/application/get",
         "//core/pleading/application/list",
         "//core/project/domain/valueobjects",
@@ -47,8 +48,10 @@ go_test(
         "//core/pleading/infrastructure/casefilejudgedruns",
         "//core/pleading/infrastructure/gavelspaceprojects",
         "//core/pleading/infrastructure/postgres",
+        "//core/pleading/infrastructure/projectids",
         "//core/pleading/infrastructure/projectkeys",
         "//core/pleading/pleadingtest",
+        "//core/project/application/getid",
         "//core/project/application/getkeys",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",

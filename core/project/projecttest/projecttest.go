@@ -8,6 +8,7 @@ import (
 
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
@@ -17,6 +18,13 @@ func AdoptLanguages(tb testing.TB, project *aggregates.Project, languages []lang
 	tb.Helper()
 	_, err := project.AdoptLanguages(languages, at)
 	require.NoError(tb, err)
+}
+
+func EnforceGate(tb testing.TB, project *aggregates.Project, policy gatepolicy.Policy, at time.Time) bool {
+	tb.Helper()
+	changed, err := project.EnforceGate(policy, at)
+	require.NoError(tb, err)
+	return changed
 }
 
 func Key(tb testing.TB, value string) valueobjects.Key {

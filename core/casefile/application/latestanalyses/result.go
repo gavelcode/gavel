@@ -1,8 +1,11 @@
 package latestanalyses
 
 type Analysis struct {
+	Branch         string
+	StandsIn       bool
 	Verdict        string
-	TotalFindings  int
+	JudgedByGate   bool
+	TotalFindings  *int
 	SeverityCounts map[string]int
 }
 

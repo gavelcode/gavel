@@ -61,8 +61,15 @@ type fakeProjectIDs struct {
 	err error
 }
 
-func (f *fakeProjectIDs) IDOf(_ context.Context, _, _ string) (string, error) {
-	return f.id, f.err
+func (f *fakeProjectIDs) IDOf(_ context.Context, _ tenant.TenantID, _ projectvo.Key) (projectvo.ProjectID, error) {
+	if f.id == "" {
+		return projectvo.ProjectID{}, f.err
+	}
+	id, err := projectvo.ParseProjectID(f.id)
+	if err != nil {
+		return projectvo.ProjectID{}, fmt.Errorf("fake project id: %w", err)
+	}
+	return id, f.err
 }
 
 func testCaseFileSummary() casefilelist.CaseFileSummary {
@@ -74,7 +81,7 @@ func testCaseFileSummary() casefilelist.CaseFileSummary {
 		Branch:           "main",
 		StartedAt:        time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		VerdictOutcome:   "pass",
-		TotalFindings:    10,
+		TotalFindings:    countedFindings(10),
 		NewFindings:      2,
 		ExistingFindings: 8,
 		ResolvedFindings: 3,
@@ -92,7 +99,7 @@ func testCaseFileDetail() *casefileget.CaseFileDetail {
 		Branch:           "main",
 		StartedAt:        time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		VerdictOutcome:   "pass",
-		TotalFindings:    10,
+		TotalFindings:    countedFindings(10),
 		NewFindings:      2,
 		ExistingFindings: 8,
 		ResolvedFindings: 3,
@@ -119,6 +126,7 @@ func testFindingView() findinglist.FindingView {
 		Status:        "new",
 		Source:        "golangci-lint",
 		CommitSHA:     "abc123",
+		Branch:        "master",
 		ProjectKey:    "core",
 		CaseFileID:    "22222222-2222-2222-2222-222222222222",
 	}
@@ -132,8 +140,12 @@ func (fakeGavelspaceProjects) ProjectIDsOf(_ context.Context, _ tenant.TenantID,
 
 type fakeProjectKeys struct{}
 
-func (fakeProjectKeys) KeysOf(_ context.Context, _ tenant.TenantID, _ []projectvo.ProjectID) (map[string]string, error) {
-	return map[string]string{}, nil
+func (fakeProjectKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
+	keys := make(map[string]string, len(projectIDs))
+	for _, id := range projectIDs {
+		keys[id.String()] = "payments-api"
+	}
+	return keys, nil
 }
 
 type fakeFollowedBranches struct{}
@@ -147,15 +159,18 @@ func (fakeFollowedBranches) FollowedBranchesOf(_ context.Context, _ tenant.Tenan
 }
 
 type fakeHistoryFinder struct {
-	days []time.Time
-	err  error
+	days   []time.Time
+	err    error
+	former map[int][]string
 }
 
 func (f *fakeHistoryFinder) TotalsByDay(_ context.Context, _ tenant.TenantID, _ []findinglist.ProjectBranch, days []time.Time) ([]findingshistory.Day, error) {
 	f.days = days
 	items := make([]findingshistory.Day, 0, len(days))
 	for index, day := range days {
-		items = append(items, findingshistory.Day{Date: day, TotalFindings: index + 1})
+		items = append(items, findingshistory.Day{Date: day, TotalFindings: countedFindings(index + 1), FormerBranches: f.former[index]})
 	}
 	return items, f.err
 }
+
+func countedFindings(count int) *int { return &count }

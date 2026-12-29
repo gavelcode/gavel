@@ -44,6 +44,9 @@ type CoverageResult struct {
 	Warning CoverageWarning
 	Reason  string
 	Tests   TestOutcome
+
+	FailedTests  []string
+	BuildWarning string
 }
 
 type CoverageOptions struct {
@@ -93,8 +96,13 @@ type BridgeResult struct {
 	RawFiles  []RawFile
 }
 
+type BridgeRun struct {
+	Files       []BridgeFile
+	NothingHere string
+}
+
 type BridgeCollector interface {
-	CollectBridge(ctx context.Context, workspace string, targets []string, bridge BridgeSpec, bazelConfigs []string) ([]BridgeFile, error)
+	CollectBridge(ctx context.Context, workspace string, targets []string, bridge BridgeSpec, bazelConfigs []string) (BridgeRun, error)
 }
 
 type BridgeSubmissions interface {

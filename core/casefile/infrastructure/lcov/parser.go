@@ -6,9 +6,11 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/buildoutput"
 )
 
 type Parser struct{}
@@ -19,15 +21,12 @@ func NewParser() *Parser {
 	return &Parser{}
 }
 
-func (p *Parser) ParsePerLine(data []byte) (map[string]map[int]int, error) {
-	return ParsePerLine(data)
-}
-
 type fileRecords struct {
 	lines         map[int]int
 	total         int
 	covered       int
 	summaryRecord int
+	direct        bool
 }
 
 func (p *Parser) Parse(_ context.Context, data []byte) (parsecoverage.Parsed, error) {
@@ -48,11 +47,15 @@ func (p *Parser) Parse(_ context.Context, data []byte) (parsecoverage.Parsed, er
 		switch {
 		case strings.HasPrefix(line, "SF:"):
 			record++
-			currentPath = strings.TrimPrefix(line, "SF:")
+			name, fromOutput := buildoutput.WorkspaceName(strings.TrimPrefix(line, "SF:"))
+			currentPath = name
 			current = files[currentPath]
 			if current == nil {
 				current = &fileRecords{}
 				files[currentPath] = current
+			}
+			if !fromOutput {
+				current.direct = true
 			}
 		case strings.HasPrefix(line, "DA:"):
 			if current == nil {
@@ -116,7 +119,30 @@ func (p *Parser) Parse(_ context.Context, data []byte) (parsecoverage.Parsed, er
 			Lines:        records.lines,
 			TotalLines:   records.total,
 			CoveredLines: records.covered,
+
+			FromBuildOutput: !records.direct,
 		})
 	}
 	return parsed, nil
+}
+
+const (
+	daSplitLimit = 3
+	daMinParts   = 2
+)
+
+func parseDARecord(line string) (int, int, error) {
+	parts := strings.SplitN(strings.TrimPrefix(line, "DA:"), ",", daSplitLimit)
+	if len(parts) < daMinParts {
+		return 0, 0, fmt.Errorf("%w: DA: expected line,count", ErrInvalidLine)
+	}
+	lineNum, err := strconv.Atoi(parts[0])
+	if err != nil {
+		return 0, 0, fmt.Errorf("%w: DA line number: %w", ErrInvalidLine, err)
+	}
+	hitCount, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return 0, 0, fmt.Errorf("%w: DA hit count: %w", ErrInvalidLine, err)
+	}
+	return lineNum, hitCount, nil
 }

@@ -23,7 +23,11 @@ func NewBazelFindingsCollector(r AnalysisRunner) *BazelFindingsCollector {
 }
 
 func (c *BazelFindingsCollector) CollectFindings(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) (collectevidence.FindingsRun, error) {
-	selected, err := catalog.SelectedAspects(selection, moduledeps.Detect(workspace))
+	deps, err := moduledeps.Detect(workspace)
+	if err != nil {
+		return collectevidence.FindingsRun{}, fmt.Errorf("select aspects: %w", err)
+	}
+	selected, err := catalog.SelectedAspects(selection, deps)
 	if err != nil {
 		return collectevidence.FindingsRun{}, fmt.Errorf("select aspects: %w", err)
 	}
@@ -46,6 +50,12 @@ func (c *BazelFindingsCollector) CollectFindings(ctx context.Context, workspace 
 	if err != nil {
 		return collectevidence.FindingsRun{}, fmt.Errorf("run analysis: %w", err)
 	}
+
+	reported, err := inScope(workspace, targets, result.SARIFFiles)
+	if err != nil {
+		return collectevidence.FindingsRun{}, err
+	}
+	result.SARIFFiles = reported
 
 	run := collectevidence.FindingsRun{Unreported: toolNames(runner.ToolsWithoutSubmissions(result, lintAspects))}
 	for _, report := range runner.SARIFReportsFromResult(result, lintAspects) {

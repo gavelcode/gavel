@@ -1,4 +1,4 @@
-package v1integration
+package v1integration_test
 
 import (
 	"encoding/json"
@@ -12,7 +12,7 @@ import (
 func TestGetHealthReturnsOK(t *testing.T) {
 	f := newTestFixture(t)
 
-	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
 	f.mux.ServeHTTP(rec, req)
 

@@ -17,9 +17,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
@@ -50,9 +52,10 @@ func TestExecuteCaseFileNotFound(t *testing.T) {
 	caseFiles := casefilememory.NewCaseFileRepository()
 
 	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{})
-	cmd, _ := ingestevidence.NewCommand(testTenantExternal.String(), uuid.NewString(), []evidencedto.Evidence{newFindings(t)})
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), uuid.NewString(), []evidencedto.Evidence{newFindings(t)})
+	require.NoError(t, err)
 
-	_, err := handler.Execute(context.Background(), cmd)
+	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load case file")
 }
@@ -72,7 +75,7 @@ func seedCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, pr
 	project.ClearEvents()
 	require.NoError(t, projects.Save(context.Background(), project))
 
-	h := createcasefile.NewHandler(caseFiles, judgingPolicies(projects))
+	h := createcasefile.NewHandler(caseFiles, judgingPolicies(projects), casefilememory.LocalRegistry{})
 	cmd, err := createcasefile.NewCommand(testTenantExternal.String(), project.ID().String(), "abc123", "main", testTime)
 	require.NoError(t, err)
 	res, err := h.Execute(context.Background(), cmd)
@@ -101,7 +104,7 @@ func newFindings(t *testing.T) evidencedto.Evidence {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 }
 
 type conflictingCaseFiles struct {
@@ -243,24 +246,24 @@ func loadCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, id
 }
 
 type fakeFileCoverage struct {
-	saved   []savedFileCoverage
-	missing []savedFileCoverage
-	err     error
+	saved  []savedFileCoverage
+	within int
+	err    error
 }
 
 type savedFileCoverage struct {
 	caseFileID casefilevo.CaseFileID
-	entries    []evidencedto.FileCoverage
+	entries    []ingestevidence.CoveredFile
 }
 
-func (f *fakeFileCoverage) Save(_ context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
+func (f *fakeFileCoverage) Save(_ context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
 	f.saved = append(f.saved, savedFileCoverage{caseFileID: caseFileID, entries: entries})
 	return f.err
 }
 
-func (f *fakeFileCoverage) SaveMissing(_ context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
-	f.missing = append(f.missing, savedFileCoverage{caseFileID: caseFileID, entries: entries})
-	return f.err
+func (f *fakeFileCoverage) Within(ctx context.Context, work func(ctx context.Context) error) error {
+	f.within++
+	return work(ctx)
 }
 
 func newCoverage(byFile ...evidencedto.FileCoverage) evidencedto.Evidence {
@@ -286,7 +289,86 @@ func TestExecuteSavesTheFileCoverageOfTheEvidence(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, store.saved, 1)
 	assert.Equal(t, cfID, store.saved[0].caseFileID.String())
-	assert.Equal(t, []evidencedto.FileCoverage{entry}, store.saved[0].entries)
+	assert.Equal(t, []ingestevidence.CoveredFile{{Path: sourcePath(t, "main.go"), Lines: linesOf(t, []int{1, 2}, []int{3})}}, store.saved[0].entries)
+}
+
+func linesOf(t *testing.T, covered, uncovered []int) coverage.FileLines {
+	t.Helper()
+	lines, err := coverage.NewFileLines(covered, uncovered)
+	require.NoError(t, err)
+	return lines
+}
+
+func TestNewCommandRefusesALineBelowOne(t *testing.T) {
+	_, err := ingestevidence.NewCommand(testTenantExternal.String(), uuid.NewString(), []evidencedto.Evidence{
+		newCoverage(evidencedto.FileCoverage{FilePath: "a.go", Covered: []int{0}}),
+	})
+
+	require.ErrorIs(t, err, ingestevidence.ErrInvalidCommand)
+	assert.ErrorIs(t, err, coverage.ErrInvalidFileLines)
+}
+
+func TestExecuteGivesTheStoreEachPathOnceWithTheLinesOfAllItsEntries(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
+	store := &fakeFileCoverage{}
+	handler := ingestevidence.NewHandler(caseFiles, store)
+	var entries []evidencedto.FileCoverage
+	for line := 1; line <= 50; line++ {
+		entries = append(entries, evidencedto.FileCoverage{FilePath: "./a.go", Covered: []int{line}, Uncovered: []int{100}})
+	}
+	entries = append(entries, evidencedto.FileCoverage{FilePath: "b.go", Covered: []int{1}}, evidencedto.FileCoverage{FilePath: "a.go", Uncovered: []int{51}})
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newCoverage(entries...)})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	require.Len(t, store.saved, 1)
+	require.Len(t, store.saved[0].entries, 2)
+	first := store.saved[0].entries[0]
+	assert.Equal(t, "a.go", first.Path.String())
+	assert.Len(t, first.Lines.Covered(), 50)
+	assert.Equal(t, []int{51, 100}, first.Lines.Uncovered())
+	assert.Equal(t, "b.go", store.saved[0].entries[1].Path.String())
+}
+
+func sourcePath(t *testing.T, raw string) casefilevo.SourcePath {
+	t.Helper()
+	path, err := casefilevo.NewSourcePath(raw)
+	require.NoError(t, err)
+	return path
+}
+
+func TestExecuteSavesTheFileCoverageUnderTheCleanPathOfTheFile(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
+	store := &fakeFileCoverage{}
+	handler := ingestevidence.NewHandler(caseFiles, store)
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{
+		newCoverage(evidencedto.FileCoverage{FilePath: "./src/../a.go", Covered: []int{1}}),
+	})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	require.Len(t, store.saved, 1)
+	assert.Equal(t, "a.go", store.saved[0].entries[0].Path.String())
+}
+
+func TestNewCommandRefusesTheCoverageOfAFileThatIsNotInTheRepository(t *testing.T) {
+	for name, path := range map[string]string{"empty": "", "outside": "../a.go", "absolute": "/etc/a.go"} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ingestevidence.NewCommand(testTenantExternal.String(), uuid.NewString(), []evidencedto.Evidence{
+				newCoverage(evidencedto.FileCoverage{FilePath: path, Covered: []int{1}}),
+			})
+
+			require.ErrorIs(t, err, ingestevidence.ErrInvalidCommand)
+			require.ErrorIs(t, err, casefilevo.ErrInvalidSourcePath)
+			assert.Equal(t, failure.Validation, failure.Of(err))
+		})
+	}
 }
 
 func TestExecuteSavesNoFileCoverageWithoutEntries(t *testing.T) {

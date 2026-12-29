@@ -2,6 +2,7 @@ paths:
   /search:
     get:
       summary: Cross-resource search
+      description: Results come grouped by type, projects first, then runs, then findings. Projects are ordered by name; runs and findings, newest first.
       operationId: search
       tags: [search]
       parameters:
@@ -10,7 +11,15 @@ paths:
           required: false
           schema:
             type: string
-        - $ref: '../shared/common.yaml#/components/parameters/Limit'
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of results to return. Defaults to 10, capped at 200.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 10
       responses:
         "200":
           description: Mixed search results.
@@ -18,8 +27,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SearchResults'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
 
 components:
   schemas:

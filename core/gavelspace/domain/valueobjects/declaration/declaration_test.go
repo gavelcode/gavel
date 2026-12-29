@@ -232,10 +232,10 @@ func TestNeedingArchitectureDoesNotDependOnTheDeclarationBeingGoverned(t *testin
 	assert.False(t, need.IsEmpty())
 }
 
-func TestToolingListsTheLanguagesOfTheProjectsOnceInTheOrderTheyAppear(t *testing.T) {
+func TestSelectionJoinsTheToolsOfTheProjectsPerLanguageWithoutRepeats(t *testing.T) {
 	declared := mustDeclare(t,
 		project(t, "api", map[string][]string{"java": {"pmd"}, "go": {"golangci-lint"}}),
-		project(t, "web", map[string][]string{"typescript": {"eslint"}, "go": {"golangci-lint"}}))
+		project(t, "web", map[string][]string{"typescript": {"eslint"}, "go": {"golangci-lint", "archtest"}}))
 
-	assert.Equal(t, []string{"go", "java", "typescript"}, declared.Tooling())
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint", "archtest"}, "java": {"pmd"}, "typescript": {"eslint"}}, declared.Selection())
 }

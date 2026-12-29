@@ -33,9 +33,8 @@ createdb gavel
 | `GAVEL_ADDR` | `:8080` | HTTP listen address |
 | `GAVEL_DATABASE_URL` | `postgres://localhost:5432/gavel?sslmode=disable` | PostgreSQL connection string |
 | `GAVEL_ADMIN_PASSWORD` | *(generated)* | Initial admin password, used only on first boot. If unset, a strong random one is generated and logged once. |
-| `GAVEL_SESSION_TTL_HOURS` | `168` (7 days) | Session expiration, a whole number of at least 1 |
+| `GAVEL_SESSION_TTL_HOURS` | `168` (7 days) | Session expiration, a whole number of hours from 1 to 8760 (one year) |
 | `GAVEL_SECURE_COOKIES` | `false` | Set to `true` in production (requires HTTPS) |
-| `GAVEL_DATA_DIR` | `./data` | Data directory for file storage |
 
 A setting that cannot be read stops the server at start, with a message that
 names the variable and the value; nothing falls back to a default silently.
@@ -90,7 +89,9 @@ Without `--password` a temporary one is generated and logged once. The person
 must change it at the next login, and the sessions they had open end. Their
 API tokens do not work while the password is temporary and work again once the
 person has changed it: the command lists them as on hold, and
-`--revoke-tokens` revokes them. Which tokens work is decided by
+`--revoke-tokens` revokes them, also when the person is deactivated or the
+organization is suspended, which is when the command lists them as refused.
+Which tokens work is decided by
 `AdmitToken` in `core/authentication/domain/services/admittance.go`.
 
 ## Suspending and activating an organization
@@ -122,7 +123,8 @@ password and revoke tokens. What each role may do is
 `Role.Permissions` in `core/organization/domain/valueobjects/user/role.go`;
 the routes and their refusals are in `openapi/v1/organization/organization.yaml`
 and `openapi/v1/authentication/authentication.yaml`. `GET /me` says what the
-role of the caller may do.
+credential of the caller may do: what the role allows, or with an API token
+what its scopes allow.
 
 The organization always keeps an administrator who can enter: the last one can
 be neither demoted nor deactivated, and somebody added without a password yet

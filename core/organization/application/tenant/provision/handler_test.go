@@ -35,6 +35,12 @@ func TestExecuteProvisionsTenantWithAdmin(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, result.TenantID)
 	assert.NotEmpty(t, result.AdminUserID)
+	assert.Equal(t, "admin", result.AdminRole)
+	assert.False(t, result.AdminAdmitted, "the administrator cannot enter until a password is given")
+	assert.False(t, result.AdminPersonActive)
+	assert.True(t, result.AdminOrganizationActive)
+	assert.True(t, result.AdminPending)
+	assert.Equal(t, testTime, result.AdminActiveSince)
 	require.Len(t, result.Events, 2, "provision must record TenantCreated + UserCreated")
 	assert.Equal(t, tenant.EventNameTenantCreated, result.Events[0].Name)
 

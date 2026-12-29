@@ -137,3 +137,43 @@ func mustProject(t *testing.T) aggregates.Project {
 	require.NoError(t, err)
 	return p
 }
+
+func TestHandlerExecuteByTheKeyOfTheProject(t *testing.T) {
+	projects := newFakeProjectRepo()
+	project := mustProject(t)
+	projects.seed(project)
+	cmd, err := updatelanguages.NewCommandByKey(testTenant.String(), "svc", []string{"go"})
+	require.NoError(t, err)
+
+	_, err = updatelanguages.NewHandler(projects).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	persisted, err := projects.FindByID(context.Background(), testTenant, project.ID())
+	require.NoError(t, err)
+	require.Len(t, persisted.Languages(), 1)
+}
+
+func TestHandlerExecuteByAKeyThatDoesNotExistIsNotFound(t *testing.T) {
+	projects := newFakeProjectRepo()
+	projects.seed(mustProject(t))
+	cmd, err := updatelanguages.NewCommandByKey(testTenant.String(), "other", []string{"go"})
+	require.NoError(t, err)
+
+	_, err = updatelanguages.NewHandler(projects).Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestNewCommandByKeyRefusesWhatCannotBeAKeyAsAProjectThatDoesNotExist(t *testing.T) {
+	_, err := updatelanguages.NewCommandByKey(testTenant.String(), "Not A Key", []string{"go"})
+
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestNewCommandByKeyRefusesABlankKey(t *testing.T) {
+	_, err := updatelanguages.NewCommandByKey(testTenant.String(), " ", []string{"go"})
+
+	require.ErrorIs(t, err, updatelanguages.ErrInvalidCommand)
+}

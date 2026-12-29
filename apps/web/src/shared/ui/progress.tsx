@@ -1,3 +1,4 @@
+import { percentText } from "@/shared/lib/percent";
 import { cn } from "@/shared/lib/utils";
 
 interface ProgressProps {
@@ -35,7 +36,7 @@ export function Progress({ value, className, barClassName, showLabel }: Progress
       </div>
       {showLabel && (
         <span className="text-xs tabular-nums text-muted-foreground">
-          {Math.round(clamped)}%
+          {percentText(clamped)}%
         </span>
       )}
     </div>

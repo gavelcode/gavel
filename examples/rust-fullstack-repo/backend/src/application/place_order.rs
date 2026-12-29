@@ -2,7 +2,6 @@ use crate::domain::customer::Customer;
 use crate::domain::order::Order;
 use crate::domain::payment::{Payment, PaymentMethod};
 
-#[allow(unused_imports)]
 use crate::infrastructure::memory_repo::InMemoryOrderRepository;
 
 pub struct PlaceOrderCommand {
@@ -33,6 +32,9 @@ pub fn place_order(
     }
 
     order.confirm()?;
+
+    let mut repository = InMemoryOrderRepository::new();
+    repository.save(order.clone());
 
     let payment_id = format!("PAY-{}", uuid_stub());
     let mut payment = Payment::new(

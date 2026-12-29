@@ -13,7 +13,7 @@ func WorkspaceDir() (string, error) {
 	} else {
 		wd, err := os.Getwd()
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("find the current directory: %w", err)
 		}
 		dir = wd
 	}

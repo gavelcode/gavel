@@ -22,9 +22,15 @@ func WithLatestAnalysis(ctx context.Context, analyses latestanalysis.Finder, ten
 	}
 	completed := make([]ProjectSummary, len(items))
 	for index, item := range items {
-		analysis := latest[item.ID]
+		analysis, analysed := latest[item.ID]
 		item.LatestVerdict = analysis.Verdict
+		item.AnalysedBranch = analysis.OtherBranch()
+		item.JudgedByGate = analysis.JudgedByGate
 		item.TotalFindings = analysis.TotalFindings
+		if !analysed {
+			none := 0
+			item.TotalFindings = &none
+		}
 		completed[index] = item
 	}
 	return completed, nil

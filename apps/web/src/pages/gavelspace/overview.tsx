@@ -3,7 +3,7 @@ import { useOutletContext } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { FindingsDay, GavelspaceDetail } from "@/entities/gavelspace/model";
 import * as casefileApi from "@/entities/casefile/api";
-import { failingProjects as selectFailing, gavelspaceVerdict, pendingNote } from "@/entities/gavelspace/verdict";
+import { failingProjects as selectFailing, gavelspaceVerdict, passingWithoutGate, pendingNote } from "@/entities/gavelspace/verdict";
 import { getFindingsHistory } from "@/entities/gavelspace/api";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Button } from "@/shared/ui/button";
@@ -26,6 +26,13 @@ function FailingProjectCard({ projectId, projectName, branch }: { projectId: str
     queryFn: () => casefileApi.listCaseFiles({ projectId, branch, limit: 2, onlyState: true }),
   });
 
+  const latestId = data?.items[0]?.id;
+  const why = useQuery({
+    queryKey: ["casefile", latestId],
+    queryFn: () => casefileApi.getCaseFile(latestId!),
+    enabled: !!latestId,
+  });
+
   if (isLoading) return <Spinner />;
   if (isError) {
     return <LoadError what={`case files of ${projectName}`} onRetry={() => void refetch()} />;
@@ -37,6 +44,7 @@ function FailingProjectCard({ projectId, projectName, branch }: { projectId: str
       projectName={projectName}
       latest={latest}
       previous={data?.items[1] ?? null}
+      failedRulings={why.data?.rulings.filter((ruling) => ruling.state === "failed") ?? []}
     />
   );
 }
@@ -60,7 +68,20 @@ function HistoryChart({ days, isLoading, isError, onRetry }: HistoryChartProps) 
       </span>
     );
   }
-  return <Sparkline series={days} />;
+  const former = [...new Set(days.flatMap((day) => day.formerBranches))].sort();
+  const stillFormer = (days.at(-1)?.formerBranches.length ?? 0) > 0;
+  return (
+    <>
+      <Sparkline series={days} />
+      {former.length > 0 && (
+        <span data-testid="history-former-branches" className="text-2xs text-muted-foreground">
+          {stillFormer
+            ? `from ${former.join(", ")}: the followed branch has no run yet`
+            : `the first days are from ${former.join(", ")}, the branch followed before`}
+        </span>
+      )}
+    </>
+  );
 }
 
 export function OverviewTab() {
@@ -79,6 +100,7 @@ export function OverviewTab() {
 
   const verdict = gavelspaceVerdict(gavelspace.projects);
   const note = pendingNote(gavelspace.projects);
+  const withoutGate = passingWithoutGate(gavelspace.projects);
   const lastActivityAt = recent[0]?.createdAt;
   const failingProjects = useMemo(
     () => selectFailing(gavelspace.projects),
@@ -121,7 +143,7 @@ export function OverviewTab() {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div data-testid="overview-verdict-pill">
-            <VerdictBadge outcome={verdict} />
+            <VerdictBadge outcome={verdict} judgedByGate={withoutGate < gavelspace.projects.length} withoutGate={withoutGate} />
           </div>
           {note && (
             <span data-testid="overview-pending-note" className="text-xs text-muted-foreground">

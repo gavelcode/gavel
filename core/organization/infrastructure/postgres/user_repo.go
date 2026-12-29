@@ -102,16 +102,16 @@ func (r *UserRepo) scanOne(ctx context.Context, where string, args ...any) (user
 	tenantID := tenantagg.NewTenantID(tenantIDVal)
 	email, err := uservo.ReconstituteEmail(emailRaw)
 	if err != nil {
-		return useragg.User{}, fmt.Errorf("hydrate email: %w", err)
+		return useragg.User{}, database.Unreadable("user "+userID.String(), fmt.Errorf("email: %w", err))
 	}
 	role, err := uservo.NewRole(roleRaw)
 	if err != nil {
-		return useragg.User{}, fmt.Errorf("hydrate role: %w", err)
+		return useragg.User{}, database.Unreadable("user "+userID.String(), fmt.Errorf("role: %w", err))
 	}
 
 	reconstituted, err := useragg.ReconstituteUser(userID, tenantID, email, displayName, role, isActive, pending, createdAt.Time, activeSince.Time, version)
 	if err != nil {
-		return useragg.User{}, fmt.Errorf("reconstitute user: %w", err)
+		return useragg.User{}, database.Unreadable("user "+userID.String(), fmt.Errorf("reconstitute: %w", err))
 	}
 	return reconstituted, nil
 }

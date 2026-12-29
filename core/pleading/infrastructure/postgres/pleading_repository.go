@@ -107,6 +107,14 @@ func (r *Repository) FindByNumber(ctx context.Context, tenantID tenant.TenantID,
 }
 
 func (stored storedPleading) rebuild(tenantID tenant.TenantID, projectID projectvo.ProjectID, number pleadingvo.Number) (pleadingagg.Pleading, error) {
+	rebuilt, err := stored.reconstitute(tenantID, projectID, number)
+	if err != nil {
+		return pleadingagg.Pleading{}, database.Unreadable(fmt.Sprintf("pleading %d of project %s", number.Int(), projectID), err)
+	}
+	return rebuilt, nil
+}
+
+func (stored storedPleading) reconstitute(tenantID tenant.TenantID, projectID projectvo.ProjectID, number pleadingvo.Number) (pleadingagg.Pleading, error) {
 	proposal, err := proposalOf(stored)
 	if err != nil {
 		return pleadingagg.Pleading{}, fmt.Errorf("rebuild the proposal of pleading %d: %w", number.Int(), err)

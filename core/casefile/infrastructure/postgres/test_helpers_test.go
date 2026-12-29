@@ -32,6 +32,7 @@ import (
 var testTenantID = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 
 func setupDB(t *testing.T) *dbpkg.DB {
+	t.Helper()
 	testDB := testkit.TestDB(t)
 	seedTenant(t, testDB)
 	return testDB

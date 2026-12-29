@@ -1,7 +1,6 @@
-package mcp
+package mcp_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,7 +22,7 @@ func TestReadArchitecture_WithPolicy(t *testing.T) {
 	}`
 	cli := fakeCLI(t, archJSON)
 
-	result, err := readArchitecture(context.Background(), cli)
+	result, err := readArchitecture(t, cli)
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -38,44 +37,64 @@ func TestReadArchitecture_WithPolicy(t *testing.T) {
 func TestReadArchitecture_NoPolicy(t *testing.T) {
 	cli := fakeCLI(t, `{"projects": []}`)
 
-	result, err := readArchitecture(context.Background(), cli)
+	result, err := readArchitecture(t, cli)
 
 	require.NoError(t, err)
 	assert.Contains(t, result.Contents[0].Text, "No architecture policy")
 }
 
 func TestReadArchitecture_APolicyThatCannotBeReadIsNotTheAbsenceOfOne(t *testing.T) {
-	cli := fakeCLI(t, `{"projects": [], "architecture_error": "parse architecture config: rule r: unknown layer \"domein\""}`)
+	cli := fakeCLI(t, `{"projects": [], "architecture_error": "parse architecture config: rule r: unknown layer \"domein\"", "architecture_stops": "gavel judge does not run until it is fixed"}`)
 
-	result, err := readArchitecture(context.Background(), cli)
+	result, err := readArchitecture(t, cli)
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
-	assert.Contains(t, text, "cannot be used")
-	assert.Contains(t, text, "a quality gate with an architecture rule fails until it is corrected")
-	assert.Contains(t, text, `unknown layer "domein"`)
+	assert.Contains(t, text, ".gavel/architecture.yml cannot be used: parse architecture config: rule r: unknown layer \"domein\". gavel judge does not run until it is fixed.")
+	assert.NotContains(t, text, "a quality gate with an architecture rule fails")
 	assert.NotContains(t, text, "No architecture policy")
 	assert.NotContains(t, text, "Create .gavel/architecture.yml")
 }
 
+func TestReadArchitecture_SaysWhichProjectsTheFileThatCannotBeUsedStops(t *testing.T) {
+	cli := fakeCLI(t, `{"projects": [{"name": "api"}, {"name": "web"}], "unjudgeable_projects": ["api"], "architecture_error": "it does not exist, and project \"api\" selects archtest", "architecture_stops": "gavel judge does not run for api until it is fixed, nor without --project; the other projects can be judged one at a time with --project"}`)
+
+	result, err := readArchitecture(t, cli)
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "gavel judge does not run for api until it is fixed, nor without --project")
+	assert.Contains(t, text, "the other projects can be judged one at a time with --project")
+}
+
+func TestReadArchitecture_SaysThatEveryProjectIsStopped(t *testing.T) {
+	cli := fakeCLI(t, `{"projects": [{"name": "api"}], "unjudgeable_projects": ["api"], "architecture_error": "parse error", "architecture_stops": "gavel judge does not run for any project until it is fixed"}`)
+
+	result, err := readArchitecture(t, cli)
+
+	require.NoError(t, err)
+	assert.Contains(t, result.Contents[0].Text, "gavel judge does not run for any project until it is fixed")
+}
+
 func TestReadArchitecture_CLIError(t *testing.T) {
 	cli := failingCLI(t)
-	_, err := readArchitecture(context.Background(), cli)
+	_, err := readArchitecture(t, cli)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "run gavel projects")
 }
 
 func TestReadArchitecture_InvalidJSON(t *testing.T) {
 	cli := fakeCLI(t, "not valid json")
-	_, err := readArchitecture(context.Background(), cli)
+	_, err := readArchitecture(t, cli)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse projects output")
+	assert.Contains(t, err.Error(), "not valid json")
+	assert.NotContains(t, err.Error(), "invalid character")
 }
 
 func TestReadArchitecture_SaysThatCirclesAreLookedForWhenDetectCyclesIsOn(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[],"architecture":{"layers":[{"name":"domain","patterns":["core/domain/..."]}],"deny_rules":[],"detect_cycles":true}}`)
 
-	result, err := readArchitecture(context.Background(), cli)
+	result, err := readArchitecture(t, cli)
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -87,7 +106,7 @@ func TestReadArchitecture_SaysThatCirclesAreLookedForWhenDetectCyclesIsOn(t *tes
 func TestReadArchitecture_SaysThatCirclesAreNotCheckedWhenDetectCyclesIsOff(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[],"architecture":{"layers":[{"name":"domain","patterns":["core/domain/..."]}],"deny_rules":[],"detect_cycles":false}}`)
 
-	result, err := readArchitecture(context.Background(), cli)
+	result, err := readArchitecture(t, cli)
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text
@@ -98,7 +117,7 @@ func TestReadArchitecture_SaysThatCirclesAreNotCheckedWhenDetectCyclesIsOff(t *t
 func TestReadArchitecture_ALibraryLayerSaysItIsOutsideTheRepository(t *testing.T) {
 	cli := fakeCLI(t, `{"projects":[],"architecture":{"layers":[{"name":"domain","patterns":["core/domain/..."]},{"name":"spring","patterns":["org/springframework/..."],"library":true}],"deny_rules":[]}}`)
 
-	result, err := readArchitecture(context.Background(), cli)
+	result, err := readArchitecture(t, cli)
 
 	require.NoError(t, err)
 	text := result.Contents[0].Text

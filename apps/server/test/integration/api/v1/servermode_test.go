@@ -1,9 +1,10 @@
-package v1integration
+package v1integration_test
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,12 +17,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	"github.com/usegavel/gavel/apps/server/internal/servertest"
+	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
 	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
-	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
 	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
@@ -66,6 +68,8 @@ import (
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 )
 
@@ -76,7 +80,7 @@ type repoBackedCaseFileFinder struct {
 func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID tenantvo.TenantID, cfID valueobjects.CaseFileID) (*casefileget.CaseFileDetail, error) {
 	caseFile, err := finder.repo.FindByID(ctx, tenantID, cfID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("find the case file %s: %w", cfID, err)
 	}
 	detail := &casefileget.CaseFileDetail{
 		ID:        caseFile.ID().String(),
@@ -105,7 +109,11 @@ func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID te
 			CollectedAt: evItem.CollectedAt(),
 		})
 		if fc, ok := evItem.Content().(finding.Content); ok {
-			detail.TotalFindings += len(fc.Findings())
+			seen := len(fc.Findings())
+			if detail.TotalFindings != nil {
+				seen += *detail.TotalFindings
+			}
+			detail.TotalFindings = &seen
 		}
 		if cc, ok := evItem.Content().(coverage.Content); ok && cc.TotalLines() > 0 {
 			pct := float64(cc.CoveredLines()) / float64(cc.TotalLines()) * 100
@@ -129,8 +137,20 @@ type repoBackedProjectFinder struct {
 	repo *keyIndexedProjects
 }
 
-func (finder *repoBackedProjectFinder) IDOf(ctx context.Context, tenantID tenantvo.TenantID, key string) (string, error) {
+func (finder *repoBackedProjectFinder) byKey(ctx context.Context, tenantID tenantvo.TenantID, rawKey string) (projectagg.Project, error) {
+	key, err := projectvo.NewKey(rawKey)
+	if err != nil {
+		return projectagg.Project{}, fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, rawKey)
+	}
 	project, err := finder.repo.FindByKey(ctx, tenantID, key)
+	if err != nil {
+		return projectagg.Project{}, fmt.Errorf("find project by key: %w", err)
+	}
+	return project, nil
+}
+
+func (finder *repoBackedProjectFinder) IDOf(ctx context.Context, tenantID tenantvo.TenantID, key string) (string, error) {
+	project, err := finder.byKey(ctx, tenantID, key)
 	if err != nil {
 		return "", err
 	}
@@ -138,7 +158,7 @@ func (finder *repoBackedProjectFinder) IDOf(ctx context.Context, tenantID tenant
 }
 
 func (finder *repoBackedProjectFinder) GetByKey(ctx context.Context, tenantID tenantvo.TenantID, key string) (*projectgetbykey.ProjectDetail, error) {
-	project, err := finder.repo.FindByKey(ctx, tenantID, key)
+	project, err := finder.byKey(ctx, tenantID, key)
 	if err != nil {
 		return nil, err
 	}
@@ -188,13 +208,13 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 	require.NoError(t, users.Save(ctx, admin))
 	authenticationtest.Credential(t, credentials, hasher, admin.ID(), adminPassword, false, testNow)
 
-	loginH := authlogin.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now)
-	changePwH := authchangepw.NewHandler(credentials, sessions, hasher, time.Now)
-	issueTokenH := authissuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets)
+	loginH := authlogin.NewHandler(context.Background(), servertest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now)
+	changePwH := authchangepw.NewHandler(credentials, hasher, time.Now)
+	issueTokenH := authissuetoken.NewHandler(servertest.Members(tenants, users), credentials, tokens, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	listTokensH := authlistmytokens.NewHandler(memauth.NewAPITokenFinder(tokens))
-	createUserH := authcreateuser.NewHandler(authenticationtest.Members(tenants, users), unfinishedmember.NewFinder(authenticationtest.Members(tenants, users)), temporarypassword.NewGiver(authenticationtest.Members(tenants, users), credentials, sessions, hasher))
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
+	createUserH := authcreateuser.NewHandler(servertest.Members(tenants, users), unfinishedmember.NewFinder(servertest.Members(tenants, users)), temporarypassword.NewGiver(servertest.Members(tenants, users), credentials, hasher))
+	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(servertest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 
 	clock := func() time.Time { return testNow }
 
@@ -210,17 +230,17 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 
 	cfRepo := memcasefile.NewCaseFileRepository()
 	cfFinder := &repoBackedCaseFileFinder{repo: cfRepo}
-	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), memcasefile.LocalRegistry{})
 	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
-	cfGetH := casefileget.NewHandler(cfFinder)
-	cfListH := casefilelist.NewHandler(emptyCaseFileSummaries{}, noGavelspaceProjects{})
-	findListH := findinglist.NewHandler(cfFinder, noGavelspaceProjects{}, noProjectKeys{}, everyProjectOnMain{})
+	cfGetH := casefileget.NewHandler(cfFinder, everyProjectKnown{})
+	cfListH := casefilelist.NewHandler(emptyCaseFileSummaries{}, noGavelspaceProjects{}, casefileprojectids.New(projIDH), everyProjectKnown{})
+	findListH := findinglist.NewHandler(cfFinder, noGavelspaceProjects{}, everyProjectKnown{}, everyProjectOnMain{})
 	baselineRepo := memcasefile.NewBaselineRepository()
 	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
 
-	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{})
+	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{}, pleadingprojectids.New(projIDH))
 
-	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false, TTL: 24 * time.Hour}
+	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false}
 	authMw := auth.NewMiddleware(resolveH, cookie, clock, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	server := &apiv1.Server{
@@ -228,11 +248,10 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 			ListCaseFiles:    cfListH,
 			GetCaseFile:      cfGetH,
 			ListFindings:     findListH,
-			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselineRepo)),
+			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselineRepo), casefileprojectids.New(projIDH), memcasefile.LocalRegistry{}),
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,
-			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),
 		AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
@@ -243,19 +262,18 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 			ListMyTokens:   listTokensH,
 			CreateUser:     createUserH,
 			Cookie:         cookie,
+			SessionTTL:     24 * time.Hour,
 			DefaultTenant:  "default",
 			Now:            clock,
 		}),
 		OpsHandler: opsv1.New(),
 		PleadingHandler: pleadingv1.New(pleadingv1.Deps{
 			FilePleading: plFileH,
-			ProjectIDs:   pleadingprojectids.New(projIDH),
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{
 			ListProjects:               projListH,
 			CreateProject:              projCreateH,
 			GetProject:                 projGetH,
-			GetProjectID:               projIDH,
 			AdoptProjectQualityGate:    projAdoptGateH,
 			UpdateProjectQualityGate:   projUpdGateH,
 			UpdateProjectDefaultBranch: projUpdDefaultBranchH,
@@ -273,9 +291,12 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 func serverModeLogin(t *testing.T, testServer *httptest.Server, scopes ...string) string {
 	t.Helper()
 	loginReq := `{"email":"` + adminEmail + `","password":"` + adminPassword + `"}`
-	resp, err := testServer.Client().Post(testServer.URL+"/api/v1/sessions", "application/json", bytes.NewBufferString(loginReq))
+	loginHTTP, err := http.NewRequestWithContext(t.Context(), http.MethodPost, testServer.URL+"/api/v1/sessions", bytes.NewBufferString(loginReq))
 	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
+	loginHTTP.Header.Set("Content-Type", "application/json")
+	resp, err := testServer.Client().Do(loginHTTP)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, resp.Body.Close()) }()
 	require.Equal(t, 200, resp.StatusCode)
 
 	var sessionCookie *http.Cookie
@@ -294,7 +315,7 @@ func serverModeLogin(t *testing.T, testServer *httptest.Server, scopes ...string
 	tokenReq.AddCookie(sessionCookie)
 	tokenResp, err := testServer.Client().Do(tokenReq)
 	require.NoError(t, err)
-	defer func() { _ = tokenResp.Body.Close() }()
+	defer func() { require.NoError(t, tokenResp.Body.Close()) }()
 	require.Equal(t, 201, tokenResp.StatusCode)
 
 	var tokenResult struct{ Token string }
@@ -706,7 +727,13 @@ func TestServerMode_RoundTrip_DashboardSeesTheVerdictOfTheServer(t *testing.T) {
 	stored := fetchCaseFile(t, testServer, run.CaseFileID)
 	assert.Equal(t, "fail", stored.VerdictOutcome)
 	assert.Equal(t, 2, stored.TotalFindings)
-	assert.Equal(t, run.Verdict.Rulings, toRulings(stored))
+	judged := make([]sendtoserver.Ruling, 0, len(run.Verdict.Rulings))
+	for _, ruling := range run.Verdict.Rulings {
+		require.NotNil(t, ruling.FailedForWhatIsNew, "the answer of the judgement says it: %s", ruling.Subtype)
+		ruling.FailedForWhatIsNew = nil
+		judged = append(judged, ruling)
+	}
+	assert.Equal(t, judged, toRulings(stored))
 }
 
 func toRulings(stored storedCaseFile) []sendtoserver.Ruling {

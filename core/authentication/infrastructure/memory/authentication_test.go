@@ -53,32 +53,6 @@ func TestSessionRepository(t *testing.T) {
 	assert.ErrorIs(t, err, session.ErrNotFound)
 }
 
-func TestSessionRepositoryDeleteAllForUser(t *testing.T) {
-	ctx := context.Background()
-	repo := memauth.NewSessionRepository()
-
-	uid := uservo.NewUserID(uuid.New())
-	tok1, err := sessionvo.NewToken(validSession)
-	require.NoError(t, err)
-	session1, err := session.NewSession(tok1, uid, testTime, testTime.Add(24*time.Hour), testTime)
-	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, session1))
-
-	tok2, err := sessionvo.NewToken(validSession2)
-	require.NoError(t, err)
-	otherUser := uservo.NewUserID(uuid.New())
-	session2, err := session.NewSession(tok2, otherUser, testTime, testTime.Add(24*time.Hour), testTime)
-	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, session2))
-
-	require.NoError(t, repo.DeleteAllForUser(ctx, uid))
-	_, err = repo.ByTokenHash(ctx, session1.TokenHash())
-	require.Error(t, err, "uid's session must be gone")
-
-	_, err = repo.ByTokenHash(ctx, session2.TokenHash())
-	require.NoError(t, err, "other user's session must remain untouched")
-}
-
 func TestSessionRepositoryDeleteExpired(t *testing.T) {
 	ctx := context.Background()
 	repo := memauth.NewSessionRepository()

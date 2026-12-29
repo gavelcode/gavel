@@ -37,6 +37,44 @@ func (e NoTargetBuildsFileError) Error() string {
 	return fmt.Sprintf("no Bazel target builds %s: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again", e.File)
 }
 
+type NobodyAnalysesFileError struct {
+	File     string
+	Projects []string
+}
+
+func (e NobodyAnalysesFileError) Error() string {
+	return nobodyLooksAtFile(strings.Join(e.Projects, ", "), e.File)
+}
+
+type NotJudgedError struct {
+	Project string
+	Reason  string
+	Cause   error
+}
+
+func (e NotJudgedError) Error() string {
+	return fmt.Sprintf("project %s was not judged: %s", e.Project, e.Reason)
+}
+
+func (e NotJudgedError) Unwrap() error { return e.Cause }
+
+type ProjectSkippedError struct {
+	Project string
+	Reason  string
+}
+
+func (e ProjectSkippedError) Error() string {
+	return fmt.Sprintf("project %s was skipped: %s", e.Project, e.Reason)
+}
+
+const noToolsToLint = "it has no analyzer to run and gavel lint runs no tests: gavel judge judges it by its tests"
+
+const nothingToJudge = "no analyzer and no test produced anything, so there is nothing to judge: enable tools for it in gavel.yaml"
+
+func nobodyLooksAtFile(projects, file string) string {
+	return fmt.Sprintf("No analyzer of %s looks at %s: no finding is not a clean file.", projects, file)
+}
+
 type targetFiles struct {
 	Files    WorkspaceFiles
 	Resolver TargetResolver
@@ -115,6 +153,13 @@ func (t targetFiles) Narrow(ctx context.Context, workspace string, project decla
 			return nil, ErrTargetFileExcluded
 		}
 		return nil, errProjectOutOfScope
+	}
+	read, err := t.Resolver.ReadsFile(ctx, workspace, ownerTarget, targetFile, project.ToolSelection, len(project.Bridges) > 0)
+	if err != nil {
+		return nil, fmt.Errorf("find out whether a tool of project %s reads %s: %w", project.Name, targetFile, err)
+	}
+	if !read {
+		return nil, NobodyAnalysesFileError{File: targetFile, Projects: []string{project.Name}}
 	}
 	t.Log.DebugContext(ctx, "target-file analysis", "file", targetFile, "target", ownerTarget)
 	return scoped, nil

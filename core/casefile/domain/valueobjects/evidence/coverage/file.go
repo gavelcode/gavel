@@ -1,6 +1,9 @@
 package coverage
 
-import "maps"
+import (
+	"maps"
+	"slices"
+)
 
 var unknownLanguage = NewLanguage("other")
 
@@ -13,7 +16,13 @@ type File struct {
 }
 
 func NewFile(path string, language Language, hitsByLine map[int]int) File {
-	return File{path: path, language: language, lines: maps.Clone(hitsByLine)}
+	return File{path: path, language: language, lines: countableLines(hitsByLine)}
+}
+
+func countableLines(hitsByLine map[int]int) map[int]int {
+	lines := maps.Clone(hitsByLine)
+	maps.DeleteFunc(lines, func(line, _ int) bool { return line < 1 })
+	return lines
 }
 
 func NewSummarizedFile(path string, language Language, totalLines, coveredLines int) File {
@@ -64,10 +73,29 @@ func (f File) Lines() map[int]int {
 	return maps.Clone(f.lines)
 }
 
+func (f File) CoveredLineNumbers() []int {
+	return f.lineNumbers(func(hits int) bool { return hits > 0 })
+}
+
+func (f File) UncoveredLineNumbers() []int {
+	return f.lineNumbers(func(hits int) bool { return hits <= 0 })
+}
+
+func (f File) lineNumbers(wanted func(hits int) bool) []int {
+	numbers := make([]int, 0, len(f.lines))
+	for line, hits := range f.lines {
+		if wanted(hits) {
+			numbers = append(numbers, line)
+		}
+	}
+	slices.Sort(numbers)
+	return numbers
+}
+
 func (f File) WithoutCoverage(executableLines []int) File {
 	lines := make(map[int]int, len(executableLines))
 	for _, line := range executableLines {
 		lines[line] = 0
 	}
-	return File{path: f.path, language: f.language, lines: lines}
+	return File{path: f.path, language: f.language, lines: countableLines(lines)}
 }

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"strings"
+
 	"github.com/google/uuid"
 
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
@@ -57,22 +59,57 @@ func gateResultFromList(gateResult *pleadinglist.GateResult) *gen.GateResult {
 	if gateResult == nil {
 		return nil
 	}
-	return &gen.GateResult{Passed: gateResult.Passed}
+	return &gen.GateResult{Passed: gateResult.Passed, JudgedByGate: gateResult.JudgedByGate, Conditions: nil}
 }
 
 func gateResultFromGet(gateResult *pleadingget.GateResult) *gen.GateResult {
 	if gateResult == nil {
 		return nil
 	}
-	out := gen.GateResult{Passed: gateResult.Passed}
 	conds := make([]gen.GateCondition, 0, len(gateResult.Conditions))
 	for _, cond := range gateResult.Conditions {
-		conds = append(conds, gen.GateCondition{
-			Label: cond.Label, Operator: cond.Operator, Value: cond.Value, Threshold: cond.Threshold, State: cond.State,
-		})
+		conds = append(conds, conditionFrom(cond))
 	}
+	var published *[]gen.GateCondition
 	if len(conds) > 0 {
-		out.Conditions = &conds
+		published = &conds
 	}
-	return &out
+	return &gen.GateResult{Passed: gateResult.Passed, JudgedByGate: gateResult.JudgedByGate, Conditions: published}
+}
+
+func conditionFrom(condition pleadingget.GateCondition) gen.GateCondition {
+	if condition.Name == "" {
+		return gen.GateCondition{Label: labelOf(condition.Subject), Operator: "", Value: condition.Detail, Threshold: "", State: condition.State}
+	}
+	return gen.GateCondition{
+		Label:     labelOfCondition(condition.Subject, condition.Name),
+		Operator:  operatorSymbols[condition.Operator],
+		Value:     condition.MeasuredText,
+		Threshold: condition.LimitText,
+		State:     condition.State,
+	}
+}
+
+var operatorSymbols = map[string]string{
+	"at_most":  "<=",
+	"at_least": ">=",
+}
+
+func labelOfCondition(subject, name string) string {
+	subjects := strings.ReplaceAll(subject, "_", " ")
+	if strings.HasPrefix(name, subjects) {
+		return capitalised(name)
+	}
+	return capitalised(subjects + " " + name)
+}
+
+func labelOf(subject string) string {
+	return capitalised(strings.ReplaceAll(subject, "_", " "))
+}
+
+func capitalised(text string) string {
+	if text == "" {
+		return text
+	}
+	return strings.ToUpper(text[:1]) + text[1:]
 }

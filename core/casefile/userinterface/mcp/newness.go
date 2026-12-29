@@ -19,32 +19,106 @@ func plural(count int, singular string) string {
 	return fmt.Sprintf("%d %ss", count, singular)
 }
 
+const comparisonAbsolute = "absolute"
+
+const notComparedAbsolute = "not compared: absolute run"
+
+type judgeNewness struct {
+	FindingsCompared     bool   `json:"findings_compared"`
+	FindingsComparison   string `json:"findings_comparison"`
+	NewFindings          int    `json:"new_findings"`
+	AcceptedFindings     int    `json:"accepted_findings"`
+	ViolationsCompared   bool   `json:"violations_compared"`
+	ViolationsComparison string `json:"violations_comparison"`
+	NewViolations        int    `json:"new_violations"`
+	AcceptedViolations   int    `json:"accepted_violations"`
+}
+
+func (counts judgeNewness) absolute() bool {
+	return counts.FindingsComparison == comparisonAbsolute || counts.ViolationsComparison == comparisonAbsolute
+}
+
+func (counts judgeNewness) compared() bool {
+	return counts.FindingsCompared || counts.ViolationsCompared
+}
+
+func (counts judgeNewness) anyNew() bool { return counts.NewFindings > 0 || counts.NewViolations > 0 }
+
+func (counts judgeNewness) violations() int { return counts.NewViolations + counts.AcceptedViolations }
+
+type violationGroup struct {
+	id        string
+	rule      string
+	sourcePkg string
+	targetPkg string
+	messages  []string
+}
+
+func groupViolations(violations []judgeViolation) []violationGroup {
+	return groupViolationsWhere(violations, false)
+}
+
+func groupAcceptedViolations(violations []judgeViolation) []violationGroup {
+	return groupViolationsWhere(violations, true)
+}
+
+func groupViolationsWhere(violations []judgeViolation, accepted bool) []violationGroup {
+	var groups []violationGroup
+	index := map[string]int{}
+	for _, violation := range violations {
+		if violation.accepted() != accepted {
+			continue
+		}
+		key := violation.ID
+		if key == "" {
+			key = violation.Rule + "\x00" + violation.SourcePkg + "\x00" + violation.TargetPkg
+		}
+		position, seen := index[key]
+		if !seen {
+			position = len(groups)
+			index[key] = position
+			groups = append(groups, violationGroup{id: key, rule: violation.Rule, sourcePkg: violation.SourcePkg, targetPkg: violation.TargetPkg})
+		}
+		if violation.Message != "" {
+			groups[position].messages = append(groups[position].messages, violation.Message)
+		}
+	}
+	return groups
+}
+
+func (group violationGroup) aboutFirst(file string) violationGroup {
+	base := file
+	if slash := strings.LastIndex(file, "/"); slash >= 0 {
+		base = file[slash+1:]
+	}
+	ordered := append([]string(nil), group.messages...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		return mentions(ordered[i], file, base) && !mentions(ordered[j], file, base)
+	})
+	group.messages = ordered
+	return group
+}
+
+func mentions(message, file, base string) bool {
+	return strings.Contains(message, file) || strings.Contains(message, base)
+}
+
 type newness struct {
-	compared           bool
-	newFindings        []lintFinding
-	acceptedFindings   int
-	newViolations      []judgeViolation
-	acceptedViolations int
+	counts        judgeNewness
+	newFindings   []lintFinding
+	newViolations []violationGroup
 }
 
 func whatIsNew(proj judgeProject) newness {
-	result := newness{compared: proj.Delta != nil && proj.Delta.HasPrevious}
+	result := newness{counts: proj.Newness}
+	if proj.Newness.absolute() {
+		return result
+	}
+	result.newViolations = groupViolations(proj.Violations)
 	for _, found := range proj.Findings {
-		if found.accepted() {
-			result.acceptedFindings++
-			continue
+		if !found.accepted() {
+			result.newFindings = append(result.newFindings, found)
 		}
-		result.newFindings = append(result.newFindings, found)
-	}
-	for _, violation := range proj.Violations {
-		if violation.accepted() {
-			result.acceptedViolations++
-			continue
-		}
-		result.newViolations = append(result.newViolations, violation)
-	}
-	if proj.Delta != nil {
-		result.acceptedViolations = max(result.acceptedViolations, proj.Delta.ExistingViolations)
 	}
 	sortFindingsByPlace(result.newFindings)
 	return result
@@ -59,15 +133,14 @@ func sortFindingsByPlace(findings []lintFinding) {
 	})
 }
 
-func (n newness) any() bool { return len(n.newFindings) > 0 || len(n.newViolations) > 0 }
-
 func (n newness) summary() string {
-	if !n.compared {
-		return "No baseline to compare with: every finding counts as new."
+	if n.counts.absolute() || !n.counts.compared() {
+		return ""
 	}
 	return fmt.Sprintf("%s, %s; already accepted: %s, %s.",
-		plural(len(n.newFindings), "new finding"), plural(len(n.newViolations), "new architecture violation"),
-		plural(n.acceptedFindings, "finding"), plural(n.acceptedViolations, "violation"))
+		plural(n.counts.NewFindings, "new finding"), plural(n.counts.NewViolations, "new architecture violation"),
+		acceptedOrUnknown(n.counts.FindingsCompared, n.counts.AcceptedFindings, "finding", "findings"),
+		acceptedOrUnknown(n.counts.ViolationsCompared, n.counts.AcceptedViolations, "violation", "violations"))
 }
 
 func (n newness) writeList(builder *strings.Builder) {
@@ -75,7 +148,7 @@ func (n newness) writeList(builder *strings.Builder) {
 	findings := n.newFindings
 	if len(findings) > 0 {
 		shown := min(len(findings), remaining)
-		fmt.Fprintf(builder, "\nNew findings (%d):\n", len(findings))
+		fmt.Fprintf(builder, "\nNew findings (%d):\n", n.counts.NewFindings)
 		for _, found := range findings[:shown] {
 			writeFindingLine(builder, found)
 		}
@@ -87,7 +160,7 @@ func (n newness) writeList(builder *strings.Builder) {
 	violations := n.newViolations
 	if len(violations) > 0 {
 		shown := min(len(violations), remaining)
-		fmt.Fprintf(builder, "\nNew architecture violations (%d):\n", len(violations))
+		fmt.Fprintf(builder, "\nNew architecture violations (%d):\n", n.counts.NewViolations)
 		for _, violation := range violations[:shown] {
 			writeViolation(builder, violation)
 		}
@@ -97,19 +170,33 @@ func (n newness) writeList(builder *strings.Builder) {
 	}
 }
 
-func writeViolation(builder *strings.Builder, violation judgeViolation) {
-	fmt.Fprintf(builder, "  %s: %s\n", violation.Rule, violationPlace(violation.SourcePkg, violation.TargetPkg))
-	if violation.Message != "" {
-		fmt.Fprintf(builder, "    %s\n", violation.Message)
+func writeViolation(builder *strings.Builder, violation violationGroup) {
+	fmt.Fprintf(builder, "  %s: %s\n", violation.rule, violationPlace(violation.sourcePkg, violation.targetPkg))
+	for _, message := range violation.messages {
+		fmt.Fprintf(builder, "    %s\n", message)
 	}
 }
 
 func writeFindingLine(builder *strings.Builder, found lintFinding) {
-	fmt.Fprintf(builder, "  %s:%d [%s] %s (%s:%s)", found.FilePath, found.Line, found.Severity, found.Message, found.Tool, found.RuleID)
+	fmt.Fprintf(builder, "  %s [%s] %s (%s:%s)", found.place(), found.Severity, found.Message, found.Tool, found.RuleID)
 	if isBridge(found.Provenance) {
 		builder.WriteString(" " + bridgeLabel)
 	}
+	writeProjects(builder, found)
 	builder.WriteString("\n")
+}
+
+func writeProjects(builder *strings.Builder, found lintFinding) {
+	if len(found.projects) > 1 {
+		fmt.Fprintf(builder, " [in %s]", strings.Join(found.projects, ", "))
+	}
+}
+
+func (f lintFinding) place() string {
+	if f.Line == 0 {
+		return f.FilePath
+	}
+	return fmt.Sprintf("%s:%d", f.FilePath, f.Line)
 }
 
 func violationPlace(sourcePkg, targetPkg string) string {
@@ -117,4 +204,11 @@ func violationPlace(sourcePkg, targetPkg string) string {
 		return sourcePkg
 	}
 	return sourcePkg + " → " + targetPkg
+}
+
+func acceptedOrUnknown(known bool, count int, singular, pluralName string) string {
+	if !known {
+		return pluralName + " unknown"
+	}
+	return plural(count, singular)
 }

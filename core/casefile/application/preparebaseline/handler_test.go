@@ -53,6 +53,25 @@ func TestExecuteFetchesBaselineFromServer(t *testing.T) {
 	assert.Equal(t, []string{"arch-1"}, stored.Standing().ViolationIDs())
 }
 
+func TestExecuteSaysWhichKindsTheBaselineOfTheServerKnows(t *testing.T) {
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core": {Fingerprints: filedAsQuality("fp-1"), HasPrevious: true},
+			"web":  {Fingerprints: filedAsQuality("fp-1"), ArchViolationIDs: []string{"arch-1"}, HasPrevious: true},
+		},
+	}
+	handler := preparebaseline.NewHandler(casefiletest.NewBaselines(), preparebaseline.WithFetcher(fetcher))
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+	assert.True(t, result.Baselines[0].FindingsKnown)
+	assert.False(t, result.Baselines[0].ViolationsKnown, "a baseline that never saw the architecture does not hold 0 violations")
+
+	result, err = handler.Execute(context.Background(), command(t, "web"))
+	require.NoError(t, err)
+	assert.True(t, result.Baselines[0].ViolationsKnown)
+}
+
 func TestExecuteKeepsWhereTheServerSawEachFindingAndViolation(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	fetcher := &fakeFetcher{
@@ -291,6 +310,27 @@ func TestExecuteAdoptingAServerBaselineStagesItsCoverage(t *testing.T) {
 	got, measured := stored.Standing().Coverage().Percent()
 	require.True(t, measured)
 	assert.InDelta(t, 82.5, got, 0.001)
+}
+
+func TestExecuteAdoptingAServerBaselineStagesTheScopeOfItsCoverage(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	percent := 82.5
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core": {Fingerprints: filedAsQuality("fp-server"), CoveragePercent: &percent, HasPrevious: true,
+				CoverageScope: &preparebaseline.CoverageScope{Pattern: "//core/...", Excludes: []string{"//core/gen/..."}}},
+		},
+	}
+
+	_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	scope, known := stored.Standing().Coverage().Scope()
+	require.True(t, known)
+	assert.Equal(t, "//core/...", scope.Pattern().String())
+	require.Len(t, scope.Excludes(), 1)
+	assert.Equal(t, "//core/gen/...", scope.Excludes()[0].String())
 }
 
 func TestExecuteFailsWhenTheServerPublishedACoverageThatIsNotAPercentage(t *testing.T) {
@@ -675,4 +715,20 @@ func TestExecuteAdoptsABaselineWhoseFindingsTheServerDoesNotKnowAsUnknown(t *tes
 	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main").Standing()
 	assert.False(t, stored.Findings().IsKnown())
 	assert.Equal(t, []string{"arch-server"}, stored.ViolationIDs())
+}
+
+func TestExecuteAdoptingAServerBaselineKnowsWhetherItsCoverageHasFiles(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	percent := 82.5
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core": {Fingerprints: filedAsQuality("fp-server"), CoveragePercent: &percent, CoverageHasFiles: true, HasPrevious: true},
+		},
+	}
+
+	_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	assert.True(t, stored.Standing().Coverage().HasFiles())
 }

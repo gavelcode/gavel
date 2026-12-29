@@ -2,6 +2,7 @@ package initgavel
 
 import (
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/charmbracelet/huh"
@@ -21,14 +22,39 @@ type Offer interface {
 }
 
 type Prompts struct {
-	offer Offer
+	offer  Offer
+	input  io.Reader
+	output io.Writer
 }
 
-func NewPrompts(offer Offer) *Prompts {
+type PromptsOption func(*Prompts)
+
+func WithLineTerminal(input io.Reader, output io.Writer) PromptsOption {
+	return func(p *Prompts) {
+		p.input = input
+		p.output = output
+	}
+}
+
+func NewPrompts(offer Offer, options ...PromptsOption) *Prompts {
 	if offer == nil {
 		panic("initgavel: the offer of languages must not be nil")
 	}
-	return &Prompts{offer: offer}
+	prompts := &Prompts{offer: offer}
+	for _, option := range options {
+		option(prompts)
+	}
+	return prompts
+}
+
+func (p *Prompts) run(form *huh.Form) error {
+	if p.input != nil {
+		form = form.WithAccessible(true).WithInput(p.input).WithOutput(p.output)
+	}
+	if err := form.Run(); err != nil {
+		return fmt.Errorf("run the form: %w", err)
+	}
+	return nil
 }
 
 func languageOptions(offer Offer) []huh.Option[string] {
@@ -41,14 +67,14 @@ func languageOptions(offer Offer) []huh.Option[string] {
 }
 
 func (p *Prompts) ProjectName(defaultName string) (string, error) {
-	return promptProjectName(defaultName)
+	return p.promptProjectName(defaultName)
 }
 
-func (p *Prompts) Projects() ([]initworkspace.ProjectAnswer, error) { return promptProjects(p.offer) }
+func (p *Prompts) Projects() ([]initworkspace.ProjectAnswer, error) { return p.promptProjects() }
 
-func promptProjectName(defaultName string) (string, error) {
+func (p *Prompts) promptProjectName(defaultName string) (string, error) {
 	name := defaultName
-	err := huh.NewForm(
+	err := p.run(huh.NewForm(
 		huh.NewGroup(
 			huh.NewInput().
 				Title("Project name").
@@ -57,9 +83,9 @@ func promptProjectName(defaultName string) (string, error) {
 				Placeholder(defaultName).
 				Validate(validateNotBlank("project name")),
 		),
-	).WithShowHelp(true).Run()
+	).WithShowHelp(true))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("ask for the project name: %w", err)
 	}
 	if name == "" {
 		name = defaultName
@@ -67,11 +93,11 @@ func promptProjectName(defaultName string) (string, error) {
 	return name, nil
 }
 
-func promptProjects(offer Offer) ([]initworkspace.ProjectAnswer, error) {
+func (p *Prompts) promptProjects() ([]initworkspace.ProjectAnswer, error) {
 	var projects []initworkspace.ProjectAnswer
 
 	for i := 0; ; i++ {
-		proj, err := promptProject(i, offer)
+		proj, err := p.promptProject(i)
 		if err != nil {
 			return nil, err
 		}
@@ -81,7 +107,7 @@ func promptProjects(offer Offer) ([]initworkspace.ProjectAnswer, error) {
 			Languages: proj.tooling,
 		})
 
-		more, err := promptAddAnother()
+		more, err := p.promptAddAnother()
 		if err != nil {
 			return nil, err
 		}
@@ -99,13 +125,13 @@ type promptedProject struct {
 	tooling []string
 }
 
-func promptProject(index int, offer Offer) (promptedProject, error) {
+func (p *Prompts) promptProject(index int) (promptedProject, error) {
 	name := ""
 	pattern := ""
 
 	var tooling []string
 
-	err := huh.NewForm(
+	err := p.run(huh.NewForm(
 		huh.NewGroup(
 			huh.NewInput().
 				Title("Project name").
@@ -125,7 +151,7 @@ func promptProject(index int, offer Offer) (promptedProject, error) {
 			huh.NewMultiSelect[string]().
 				Title(fmt.Sprintf("Languages for project %d", index+1)).
 				Description("Gavel will install aspects and tool binaries for each selected language.\nUse <space> to toggle, <enter> to confirm.").
-				Options(languageOptions(offer)...).
+				Options(languageOptions(p.offer)...).
 				Value(&tooling).
 				Validate(func(selected []string) error {
 					if len(selected) == 0 {
@@ -134,25 +160,25 @@ func promptProject(index int, offer Offer) (promptedProject, error) {
 					return nil
 				}),
 		),
-	).WithShowHelp(true).Run()
+	).WithShowHelp(true))
 	if err != nil {
-		return promptedProject{}, err
+		return promptedProject{}, fmt.Errorf("ask for the project: %w", err)
 	}
 
 	return promptedProject{name: name, pattern: pattern, tooling: tooling}, nil
 }
 
-func promptAddAnother() (bool, error) {
+func (p *Prompts) promptAddAnother() (bool, error) {
 	addMore := false
-	err := huh.NewForm(
+	err := p.run(huh.NewForm(
 		huh.NewGroup(
 			huh.NewConfirm().
 				Title("Add another project?").
 				Value(&addMore),
 		),
-	).WithShowHelp(true).Run()
+	).WithShowHelp(true))
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("ask whether to add another project: %w", err)
 	}
 	return addMore, nil
 }

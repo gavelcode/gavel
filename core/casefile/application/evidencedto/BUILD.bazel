@@ -4,6 +4,7 @@ go_library(
     name = "evidencedto",
     srcs = [
         "architecture.go",
+        "bridge.go",
         "coverage.go",
         "dependency.go",
         "errors.go",
@@ -29,6 +30,7 @@ go_library(
         "//core/casefile/domain/valueobjects/evidence/license",
         "//core/casefile/domain/valueobjects/evidence/toolexecution",
         "//core/platform/domain/failure",
+        "//core/platform/domain/percent",
         "//core/project/domain/valueobjects/language",
         "@com_github_google_uuid//:uuid",
     ],
@@ -37,6 +39,7 @@ go_library(
 go_test(
     name = "evidencedto_test",
     srcs = [
+        "bridge_test.go",
         "evidence_test.go",
         "filecoverage_test.go",
         "helpers_test.go",

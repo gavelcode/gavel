@@ -4,6 +4,7 @@ import (
 	"time"
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -36,6 +37,7 @@ type Verdict struct {
 	StartedAt    time.Time
 	CommitSeenAt time.Time
 	Outcome      string
+	JudgedByGate bool
 	Rulings      []Ruling
 }
 
@@ -50,4 +52,19 @@ func (r Result) Of(projectID projectvo.ProjectID, commitSHA, branch string) (Ver
 	}
 	verdict, found := r.Verdicts[ProjectCommit{ProjectID: projectID, CommitSHA: commitSHA, Branch: parsed}]
 	return verdict, found
+}
+
+func (v Verdict) Judged() bool { return v.Outcome != "" }
+
+func (v Verdict) Approves() bool {
+	outcome, err := verdict.NewOutcome(v.Outcome)
+	return err == nil && outcome.Approves()
+}
+
+func (r Ruling) StateOf(condition Condition) string {
+	state, err := verdict.NewState(r.State)
+	if err != nil {
+		return r.State
+	}
+	return state.ForCondition(condition.Passed).String()
 }

@@ -34,6 +34,14 @@ func IdentityOf(tool, rule, file string, place Place) FingerprintID {
 	return FingerprintID{value: fmt.Sprintf("%x", hash[:identityBytes])}
 }
 
+func BridgeIdentityOf(tool string, identity FingerprintID) (FingerprintID, error) {
+	scoped, err := NewFingerprintID("bridge/" + tool + "/" + identity.value)
+	if err != nil {
+		return FingerprintID{}, fmt.Errorf("scope the identity of a finding of the bridge %s: %w", tool, err)
+	}
+	return scoped, nil
+}
+
 func Numbered(identities []FingerprintID) []FingerprintID {
 	seen := make(map[string]int, len(identities))
 	numbered := make([]FingerprintID, 0, len(identities))

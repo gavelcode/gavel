@@ -43,7 +43,7 @@ func newWorld(t *testing.T) world {
 	require.NoError(t, err)
 	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{declared})
 	require.NoError(t, err)
-	project.EnforceGate(policy, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, policy, time.Now().UTC())
 	project.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), project))
 	return world{repo: repo, gates: projectgate.New(updatequalitygate.NewHandler(repo)), project: project}
@@ -51,7 +51,7 @@ func newWorld(t *testing.T) world {
 
 func (w world) policy(t *testing.T) []getpolicy.GateRule {
 	t.Helper()
-	published, err := getpolicy.NewHandler(w.repo).Execute(context.Background(), mustQuery(t, w.project.ID().String()))
+	published, err := getpolicy.NewHandler(projectmemory.NewPolicyFinder(w.repo)).Execute(context.Background(), mustQuery(t, w.project.ID().String()))
 	require.NoError(t, err)
 	return published.GateRules
 }
@@ -110,6 +110,33 @@ func TestEnforceRefusesARuleTheProjectCannotBuild(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "percentile_of_lines")
 	assert.Equal(t, "zero_tolerance", world.policy(t)[0].Strategy, "the gate of the project is left as it was")
+}
+
+func TestEnforceRefusesALimitOfACountThatIsNotWhole(t *testing.T) {
+	for name, rule := range map[string]sendtoserver.GateRule{
+		"count by severity": {Subtype: "code_quality", Strategy: gatepolicy.StrategyCountBySeverity, Thresholds: map[string]float64{"maxError": 1.5, "maxWarning": 2, "maxNote": 3}},
+		"max violations":    {Subtype: "architecture", Strategy: gatepolicy.StrategyMaxViolations, Thresholds: map[string]float64{"max": 2.5}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			world := newWorld(t)
+
+			err := world.gates.Enforce(context.Background(), testTenant, world.project.ID(), sendtoserver.Gate{Rules: []sendtoserver.GateRule{rule}})
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "whole number")
+			assert.Equal(t, "zero_tolerance", world.policy(t)[0].Strategy)
+		})
+	}
+}
+
+func TestEnforceRefusesACountBySeverityWithALimitMissing(t *testing.T) {
+	world := newWorld(t)
+	rule := sendtoserver.GateRule{Subtype: "code_quality", Strategy: gatepolicy.StrategyCountBySeverity, Thresholds: map[string]float64{"maxError": 1, "maxWarning": 2}}
+
+	err := world.gates.Enforce(context.Background(), testTenant, world.project.ID(), sendtoserver.Gate{Rules: []sendtoserver.GateRule{rule}})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "max_note")
 }
 
 func TestEnforceOnAProjectThatDoesNotExistFails(t *testing.T) {

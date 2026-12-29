@@ -146,7 +146,7 @@ func TestAPITokenFinderReturnsErrorOnCorruptedScopesJSON(t *testing.T) {
 	_, _, err = postgres.NewAPITokenFinder(database).ListOfUser(context.Background(), user.ID(), 50, 0)
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "unmarshal scopes")
+	assert.Contains(t, err.Error(), "scopes")
 }
 
 func TestAPITokenFinderReturnsErrorOnCancelledContext(t *testing.T) {

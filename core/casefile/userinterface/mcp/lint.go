@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
@@ -20,6 +22,7 @@ type LintFileInput struct {
 	Project    string `json:"project,omitempty"     jsonschema:"Project name (analyzes all projects if omitted)"`
 
 	IncludeAccepted bool `json:"include_accepted,omitempty" jsonschema:"Also list the findings of the file that are already accepted by the baseline (default: only what is new, plus how many are accepted)"`
+	given           given
 }
 
 func RegisterLintFile(server *mcp.Server, cli *executor.CLI) {
@@ -28,11 +31,7 @@ func RegisterLintFile(server *mcp.Server, cli *executor.CLI) {
 		Name:        "gavel_lint_file",
 		Description: "Call it after changing a file. Returns the findings of that file and the architecture violations of its package that are new for the quality gate that CI uses, plus how many findings are already accepted by the baseline (include_accepted: true lists those too); fix what is new. Circles between layers are only looked for by gavel_judge and gavel_arch, not here. Without a baseline to compare with, everything counts as new and the answer says so. Runs gavel lint on the target that owns the file (no tests, no coverage). A path outside the workspace, or of a file that does not exist, is an error. gavel_judge is the verdict for the whole project.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input LintFileInput) (*mcp.CallToolResult, any, error) {
-		result, err := runLintFile(ctx, cli, input)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil, nil
+		return executor.Answer(runLintFile(ctx, cli, input)), nil, nil
 	})
 }
 
@@ -46,30 +45,44 @@ type lintFinding struct {
 	Fingerprint string `json:"fingerprint"`
 	Status      string `json:"status,omitempty"`
 	Provenance  string `json:"provenance,omitempty"`
+
+	projects []string
 }
 
-const bridgeLabel = "[bridge — not guaranteed by gavel]"
+const bridgeLabel = "[" + evidencedto.BridgeLabel + "]"
 
-const provenanceBridge = "bridge"
-
-func isBridge(provenance string) bool { return provenance == provenanceBridge }
+func isBridge(provenance string) bool { return evidencedto.IsBridge(provenance) }
 
 type lintResponse struct {
-	Projects []lintProject `json:"projects"`
+	Projects       []lintProject    `json:"projects"`
+	NoTargetBuilds *noTargetBuilds  `json:"no_target_builds,omitempty"`
+	NobodyAnalyses *noTargetBuilds  `json:"nobody_analyses,omitempty"`
+	Skipped        []skippedProject `json:"skipped,omitempty"`
+}
+
+type noTargetBuilds struct {
+	File    string `json:"file"`
+	Message string `json:"message"`
 }
 
 type lintProject struct {
-	Name         string             `json:"name"`
-	TargetFile   string             `json:"target_file,omitempty"`
-	Delta        *judgeDelta        `json:"delta,omitempty"`
-	Findings     []lintFinding      `json:"findings"`
-	Violations   []judgeViolation   `json:"violations,omitempty"`
-	ToolFailures []judgeToolFailure `json:"tool_failures,omitempty"`
+	judgement
+	Name               string           `json:"name"`
+	TargetFile         string           `json:"target_file,omitempty"`
+	Delta              *judgeDelta      `json:"delta,omitempty"`
+	Newness            judgeNewness     `json:"newness"`
+	NobodyLooked       bool             `json:"nobody_looked,omitempty"`
+	Findings           []lintFinding    `json:"findings"`
+	Violations         []judgeViolation `json:"violations,omitempty"`
+	Notes              []judgeNote      `json:"notes"`
+	AnalysisIncomplete bool             `json:"analysis_incomplete"`
 }
 
-func (project lintProject) compared() bool { return project.Delta != nil && project.Delta.HasPrevious }
+func (project lintProject) nobodyLooked() bool {
+	return project.NobodyLooked
+}
 
-const noTargetBuildsFile = "no Bazel target builds "
+func (project lintProject) compared() bool { return project.Newness.FindingsCompared }
 
 func lintFileArgs(input LintFileInput) []string {
 	args := []string{"lint", "--no-baseline-update", "--target-file", input.File}
@@ -80,99 +93,117 @@ func lintFileArgs(input LintFileInput) []string {
 }
 
 func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (string, error) {
-	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, lintFileArgs(input)...)
+	if err := input.given.refuse(); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(input.File) == "" {
+		return "", errors.New("file must not be empty: name the file that changed, relative to the workspace root")
+	}
+	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, lintFileArgs(input)...)
 	if err != nil {
-		if _, answer, found := strings.Cut(err.Error(), noTargetBuildsFile); found {
-			return strings.TrimSpace(noTargetBuildsFile + answer), nil
-		}
 		return "", fmt.Errorf("execute gavel lint: %w", err)
 	}
+	output := []byte(outcome.Stdout)
 
 	var resp lintResponse
 	if err := json.Unmarshal(output, &resp); err != nil {
 		return "", fmt.Errorf("parse lint output: %w", err)
 	}
+	if resp.NoTargetBuilds != nil {
+		return resp.NoTargetBuilds.Message, nil
+	}
+	if resp.NobodyAnalyses != nil {
+		return resp.NobodyAnalyses.Message, nil
+	}
 
 	file := input.File
+	unlooked := len(resp.Projects) > 0
 	var found sortedFindings
 	var violations packageViolations
 	for _, project := range resp.Projects {
+		if !project.judged() {
+			continue
+		}
 		target := project.TargetFile
 		if target == "" {
 			target = path.Clean(filepath.ToSlash(input.File))
 		}
 		file = target
-		violations.add(project, path.Dir(target))
+		unlooked = unlooked && project.nobodyLooked()
+		violations.add(project, path.Dir(target), target)
 		for _, finding := range project.Findings {
 			if finding.FilePath != target {
+				if !finding.accepted() {
+					found.elsewhere = append(found.elsewhere, finding)
+				}
 				continue
 			}
 			if !project.compared() && !slices.Contains(found.uncompared, project.Name) {
 				found.uncompared = append(found.uncompared, project.Name)
 			}
-			if finding.accepted() {
-				found.accepted = append(found.accepted, finding)
-				continue
-			}
-			found.fresh = append(found.fresh, finding)
+			found.keep(project.Name, finding)
 		}
 	}
-	for _, name := range violations.uncompared {
-		if !slices.Contains(found.uncompared, name) {
-			found.uncompared = append(found.uncompared, name)
-		}
-	}
-	return renderFileFindings(file, found, violations, input.IncludeAccepted, incompleteAnalysisNotice(lintToolFailures(resp))), nil
+	answer := renderFileFindings(file, found, violations, input.IncludeAccepted, notesAndAgainst(notesOfLint(resp)), incompleteIn(notesOfLint(resp)), unlooked)
+	return saySkipped(resp.Skipped, len(resp.Projects) > 0, answer), nil
 }
 
 type packageViolations struct {
-	fresh      []judgeViolation
+	fresh      []violationGroup
 	accepted   int
 	uncompared []string
 }
 
-func (found *packageViolations) add(project lintProject, folder string) {
-	if project.Delta != nil {
-		found.accepted += project.Delta.ExistingViolations
-	}
+func (found *packageViolations) add(project lintProject, folder, file string) {
+	found.accepted += project.Newness.AcceptedViolations
+	var inPackage []judgeViolation
 	for _, violation := range project.Violations {
-		if violation.SourcePkg != folder || violation.accepted() {
-			continue
+		if violation.SourcePkg == folder {
+			inPackage = append(inPackage, violation)
 		}
-		if !project.compared() && !slices.Contains(found.uncompared, project.Name) {
+	}
+	for _, group := range groupViolations(inPackage) {
+		if !project.Newness.ViolationsCompared && !slices.Contains(found.uncompared, project.Name) {
 			found.uncompared = append(found.uncompared, project.Name)
 		}
-		if !slices.ContainsFunc(found.fresh, func(seen judgeViolation) bool {
-			return seen.Rule == violation.Rule && seen.SourcePkg == violation.SourcePkg && seen.TargetPkg == violation.TargetPkg
-		}) {
-			found.fresh = append(found.fresh, violation)
+		found.keep(group.aboutFirst(file))
+	}
+}
+
+func (found *packageViolations) keep(group violationGroup) {
+	position := slices.IndexFunc(found.fresh, func(seen violationGroup) bool { return seen.id == group.id })
+	if position < 0 {
+		found.fresh = append(found.fresh, group)
+		return
+	}
+	for _, message := range group.messages {
+		if !slices.Contains(found.fresh[position].messages, message) {
+			found.fresh[position].messages = append(found.fresh[position].messages, message)
 		}
 	}
 }
 
-func renderFileFindings(file string, found sortedFindings, violations packageViolations, includeAccepted bool, notice string) string {
+func renderFileFindings(file string, found sortedFindings, violations packageViolations, includeAccepted bool, notes string, incomplete, unlooked bool) string {
 	sortFindingsByPlace(found.fresh)
 	sortFindingsByPlace(found.accepted)
 	var builder strings.Builder
-	builder.WriteString(notice)
-	if len(found.uncompared) > 0 {
-		builder.WriteString(noBaselineNote(found.uncompared))
-	}
+	builder.WriteString(notes)
 	nothingFound := len(found.fresh) == 0 && len(found.accepted) == 0
 	switch {
-	case nothingFound && len(violations.fresh) == 0 && notice != "":
+	case nothingFound && len(violations.fresh) == 0 && incomplete:
 		fmt.Fprintf(&builder, "Nothing was reported for %s by the part of the analysis that ran.\n", file)
+	case nothingFound && len(violations.fresh) == 0 && unlooked:
 	case nothingFound && len(violations.fresh) == 0:
 		fmt.Fprintf(&builder, "No findings in %s", file)
 	case len(found.fresh) == 0:
-		builder.WriteString(noNewFindings(file, found, includeAccepted))
+		builder.WriteString(noNewFindings(file, found, includeAccepted, incomplete))
 	default:
 		builder.WriteString(newFindings(file, found))
 	}
 	builder.WriteString(acceptedFindings(found, includeAccepted))
 	if len(violations.fresh) > 0 {
 		title := "New architecture violations of its package"
-		if len(found.uncompared) > 0 && violations.accepted == 0 {
+		if len(violations.uncompared) > 0 && violations.accepted == 0 {
 			title = "Architecture violations of its package"
 		}
 		startBlock(&builder)
@@ -185,14 +216,18 @@ func renderFileFindings(file string, found sortedFindings, violations packageVio
 		startBlock(&builder)
 		fmt.Fprintf(&builder, "%s of its target already accepted.\n", plural(violations.accepted, "architecture violation"))
 	}
+	if len(found.elsewhere) > 0 {
+		startBlock(&builder)
+		fmt.Fprintf(&builder, "%s in other files of the same target: %s.\n", plural(len(found.elsewhere), "new finding"), strings.Join(filesOf(found.elsewhere), ", "))
+	}
 	return builder.String()
 }
 
-func noNewFindings(file string, found sortedFindings, includeAccepted bool) string {
+func noNewFindings(file string, found sortedFindings, includeAccepted, incomplete bool) string {
 	if len(found.accepted) == 0 {
-		return fmt.Sprintf("No new findings in %s", file)
+		return fmt.Sprintf("No new findings in %s%s", file, byThePartThatRan(incomplete))
 	}
-	text := fmt.Sprintf("No new findings in %s (%d already accepted)", file, len(found.accepted))
+	text := fmt.Sprintf("No new findings in %s (%d already accepted)%s", file, len(found.accepted), byThePartThatRan(incomplete))
 	if includeAccepted {
 		text += ":\n"
 	}
@@ -207,10 +242,11 @@ func newFindings(file string, found sortedFindings) string {
 	}
 	fmt.Fprintf(&builder, "# %s %s (%d)\n\n", title, file, len(found.fresh))
 	for _, finding := range found.fresh {
-		fmt.Fprintf(&builder, "Line %d: [%s] %s (%s:%s)", finding.Line, finding.Severity, finding.Message, finding.Tool, finding.RuleID)
+		fmt.Fprintf(&builder, "%s[%s] %s (%s:%s)", linePrefix(finding.Line), finding.Severity, finding.Message, finding.Tool, finding.RuleID)
 		if isBridge(finding.Provenance) {
 			builder.WriteString(" " + bridgeLabel)
 		}
+		writeProjects(&builder, finding)
 		builder.WriteString("\n")
 	}
 	return builder.String()
@@ -224,7 +260,9 @@ func acceptedFindings(found sortedFindings, includeAccepted bool) string {
 			fmt.Fprintf(&builder, "\nAlready accepted (%d):\n", len(found.accepted))
 		}
 		for _, finding := range found.accepted {
-			fmt.Fprintf(&builder, "Line %d: [%s] %s (%s:%s) [already accepted]\n", finding.Line, finding.Severity, finding.Message, finding.Tool, finding.RuleID)
+			fmt.Fprintf(&builder, "%s[%s] %s (%s:%s)", linePrefix(finding.Line), finding.Severity, finding.Message, finding.Tool, finding.RuleID)
+			writeProjects(&builder, finding)
+			builder.WriteString(" [already accepted]\n")
 		}
 	case len(found.accepted) > 0 && len(found.fresh) > 0:
 		fmt.Fprintf(&builder, "\n%d already accepted; include_accepted: true lists them.\n", len(found.accepted))
@@ -237,4 +275,22 @@ func startBlock(builder *strings.Builder) {
 		builder.WriteString("\n")
 	}
 	builder.WriteString("\n")
+}
+
+func linePrefix(line int) string {
+	if line == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Line %d: ", line)
+}
+
+func filesOf(findings []lintFinding) []string {
+	var files []string
+	for _, finding := range findings {
+		if !slices.Contains(files, finding.FilePath) {
+			files = append(files, finding.FilePath)
+		}
+	}
+	slices.Sort(files)
+	return files
 }

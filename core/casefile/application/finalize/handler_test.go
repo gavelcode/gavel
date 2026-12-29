@@ -37,7 +37,7 @@ import (
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 
 func newHandler(cfRepo *fakeCaseFileRepo, env *environment, opts ...finalize.HandlerOption) *finalize.Handler {
-	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(env.projects))
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(env.projects)))
 	recorder := recordbaseline.NewHandler(cfRepo, policies, env.baselines)
 	return finalize.NewHandler(cfRepo, policies, env.baselines, recorder, opts...)
 }
@@ -91,6 +91,7 @@ func TestExecuteSurfacesPreviousCoverageFromBaseline(t *testing.T) {
 
 	require.NotNil(t, result.Delta.PreviousCoveragePercent)
 	assert.InDelta(t, 80.0, *result.Delta.PreviousCoveragePercent, 0.001)
+	assert.True(t, result.Delta.BaselineHasFiles)
 	require.Len(t, result.Delta.PreviousFileCoverage, 1)
 	assert.Equal(t, "a.go", result.Delta.PreviousFileCoverage[0].FilePath)
 	assert.Equal(t, []int{1, 2}, result.Delta.PreviousFileCoverage[0].Covered)
@@ -136,6 +137,20 @@ func TestExecuteArchDeltaIncludedInResult(t *testing.T) {
 	assert.True(t, result.Delta.HasArchPrevious)
 }
 
+func TestExecuteABaselineThatKnowsOnlyViolationsIsAPreviousButNotOfTheFindings(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	kept := mustViolation(t, "layer", "api", "domain", "forbidden import")
+	env.baseline(t, project, "main", nil, []string{kept.ID()}, nil, nil)
+	env.seed(t, project)
+
+	result := executeFinalizeOutcome(t, env, project, caseFileWithArchitectureEvidence(t, project, kept))
+
+	assert.True(t, result.Delta.HasPrevious, "there is a baseline")
+	assert.False(t, result.Delta.HasPreviousFindings, "but it knows no finding")
+	assert.True(t, result.Delta.HasArchPrevious)
+}
+
 func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
@@ -150,7 +165,7 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	require.NoError(t, err)
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	now := time.Now().UTC()
@@ -184,6 +199,8 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	assert.Equal(t, "failed", bySubtype[evidence.SubtypeArchitecture.String()].State)
 	assert.True(t, bySubtype[evidence.SubtypeCoverage.String()].WasNotEvaluated(), "the coverage rule is not evaluated by a run that collected no coverage")
 	assert.Equal(t, "not_evaluated", bySubtype[evidence.SubtypeCoverage.String()].State)
+	assert.True(t, bySubtype[evidence.SubtypeArchitecture.String()].FailedForWhatIsNew, "new violations are what the architecture rule counts")
+	assert.False(t, bySubtype[evidence.SubtypeCoverage.String()].FailedForWhatIsNew)
 	assert.True(t, bySubtype[evidence.SubtypeCoverage.String()].Passed, "a ruling not evaluated keeps passed for older readers")
 }
 
@@ -193,8 +210,8 @@ func TestExecuteAbsoluteSkipsDeltaAndBaseline(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing"}, nil, nil, nil)
-	gate := mustFailingGate()
-	project.EnforceGate(gate, time.Now())
+	gate := mustFailingGate(t)
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"}, casefileagg.Absolute())
@@ -231,7 +248,7 @@ func mustCaseFileWithFindings(t *testing.T, projectID projectvo.ProjectID, branc
 	require.NoError(t, err)
 
 	{
-		var findings []finding.Finding
+		findings := make([]finding.Finding, 0, len(fingerprints))
 		for _, fp := range fingerprints {
 			fpID, err := finding.NewFingerprintID(fp)
 			require.NoError(t, err)
@@ -249,18 +266,18 @@ func mustCaseFileWithFindings(t *testing.T, projectID projectvo.ProjectID, branc
 	return caseF
 }
 
-func mustCaseFileWithCoverage(t *testing.T, projectID projectvo.ProjectID, branch string, fingerprints []string, coveragePct float64) casefileagg.CaseFile {
+func mustCaseFileWithCoverage(t *testing.T, projectID projectvo.ProjectID, branch string, fingerprints []string, coveragePct float64, opts ...casefileagg.Option) casefileagg.CaseFile {
 	t.Helper()
 	now := time.Now().UTC()
 	commitSHA3, err := casefilevo.NewCommitSHA("abc123")
 	require.NoError(t, err)
 	branch3, err := casefilevo.NewBranch(branch)
 	require.NoError(t, err)
-	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA3, branch3, now, now)
+	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA3, branch3, now, now, opts...)
 	require.NoError(t, err)
 
 	if len(fingerprints) > 0 {
-		var findings []finding.Finding
+		findings := make([]finding.Finding, 0, len(fingerprints))
 		for _, fp := range fingerprints {
 			fpID, err := finding.NewFingerprintID(fp)
 			require.NoError(t, err)
@@ -309,7 +326,8 @@ func TestExecuteMergesTheCoverageOfEveryCoverageEvidence(t *testing.T) {
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	assert.InDelta(t, 50.0, result.Counters.CoveragePercent, 0.001)
+	require.NotNil(t, result.Counters.CoveragePercent)
+	assert.InDelta(t, 50.0, *result.Counters.CoveragePercent, 0.001)
 }
 
 func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
@@ -324,7 +342,7 @@ func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
@@ -354,7 +372,7 @@ func TestExecuteMinResolvedPassesWhenAboveThreshold(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
@@ -383,7 +401,7 @@ func TestExecuteCoverageMinDeltaFailsWhenCoverageDrops(t *testing.T) {
 	prevCov := 80.0
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", nil, nil, &prevCov, nil)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", nil, 75.0)
@@ -414,7 +432,7 @@ func TestExecuteCoverageMinDeltaPassesWhenCoverageSame(t *testing.T) {
 	prevCov := 80.0
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", nil, nil, &prevCov, nil)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", nil, 80.0)
@@ -562,7 +580,7 @@ func mustCaseFileWithDuplicateFindings(t *testing.T, projectID projectvo.Project
 	require.NoError(t, err)
 
 	for i, fps := range [][]string{fps1, fps2} {
-		var findings []finding.Finding
+		findings := make([]finding.Finding, 0, len(fps))
 		for _, fp := range fps {
 			fpID, err := finding.NewFingerprintID(fp)
 			require.NoError(t, err)
@@ -580,9 +598,12 @@ func mustCaseFileWithDuplicateFindings(t *testing.T, projectID projectvo.Project
 	return caseF
 }
 
-func mustFailingGate() gatepolicy.Policy {
-	rule, _ := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
-	gate, _ := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+func mustFailingGate(t *testing.T) gatepolicy.Policy {
+	t.Helper()
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
+	require.NoError(t, err)
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
 	return gate
 }
 
@@ -717,6 +738,32 @@ func TestExecuteExtractsArchIDsFromEvidence(t *testing.T) {
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 }
 
+func TestExecuteCountsTheViolationsByIdentityNotByFile(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp"})
+	now := time.Now().UTC()
+	content, err := architecture.NewContent([]architecture.Violation{
+		mustViolation(t, "layer", "api", "domain", "a.go imports domain"),
+		mustViolation(t, "layer", "api", "domain", "b.go imports domain"),
+		mustViolation(t, "layer", "web", "domain", "c.go imports domain"),
+	})
+	require.NoError(t, err)
+	archEv, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, now)
+	require.NoError(t, err)
+	require.NoError(t, caseF.AddEvidence(archEv, now))
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
+
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.Counters.ViolationsCount)
+}
+
 func mustViolation(t *testing.T, rule, sourcePkg, targetPkg, message string) architecture.Violation {
 	t.Helper()
 	v, err := architecture.NewViolation(rule, sourcePkg, targetPkg, message)
@@ -792,7 +839,7 @@ func TestExecuteUnmeasuredCoverageFailsTheCoverageRule(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			env := newEnvironment()
 			project := mustProject(t, "test", "test", "//test/...")
-			project.EnforceGate(coverageGate(t), time.Now())
+			projecttest.EnforceGate(t, &project, coverageGate(t), time.Now())
 			env.seed(t, project)
 
 			result := executeUnmeasured(t, project, env, opts...)
@@ -843,7 +890,7 @@ func TestExecuteFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 }
 
 func executeFinalizeOutcome(t *testing.T, env *environment, project projectagg.Project, caseF casefileagg.CaseFile) finalize.Result {
@@ -883,4 +930,64 @@ func TestExecuteAPreviousCleanBaselineWithKnownViolationsCountsAsPrevious(t *tes
 	result := executeFinalize(t, env, project)
 
 	assert.True(t, result.Delta.HasPrevious)
+}
+
+func TestExecuteDoesNotCountCoverageThatWasNotMeasuredAsZero(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+
+	result := executeUnmeasured(t, project, env)
+
+	assert.Nil(t, result.Counters.CoveragePercent)
+}
+
+func scopeOver(t *testing.T, pattern string) projectvo.Scope {
+	t.Helper()
+	parsed, err := projectvo.NewTargetPattern(pattern)
+	require.NoError(t, err)
+	scope, err := projectvo.NewScope(parsed, nil)
+	require.NoError(t, err)
+	return scope
+}
+
+func TestExecuteSaysNoChangeOfCoverageWhenTheBaselineMeasuredAnotherScope(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	narrow := casefiletest.Measured(t, 66.0).MeasuredOver(scopeOver(t, "//test/a/..."))
+	casefiletest.SeedBaseline(t, env.baselines, testTenant, project.ID(), "main", standing.New(casefiletest.Findings([]string{"fp-1"}), casefiletest.Violations(nil), narrow))
+	env.seed(t, project)
+	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1"}, 40, casefileagg.LookingAt(scopeOver(t, "//test/...")))
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
+
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.Delta.CoverageChange, "a baseline over another scope has no lines to compare")
+	assert.Equal(t, "the baseline measured another scope", result.Delta.WhyNoCoverageChange)
+	assert.Empty(t, result.Delta.PreviousFileCoverage, "the files of another scope are not the files of this run")
+	assert.False(t, result.Delta.BaselineHasFiles)
+}
+
+func TestExecuteSaysTheChangeOfCoverageWhenBothMeasuredTheSameScope(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	same := casefiletest.Measured(t, 66.0).MeasuredOver(scopeOver(t, "//test/..."))
+	casefiletest.SeedBaseline(t, env.baselines, testTenant, project.ID(), "main", standing.New(casefiletest.Findings([]string{"fp-1"}), casefiletest.Violations(nil), same))
+	env.seed(t, project)
+	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1"}, 40, casefileagg.LookingAt(scopeOver(t, "//test/...")))
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
+
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	require.NotNil(t, result.Delta.CoverageChange)
+	assert.InDelta(t, -26.0, *result.Delta.CoverageChange, 0.001)
+	assert.Empty(t, result.Delta.WhyNoCoverageChange)
 }

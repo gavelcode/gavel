@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/project/application/getid"
 	"github.com/usegavel/gavel/core/project/application/getkeys"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -62,7 +63,7 @@ func (r *Resolver) IDsOf(ctx context.Context, tenantID tenant.TenantID, keys []p
 		}
 		id, err := projectvo.ParseProjectID(result.ID)
 		if err != nil {
-			return nil, fmt.Errorf("id of project %q: %w", key, err)
+			return nil, database.Unreadable("project "+key.String(), fmt.Errorf("id: %w", err))
 		}
 		found[key.String()] = id
 	}

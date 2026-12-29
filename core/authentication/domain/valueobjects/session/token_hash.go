@@ -32,6 +32,8 @@ func HashToken(token Token) TokenHash {
 	return TokenHash{value: hex.EncodeToString(sum[:])}
 }
 
+func (h TokenHash) IsZero() bool { return h.value == "" }
+
 func (h TokenHash) String() string { return h.value }
 
 func (h TokenHash) Equal(other TokenHash) bool { return h.value == other.value }

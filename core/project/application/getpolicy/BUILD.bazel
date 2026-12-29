@@ -4,6 +4,7 @@ go_library(
     name = "getpolicy",
     srcs = [
         "errors.go",
+        "finder.go",
         "gate_rules.go",
         "handler.go",
         "query.go",
@@ -15,7 +16,6 @@ go_library(
     deps = [
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
-        "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",
     ],

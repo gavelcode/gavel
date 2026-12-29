@@ -191,6 +191,13 @@ func TestExecuteDoesNotFindWhoBelongsToAnotherOrganization(t *testing.T) {
 	assert.ErrorIs(t, err, user.ErrUserNotFound)
 }
 
+func TestNewCommandTellsTheCallerToSendARoleAStateOrBoth(t *testing.T) {
+	_, err := changemember.NewCommand(uuid.NewString(), uuid.NewString(), nil, nil, testTime)
+
+	require.ErrorIs(t, err, changemember.ErrInvalidCommand)
+	assert.Contains(t, err.Error(), "send a role, is_active or both")
+}
+
 func TestNewCommandRefusesWhatCannotBeDone(t *testing.T) {
 	tenantID, userID := uuid.NewString(), uuid.NewString()
 	for name, build := range map[string]func() error{

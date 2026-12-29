@@ -297,3 +297,25 @@ func TestPackagesNamedLikeNpmScopesRoutesAndGroupsKeepTheirFilesInTheFilterToo(t
 		})
 	}
 }
+
+func TestOfTargetsReadsTheExcludesMarkedWithAMinus(t *testing.T) {
+	scope, err := targetscope.OfTargets([]string{"//payments/...", "-//payments/gen/..."})
+
+	require.NoError(t, err)
+	assert.True(t, scope.HasFile("payments/app/a.go", nil))
+	assert.False(t, scope.HasFile("payments/gen/g.go", nil))
+}
+
+func TestOfTargetsRefusesATargetThatIsNotALabel(t *testing.T) {
+	_, err := targetscope.OfTargets([]string{"payments"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "payments")
+}
+
+func TestOfTargetsWithoutAnyTargetHasNothing(t *testing.T) {
+	scope, err := targetscope.OfTargets(nil)
+
+	require.NoError(t, err)
+	assert.False(t, scope.HasFile("a.go", nil))
+}

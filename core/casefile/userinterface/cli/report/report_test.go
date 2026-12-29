@@ -52,9 +52,10 @@ func (failingWriter) Write([]byte) (int, error) {
 
 func runReport(workspace string, publisher reportchecks.Publisher, arguments ...string) (string, error) {
 	command := report.NewCommand(
-		verdictfile.Store{},
 		func() (string, error) { return workspace, nil },
-		func(string, string) (reportchecks.Publisher, error) { return publisher, nil },
+		func(string, string) (*reportchecks.Handler, error) {
+			return reportchecks.NewHandler(verdictfile.Store{}, publisher), nil
+		},
 	)
 	var output bytes.Buffer
 	command.SetOut(&output)
@@ -72,12 +73,12 @@ func writeVerdict(t *testing.T, workspace, project, content string) {
 }
 
 func TestNewCommandUsesReportVerb(t *testing.T) {
-	command := report.NewCommand(nil, nil, nil)
+	command := report.NewCommand(nil, nil)
 	assert.Equal(t, "report", command.Use)
 }
 
 func TestNewCommandRegistersEverySpecFlag(t *testing.T) {
-	command := report.NewCommand(nil, nil, nil)
+	command := report.NewCommand(nil, nil)
 	for _, name := range []string{
 		"to", "github-token", "repo", "commit", "check-name", "new-only", "project",
 	} {
@@ -143,7 +144,18 @@ func TestReportReportsEveryProjectOfTheCommitOfTheNewestRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion, "a failed project of the commit must not end in a green check")
 	assert.ElementsMatch(t, []string{"core", "cli"}, projectNames(publisher.received), "the project of an earlier run must not be in the report")
-	assert.Contains(t, output, "Reported 2 project(s)")
+	assert.Equal(t, "Reported 2 project(s) to github-checks: u (the check failed)\n", output)
+}
+
+func TestReportSaysThatTheCheckPassedWhenItDid(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
+
+	output, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
+
+	require.NoError(t, err)
+	assert.Equal(t, "Reported 1 project(s) to github-checks: u (the check passed)\n", output)
 }
 
 func TestReportFailsTheCheckWhenAVerdictCannotBeRead(t *testing.T) {
@@ -243,10 +255,9 @@ func TestReportPropagatesWarningWriteError(t *testing.T) {
 	writeVerdict(t, workspace, "web", `{ not json`)
 
 	command := report.NewCommand(
-		verdictfile.Store{},
 		func() (string, error) { return workspace, nil },
-		func(string, string) (reportchecks.Publisher, error) {
-			return &fakePublisher{result: reportchecks.Published{URL: "u"}}, nil
+		func(string, string) (*reportchecks.Handler, error) {
+			return reportchecks.NewHandler(verdictfile.Store{}, &fakePublisher{result: reportchecks.Published{URL: "u"}}), nil
 		},
 	)
 	command.SetOut(failingWriter{})
@@ -261,10 +272,9 @@ func TestReportPropagatesFinalWriteError(t *testing.T) {
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
 
 	command := report.NewCommand(
-		verdictfile.Store{},
 		func() (string, error) { return workspace, nil },
-		func(string, string) (reportchecks.Publisher, error) {
-			return &fakePublisher{result: reportchecks.Published{URL: "u"}}, nil
+		func(string, string) (*reportchecks.Handler, error) {
+			return reportchecks.NewHandler(verdictfile.Store{}, &fakePublisher{result: reportchecks.Published{URL: "u"}}), nil
 		},
 	)
 	command.SetOut(failingWriter{})
@@ -274,14 +284,13 @@ func TestReportPropagatesFinalWriteError(t *testing.T) {
 	require.Error(t, command.Execute())
 }
 
-func TestReportValidatesPublisherBeforeTouchingWorkspace(t *testing.T) {
+func TestReportBuildsItsUseCaseBeforeTouchingWorkspace(t *testing.T) {
 	command := report.NewCommand(
-		verdictfile.Store{},
 		func() (string, error) {
 			t.Fatal("workspace resolved before the publisher was validated")
 			return "", nil
 		},
-		func(string, string) (reportchecks.Publisher, error) {
+		func(string, string) (*reportchecks.Handler, error) {
 			return nil, errors.New("bad config")
 		},
 	)
@@ -305,9 +314,10 @@ func TestReportErrorsWhenProjectHasNoVerdict(t *testing.T) {
 
 func TestReportPropagatesWorkspaceError(t *testing.T) {
 	command := report.NewCommand(
-		verdictfile.Store{},
 		func() (string, error) { return "", errors.New("no workspace") },
-		func(string, string) (reportchecks.Publisher, error) { return &fakePublisher{}, nil },
+		func(string, string) (*reportchecks.Handler, error) {
+			return reportchecks.NewHandler(verdictfile.Store{}, &fakePublisher{}), nil
+		},
 	)
 	command.SetOut(&bytes.Buffer{})
 	command.SetArgs([]string{"--repo=o/r", "--github-token=tok"})
@@ -398,4 +408,15 @@ func TestReportTreatsANegativePullRequestAsNone(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, 0, publisher.commentedPR)
+}
+
+func TestReport_AnOptionGivenEmptyIsRefusedNotReadAsEverything(t *testing.T) {
+	for _, flag := range []string{"--project", "--commit"} {
+		t.Run(flag, func(t *testing.T) {
+			_, err := runReport(t.TempDir(), &fakePublisher{}, flag, "")
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), flag+" was given empty")
+		})
+	}
 }

@@ -54,7 +54,7 @@ func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobject
 		return Project{}, fmt.Errorf("%w: name must not be empty", valueobjects.ErrInvalidProject)
 	}
 	if targetPattern.IsZero() {
-		return Project{}, fmt.Errorf("%w: targetPattern must not be empty", valueobjects.ErrInvalidProject)
+		return Project{}, fmt.Errorf("%w: target_pattern must not be empty", valueobjects.ErrInvalidProject)
 	}
 	if registeredAt.IsZero() {
 		return Project{}, fmt.Errorf("%w: registeredAt must not be zero", valueobjects.ErrInvalidProject)
@@ -108,6 +108,9 @@ func ReconstituteProject(
 	if err := checkFormerBranches(formerDefaultBranches, branch); err != nil {
 		return Project{}, err
 	}
+	if slices.ContainsFunc(languages, language.Language.IsZero) {
+		return Project{}, fmt.Errorf("%w: a stored language must not be empty", valueobjects.ErrInvalidProject)
+	}
 	if version < 1 {
 		return Project{}, fmt.Errorf("%w: a stored project has a version of at least 1, got %d", valueobjects.ErrInvalidProject, version)
 	}
@@ -121,12 +124,15 @@ func ReconstituteProject(
 		formerBranches: slices.Clone(formerDefaultBranches),
 		languages:      distinctLanguages(languages),
 		gatePolicy:     gatePolicy,
-		gateDecided:    gateDecided || len(gatePolicy.Rules()) > 0,
+		gateDecided:    gatePolicy.GateDecided(gateDecided),
 		version:        version,
 	}, nil
 }
 
 func (p *Project) AdoptLanguages(languages []language.Language, occurredAt time.Time) (bool, error) {
+	if occurredAt.IsZero() {
+		return false, errNoMoment
+	}
 	if slices.ContainsFunc(languages, language.Language.IsZero) {
 		return false, fmt.Errorf("%w: a language must not be empty", valueobjects.ErrInvalidProject)
 	}
@@ -139,25 +145,33 @@ func (p *Project) AdoptLanguages(languages []language.Language, occurredAt time.
 	return true, nil
 }
 
-func (p *Project) EnforceGate(policy gatepolicy.Policy, occurredAt time.Time) bool {
+func (p *Project) EnforceGate(policy gatepolicy.Policy, occurredAt time.Time) (bool, error) {
+	if occurredAt.IsZero() {
+		return false, errNoMoment
+	}
 	decided := !p.gateDecided
 	p.gateDecided = true
 	if p.gatePolicy.Equal(policy) {
-		return decided
+		return decided, nil
 	}
 	p.gatePolicy = policy
 	p.events = append(p.events, NewQualityGateUpdated(p.id, occurredAt))
-	return true
+	return true, nil
 }
 
 func (p *Project) AdoptInitialGate(policy gatepolicy.Policy, occurredAt time.Time) error {
 	if len(policy.Rules()) == 0 {
 		return fmt.Errorf("%w: an initial gate needs at least one rule", valueobjects.ErrInvalidProject)
 	}
+	if occurredAt.IsZero() {
+		return errNoMoment
+	}
 	if p.gateDecided {
 		return ErrGateAlreadySet
 	}
-	p.EnforceGate(policy, occurredAt)
+	if _, err := p.EnforceGate(policy, occurredAt); err != nil {
+		return fmt.Errorf("enforce the initial gate: %w", err)
+	}
 	return nil
 }
 
@@ -166,6 +180,9 @@ func (p Project) GateDecided() bool { return p.gateDecided }
 func (p *Project) FollowDefaultBranch(branch valueobjects.Branch, occurredAt time.Time) (bool, error) {
 	if branch.IsZero() {
 		return false, fmt.Errorf("%w: branch must not be empty", valueobjects.ErrInvalidProject)
+	}
+	if occurredAt.IsZero() {
+		return false, errNoMoment
 	}
 	if p.defaultBranch.Equal(branch) {
 		return false, nil

@@ -39,14 +39,14 @@ func TestProjectSearchFinderMatchesByNameOrKey(t *testing.T) {
 	byKey := saveProjectOf(t, connection, testTenantID, "payments-web", "Storefront")
 	saveProjectOf(t, connection, testTenantID, "unrelated", "Unrelated")
 
-	matches, err := projectpostgres.NewProjectSearchFinder(connection).Find(context.Background(), testTenantID, "Payments Service", 10)
+	matches, err := projectpostgres.NewProjectSearchFinder(connection).FindOrderedByName(context.Background(), testTenantID, "Payments Service", 10)
 	require.NoError(t, err)
 	require.Len(t, matches, 1)
 	assert.Equal(t, byName.ID().String(), matches[0].ID)
 	assert.Equal(t, "svc-a", matches[0].Key)
 	assert.Equal(t, "Payments Service", matches[0].Name)
 
-	matches, err = projectpostgres.NewProjectSearchFinder(connection).Find(context.Background(), testTenantID, "payments-web", 10)
+	matches, err = projectpostgres.NewProjectSearchFinder(connection).FindOrderedByName(context.Background(), testTenantID, "payments-web", 10)
 	require.NoError(t, err)
 	require.Len(t, matches, 1)
 	assert.Equal(t, byKey.ID().String(), matches[0].ID)
@@ -59,13 +59,13 @@ func TestProjectSearchFinderNeverReturnsAnotherTenantsProjects(t *testing.T) {
 	mine := saveProjectOf(t, connection, testTenantID, "payments-mine", "Payments Mine")
 	finder := projectpostgres.NewProjectSearchFinder(connection)
 
-	matches, err := finder.Find(context.Background(), testTenantID, "ayments", 10)
+	matches, err := finder.FindOrderedByName(context.Background(), testTenantID, "ayments", 10)
 
 	require.NoError(t, err)
 	require.Len(t, matches, 1)
 	assert.Equal(t, mine.ID().String(), matches[0].ID)
 
-	matches, err = projectpostgres.NewProjectSearchFinder(connection).Find(context.Background(), tenant.NewTenantID(uuid.New()), "ayments", 10)
+	matches, err = projectpostgres.NewProjectSearchFinder(connection).FindOrderedByName(context.Background(), tenant.NewTenantID(uuid.New()), "ayments", 10)
 	require.NoError(t, err)
 	assert.Empty(t, matches)
 }
@@ -77,12 +77,12 @@ func TestProjectSearchFinderTreatsLikeWildcardsAsText(t *testing.T) {
 	saveProjectOf(t, connection, testTenantID, "esc-other", "AXBXC")
 	finder := projectpostgres.NewProjectSearchFinder(connection)
 
-	matches, err := finder.Find(context.Background(), testTenantID, "100%", 10)
+	matches, err := finder.FindOrderedByName(context.Background(), testTenantID, "100%", 10)
 	require.NoError(t, err)
 	require.Len(t, matches, 1)
 	assert.Equal(t, "100% Coverage", matches[0].Name)
 
-	matches, err = finder.Find(context.Background(), testTenantID, "A_B", 10)
+	matches, err = finder.FindOrderedByName(context.Background(), testTenantID, "A_B", 10)
 	require.NoError(t, err)
 	require.Len(t, matches, 1)
 	assert.Equal(t, "A_B_C", matches[0].Name)
@@ -94,7 +94,7 @@ func TestProjectSearchFinderOrdersByNameAndStopsAtTheLimit(t *testing.T) {
 	saveProjectOf(t, connection, testTenantID, "lim-a", "Limit A")
 	saveProjectOf(t, connection, testTenantID, "lim-b", "Limit B")
 
-	matches, err := projectpostgres.NewProjectSearchFinder(connection).Find(context.Background(), testTenantID, "Limit", 2)
+	matches, err := projectpostgres.NewProjectSearchFinder(connection).FindOrderedByName(context.Background(), testTenantID, "Limit", 2)
 
 	require.NoError(t, err)
 	require.Len(t, matches, 2)
@@ -107,7 +107,7 @@ func TestProjectSearchFinderFailsOnACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := projectpostgres.NewProjectSearchFinder(connection).Find(ctx, testTenantID, "anything", 10)
+	_, err := projectpostgres.NewProjectSearchFinder(connection).FindOrderedByName(ctx, testTenantID, "anything", 10)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "search projects")
@@ -117,9 +117,9 @@ func TestProjectSearchFinderIgnoresTheCaseOfWhatWasTyped(t *testing.T) {
 	connection := setupDB(t)
 	saveProjectOf(t, connection, testTenantID, "payments-web", "Payments Service")
 
-	byName, err := projectpostgres.NewProjectSearchFinder(connection).Find(context.Background(), testTenantID, "PAYMENTS service", 10)
+	byName, err := projectpostgres.NewProjectSearchFinder(connection).FindOrderedByName(context.Background(), testTenantID, "PAYMENTS service", 10)
 	require.NoError(t, err)
-	byKey, err := projectpostgres.NewProjectSearchFinder(connection).Find(context.Background(), testTenantID, "Payments-WEB", 10)
+	byKey, err := projectpostgres.NewProjectSearchFinder(connection).FindOrderedByName(context.Background(), testTenantID, "Payments-WEB", 10)
 	require.NoError(t, err)
 
 	assert.Len(t, byName, 1)

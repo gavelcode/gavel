@@ -1,11 +1,13 @@
 package httpx_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 )
@@ -52,7 +54,7 @@ func TestNotFound(t *testing.T) {
 func TestWriteProblem(t *testing.T) {
 	rec := httptest.NewRecorder()
 
-	httpx.WriteProblem(rec, http.StatusForbidden, "access denied")
+	require.NoError(t, httpx.WriteProblem(rec, http.StatusForbidden, "access denied"))
 
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
@@ -63,8 +65,20 @@ func TestWriteProblem(t *testing.T) {
 func TestWriteProblemEmptyDetail(t *testing.T) {
 	rec := httptest.NewRecorder()
 
-	httpx.WriteProblem(rec, http.StatusInternalServerError, "")
+	require.NoError(t, httpx.WriteProblem(rec, http.StatusInternalServerError, ""))
 
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.Contains(t, rec.Body.String(), "Internal Server Error")
+}
+
+type goneClient struct{ header http.Header }
+
+func (c *goneClient) Header() http.Header       { return c.header }
+func (c *goneClient) WriteHeader(int)           {}
+func (c *goneClient) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+func TestWriteProblemReturnsTheErrorOfAClientThatLeft(t *testing.T) {
+	err := httpx.WriteProblem(&goneClient{header: http.Header{}}, http.StatusNotFound, "no such thing")
+
+	require.ErrorContains(t, err, "broken pipe")
 }

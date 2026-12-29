@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func findingWith(t *testing.T, fingerprint string) finding.Finding {
@@ -342,4 +343,78 @@ func TestAnEmptyReferenceKnewNoKind(t *testing.T) {
 
 	assert.False(t, compared.ReferenceKnew(evidence.SubtypeCodeQuality))
 	assert.False(t, compared.ReferenceKnew(evidence.SubtypeArchitecture))
+}
+
+func TestHasPreviousFindingsIsTrueOnlyWhenTheReferenceKnewFindings(t *testing.T) {
+	current := currentWithAddedFindingAndNoViolation()
+
+	knowsFindings := comparison.Between(standingOf([]string{"kept"}, standing.UnknownViolations(), standing.Unmeasured()), current)
+	knowsViolationsOnly := comparison.Between(standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"old"}), standing.Unmeasured()), current)
+	empty := comparison.Between(standing.Standing{}, current)
+
+	assert.True(t, knowsFindings.HasPreviousFindings())
+	assert.True(t, knowsViolationsOnly.HasPrevious())
+	assert.False(t, knowsViolationsOnly.HasPreviousFindings())
+	assert.False(t, empty.HasPreviousFindings())
+}
+
+func scopedCoverage(t *testing.T, percent float64, pattern string, excludes ...string) standing.Coverage {
+	t.Helper()
+	parsed, err := projectvo.NewTargetPattern(pattern)
+	require.NoError(t, err)
+	excluded := make([]projectvo.TargetPattern, 0, len(excludes))
+	for _, each := range excludes {
+		exclude, err := projectvo.NewTargetPattern(each)
+		require.NoError(t, err)
+		excluded = append(excluded, exclude)
+	}
+	scope, err := projectvo.NewScope(parsed, excluded)
+	require.NoError(t, err)
+	return coverageOf(t, percent).MeasuredOver(scope)
+}
+
+func TestCoverageIsComparedOnlyWithThatOfTheSameScope(t *testing.T) {
+	standingOfCoverage := func(coverage standing.Coverage) standing.Standing {
+		return standingOf(nil, standing.UnknownViolations(), coverage)
+	}
+	whole := scopedCoverage(t, 60, "//core/...")
+
+	_, comparable := comparison.Between(standingOfCoverage(whole), standingOfCoverage(scopedCoverage(t, 40, "//core/...", "//core/gen/..."))).CoverageChange()
+	assert.False(t, comparable, "other excludes")
+	_, comparable = comparison.Between(standingOfCoverage(whole), standingOfCoverage(scopedCoverage(t, 40, "//core/casefile/..."))).CoverageChange()
+	assert.False(t, comparable, "other pattern")
+	change, comparable := comparison.Between(standingOfCoverage(whole), standingOfCoverage(scopedCoverage(t, 40, "//core/..."))).CoverageChange()
+	assert.True(t, comparable)
+	assert.InDelta(t, -20, change, 0.001)
+	_, comparable = comparison.Between(standingOfCoverage(coverageOf(t, 60)), standingOfCoverage(scopedCoverage(t, 40, "//core/..."))).CoverageChange()
+	assert.True(t, comparable, "a baseline written before scopes were kept is compared as it always was")
+}
+
+func TestCoverageChangeSaysWhyItIsNotKnown(t *testing.T) {
+	standingOfCoverage := func(coverage standing.Coverage) standing.Standing {
+		return standingOf(nil, standing.UnknownViolations(), coverage)
+	}
+
+	other := comparison.Between(standingOfCoverage(scopedCoverage(t, 60, "//core/...")), standingOfCoverage(scopedCoverage(t, 40, "//core/casefile/...")))
+	without := comparison.Between(standingOfCoverage(standing.Unmeasured()), standingOfCoverage(scopedCoverage(t, 40, "//core/...")))
+
+	assert.Equal(t, "the baseline measured another scope", other.WhyCoverageChangeIsUnknown())
+	assert.Equal(t, "the baseline has no coverage", without.WhyCoverageChangeIsUnknown())
+}
+
+func TestAComparisonSaysWhetherWhatWasFixedIsKnownAndWhyNot(t *testing.T) {
+	reference, current := referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation()
+
+	whole := comparison.Between(reference, current)
+	partial := comparison.Between(reference, current, comparison.OverPartOfTheProject())
+	incomplete := comparison.Between(reference, current.OfAnIncompleteAnalysis())
+	both := comparison.Between(reference, current.OfAnIncompleteAnalysis(), comparison.OverPartOfTheProject())
+
+	assert.True(t, whole.ResolvedAreKnown())
+	assert.Empty(t, whole.WhyResolvedAreUnknown())
+	assert.False(t, partial.ResolvedAreKnown())
+	assert.Equal(t, "the run is over part of the project", partial.WhyResolvedAreUnknown())
+	assert.False(t, incomplete.ResolvedAreKnown())
+	assert.Equal(t, "the analysis is incomplete", incomplete.WhyResolvedAreUnknown())
+	assert.Equal(t, "the analysis is incomplete", both.WhyResolvedAreUnknown())
 }

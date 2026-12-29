@@ -19,6 +19,9 @@ const defaultUser: User = {
 const defaultAuth: AuthState = {
   user: defaultUser,
   loading: false,
+  endReason: null,
+  unreachable: false,
+  retry: () => {},
   login: async () => {},
   logout: async () => {},
   sessionEnded: () => {},

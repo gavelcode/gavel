@@ -14,7 +14,9 @@ import (
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	"github.com/usegavel/gavel/core/pleading/pleadingtest"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type fixture struct {
@@ -27,7 +29,7 @@ func newFixture(t *testing.T) fixture {
 	t.Helper()
 	repository := pleadingtest.NewRepository()
 	runs := &fakeRuns{run: pleadingtest.Run(t, "abc123", "feature", pleadingtest.Moment), judged: true}
-	return fixture{repository: repository, runs: runs, handler: file.NewHandler(repository, runs)}
+	return fixture{repository: repository, runs: runs, handler: file.NewHandler(repository, runs, &fakeProjects{})}
 }
 
 func commandWith(t *testing.T, number int, title, commit string) file.Command {
@@ -45,8 +47,9 @@ func (f fixture) stored(t *testing.T, cmd file.Command) pleadingagg.Pleading {
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { file.NewHandler(nil, &fakeRuns{}) })
-	assert.Panics(t, func() { file.NewHandler(pleadingtest.NewRepository(), nil) })
+	assert.Panics(t, func() { file.NewHandler(nil, &fakeRuns{}, &fakeProjects{}) })
+	assert.Panics(t, func() { file.NewHandler(pleadingtest.NewRepository(), nil, &fakeProjects{}) })
+	assert.Panics(t, func() { file.NewHandler(pleadingtest.NewRepository(), &fakeRuns{}, nil) })
 }
 
 func TestExecuteFilesAPleadingAndAnswersTheIdThatIsStored(t *testing.T) {
@@ -239,7 +242,7 @@ func TestExecuteFilingManyAtOnceStoresOneAndEveryoneHearsItsId(t *testing.T) {
 func TestExecuteFilesAndAmendsAPullRequestWhoseRunWasRecordedUnderHEAD(t *testing.T) {
 	repository := pleadingtest.NewRepository()
 	runs := &fakeRuns{run: pleadingtest.Run(t, "abc123", "HEAD", pleadingtest.Moment), judged: true}
-	handler := file.NewHandler(repository, runs)
+	handler := file.NewHandler(repository, runs, &fakeProjects{})
 	first, err := file.NewCommand(pleadingtest.Tenant.String(), projectText, 5, "First", "alice", "feature", "main", "abc123", "HEAD")
 	require.NoError(t, err)
 	second, err := file.NewCommand(pleadingtest.Tenant.String(), projectText, 5, "Second", "alice", "feature", "main", "abc123", "HEAD")
@@ -257,4 +260,38 @@ func TestExecuteFilesAndAmendsAPullRequestWhoseRunWasRecordedUnderHEAD(t *testin
 	require.NoError(t, err)
 	assert.Equal(t, "HEAD", stored.Run().Branch().String())
 	assert.Equal(t, "feature", stored.Proposal().Source().String())
+}
+
+func TestExecuteFilesUnderTheProjectOfTheKeyGiven(t *testing.T) {
+	repository := pleadingtest.NewRepository()
+	runs := &fakeRuns{run: pleadingtest.Run(t, "abc123", "feature", pleadingtest.Moment), judged: true}
+	projectID := projectvo.NewProjectID(uuid.New())
+	projects := &fakeProjects{id: projectID}
+	handler := file.NewHandler(repository, runs, projects)
+	cmd, err := file.NewCommandByKey(pleadingtest.Tenant.String(), "core", 3, "Add login", "alice", "feature", "main", "abc123", "feature")
+	require.NoError(t, err)
+
+	result, err := handler.Execute(t.Context(), cmd)
+
+	require.NoError(t, err)
+	assert.True(t, result.Created)
+	assert.Equal(t, "core", projects.asked)
+	number, err := pleadingvo.NewNumber(3)
+	require.NoError(t, err)
+	stored, err := repository.FindByNumber(t.Context(), pleadingtest.Tenant, projectID, number)
+	require.NoError(t, err)
+	assert.Equal(t, result.PleadingID, stored.ID().String())
+}
+
+func TestExecuteOfAKeyThatDoesNotExistSaysThatTheProjectWasNotFoundAndFilesNothing(t *testing.T) {
+	runs := &fakeRuns{run: pleadingtest.Run(t, "abc123", "feature", pleadingtest.Moment), judged: true}
+	handler := file.NewHandler(pleadingtest.NewRepository(), runs, &fakeProjects{err: failure.New("project not found", failure.NotFound)})
+	cmd, err := file.NewCommandByKey(pleadingtest.Tenant.String(), "core", 3, "Add login", "alice", "feature", "main", "abc123", "feature")
+	require.NoError(t, err)
+
+	_, err = handler.Execute(t.Context(), cmd)
+
+	require.Error(t, err)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+	assert.Empty(t, runs.asked, "the run is not asked for a project that does not exist")
 }

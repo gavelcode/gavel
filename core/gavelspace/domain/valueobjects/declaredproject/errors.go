@@ -5,6 +5,7 @@ import "github.com/usegavel/gavel/core/platform/domain/failure"
 var (
 	ErrInvalidDeclaration     = failure.New("invalid project declaration", failure.Validation)
 	ErrDuplicateTargetPattern = failure.New("duplicate target pattern", failure.Conflict)
+	ErrNameWithoutKey         = failure.New("needs at least one letter from a to z or a digit", failure.Validation)
 )
 
 type EmptyGateError struct{}

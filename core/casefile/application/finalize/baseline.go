@@ -35,14 +35,24 @@ func deltaOf(compared comparison.Comparison, reference standing.Standing) Delta 
 	}
 
 	delta := Delta{
-		NewCount:        fingerprints.NewCount(),
-		FixedCount:      fingerprints.ResolvedCount(),
-		ExistingCount:   fingerprints.ExistingCount(),
-		NewFingerprints: fingerprints.NewIdentifiers(),
-		HasPrevious:     compared.HasPrevious(),
+		NewCount:            fingerprints.NewCount(),
+		FixedCount:          fingerprints.ResolvedCount(),
+		WhyFixedUnknown:     compared.WhyResolvedAreUnknown(),
+		ExistingCount:       fingerprints.ExistingCount(),
+		NewFingerprints:     fingerprints.NewIdentifiers(),
+		HasPrevious:         compared.HasPrevious(),
+		HasPreviousFindings: compared.HasPreviousFindings(),
 
 		PreviousCoveragePercent: previousPercent,
-		PreviousFileCoverage:    toEvidenceFileCoverage(previous.Files()),
+	}
+	if !compared.MeasuredOverAnotherScope() {
+		delta.PreviousFileCoverage = toEvidenceFileCoverage(previous.Files())
+		delta.BaselineHasFiles = previous.HasFiles()
+	}
+	if change, known := compared.CoverageChange(); known {
+		delta.CoverageChange = &change
+	} else {
+		delta.WhyNoCoverageChange = compared.WhyCoverageChangeIsUnknown()
 	}
 	if violations, evaluated := compared.Violations(); evaluated {
 		delta.NewViolationsCount = violations.NewCount()
@@ -69,7 +79,7 @@ func toEvidenceFileCoverage(files []standing.FileCoverage) []evidencedto.FileCov
 	return out
 }
 
-func deltaFromChanges(found changes.Changes, compared bool) Delta {
+func deltaFromChanges(found changes.Changes, compared bool, whyFixedUnknown string) Delta {
 	if !compared {
 		return Delta{}
 	}
@@ -80,6 +90,7 @@ func deltaFromChanges(found changes.Changes, compared bool) Delta {
 	return Delta{
 		NewCount:        found.NewCount(),
 		FixedCount:      found.ResolvedCount(),
+		WhyFixedUnknown: whyFixedUnknown,
 		ExistingCount:   found.ExistingCount(),
 		NewFingerprints: fingerprints,
 	}

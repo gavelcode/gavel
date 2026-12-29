@@ -23,6 +23,7 @@ go_test(
     srcs = [
         "session_empty_vo_test.go",
         "session_helpers_test.go",
+        "session_stored_test.go",
         "session_test.go",
     ],
     deps = [

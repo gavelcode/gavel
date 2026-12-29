@@ -138,9 +138,15 @@ func (e HealthStatus) Valid() bool {
 const (
 	Architecture    IngestEvidenceRequestSubtype = "architecture"
 	CodeQuality     IngestEvidenceRequestSubtype = "code_quality"
+	Complexity      IngestEvidenceRequestSubtype = "complexity"
 	Coverage        IngestEvidenceRequestSubtype = "coverage"
+	Dast            IngestEvidenceRequestSubtype = "dast"
 	License         IngestEvidenceRequestSubtype = "license"
+	Malware         IngestEvidenceRequestSubtype = "malware"
 	NewCodeCoverage IngestEvidenceRequestSubtype = "new_code_coverage"
+	Sast            IngestEvidenceRequestSubtype = "sast"
+	Sca             IngestEvidenceRequestSubtype = "sca"
+	Secrets         IngestEvidenceRequestSubtype = "secrets"
 	ToolExecution   IngestEvidenceRequestSubtype = "tool_execution"
 )
 
@@ -150,11 +156,23 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 		return true
 	case CodeQuality:
 		return true
+	case Complexity:
+		return true
 	case Coverage:
+		return true
+	case Dast:
 		return true
 	case License:
 		return true
+	case Malware:
+		return true
 	case NewCodeCoverage:
+		return true
+	case Sast:
+		return true
+	case Sca:
+		return true
+	case Secrets:
 		return true
 	case ToolExecution:
 		return true
@@ -385,12 +403,12 @@ func (e ListFindingsParamsStatus) Valid() bool {
 }
 
 type AnalysisCounters struct {
-	CoveragePercent float64 `json:"coverage_percent"`
-	ExistingCount   int32   `json:"existing_count"`
-	FindingsCount   int32   `json:"findings_count"`
-	HasTracking     bool    `json:"has_tracking"`
-	NewCount        int32   `json:"new_count"`
-	ResolvedCount   int32   `json:"resolved_count"`
+	CoveragePercent *float64 `json:"coverage_percent"`
+	ExistingCount   int32    `json:"existing_count"`
+	FindingsCount   int32    `json:"findings_count"`
+	HasTracking     bool     `json:"has_tracking"`
+	NewCount        int32    `json:"new_count"`
+	ResolvedCount   int32    `json:"resolved_count"`
 }
 
 type Baseline struct {
@@ -398,7 +416,16 @@ type Baseline struct {
 
 	ArchitectureKnown *bool `json:"architecture_known,omitempty"`
 
+	Branch *string `json:"branch,omitempty"`
+
+	CoverageHasFiles *bool `json:"coverage_has_files,omitempty"`
+
 	CoveragePercent *float64 `json:"coverage_percent,omitempty"`
+
+	CoverageScope *struct {
+		Excludes *[]string `json:"excludes,omitempty"`
+		Pattern  string    `json:"pattern"`
+	} `json:"coverage_scope,omitempty"`
 
 	FindingOrigins *map[string]FindingOrigin `json:"finding_origins,omitempty"`
 
@@ -418,14 +445,21 @@ type CaseFile struct {
 	CreatedAt        time.Time          `json:"created_at"`
 	ExistingFindings int32              `json:"existing_findings"`
 	Id               openapi_types.UUID `json:"id"`
-	NewFindings      int32              `json:"new_findings"`
-	ProjectId        openapi_types.UUID `json:"project_id"`
-	ResolvedFindings int32              `json:"resolved_findings"`
 
-	Scope          *RunScope `json:"scope,omitempty"`
-	StartedAt      time.Time `json:"started_at"`
-	TotalFindings  int32     `json:"total_findings"`
-	VerdictOutcome string    `json:"verdict_outcome"`
+	Incomplete bool `json:"incomplete"`
+
+	JudgedByGate bool               `json:"judged_by_gate"`
+	NewFindings  int32              `json:"new_findings"`
+	ProjectId    openapi_types.UUID `json:"project_id"`
+
+	ProjectKey       string `json:"project_key"`
+	ResolvedFindings int32  `json:"resolved_findings"`
+
+	Scope     *RunScope `json:"scope,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+
+	TotalFindings  *int32 `json:"total_findings"`
+	VerdictOutcome string `json:"verdict_outcome"`
 }
 
 type CaseFileDetail struct {
@@ -437,15 +471,22 @@ type CaseFileDetail struct {
 	Evidences        []Evidence         `json:"evidences"`
 	ExistingFindings int32              `json:"existing_findings"`
 	Id               openapi_types.UUID `json:"id"`
-	NewFindings      int32              `json:"new_findings"`
-	ProjectId        openapi_types.UUID `json:"project_id"`
-	ResolvedFindings int32              `json:"resolved_findings"`
-	Rulings          []Ruling           `json:"rulings"`
 
-	Scope          *RunScope `json:"scope,omitempty"`
-	StartedAt      time.Time `json:"started_at"`
-	TotalFindings  int32     `json:"total_findings"`
-	VerdictOutcome string    `json:"verdict_outcome"`
+	Incomplete bool `json:"incomplete"`
+
+	JudgedByGate bool               `json:"judged_by_gate"`
+	NewFindings  int32              `json:"new_findings"`
+	ProjectId    openapi_types.UUID `json:"project_id"`
+
+	ProjectKey       string   `json:"project_key"`
+	ResolvedFindings int32    `json:"resolved_findings"`
+	Rulings          []Ruling `json:"rulings"`
+
+	Scope     *RunScope `json:"scope,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+
+	TotalFindings  *int32 `json:"total_findings"`
+	VerdictOutcome string `json:"verdict_outcome"`
 }
 
 type CaseFileList struct {
@@ -536,9 +577,9 @@ type CreatedToken struct {
 }
 
 type CreatedUser struct {
-	Email openapi_types.Email `json:"email"`
-	Id    openapi_types.UUID  `json:"id"`
-	Role  CreatedUserRole     `json:"role"`
+	Email string             `json:"email"`
+	Id    openapi_types.UUID `json:"id"`
+	Role  CreatedUserRole    `json:"role"`
 }
 
 type CreatedUserRole string
@@ -583,6 +624,8 @@ type FiledPleading struct {
 type FinalizeCaseFileRequest struct {
 	CoverageGap *FinalizeCaseFileRequestCoverageGap `json:"coverage_gap,omitempty"`
 
+	FailedTests *[]string `json:"failed_tests,omitempty"`
+
 	NewCodeGap *bool                        `json:"new_code_gap,omitempty"`
 	Tests      FinalizeCaseFileRequestTests `json:"tests"`
 }
@@ -598,6 +641,7 @@ type FinalizedCaseFile struct {
 }
 
 type Finding struct {
+	Branch      string             `json:"branch"`
 	CasefileId  openapi_types.UUID `json:"casefile_id"`
 	CommitSha   string             `json:"commit_sha"`
 	FilePath    string             `json:"file_path"`
@@ -625,8 +669,11 @@ type FindingOrigin struct {
 }
 
 type FindingsDay struct {
-	Day           openapi_types.Date `json:"day"`
-	TotalFindings int                `json:"total_findings"`
+	Day openapi_types.Date `json:"day"`
+
+	FormerBranches *[]string `json:"former_branches,omitempty"`
+
+	TotalFindings *int `json:"total_findings"`
 }
 
 type FindingsHistory struct {
@@ -648,7 +695,9 @@ type GateCondition struct {
 
 type GateResult struct {
 	Conditions *[]GateCondition `json:"conditions,omitempty"`
-	Passed     bool             `json:"passed"`
+
+	JudgedByGate bool `json:"judged_by_gate"`
+	Passed       bool `json:"passed"`
 }
 
 type Gavelspace struct {
@@ -669,11 +718,15 @@ type GavelspaceList struct {
 }
 
 type GavelspaceProject struct {
+	AnalysedBranch *string `json:"analysed_branch,omitempty"`
+
 	DefaultBranch string             `json:"default_branch"`
 	Id            openapi_types.UUID `json:"id"`
-	Key           string             `json:"key"`
-	LatestVerdict string             `json:"latest_verdict"`
-	Name          string             `json:"name"`
+
+	JudgedByGate  bool   `json:"judged_by_gate"`
+	Key           string `json:"key"`
+	LatestVerdict string `json:"latest_verdict"`
+	Name          string `json:"name"`
 }
 
 type Health struct {
@@ -689,8 +742,8 @@ type IngestArchitecture struct {
 type IngestCoverage struct {
 	ByFile        *[]IngestFileCoverage  `json:"by_file,omitempty"`
 	ByLanguage    *[]IngestLanguageStats `json:"by_language,omitempty"`
-	CoveredLines  int32                  `json:"covered_lines"`
-	TotalLines    int32                  `json:"total_lines"`
+	CoveredLines  wire.Required[int32]   `json:"covered_lines"`
+	TotalLines    wire.Required[int32]   `json:"total_lines"`
 	UntestedFiles *[]string              `json:"untested_files,omitempty"`
 }
 
@@ -748,8 +801,10 @@ type IngestLicense struct {
 }
 
 type IngestNewCodeCoverage struct {
-	CoverableLines  int32     `json:"coverable_lines"`
-	CoveredLines    int32     `json:"covered_lines"`
+	CoverableLines wire.Required[int32] `json:"coverable_lines"`
+	CoveredLines   wire.Required[int32] `json:"covered_lines"`
+
+	UncoveredFiles  *[]string `json:"uncovered_files,omitempty"`
 	UnmeasuredFiles *[]string `json:"unmeasured_files,omitempty"`
 }
 
@@ -793,10 +848,11 @@ type MaxViolationsStrategy struct {
 }
 
 type Me struct {
-	DisplayName        string              `json:"display_name"`
-	Email              openapi_types.Email `json:"email"`
-	Id                 openapi_types.UUID  `json:"id"`
-	MustChangePassword bool                `json:"must_change_password"`
+	DisplayName string `json:"display_name"`
+
+	Email              string             `json:"email"`
+	Id                 openapi_types.UUID `json:"id"`
+	MustChangePassword bool               `json:"must_change_password"`
 
 	Permissions []MePermissions    `json:"permissions"`
 	Role        MeRole             `json:"role"`
@@ -840,35 +896,46 @@ type PleadingList struct {
 type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
 	Instance *string `json:"instance,omitempty"`
-	Status   int32   `json:"status"`
-	Title    string  `json:"title"`
-	Type     string  `json:"type"`
+
+	MissingPermission *bool  `json:"missing_permission,omitempty"`
+	Status            int32  `json:"status"`
+	Title             string `json:"title"`
+	Type              string `json:"type"`
 }
 
 type Project struct {
-	CreatedAt     time.Time          `json:"created_at"`
-	DefaultBranch string             `json:"default_branch"`
-	Id            openapi_types.UUID `json:"id"`
-	Key           string             `json:"key"`
-	LatestVerdict string             `json:"latest_verdict"`
-	Name          string             `json:"name"`
-	TotalFindings int32              `json:"total_findings"`
+	AnalysedBranch *string            `json:"analysed_branch,omitempty"`
+	CreatedAt      time.Time          `json:"created_at"`
+	DefaultBranch  string             `json:"default_branch"`
+	Id             openapi_types.UUID `json:"id"`
+
+	JudgedByGate  bool   `json:"judged_by_gate"`
+	Key           string `json:"key"`
+	LatestVerdict string `json:"latest_verdict"`
+	Name          string `json:"name"`
+
+	TotalFindings *int32 `json:"total_findings"`
 }
 
 type ProjectDetail struct {
-	CreatedAt     time.Time          `json:"created_at"`
-	DefaultBranch string             `json:"default_branch"`
-	Id            openapi_types.UUID `json:"id"`
-	Key           string             `json:"key"`
-	Languages     []string           `json:"languages"`
-	LatestVerdict string             `json:"latest_verdict"`
-	Name          string             `json:"name"`
+	AnalysedBranch *string            `json:"analysed_branch,omitempty"`
+	CreatedAt      time.Time          `json:"created_at"`
+	DefaultBranch  string             `json:"default_branch"`
+	Id             openapi_types.UUID `json:"id"`
+
+	JudgedByGate  bool     `json:"judged_by_gate"`
+	Key           string   `json:"key"`
+	Languages     []string `json:"languages"`
+	LatestVerdict string   `json:"latest_verdict"`
+	Name          string   `json:"name"`
 
 	QualityGateDecided bool              `json:"quality_gate_decided"`
 	QualityGateRules   []ProjectRuleView `json:"quality_gate_rules"`
-	SeverityCounts     map[string]int32  `json:"severity_counts"`
-	TargetPattern      string            `json:"target_pattern"`
-	TotalFindings      int32             `json:"total_findings"`
+
+	SeverityCounts *map[string]int32 `json:"severity_counts"`
+	TargetPattern  string            `json:"target_pattern"`
+
+	TotalFindings *int32 `json:"total_findings"`
 }
 
 type ProjectList struct {
@@ -919,7 +986,9 @@ type RevokedTokens struct {
 
 type Ruling struct {
 	Detail string `json:"detail"`
-	Passed bool   `json:"passed"`
+
+	FailedForWhatIsNew *bool `json:"failed_for_what_is_new,omitempty"`
+	Passed             bool  `json:"passed"`
 
 	State   *string `json:"state,omitempty"`
 	Subtype string  `json:"subtype"`
@@ -1002,11 +1071,12 @@ type UserList struct {
 }
 
 type UserSummary struct {
-	CreatedAt   time.Time           `json:"created_at"`
-	DisplayName string              `json:"display_name"`
-	Email       openapi_types.Email `json:"email"`
-	Id          openapi_types.UUID  `json:"id"`
-	IsActive    bool                `json:"is_active"`
+	CreatedAt   time.Time `json:"created_at"`
+	DisplayName string    `json:"display_name"`
+
+	Email    string             `json:"email"`
+	Id       openapi_types.UUID `json:"id"`
+	IsActive bool               `json:"is_active"`
 
 	Pending bool            `json:"pending"`
 	Role    UserSummaryRole `json:"role"`
@@ -1051,6 +1121,8 @@ type Forbidden = Problem
 type InvalidCredentials = Problem
 
 type NotFound = Problem
+
+type PayloadTooLarge = Problem
 
 type Unauthorized = Problem
 
@@ -1098,9 +1170,10 @@ type ListFindingsParams struct {
 
 	Severity *ListFindingsParamsSeverity `form:"severity,omitempty" json:"severity,omitempty"`
 
-	Status      *ListFindingsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
-	FilePath    *string                   `form:"file_path,omitempty" json:"file_path,omitempty"`
-	Fingerprint *string                   `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
+	Status *ListFindingsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	FilePath    *string `form:"file_path,omitempty" json:"file_path,omitempty"`
+	Fingerprint *string `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
 }
 
 type ListFindingsParamsSeverity string
@@ -1170,7 +1243,7 @@ type FileProjectPleadingParams struct {
 type SearchParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 
-	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 type CreateUserJSONRequestBody = CreateUserRequest
@@ -3454,6 +3527,8 @@ type InvalidCredentialsJSONResponse Problem
 
 type NotFoundJSONResponse Problem
 
+type PayloadTooLargeApplicationProblemPlusJSONResponse Problem
+
 type UnauthorizedJSONResponse Problem
 
 type ListUsersRequestObject struct {
@@ -3598,6 +3673,22 @@ func (response CreateUser409JSONResponse) VisitCreateUserResponse(w http.Respons
 	return err
 }
 
+type CreateUser413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateUser413ApplicationProblemPlusJSONResponse) VisitCreateUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateUserRequestObject struct {
 	Id   openapi_types.UUID `json:"id"`
 	Body *UpdateUserJSONRequestBody
@@ -3691,6 +3782,22 @@ func (response UpdateUser409JSONResponse) VisitUpdateUserResponse(w http.Respons
 	return err
 }
 
+type UpdateUser413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateUser413ApplicationProblemPlusJSONResponse) VisitUpdateUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetUserPasswordRequestObject struct {
 	Id   UserID `json:"id"`
 	Body *SetUserPasswordJSONRequestBody
@@ -3774,6 +3881,22 @@ func (response SetUserPassword409JSONResponse) VisitSetUserPasswordResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetUserPassword413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response SetUserPassword413ApplicationProblemPlusJSONResponse) VisitSetUserPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3985,6 +4108,20 @@ func (response ListCaseFiles401JSONResponse) VisitListCaseFilesResponse(w http.R
 	return err
 }
 
+type ListCaseFiles403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListCaseFiles403JSONResponse) VisitListCaseFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListCaseFiles404JSONResponse Problem
 
 func (response ListCaseFiles404JSONResponse) VisitListCaseFilesResponse(w http.ResponseWriter) error {
@@ -4091,6 +4228,22 @@ func (response CreateCaseFile409JSONResponse) VisitCreateCaseFileResponse(w http
 	return err
 }
 
+type CreateCaseFile413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateCaseFile413ApplicationProblemPlusJSONResponse) VisitCreateCaseFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCaseFileRequestObject struct {
 	Id CaseFileID `json:"id"`
 }
@@ -4113,6 +4266,20 @@ func (response GetCaseFile200JSONResponse) VisitGetCaseFileResponse(w http.Respo
 	return err
 }
 
+type GetCaseFile400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetCaseFile400JSONResponse) VisitGetCaseFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCaseFile401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response GetCaseFile401JSONResponse) VisitGetCaseFileResponse(w http.ResponseWriter) error {
@@ -4123,6 +4290,20 @@ func (response GetCaseFile401JSONResponse) VisitGetCaseFileResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseFile403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetCaseFile403JSONResponse) VisitGetCaseFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4234,6 +4415,22 @@ func (response IngestCaseFileEvidence409JSONResponse) VisitIngestCaseFileEvidenc
 	return err
 }
 
+type IngestCaseFileEvidence413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response IngestCaseFileEvidence413ApplicationProblemPlusJSONResponse) VisitIngestCaseFileEvidenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type FinalizeCaseFileRequestObject struct {
 	Id   CaseFileID `json:"id"`
 	Body *FinalizeCaseFileJSONRequestBody
@@ -4327,6 +4524,22 @@ func (response FinalizeCaseFile409JSONResponse) VisitFinalizeCaseFileResponse(w 
 	return err
 }
 
+type FinalizeCaseFile413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response FinalizeCaseFile413ApplicationProblemPlusJSONResponse) VisitFinalizeCaseFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCaseFileSourceRequestObject struct {
 	Id     CaseFileID `json:"id"`
 	Params GetCaseFileSourceParams
@@ -4374,6 +4587,20 @@ func (response GetCaseFileSource401JSONResponse) VisitGetCaseFileSourceResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseFileSource403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetCaseFileSource403JSONResponse) VisitGetCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4437,6 +4664,20 @@ func (response UploadCaseFileSource401JSONResponse) VisitUploadCaseFileSourceRes
 	return err
 }
 
+type UploadCaseFileSource403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UploadCaseFileSource403JSONResponse) VisitUploadCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UploadCaseFileSource404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response UploadCaseFileSource404JSONResponse) VisitUploadCaseFileSourceResponse(w http.ResponseWriter) error {
@@ -4461,6 +4702,22 @@ func (response UploadCaseFileSource409JSONResponse) VisitUploadCaseFileSourceRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadCaseFileSource413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UploadCaseFileSource413ApplicationProblemPlusJSONResponse) VisitUploadCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4511,6 +4768,20 @@ func (response ListFindings401JSONResponse) VisitListFindingsResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFindings403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListFindings403JSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4579,6 +4850,20 @@ func (response GetFindingsHistory401JSONResponse) VisitGetFindingsHistoryRespons
 	return err
 }
 
+type GetFindingsHistory403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetFindingsHistory403JSONResponse) VisitGetFindingsHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetFindingsHistory404JSONResponse Problem
 
 func (response GetFindingsHistory404JSONResponse) VisitGetFindingsHistoryResponse(w http.ResponseWriter) error {
@@ -4615,6 +4900,20 @@ func (response ListGavelspaces200JSONResponse) VisitListGavelspacesResponse(w ht
 	return err
 }
 
+type ListGavelspaces400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListGavelspaces400JSONResponse) VisitListGavelspacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListGavelspaces401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListGavelspaces401JSONResponse) VisitListGavelspacesResponse(w http.ResponseWriter) error {
@@ -4625,6 +4924,20 @@ func (response ListGavelspaces401JSONResponse) VisitListGavelspacesResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGavelspaces403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListGavelspaces403JSONResponse) VisitListGavelspacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4703,6 +5016,22 @@ func (response CreateGavelspace409JSONResponse) VisitCreateGavelspaceResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateGavelspace413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateGavelspace413ApplicationProblemPlusJSONResponse) VisitCreateGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4801,6 +5130,20 @@ func (response GetGavelspace200JSONResponse) VisitGetGavelspaceResponse(w http.R
 	return err
 }
 
+type GetGavelspace400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetGavelspace400JSONResponse) VisitGetGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetGavelspace401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response GetGavelspace401JSONResponse) VisitGetGavelspaceResponse(w http.ResponseWriter) error {
@@ -4811,6 +5154,20 @@ func (response GetGavelspace401JSONResponse) VisitGetGavelspaceResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGavelspace403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetGavelspace403JSONResponse) VisitGetGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4922,6 +5279,22 @@ func (response DeclareGavelspace409JSONResponse) VisitDeclareGavelspaceResponse(
 	return err
 }
 
+type DeclareGavelspace413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response DeclareGavelspace413ApplicationProblemPlusJSONResponse) VisitDeclareGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RegisterGavelspaceProjectRequestObject struct {
 	Name GavelspaceName `json:"name"`
 	Body *RegisterGavelspaceProjectJSONRequestBody
@@ -5005,6 +5378,22 @@ func (response RegisterGavelspaceProject409JSONResponse) VisitRegisterGavelspace
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterGavelspaceProject413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response RegisterGavelspaceProject413ApplicationProblemPlusJSONResponse) VisitRegisterGavelspaceProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5198,6 +5587,22 @@ func (response ChangeMyPassword403JSONResponse) VisitChangeMyPasswordResponse(w 
 	return err
 }
 
+type ChangeMyPassword413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response ChangeMyPassword413ApplicationProblemPlusJSONResponse) VisitChangeMyPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyTokensRequestObject struct {
 	Params ListMyTokensParams
 }
@@ -5220,6 +5625,20 @@ func (response ListMyTokens200JSONResponse) VisitListMyTokensResponse(w http.Res
 	return err
 }
 
+type ListMyTokens400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListMyTokens400JSONResponse) VisitListMyTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyTokens401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListMyTokens401JSONResponse) VisitListMyTokensResponse(w http.ResponseWriter) error {
@@ -5230,6 +5649,20 @@ func (response ListMyTokens401JSONResponse) VisitListMyTokensResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyTokens403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListMyTokens403JSONResponse) VisitListMyTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5294,6 +5727,22 @@ func (response CreateMyToken403JSONResponse) VisitCreateMyTokenResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyToken413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateMyToken413ApplicationProblemPlusJSONResponse) VisitCreateMyTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5392,6 +5841,20 @@ func (response ListPleadings200JSONResponse) VisitListPleadingsResponse(w http.R
 	return err
 }
 
+type ListPleadings400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListPleadings400JSONResponse) VisitListPleadingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPleadings401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListPleadings401JSONResponse) VisitListPleadingsResponse(w http.ResponseWriter) error {
@@ -5402,6 +5865,20 @@ func (response ListPleadings401JSONResponse) VisitListPleadingsResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPleadings403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListPleadings403JSONResponse) VisitListPleadingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5442,6 +5919,20 @@ func (response GetPleading200JSONResponse) VisitGetPleadingResponse(w http.Respo
 	return err
 }
 
+type GetPleading400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetPleading400JSONResponse) VisitGetPleadingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPleading401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response GetPleading401JSONResponse) VisitGetPleadingResponse(w http.ResponseWriter) error {
@@ -5452,6 +5943,20 @@ func (response GetPleading401JSONResponse) VisitGetPleadingResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPleading403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetPleading403JSONResponse) VisitGetPleadingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5492,6 +5997,20 @@ func (response ListProjects200JSONResponse) VisitListProjectsResponse(w http.Res
 	return err
 }
 
+type ListProjects400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListProjects400JSONResponse) VisitListProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjects401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListProjects401JSONResponse) VisitListProjectsResponse(w http.ResponseWriter) error {
@@ -5502,6 +6021,20 @@ func (response ListProjects401JSONResponse) VisitListProjectsResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProjects403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListProjects403JSONResponse) VisitListProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5584,6 +6117,22 @@ func (response CreateProject409JSONResponse) VisitCreateProjectResponse(w http.R
 	return err
 }
 
+type CreateProject413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProject413ApplicationProblemPlusJSONResponse) VisitCreateProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetProjectRequestObject struct {
 	Key ProjectKey `json:"key"`
 }
@@ -5606,6 +6155,20 @@ func (response GetProject200JSONResponse) VisitGetProjectResponse(w http.Respons
 	return err
 }
 
+type GetProject400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetProject400JSONResponse) VisitGetProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetProject401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response GetProject401JSONResponse) VisitGetProjectResponse(w http.ResponseWriter) error {
@@ -5616,6 +6179,20 @@ func (response GetProject401JSONResponse) VisitGetProjectResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProject403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetProject403JSONResponse) VisitGetProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5657,6 +6234,20 @@ func (response GetProjectBaseline200JSONResponse) VisitGetProjectBaselineRespons
 	return err
 }
 
+type GetProjectBaseline400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetProjectBaseline400JSONResponse) VisitGetProjectBaselineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetProjectBaseline401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response GetProjectBaseline401JSONResponse) VisitGetProjectBaselineResponse(w http.ResponseWriter) error {
@@ -5667,6 +6258,20 @@ func (response GetProjectBaseline401JSONResponse) VisitGetProjectBaselineRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectBaseline403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetProjectBaseline403JSONResponse) VisitGetProjectBaselineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5722,6 +6327,20 @@ func (response ListProjectCaseFiles200JSONResponse) VisitListProjectCaseFilesRes
 	return err
 }
 
+type ListProjectCaseFiles400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListProjectCaseFiles400JSONResponse) VisitListProjectCaseFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectCaseFiles401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListProjectCaseFiles401JSONResponse) VisitListProjectCaseFilesResponse(w http.ResponseWriter) error {
@@ -5732,6 +6351,20 @@ func (response ListProjectCaseFiles401JSONResponse) VisitListProjectCaseFilesRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProjectCaseFiles403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListProjectCaseFiles403JSONResponse) VisitListProjectCaseFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5837,6 +6470,22 @@ func (response UpdateProjectDefaultBranch409JSONResponse) VisitUpdateProjectDefa
 	return err
 }
 
+type UpdateProjectDefaultBranch413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateProjectDefaultBranch413ApplicationProblemPlusJSONResponse) VisitUpdateProjectDefaultBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateProjectLanguagesRequestObject struct {
 	Key  ProjectKey `json:"key"`
 	Body *UpdateProjectLanguagesJSONRequestBody
@@ -5924,6 +6573,22 @@ func (response UpdateProjectLanguages409JSONResponse) VisitUpdateProjectLanguage
 	return err
 }
 
+type UpdateProjectLanguages413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateProjectLanguages413ApplicationProblemPlusJSONResponse) VisitUpdateProjectLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectPleadingsRequestObject struct {
 	Key    ProjectKey `json:"key"`
 	Params ListProjectPleadingsParams
@@ -5947,6 +6612,20 @@ func (response ListProjectPleadings200JSONResponse) VisitListProjectPleadingsRes
 	return err
 }
 
+type ListProjectPleadings400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListProjectPleadings400JSONResponse) VisitListProjectPleadingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectPleadings401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListProjectPleadings401JSONResponse) VisitListProjectPleadingsResponse(w http.ResponseWriter) error {
@@ -5957,6 +6636,20 @@ func (response ListProjectPleadings401JSONResponse) VisitListProjectPleadingsRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProjectPleadings403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListProjectPleadings403JSONResponse) VisitListProjectPleadingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6083,6 +6776,22 @@ func (response FileProjectPleading409JSONResponse) VisitFileProjectPleadingRespo
 	return err
 }
 
+type FileProjectPleading413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response FileProjectPleading413ApplicationProblemPlusJSONResponse) VisitFileProjectPleadingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AdoptProjectQualityGateRequestObject struct {
 	Key  ProjectKey `json:"key"`
 	Body *AdoptProjectQualityGateJSONRequestBody
@@ -6166,6 +6875,22 @@ func (response AdoptProjectQualityGate409JSONResponse) VisitAdoptProjectQualityG
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProjectQualityGate413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response AdoptProjectQualityGate413ApplicationProblemPlusJSONResponse) VisitAdoptProjectQualityGateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6257,6 +6982,22 @@ func (response UpdateProjectQualityGate409JSONResponse) VisitUpdateProjectQualit
 	return err
 }
 
+type UpdateProjectQualityGate413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateProjectQualityGate413ApplicationProblemPlusJSONResponse) VisitUpdateProjectQualityGateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchRequestObject struct {
 	Params SearchParams
 }
@@ -6279,6 +7020,20 @@ func (response Search200JSONResponse) VisitSearchResponse(w http.ResponseWriter)
 	return err
 }
 
+type Search400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response Search400JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type Search401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response Search401JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
@@ -6289,6 +7044,20 @@ func (response Search401JSONResponse) VisitSearchResponse(w http.ResponseWriter)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Search403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response Search403JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6343,6 +7112,22 @@ func (response CreateSession401JSONResponse) VisitCreateSessionResponse(w http.R
 	return err
 }
 
+type CreateSession413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateSession413ApplicationProblemPlusJSONResponse) VisitCreateSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteCurrentSessionRequestObject struct {
 }
 
@@ -6368,6 +7153,20 @@ func (response DeleteCurrentSession401JSONResponse) VisitDeleteCurrentSessionRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCurrentSession403JSONResponse Problem
+
+func (response DeleteCurrentSession403JSONResponse) VisitDeleteCurrentSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }

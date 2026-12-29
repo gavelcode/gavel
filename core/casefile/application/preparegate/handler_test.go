@@ -73,7 +73,7 @@ func TestExecuteEnforcesTheGateTheServerStores(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []enforcement{{projectID: ids["core"], gate: serverGate}}, projects.enforced)
-	assert.Equal(t, []preparegate.ProjectGate{{ProjectName: "name-core", From: preparegate.FromServer}}, result.Gates)
+	assert.Equal(t, []preparegate.ProjectGate{{ProjectName: "name-core", From: preparegate.FromServer, Rules: len(serverGate.Rules)}}, result.Gates)
 }
 
 func TestExecuteKeepsTheGateOfGavelYamlWhenTheServerHasNone(t *testing.T) {
@@ -152,7 +152,7 @@ func TestExecuteDecidesEveryProjectOnItsOwn(t *testing.T) {
 	require.Len(t, projects.enforced, 1)
 	assert.Equal(t, ids["core"], projects.enforced[0].projectID)
 	assert.Equal(t, []preparegate.ProjectGate{
-		{ProjectName: "name-core", From: preparegate.FromServer},
+		{ProjectName: "name-core", From: preparegate.FromServer, Rules: 1},
 		{ProjectName: "name-web", From: preparegate.FromGavelYaml},
 		{ProjectName: "name-tools", From: preparegate.FromGavelYaml},
 	}, result.Gates)

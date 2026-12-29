@@ -14,7 +14,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -137,7 +136,7 @@ func admittedMember(t *testing.T) members.Member {
 	email := organizationtest.UserEmail(t, "alice@example.com")
 	return members.Member{
 		UserID: uservo.NewUserID(uuid.New()), TenantID: tenantvo.NewTenantID(uuid.New()),
-		Email: email, DisplayName: "Alice", Role: uservo.RoleAdmin, Admitted: true,
+		Email: email, DisplayName: organizationtest.UserDisplayName(t, "Alice"), Role: uservo.RoleAdmin, Admitted: true,
 	}
 }
 
@@ -145,7 +144,7 @@ func seedInternalCredential(t *testing.T) passwordcredential.PasswordCredential 
 	t.Helper()
 	hash, err := password.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	require.NoError(t, err)
-	credential, err := passwordcredential.NewPasswordCredential(uservo.NewUserID(uuid.New()), hash, false, internalTestTime)
+	credential, err := passwordcredential.NewChosenPasswordCredential(uservo.NewUserID(uuid.New()), hash, internalTestTime)
 	require.NoError(t, err)
 	return credential
 }
@@ -183,7 +182,6 @@ func (r *stubSessionRepo) Save(_ context.Context, _ session.Session) error { ret
 func (r *stubSessionRepo) ByTokenHash(_ context.Context, _ sessionvo.TokenHash) (session.Session, error) {
 	return session.Session{}, nil
 }
-func (r *stubSessionRepo) DeleteAllForUser(_ context.Context, _ uservo.UserID) error { return nil }
 func (r *stubSessionRepo) DeleteExpired(_ context.Context, _ time.Time) (int64, error) {
 	return 0, nil
 }
@@ -206,6 +204,4 @@ type stubSecrets struct {
 }
 
 func (s *stubSecrets) NewSessionToken() (sessionvo.Token, error) { return s.token, s.tokenErr }
-func (s *stubSecrets) NewAPITokenSecret() (apitoken.Secret, error) {
-	return apitoken.Secret{}, nil
-}
+func (s *stubSecrets) NewRandomSecret() (string, error)          { return "", nil }

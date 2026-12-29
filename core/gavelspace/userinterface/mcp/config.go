@@ -27,6 +27,7 @@ type configOutput struct {
 	Gavelspace        string          `json:"gavelspace,omitempty"`
 	Server            string          `json:"server,omitempty"`
 	ArchitectureError string          `json:"architecture_error,omitempty"`
+	ArchitectureStops string          `json:"architecture_stops,omitempty"`
 	Projects          []configProject `json:"projects"`
 }
 
@@ -43,16 +44,14 @@ type configGate struct {
 }
 
 func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult, error) {
-	output, _, err := cli.Run(ctx, "config")
+	outcome, err := cli.RunDocument(ctx, "config")
 	if err != nil {
 		return nil, fmt.Errorf("run gavel config: %w", err)
 	}
 
 	var cfg configOutput
-	if err := json.Unmarshal(output, &cfg); err != nil {
-		return &mcp.ReadResourceResult{
-			Contents: []*mcp.ResourceContents{{URI: "gavel://config", Text: string(output)}},
-		}, nil
+	if err := json.Unmarshal([]byte(outcome.Stdout), &cfg); err != nil {
+		return nil, fmt.Errorf("read the answer of gavel config: %w", err)
 	}
 
 	var builder strings.Builder
@@ -61,7 +60,7 @@ func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult
 		fmt.Fprintf(&builder, "Gavelspace: %s\n", cfg.Gavelspace)
 	}
 	if cfg.ArchitectureError != "" {
-		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(cfg.ArchitectureError))
+		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(cfg.ArchitectureError, cfg.ArchitectureStops))
 	}
 	if cfg.Server != "" {
 		fmt.Fprintf(&builder, "%s\n\n", serverGateNote(cfg.Server, "quality gates"))
@@ -91,8 +90,4 @@ func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult
 	return &mcp.ReadResourceResult{
 		Contents: []*mcp.ResourceContents{{URI: "gavel://config", Text: builder.String()}},
 	}, nil
-}
-
-func architectureProblem(reason string) string {
-	return ".gavel/architecture.yml cannot be used, so gavel judge does not run until it is fixed: " + reason
 }

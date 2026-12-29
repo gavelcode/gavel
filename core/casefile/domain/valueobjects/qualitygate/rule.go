@@ -19,7 +19,7 @@ type RuleOption func(*Rule) error
 func WithMinResolved(n int) RuleOption {
 	return func(r *Rule) error {
 		if n < 0 {
-			return fmt.Errorf("%w: minResolved must not be negative", ErrInvalidRule)
+			return fmt.Errorf("%w: min_resolved must not be negative", ErrInvalidRule)
 		}
 		r.minResolved = &n
 		return nil
@@ -57,7 +57,7 @@ func NewRule(subtype evidence.Subtype, strategy Strategy, opts ...RuleOption) (R
 
 var conditionSubjects = map[string]func(evidence.Subtype) bool{
 	"min_resolved": func(subtype evidence.Subtype) bool {
-		return subtype.IsFindingBased() || subtype == evidence.SubtypeArchitecture
+		return subtype.CountsWhatIsNew()
 	},
 	"min_delta": func(subtype evidence.Subtype) bool {
 		return subtype == evidence.SubtypeCoverage

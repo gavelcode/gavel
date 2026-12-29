@@ -48,7 +48,7 @@ func newTestDepsWithBaselines(t *testing.T) (judgeworkspace.Deps, *projectmemory
 	projectRepo := projectmemory.NewProjectRepository()
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
@@ -215,7 +215,7 @@ func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", previous)
 
 	collected := collectevidence.Result{
-		Evidences:  []evidencedto.Evidence{minimalEvidence()},
+		Evidences:  []evidencedto.Evidence{minimalEvidence(), measuredEvidence(100, 90)},
 		CovPercent: 90.0,
 		CoverageByFile: []evidencedto.FileCoverage{
 			{FilePath: "pkg/a.go", Covered: []int{1, 2, 3}, Uncovered: []int{4}},
@@ -236,6 +236,15 @@ func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
 	assert.Equal(t, "pkg/a.go", result.PreviousCoverageByFile[0].FilePath)
 	assert.Equal(t, []int{1, 2}, result.PreviousCoverageByFile[0].Covered)
 	assert.Equal(t, []int{3, 4}, result.PreviousCoverageByFile[0].Uncovered)
+}
+
+func measuredEvidence(total, covered int) evidencedto.Evidence {
+	return evidencedto.Evidence{
+		Subtype:     "coverage",
+		Source:      "go-test",
+		CollectedAt: time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
+		Coverage:    &evidencedto.Coverage{TotalLines: total, CoveredLines: covered},
+	}
 }
 
 func TestRunLocal_SubmitNewCommandError(t *testing.T) {
@@ -356,6 +365,20 @@ func TestMapSubmitResult_CoverageWarningsAreTheirOwnNotes(t *testing.T) {
 	}
 }
 
+func TestMapSubmitResult_TestsThatFailedAndLeftNoCoverageMakeTheCoverageIncomplete(t *testing.T) {
+	lost := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningTestsFailed, NoCoverageData: true}, "web", judgeworkspace.Options{})
+	noTests := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningNone, NoCoverageData: true}, "web", judgeworkspace.Options{})
+
+	assert.True(t, lost.CoverageIncomplete())
+	assert.False(t, noTests.CoverageIncomplete())
+}
+
+func TestMapSubmitResult_AReportWithNoLineToCountIsNotedBecauseNoRulingSaysIt(t *testing.T) {
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageEmpty: true}, "web", judgeworkspace.Options{})
+
+	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageNothingToCount}}, got.CoverageNotes)
+}
+
 func TestMapSubmitResult_TheCoverageNoteCarriesTheReason(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningPartial, CoverageReason: "//pkg:lib did not build"}, "web", judgeworkspace.Options{})
 
@@ -366,6 +389,14 @@ func TestMapSubmitResult_NotesWhenTheChangedLinesCouldNotBeDetermined(t *testing
 	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{NewCodeUnmeasured: true}, "web", judgeworkspace.Options{})
 
 	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesUndetermined}}, got.CoverageNotes)
+}
+
+func TestMapSubmitResult_NotesThatTheBranchOfTheChangedLinesIsNotThere(t *testing.T) {
+	collected := collectevidence.Result{NewCodeUnmeasured: true, NewCodeBranchMissing: true, NewCodeReason: "no common history"}
+
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collected, "web", judgeworkspace.Options{})
+
+	assert.Equal(t, []judgeworkspace.CoverageNote{{Kind: judgeworkspace.ChangedLinesBranchMissing, Reason: "no common history"}}, got.CoverageNotes)
 }
 
 func TestMapSubmitResult_NotesThatTheTestRunDidNotComplete(t *testing.T) {
@@ -401,7 +432,7 @@ func projectWithCoverageGate(t *testing.T, projectRepo *projectmemory.ProjectRep
 	require.NoError(t, err)
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	return project
 }
@@ -539,7 +570,7 @@ func TestRunLocal_AnIncompleteTestRunFailsTheTestsRuling(t *testing.T) {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 }
 
 func projectWithNewCodeCoverageGate(t *testing.T, projectRepo *projectmemory.ProjectRepository) aggregates.Project {
@@ -551,7 +582,7 @@ func projectWithNewCodeCoverageGate(t *testing.T, projectRepo *projectmemory.Pro
 	require.NoError(t, err)
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	return project
 }
@@ -586,7 +617,7 @@ func TestRunLocal_UnmeasuredNewCodeDoesNotChangeTheVerdictOfAProjectWithoutThatR
 }
 
 func TestMapSubmitResult_FindingsDeltaIsNewMinusFixedWhenThereWasABaseline(t *testing.T) {
-	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 5, FixedCount: 2}}
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, HasPreviousFindings: true, NewCount: 5, FixedCount: 2}}
 
 	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
 
@@ -594,7 +625,7 @@ func TestMapSubmitResult_FindingsDeltaIsNewMinusFixedWhenThereWasABaseline(t *te
 }
 
 func TestMapSubmitResult_FindingsDeltaIsNegativeWhenMoreWereFixedThanIntroduced(t *testing.T) {
-	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 1, FixedCount: 4}}
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, HasPreviousFindings: true, NewCount: 1, FixedCount: 4}}
 
 	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
 
@@ -607,6 +638,27 @@ func TestMapSubmitResult_FindingsDeltaIsZeroWithoutABaseline(t *testing.T) {
 	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
 
 	assert.Zero(t, got.Delta.FindingsDelta)
+}
+
+func TestMapSubmitResult_TheNetChangeIsNotKnownWhenWhatWasFixedIsNot(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{
+		HasPrevious: true, HasPreviousFindings: true, HasArchPrevious: true,
+		NewCount: 5, NewViolationsCount: 2, WhyFixedUnknown: "the analysis is incomplete",
+	}}
+
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
+
+	assert.Nil(t, got.Delta.FindingsChange())
+	assert.Nil(t, got.Delta.ViolationsChange())
+}
+
+func TestMapSubmitResult_TheNetChangeIsKnownWhenWhatWasFixedIs(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, HasPreviousFindings: true, NewCount: 5, FixedCount: 2}}
+
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
+
+	require.NotNil(t, got.Delta.FindingsChange())
+	assert.Equal(t, 3, *got.Delta.FindingsChange())
 }
 
 func TestMapSubmitResult_ViolationsDeltaIsNewMinusFixedWhenThereWereViolationsToCompareWith(t *testing.T) {
@@ -642,9 +694,18 @@ func TestRunLocal_ARunOverPartOfTheProjectFixesNothingWhateverTheBaselineHad(t *
 	require.NoError(t, err)
 	assert.True(t, result.Delta.HasPrevious)
 	assert.Zero(t, result.Delta.FixedCount)
+	assert.Equal(t, "the run is over part of the project", result.Delta.WhyFixedUnknown)
 	assert.Zero(t, result.Delta.NewCount)
 	assert.Zero(t, result.Delta.FindingsDelta)
 	assert.Equal(t, 1, result.Delta.ExistingCount)
+}
+
+func TestMapSubmitResult_CarriesWhyWhatWasFixedIsNotKnown(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, HasPreviousFindings: true, WhyFixedUnknown: "the analysis is incomplete"}}
+
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
+
+	assert.Equal(t, "the analysis is incomplete", got.Delta.WhyFixedUnknown)
 }
 
 func TestRunLocal_AWholeProjectRunStillCountsWhatItFixed(t *testing.T) {
@@ -666,17 +727,30 @@ func TestRunLocal_AWholeProjectRunStillCountsWhatItFixed(t *testing.T) {
 	assert.Equal(t, -2, result.Delta.FindingsDelta)
 }
 
-func TestAnAbsoluteRunCountsAViolationOnceWhateverTheFilesThatBreakIt(t *testing.T) {
+func TestMapSubmitResult_EveryViolationIsKeptAndCountedOnceWhateverTheFilesAndTheBaseline(t *testing.T) {
 	collected := collectevidence.Result{Violations: []evidencedto.Violation{
 		{Rule: "r", SourcePkg: "ui/a", TargetPkg: "infra/x", SourceLayer: "ui", TargetLayer: "infra", Message: "a.go imports infra/x"},
 		{Rule: "r", SourcePkg: "ui/a", TargetPkg: "infra/x", SourceLayer: "ui", TargetLayer: "infra", Message: "b.go imports infra/x"},
 		{Rule: "r", SourcePkg: "ui/b", TargetPkg: "infra/x", SourceLayer: "ui", TargetLayer: "infra", Message: "c.go imports infra/x"},
 	}}
+	newOne := collected.Violations[2].ID()
+	cases := map[string]struct {
+		delta    finalize.Delta
+		absolute bool
+	}{
+		"absolute":                 {absolute: true},
+		"compared with a baseline": {delta: finalize.Delta{HasArchPrevious: true, NewViolationIDs: map[string]bool{newOne: true}, NewViolationsCount: 1, ExistingViolationsCount: 1}},
+		"nothing of it is new":     {delta: finalize.Delta{HasArchPrevious: true, ExistingViolationsCount: 2}},
+		"no baseline to compare":   {delta: finalize.Delta{}},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := judgeworkspace.MapSubmitResult(submit.Result{Counters: finalize.Counters{ViolationsCount: 2}, Delta: each.delta}, collected, "web", judgeworkspace.Options{Absolute: each.absolute})
 
-	listed, count := judgeworkspace.NewViolationsOf(collected, finalize.Delta{}, true)
-
-	assert.Equal(t, 2, count)
-	assert.Len(t, listed, 3)
+			assert.Equal(t, 2, got.ViolationsCount)
+			assert.Len(t, got.Violations, 3)
+		})
+	}
 }
 
 func runLookingAt(t *testing.T, deps judgeworkspace.Deps, project aggregates.Project, commit string, pattern string, evidences ...evidencedto.Evidence) judgeworkspace.ProjectResult {
@@ -742,7 +816,7 @@ func TestRunLocal_DetectCyclesWithoutAnArchitectureToolDoesNotApproveTheArchitec
 	require.NoError(t, err)
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	cmd, err := collectevidence.NewCommand("/workspace", "//apps/web/...", "web", "main", []string{"go"}, true, collectevidence.WithDetectCycles(true))
 	require.NoError(t, err)
@@ -762,4 +836,13 @@ func TestRunLocal_DetectCyclesWithoutAnArchitectureToolDoesNotApproveTheArchitec
 		}
 	}
 	assert.Equal(t, "no architecture evidence was submitted", detail)
+}
+
+func TestMapSubmitResult_RemembersTheBranchItComparedWithAndTheProjectOfTheServerThatFollowsIt(t *testing.T) {
+	got := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{}, "web", judgeworkspace.Options{ComparedBranch: "trunk", ServerURL: "https://gavel.example", ProjectKey: "web-key"})
+
+	assert.Equal(t, "trunk", got.ComparedBranch)
+	assert.Equal(t, "web-key", got.ServerProjectKey)
+	local := judgeworkspace.MapSubmitResult(submit.Result{}, collectevidence.Result{}, "web", judgeworkspace.Options{ComparedBranch: "main", ProjectKey: "web-key"})
+	assert.Empty(t, local.ServerProjectKey)
 }

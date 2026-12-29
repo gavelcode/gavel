@@ -18,7 +18,7 @@ var _ latestverdicts.Finder = (*LatestVerdictFinder)(nil)
 const (
 	latestCaseFilesOfCommits = `
 		WITH latest AS (
-		    SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at, c.commit_seen_at, c.verdict_outcome,
+		    SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at, c.commit_seen_at, c.verdict_outcome, %s AS ruling_subtypes,
 		           ROW_NUMBER() OVER (
 		               PARTITION BY c.project_id, c.commit_sha, c.branch
 		               ORDER BY %s
@@ -28,12 +28,12 @@ const (
 		)
 		`
 	verdictsOnly = `
-		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.commit_seen_at, l.verdict_outcome, NULL, NULL, NULL, NULL
+		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.commit_seen_at, l.verdict_outcome, l.ruling_subtypes, NULL, NULL, NULL, NULL
 		FROM latest l
 		WHERE l.recency = 1
 	`
 	verdictsWithRulings = `
-		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.commit_seen_at, l.verdict_outcome, r.subtype, r.state, r.detail, r.conditions
+		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.commit_seen_at, l.verdict_outcome, l.ruling_subtypes, r.subtype, r.state, r.detail, r.conditions
 		FROM latest l
 		LEFT JOIN rulings r ON r.casefile_id = l.id
 		WHERE l.recency = 1
@@ -62,7 +62,7 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		pairs = append(pairs, "(c.project_id = ? AND c.commit_sha = ? AND c.branch = ?)")
 		args = append(args, commit.ProjectID.UUID(), commit.CommitSHA, commit.Branch.String())
 	}
-	statement := fmt.Sprintf(latestCaseFilesOfCommits, newestRunFirst("c"), runThatIsTheStateOfTheProject, strings.Join(pairs, " OR "))
+	statement := fmt.Sprintf(latestCaseFilesOfCommits, rulingSubtypesOf("c"), newestRunFirst("c"), runThatIsTheStateOfTheProject, strings.Join(pairs, " OR "))
 	if withRulings {
 		statement += verdictsWithRulings
 	} else {
@@ -82,36 +82,41 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 	for rows.Next() {
 		var caseFileID, projectID, commitSHA, branchName, startedAtText, commitSeenAtText string
 		var outcome, subtype, state, detail sql.NullString
+		var rulingSubtypes string
 		var conditionsJSON *string
-		if err := rows.Scan(&caseFileID, &projectID, &commitSHA, &branchName, &startedAtText, &commitSeenAtText, &outcome, &subtype, &state, &detail, &conditionsJSON); err != nil {
+		if err := rows.Scan(&caseFileID, &projectID, &commitSHA, &branchName, &startedAtText, &commitSeenAtText, &outcome, &rulingSubtypes, &subtype, &state, &detail, &conditionsJSON); err != nil {
 			return nil, fmt.Errorf("scan latest verdict: %w", err)
 		}
 		branch, err := casefilevo.NewBranch(branchName)
 		if err != nil {
-			return nil, fmt.Errorf("read the branch of a latest verdict: %w", err)
+			return nil, database.Unreadable("case file "+caseFileID, fmt.Errorf("branch: %w", err))
 		}
 		startedAt, err := database.ParseTime(startedAtText)
 		if err != nil {
-			return nil, fmt.Errorf("read when a latest verdict started: %w", err)
+			return nil, database.Unreadable("case file "+caseFileID, fmt.Errorf("started_at: %w", err))
 		}
 		commitSeenAt, err := database.ParseTime(commitSeenAtText)
 		if err != nil {
-			return nil, fmt.Errorf("read when the commit of a latest verdict was first seen: %w", err)
+			return nil, database.Unreadable("case file "+caseFileID, fmt.Errorf("commit_seen_at: %w", err))
 		}
 		parsed, err := projectvo.ParseProjectID(projectID)
 		if err != nil {
-			return nil, fmt.Errorf("read the project of a latest verdict: %w", err)
+			return nil, database.Unreadable("case file "+caseFileID, fmt.Errorf("project id: %w", err))
 		}
 		key := latestverdicts.ProjectCommit{ProjectID: parsed, CommitSHA: commitSHA, Branch: branch}
 		verdict := verdicts[key]
 		verdict.Outcome = outcome.String
+		verdict.JudgedByGate, err = judgedByGate(rulingSubtypes)
+		if err != nil {
+			return nil, err
+		}
 		verdict.CaseFileID = caseFileID
 		verdict.StartedAt = startedAt
 		verdict.CommitSeenAt = commitSeenAt
 		if subtype.Valid {
 			conditions, err := conditionViewsFrom(conditionsJSON)
 			if err != nil {
-				return nil, fmt.Errorf("read conditions of a latest verdict: %w", err)
+				return nil, database.Unreadable("case file "+caseFileID, fmt.Errorf("ruling conditions: %w", err))
 			}
 			verdict.Rulings = append(verdict.Rulings, latestverdicts.Ruling{Subtype: subtype.String, State: state.String, Detail: detail.String, Conditions: conditions})
 		}

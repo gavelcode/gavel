@@ -39,7 +39,7 @@ func brokenBaselineOnDisk(t *testing.T) onDisk {
 	input := preparebaseline.ProjectInput{ID: project.ID().String(), Key: "backend", Name: "backend", DefaultBranch: "main"}
 	return onDisk{
 		workspace:  workspace,
-		repository: baselinefile.NewRepository(workspace, getpolicy.NewHandler(projects)),
+		repository: baselinefile.NewRepository(workspace, getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects))),
 		command:    mustCommand(t, []preparebaseline.ProjectInput{input}, testTenant.String()),
 	}
 }

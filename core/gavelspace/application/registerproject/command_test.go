@@ -39,7 +39,7 @@ func TestNewCommandRefusesWhatIsNotAnId(t *testing.T) {
 		{name: "gavelspace name with a line break", tenant: testTenant, gavelName: "al\npha", project: testProject, words: "gavelspace name"},
 		{name: "gavelspace name of two dots", tenant: testTenant, gavelName: "..", project: testProject, words: "gavelspace name"},
 		{name: "gavelspace name too long", tenant: testTenant, gavelName: strings.Repeat("a", 101), project: testProject, words: "gavelspace name"},
-		{name: "empty project", tenant: testTenant, gavelName: "alpha", project: "", words: "projectID"},
+		{name: "empty project", tenant: testTenant, gavelName: "alpha", project: "", words: "project_id"},
 		{name: "project that is not an id", tenant: testTenant, gavelName: "alpha", project: "not-a-uuid", words: "project id"},
 	}
 	for _, tcase := range tests {

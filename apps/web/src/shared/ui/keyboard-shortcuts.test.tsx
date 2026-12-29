@@ -16,7 +16,7 @@ describe("KeyboardShortcutsOverlay", () => {
 
   it("shows shortcut entries", () => {
     render(<KeyboardShortcutsOverlay open={true} onClose={() => {}} />);
-    expect(screen.getByText("j / k")).toBeInTheDocument();
+    expect(screen.getByText("Escape")).toBeInTheDocument();
     expect(screen.getByText("⌘K")).toBeInTheDocument();
     expect(screen.getByText("?")).toBeInTheDocument();
   });

@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/organization/application/memberbyid"
+	"github.com/usegavel/gavel/core/organization/application/memberview"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
@@ -36,7 +36,7 @@ func newWorld(t *testing.T) world {
 	require.NoError(t, err)
 	result, err := provision.NewHandler(memorg.NewProvisioner(tenants, users)).Execute(context.Background(), cmd)
 	require.NoError(t, err)
-	return world{tenants: tenants, users: users, result: result, handler: memberbyid.NewHandler(tenants, users)}
+	return world{tenants: tenants, users: users, result: result, handler: memberbyid.NewHandler(memorg.NewMemberLookup(tenants, users))}
 }
 
 func newAdmittedWorld(t *testing.T) world {
@@ -66,6 +66,8 @@ func TestExecuteAdmitsAnActiveMemberOfAnActiveTenant(t *testing.T) {
 	assert.Equal(t, scene.result.TenantID, found.TenantID)
 	assert.Equal(t, "admin", found.Role)
 	assert.True(t, found.Admitted)
+	assert.True(t, found.PersonActive)
+	assert.True(t, found.OrganizationActive)
 	assert.Equal(t, testTime, found.ActiveSince)
 }
 
@@ -83,6 +85,8 @@ func TestExecuteDoesNotAdmitAMemberOfASuspendedTenant(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.False(t, found.Admitted)
+	assert.True(t, found.PersonActive)
+	assert.False(t, found.OrganizationActive)
 }
 
 func TestExecuteDoesNotAdmitADeactivatedMember(t *testing.T) {
@@ -99,6 +103,8 @@ func TestExecuteDoesNotAdmitADeactivatedMember(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.False(t, found.Admitted)
+	assert.False(t, found.PersonActive)
+	assert.True(t, found.OrganizationActive)
 }
 
 func TestExecuteSaysWhenThereIsNoSuchMember(t *testing.T) {
@@ -108,7 +114,7 @@ func TestExecuteSaysWhenThereIsNoSuchMember(t *testing.T) {
 
 	_, err = scene.handler.Execute(context.Background(), query)
 
-	assert.ErrorIs(t, err, user.ErrUserNotFound)
+	assert.ErrorIs(t, err, memberview.ErrUserNotFound)
 }
 
 func TestNewQueryRefusesWhatIsNotAnID(t *testing.T) {
@@ -116,9 +122,8 @@ func TestNewQueryRefusesWhatIsNotAnID(t *testing.T) {
 	assert.ErrorIs(t, err, memberbyid.ErrInvalidQuery)
 }
 
-func TestNewHandlerPanicsOnNilRepositories(t *testing.T) {
-	assert.Panics(t, func() { memberbyid.NewHandler(nil, memorg.NewUserRepository()) })
-	assert.Panics(t, func() { memberbyid.NewHandler(memorg.NewTenantRepository(), nil) })
+func TestNewHandlerPanicsOnNilFinder(t *testing.T) {
+	assert.Panics(t, func() { memberbyid.NewHandler(nil) })
 }
 
 func TestExecuteGivesTheMomentTheTenantCameBackWhenItIsLaterThanTheOneOfTheMember(t *testing.T) {

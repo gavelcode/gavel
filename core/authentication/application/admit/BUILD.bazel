@@ -1,0 +1,51 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "admit",
+    srcs = [
+        "command.go",
+        "errors.go",
+        "handler.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/authentication/application/admit",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/authentication/application/members",
+        "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/aggregates/passwordcredential",
+        "//core/authentication/domain/aggregates/session",
+        "//core/authentication/domain/repositories",
+        "//core/authentication/domain/services",
+        "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/domain/valueobjects/session",
+        "//core/organization/domain/valueobjects/user",
+        "//core/platform/domain/failure",
+    ],
+)
+
+go_test(
+    name = "admit_test",
+    srcs = [
+        "handler_internal_test.go",
+        "handler_test.go",
+    ],
+    embed = [":admit"],
+    deps = [
+        "//core/authentication/application/members",
+        "//core/authentication/authenticationtest",
+        "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/aggregates/passwordcredential",
+        "//core/authentication/domain/aggregates/session",
+        "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/domain/valueobjects/password",
+        "//core/authentication/domain/valueobjects/session",
+        "//core/authentication/infrastructure/memory",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+        "//core/organization/organizationtest",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

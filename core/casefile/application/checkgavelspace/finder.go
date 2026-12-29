@@ -14,3 +14,7 @@ type Owners interface {
 type ProjectKeys interface {
 	KeysOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error)
 }
+
+type Checker interface {
+	Execute(ctx context.Context, query Query) error
+}

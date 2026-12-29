@@ -2,10 +2,11 @@ package render
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
+	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -17,24 +18,50 @@ const (
 	CoverageMissing
 )
 
-func JudgeVerdict(verdict, caseFilePath string, findings, violations int, coveragePercent float64, coverage CoverageDisplay, elapsed time.Duration) string {
+type Counts struct {
+	Findings      int
+	NewFindings   int
+	Violations    int
+	NewViolations int
+	NotCompared   string
+}
+
+func (counts Counts) findingsText() string {
+	if counts.NotCompared != "" {
+		return fmt.Sprintf("%d findings (not compared: %s)", counts.Findings, counts.NotCompared)
+	}
+	return fmt.Sprintf("%d findings (%d new)", counts.Findings, counts.NewFindings)
+}
+
+func (counts Counts) violationsText() string {
+	if counts.NotCompared != "" {
+		return fmt.Sprintf("%d violations (not compared: %s)", counts.Violations, counts.NotCompared)
+	}
+	return fmt.Sprintf("%d violations (%d new)", counts.Violations, counts.NewViolations)
+}
+
+func JudgeVerdict(verdict, caseFilePath string, counts Counts, coveragePercent float64, coverage CoverageDisplay, elapsed time.Duration) string {
 	coverageInfo := ""
 	switch coverage {
 	case CoverageShown:
-		coverageInfo = fmt.Sprintf(" | %.1f%% coverage", coveragePercent)
+		coverageInfo = " | " + figures.Figure(coveragePercent).Text() + " coverage"
 	case CoverageMissing:
-		coverageInfo = " | no coverage"
+		coverageInfo = " | coverage not measured"
 	case CoverageOmitted:
 	}
 	elapsedInfo := ui.Dim.Render(fmt.Sprintf("  (%s)", ui.Elapsed(elapsed)))
 	if finalize.Approves(verdict) {
 		return "\n" + ui.Success.Render("\u2696  VERDICT: PASS") + ui.Dim.Render(coverageInfo+" \u2014 "+caseFilePath) + elapsedInfo + "\n"
 	}
-	detail := fmt.Sprintf("%d findings", findings)
-	if violations > 0 {
-		detail += fmt.Sprintf(", %d violations", violations)
+	detail := counts.findingsText()
+	if counts.Violations > 0 {
+		detail += ", " + counts.violationsText()
 	}
 	return "\n" + ui.Error.Render(fmt.Sprintf("\u2696  VERDICT: FAIL \u2014 %s", detail)) + ui.Dim.Render(coverageInfo+" \u2014 "+caseFilePath) + elapsedInfo + "\n"
+}
+
+func NotJudgedVerdict(project string, elapsed time.Duration) string {
+	return "\n" + ui.Error.Render("\u2696  VERDICT: FAIL \u2014 not judged") + ui.Dim.Render(" \u2014 "+project) + ui.Dim.Render(fmt.Sprintf("  (%s)", ui.Elapsed(elapsed))) + "\n"
 }
 
 func RulingLine(subtype string, passed bool, detail string, last bool) string {
@@ -65,6 +92,8 @@ func JudgedByServer(serverURL string) string {
 
 func JudgedWithGate(project, gateFrom, serverURL string) string {
 	switch {
+	case gateFrom == preparegate.FromNone:
+		return fmt.Sprintf("  %s\n", ui.Dim.Render("judged without a quality gate"))
 	case serverURL == "":
 		return fmt.Sprintf("  %s\n", ui.Dim.Render("judged with the quality gate of gavel.yaml"))
 	case gateFrom == "server":
@@ -81,18 +110,8 @@ func GateAdoptedText(project string) string {
 	return "the server had no quality gate for " + project + ": it now uses the one in gavel.yaml"
 }
 
-func BuildWarning() string {
-	return ui.GoldBar.Render("  ⚠ bazel build had failures — results may be incomplete; verdict is unreliable") + "\n"
-}
-
-func CoverageWarning(message string) string {
-	return ui.GoldBar.Render("  ⚠ "+message) + "\n"
-}
-
-func MissingTargetsWarning(project string, tools []string) string {
-	msg := fmt.Sprintf("  ⚠ project %s enables %s, but no analyzable targets were found — those tools produced zero findings and are not covered by this verdict",
-		project, strings.Join(tools, ", "))
-	return ui.GoldBar.Render(msg) + "\n"
+func Note(text string) string {
+	return ui.GoldBar.Render("  ⚠ "+text) + "\n"
 }
 
 type ProjectSummary struct {
@@ -103,7 +122,11 @@ type ProjectSummary struct {
 	Coverage    float64
 	Violations  int
 
-	CoverageDisplay CoverageDisplay
+	NewViolations        int
+	ArchitectureMeasured bool
+	NotCompared          string
+	NotJudged            bool
+	CoverageDisplay      CoverageDisplay
 }
 
 func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
@@ -118,7 +141,7 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 		}
 	}
 
-	header := fmt.Sprintf("\n%s\n\n  %-*s  %-7s  %10s  %10s  %s\n",
+	header := fmt.Sprintf("\n%s\n\n  %-*s  %-10s  %10s  %10s  %s\n",
 		ui.Title.Render("⚖  SUMMARY"),
 		nameW, "PROJECT", "VERDICT", "FINDINGS", "COVERAGE", "ARCHITECTURE")
 
@@ -130,16 +153,26 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 			verdict = ui.Error.Render("FAIL")
 			failed++
 		}
+		if proj.NotJudged {
+			rows += fmt.Sprintf("  %-*s  %s  %10s  %10s  %s\n", nameW, proj.Name, ui.Error.Render("not judged"), "—", "—", "—")
+			continue
+		}
 		findingsCol := fmt.Sprintf("%d (%d new)", proj.Findings, proj.NewFindings)
+		if proj.NotCompared != "" {
+			findingsCol = fmt.Sprintf("%d (not compared: %s)", proj.Findings, proj.NotCompared)
+		}
 		coverageCol := "—"
 		if proj.CoverageDisplay == CoverageShown {
-			coverageCol = fmt.Sprintf("%.1f%%", proj.Coverage)
+			coverageCol = figures.Figure(proj.Coverage).Text()
 		}
 		archCol := "—"
-		if proj.Violations > 0 {
-			archCol = fmt.Sprintf("%d violations", proj.Violations)
+		switch {
+		case proj.Violations > 0:
+			archCol = Counts{Violations: proj.Violations, NewViolations: proj.NewViolations, NotCompared: proj.NotCompared}.violationsText()
+		case proj.ArchitectureMeasured:
+			archCol = "0"
 		}
-		rows += fmt.Sprintf("  %-*s  %s   %10s  %10s  %s\n",
+		rows += fmt.Sprintf("  %-*s  %s      %10s  %10s  %s\n",
 			nameW, proj.Name, verdict, findingsCol, coverageCol, archCol)
 	}
 
@@ -170,7 +203,7 @@ func CoverageBlock(items []CoverageItem) string {
 		if i == len(items)-1 {
 			prefix = ui.BranchLast
 		}
-		pct := fmt.Sprintf("%.1f%%", item.Percent)
+		pct := figures.Figure(item.Percent).Text()
 		detail := ui.Dim.Render(fmt.Sprintf(" (%d/%d)", item.CoveredLines, item.TotalLines))
 		out += fmt.Sprintf("  %s %s %s%s\n", prefix, item.Path, pct, detail)
 	}

@@ -12,13 +12,15 @@ import (
 
 func projectFromSummary(summary projectlist.ProjectSummary) gen.Project {
 	return gen.Project{
-		Id:            httpx.ParseUUIDOrZero(summary.ID),
-		Key:           summary.Key,
-		Name:          summary.Name,
-		DefaultBranch: summary.DefaultBranch,
-		LatestVerdict: summary.LatestVerdict,
-		TotalFindings: int32(summary.TotalFindings),
-		CreatedAt:     summary.CreatedAt,
+		Id:             httpx.ParseUUIDOrZero(summary.ID),
+		Key:            summary.Key,
+		Name:           summary.Name,
+		DefaultBranch:  summary.DefaultBranch,
+		AnalysedBranch: nonEmptyBranch(summary.AnalysedBranch),
+		LatestVerdict:  summary.LatestVerdict,
+		JudgedByGate:   summary.JudgedByGate,
+		TotalFindings:  findingsOf(summary.TotalFindings),
+		CreatedAt:      summary.CreatedAt,
 	}
 }
 
@@ -27,17 +29,23 @@ func ProjectDetailFromView(detail *projectgetbykey.ProjectDetail) gen.ProjectDet
 	for _, rule := range detail.QualityGateRules {
 		rules = append(rules, ruleViewOf(rule))
 	}
-	counts := make(map[string]int32, len(detail.SeverityCounts))
-	for k, v := range detail.SeverityCounts {
-		counts[k] = int32(v)
+	var counts *map[string]int32
+	if detail.SeverityCounts != nil {
+		named := make(map[string]int32, len(detail.SeverityCounts))
+		for k, v := range detail.SeverityCounts {
+			named[k] = int32(v)
+		}
+		counts = &named
 	}
 	return gen.ProjectDetail{
 		Id:                 httpx.ParseUUIDOrZero(detail.ID),
 		Key:                detail.Key,
 		Name:               detail.Name,
 		DefaultBranch:      detail.DefaultBranch,
+		AnalysedBranch:     nonEmptyBranch(detail.AnalysedBranch),
 		LatestVerdict:      detail.LatestVerdict,
-		TotalFindings:      int32(detail.TotalFindings),
+		JudgedByGate:       detail.JudgedByGate,
+		TotalFindings:      findingsOf(detail.TotalFindings),
 		CreatedAt:          detail.CreatedAt,
 		TargetPattern:      detail.TargetPattern,
 		Languages:          nonNilStrings(detail.Languages),
@@ -48,21 +56,29 @@ func ProjectDetailFromView(detail *projectgetbykey.ProjectDetail) gen.ProjectDet
 }
 
 func ruleViewOf(rule projectgetbykey.QualityGateRuleView) gen.ProjectRuleView {
-	view := gen.ProjectRuleView{
+	var minResolved *int32
+	if rule.MinResolved != nil {
+		resolved := int32(*rule.MinResolved)
+		minResolved = &resolved
+	}
+	return gen.ProjectRuleView{
 		Subtype:      rule.Subtype,
 		StrategyType: rule.StrategyType,
 		Strategy:     strategyView(rule),
 		MinDelta:     rule.MinDelta,
+		MinResolved:  minResolved,
 	}
-	if rule.MinResolved != nil {
-		resolved := int32(*rule.MinResolved)
-		view.MinResolved = &resolved
-	}
-	return view
 }
 
 func strategyView(rule projectgetbykey.QualityGateRuleView) gen.QualityGateStrategy {
-	strategy := gen.QualityGateStrategy{Type: gen.QualityGateStrategyType(rule.StrategyType)}
+	strategy := gen.QualityGateStrategy{
+		Type:               gen.QualityGateStrategyType(rule.StrategyType),
+		CountBySeverity:    nil,
+		ForbiddenList:      nil,
+		MaxViolations:      nil,
+		MinNewCodeCoverage: nil,
+		MinPercentage:      nil,
+	}
 	switch rule.StrategyType {
 	case getpolicy.StrategyCountBySeverity:
 		strategy.CountBySeverity = &gen.CountBySeverityStrategy{
@@ -147,4 +163,19 @@ func sentCount(field wire.Required[int32]) *int {
 	}
 	count := int(value)
 	return &count
+}
+
+func findingsOf(count *int) *int32 {
+	if count == nil {
+		return nil
+	}
+	narrowed := int32(*count)
+	return &narrowed
+}
+
+func nonEmptyBranch(branch string) *string {
+	if branch == "" {
+		return nil
+	}
+	return &branch
 }

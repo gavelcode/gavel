@@ -3,21 +3,21 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
 const (
-	shortSHALength     = 7
-	hoursPerDay        = 24
-	directionThreshold = 0.01
+	shortSHALength = 7
+	hoursPerDay    = 24
 )
 
 type TrendsInput struct {
@@ -26,6 +26,7 @@ type TrendsInput struct {
 	Limit       int    `json:"limit,omitempty"       jsonschema:"Number of recent runs to show (default 10)"`
 	Branch      string `json:"branch,omitempty"      jsonschema:"Branch to show (default: the default branch of the project on the server)"`
 	AllBranches bool   `json:"all_branches,omitempty" jsonschema:"Show the runs of every branch (not together with branch)"`
+	given       given
 }
 
 type trendScope struct {
@@ -41,21 +42,23 @@ func RegisterTrends(server *mcp.Server, cli *executor.CLI) {
 		Name:        "gavel_trends",
 		Description: "Show quality trends for a project — coverage, findings, and verdict history over recent analysis runs. Needs a Gavel server: server.url of gavel.yaml, or GAVEL_SERVER_URL; the token is GAVEL_TOKEN or server.token of gavel.yaml.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input TrendsInput) (*mcp.CallToolResult, any, error) {
-		result, err := runTrends(ctx, cli, input)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil, nil
+		return executor.Answer(runTrends(ctx, cli, input)), nil, nil
 	})
 }
 
 func runTrends(ctx context.Context, cli *executor.CLI, input TrendsInput) (string, error) {
+	if err := input.given.refuse(); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(input.Project) == "" {
+		return "", errors.New("project must not be empty: name the project to show")
+	}
 	args := []string{"trends", "--project", input.Project}
 	limit := input.Limit
-	if limit <= 0 {
+	if limit == 0 {
 		limit = 10
 	}
-	args = append(args, "--limit", strconv.Itoa(limit))
+	args = append(args, "--limit="+strconv.Itoa(limit))
 	if input.Branch != "" {
 		args = append(args, "--branch", input.Branch)
 	}
@@ -63,10 +66,12 @@ func runTrends(ctx context.Context, cli *executor.CLI, input TrendsInput) (strin
 		args = append(args, "--all-branches")
 	}
 
-	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
+	outcome, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel trends: %w", err)
 	}
+
+	output := []byte(outcome.Stdout)
 
 	return formatTrendsOutput(output, input.Project, trendScope{Branch: input.Branch, AllBranches: input.AllBranches})
 }
@@ -75,10 +80,11 @@ type trendEntry struct {
 	CommitSHA        string   `json:"commit_sha"`
 	Branch           string   `json:"branch"`
 	CoveragePercent  *float64 `json:"coverage_percent,omitempty"`
-	TotalFindings    int      `json:"total_findings"`
+	TotalFindings    *int     `json:"total_findings"`
 	NewFindings      int      `json:"new_findings"`
 	ResolvedFindings int      `json:"resolved_findings"`
 	VerdictOutcome   string   `json:"verdict_outcome"`
+	Approved         bool     `json:"approved"`
 	CreatedAt        string   `json:"created_at"`
 }
 
@@ -95,11 +101,33 @@ func (scope trendScope) heading(entries []trendEntry) string {
 	}
 }
 
+type trendSummary struct {
+	Runs     int `json:"runs"`
+	Passed   int `json:"passed"`
+	Coverage *struct {
+		Latest    float64 `json:"latest"`
+		Change    float64 `json:"change"`
+		Direction string  `json:"direction"`
+	} `json:"coverage"`
+	Findings *struct {
+		Latest    int    `json:"latest"`
+		Change    int    `json:"change"`
+		Direction string `json:"direction"`
+	} `json:"findings"`
+}
+
+type trendsResponse struct {
+	Runs    []trendEntry  `json:"runs"`
+	Summary *trendSummary `json:"summary"`
+	Notes   []string      `json:"notes"`
+}
+
 func formatTrendsOutput(data []byte, project string, scope trendScope) (string, error) {
-	var entries []trendEntry
-	if err := json.Unmarshal(data, &entries); err != nil {
+	var resp trendsResponse
+	if err := json.Unmarshal(data, &resp); err != nil {
 		return "", fmt.Errorf("parse trends output: %w", err)
 	}
+	entries := resp.Runs
 
 	if len(entries) == 0 {
 		hint := "Run `gavel judge --server` to start collecting data."
@@ -127,7 +155,7 @@ func formatTrendsOutput(data []byte, project string, scope trendScope) (string, 
 	for _, entry := range entries {
 		cov := "  —"
 		if entry.CoveragePercent != nil {
-			cov = fmt.Sprintf("%.1f%%", *entry.CoveragePercent)
+			cov = figures.Figure(*entry.CoveragePercent).Text()
 		}
 		sha := entry.CommitSHA
 		if len(sha) > shortSHALength {
@@ -138,49 +166,34 @@ func formatTrendsOutput(data []byte, project string, scope trendScope) (string, 
 		} else {
 			fmt.Fprintf(&builder, "%-8s | ", sha)
 		}
-		fmt.Fprintf(&builder, "%8s | %8d | %3d | %5d | %-7s | %s\n",
-			cov, entry.TotalFindings, entry.NewFindings, entry.ResolvedFindings,
+		fmt.Fprintf(&builder, "%8s | %8s | %3d | %5d | %-7s | %s\n",
+			cov, trendFindingsText(entry.TotalFindings), entry.NewFindings, entry.ResolvedFindings,
 			entry.VerdictOutcome, trendTimeAgo(entry.CreatedAt))
 	}
 
 	builder.WriteString("\n")
-	writeTrendSummary(&builder, entries)
+	for _, note := range resp.Notes {
+		builder.WriteString(note + "\n")
+	}
+	writeTrendSummary(&builder, resp.Summary)
 	return builder.String(), nil
 }
 
-func writeTrendSummary(builder *strings.Builder, entries []trendEntry) {
-	newest := entries[0]
-	oldest := entries[len(entries)-1]
-
-	if newest.CoveragePercent != nil && oldest.CoveragePercent != nil {
-		delta := *newest.CoveragePercent - *oldest.CoveragePercent
-		arrow := trendArrow(delta)
-		fmt.Fprintf(builder, "Coverage: %.1f%% (%s %+.1f%% over %d runs)\n",
-			*newest.CoveragePercent, arrow, delta, len(entries))
+func writeTrendSummary(builder *strings.Builder, summary *trendSummary) {
+	if summary == nil {
+		return
 	}
-
-	findingsDelta := float64(newest.TotalFindings - oldest.TotalFindings)
-	arrow := trendArrow(-findingsDelta)
-	fmt.Fprintf(builder, "Findings: %d (%s %+d over %d runs)\n",
-		newest.TotalFindings, arrow, newest.TotalFindings-oldest.TotalFindings, len(entries))
-
-	passCount := 0
-	for _, entry := range entries {
-		if entry.VerdictOutcome == "pass" {
-			passCount++
-		}
+	if summary.Coverage != nil {
+		fmt.Fprintf(builder, "Coverage: %s (%s %s over %d runs, %s)\n",
+			figures.Figure(summary.Coverage.Latest).Text(), figures.Figure(summary.Coverage.Change).Direction().Arrow(), figures.Figure(summary.Coverage.Change).Signed(), summary.Runs, summary.Coverage.Direction)
 	}
-	fmt.Fprintf(builder, "Pass rate: %d/%d\n", passCount, len(entries))
-}
-
-func trendArrow(delta float64) string {
-	if math.Abs(delta) < directionThreshold {
-		return "→"
+	if summary.Findings == nil {
+		builder.WriteString("Findings: not measured\n")
+	} else {
+		fmt.Fprintf(builder, "Findings: %d (%s %+d over %d runs, %s)\n",
+			summary.Findings.Latest, figures.Figure(float64(summary.Findings.Change)).Direction().Arrow(), summary.Findings.Change, summary.Runs, summary.Findings.Direction)
 	}
-	if delta > 0 {
-		return "▲"
-	}
-	return "▼"
+	fmt.Fprintf(builder, "Pass rate: %d/%d\n", summary.Passed, summary.Runs)
 }
 
 func trendTimeAgo(iso string) string {
@@ -199,4 +212,11 @@ func trendTimeAgo(iso string) string {
 	default:
 		return fmt.Sprintf("%dd ago", int(dur.Hours()/hoursPerDay))
 	}
+}
+
+func trendFindingsText(count *int) string {
+	if count == nil {
+		return "—"
+	}
+	return fmt.Sprint(*count)
 }

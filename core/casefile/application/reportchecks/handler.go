@@ -71,7 +71,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 			return Result{}, fmt.Errorf("update comment: %w", err)
 		}
 	}
-	return Result{URL: published.URL, Projects: len(verdicts)}, nil
+	return Result{URL: published.URL, Projects: len(verdicts), Passed: report.Conclusion == ConclusionSuccess}, nil
 }
 
 func headSHA(override string, verdicts []storedverdicts.Verdict) string {

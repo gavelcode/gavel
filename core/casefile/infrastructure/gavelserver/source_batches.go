@@ -3,11 +3,12 @@ package gavelserver
 import (
 	"encoding/json"
 
+	"github.com/usegavel/gavel/core/casefile/application/savesource"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 )
 
 const (
-	maxFilesPerBatch = 500
+	maxFilesPerBatch = savesource.MaxFiles
 	maxBatchBytes    = 4 << 20
 	batchOverhead    = len(`{"files":[]}`)
 )
@@ -25,7 +26,7 @@ func batchSources(files []sendtoserver.SourceFile) ([][]sendtoserver.SourceFile,
 			leftOut = append(leftOut, file.Path)
 			continue
 		}
-		if len(current) == maxFilesPerBatch || size+len(encoded)+1 > maxBatchBytes {
+		if len(current) > 0 && (len(current) == maxFilesPerBatch || size+len(encoded)+1 > maxBatchBytes) {
 			batches = append(batches, current)
 			current, size = nil, batchOverhead
 		}

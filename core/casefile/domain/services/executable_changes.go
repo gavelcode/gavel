@@ -1,12 +1,17 @@
 package services
 
-import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+import (
+	"errors"
+	"fmt"
+
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+)
 
 type ChangedSources interface {
-	ExecutableLines(file string, lines []int) []int
+	ExecutableLines(file string, lines []int) ([]int, error)
 }
 
-func ExecutableChanges(code ChangedSources, belongsToProject func(file string) bool, changed map[string][]int, perLine map[string]map[int]int, declaredLanguages []coverage.Language) map[string][]int {
+func ExecutableChanges(code ChangedSources, belongsToProject func(file string) bool, changed map[string][]int, perLine map[string]map[int]int, declaredLanguages []coverage.Language) (map[string][]int, error) {
 	known := append([]coverage.Language{}, declaredLanguages...)
 	measured := make(map[coverage.Language]struct{})
 	for file := range perLine {
@@ -31,9 +36,16 @@ func ExecutableChanges(code ChangedSources, belongsToProject func(file string) b
 		if language := coverage.NewFilePath(file).Language(); !languageCounts(language, known) || coverage.NewFilePath(file).IsTestOrGenerated() {
 			continue
 		}
-		if kept := code.ExecutableLines(file, lines); len(kept) > 0 {
+		kept, err := code.ExecutableLines(file, lines)
+		if errors.Is(err, ErrSourceNotThere) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("executable lines of %s: %w", file, err)
+		}
+		if len(kept) > 0 {
 			result[file] = kept
 		}
 	}
-	return result
+	return result, nil
 }

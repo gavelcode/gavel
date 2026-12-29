@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/runscope"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -56,7 +57,7 @@ func (c *Client) gavelspaceOrNil() *string {
 
 func New(baseURL, token string, opts ...Option) (*Client, error) {
 	serverURL := strings.TrimRight(baseURL, "/") + "/api/v1"
-	api, err := gavelapi.NewClientWithResponses(serverURL, gavelapi.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
+	api, err := gavelapi.NewClientWithResponses(serverURL, gavelapi.WithHTTPClient(&http.Client{Transport: onlyTheAPI{next: http.DefaultTransport}}), gavelapi.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -77,11 +78,15 @@ func (c *Client) FindProject(ctx context.Context, projectKey string) (sendtoserv
 	if err != nil {
 		return sendtoserver.ProjectInfo{}, fmt.Errorf("request: %w", err)
 	}
-	if resp.StatusCode() == http.StatusNotFound {
+	missing, err := notThere(resp.StatusCode(), resp.HTTPResponse, resp.JSON404)
+	if err != nil {
+		return sendtoserver.ProjectInfo{}, fmt.Errorf("find project %s: %w", projectKey, err)
+	}
+	if missing {
 		return sendtoserver.ProjectInfo{}, fmt.Errorf("project %s: status 404: %w", projectKey, sendtoserver.ErrProjectNotFound)
 	}
 	if resp.JSON200 == nil {
-		return sendtoserver.ProjectInfo{}, refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
+		return sendtoserver.ProjectInfo{}, c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 	}
 	return sendtoserver.ProjectInfo{
 		ID:            resp.JSON200.Id.String(),
@@ -110,7 +115,7 @@ func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern, de
 	case http.StatusConflict:
 		return sendtoserver.ProjectInfo{}, fmt.Errorf("status 409: %w", sendtoserver.ErrProjectAlreadyExists)
 	default:
-		return sendtoserver.ProjectInfo{}, refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
+		return sendtoserver.ProjectInfo{}, c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 	}
 	return c.FindProject(ctx, key)
 }
@@ -133,13 +138,16 @@ func (c *Client) declareBatch(ctx context.Context, gavelspace string, projectKey
 	case http.StatusOK:
 		return nil
 	default:
-		return refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
+		return c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 	}
 }
 
 func (c *Client) AdoptGate(ctx context.Context, projectKey string, gate sendtoserver.Gate) error {
 	rules := make([]gavelapi.QualityGateRule, 0, len(gate.Rules))
 	for _, rule := range gate.Rules {
+		if err := ruleFits(rule); err != nil {
+			return fmt.Errorf("adopt the gate: %w", err)
+		}
 		rules = append(rules, ruleToWire(rule))
 	}
 	resp, err := c.api.AdoptProjectQualityGateWithResponse(ctx, gavelapi.ProjectKey(projectKey), gavelapi.AdoptProjectQualityGateJSONRequestBody{Rules: rules})
@@ -152,7 +160,7 @@ func (c *Client) AdoptGate(ctx context.Context, projectKey string, gate sendtose
 	case http.StatusConflict:
 		return fmt.Errorf("status 409: %w", sendtoserver.ErrGateAlreadySet)
 	default:
-		return refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
+		return c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 	}
 }
 
@@ -184,11 +192,58 @@ func ruleToWire(rule sendtoserver.GateRule) gavelapi.QualityGateRule {
 	return out
 }
 
-func refusal(status int, body []byte, forbidden error) error {
-	if status == http.StatusForbidden {
-		return fmt.Errorf("status 403%s: %w", problemText(body), forbidden)
+type RefusalError struct {
+	status            int
+	reason            string
+	missingPermission bool
+	text              string
+	cause             error
+}
+
+func (e RefusalError) Error() string { return e.text }
+
+func (e RefusalError) Unwrap() error { return e.cause }
+
+func (e RefusalError) Status() int { return e.status }
+
+func (e RefusalError) Reason() string { return e.reason }
+
+func (e RefusalError) MissingPermission() bool { return e.missingPermission }
+
+func (c *Client) refusal(status int, body []byte, forbidden error) error {
+	if status == http.StatusUnauthorized {
+		return notAuthenticatedError{hadToken: c.token != "", said: problemText(body)}
 	}
-	return fmt.Errorf("status %d%s", status, problemText(body))
+	problem := problemOf(body)
+	refused := RefusalError{status: status, reason: problem.reason(), missingPermission: problem.MissingPermission}
+	if status == http.StatusForbidden {
+		refused.cause = forbidden
+		refused.text = fmt.Sprintf("status 403%s: %s", problemText(body), forbidden)
+		return refused
+	}
+	refused.text = fmt.Sprintf("status %d%s", status, problemText(body))
+	return refused
+}
+
+type problemDocument struct {
+	Title             string `json:"title"`
+	Detail            string `json:"detail"`
+	MissingPermission bool   `json:"missing_permission"`
+}
+
+func (p problemDocument) reason() string {
+	if p.Detail != "" {
+		return p.Detail
+	}
+	return p.Title
+}
+
+func problemOf(body []byte) problemDocument {
+	var problem problemDocument
+	if err := json.Unmarshal(body, &problem); err != nil {
+		return problemDocument{}
+	}
+	return problem
 }
 
 func problemText(body []byte) string {
@@ -221,6 +276,17 @@ func scopeToWire(scope *sendtoserver.RunScope) *gavelapi.RunScope {
 	return wire
 }
 
+func scopeOf(wire *gavelapi.RunScope) *runscope.Scope {
+	if wire == nil {
+		return nil
+	}
+	scope := &runscope.Scope{Pattern: wire.Pattern}
+	if wire.Excludes != nil {
+		scope.Excludes = append([]string(nil), *wire.Excludes...)
+	}
+	return scope
+}
+
 func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, startedAt time.Time, fresh bool, scope *sendtoserver.RunScope) (string, error) {
 	parsedID, err := parseID(projectID)
 	if err != nil {
@@ -240,7 +306,7 @@ func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch 
 		return "", fmt.Errorf("request: %w", err)
 	}
 	if resp.JSON201 == nil {
-		return "", refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
+		return "", c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 	}
 	return resp.JSON201.CaseFileId.String(), nil
 }
@@ -250,6 +316,9 @@ func (c *Client) IngestEvidence(ctx context.Context, caseFileID string, evidence
 	if err != nil {
 		return err
 	}
+	if err := evidenceFits(evidence); err != nil {
+		return fmt.Errorf("send the evidence: %w", err)
+	}
 	for _, part := range evidenceParts(evidence, c.evidenceLimit) {
 		body := gavelapi.IngestCaseFileEvidenceJSONRequestBody(EvidenceToWire(part))
 		resp, err := c.api.IngestCaseFileEvidenceWithResponse(ctx, parsedID, body)
@@ -257,7 +326,7 @@ func (c *Client) IngestEvidence(ctx context.Context, caseFileID string, evidence
 			return fmt.Errorf("request: %w", err)
 		}
 		if resp.JSON201 == nil {
-			return refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
+			return c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 		}
 	}
 	return nil
@@ -272,6 +341,10 @@ func (c *Client) Finalize(ctx context.Context, caseFileID string, report sendtos
 	if report.CoverageGap != "" {
 		gap := gavelapi.FinalizeCaseFileRequestCoverageGap(report.CoverageGap)
 		body.CoverageGap = &gap
+	}
+	if len(report.FailedTests) > 0 {
+		failed := append([]string(nil), report.FailedTests...)
+		body.FailedTests = &failed
 	}
 	if report.NewCodeGap {
 		newCodeGap := true
@@ -294,7 +367,7 @@ func (c *Client) Finalize(ctx context.Context, caseFileID string, report sendtos
 		if resp.JSON200 != nil {
 			return judgementOf(*resp.JSON200)
 		}
-		failure = refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
+		failure = c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 		crossed := attempt > 0 && resp.StatusCode() == http.StatusConflict
 		if resp.StatusCode() < http.StatusInternalServerError && !crossed {
 			return sendtoserver.Judgement{}, failure
@@ -317,7 +390,7 @@ func judgementOf(finalized gavelapi.FinalizedCaseFile) (sendtoserver.Judgement, 
 	var rulings []sendtoserver.Ruling
 	if finalized.Verdict.Rulings != nil {
 		for _, ruling := range *finalized.Verdict.Rulings {
-			rulings = append(rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: stateOf(ruling)})
+			rulings = append(rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: stateOf(ruling), FailedForWhatIsNew: ruling.FailedForWhatIsNew})
 		}
 	}
 	return sendtoserver.Judgement{
@@ -343,13 +416,17 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey string) (*prepare
 		return nil, fmt.Errorf("fetch baseline: %w", err)
 	}
 	if resp.StatusCode() == http.StatusConflict {
-		return nil, fmt.Errorf("fetch baseline: %w", refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
+		return nil, fmt.Errorf("fetch baseline: %w", c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
 	}
-	if resp.StatusCode() == http.StatusNotFound {
+	missing, err := notThere(resp.StatusCode(), resp.HTTPResponse, resp.JSON404)
+	if err != nil {
+		return nil, fmt.Errorf("fetch baseline: %w", err)
+	}
+	if missing {
 		return nil, fmt.Errorf("fetch baseline: status 404: %w", preparebaseline.ErrRemoteBaselineNotFound)
 	}
 	if resp.JSON200 == nil {
-		return nil, fmt.Errorf("fetch baseline: %w", refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
+		return nil, fmt.Errorf("fetch baseline: %w", c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
 	}
 	remote, err := BaselineFromWire(resp.JSON200)
 	if err != nil {
@@ -369,6 +446,8 @@ func BaselineFromWire(payload *gavelapi.Baseline) (*preparebaseline.RemoteBaseli
 		ArchViolationIDs:    payload.ArchitectureIds,
 		ArchViolationsKnown: flagged || len(payload.ArchitectureIds) > 0,
 		CoveragePercent:     payload.CoveragePercent,
+		CoverageScope:       coverageScopeFrom(payload),
+		CoverageHasFiles:    payload.CoverageHasFiles != nil && *payload.CoverageHasFiles,
 		HasPrevious:         payload.HasPrevious,
 		FindingOrigins:      findingOriginsFrom(payload.FindingOrigins),
 		ViolationOrigins:    violationOriginsFrom(payload.ViolationOrigins),
@@ -420,6 +499,9 @@ func filedBySubtype(payload *gavelapi.Baseline) (map[evidence.Subtype][]string, 
 }
 
 func (c *Client) FilePleading(ctx context.Context, filing sendtoserver.PleadingFiling) error {
+	if err := fits("pull request number", filing.Number); err != nil {
+		return fmt.Errorf("file pleading: %w", err)
+	}
 	body := gavelapi.FileProjectPleadingJSONRequestBody{
 		Number:       int32(filing.Number),
 		Title:        filing.Title,
@@ -434,7 +516,7 @@ func (c *Client) FilePleading(ctx context.Context, filing sendtoserver.PleadingF
 		return fmt.Errorf("file pleading: %w", err)
 	}
 	if resp.JSON201 == nil && resp.JSON200 == nil {
-		return fmt.Errorf("file pleading: %w", refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
+		return fmt.Errorf("file pleading: %w", c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
 	}
 	return nil
 }
@@ -479,8 +561,8 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 			})
 		}
 		cov := gavelapi.IngestCoverage{
-			TotalLines:   int32(input.Coverage.TotalLines),
-			CoveredLines: int32(input.Coverage.CoveredLines),
+			TotalLines:   wire.Of(int32(input.Coverage.TotalLines)),
+			CoveredLines: wire.Of(int32(input.Coverage.CoveredLines)),
 			ByLanguage:   &byLang,
 		}
 		if len(input.Coverage.ByFile) > 0 {
@@ -502,13 +584,24 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 	}
 	if input.NewCodeCoverage != nil {
 		out.NewCodeCoverage = &gavelapi.IngestNewCodeCoverage{
-			CoveredLines:   int32(input.NewCodeCoverage.CoveredLines),
-			CoverableLines: int32(input.NewCodeCoverage.CoverableLines),
+			CoveredLines:   wire.Of(int32(input.NewCodeCoverage.CoveredLines)),
+			CoverableLines: wire.Of(int32(input.NewCodeCoverage.CoverableLines)),
 		}
 		if len(input.NewCodeCoverage.UnmeasuredFiles) > 0 {
 			files := append([]string(nil), input.NewCodeCoverage.UnmeasuredFiles...)
 			out.NewCodeCoverage.UnmeasuredFiles = &files
 		}
+		if len(input.NewCodeCoverage.UncoveredFiles) > 0 {
+			files := append([]string(nil), input.NewCodeCoverage.UncoveredFiles...)
+			out.NewCodeCoverage.UncoveredFiles = &files
+		}
+	}
+	if input.License != nil {
+		dependencies := make([]gavelapi.IngestDependency, 0, len(input.License.Dependencies))
+		for _, stated := range input.License.Dependencies {
+			dependencies = append(dependencies, gavelapi.IngestDependency{Name: stated.Name, Version: stated.Version, License: stated.License})
+		}
+		out.License = &gavelapi.IngestLicense{Dependencies: dependencies}
 	}
 	if input.Architecture != nil {
 		violations := make([]gavelapi.IngestViolation, 0, len(input.Architecture.Violations))
@@ -570,11 +663,15 @@ func (c *Client) DefaultBranch(ctx context.Context, projectKey string) (string, 
 	if err != nil {
 		return "", fmt.Errorf("get project %s: %w", projectKey, err)
 	}
-	if resp.StatusCode() == http.StatusNotFound {
+	missing, err := notThere(resp.StatusCode(), resp.HTTPResponse, resp.JSON404)
+	if err != nil {
+		return "", fmt.Errorf("get project %s: %w", projectKey, err)
+	}
+	if missing {
 		return "", fmt.Errorf("get project %s: status 404: %w", projectKey, preparebaseline.ErrRemoteProjectNotFound)
 	}
 	if resp.JSON200 == nil {
-		return "", fmt.Errorf("get project %s: %w", projectKey, refusal(resp.StatusCode(), resp.Body, listserverruns.ErrForbidden))
+		return "", fmt.Errorf("get project %s: %w", projectKey, c.refusal(resp.StatusCode(), resp.Body, listserverruns.ErrForbidden))
 	}
 	return resp.JSON200.DefaultBranch, nil
 }
@@ -591,7 +688,7 @@ func (c *Client) listRunsPage(ctx context.Context, projectKey, branch string, li
 		return nil, nil, fmt.Errorf("list project casefiles: %w", err)
 	}
 	if resp.JSON200 == nil {
-		return nil, nil, fmt.Errorf("list project casefiles: %w", refusal(resp.StatusCode(), resp.Body, listserverruns.ErrForbidden))
+		return nil, nil, fmt.Errorf("list project casefiles: %w", c.refusal(resp.StatusCode(), resp.Body, listserverruns.ErrForbidden))
 	}
 	runs := make([]listserverruns.RunView, 0, len(resp.JSON200.Items))
 	for _, caseF := range resp.JSON200.Items {
@@ -599,10 +696,12 @@ func (c *Client) listRunsPage(ctx context.Context, projectKey, branch string, li
 			CommitSHA:        caseF.CommitSha,
 			Branch:           caseF.Branch,
 			CoveragePercent:  caseF.CoveragePercent,
-			TotalFindings:    int(caseF.TotalFindings),
+			TotalFindings:    countOf(caseF.TotalFindings),
 			NewFindings:      int(caseF.NewFindings),
 			ResolvedFindings: int(caseF.ResolvedFindings),
 			VerdictOutcome:   caseF.VerdictOutcome,
+			JudgedByGate:     caseF.JudgedByGate,
+			Scope:            scopeOf(caseF.Scope),
 			CreatedAt:        caseF.CreatedAt,
 		})
 	}
@@ -637,7 +736,7 @@ func (c *Client) uploadBatch(ctx context.Context, caseFileID gavelapi.CaseFileID
 		return fmt.Errorf("upload source: %w", err)
 	}
 	if resp.StatusCode() != http.StatusNoContent {
-		return fmt.Errorf("upload source: %w", refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
+		return fmt.Errorf("upload source: %w", c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden))
 	}
 	return nil
 }
@@ -663,4 +762,39 @@ func textOrNil(text string) *string {
 		return nil
 	}
 	return &text
+}
+
+type notAuthenticatedError struct {
+	hadToken bool
+	said     string
+}
+
+func (e notAuthenticatedError) Error() string {
+	if !e.hadToken {
+		return "status 401" + e.said + ": no token was given: give one with GAVEL_TOKEN or --token"
+	}
+	return "status 401" + e.said + ": the server does not accept the token: it may be revoked, expired or of another server, or its owner or the organization is not active"
+}
+
+func (e notAuthenticatedError) Is(target error) bool {
+	return target == sendtoserver.ErrNotAuthenticated || target == listserverruns.ErrNotAuthenticated
+}
+
+func coverageScopeFrom(payload *gavelapi.Baseline) *preparebaseline.CoverageScope {
+	if payload.CoverageScope == nil {
+		return nil
+	}
+	scope := &preparebaseline.CoverageScope{Pattern: payload.CoverageScope.Pattern}
+	if payload.CoverageScope.Excludes != nil {
+		scope.Excludes = append(scope.Excludes, *payload.CoverageScope.Excludes...)
+	}
+	return scope
+}
+
+func countOf(count *int32) *int {
+	if count == nil {
+		return nil
+	}
+	widened := int(*count)
+	return &widened
 }

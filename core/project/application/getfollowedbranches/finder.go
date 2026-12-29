@@ -10,6 +10,7 @@ import (
 type Followed struct {
 	ProjectID valueobjects.ProjectID
 	Branch    string
+	Former    []string
 }
 
 type Finder interface {

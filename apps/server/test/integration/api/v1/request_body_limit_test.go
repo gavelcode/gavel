@@ -38,7 +38,7 @@ func bodyOfSize(size int) *bytes.Reader {
 
 func serveBody(t *testing.T, mux http.Handler, method, pattern string, size int) *httptest.ResponseRecorder {
 	t.Helper()
-	_, admin := administrator(t)
+	_, admin := administratorSession(t)
 	req := httptest.NewRequestWithContext(context.Background(), method, concreteGuardPath(pattern), bodyOfSize(size))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(admin)
@@ -48,7 +48,7 @@ func serveBody(t *testing.T, mux http.Handler, method, pattern string, size int)
 }
 
 func TestEveryRouteWithABodyLimitsIt(t *testing.T) {
-	middleware, admin := administrator(t)
+	middleware, admin := administratorSession(t)
 	mux := apiv1.NewMux(failingServer{}, middleware, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	routes, ok := mux.(chi.Routes)
 	require.True(t, ok, "the mux must be a chi router")
@@ -82,7 +82,7 @@ func TestEveryRouteWithABodyLimitsIt(t *testing.T) {
 }
 
 func TestCreateSessionRefusesABodyOverTheLimitWithoutAnyOtherDetail(t *testing.T) {
-	middleware, _ := administrator(t)
+	middleware, _ := administratorSession(t)
 	mux := apiv1.NewMux(failingServer{}, middleware, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	rec := serveBody(t, mux, http.MethodPost, "/sessions", smallBodyLimit+1)
@@ -93,7 +93,7 @@ func TestCreateSessionRefusesABodyOverTheLimitWithoutAnyOtherDetail(t *testing.T
 }
 
 func TestIngestAcceptsABodyBetweenTheSmallAndTheLargeLimit(t *testing.T) {
-	middleware, _ := administrator(t)
+	middleware, _ := administratorSession(t)
 	mux := apiv1.NewMux(failingServer{}, middleware, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	rec := serveBody(t, mux, http.MethodPost, "/casefiles/{id}/evidence", smallBodyLimit+1024)

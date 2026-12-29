@@ -5,7 +5,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
-	"github.com/usegavel/gavel/core/platform/domain/percent"
 )
 
 type Comparison struct {
@@ -75,6 +74,10 @@ func resolvedBySubtype(answered, current standing.Standing) map[evidence.Subtype
 
 func (comparison Comparison) HasPrevious() bool { return !comparison.reference.IsEmpty() }
 
+func (comparison Comparison) HasPreviousFindings() bool {
+	return comparison.reference.Findings().IsKnown()
+}
+
 func (comparison Comparison) HasPreviousViolations() bool {
 	return comparison.reference.Violations().IsKnown()
 }
@@ -84,6 +87,34 @@ func (comparison Comparison) ReferenceKnew(subtype evidence.Subtype) bool {
 		return comparison.reference.Violations().IsKnown()
 	}
 	return comparison.reference.Findings().Knows(subtype)
+}
+
+func (comparison Comparison) ResolvedAreKnown() bool { return !comparison.doubted }
+
+func (comparison Comparison) WhyResolvedAreUnknown() string {
+	if !comparison.doubted {
+		return ""
+	}
+	return DoubtOf(!comparison.current.IsComplete(), true).Why()
+}
+
+type Doubt struct {
+	analysisIncomplete   bool
+	overPartOfTheProject bool
+}
+
+func DoubtOf(analysisIncomplete, overPartOfTheProject bool) Doubt {
+	return Doubt{analysisIncomplete: analysisIncomplete, overPartOfTheProject: overPartOfTheProject}
+}
+
+func (doubt Doubt) Why() string {
+	switch {
+	case doubt.analysisIncomplete:
+		return "the analysis is incomplete"
+	case doubt.overPartOfTheProject:
+		return "the run is over part of the project"
+	}
+	return ""
 }
 
 func (comparison Comparison) JudgesResolution() bool { return !comparison.partial }
@@ -119,10 +150,16 @@ func (comparison Comparison) Resolved(subtype evidence.Subtype) int {
 }
 
 func (comparison Comparison) CoverageChange() (float64, bool) {
-	previous, previousMeasured := comparison.reference.Coverage().Percent()
-	current, currentMeasured := comparison.current.Coverage().Percent()
-	if !previousMeasured || !currentMeasured {
-		return 0, false
+	return comparison.current.Coverage().ChangeFrom(comparison.reference.Coverage())
+}
+
+func (comparison Comparison) MeasuredOverAnotherScope() bool {
+	return comparison.current.Coverage().MeasuredOverAnotherScopeThan(comparison.reference.Coverage())
+}
+
+func (comparison Comparison) WhyCoverageChangeIsUnknown() string {
+	if comparison.MeasuredOverAnotherScope() {
+		return "the baseline measured another scope"
 	}
-	return percent.Figure(current).Minus(percent.Figure(previous)).Float(), true
+	return "the baseline has no coverage"
 }

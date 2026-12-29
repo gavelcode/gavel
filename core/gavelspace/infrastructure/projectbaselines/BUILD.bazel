@@ -1,0 +1,38 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "projectbaselines",
+    srcs = [
+        "folders.go",
+        "projectbaselines.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/projectbaselines",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/getbaseline",
+        "//core/gavelspace/application/showprojects",
+        "//core/gavelspace/application/validateworkspace",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+    ],
+)
+
+go_test(
+    name = "projectbaselines_test",
+    srcs = ["projectbaselines_test.go"],
+    deps = [
+        ":projectbaselines",
+        "//core/casefile/application/getbaseline",
+        "//core/casefile/casefiletest",
+        "//core/casefile/domain/valueobjects/judgingpolicy",
+        "//core/casefile/domain/valueobjects/qualitygate",
+        "//core/casefile/domain/valueobjects/standing",
+        "//core/casefile/infrastructure/baselinefinder",
+        "//core/casefile/infrastructure/memory",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

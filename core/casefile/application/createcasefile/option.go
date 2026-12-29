@@ -1,5 +1,7 @@
 package createcasefile
 
+import "strings"
+
 type Option func(*Command)
 
 func WithScope(pattern string, excludes []string) Option {
@@ -8,4 +10,8 @@ func WithScope(pattern string, excludes []string) Option {
 
 func WithAbsolute() Option {
 	return func(c *Command) { c.absolute = true }
+}
+
+func WithGavelspace(name string) Option {
+	return func(c *Command) { c.gavelspace, c.hasGavelspace = strings.TrimSpace(name), true }
 }

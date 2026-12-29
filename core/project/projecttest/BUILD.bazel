@@ -13,6 +13,7 @@ go_library(
         "//core/project/application/latestanalysis",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/domain/valueobjects/language",
         "@com_github_stretchr_testify//require",
     ],

@@ -2,6 +2,7 @@ package database_test
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -19,9 +20,9 @@ func TestOpenAndMigrateIdempotent(t *testing.T) {
 	ctx := context.Background()
 	db, err := database.Open(ctx, dsn)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
 
-	require.NoError(t, database.Migrate(ctx, db))
+	require.NoError(t, database.Migrate(ctx, db, slog.New(slog.DiscardHandler)))
 }
 
 func TestMigrateRecordsSchemaVersion(t *testing.T) {
@@ -72,7 +73,7 @@ func TestBeginTxAndRollback(t *testing.T) {
 
 func TestMigrateSkipsAlreadyMigratedDB(t *testing.T) {
 	db := testkit.TestDB(t)
-	require.NoError(t, database.Migrate(context.Background(), db))
+	require.NoError(t, database.Migrate(context.Background(), db, slog.New(slog.DiscardHandler)))
 }
 
 func TestMigrateAppliesSchemaToFreshDB(t *testing.T) {
@@ -81,20 +82,22 @@ func TestMigrateAppliesSchemaToFreshDB(t *testing.T) {
 
 	mainDB, err := database.Open(ctx, dsn)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = mainDB.Close() })
+	t.Cleanup(func() { require.NoError(t, mainDB.Close()) })
 
-	_, err = mainDB.DB.ExecContext(ctx, "CREATE DATABASE test_fresh_migrate")
+	name := testkit.OwnDatabaseName("test_fresh_migrate")
+	_, err = mainDB.DB.ExecContext(ctx, "CREATE DATABASE "+name)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = mainDB.DB.ExecContext(context.Background(), "DROP DATABASE test_fresh_migrate")
+		_, dropErr := mainDB.DB.ExecContext(context.Background(), "DROP DATABASE "+name)
+		require.NoError(t, dropErr)
 	})
 
-	freshDSN := strings.Replace(dsn, "/gaveltest?", "/test_fresh_migrate?", 1)
+	freshDSN := strings.Replace(dsn, "/gaveltest?", "/"+name+"?", 1)
 	freshDB, err := database.Open(ctx, freshDSN)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = freshDB.Close() })
+	t.Cleanup(func() { require.NoError(t, freshDB.Close()) })
 
-	require.NoError(t, database.Migrate(ctx, freshDB))
+	require.NoError(t, database.Migrate(ctx, freshDB, slog.New(slog.DiscardHandler)))
 
 	var exists bool
 	err = freshDB.QueryRowContext(ctx,
@@ -118,15 +121,15 @@ func TestMigrateReturnsErrorOnClosedDB(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
-	err = database.Migrate(ctx, db)
-	assert.Error(t, err)
+	err = database.Migrate(ctx, db, slog.New(slog.DiscardHandler))
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "apply migrations")
 }
 
 func TestOpenReturnsErrorOnUnreachableHost(t *testing.T) {
 	ctx := context.Background()
 	_, err := database.Open(ctx, "postgres://localhost:1/nonexistent?sslmode=disable&connect_timeout=1")
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "ping postgres")
 }
 
@@ -144,23 +147,25 @@ func TestMigrateReturnsErrorOnSchemaConflict(t *testing.T) {
 
 	mainDB, err := database.Open(ctx, dsn)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = mainDB.Close() })
+	t.Cleanup(func() { require.NoError(t, mainDB.Close()) })
 
-	_, err = mainDB.DB.ExecContext(ctx, "CREATE DATABASE test_schema_conflict")
+	name := testkit.OwnDatabaseName("test_schema_conflict")
+	_, err = mainDB.DB.ExecContext(ctx, "CREATE DATABASE "+name)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = mainDB.DB.ExecContext(context.Background(), "DROP DATABASE test_schema_conflict")
+		_, dropErr := mainDB.DB.ExecContext(context.Background(), "DROP DATABASE "+name)
+		require.NoError(t, dropErr)
 	})
 
-	freshDSN := strings.Replace(dsn, "/gaveltest?", "/test_schema_conflict?", 1)
+	freshDSN := strings.Replace(dsn, "/gaveltest?", "/"+name+"?", 1)
 	freshDB, err := database.Open(ctx, freshDSN)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = freshDB.Close() })
+	t.Cleanup(func() { require.NoError(t, freshDB.Close()) })
 
 	_, err = freshDB.DB.ExecContext(ctx, "CREATE TABLE projects (id int)")
 	require.NoError(t, err)
 
-	err = database.Migrate(ctx, freshDB)
+	err = database.Migrate(ctx, freshDB, slog.New(slog.DiscardHandler))
 	require.Error(t, err)
 }
 
@@ -171,7 +176,7 @@ func TestTxRebindNonPostgres(t *testing.T) {
 
 	tx, err := nonPgDB.BeginTx(ctx, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = tx.Rollback() })
+	t.Cleanup(func() { require.NoError(t, tx.Rollback()) })
 
 	var result int
 	err = tx.QueryRowContext(ctx, "SELECT 1").Scan(&result)
@@ -185,7 +190,7 @@ func TestDBQueryContext(t *testing.T) {
 
 	rows, err := db.QueryContext(ctx, "SELECT 1")
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = rows.Close() })
+	t.Cleanup(func() { require.NoError(t, rows.Close()) })
 	require.True(t, rows.Next())
 	require.NoError(t, rows.Err())
 }
@@ -196,11 +201,11 @@ func TestTxQueryContext(t *testing.T) {
 
 	tx, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = tx.Rollback() })
+	t.Cleanup(func() { require.NoError(t, tx.Rollback()) })
 
 	rows, err := tx.QueryContext(ctx, "SELECT 1")
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = rows.Close() })
+	t.Cleanup(func() { require.NoError(t, rows.Close()) })
 	require.True(t, rows.Next())
 	require.NoError(t, rows.Err())
 }
@@ -211,7 +216,7 @@ func TestTxRebindPostgres(t *testing.T) {
 
 	tx, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = tx.Rollback() })
+	t.Cleanup(func() { require.NoError(t, tx.Rollback()) })
 
 	var result int
 	err = tx.QueryRowContext(ctx, "SELECT ?::int", 42).Scan(&result)

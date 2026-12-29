@@ -51,6 +51,6 @@ func TestTwoJudgedRunsThatTieAreOrderedByTheGreatestIDEverywhere(t *testing.T) {
 	assert.Equal(t, winner.ID().String(), listed[0].ID)
 	require.Len(t, found, 2)
 	assert.Equal(t, winner.ID().String(), found[0].ID)
-	assert.Equal(t, winnerFindings, analyses[project.ID().String()].TotalFindings)
+	assert.Equal(t, winnerFindings, *analyses[project.ID().String()].TotalFindings)
 	assert.ErrorIs(t, loserErr, casefileagg.ErrCaseFileNotFound, "the run the finders show is the run that stays")
 }

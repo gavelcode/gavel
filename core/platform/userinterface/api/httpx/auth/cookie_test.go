@@ -13,10 +13,12 @@ import (
 )
 
 func TestSessionCookieSet(t *testing.T) {
-	cookie := auth.SessionCookie{Name: "session", Secure: true, TTL: 24 * time.Hour}
+	cookie := auth.SessionCookie{Name: "session", Secure: true}
 	rec := httptest.NewRecorder()
 
-	cookie.Set(rec, "token-abc")
+	expires := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+	cookie.Set(rec, "token-abc", expires)
 
 	result := rec.Result()
 	require.NoError(t, result.Body.Close())
@@ -27,6 +29,7 @@ func TestSessionCookieSet(t *testing.T) {
 	assert.Equal(t, "/", got.Path)
 	assert.True(t, got.HttpOnly)
 	assert.True(t, got.Secure)
+	assert.True(t, expires.Equal(got.Expires))
 	assert.Equal(t, http.SameSiteLaxMode, got.SameSite)
 }
 
@@ -47,7 +50,7 @@ func TestSessionCookieClear(t *testing.T) {
 
 func TestSessionCookieRead(t *testing.T) {
 	cookie := auth.SessionCookie{Name: "session"}
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	req.AddCookie(&http.Cookie{Name: "session", Value: "my-token"})
 
 	assert.Equal(t, "my-token", cookie.Read(req))
@@ -55,7 +58,7 @@ func TestSessionCookieRead(t *testing.T) {
 
 func TestSessionCookieReadMissing(t *testing.T) {
 	cookie := auth.SessionCookie{Name: "session"}
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 
 	assert.Equal(t, "", cookie.Read(req))
 }

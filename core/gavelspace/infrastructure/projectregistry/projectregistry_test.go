@@ -277,7 +277,11 @@ func TestRefusalsSpeakTheWordsOfTheFile(t *testing.T) {
 		{name: "name without a key", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
 			return declare(t, "!!!", "//core/...", "", nil)
-		}, want: "name: needs at least one letter or digit"},
+		}, want: "name: needs at least one letter from a to z or a digit"},
+		{name: "name in another alphabet", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "Сервис", "//core/...", "", nil)
+		}, want: "name: needs at least one letter from a to z or a digit"},
 		{name: "name too long", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
 			return declare(t, long, "//core/...", "", nil)
@@ -289,7 +293,7 @@ func TestRefusalsSpeakTheWordsOfTheFile(t *testing.T) {
 		{name: "findings", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
 			return declare(t, "core", "//core/...", "", nil, declaredproject.FindingsRule(intp(-3), nil, nil, nil))
-		}, want: `findings: invalid gate policy rule: threshold "maxError" must be a whole number between 0 and 2147483647`},
+		}, want: `findings: invalid gate policy rule: threshold "max_error" must be a whole number between 0 and 2147483647`},
 		{name: "coverage", project: func(t *testing.T) declaredproject.Project {
 			t.Helper()
 			return declare(t, "core", "//core/...", "", nil, declaredproject.CoverageRule(floatp(150), nil))

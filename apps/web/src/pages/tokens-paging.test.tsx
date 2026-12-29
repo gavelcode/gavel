@@ -58,7 +58,7 @@ describe("TokensPage — pagination", () => {
     await user.click(screen.getByRole("button", { name: /load more/i }));
     await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(61));
 
-    await user.click(screen.getAllByRole("button", { name: "" })[0]);
+    await user.click(screen.getAllByRole("button", { name: /^Revoke / })[0]);
     await user.click(screen.getByRole("button", { name: "Confirm" }));
 
     await waitFor(() => expect(screen.queryByText("token-000")).not.toBeInTheDocument());

@@ -53,7 +53,7 @@ func TestACommitAnalysedAgainDoesNotBecomeTheLatestAnalysis(t *testing.T) {
 
 	latest, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 	require.NoError(t, err)
-	assert.Equal(t, 1, latest[project.ID().String()].TotalFindings, "the project still shows c2")
+	assert.Equal(t, 1, *latest[project.ID().String()].TotalFindings, "the project still shows c2")
 }
 
 func TestACommitAnalysedAgainThatIsTheLatestStaysTheLatest(t *testing.T) {
@@ -68,7 +68,7 @@ func TestACommitAnalysedAgainThatIsTheLatestStaysTheLatest(t *testing.T) {
 
 	latest, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 	require.NoError(t, err)
-	assert.Equal(t, 2, latest[project.ID().String()].TotalFindings, "c2 is still the latest and its new run replaced the old one")
+	assert.Equal(t, 2, *latest[project.ID().String()].TotalFindings, "c2 is still the latest and its new run replaced the old one")
 }
 
 func TestAFirstRunInAnotherBranchHasItsOwnPlace(t *testing.T) {
@@ -82,10 +82,10 @@ func TestAFirstRunInAnotherBranchHasItsOwnPlace(t *testing.T) {
 
 	onMain, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 	require.NoError(t, err)
-	assert.Equal(t, 1, onMain[project.ID().String()].TotalFindings)
+	assert.Equal(t, 1, *onMain[project.ID().String()].TotalFindings)
 	onFeature, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "feature", project.ID()))
 	require.NoError(t, err)
-	assert.Equal(t, 9, onFeature[project.ID().String()].TotalFindings)
+	assert.Equal(t, 9, *onFeature[project.ID().String()].TotalFindings)
 }
 
 func TestTheFindingsOfAProjectAreThoseOfTheLatestCommitNotOfTheLatestRun(t *testing.T) {

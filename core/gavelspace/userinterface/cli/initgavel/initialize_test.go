@@ -32,6 +32,7 @@ const fixedWorkspace = "/repo"
 
 type world struct {
 	exists       bool
+	locatedAt    string
 	loadErr      error
 	installErr   error
 	policy       *archpolicy.Policy
@@ -39,7 +40,10 @@ type world struct {
 	asked        []string
 	declared     bool
 	installCalls int
+	changed      map[string]bool
 	selection    map[string][]string
+	askErr       error
+	byHand       []string
 }
 
 func newWorld() *world {
@@ -49,6 +53,9 @@ func newWorld() *world {
 func (w *world) Locate(_, explicit string) (string, bool) {
 	if explicit != "" {
 		return explicit, w.exists
+	}
+	if w.locatedAt != "" {
+		return w.locatedAt, w.exists
 	}
 	return "/repo/.gavel/gavel.yaml", w.exists
 }
@@ -120,15 +127,27 @@ func (f folders) Walk(string) initworkspace.FolderWalk { return walk(f) }
 
 type installer struct{ *world }
 
-func (i installer) Install(string, []string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (i installer) Install(string, map[string][]string, ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	i.installCalls++
-	return map[string]bool{".bazelrc": true}, i.installErr
+	modified := map[string]bool{".bazelrc": true}
+	for name := range i.changed {
+		modified[name] = true
+	}
+	return modified, i.installErr
+}
+
+func (i installer) ModulesAtAnotherVersion(string) ([]string, error) {
+	return i.byHand, nil
+}
+
+func (installer) ModulesFor(string, map[string][]string) ([]string, error) {
+	return []string{"gavel_tools_go"}, nil
 }
 
 type catalog struct{}
 
-func (catalog) Catalog([]string) ([]string, []string) {
-	return []string{"golangci_lint_aspect"}, []string{"golangci_lint_binary"}
+func (catalog) Catalog(map[string][]string) []string {
+	return []string{"golangci_lint_aspect"}
 }
 func (catalog) ToolsForLanguage(language string) []string {
 	if language == "go" {
@@ -145,7 +164,7 @@ type questions struct {
 
 func (q questions) ProjectName(string) (string, error) {
 	q.world.asked = append(q.world.asked, "name")
-	return q.name, nil
+	return q.name, q.world.askErr
 }
 
 func (q questions) Projects() ([]initworkspace.ProjectAnswer, error) {
@@ -198,7 +217,8 @@ func TestRun_FromConfig(t *testing.T) {
 	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
 
 	require.NoError(t, err)
-	for _, wanted := range []string{"INIT", "CONFIG", "CREATED", "BAZEL", "MODULE", "test-project", "api", "//api/...", "SO ORDERED", "golangci_lint_aspect", "golangci_lint_binary", ".bazelrc", "UPDATED"} {
+	assert.NotContains(t, output, "golangci_lint_binary")
+	for _, wanted := range []string{"INIT", "CONFIG", "WRITTEN", "BAZEL", "MODULE", "test-project", "api", "//api/...", "SO ORDERED", "golangci_lint_aspect", "gavel_tools_go", ".bazelrc", "WRITTEN"} {
 		assert.Contains(t, output, wanted)
 	}
 	assert.Empty(t, env.asked)
@@ -213,7 +233,7 @@ func TestRun_FromAFileThatCannotBeUsedPrintsFailedAndReturnsTheReason(t *testing
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "min must be at most 100")
 	assert.Contains(t, output, "FAILED")
-	assert.NotContains(t, output, "CREATED")
+	assert.NotContains(t, output, "WRITTEN")
 	assert.False(t, env.declared)
 	assert.Zero(t, env.installCalls)
 }
@@ -249,7 +269,7 @@ func TestRun_AnExistingDeclarationIsReportedBeforeAnyQuestion(t *testing.T) {
 	assert.False(t, env.declared)
 	assert.Contains(t, output, "CONFIG")
 	assert.Contains(t, output, ".gavel/gavel.yaml")
-	assert.NotContains(t, output, "CREATED")
+	assert.NotContains(t, output, "WRITTEN")
 }
 
 func TestRun_AskingWritesWhatTheAnswersSay(t *testing.T) {
@@ -265,7 +285,7 @@ func TestRun_AskingWritesWhatTheAnswersSay(t *testing.T) {
 	assert.Contains(t, output, "backend")
 	assert.Contains(t, output, "//backend/...")
 	assert.Contains(t, output, ".gavel/architecture.yml")
-	assert.Contains(t, output, "CREATED")
+	assert.Contains(t, output, "WRITTEN")
 }
 
 func TestRun_ForceAsksAndReplacesADeclaredWorkspace(t *testing.T) {
@@ -299,7 +319,18 @@ func TestRun_ALanguageWithoutArchitectureIsToldWhatToDo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, output, "Architecture is not checked for go: none of the folders gavel knows is there (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...).")
 	assert.Equal(t, 1, strings.Count(output, "Describe your layers in .gavel/architecture.yml and add archtest and dddcheck to the tooling of gavel.yaml."))
-	assert.NotContains(t, output, "architecture.yml  CREATED")
+	assert.NotContains(t, output, "architecture.yml  WRITTEN")
+}
+
+func TestRun_ALanguageWithOneKnownFolderSaysWhichOneIsThere(t *testing.T) {
+	env := newWorld()
+	env.folders = []string{"internal/domain/order", "cmd/app"}
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "Architecture is not checked for go: only internal/domain/... of the folders gavel knows is there, and 2 are needed (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...).")
+	assert.NotContains(t, output, "none of the folders gavel knows is there")
 }
 
 func TestRun_ReapplyingNeverTellsToAddToolsThatAreAlreadySelected(t *testing.T) {
@@ -391,4 +422,131 @@ func TestRun_AnEmptyFromIsRefusedInsteadOfStartingTheQuestions(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "--from needs the path of the gavel.yaml to re-apply")
 	assert.Empty(t, env.asked)
+}
+
+func TestRun_EveryFileInstallChangedIsPrintedWithItsName(t *testing.T) {
+	for _, name := range []string{"BUILD", "BUILD.bazel"} {
+		env := newWorld()
+		env.changed = map[string]bool{name: true}
+
+		output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+		require.NoError(t, err)
+		assert.Regexp(t, name+`\s+▌\s+WRITTEN`, output)
+	}
+}
+
+func TestRun_AFileInstallLeftAloneIsNotPrinted(t *testing.T) {
+	env := newWorld()
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.NoError(t, err)
+	assert.NotContains(t, output, "BUILD")
+}
+
+func TestRun_AnExistingDeclarationAtTheRootSaysWhichFileForceWrites(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.locatedAt = "/repo/gavel.yaml"
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "Config already exists: gavel.yaml")
+	assert.Contains(t, output, "--force writes .gavel/gavel.yaml, not gavel.yaml")
+	assert.Contains(t, output, "--config=gavel.yaml")
+}
+
+func TestRun_AnExistingDeclarationThatForceWritesIsSaidToBeOverwritten(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "Use --force to overwrite .gavel/gavel.yaml.")
+}
+
+func TestRun_AnExistingDeclarationNamedWithConfigIsTheOneForceWrites(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--config", "ci/gavel.yaml")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "Use --force to overwrite ci/gavel.yaml.")
+}
+
+func TestRun_WithoutATerminalSaysItNeedsAnswersAndHowToGiveThemWithoutAsking(t *testing.T) {
+	env := newWorld()
+	env.askErr = errors.New("could not open a new TTY: open /dev/tty: device not configured")
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "huh")
+	assert.NotContains(t, err.Error(), "TTY")
+	assert.Contains(t, err.Error(), "no terminal")
+	assert.Contains(t, err.Error(), "gavel init --from=")
+}
+
+func TestRun_AnotherFailureOfTheQuestionsIsNotSaidToBeAMissingTerminal(t *testing.T) {
+	env := newWorld()
+	env.askErr = errors.New("user aborted")
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "user aborted")
+	assert.NotContains(t, err.Error(), "no terminal")
+}
+
+func TestRun_AnExistingDeclarationSaysWhichCommandRepairsTheBazelFiles(t *testing.T) {
+	cases := map[string]struct {
+		located string
+		args    []string
+		want    string
+	}{
+		"default":         {located: "/repo/.gavel/gavel.yaml", want: "gavel init --from=.gavel/gavel.yaml"},
+		"at the root":     {located: "/repo/gavel.yaml", want: "gavel init --from=gavel.yaml --config=gavel.yaml"},
+		"named by config": {located: "/repo/ci/gavel.yaml", args: []string{"--config", "ci/gavel.yaml"}, want: "gavel init --from=ci/gavel.yaml --config=ci/gavel.yaml"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			env := newWorld()
+			env.exists = true
+			env.locatedAt = each.located
+
+			output, err := execute(t, env.command(resolver(fixedWorkspace)), each.args...)
+
+			require.NoError(t, err)
+			assert.Contains(t, output, "To install the Bazel files again, run "+each.want)
+		})
+	}
+}
+
+func TestRun_TheModulesDeclaredByHandAtAnotherVersionAreSaidAndLeftAlone(t *testing.T) {
+	env := newWorld()
+	env.byHand = []string{"gavel_tools_go 0.8.0 in MODULE.bazel"}
+	env.folders = goFolders
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "x.yaml")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "gavel_tools_go 0.8.0 in MODULE.bazel")
+	assert.Contains(t, output, "declared by hand")
+	assert.Contains(t, output, "gavel init leaves it alone")
+}
+
+func TestRun_AnEmptyConfigIsRefusedAndNothingIsWritten(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml", "--config", "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "config path was given empty")
+	assert.False(t, env.declared)
+	assert.Zero(t, env.installCalls)
 }

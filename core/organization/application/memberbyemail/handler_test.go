@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
+	"github.com/usegavel/gavel/core/organization/application/memberview"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
@@ -29,12 +29,14 @@ func TestExecuteFindsTheMemberOfATenantByEmail(t *testing.T) {
 	query, err := memberbyemail.NewQuery(created.TenantID, "Admin@Acme.com")
 	require.NoError(t, err)
 
-	found, err := memberbyemail.NewHandler(tenants, users).Execute(context.Background(), query)
+	found, err := memberbyemail.NewHandler(memorg.NewMemberLookup(tenants, users)).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Equal(t, created.AdminUserID, found.UserID)
 	assert.Equal(t, "admin", found.Role)
 	assert.True(t, found.Admitted)
+	assert.True(t, found.PersonActive)
+	assert.True(t, found.OrganizationActive)
 	assert.Equal(t, testTime, found.ActiveSince)
 }
 
@@ -43,9 +45,9 @@ func TestExecuteDoesNotFindTheMemberOfAnotherTenant(t *testing.T) {
 	query, err := memberbyemail.NewQuery(uuid.NewString(), "admin@acme.com")
 	require.NoError(t, err)
 
-	_, err = memberbyemail.NewHandler(memorg.NewTenantRepository(), users).Execute(context.Background(), query)
+	_, err = memberbyemail.NewHandler(memorg.NewMemberLookup(memorg.NewTenantRepository(), users)).Execute(context.Background(), query)
 
-	assert.ErrorIs(t, err, user.ErrUserNotFound)
+	assert.ErrorIs(t, err, memberview.ErrUserNotFound)
 }
 
 func TestNewQueryRefusesWhatIsNotAnIDOrEmail(t *testing.T) {
@@ -65,9 +67,13 @@ func TestExecuteDoesNotAdmitAMemberWhoHasNoPasswordYetAndSaysSo(t *testing.T) {
 	query, err := memberbyemail.NewQuery(created.TenantID, "admin@acme.com")
 	require.NoError(t, err)
 
-	found, err := memberbyemail.NewHandler(tenants, users).Execute(context.Background(), query)
+	found, err := memberbyemail.NewHandler(memorg.NewMemberLookup(tenants, users)).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.False(t, found.Admitted)
 	assert.True(t, found.Pending)
+}
+
+func TestNewHandlerPanicsOnNilFinder(t *testing.T) {
+	assert.Panics(t, func() { memberbyemail.NewHandler(nil) })
 }

@@ -218,6 +218,17 @@ func TestFetchBaseline_ReadsTheCoverageOfTheBaseline(t *testing.T) {
 	assert.InDelta(t, 82.5, *baseline.CoveragePercent, 0.001)
 }
 
+func TestFetchBaseline_ReadsTheScopeTheCoverageWasMeasuredOver(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "coverage_percent": 82.5, "has_previous": true,
+		"coverage_scope": map[string]any{"pattern": "//core/...", "excludes": []string{"//core/gen/..."}},
+	})
+
+	require.NotNil(t, baseline.CoverageScope)
+	assert.Equal(t, "//core/...", baseline.CoverageScope.Pattern)
+	assert.Equal(t, []string{"//core/gen/..."}, baseline.CoverageScope.Excludes)
+}
+
 func TestFetchBaseline_ABaselineWithoutCoverageHasNone(t *testing.T) {
 	for name, resp := range map[string]map[string]any{
 		"absent": {"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "has_previous": true},
@@ -263,10 +274,7 @@ func TestFetchBaseline_AFalseFlagWithAnEmptyListDoesNotKnowTheViolations(t *test
 }
 
 func TestFetchBaseline_NotFound(t *testing.T) {
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusNotFound)
-		writeBody(t, writer, `{"detail":"not found"}`)
-	}))
+	testSrv := theAPIsNotFound(t)
 	defer testSrv.Close()
 
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
@@ -274,6 +282,21 @@ func TestFetchBaseline_NotFound(t *testing.T) {
 
 	_, err = apiClient.FetchBaseline(context.Background(), "core")
 	require.ErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
+}
+
+func TestFetchBaseline_ANotFoundThatIsNotTheAPIsIsAServerThatCouldNotBeRead(t *testing.T) {
+	for name, answer := range notTheAPIsNotFound {
+		t.Run(name, func(t *testing.T) {
+			testSrv := answeringWith(t, http.StatusNotFound, answer.contentType, answer.body)
+			defer testSrv.Close()
+
+			_, err := clientOf(t, testSrv).FetchBaseline(context.Background(), "core")
+
+			require.Error(t, err)
+			require.NotErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
+			assert.Contains(t, err.Error(), testSrv.URL+"/api/v1/projects/core/baseline")
+		})
+	}
 }
 
 func TestFetchBaseline_AnythingElseIsNotAMissingBaseline(t *testing.T) {
@@ -334,6 +357,51 @@ func TestFilePleading_SendsTheBranchOfTheRunAndAcceptsBothAnswers(t *testing.T) 
 			assert.Equal(t, "abc123", sent["commit_sha"])
 		})
 	}
+}
+
+func TestFilePleading_RefusesANumberThatDoesNotFitInsteadOfCuttingIt(t *testing.T) {
+	called := false
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	err = apiClient.FilePleading(context.Background(), sendtoserver.PleadingFiling{Project: "core", Number: 4294967303, Title: "Fix"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "4294967303")
+	assert.False(t, called, "nothing may be filed over another pull request")
+}
+
+func TestIngestEvidence_RefusesALineThatDoesNotFitInsteadOfCuttingIt(t *testing.T) {
+	called := false
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+	held := evidencedto.Evidence{Subtype: "code_quality", Source: "s", CollectedAt: time.Now().UTC(),
+		Findings: []evidencedto.Finding{{Tool: "t", RuleID: "r", Severity: "error", FilePath: "a.go", Line: 1 << 32, Message: "m", FingerprintID: "f"}}}
+
+	err = apiClient.IngestEvidence(context.Background(), "00000000-0000-0000-0000-000000000003", held)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "line")
+	assert.False(t, called)
+}
+
+func TestAdoptGate_RefusesAThresholdThatDoesNotFitInsteadOfCuttingIt(t *testing.T) {
+	called := false
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+	gate := sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: "architecture", Strategy: "max_violations", Thresholds: map[string]float64{"max": 4294967299}}}}
+
+	err = apiClient.AdoptGate(context.Background(), "core", gate)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "max")
+	assert.False(t, called)
 }
 
 func TestFilePleading_SaysWhyTheServerRefused(t *testing.T) {
@@ -490,8 +558,10 @@ func TestEvidenceToWire_CoverageEvidence(t *testing.T) {
 	wire := gavelserver.EvidenceToWire(input)
 
 	require.NotNil(t, wire.Coverage)
-	assert.Equal(t, int32(200), wire.Coverage.TotalLines)
-	assert.Equal(t, int32(180), wire.Coverage.CoveredLines)
+	totalLines, _ := wire.Coverage.TotalLines.Get()
+	coveredLines, _ := wire.Coverage.CoveredLines.Get()
+	assert.Equal(t, int32(200), totalLines)
+	assert.Equal(t, int32(180), coveredLines)
 	require.NotNil(t, wire.Coverage.ByLanguage)
 	require.Len(t, *wire.Coverage.ByLanguage, 1)
 	assert.Equal(t, "go", (*wire.Coverage.ByLanguage)[0].Language)
@@ -565,10 +635,31 @@ func TestEvidenceToWire_NewCodeCoverage(t *testing.T) {
 	wire := gavelserver.EvidenceToWire(input)
 
 	require.NotNil(t, wire.NewCodeCoverage)
-	assert.Equal(t, int32(15), wire.NewCodeCoverage.CoveredLines)
-	assert.Equal(t, int32(20), wire.NewCodeCoverage.CoverableLines)
+	newCovered, _ := wire.NewCodeCoverage.CoveredLines.Get()
+	coverable, _ := wire.NewCodeCoverage.CoverableLines.Get()
+	assert.Equal(t, int32(15), newCovered)
+	assert.Equal(t, int32(20), coverable)
 	require.NotNil(t, wire.NewCodeCoverage.UnmeasuredFiles)
 	assert.Equal(t, []string{"core/a.go", "core/b.go"}, *wire.NewCodeCoverage.UnmeasuredFiles)
+}
+
+func TestEvidenceToWire_NewCodeCoverageSendsTheFilesNoTestCovers(t *testing.T) {
+	input := evidencedto.Evidence{
+		Subtype:     "new_code_coverage",
+		Source:      "gavel",
+		CollectedAt: time.Now().UTC(),
+		NewCodeCoverage: &evidencedto.NewCodeCoverage{
+			CoveredLines:   1,
+			CoverableLines: 3,
+			UncoveredFiles: []string{"core/a.go"},
+		},
+	}
+
+	wire := gavelserver.EvidenceToWire(input)
+
+	require.NotNil(t, wire.NewCodeCoverage)
+	require.NotNil(t, wire.NewCodeCoverage.UncoveredFiles)
+	assert.Equal(t, []string{"core/a.go"}, *wire.NewCodeCoverage.UncoveredFiles)
 }
 
 func TestEvidenceToWire_NewCodeCoverageWithEverythingMeasuredOmitsTheFileList(t *testing.T) {
@@ -583,6 +674,7 @@ func TestEvidenceToWire_NewCodeCoverageWithEverythingMeasuredOmitsTheFileList(t 
 
 	require.NotNil(t, wire.NewCodeCoverage)
 	assert.Nil(t, wire.NewCodeCoverage.UnmeasuredFiles)
+	assert.Nil(t, wire.NewCodeCoverage.UncoveredFiles)
 }
 
 func TestEvidenceToWire_MinimalEvidence(t *testing.T) {
@@ -620,6 +712,7 @@ func TestListRuns_ReturnsHistory(t *testing.T) {
 					"existing_findings": 40,
 					"resolved_findings": 3,
 					"verdict_outcome":   "pass",
+					"judged_by_gate":    true,
 					"started_at":        "2026-06-14T10:00:00Z",
 					"created_at":        "2026-06-14T10:01:00Z",
 				},
@@ -655,10 +748,13 @@ func TestListRuns_ReturnsHistory(t *testing.T) {
 	assert.Equal(t, "abc1234", entries[0].CommitSHA)
 	assert.Equal(t, "main", entries[0].Branch)
 	assert.InDelta(t, 92.3, *entries[0].CoveragePercent, 0.01)
-	assert.Equal(t, 45, entries[0].TotalFindings)
+	require.NotNil(t, entries[0].TotalFindings)
+	assert.Equal(t, 45, *entries[0].TotalFindings)
 	assert.Equal(t, 2, entries[0].NewFindings)
 	assert.Equal(t, 3, entries[0].ResolvedFindings)
 	assert.Equal(t, "pass", entries[0].VerdictOutcome)
+	assert.True(t, entries[0].JudgedByGate)
+	assert.False(t, entries[1].JudgedByGate)
 	assert.Equal(t, 2026, entries[0].CreatedAt.Year())
 
 	assert.Equal(t, "def5678", entries[1].CommitSHA)
@@ -700,6 +796,7 @@ func TestListRuns_NotFound(t *testing.T) {
 
 func TestListRuns_AForbiddenAnswerIsTheForbiddenFailure(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/problem+json")
 		writer.WriteHeader(http.StatusForbidden)
 		require.NoError(t, json.NewEncoder(writer).Encode(map[string]string{"title": "Forbidden", "detail": "missing scope: read"}))
 	}))
@@ -711,6 +808,40 @@ func TestListRuns_AForbiddenAnswerIsTheForbiddenFailure(t *testing.T) {
 
 	require.ErrorIs(t, err, listserverruns.ErrForbidden)
 	assert.Contains(t, err.Error(), "missing scope: read")
+}
+
+type refusalSeen interface {
+	error
+	Status() int
+	Reason() string
+	MissingPermission() bool
+}
+
+func TestRefusal_IsTypedWithTheStatusTheReasonAndWhetherAPermissionIsMissing(t *testing.T) {
+	cases := map[string]struct {
+		status  int
+		body    map[string]any
+		reason  string
+		missing bool
+	}{
+		"a permission the token lacks": {http.StatusForbidden, map[string]any{"title": "Forbidden", "detail": "this token may not read the casefiles of a project: it has only the project_sync scope", "missing_permission": true}, "this token may not read the casefiles of a project: it has only the project_sync scope", true},
+		"a password to change":         {http.StatusForbidden, map[string]any{"title": "Forbidden", "detail": "the password must be changed before anything else"}, "the password must be changed before anything else", false},
+		"a conflict":                   {http.StatusConflict, map[string]any{"title": "no judged run of commit abc123: send it first"}, "no judged run of commit abc123: send it first", false},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) { return each.status, each.body })
+			defer srv.Close()
+
+			err := clientOf(t, srv).FilePleading(context.Background(), sendtoserver.PleadingFiling{Project: "core", Number: 1, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "c", CommitSHA: "abc123", RunBranch: "feature"})
+
+			var refused refusalSeen
+			require.ErrorAs(t, err, &refused)
+			assert.Equal(t, each.status, refused.Status())
+			assert.Equal(t, each.reason, refused.Reason())
+			assert.Equal(t, each.missing, refused.MissingPermission())
+		})
+	}
 }
 
 func TestListRuns_SendsTheLimit(t *testing.T) {
@@ -806,9 +937,7 @@ func TestDefaultBranch_AForbiddenAnswerIsTheForbiddenFailure(t *testing.T) {
 }
 
 func TestDefaultBranch_AMissingProjectIsAFailureNamingIt(t *testing.T) {
-	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
-		return http.StatusNotFound, map[string]any{"title": "not found"}
-	})
+	srv := theAPIsNotFound(t)
 	defer srv.Close()
 
 	_, err := clientOf(t, srv).DefaultBranch(context.Background(), "missing")
@@ -819,14 +948,27 @@ func TestDefaultBranch_AMissingProjectIsAFailureNamingIt(t *testing.T) {
 }
 
 func TestDefaultBranch_AMissingProjectIsTheProjectTheServerDoesNotKnow(t *testing.T) {
-	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
-		return http.StatusNotFound, map[string]any{"title": "not found"}
-	})
+	srv := theAPIsNotFound(t)
 	defer srv.Close()
 
 	_, err := clientOf(t, srv).DefaultBranch(context.Background(), "missing")
 
 	require.ErrorIs(t, err, preparebaseline.ErrRemoteProjectNotFound)
+}
+
+func TestDefaultBranch_ANotFoundThatIsNotTheAPIsIsAServerThatCouldNotBeRead(t *testing.T) {
+	for name, answer := range notTheAPIsNotFound {
+		t.Run(name, func(t *testing.T) {
+			srv := answeringWith(t, http.StatusNotFound, answer.contentType, answer.body)
+			defer srv.Close()
+
+			_, err := clientOf(t, srv).DefaultBranch(context.Background(), "core")
+
+			require.Error(t, err)
+			require.NotErrorIs(t, err, preparebaseline.ErrRemoteProjectNotFound)
+			assert.Contains(t, err.Error(), srv.URL+"/api/v1/projects/core")
+		})
+	}
 }
 
 func TestDefaultBranch_AnythingElseIsNotAMissingProject(t *testing.T) {
@@ -890,6 +1032,40 @@ func jsonServer(t *testing.T, handle func(req *http.Request, body map[string]any
 	}))
 }
 
+const problemJSON = "application/problem+json"
+
+func answeringWith(t *testing.T, status int, contentType, body string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		if contentType != "" {
+			writer.Header().Set("Content-Type", contentType)
+		}
+		writer.WriteHeader(status)
+		writeBody(t, writer, body)
+	}))
+}
+
+func theAPIsNotFound(t *testing.T) *httptest.Server {
+	t.Helper()
+	return answeringWith(t, http.StatusNotFound, problemJSON, `{"type":"about:blank","title":"not found","status":404}`)
+}
+
+var notTheAPIsNotFound = map[string]struct{ contentType, body string }{
+	"an ingress page":         {"text/html", "<html>404 page not found</html>"},
+	"plain text":              {"text/plain", "404 page not found"},
+	"json that is no problem": {"application/json", `{"message":"no route"}`},
+	"no content type":         {"", `{"title":"not found","status":404}`},
+}
+
+func TestFindProject_TheProblemTheServerGeneratesForAMissingProjectMeansNotThere(t *testing.T) {
+	srv := answeringWith(t, http.StatusNotFound, "application/json", `{"type":"about:blank","title":"Not Found","status":404,"detail":"project not found"}`)
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).FindProject(context.Background(), "nonexistent")
+
+	require.ErrorIs(t, err, sendtoserver.ErrProjectNotFound)
+}
+
 func clientOf(t *testing.T, srv *httptest.Server) *gavelserver.Client {
 	t.Helper()
 	apiClient, err := gavelserver.New(srv.URL, "tok")
@@ -944,10 +1120,23 @@ func TestFindProject_ReportsAProjectWithoutRulesAsWithoutGate(t *testing.T) {
 	assert.False(t, project.HasGate)
 }
 
+func TestFindProject_ANotFoundThatIsNotTheAPIsIsAServerThatCouldNotBeRead(t *testing.T) {
+	for name, answer := range notTheAPIsNotFound {
+		t.Run(name, func(t *testing.T) {
+			srv := answeringWith(t, http.StatusNotFound, answer.contentType, answer.body)
+			defer srv.Close()
+
+			_, err := clientOf(t, srv).FindProject(context.Background(), "core")
+
+			require.Error(t, err)
+			require.NotErrorIs(t, err, sendtoserver.ErrProjectNotFound)
+			assert.Contains(t, err.Error(), srv.URL+"/api/v1/projects/core")
+		})
+	}
+}
+
 func TestFindProject_ASingle404MeansTheProjectDoesNotExist(t *testing.T) {
-	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
-		return http.StatusNotFound, map[string]any{"title": "not found"}
-	})
+	srv := theAPIsNotFound(t)
 	defer srv.Close()
 
 	_, err := clientOf(t, srv).FindProject(context.Background(), "missing")
@@ -1223,6 +1412,7 @@ func TestOpenCaseFile_ServerRejects(t *testing.T) {
 
 func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
+	measured := 92.5
 	var posted map[string]any
 	srv := jsonServer(t, func(req *http.Request, body map[string]any) (int, any) {
 		assert.Contains(t, req.URL.Path, "/finalize")
@@ -1242,17 +1432,46 @@ func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T
 	defer srv.Close()
 
 	judgement, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003",
-		sendtoserver.Report{Tests: "failed", CoverageGap: "tests_failed", NewCodeGap: true})
+		sendtoserver.Report{Tests: "failed", FailedTests: []string{"//core:a_test"}, CoverageGap: "tests_failed", NewCodeGap: true})
 
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"tests": "failed", "coverage_gap": "tests_failed", "new_code_gap": true}, posted)
+	assert.Equal(t, map[string]any{"tests": "failed", "failed_tests": []any{"//core:a_test"}, "coverage_gap": "tests_failed", "new_code_gap": true}, posted)
 	assert.Equal(t, sendtoserver.Judgement{
 		Verdict: sendtoserver.Verdict{
 			Outcome: "fail", EvaluatedAt: now,
 			Rulings: []sendtoserver.Ruling{{Subtype: "coverage", Passed: false, Detail: "70% (min 80%)", State: "failed"}},
 		},
-		Counters: sendtoserver.Counters{FindingsCount: 10, CoveragePercent: 92.5, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
+		Counters: sendtoserver.Counters{FindingsCount: 10, CoveragePercent: &measured, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
 	}, judgement)
+}
+
+func TestFinalize_KeepsWhatTheServerSaysOfWhetherARulingFailedForWhatIsNew(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusOK, map[string]any{
+			"case_file_id": "00000000-0000-0000-0000-000000000003",
+			"verdict": map[string]any{
+				"outcome": "fail", "evaluated_at": "2026-01-01T00:00:00Z",
+				"rulings": []any{
+					map[string]any{"subtype": "code_quality", "passed": false, "detail": "d", "failed_for_what_is_new": true},
+					map[string]any{"subtype": "coverage", "passed": false, "detail": "d", "failed_for_what_is_new": false},
+					map[string]any{"subtype": "tests", "passed": false, "detail": "d"},
+				},
+			},
+			"counters": map[string]any{},
+		}
+	})
+	defer srv.Close()
+
+	judgement, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.NoError(t, err)
+	rulings := judgement.Verdict.Rulings
+	require.Len(t, rulings, 3)
+	require.NotNil(t, rulings[0].FailedForWhatIsNew)
+	assert.True(t, *rulings[0].FailedForWhatIsNew)
+	require.NotNil(t, rulings[1].FailedForWhatIsNew)
+	assert.False(t, *rulings[1].FailedForWhatIsNew)
+	assert.Nil(t, rulings[2].FailedForWhatIsNew, "an older server does not say it")
 }
 
 func TestFinalize_RefusesAnOutcomeThisVersionDoesNotKnow(t *testing.T) {
@@ -1831,4 +2050,59 @@ func TestFetchBaseline_AsksForTheGavelspaceOfGavelYamlAndShowsAnotherOwner(t *te
 	assert.Equal(t, "store", asked)
 	require.ErrorContains(t, err, "status 409")
 	require.ErrorContains(t, err, "belongs to the gavelspace shop")
+}
+
+func TestFinalize_ACounterWithNullCoverageIsNotMeasuredNotZero(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusOK, map[string]any{
+			"case_file_id": "00000000-0000-0000-0000-000000000003",
+			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": "2026-01-01T00:00:00Z"},
+			"counters": map[string]any{
+				"findings_count": 1, "coverage_percent": nil, "new_count": 0,
+				"existing_count": 1, "resolved_count": 0, "has_tracking": true,
+			},
+		}
+	})
+	defer srv.Close()
+
+	judgement, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "not_run"})
+
+	require.NoError(t, err)
+	assert.Nil(t, judgement.Counters.CoveragePercent)
+}
+
+func TestEvidenceToWire_EmptyContentIsSentAsTheFieldsTheServerRequires(t *testing.T) {
+	collected := time.Now().UTC()
+	tests := []struct {
+		name  string
+		input evidencedto.Evidence
+		sent  string
+	}{
+		{"no violations", evidencedto.Evidence{Subtype: "architecture", Source: "a", CollectedAt: collected, Architecture: &evidencedto.Architecture{}}, `"architecture":{"violations":[]}`},
+		{"no dependencies", evidencedto.Evidence{Subtype: "license", Source: "a", CollectedAt: collected, License: &evidencedto.License{}}, `"license":{"dependencies":[]}`},
+		{"no failures", evidencedto.Evidence{Subtype: "tool_execution", Source: "a", CollectedAt: collected, ToolExecution: &evidencedto.ToolExecution{}}, `"tool_execution":{"failures":[]}`},
+		{"no lines", evidencedto.Evidence{Subtype: "coverage", Source: "a", CollectedAt: collected, Coverage: &evidencedto.Coverage{}}, `"total_lines":0`},
+		{"no new lines", evidencedto.Evidence{Subtype: "new_code_coverage", Source: "a", CollectedAt: collected, NewCodeCoverage: &evidencedto.NewCodeCoverage{}}, `"coverable_lines":0`},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			encoded, err := json.Marshal(gavelserver.EvidenceToWire(testCase.input))
+
+			require.NoError(t, err)
+			assert.Contains(t, string(encoded), testCase.sent)
+		})
+	}
+}
+
+func TestFetchBaseline_ReadsWhetherTheCoverageHasItsFiles(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "coverage_percent": 82.5, "has_previous": true,
+		"coverage_has_files": true,
+	})
+	bare := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "coverage_percent": 82.5, "has_previous": true,
+	})
+
+	assert.True(t, baseline.CoverageHasFiles)
+	assert.False(t, bare.CoverageHasFiles)
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/organization/application/memberview"
 	"github.com/usegavel/gavel/core/organization/application/population"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
@@ -24,7 +25,7 @@ func TestExecuteCountsThePeopleOfAnOrganizationWhoeverTheyAre(t *testing.T) {
 	home, err := tenant.NewTenant(organizationtest.TenantSlug(t, "acme"), organizationtest.TenantDisplayName(t, "Acme"), testTime)
 	require.NoError(t, err)
 	require.NoError(t, tenants.Save(context.Background(), home))
-	handler := population.NewHandler(tenants, users)
+	handler := population.NewHandler(memorg.NewMemberLookup(tenants, users))
 	query, err := population.NewQuery("acme")
 	require.NoError(t, err)
 
@@ -42,13 +43,13 @@ func TestExecuteCountsThePeopleOfAnOrganizationWhoeverTheyAre(t *testing.T) {
 }
 
 func TestExecuteSaysWhenTheOrganizationDoesNotExist(t *testing.T) {
-	handler := population.NewHandler(memorg.NewTenantRepository(), memorg.NewUserRepository())
+	handler := population.NewHandler(memorg.NewMemberLookup(memorg.NewTenantRepository(), memorg.NewUserRepository()))
 	query, err := population.NewQuery("nowhere")
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), query)
 
-	require.ErrorIs(t, err, tenant.ErrTenantNotFound)
+	require.ErrorIs(t, err, memberview.ErrTenantNotFound)
 }
 
 func TestNewQueryRefusesWhatIsNotASlug(t *testing.T) {
@@ -58,7 +59,6 @@ func TestNewQueryRefusesWhatIsNotASlug(t *testing.T) {
 	require.ErrorIs(t, err, population.ErrInvalidQuery)
 }
 
-func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
-	assert.Panics(t, func() { population.NewHandler(nil, memorg.NewUserRepository()) })
-	assert.Panics(t, func() { population.NewHandler(memorg.NewTenantRepository(), nil) })
+func TestNewHandlerPanicsOnNilFinder(t *testing.T) {
+	assert.Panics(t, func() { population.NewHandler(nil) })
 }

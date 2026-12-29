@@ -35,14 +35,14 @@ type world struct {
 
 func newWorld() world {
 	repo := projectmemory.NewProjectRepository()
-	return world{repo: repo, translator: projectpolicy.NewTranslator(getpolicy.NewHandler(repo))}
+	return world{repo: repo, translator: projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(repo)))}
 }
 
 func (w world) seed(t *testing.T, policy gatepolicy.Policy) aggregates.Project {
 	t.Helper()
 	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc-"+uuid.NewString()), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(policy, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, policy, time.Now().UTC())
 	project.ClearEvents()
 	require.NoError(t, w.repo.Save(context.Background(), project))
 	return project

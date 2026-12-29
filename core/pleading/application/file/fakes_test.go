@@ -23,3 +23,14 @@ func (f *fakeRuns) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo
 	f.asked = append(f.asked, commit.String()+"@"+branch.String())
 	return f.run, f.judged, f.err
 }
+
+type fakeProjects struct {
+	id    projectvo.ProjectID
+	err   error
+	asked string
+}
+
+func (f *fakeProjects) IDOf(_ context.Context, _ tenant.TenantID, key projectvo.Key) (projectvo.ProjectID, error) {
+	f.asked = key.String()
+	return f.id, f.err
+}

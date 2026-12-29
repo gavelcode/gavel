@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,9 +15,19 @@ import (
 	"github.com/usegavel/gavel/core/pleading/infrastructure/projectids"
 	"github.com/usegavel/gavel/core/project/application/getid"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-const testTenant = "22222222-2222-2222-2222-222222222222"
+const testTenantText = "22222222-2222-2222-2222-222222222222"
+
+var testTenant = tenant.NewTenantID(uuid.MustParse(testTenantText))
+
+func keyOf(t *testing.T, raw string) projectvo.Key {
+	t.Helper()
+	key, err := projectvo.NewKey(raw)
+	require.NoError(t, err)
+	return key
+}
 
 type fakeFinder struct {
 	id  string
@@ -36,17 +47,17 @@ func TestNewPanicsOnNil(t *testing.T) {
 func TestIDOfAsksTheProjectContextForTheIdOfTheKey(t *testing.T) {
 	finder := &fakeFinder{id: "11111111-1111-1111-1111-111111111111"}
 
-	id, err := projectids.New(getid.NewHandler(finder)).IDOf(context.Background(), testTenant, "core")
+	id, err := projectids.New(getid.NewHandler(finder)).IDOf(context.Background(), testTenant, keyOf(t, "core"))
 
 	require.NoError(t, err)
-	assert.Equal(t, "11111111-1111-1111-1111-111111111111", id)
+	assert.Equal(t, "11111111-1111-1111-1111-111111111111", id.String())
 	assert.Equal(t, "core", finder.key)
 }
 
 func TestIDOfOfAnUnknownProjectKeepsTheNotFoundKind(t *testing.T) {
 	finder := &fakeFinder{err: fmt.Errorf("%w: core", aggregates.ErrProjectNotFound)}
 
-	_, err := projectids.New(getid.NewHandler(finder)).IDOf(context.Background(), testTenant, "core")
+	_, err := projectids.New(getid.NewHandler(finder)).IDOf(context.Background(), testTenant, keyOf(t, "core"))
 
 	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
@@ -55,13 +66,15 @@ func TestIDOfOfAnUnknownProjectKeepsTheNotFoundKind(t *testing.T) {
 func TestIDOfReportsAFailure(t *testing.T) {
 	boom := errors.New("down")
 
-	_, err := projectids.New(getid.NewHandler(&fakeFinder{err: boom})).IDOf(context.Background(), testTenant, "core")
+	_, err := projectids.New(getid.NewHandler(&fakeFinder{err: boom})).IDOf(context.Background(), testTenant, keyOf(t, "core"))
 
 	require.ErrorIs(t, err, boom)
 }
 
-func TestIDOfRejectsAnEmptyKey(t *testing.T) {
-	_, err := projectids.New(getid.NewHandler(&fakeFinder{})).IDOf(context.Background(), testTenant, " ")
+func TestIDOfRefusesAnIdThatIsNotOne(t *testing.T) {
+	_, err := projectids.New(getid.NewHandler(&fakeFinder{id: "not-an-id"})).IDOf(context.Background(), testTenant, keyOf(t, "core"))
 
-	require.ErrorIs(t, err, getid.ErrInvalidQuery)
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+	assert.ErrorContains(t, err, "cannot be read")
 }

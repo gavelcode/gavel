@@ -32,5 +32,9 @@ func toDomainLicense(in License) (license.Content, error) {
 		}
 		deps = append(deps, dl)
 	}
-	return license.NewContent(deps)
+	content, err := license.NewContent(deps)
+	if err != nil {
+		return license.Content{}, fmt.Errorf("license evidence: %w", err)
+	}
+	return content, nil
 }

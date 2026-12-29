@@ -6,6 +6,6 @@ describe("NotFoundPage", () => {
   it("renders 404 message with back link", () => {
     renderApp(<NotFoundPage />);
     expect(screen.getByText("Page not found")).toBeInTheDocument();
-    expect(screen.getByText("Back to Projects")).toBeInTheDocument();
+    expect(screen.getByText("Back to gavelspaces")).toBeInTheDocument();
   });
 });

@@ -4,21 +4,17 @@ package(default_visibility = ["//visibility:public"])
 
 go_library(
     name = "sarif",
-    srcs = [
-        "merge.go",
-        "sarif.go",
-    ],
+    srcs = ["sarif.go"],
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif",
+    deps = ["//core/casefile/application/evidencedto"],
 )
 
 go_test(
     name = "sarif_test",
-    srcs = [
-        "merge_test.go",
-        "sarif_test.go",
-    ],
-    embed = [":sarif"],
+    srcs = ["sarif_test.go"],
     deps = [
+        ":sarif",
+        "//core/casefile/application/evidencedto",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

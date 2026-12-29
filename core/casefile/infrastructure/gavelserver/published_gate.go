@@ -16,10 +16,17 @@ func (c *Client) PublishedGate(ctx context.Context, projectKey string) (sendtose
 	if err != nil {
 		return sendtoserver.Gate{}, fmt.Errorf("request: %w", err)
 	}
-	if resp.StatusCode() == http.StatusNotFound {
+	missing, err := notThere(resp.StatusCode(), resp.HTTPResponse, resp.JSON404)
+	if err != nil {
+		return sendtoserver.Gate{}, fmt.Errorf("read the gate of %s: %w", projectKey, err)
+	}
+	if missing {
 		return sendtoserver.Gate{}, fmt.Errorf("project %s: status 404: %w", projectKey, preparegate.ErrProjectNotOnServer)
 	}
 	if resp.JSON200 == nil {
+		if status := resp.StatusCode(); status == http.StatusUnauthorized || status == http.StatusForbidden {
+			return sendtoserver.Gate{}, fmt.Errorf("read the gate of %s: %w", projectKey, c.refusal(status, resp.Body, sendtoserver.ErrForbidden))
+		}
 		return sendtoserver.Gate{}, fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
 	}
 	rules := make([]sendtoserver.GateRule, 0, len(resp.JSON200.QualityGateRules))

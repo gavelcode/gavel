@@ -28,7 +28,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	if len(projectIDs) == 0 {
 		return Result{}, nil
 	}
-	summaries, err := h.finder.SummariesOf(ctx, query.TenantID(), projectIDs)
+	summaries, err := h.finder.SummariesOrderedByName(ctx, query.TenantID(), projectIDs)
 	if err != nil {
 		return Result{}, fmt.Errorf("project summaries: %w", err)
 	}

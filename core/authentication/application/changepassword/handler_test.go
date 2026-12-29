@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
@@ -64,7 +65,11 @@ func newSetup(t *testing.T, mustChange bool) *setup {
 	require.NoError(t, err)
 	hash, err := hasher.Hash(context.Background(), initial)
 	require.NoError(t, err)
-	credential, err := passwordcredential.NewPasswordCredential(userID, hash, mustChange, testTime)
+	build := passwordcredential.NewChosenPasswordCredential
+	if mustChange {
+		build = passwordcredential.NewTemporaryPasswordCredential
+	}
+	credential, err := build(userID, hash, testTime)
 	require.NoError(t, err)
 	require.NoError(t, credentials.Save(context.Background(), credential))
 
@@ -73,7 +78,7 @@ func newSetup(t *testing.T, mustChange bool) *setup {
 		sessions:    sessions,
 		hasher:      hasher,
 		userID:      userID,
-		handler:     changepassword.NewHandler(credentials, sessions, hasher, clock.Now),
+		handler:     changepassword.NewHandler(credentials, hasher, clock.Now),
 	}
 }
 
@@ -101,8 +106,8 @@ func TestExecuteChangesPassword(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ok)
 
-	_, err = setup.sessions.ByTokenHash(context.Background(), sess.TokenHash())
-	require.Error(t, err, "sessions must be wiped on password change")
+	assert.Equal(t, services.Refused, services.AdmitSession(true, testTime.Add(-time.Hour), got, sess, testTime.Add(2*time.Minute)),
+		"a session opened before the change is refused by the new password")
 }
 
 func TestExecuteRejectsWrongCurrentPassword(t *testing.T) {
@@ -203,7 +208,7 @@ func (r *rivalOnSave) Save(ctx context.Context, credential passwordcredential.Pa
 }
 
 func (s *setup) withRival(rival func(), times int) *changepassword.Handler {
-	return changepassword.NewHandler(&rivalOnSave{PasswordCredentialRepository: s.credentials, rival: rival, times: times}, s.sessions, s.hasher, clock.Now)
+	return changepassword.NewHandler(&rivalOnSave{PasswordCredentialRepository: s.credentials, rival: rival, times: times}, s.hasher, clock.Now)
 }
 
 func (s *setup) stored(t *testing.T) passwordcredential.PasswordCredential {

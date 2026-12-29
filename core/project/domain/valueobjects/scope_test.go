@@ -164,3 +164,39 @@ func TestScopeHasFile(t *testing.T) {
 		})
 	}
 }
+
+func TestAScopeIsTheSameAsAnotherWhenPatternAndExcludesAreTheSameInAnyOrder(t *testing.T) {
+	scopeOf := func(pattern string, excludes ...string) valueobjects.Scope {
+		parsed, err := valueobjects.NewTargetPattern(pattern)
+		require.NoError(t, err)
+		excluded := make([]valueobjects.TargetPattern, 0, len(excludes))
+		for _, each := range excludes {
+			exclude, err := valueobjects.NewTargetPattern(each)
+			require.NoError(t, err)
+			excluded = append(excluded, exclude)
+		}
+		scope, err := valueobjects.NewScope(parsed, excluded)
+		require.NoError(t, err)
+		return scope
+	}
+
+	assert.True(t, scopeOf("//app/...", "//app/a/...", "//app/b/...").Equal(scopeOf("//app/...", "//app/b/...", "//app/a/...")))
+	assert.False(t, scopeOf("//app/...").Equal(scopeOf("//app/a/...")))
+	assert.False(t, scopeOf("//app/...").Equal(scopeOf("//app/...", "//app/a/...")))
+	assert.False(t, scopeOf("//app/...", "//app/a/...").Equal(scopeOf("//app/...", "//app/b/...")))
+}
+
+func TestParseScopeReadsThePatternAndItsExcludes(t *testing.T) {
+	scope, err := valueobjects.ParseScope("//core/...", []string{"//core/gen/..."})
+
+	require.NoError(t, err)
+	assert.Equal(t, "//core/...", scope.Pattern().String())
+	require.Len(t, scope.Excludes(), 1)
+}
+
+func TestParseScopeRefusesWhatIsNotAPatternOrAnExcludeOutsideIt(t *testing.T) {
+	_, err := valueobjects.ParseScope("", nil)
+	require.Error(t, err)
+	_, err = valueobjects.ParseScope("//core/...", []string{"//apps/..."})
+	require.Error(t, err)
+}

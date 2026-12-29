@@ -153,6 +153,39 @@ func TestAmendTakesTheNewProposalAndRunAndSaysItChanged(t *testing.T) {
 	assert.True(t, plea.ID().Equal(evt.PleadingID()))
 }
 
+func proposalWithoutPetitioner(t *testing.T, title string) pleadingvo.Proposal {
+	t.Helper()
+	parsed, err := pleadingvo.NewTitle(title)
+	require.NoError(t, err)
+	proposal, err := pleadingvo.NewProposal(parsed, pleadingvo.Petitioner{}, branchOf(t, "feature"), branchOf(t, "main"))
+	require.NoError(t, err)
+	return proposal
+}
+
+func TestAmendWithoutPetitionerKeepsTheOneThatWasKnown(t *testing.T) {
+	plea := filed(t)
+	plea.ClearEvents()
+	later := testTime.Add(time.Minute)
+
+	changed, err := plea.Amend(proposalWithoutPetitioner(t, "Add login v2"), runOf(t, "def", later), later.Add(time.Second))
+
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.Equal(t, "Add login v2", plea.Proposal().Title().String())
+	assert.Equal(t, "alice", plea.Proposal().Petitioner().String())
+}
+
+func TestAmendThatOnlyLacksThePetitionerChangesNothing(t *testing.T) {
+	plea := filed(t)
+	plea.ClearEvents()
+
+	changed, err := plea.Amend(proposalWithoutPetitioner(t, "Add login"), runOf(t, "abc", testTime), testTime.Add(time.Hour))
+
+	require.NoError(t, err)
+	assert.False(t, changed)
+	assert.Empty(t, plea.Events())
+}
+
 func TestAmendWithTheSameProposalAndRunChangesNothing(t *testing.T) {
 	plea := filed(t)
 	plea.ClearEvents()

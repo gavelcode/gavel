@@ -66,7 +66,7 @@ func TestExecuteEvidenceToDomainError(t *testing.T) {
 	cf, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA1, branch1, now, now)
 	require.NoError(t, err)
 
-	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: cf}}
+	handler := NewHandler(&stubCaseFileRepo{cf: cf}, DiscardedFileCoverage{})
 
 	cmd := Command{tenantID: testTenant, caseFileID: cf.ID(), evidences: []evidencedto.Evidence{{
 		Subtype: "INVALID", Source: "test", CollectedAt: now,
@@ -96,7 +96,7 @@ func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 	_, _, err = caseFile.Judge(qualitygate.Gate{}, circumstances.New(), now)
 	require.NoError(t, err)
 
-	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: caseFile}}
+	handler := NewHandler(&stubCaseFileRepo{cf: caseFile}, DiscardedFileCoverage{})
 
 	cmd := Command{tenantID: testTenant, caseFileID: caseFile.ID(), evidences: []evidencedto.Evidence{{
 		Subtype:     "code_quality",
@@ -123,7 +123,7 @@ func TestExecuteSaveError(t *testing.T) {
 	cf, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA3, branch3, now, now)
 	require.NoError(t, err)
 
-	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: cf, saveErr: errors.New("disk full")}}
+	handler := NewHandler(&stubCaseFileRepo{cf: cf, saveErr: errors.New("disk full")}, DiscardedFileCoverage{})
 
 	cmd := Command{tenantID: testTenant, caseFileID: cf.ID(), evidences: []evidencedto.Evidence{{
 		Subtype:     "code_quality",

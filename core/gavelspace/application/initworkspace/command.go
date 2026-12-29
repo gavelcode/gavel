@@ -16,6 +16,7 @@ type ProjectAnswer struct {
 type Command struct {
 	workspace   string
 	configPath  string
+	configGiven bool
 	overwriting bool
 	source      string
 	name        valueobjects.GavelspaceID
@@ -26,6 +27,10 @@ type Option func(*Command)
 
 func WithConfigPath(path string) Option {
 	return func(c *Command) { c.configPath = path }
+}
+
+func WithGivenConfigPath(path string) Option {
+	return func(c *Command) { c.configPath, c.configGiven = path, true }
 }
 
 func Overwriting() Option {
@@ -59,6 +64,9 @@ func NewStartCommand(workspace, name string, projects []ProjectAnswer, opts ...O
 	for _, opt := range opts {
 		opt(&command)
 	}
+	if err := command.refuseEmptyConfig(); err != nil {
+		return Command{}, err
+	}
 	return command, nil
 }
 
@@ -74,7 +82,17 @@ func NewReapplyCommand(workspace, source string, opts ...Option) (Command, error
 		opt(&command)
 	}
 	command.overwriting = true
+	if err := command.refuseEmptyConfig(); err != nil {
+		return Command{}, err
+	}
 	return command, nil
+}
+
+func (c Command) refuseEmptyConfig() error {
+	if c.configGiven && strings.TrimSpace(c.configPath) == "" {
+		return fmt.Errorf("%w: the config path was given empty: give the path of the gavel.yaml, or leave --config out", ErrInvalidCommand)
+	}
+	return nil
 }
 
 func (c Command) Workspace() string  { return c.workspace }

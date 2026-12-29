@@ -2,11 +2,11 @@ import { cn } from "@/shared/lib/utils";
 
 interface BeforeAfterDiffProps {
   before: number | null;
-  after: number;
+  after: number | null;
 }
 
 export function BeforeAfterDiff({ before, after }: BeforeAfterDiffProps) {
-  const delta = before === null ? 0 : after - before;
+  const delta = before === null || after === null ? 0 : after - before;
   return (
     <div
       data-testid="overview-before-after-diff"
@@ -24,7 +24,7 @@ export function BeforeAfterDiff({ before, after }: BeforeAfterDiffProps) {
           delta > 0 ? "text-danger" : delta < 0 ? "text-success" : "text-muted-foreground",
         )}
       >
-        after: {after}
+        after: {after ?? "—"}
       </span>
     </div>
   );

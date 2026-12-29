@@ -6,8 +6,10 @@ const (
 	MissingDeclaration  IssueKind = "missing declaration"
 	Declaration         IssueKind = "declaration"
 	Structure           IssueKind = "structure"
+	ByHand              IssueKind = "by hand"
 	Architecture        IssueKind = "architecture"
 	MissingArchitecture IssueKind = "missing architecture"
+	Baseline            IssueKind = "baseline"
 )
 
 type Issue struct {
@@ -17,6 +19,8 @@ type Issue struct {
 
 type Result struct {
 	ConfigPath string
+	Repair     string
 	Issues     []Issue
 	Libraries  []string
+	Notes      []string
 }

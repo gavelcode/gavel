@@ -12,6 +12,7 @@ import (
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
@@ -47,7 +48,7 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 
 	resolver := gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database)))
 	keys := projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database)))
-	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), resolver)
+	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), resolver, memory.LocalRegistry{}, keys)
 	listFindings := findinglist.NewHandler(casefilepostgres.NewFindingFinder(database), resolver, keys, followedbranches.New(getfollowedbranches.NewHandler(projectpostgres.NewProjectFinder(database))))
 	tenantID := testTenantID.String()
 

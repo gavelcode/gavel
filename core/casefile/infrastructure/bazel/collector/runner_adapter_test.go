@@ -8,6 +8,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
 )
 
-func TestNewBazelRunner_WithoutALoggerIsAProgrammingError(t *testing.T) {
+func TestNewBazelRunner_WithoutABazelIsAProgrammingError(t *testing.T) {
 	assert.Panics(t, func() { collector.NewBazelRunner(nil) })
 }

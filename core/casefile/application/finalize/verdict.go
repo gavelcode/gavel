@@ -26,11 +26,10 @@ func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, judg
 	if err := h.caseFiles.Save(ctx, *caseFile); err != nil {
 		return ruling{}, fmt.Errorf("judge: save case file: %w", err)
 	}
-	h.replaceEarlierRuns(ctx, *caseFile)
 	return ruling{verdict: judged, compared: compared, events: events}, nil
 }
 
-func toVerdictView(declared verdict.Result) VerdictView {
+func toVerdictView(declared verdict.Result, caseFile *casefileagg.CaseFile) VerdictView {
 	rulings := declared.Rulings()
 	out := make([]RulingView, 0, len(rulings))
 	for _, judgedRuling := range rulings {
@@ -39,6 +38,8 @@ func toVerdictView(declared verdict.Result) VerdictView {
 			Passed:  judgedRuling.Passed(),
 			Detail:  judgedRuling.Detail(),
 			State:   judgedRuling.State().String(),
+
+			FailedForWhatIsNew: caseFile.FailedForWhatIsNew(judgedRuling),
 		})
 	}
 	return VerdictView{

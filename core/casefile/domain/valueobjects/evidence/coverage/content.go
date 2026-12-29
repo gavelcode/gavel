@@ -25,13 +25,13 @@ func Untested(files ...string) ContentOption {
 
 func NewContent(totalLines, coveredLines int, byLanguage []LanguageStats, opts ...ContentOption) (Content, error) {
 	if totalLines < 0 {
-		return Content{}, fmt.Errorf("%w: totalLines must be >= 0", ErrInvalidContent)
+		return Content{}, fmt.Errorf("%w: total_lines must be >= 0", ErrInvalidContent)
 	}
 	if coveredLines < 0 {
-		return Content{}, fmt.Errorf("%w: coveredLines must be >= 0", ErrInvalidContent)
+		return Content{}, fmt.Errorf("%w: covered_lines must be >= 0", ErrInvalidContent)
 	}
 	if coveredLines > totalLines {
-		return Content{}, fmt.Errorf("%w: coveredLines must be <= totalLines", ErrInvalidContent)
+		return Content{}, fmt.Errorf("%w: covered_lines must be <= total_lines", ErrInvalidContent)
 	}
 
 	copied := make([]LanguageStats, len(byLanguage))

@@ -3,6 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { renderApp } from "@/test/render";
 import "@/test/msw-server";
 import { CreateTokenForm } from "./create-token-form";
+import { viewerPermissions, maintainerPermissions } from "@/test/permissions";
+import type { User } from "@/entities/user/model";
+
+function asRole(role: User["role"], permissions: string[]) {
+  return { user: { id: 2, email: "p@local", displayName: "P", role, mustChangePassword: false, permissions } };
+}
 
 describe("CreateTokenForm", () => {
   it("should show error when submitting without selecting any scope", async () => {
@@ -55,5 +61,27 @@ describe("CreateTokenForm", () => {
 
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(onCreated.mock.calls[0][0].scopes).toEqual(["project_sync", "ingest"]);
+  });
+
+  it("does not offer the scopes the role may not give", () => {
+    renderApp(<CreateTokenForm onCreated={vi.fn()} onCancel={vi.fn()} />, {
+      auth: asRole("viewer", viewerPermissions),
+    });
+
+    expect(screen.getByLabelText("read")).toBeInTheDocument();
+    for (const scope of ["ingest", "project_sync", "admin"]) {
+      expect(screen.queryByLabelText(scope)).not.toBeInTheDocument();
+    }
+  });
+
+  it("offers ingest and read to a maintainer, not project_sync or admin", () => {
+    renderApp(<CreateTokenForm onCreated={vi.fn()} onCancel={vi.fn()} />, {
+      auth: asRole("maintainer", maintainerPermissions),
+    });
+
+    expect(screen.getByLabelText("ingest")).toBeInTheDocument();
+    expect(screen.getByLabelText("read")).toBeInTheDocument();
+    expect(screen.queryByLabelText("project_sync")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("admin")).not.toBeInTheDocument();
   });
 });

@@ -27,11 +27,10 @@ func TestAProjectThatChangesItsDefaultBranchKeepsWhatWasAccepted(t *testing.T) {
 	baselines := memcf.NewBaselineRepository()
 	policies := judgingPolicies(projects)
 	server := casefilev1.New(casefilev1.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, baselines, recordbaseline.NewHandler(cfRepo, policies, baselines)),
-		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(baselines)),
-		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(baselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	projectID := project.ID().String()
@@ -77,7 +76,7 @@ func TestAFeatureBranchJudgedBeforeTheNewDefaultBranchRanDoesNotStartItWithLess(
 	baselines := memcf.NewBaselineRepository()
 	policies := judgingPolicies(projects)
 	server := casefilev1.New(casefilev1.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, baselines, recordbaseline.NewHandler(cfRepo, policies, baselines)),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },

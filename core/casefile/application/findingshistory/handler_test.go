@@ -44,7 +44,7 @@ func (f *fakeFinder) TotalsByDay(_ context.Context, tenantID tenant.TenantID, fo
 	}
 	answered := make([]findingshistory.Day, 0, len(days))
 	for _, day := range days {
-		answered = append(answered, findingshistory.Day{Date: day, TotalFindings: f.totals[day.Format(time.DateOnly)]})
+		answered = append(answered, findingshistory.Day{Date: day, TotalFindings: counted(f.totals[day.Format(time.DateOnly)])})
 	}
 	return answered, nil
 }
@@ -167,7 +167,7 @@ func TestExecuteAsksForEveryUTCDayOfTheWindowEndingTodayOldestFirst(t *testing.T
 	assert.Equal(t, []string{"2026-03-08", "2026-03-09", "2026-03-10"}, []string{
 		result.Items[0].Date.Format(time.DateOnly), result.Items[1].Date.Format(time.DateOnly), result.Items[2].Date.Format(time.DateOnly),
 	})
-	assert.Equal(t, []int{5, 0, 9}, []int{result.Items[0].TotalFindings, result.Items[1].TotalFindings, result.Items[2].TotalFindings})
+	assert.Equal(t, []int{5, 0, 9}, []int{*result.Items[0].TotalFindings, *result.Items[1].TotalFindings, *result.Items[2].TotalFindings})
 	assert.Equal(t, 1, world.finder.calls)
 	assert.Equal(t, time.UTC, world.finder.days[0].Location())
 	assert.Equal(t, 0, world.finder.days[0].Hour())
@@ -208,14 +208,15 @@ func TestExecuteAnswersEveryDayWithZeroForAGavelspaceWithoutProjects(t *testing.
 	require.NoError(t, err)
 	require.Len(t, result.Items, 7)
 	for _, item := range result.Items {
-		assert.Zero(t, item.TotalFindings)
+		require.NotNil(t, item.TotalFindings)
+		assert.Zero(t, *item.TotalFindings)
 	}
 	assert.Zero(t, world.finder.calls)
 	assert.Equal(t, "2026-03-04", result.Items[0].Date.Format(time.DateOnly))
 	assert.Equal(t, "2026-03-10", result.Items[6].Date.Format(time.DateOnly))
 }
 
-func TestExecuteAnswersEveryDayWithZeroWhenNoProjectFollowsABranch(t *testing.T) {
+func TestExecuteSaysNothingIsKnownWhenTheProjectsFollowNoBranch(t *testing.T) {
 	world := newFixture(t)
 	world.followed.followed = nil
 
@@ -223,6 +224,9 @@ func TestExecuteAnswersEveryDayWithZeroWhenNoProjectFollowsABranch(t *testing.T)
 
 	require.NoError(t, err)
 	require.Len(t, result.Items, 2)
+	for _, item := range result.Items {
+		assert.Nil(t, item.TotalFindings)
+	}
 	assert.Zero(t, world.finder.calls)
 }
 
@@ -247,3 +251,5 @@ func TestExecuteSaysWhatItWasDoingWhenACollaboratorFails(t *testing.T) {
 	require.ErrorIs(t, err, boom)
 	assert.Contains(t, err.Error(), "findings history of gavelspace core")
 }
+
+func counted(count int) *int { return &count }

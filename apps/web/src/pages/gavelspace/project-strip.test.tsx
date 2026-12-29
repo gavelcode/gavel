@@ -1,20 +1,9 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { ProjectStrip } from "./project-strip";
 import type { ProjectRef } from "@/entities/gavelspace/model";
 
-const mockNavigate = vi.fn();
-vi.mock("react-router-dom", async () => {
-  const actual = await vi.importActual("react-router-dom");
-  return { ...actual, useNavigate: () => mockNavigate };
-});
-
 describe("ProjectStrip", () => {
-  beforeEach(() => {
-    mockNavigate.mockClear();
-  });
-
   it("renders nothing when projects array is empty", () => {
     const { container } = render(
       <MemoryRouter>
@@ -27,7 +16,7 @@ describe("ProjectStrip", () => {
 
   it("renders project cards when projects are provided", () => {
     const projects: ProjectRef[] = [
-      { id: "1", key: "core", name: "Core", latestVerdict: "pass" },
+      { id: "1", key: "core", name: "Core", latestVerdict: "pass", judgedByGate: true },
     ];
 
     render(
@@ -40,11 +29,10 @@ describe("ProjectStrip", () => {
     expect(screen.getByText("core")).toBeInTheDocument();
   });
 
-  it("navigates to project page on card click", async () => {
+  it("each card is a real link to its project", () => {
     const projects: ProjectRef[] = [
-      { id: "1", key: "core", name: "Core", latestVerdict: "pass" },
+      { id: "1", key: "core", name: "Core", latestVerdict: "pass", judgedByGate: true },
     ];
-    const user = userEvent.setup();
 
     render(
       <MemoryRouter>
@@ -52,8 +40,8 @@ describe("ProjectStrip", () => {
       </MemoryRouter>,
     );
 
-    await user.click(screen.getByTestId("project-strip-card"));
-
-    expect(mockNavigate).toHaveBeenCalledWith("/projects/core");
+    const link = screen.getByRole("link", { name: /Core/ });
+    expect(link).toHaveAttribute("href", "/projects/core");
+    expect(link.tagName).toBe("A");
   });
 });

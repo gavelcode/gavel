@@ -37,6 +37,30 @@ function renderDetailPage(key = "//services/payment/...") {
   );
 }
 
+describe("Project Detail — the branch that stands in", () => {
+  it("says next to the figure which former branch it is of until the followed one has a run", async () => {
+    server.use(
+      http.get("/api/v1/projects/:key", () =>
+        HttpResponse.json({
+          id: "proj-aaa-111", key: "//services/payment/...", name: "Payment", default_branch: "main", analysed_branch: "master",
+          latest_verdict: "pass", judged_by_gate: true, total_findings: 3, created_at: "2025-01-01T00:00:00Z",
+          target_pattern: "//services/payment/...", languages: ["go"], quality_gate_rules: [], quality_gate_decided: true, severity_counts: { error: 3 },
+        }),
+      ),
+    );
+    renderDetailPage();
+
+    expect(await screen.findByTestId("project-branch-note")).toHaveTextContent("from master: main has no run yet");
+  });
+
+  it("says nothing when the figure is of the followed branch", async () => {
+    renderDetailPage();
+
+    await screen.findAllByText("Payment");
+    expect(screen.queryByTestId("project-branch-note")).not.toBeInTheDocument();
+  });
+});
+
 describe("Project Detail", () => {
   it("should load project data from API", async () => {
     renderDetailPage();

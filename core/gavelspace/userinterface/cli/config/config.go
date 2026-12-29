@@ -1,8 +1,8 @@
 package config
 
 import (
-	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -16,6 +16,8 @@ type outputDTO struct {
 	ConfigPath        string       `json:"config_path"`
 	Gavelspace        string       `json:"gavelspace,omitempty"`
 	Server            string       `json:"server,omitempty"`
+	Unjudgeable       []string     `json:"unjudgeable_projects,omitempty"`
+	ArchitectureStops string       `json:"architecture_stops,omitempty"`
 	ArchitectureError string       `json:"architecture_error,omitempty"`
 	Projects          []projectDTO `json:"projects"`
 }
@@ -34,6 +36,7 @@ type gateDTO struct {
 
 type ruleDTO struct {
 	Subtype     string             `json:"subtype"`
+	Strategy    string             `json:"strategy"`
 	Thresholds  map[string]float64 `json:"thresholds,omitempty"`
 	Forbidden   []string           `json:"forbidden,omitempty"`
 	MinResolved *int               `json:"min_resolved,omitempty"`
@@ -63,17 +66,24 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		return err
 	}
 
-	q, err := loadgavelspace.NewQuery(workspace, loadgavelspace.WithConfigPath(opts.Config), loadgavelspace.WithServer(opts.ServerURL, opts.ServerToken))
-	if err != nil {
-		return err
+	queryOptions := []loadgavelspace.QueryOption{loadgavelspace.WithServer(opts.ServerURL, opts.ServerToken)}
+	if cmd.Flags().Changed("config") {
+		queryOptions = append(queryOptions, loadgavelspace.WithGivenConfigPath(opts.Config))
 	}
-	result, err := handler.Execute(context.Background(), q)
+	q, err := loadgavelspace.NewQuery(workspace, queryOptions...)
 	if err != nil {
+		return fmt.Errorf("build the query to load the config of %s: %w", workspace, err)
+	}
+	result, err := handler.Execute(cmd.Context(), q)
+	if err != nil {
+		if explained, found := loadgavelspace.Explain(workspace, opts.Config, err); found {
+			return errors.New(explained)
+		}
 		return fmt.Errorf("load config: %w", err)
 	}
 
 	view := result.View
-	out := outputDTO{ConfigPath: result.ConfigPath, ArchitectureError: view.ArchPolicyError}
+	out := outputDTO{ConfigPath: result.ConfigPath, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects, ArchitectureStops: view.ArchPolicyStops}
 	if view.GavelspaceName != "" {
 		out.Gavelspace = view.GavelspaceName
 	}
@@ -86,7 +96,8 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		for _, gate := range proj.GateRules {
 			rules = append(rules, ruleDTO{
 				Subtype:     gate.Subtype,
-				Thresholds:  gate.Thresholds,
+				Strategy:    gate.Strategy,
+				Thresholds:  gate.PublishedThresholds(),
 				Forbidden:   gate.Forbidden,
 				MinResolved: gate.MinResolved,
 				MinDelta:    gate.MinDelta,
@@ -103,5 +114,8 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	enc.SetIndent("", "  ")
-	return enc.Encode(out)
+	if err := enc.Encode(out); err != nil {
+		return fmt.Errorf("write the config as JSON: %w", err)
+	}
+	return nil
 }

@@ -290,13 +290,15 @@ func TestBatchRunner_PassesThroughWhenTargetsOrConfigsDiffer(t *testing.T) {
 	assert.Nil(t, inner.analysisCalls[1].BazelConfigs)
 }
 
-func TestBatchRunner_BuildWarningReachesLintAndEachBridgeIsBuiltAlone(t *testing.T) {
+func TestBatchRunner_ABridgeThatBreaksTheSharedBuildIsNotChargedToTheCatalog(t *testing.T) {
 	workspace := t.TempDir()
-	result := lintResult()
-	result.BuildWarning = errors.New("bazel build had failures: boom")
+	shared := lintResult()
+	shared.BuildWarning = errors.New("bazel build had failures: a bridge does not build")
+	withoutBridges := lintResult()
+	delete(withoutBridges.SARIFFiles, "bridge:"+todoSpec)
 	broken := collectevidence.BridgeSpec{Name: "broken", Aspect: "//tools:broken.bzl%broken", SARIFSuffix: ".broken.sarif"}
 	inner := &scriptedRunner{
-		analysisResult: []*runner.AnalysisResult{result},
+		analysisResult: []*runner.AnalysisResult{shared, withoutBridges},
 		bridgeResult:   &runner.BridgeResult{Files: []runner.SARIFFile{sarifFile("app/a.todo.sarif")}},
 		bridgeErrs:     map[string]error{broken.Aspect: errors.New("broken does not build")},
 	}
@@ -308,12 +310,51 @@ func TestBatchRunner_BuildWarningReachesLintAndEachBridgeIsBuiltAlone(t *testing
 	healthy, healthyErr := batch.RunBridge(context.Background(), bridgeConfigFor(workspace))
 	_, brokenErr := batch.RunBridge(context.Background(), runner.BridgeConfig{Workspace: workspace, Targets: []string{"//app/...", "-//app/gen/..."}, Aspect: broken.Aspect, SARIFSuffix: broken.SARIFSuffix, BazelConfigs: []string{"ci"}})
 
-	assert.Equal(t, result.BuildWarning, lint.BuildWarning)
+	require.Len(t, inner.analysisCalls, 2)
+	assert.Len(t, inner.analysisCalls[0].Aspects, 4)
+	assert.Len(t, inner.analysisCalls[1].Aspects, 2, "the catalog is built again without the bridges")
+	require.NoError(t, lint.BuildWarning)
+	assert.Len(t, lint.SARIFFiles[lintAspect], 1)
 	require.NoError(t, healthyErr)
 	assert.Len(t, healthy.Files, 1)
 	require.Error(t, brokenErr)
 	assert.Contains(t, brokenErr.Error(), "broken does not build")
 	assert.Len(t, inner.bridgeCalls, 2)
+}
+
+func TestBatchRunner_ABuildThatFailsWithoutTheBridgesTooIsTheWarningOfTheCatalog(t *testing.T) {
+	workspace := t.TempDir()
+	shared := lintResult()
+	shared.BuildWarning = errors.New("bazel build had failures: shared")
+	withoutBridges := lintResult()
+	delete(withoutBridges.SARIFFiles, "bridge:"+todoSpec)
+	withoutBridges.BuildWarning = errors.New("bazel build had failures: catalog")
+	inner := &scriptedRunner{
+		analysisResult: []*runner.AnalysisResult{shared, withoutBridges},
+		bridgeResult:   &runner.BridgeResult{Files: []runner.SARIFFile{sarifFile("app/a.todo.sarif")}},
+	}
+	batch := collector.NewBatchRunner(inner)
+	defer batch.Begin(batchPlan(workspace, todoBridge()))()
+
+	lint, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, selectedFor(t, workspace)[:1], false))
+
+	require.NoError(t, err)
+	assert.Equal(t, withoutBridges.BuildWarning, lint.BuildWarning)
+}
+
+func TestBatchRunner_ABuildWarningWithoutBridgesInThePlanIsNotRepeated(t *testing.T) {
+	workspace := t.TempDir()
+	shared := lintResult()
+	shared.BuildWarning = errors.New("bazel build had failures")
+	inner := &scriptedRunner{analysisResult: []*runner.AnalysisResult{shared}}
+	batch := collector.NewBatchRunner(inner)
+	defer batch.Begin(batchPlan(workspace))()
+
+	lint, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, selectedFor(t, workspace)[:1], false))
+
+	require.NoError(t, err)
+	assert.Len(t, inner.analysisCalls, 1)
+	assert.Equal(t, shared.BuildWarning, lint.BuildWarning)
 }
 
 func TestBatchRunner_BridgeWithoutFilesGetsTheNoSubmissionsError(t *testing.T) {
@@ -406,4 +447,18 @@ func TestBatchRunner_ConcurrentCallersShareOneLintAndOneCoverageRun(t *testing.T
 	callers.Wait()
 
 	assert.Len(t, inner.analysisCalls, 2)
+}
+
+func TestBatchRunner_AModuleFileThatCannotBeReadFailsTheLintRunWithoutStartingBazel(t *testing.T) {
+	workspace := workspaceWithAnUnreadableModule(t)
+	inner := &scriptedRunner{}
+	batch := collector.NewBatchRunner(inner)
+	end := batch.Begin(batchPlan(workspace))
+	defer end()
+
+	_, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, selectedFor(t, workspace)[:1], false))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "module file")
+	assert.Empty(t, inner.analysisCalls)
 }

@@ -43,7 +43,13 @@ func (r *Resolver) FollowedBranchesOf(ctx context.Context, tenantID tenant.Tenan
 		if err != nil {
 			continue
 		}
-		translated = append(translated, listfindings.ProjectBranch{ProjectID: pair.ProjectID, Branch: branch})
+		former := make([]casefilevo.Branch, 0, len(pair.Former))
+		for _, name := range pair.Former {
+			if formerBranch, formerErr := casefilevo.NewBranch(name); formerErr == nil {
+				former = append(former, formerBranch)
+			}
+		}
+		translated = append(translated, listfindings.ProjectBranch{ProjectID: pair.ProjectID, Branch: branch, Former: former})
 	}
 	return translated, nil
 }

@@ -17,6 +17,7 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
@@ -130,15 +131,54 @@ func TestExecuteSaysWhenTheBaselineCouldNotBeRecordedAndKeepsTheVerdict(t *testi
 	assert.True(t, judged, "the verdict stays saved so that finalizing again can record the baseline")
 }
 
+func TestAFailureToRecordTheBaselineIsInternalWhateverItsCauseWas(t *testing.T) {
+	run := openRunWithFindings(t, "fp-1")
+	run.env.baselines.SaveErr = fmt.Errorf("lost the race: %w", failure.New("concurrent update", failure.Conflict))
+
+	result, err := run.finalize(t)
+
+	require.NoError(t, err)
+	require.ErrorIs(t, result.BaselineFailure, finalize.ErrBaselineNotRecorded)
+	require.ErrorIs(t, result.BaselineFailure, run.env.baselines.SaveErr)
+	assert.Equal(t, failure.Internal, failure.Of(result.BaselineFailure))
+}
+
 func TestExecuteDoesNotCallItAFailureThatTheRunWasReplacedBeforeItsBaselineWasRecorded(t *testing.T) {
 	run := openRunWithFindings(t, "fp-1")
-	run.cfRepo.vanishOnReplace = true
+	run.cfRepo.vanishOnSave = true
 
 	result, err := run.finalize(t)
 
 	require.NoError(t, err)
 	assert.NoError(t, result.BaselineFailure)
 	assert.NotEmpty(t, result.Verdict.Outcome)
+}
+
+func TestExecuteRecordsTheBaselineOfARunBeforeALaterRunOfTheSameCommitReplacesIt(t *testing.T) {
+	run := openRunWithFindings(t, "fp-1", "fp-2")
+	run.cfRepo.vanishOnReplace = true
+
+	result, err := run.finalize(t)
+
+	require.NoError(t, err)
+	require.NoError(t, result.BaselineFailure)
+	assert.True(t, result.BaselineCreated)
+	assert.Equal(t, []string{"fp-1", "fp-2"}, run.env.loaded(t, run.project, "main").Standing().Fingerprints())
+}
+
+func TestExecuteFinalizingAgainRecordsTheBaselineBeforeTheRunIsReplaced(t *testing.T) {
+	run := openRunWithFindings(t, "fp-1")
+	run.env.baselines.SaveErr = errors.New("database is down")
+	_, err := run.finalize(t)
+	require.NoError(t, err)
+	run.env.baselines.SaveErr = nil
+	run.cfRepo.vanishOnReplace = true
+
+	again, err := run.finalize(t)
+
+	require.NoError(t, err)
+	require.NoError(t, again.BaselineFailure)
+	assert.Equal(t, []string{"fp-1"}, run.env.loaded(t, run.project, "main").Standing().Fingerprints())
 }
 
 func TestExecuteFinalizingAgainAnswersTheStoredVerdictWithoutJudgingAgain(t *testing.T) {
@@ -256,7 +296,7 @@ func TestExecuteFinalizingAnAbsoluteRunAgainAnswersWithoutChanges(t *testing.T) 
 
 func TestExecuteLogsWhatItDidNotRecordOfAReplacedRun(t *testing.T) {
 	run := openRunWithFindings(t, "fp-1")
-	run.cfRepo.vanishOnReplace = true
+	run.cfRepo.vanishOnSave = true
 	var logged bytes.Buffer
 	cmd, err := finalize.NewCommand(testTenant.String(), run.caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)

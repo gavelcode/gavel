@@ -8,8 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/apps/server/internal/servertest"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
@@ -45,11 +44,10 @@ func freeAddress(t *testing.T) string {
 
 func configured(t *testing.T) serverEnv {
 	t.Helper()
-	pool := testkit.TestDB(t)
+	pool := servertest.SeededDB(t)
 	address := freeAddress(t)
 	t.Setenv("GAVEL_DATABASE_URL", testkit.TestDSN(t))
 	t.Setenv("GAVEL_ADDR", address)
-	t.Setenv("GAVEL_DATA_DIR", t.TempDir())
 	t.Setenv("GAVEL_ADMIN_PASSWORD", "")
 	return serverEnv{url: "http://" + address, dsn: testkit.TestDSN(t), database: pool}
 }
@@ -212,7 +210,7 @@ func TestServeKeepsTheAdministratorThatAlreadyExists(t *testing.T) {
 	started := startServer(t, env)
 	defer func() { require.NoError(t, started.shutDown(t)) }()
 
-	answer := login(t, env, "", bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword)
+	answer := login(t, env, "", bootstrap.DefaultAdminEmail, servertest.SeedAdminPassword)
 
 	assert.Equal(t, http.StatusOK, answer.status, answer.body)
 }
@@ -223,7 +221,7 @@ func TestARouteOfTheApiNeedsASession(t *testing.T) {
 	defer func() { require.NoError(t, started.shutDown(t)) }()
 
 	anonymous := get(t, env, "/api/v1/me")
-	loggedIn := login(t, env, "", bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword)
+	loggedIn := login(t, env, "", bootstrap.DefaultAdminEmail, servertest.SeedAdminPassword)
 	withSession := get(t, env, "/api/v1/me", sessionOf(t, loggedIn))
 
 	assert.Equal(t, http.StatusUnauthorized, anonymous.status)
@@ -240,11 +238,40 @@ func TestAPathOfTheApiThatDoesNotExistIsNotFound(t *testing.T) {
 
 func TestServeFailsWhenTheDatabaseIsNotReachable(t *testing.T) {
 	configured(t)
-	t.Setenv("GAVEL_DATABASE_URL", "postgres://gavel:gavel@127.0.0.1:1/gavel?sslmode=disable&connect_timeout=2")
+	t.Setenv("GAVEL_DATABASE_URL", "postgres://gavel:s3cr3t-pass@127.0.0.1:1/gavel?sslmode=disable&connect_timeout=2")
 
 	_, err := execute("serve")
 
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), "GAVEL_DATABASE_URL")
+	assert.NotContains(t, err.Error(), "s3cr3t-pass")
+}
+
+func TestADatabaseURLThatCannotBeReadIsNamedWithoutItsPassword(t *testing.T) {
+	t.Setenv("GAVEL_DATABASE_URL", "postgres://gavel:s3cr3t-pass@bad host:5432/gavel")
+
+	_, err := execute("migrate")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "GAVEL_DATABASE_URL")
+	assert.NotContains(t, err.Error(), "s3cr3t-pass")
+}
+
+func TestWhatTheServerDoesNotUnderstandIsAnError(t *testing.T) {
+	for _, arguments := range [][]string{{"user", "nope"}, {"tenant", "nope"}, {"serve", "extra"}, {"migrate", "extra"}, {"nope"}} {
+		t.Run(strings.Join(arguments, " "), func(t *testing.T) {
+			_, err := execute(arguments...)
+
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestAGroupOfCommandsWithoutAWordPrintsItsHelp(t *testing.T) {
+	output, err := execute("user")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "change-email")
 }
 
 func TestServeFailsWhenItCannotListenOnItsAddress(t *testing.T) {
@@ -254,25 +281,28 @@ func TestServeFailsWhenItCannotListenOnItsAddress(t *testing.T) {
 	_, err := execute("serve")
 
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), "GAVEL_ADDR")
 }
 
-func TestServeFailsWhenTheDataDirectoryCannotBeCreated(t *testing.T) {
-	configured(t)
-	blocker := filepath.Join(t.TempDir(), "file")
-	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o600))
-	t.Setenv("GAVEL_DATA_DIR", filepath.Join(blocker, "data"))
+func TestServeFailsNamingTheAddressWhenThePortIsInUse(t *testing.T) {
+	env := configured(t)
+	taken, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { require.NoError(t, taken.Close()) }()
+	t.Setenv("GAVEL_ADDR", taken.Addr().String())
+	require.NotEmpty(t, env.url)
 
-	_, err := execute("serve")
+	_, err = execute("serve")
 
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), "GAVEL_ADDR")
 }
 
-func scratchDatabase(t *testing.T, env serverEnv, name string) *database.DB {
+func scratchDatabase(t *testing.T, env serverEnv, purpose string) *database.DB {
 	t.Helper()
 	ctx := context.Background()
-	_, err := env.database.ExecContext(ctx, "DROP DATABASE IF EXISTS "+name)
-	require.NoError(t, err)
-	_, err = env.database.ExecContext(ctx, "CREATE DATABASE "+name)
+	name := testkit.OwnDatabaseName(purpose)
+	_, err := env.database.ExecContext(ctx, "CREATE DATABASE "+name)
 	require.NoError(t, err)
 	scratchDSN := strings.Replace(env.dsn, "/gaveltest?", "/"+name+"?", 1)
 	scratch, err := database.Open(ctx, scratchDSN)
@@ -445,15 +475,6 @@ func TestSuspendingASuspendedTenantOrActivatingAnActiveOneFails(t *testing.T) {
 	require.Error(t, suspendAgain)
 }
 
-func TestTenantCommandsFailWhenTheDataDirectoryCannotBeCreated(t *testing.T) {
-	configured(t)
-	blocker := filepath.Join(t.TempDir(), "file")
-	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o600))
-	t.Setenv("GAVEL_DATA_DIR", filepath.Join(blocker, "data"))
-
-	require.Error(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
-}
-
 func TestProvisioningAnExistingSlugFails(t *testing.T) {
 	configured(t)
 	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
@@ -531,7 +552,7 @@ func TestServeGeneratesAnAdministratorPasswordWhenNoneIsConfigured(t *testing.T)
 	started := startServer(t, env)
 	defer func() { require.NoError(t, started.shutDown(t)) }()
 
-	guessed := login(t, env, "", bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword)
+	guessed := login(t, env, "", bootstrap.DefaultAdminEmail, servertest.SeedAdminPassword)
 
 	assert.Equal(t, http.StatusUnauthorized, guessed.status)
 }
@@ -570,6 +591,19 @@ func TestSettingAPasswordForSomeoneWhoIsNotAMemberFails(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestACommandRefusedBySomethingTrueSaysTheReasonAndNotThePathInsideTheProgram(t *testing.T) {
+	configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+
+	_, unknownMember := execute("user", "set-password", "--tenant", "acme", "--email", "nobody@acme.test", "--password", "temporary-pass-9")
+	_, unknownTenant := execute("tenant", "suspend", "--slug", "ghost")
+
+	require.EqualError(t, unknownMember, "member not found")
+	require.Error(t, unknownTenant)
+	assert.NotContains(t, unknownTenant.Error(), ": find ")
+	assert.NotContains(t, unknownTenant.Error(), "tenant repo")
+}
+
 func TestSettingAPasswordThatBreaksTheRuleFails(t *testing.T) {
 	configured(t)
 	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
@@ -579,7 +613,7 @@ func TestSettingAPasswordThatBreaksTheRuleFails(t *testing.T) {
 	require.Error(t, err)
 }
 
-func personWithAToken(t *testing.T, env serverEnv) {
+func personWithAToken(t *testing.T, env serverEnv) string {
 	t.Helper()
 	first := login(t, env, "acme", "owner@acme.test", "acme-secret-1")
 	require.Equal(t, http.StatusOK, first.status, first.body)
@@ -593,6 +627,33 @@ func personWithAToken(t *testing.T, env serverEnv) {
 		[]byte(`{"name":"ci-bot","scopes":["read"],"expires_in_days":30}`), sessionOf(t, second))
 	require.NoError(t, err)
 	require.Equal(t, http.StatusCreated, created.status, created.body)
+	var issued struct {
+		Token string `json:"token"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(created.body), &issued))
+	require.NotEmpty(t, issued.Token)
+	return issued.Token
+}
+
+func statusWithToken(t *testing.T, env serverEnv, token string) int {
+	t.Helper()
+	request, err := http.NewRequestWithContext(context.Background(), http.MethodGet, env.url+"/api/v1/me", nil)
+	require.NoError(t, err)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response, err := http.DefaultClient.Do(request)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	return response.StatusCode
+}
+
+func changeThePasswordFromTheTemporaryOne(t *testing.T, env serverEnv, temporary string) {
+	t.Helper()
+	opened := login(t, env, "acme", "owner@acme.test", temporary)
+	require.Equal(t, http.StatusOK, opened.status, opened.body)
+	changed, err := send(t, http.MethodPost, env.url+"/api/v1/me/password",
+		[]byte(`{"current_password":"`+temporary+`","new_password":"acme-secret-3"}`), sessionOf(t, opened))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNoContent, changed.status, changed.body)
 }
 
 func TestSettingAPasswordSaysThatTheTokensAreOnHoldUntilItIsChanged(t *testing.T) {
@@ -629,6 +690,89 @@ func TestSettingAPasswordWithRevokeTokensRevokesThemAndSaysHowMany(t *testing.T)
 	again, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-8")
 	require.NoError(t, err)
 	assert.Contains(t, again, "no token on hold or working")
+}
+
+func TestSettingAPasswordWithRevokeTokensRevokesThemOfADeactivatedPerson(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	personWithAToken(t, env)
+	_, err := env.database.ExecContext(context.Background(), `UPDATE iam_users SET is_active = false`)
+	require.NoError(t, err)
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test",
+		"--password", "temporary-pass-9", "--revoke-tokens")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "revoked 1 token")
+	var revoked int
+	require.NoError(t, env.database.QueryRowContext(context.Background(), `SELECT count(*) FROM iam_api_tokens WHERE is_revoked`).Scan(&revoked))
+	assert.Equal(t, 1, revoked)
+}
+
+func TestSettingAPasswordWithRevokeTokensRevokesThemOfASuspendedOrganization(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	personWithAToken(t, env)
+	_, err := execute("tenant", "suspend", "--slug", "acme")
+	require.NoError(t, err)
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test",
+		"--password", "temporary-pass-9", "--revoke-tokens")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "revoked 1 token")
+	var revoked int
+	require.NoError(t, env.database.QueryRowContext(context.Background(), `SELECT count(*) FROM iam_api_tokens WHERE is_revoked`).Scan(&revoked))
+	assert.Equal(t, 1, revoked)
+}
+
+func TestSettingAPasswordSaysWhatTheTokensOfADeactivatedPersonWaitForAndTheyWorkThen(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	token := personWithAToken(t, env)
+	_, err := env.database.ExecContext(context.Background(), `UPDATE iam_users SET is_active = false`)
+	require.NoError(t, err)
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-9")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "ci-bot")
+	assert.Contains(t, output, "1 token is refused while the person or the organization is not active")
+	assert.Contains(t, output, "they will work again when the person is active and the password has been changed")
+	assert.NotContains(t, output, "the organization is active")
+	assert.Contains(t, output, "--revoke-tokens")
+	assert.Equal(t, http.StatusUnauthorized, statusWithToken(t, env, token))
+	_, err = env.database.ExecContext(context.Background(), `UPDATE iam_users SET is_active = true`)
+	require.NoError(t, err)
+	changeThePasswordFromTheTemporaryOne(t, env, "temporary-pass-9")
+	assert.Equal(t, http.StatusOK, statusWithToken(t, env, token))
+}
+
+func TestSettingAPasswordSaysWhatTheTokensOfASuspendedOrganizationWaitForAndTheyWorkThen(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	token := personWithAToken(t, env)
+	_, err := execute("tenant", "suspend", "--slug", "acme")
+	require.NoError(t, err)
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-9")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "they will work again when the organization is active and the password has been changed")
+	assert.NotContains(t, output, "the person is active")
+	assert.Equal(t, http.StatusUnauthorized, statusWithToken(t, env, token))
+	_, err = execute("tenant", "activate", "--slug", "acme")
+	require.NoError(t, err)
+	changeThePasswordFromTheTemporaryOne(t, env, "temporary-pass-9")
+	assert.Equal(t, http.StatusOK, statusWithToken(t, env, token))
 }
 
 func TestSettingAPasswordForSomeoneWithoutTokensSaysSo(t *testing.T) {
@@ -844,4 +988,37 @@ func TestServeCompletesTheDefaultAdministratorWhoHasOtherNamesInsteadOfRefusingT
 	answer := login(t, env, "", bootstrap.DefaultAdminEmail, "completed-secret-1")
 
 	assert.Equal(t, http.StatusOK, answer.status, answer.body)
+}
+
+func TestProvisioningOverAnOrganizationWithAnotherDisplayNameSaysTheStoredOneInsteadOfIgnoringIt(t *testing.T) {
+	env := configured(t)
+	defaultAdminWithoutCredential(t, env, "admin")
+	_, err := env.database.ExecContext(context.Background(), "UPDATE iam_tenants SET display_name = 'Stored Name Ltd'")
+	require.NoError(t, err)
+
+	provisionErr := provision(t, bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, "completed-secret-1")
+
+	require.Error(t, provisionErr)
+	assert.Contains(t, provisionErr.Error(), "Stored Name Ltd")
+}
+
+func TestAWrongSettingPrintsTheErrorNotTheUsage(t *testing.T) {
+	configured(t)
+	t.Setenv("GAVEL_SESSION_TTL_HOURS", "0")
+	for _, name := range []string{"serve", "migrate"} {
+		t.Run(name, func(t *testing.T) {
+			output, err := execute(name)
+
+			require.Error(t, err)
+			assert.NotContains(t, output, "Usage:")
+			assert.Contains(t, output, "GAVEL_SESSION_TTL_HOURS")
+		})
+	}
+}
+
+func TestAnArgumentTheCommandDoesNotTakeStillPrintsTheUsage(t *testing.T) {
+	output, err := execute("serve", "extra")
+
+	require.Error(t, err)
+	assert.Contains(t, output, "Usage:")
 }

@@ -3,6 +3,7 @@ package collectevidence
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
@@ -13,6 +14,7 @@ type collectedFindings struct {
 	rawFiles     []RawFile
 	buildWarning string
 	unreported   []string
+	reported     []string
 }
 
 func (h *Handler) collectFindings(ctx context.Context, cmd Command, targets []string) (collectedFindings, error) {
@@ -34,6 +36,9 @@ func (h *Handler) collectFindings(ctx context.Context, cmd Command, targets []st
 			return collectedFindings{}, fmt.Errorf("findings: parse report of %s: %w", report.Source, err)
 		}
 		collected.evidences = append(collected.evidences, parsed.Evidence)
+		if !slices.Contains(collected.reported, report.Source) {
+			collected.reported = append(collected.reported, report.Source)
+		}
 		collected.rawFiles = append(collected.rawFiles, RawFile{Format: "sarif", Source: report.Source + ".sarif", Data: report.Data})
 	}
 	return collected, nil

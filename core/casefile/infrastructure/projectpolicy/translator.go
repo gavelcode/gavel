@@ -8,6 +8,7 @@ import (
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -34,6 +35,14 @@ func (translator *Translator) ForProject(ctx context.Context, tenantID tenant.Te
 	if err != nil {
 		return judgingpolicy.Policy{}, fmt.Errorf("get project policy: %w", err)
 	}
+	policy, err := policyOf(published)
+	if err != nil {
+		return judgingpolicy.Policy{}, database.Unreadable("policy of project "+projectID.String(), err)
+	}
+	return policy, nil
+}
+
+func policyOf(published getpolicy.Result) (judgingpolicy.Policy, error) {
 	gate, err := gateFromRules(published.GateRules)
 	if err != nil {
 		return judgingpolicy.Policy{}, fmt.Errorf("build quality gate: %w", err)

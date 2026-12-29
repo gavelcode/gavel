@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 
 	"github.com/usegavel/gavel/core/authentication/domain/services"
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 )
 
@@ -31,15 +30,10 @@ func (g *FakeSecretGenerator) NewSessionToken() (session.Token, error) {
 	return token, nil
 }
 
-func (g *FakeSecretGenerator) NewAPITokenSecret() (apitoken.Secret, error) {
+func (g *FakeSecretGenerator) NewRandomSecret() (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	raw := "gav_" + encodeFakeBody(g.n.Add(1))
-	secret, err := apitoken.NewSecret(raw)
-	if err != nil {
-		return apitoken.Secret{}, fmt.Errorf("fake api token secret: %w", err)
-	}
-	return secret, nil
+	return encodeFakeBody(g.n.Add(1)), nil
 }
 
 const (

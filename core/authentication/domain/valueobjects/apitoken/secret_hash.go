@@ -30,6 +30,8 @@ func HashSecret(secret Secret) SecretHash {
 	return SecretHash{value: hex.EncodeToString(sum[:])}
 }
 
+func (h SecretHash) IsZero() bool { return h.value == "" }
+
 func (h SecretHash) String() string { return h.value }
 
 func (h SecretHash) Equal(other SecretHash) bool { return h.value == other.value }

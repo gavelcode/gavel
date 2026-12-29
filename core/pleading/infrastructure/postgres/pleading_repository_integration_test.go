@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/pleading/pleadingtest"
@@ -44,6 +45,8 @@ func TestPleadingRepoSaysWhichPleadingCannotBeReadWhenWhatIsStoredIsNotAcceptabl
 
 		require.Error(t, err, column)
 		assert.Contains(t, err.Error(), "rebuild", column)
+		assert.Equal(t, failure.Internal, failure.Of(err), column)
+		assert.Contains(t, err.Error(), "stored pleading 5 of project "+project.ID().String()+" cannot be read: ", column)
 		_, err = database.ExecContext(context.Background(), "UPDATE pleadings SET title = 'fine', source_branch = 'feature', run_branch = 'feature', commit_sha = 'abc123' WHERE id = ?", plea.ID().UUID())
 		require.NoError(t, err)
 	}

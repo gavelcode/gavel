@@ -7,12 +7,30 @@ const (
 	ConclusionFailure = "failure"
 )
 
+type ToolFailure struct {
+	Tool     string
+	Reason   string
+	Degraded bool
+}
+
+type Note struct {
+	Code string
+	Text string
+}
+
 type Project struct {
-	Name     string
-	Passed   bool
-	New      int
-	Fixed    int
-	Coverage *float64
+	Name               string
+	Passed             bool
+	New                int
+	Fixed              int
+	WhyFixedUnknown    string
+	Compared           bool
+	Absolute           bool
+	NotJudged          bool
+	Coverage           *float64
+	Incomplete         []ToolFailure
+	AnalysisIncomplete bool
+	Notes              []Note
 }
 
 type Violation struct {
@@ -31,6 +49,8 @@ type Finding struct {
 	Message    string
 	Provenance string
 }
+
+func (r Report) HasDefaultName() bool { return r.Name == "" || r.Name == DefaultCheckName }
 
 type Report struct {
 	Name       string

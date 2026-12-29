@@ -1,6 +1,7 @@
-package v1integration
+package v1integration_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -12,6 +13,8 @@ import (
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 )
 
+var seededFindings = 3
+
 func seedCaseFile(f *testFixture, projectID string) string {
 	caseFileID := uuid.NewString()
 	f.casefiles.putDetail(&casefileget.CaseFileDetail{
@@ -21,7 +24,7 @@ func seedCaseFile(f *testFixture, projectID string) string {
 		Branch:           "main",
 		StartedAt:        time.Date(2026, time.June, 6, 9, 0, 0, 0, time.UTC),
 		VerdictOutcome:   "pass",
-		TotalFindings:    3,
+		TotalFindings:    &seededFindings,
 		NewFindings:      1,
 		ExistingFindings: 2,
 		ResolvedFindings: 0,
@@ -91,6 +94,30 @@ func TestListFindings_FiltersBySeverity(t *testing.T) {
 	require.Equal(t, "error", body.Items[0].Severity)
 }
 
+func TestListFindings_FiltersByAnyPartOfThePathWhateverTheCase(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	for index, path := range []string{"services/payments/handler.go", "services/web/index.ts"} {
+		fixture.casefiles.putFinding(findinglist.FindingView{
+			Tool: "golangci-lint", RuleID: "errcheck", Severity: "error",
+			FilePath: path, Line: 1, Message: "x", FingerprintID: fmt.Sprintf("fp%d", index),
+			Status: "new", Source: "lint", CommitSHA: "abc", ProjectKey: "core",
+		})
+	}
+
+	res := fixture.do(t, http.MethodGet, "/findings?file_path=PAYMENTS/HAND", nil, cookie)
+
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var body struct {
+		Items []struct {
+			FilePath string `json:"file_path"`
+		} `json:"items"`
+	}
+	mustDecode(t, res.Body.Bytes(), &body)
+	require.Len(t, body.Items, 1)
+	require.Equal(t, "services/payments/handler.go", body.Items[0].FilePath)
+}
+
 func TestFindingsHistory_AnswersTheSevenDaysEndingTodayByDefault(t *testing.T) {
 	fixture := newTestFixture(t)
 	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
@@ -135,4 +162,18 @@ func TestFindingsHistory_AcceptsTheLimitsOfTheWindow(t *testing.T) {
 		res := fixture.do(t, http.MethodGet, "/findings/history?gavelspace=core&days="+days, nil, cookie)
 		require.Equal(t, http.StatusOK, res.Code, "days=%s: %s", days, res.Body.String())
 	}
+}
+
+func TestGetCaseFile_AlwaysSaysWhetherAGateJudgedTheRun(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	caseFileID := seedCaseFile(f, uuid.NewString())
+
+	res := f.do(t, http.MethodGet, "/casefiles/"+caseFileID, nil, cookie)
+
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var body map[string]any
+	mustDecode(t, res.Body.Bytes(), &body)
+	require.Contains(t, body, "judged_by_gate")
+	require.Equal(t, false, body["judged_by_gate"])
 }

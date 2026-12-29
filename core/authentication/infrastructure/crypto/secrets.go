@@ -6,7 +6,6 @@ import (
 	"io"
 
 	"github.com/usegavel/gavel/core/authentication/domain/services"
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 )
 
@@ -32,18 +31,6 @@ func (g *SecretGenerator) NewSessionToken() (session.Token, error) {
 		return session.Token{}, fmt.Errorf("build session token: %w", err)
 	}
 	return token, nil
-}
-
-func (g *SecretGenerator) NewAPITokenSecret() (apitoken.Secret, error) {
-	body, err := g.randomBase64Body()
-	if err != nil {
-		return apitoken.Secret{}, err
-	}
-	secret, err := apitoken.NewSecret("gav_" + body)
-	if err != nil {
-		return apitoken.Secret{}, fmt.Errorf("build api token secret: %w", err)
-	}
-	return secret, nil
 }
 
 func (g *SecretGenerator) NewRandomSecret() (string, error) {

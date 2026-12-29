@@ -10,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	"github.com/usegavel/gavel/core/casefile/domain/services"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
@@ -144,6 +145,21 @@ func TestHandlerExecuteByFileHasTheLinesOfEveryFileThatWasMeasured(t *testing.T)
 	assert.Equal(t, "src/util.go", result.Evidence.Coverage.ByFile[1].FilePath)
 }
 
+func TestHandlerExecuteByFileLeavesOutTheFilesTheServerWouldRefuseAndKeepsTheirTotals(t *testing.T) {
+	result := execute(t, newFakeSourceCode(), mustQuery(t, []byte("TN:\n"), "lcov", "go-test"),
+		withLines("/usr/lib/x.go", 1, 0),
+		withLines("../y.go", 1),
+		withLines("./a.go", 1, 0),
+		withLines("b.go", 1),
+	)
+
+	cov := result.Evidence.Coverage
+	require.Len(t, cov.ByFile, 2)
+	assert.Equal(t, "./a.go", cov.ByFile[0].FilePath)
+	assert.Equal(t, "b.go", cov.ByFile[1].FilePath)
+	assert.Equal(t, 6, cov.TotalLines)
+}
+
 func TestAFileWithoutLinesCountsItsExecutableLinesAsNotCovered(t *testing.T) {
 	code := newFakeSourceCode()
 	code.executable["cmd/main.go"] = []int{5, 6, 9}
@@ -185,6 +201,43 @@ func TestTotalsLanguagesAndFilesAgree(t *testing.T) {
 	assert.Equal(t, cov.CoveredLines, byLanguageCovered)
 	assert.Equal(t, cov.TotalLines, byFileTotal)
 	assert.Equal(t, cov.CoveredLines, byFileCovered)
+}
+
+func TestAFileThatCannotBeReadFailsTheCoverageInsteadOfRaisingIt(t *testing.T) {
+	cause := errors.New("permission denied")
+	query := queryOf(t, parsecoverage.WithSources("/ws", nil))
+
+	for name, code := range map[string]*fakeSourceCode{
+		"whose lines are listed": func() *fakeSourceCode {
+			code := newFakeSourceCode()
+			code.unreadable = map[string]error{"cmd/main.go": cause}
+			return code
+		}(),
+		"that may declare itself generated": func() *fakeSourceCode {
+			code := newFakeSourceCode()
+			code.unreadable = map[string]error{"a.go": cause}
+			return code
+		}(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler := newHandler(&fakeParser{parsed: parsecoverage.Parsed{Files: []parsecoverage.File{withLines("a.go", 1, 1), withoutLines("cmd/main.go")}}}, code)
+
+			_, err := handler.Execute(context.Background(), query)
+
+			require.ErrorIs(t, err, cause)
+		})
+	}
+}
+
+func TestAFileThatIsNotThereIsNotCounted(t *testing.T) {
+	code := newFakeSourceCode()
+	code.unreadable = map[string]error{"cmd/main.go": services.ErrSourceNotThere}
+	query := queryOf(t, parsecoverage.WithSources("/ws", nil))
+
+	result := execute(t, code, query, withLines("a.go", 1, 1), withoutLines("cmd/main.go"))
+
+	assert.Equal(t, 2, result.Evidence.Coverage.TotalLines)
+	assert.Empty(t, result.Evidence.Coverage.UntestedFiles)
 }
 
 func TestAFileWithoutLinesAndWithoutExecutableLinesAddsNothing(t *testing.T) {
@@ -371,4 +424,43 @@ func mustQuery(t *testing.T, data []byte, format, source string) parsecoverage.Q
 	query, err := parsecoverage.NewQuery(data, format, source)
 	require.NoError(t, err)
 	return query
+}
+
+func TestAFileOfTheBuildOutputThatTheWorkspaceHoldsCountsUnderItsName(t *testing.T) {
+	code := newFakeSourceCode()
+	code.held["apps/web/src/main.ts"] = true
+	copied := withLines("apps/web/src/main.ts", 1, 0, 1)
+	copied.FromBuildOutput = true
+
+	result := execute(t, code, queryOf(t, parsecoverage.WithSources("/ws", nil)), copied)
+
+	assert.Equal(t, 3, result.Evidence.Coverage.TotalLines)
+	assert.Equal(t, 2, result.Evidence.Coverage.CoveredLines)
+	require.Len(t, result.Evidence.Coverage.ByFile, 1)
+	assert.Equal(t, "apps/web/src/main.ts", result.Evidence.Coverage.ByFile[0].FilePath)
+}
+
+func TestAFileOfTheBuildOutputThatTheWorkspaceDoesNotHoldIsGeneratedAndDoesNotCountWhateverItsName(t *testing.T) {
+	code := newFakeSourceCode()
+	generated := withLines("core/orders.go", 1, 1)
+	generated.FromBuildOutput = true
+	direct := withLines("core/a.go", 1, 0)
+
+	result := execute(t, code, queryOf(t, parsecoverage.WithSources("/ws", nil)), generated, direct)
+
+	assert.Equal(t, 2, result.Evidence.Coverage.TotalLines)
+	require.Len(t, result.Evidence.Coverage.ByFile, 1)
+	assert.Equal(t, "core/a.go", result.Evidence.Coverage.ByFile[0].FilePath)
+}
+
+func TestAFileOfTheBuildOutputIsLeftOutWithoutAWorkspace(t *testing.T) {
+	code := newFakeSourceCode()
+	code.held["apps/web/src/main.ts"] = true
+	copied := withLines("apps/web/src/main.ts", 1)
+	copied.FromBuildOutput = true
+	direct := withLines("core/a.go", 1, 0)
+
+	result := execute(t, code, queryOf(t), copied, direct)
+
+	assert.Equal(t, 2, result.Evidence.Coverage.TotalLines)
 }

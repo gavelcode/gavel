@@ -36,7 +36,7 @@ projects:                                    # list of projects (required, at le
     pattern: <string>                        # Bazel target pattern (required, e.g. "//..." or "//payments/...")
     exclude:                                 # paths to drop from the whole gate (optional)
       - <pattern>                            # Bazel pattern within `pattern`, e.g. "//payments/gen/..."
-    tooling:                                 # language → tools to run (required, at least one language)
+    tooling:                                 # language → tools to run (optional)
       <language>: [<tool>, ...]              # e.g. go: [golangci-lint, archtest]
       common: [<tool>, ...]                  # language-independent tools, e.g. [nocomments] (optional)
 
@@ -142,7 +142,11 @@ everything below it, `//p:all` the targets of package `p` only, and `//p` or
 directory out of the new-code check; an exclude of one target takes no file
 out, because a file path does not say which target owns it.
 
-**`projects[].tooling`** (map, required)
+The reports of an excluded package are left out even when a package of the
+project depends on it. A report is told by the package that holds it, so the
+exclude of one target (`//p:name`) leaves the reports of its package in.
+
+**`projects[].tooling`** (map, optional)
 Maps each language to the list of tools to run for it — e.g.
 `go: [golangci-lint, archtest]`. The available languages and their tools are the
 gavel-tools catalog, the single source of truth (summarized in
@@ -154,6 +158,11 @@ language is likewise an error: `tooling: language "go": unknown tool
 written in lowercase. Besides languages, the reserved key `common`
 selects language-independent tools from the catalog's `common` list (e.g.
 `common: [nocomments]`); each runs once per project, not once per language.
+A project without `tooling` is judged by its tests and coverage only: no analyzer
+runs, so its gate cannot pass a `findings` or `architecture_violations` rule
+(`no code_quality evidence was submitted`), and the run warns that no analyzer
+looked for findings. `gavel lint` runs no tests, so it skips such a project and says so; it does
+not fail the run.
 
 **`projects[].coverage_options`** (object, optional)
 Filters of the `bazel coverage` run that `gavel judge` makes (`gavel lint` runs no
@@ -215,6 +224,8 @@ Gavel's side of the arrangement:
   with the suffix; a file is not valid JSON or breaks the contract (missing or
   blank `ruleId`, missing location, ...); or a run reports an unsuccessful
   invocation. Bridges are independent: one failing does not hide the others.
+  In a run over part of the project (`--target-file`), a bridge that reports
+  nothing for those packages blames nobody; in a whole run it stays a failure.
 - **A contract violation fails the whole bridge**, not just the offending file:
   none of that bridge's findings are used, and the message lists the first three
   offending files. Partial findings from a tool that breaks its contract would
@@ -296,6 +307,13 @@ another kind), the resolved count cannot be compared: the ruling is
 `incomplete` with `resolved count not compared: the baseline has no
 <kind>`, as with `min_delta`.
 
+`min_resolved` needs a server. With the committed baseline of `.gavel/baseline/`
+the run that fixes a finding already takes it out of the baseline it writes, so
+the CI, which judges the committed state, counts 0 resolved and fails. With a
+server the baseline is the one of the default branch, which only a passing run
+on that branch updates, so a pull request compares with what was there before
+it (see [Baseline with server mode](baseline.md#baseline-with-server-mode)).
+
 **`coverage`** — minimum test coverage percentage. The `min` field is
 required when this rule is present: without it the file is refused, and
 `min: 0` is a minimum that was written. Optional `min_delta` requires coverage
@@ -313,20 +331,25 @@ on, so a package without tests is in the report; what it lists follows
 `instrumentation_filter`. The failing
 ruling names every file with executable lines and none covered, whether the
 report listed it without lines or with all of them at zero hits, in alphabetical
-order: `46.9% coverage (min 90.0%); not run by any test: cmd/main.go,
+order: `46.9% coverage (min 90.0%); no coverage was recorded for: cmd/main.go,
 b.go, c.go and 4 more` (three names at most). Tests, `testdata` and generated
 files (by name, or by the `// Code generated … DO NOT EDIT.` header of a Go file)
 never count, and neither do lines without code (types, interfaces, constants,
 imports). A language counts when the report has lines of it or the project
-declares it in `tooling`; declaring `typescript` covers JavaScript files too. `new_code_coverage`
-follows the same rule. A TypeScript
+declares it in `tooling`; declaring `typescript` covers JavaScript files too.
+`new_code_coverage` applies this only to the files that the report does not
+know (below): a file that is in the report is judged by its lines even if it is
+a test or a generated one, on purpose, because what was measured was asked to
+be measured. A TypeScript
 file that no `vitest_test` loads is counted with the lines Vitest reports for
 it when `coverage.include` in its configuration lists it, and with Gavel's
 estimate of its lines otherwise. A report with no
 measured line at all is `coverage was not measured`, as before.
 
 **`new_code_coverage`** — minimum coverage percentage of the lines changed
-since the merge base with the project's default branch, in the working tree:
+since the merge base with the project's default branch (the local branch or
+`origin/<branch>`, whichever is nearer to `HEAD`, so a local branch that is behind
+does not make the work of others new code), in the working tree:
 committed or not, and every line of a new text file that git does not ignore.
 The `min` field is
 required when this rule is present. A change with no executable lines passes.
@@ -335,7 +358,7 @@ package with no test, for instance — counts as not covered, and the ruling
 names the files: `0.0% new code coverage (min 80.0%); not measured:
 internal/domain/refund/refund.go` (three names at most, then `and N more`).
 A file that is in the coverage report is judged by the lines of the report,
-as always. The rest applies only to files missing from the report: they count
+whatever kind of file it is. The rest applies only to files missing from the report: they count
 when they belong to the project (its target pattern, minus the excludes
 that cover a whole package (`//p/...`, `//p:all`),
 and `coverage_options.instrumentation_filter` when set) and are written in a
@@ -368,7 +391,7 @@ violations. The `max` field is required when this rule is present.
 Requires `architecture.yml` to be configured. Optional `min_resolved`
 requires a minimum number of violations to be resolved per run. A baseline
 that never recorded violations leaves it `incomplete`, like `min_resolved` of
-`findings`.
+`findings`, and like it needs a server.
 
 **`license`** — fails when a dependency carries a license listed in
 `forbidden`. Gavel does not collect licenses by itself: the rule is evaluated
@@ -440,7 +463,9 @@ projects:
         min: 60
 ```
 
-Legacy codebase adoption (require progress, don't block on existing debt):
+Legacy codebase adoption (require progress, don't block on existing debt).
+`min_resolved` needs a server (`--server`, `GAVEL_SERVER_URL` or `server.url`):
+without one the CI can only see 0 resolved, see `findings` above.
 
 ```yaml
 name: legacy-monorepo
@@ -641,9 +666,15 @@ configuration and generated artifacts:
 | `.gavel/gavel.MODULE.bazel` | Generated by `gavel init` | Yes (committed) |
 | `.gavel/results/` | Generated by `gavel judge` | No (gitignore) |
 
+`gavel init` writes in `.gavel/gavel.MODULE.bazel` only the `bazel_dep` that no
+other module file declares, because Bazel refuses a repo name declared twice
+(the same module at two versions under two `repo_name` is fine);
+`gavel validate` names the files when one is. A file with a second YAML
+document, `gavel.yaml` or `architecture.yml`, is refused.
+
 `gavel judge` looks for configuration in this order:
 
-1. Explicit `--config` flag (if provided)
+1. Explicit `--config` flag (if provided; an empty one is refused)
 2. `.gavel/gavel.yaml` (canonical location)
 3. `gavel.yaml` (workspace root, fallback)
 

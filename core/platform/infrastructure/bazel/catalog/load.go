@@ -10,21 +10,15 @@ var embeddedCatalog []byte
 
 var loaded *Catalog
 
-var loader = loadEmbedded
-
 func active() *Catalog {
 	if loaded == nil {
-		catalog, err := loader()
+		catalog, err := ParseCatalog(embeddedCatalog)
 		if err != nil {
 			panic(fmt.Sprintf("catalog: %v", err))
 		}
 		loaded = catalog
 	}
 	return loaded
-}
-
-func loadEmbedded() (*Catalog, error) {
-	return ParseCatalog(embeddedCatalog)
 }
 
 func SetCatalog(catalog *Catalog) {

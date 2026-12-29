@@ -34,8 +34,7 @@ func TestNewQualityGateDuplicateSubtype(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = qualitygate.NewGate([]qualitygate.Rule{rule1, rule1})
-	require.Error(t, err)
-	assert.ErrorIs(t, err, qualitygate.ErrInvalidGate)
+	require.ErrorIs(t, err, qualitygate.ErrInvalidGate)
 
 	_, err = qualitygate.NewGate([]qualitygate.Rule{rule1, rule2})
 	require.NoError(t, err)

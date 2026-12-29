@@ -1,9 +1,10 @@
-package v1integration
+package v1integration_test
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	"github.com/usegavel/gavel/apps/server/internal/servertest"
+	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
 	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
@@ -23,7 +26,6 @@ import (
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
 	authresetpassword "github.com/usegavel/gavel/core/authentication/application/resetpassword"
-	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevokealltokens "github.com/usegavel/gavel/core/authentication/application/revokealltokens"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
@@ -43,6 +45,7 @@ import (
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/savesource"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceowner"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
@@ -88,6 +91,7 @@ import (
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 	"github.com/usegavel/gavel/core/search/application/find"
 	searchv1 "github.com/usegavel/gavel/core/search/userinterface/api"
@@ -119,6 +123,7 @@ type testFixture struct {
 	projRepo    *keyIndexedProjects
 	baselines   *memcasefile.BaselineRepository
 	cfRepo      *memcasefile.CaseFileRepository
+	saves       *failingCaseFileSaves
 	casefiles   *casefileStore
 	pleadings   *pleadingStore
 	limits      *limitRecorder
@@ -147,22 +152,22 @@ func newTestFixture(t *testing.T) *testFixture {
 	defaultTenant.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, defaultTenant))
 
-	admin := seedUser(ctx, t, users, credentials, hasher, defaultTenant, adminEmail, "Admin", uservo.RoleAdmin, adminPassword)
-	viewer := seedUser(ctx, t, users, credentials, hasher, defaultTenant, viewerEmail, "Viewer", uservo.RoleViewer, viewerPassword)
+	admin := seedUser(t, users, credentials, hasher, defaultTenant, adminEmail, "Admin", uservo.RoleAdmin, adminPassword)
+	viewer := seedUser(t, users, credentials, hasher, defaultTenant, viewerEmail, "Viewer", uservo.RoleViewer, viewerPassword)
 
-	loginH := authlogin.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now)
+	loginH := authlogin.NewHandler(context.Background(), servertest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now)
 	logoutH := authlogout.NewHandler(sessions)
-	changePwH := authchangepw.NewHandler(credentials, sessions, hasher, time.Now)
-	issueTokenH := authissuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets)
+	changePwH := authchangepw.NewHandler(credentials, hasher, time.Now)
+	issueTokenH := authissuetoken.NewHandler(servertest.Members(tenants, users), credentials, tokens, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	limits := &limitRecorder{}
 	listTokensH := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
-	createUserH := authcreateuser.NewHandler(authenticationtest.Members(tenants, users), unfinishedmember.NewFinder(authenticationtest.Members(tenants, users)), temporarypassword.NewGiver(authenticationtest.Members(tenants, users), credentials, sessions, hasher))
+	createUserH := authcreateuser.NewHandler(servertest.Members(tenants, users), unfinishedmember.NewFinder(servertest.Members(tenants, users)), temporarypassword.NewGiver(servertest.Members(tenants, users), credentials, hasher))
 	tokenLister := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
-	listUserTokensH := authlisttokens.NewHandler(authenticationtest.Members(tenants, users), tokenLister)
-	revokeUserTokensH := authrevokealltokens.NewHandler(authenticationtest.Members(tenants, users), tokenLister, revokeTokenH)
-	resetPasswordH := authresetpassword.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, hasher)
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
+	listUserTokensH := authlisttokens.NewHandler(servertest.Members(tenants, users), tokenLister)
+	revokeUserTokensH := authrevokealltokens.NewHandler(servertest.Members(tenants, users), tokenLister, revokeTokenH)
+	resetPasswordH := authresetpassword.NewHandler(servertest.Members(tenants, users), credentials, hasher)
+	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(servertest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 
 	ticking := &movingClock{now: testNow}
 	clock := ticking.Now
@@ -192,27 +197,30 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfStore := newCaseFileStore()
 	cfStore.limits = limits
 	cfRepo := memcasefile.NewCaseFileRepository()
-	cfListH := casefilelist.NewHandler(casefileSummaries{store: cfStore}, noGavelspaceProjects{})
-	cfGetH := casefileget.NewHandler(cfStore)
-	findListH := findinglist.NewHandler(cfStore, noGavelspaceProjects{}, noProjectKeys{}, everyProjectOnMain{})
+	cfSaves := &failingCaseFileSaves{CaseFileRepository: cfRepo}
+	cfListH := casefilelist.NewHandler(casefileSummaries{store: cfStore}, noGavelspaceProjects{}, casefileprojectids.New(projIDH), everyProjectKnown{})
+	cfGetH := casefileget.NewHandler(cfStore, everyProjectKnown{})
+	findListH := findinglist.NewHandler(cfStore, noGavelspaceProjects{}, everyProjectKnown{}, everyProjectOnMain{})
 	findHistoryH := findingshistory.NewHandler(noFindingsHistory{}, oneGavelspaceProject{}, everyProjectOnMain{}, clock)
-	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	gavelspaceCheck := checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(gsStore)), keyOfEveryProject{})
+	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), gavelspaceCheck)
 	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	baselineRepo := memcasefile.NewBaselineRepository()
-	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
+	cfFinalizeH := finalize.NewHandler(cfSaves, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
 
 	plStore := newPleadingStore()
 	plStore.limits = limits
-	plListH := pleadinglist.NewHandler(plStore, noPleadingGavelspaceProjects{}, plStore, keyOfEveryProject{})
+	pleadingProjects := pleadingprojectids.New(projIDH)
+	plListH := pleadinglist.NewHandler(plStore, noPleadingGavelspaceProjects{}, plStore, keyOfEveryProject{}, pleadingProjects)
 	plGetH := pleadingget.NewHandler(plStore, plStore, keyOfEveryProject{})
-	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{})
+	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{}, pleadingProjects)
 
 	srStore := &searchStore{limits: limits}
 	srH := find.NewHandler(srStore)
 
 	sources := newSourceStore(cfRepo)
 
-	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false, TTL: 24 * time.Hour}
+	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false}
 	authMw := auth.NewMiddleware(resolveH, cookie, clock, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	server := &apiv1.Server{
@@ -221,12 +229,10 @@ func newTestFixture(t *testing.T) *testFixture {
 			GetCaseFile:      cfGetH,
 			ListFindings:     findListH,
 			FindingsHistory:  findHistoryH,
-			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselineRepo)),
+			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselineRepo), casefileprojectids.New(projIDH), gavelspaceCheck),
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,
-			GavelspaceCheck:  checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(gsStore)), keyOfEveryProject{}),
-			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),
 		GavelspaceHandler: gavelspacev1.New(gavelspacev1.Deps{
@@ -250,6 +256,7 @@ func newTestFixture(t *testing.T) *testFixture {
 			ListUserTokens:   listUserTokensH,
 			RevokeUserTokens: revokeUserTokensH,
 			Cookie:           cookie,
+			SessionTTL:       24 * time.Hour,
 			DefaultTenant:    defaultTenantSlug,
 			Now:              clock,
 		}),
@@ -263,13 +270,11 @@ func newTestFixture(t *testing.T) *testFixture {
 			ListPleadings: plListH,
 			GetPleading:   plGetH,
 			FilePleading:  plFileH,
-			ProjectIDs:    pleadingprojectids.New(projIDH),
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{
 			ListProjects:               projListH,
 			CreateProject:              projCreateH,
 			GetProject:                 projGetH,
-			GetProjectID:               projIDH,
 			UpdateProjectLanguages:     projUpdLangsH,
 			UpdateProjectQualityGate:   projUpdQGH,
 			AdoptProjectQualityGate:    projAdoptGateH,
@@ -300,6 +305,7 @@ func newTestFixture(t *testing.T) *testFixture {
 		projRepo:    projRepo,
 		baselines:   baselineRepo,
 		cfRepo:      cfRepo,
+		saves:       cfSaves,
 		casefiles:   cfStore,
 		pleadings:   plStore,
 		limits:      limits,
@@ -310,14 +316,14 @@ func newTestFixture(t *testing.T) *testFixture {
 	}
 }
 
-func seedUser(ctx context.Context, t *testing.T, users *memorg.UserRepository, credentials *memauth.PasswordCredentialRepository, hasher *memauth.FakeHasher, ownerTenant tenant.Tenant, emailStr, displayName string, role uservo.Role, password string) user.User {
+func seedUser(t *testing.T, users *memorg.UserRepository, credentials *memauth.PasswordCredentialRepository, hasher *memauth.FakeHasher, ownerTenant tenant.Tenant, emailStr, displayName string, role uservo.Role, password string) user.User {
 	t.Helper()
 	email, err := uservo.NewEmail(emailStr)
 	require.NoError(t, err)
 	u, err := user.NewUser(ownerTenant.ID(), email, organizationtest.UserDisplayName(t, displayName), role, testNow)
 	require.NoError(t, err)
 	u.ClearEvents()
-	require.NoError(t, users.Save(ctx, u))
+	require.NoError(t, users.Save(t.Context(), u))
 	authenticationtest.Credential(t, credentials, hasher, u.ID(), password, false, testNow)
 	return u
 }
@@ -342,7 +348,7 @@ func (f *testFixture) do(t *testing.T, method, path string, body any, cookie *ht
 	if body != nil {
 		require.NoError(t, json.NewEncoder(&buf).Encode(body))
 	}
-	req := httptest.NewRequest(method, path, &buf)
+	req := httptest.NewRequestWithContext(t.Context(), method, path, &buf)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -388,7 +394,7 @@ func mustDecode(t *testing.T, body []byte, dst any) {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 }
 
 type movingClock struct {
@@ -406,4 +412,19 @@ func (c *movingClock) advance(by time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.now = c.now.Add(by)
+}
+
+type failingCaseFileSaves struct {
+	*memcasefile.CaseFileRepository
+	err error
+}
+
+func (saves *failingCaseFileSaves) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {
+	if saves.err != nil {
+		return saves.err
+	}
+	if err := saves.CaseFileRepository.Save(ctx, caseFile); err != nil {
+		return fmt.Errorf("save the case file of the fixture: %w", err)
+	}
+	return nil
 }

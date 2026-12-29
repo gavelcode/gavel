@@ -14,7 +14,9 @@ components:
       name: cursor
       in: query
       required: false
-      description: Opaque cursor returned by the previous page's `next_cursor`.
+      description: |
+        Opaque cursor returned by the previous page's `next_cursor`, sent
+        exactly as it came. A cursor that is not one is refused with 400.
       schema:
         type: string
 
@@ -25,6 +27,14 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Problem'
+    PayloadTooLarge:
+      description: |
+        The body is larger than the server reads: 1 MiB, or 10 MiB for the
+        casefile, its evidence, its source and the pleading of a project.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     Unauthorized:
       description: No valid credentials were presented.
       content:
@@ -32,7 +42,9 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Forbidden:
-      description: Caller is authenticated but lacks the required role or API token scope.
+      description: |
+        Caller is authenticated but lacks the required role or API token
+        scope, or still has a temporary password to change.
       content:
         application/json:
           schema:
@@ -78,3 +90,9 @@ components:
         instance:
           type: string
           format: uri-reference
+        missing_permission:
+          type: boolean
+          description: >-
+            True on a 403 when the caller lacks a permission (a token without
+            the scope, a user without the right), so a client can tell it from
+            a refusal for another reason.

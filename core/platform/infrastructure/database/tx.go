@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -32,11 +33,19 @@ func (tx *Tx) rebind(query string) string {
 }
 
 func (tx *Tx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	return tx.Tx.ExecContext(ctx, tx.rebind(query), args...)
+	result, err := tx.Tx.ExecContext(ctx, tx.rebind(query), args...)
+	if err != nil {
+		return nil, fmt.Errorf("execute the statement: %w", err)
+	}
+	return result, nil
 }
 
 func (tx *Tx) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return tx.Tx.QueryContext(ctx, tx.rebind(query), args...)
+	rows, err := tx.Tx.QueryContext(ctx, tx.rebind(query), args...)
+	if err != nil {
+		return nil, fmt.Errorf("run the query: %w", err)
+	}
+	return rows, nil
 }
 
 func (tx *Tx) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {

@@ -3,47 +3,30 @@ package executor
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
 
-func ExtractJSON(data []byte) []byte {
-	if len(data) == 0 {
-		return data
-	}
-	if data[0] == '{' || data[0] == '[' {
-		return data
-	}
-	for i, builder := range data {
-		if builder == '{' {
-			return data[i:]
-		}
-		if builder == '[' && i+1 < len(data) && isJSONArrayStart(data[i+1]) && !isANSIEscape(data, i) {
-			return data[i:]
-		}
-	}
-	return data
-}
-
-func isANSIEscape(data []byte, bracketPos int) bool {
-	return bracketPos > 0 && data[bracketPos-1] == 0x1b
-}
-
-func isJSONArrayStart(builder byte) bool {
-	switch builder {
-	case '{', '[', '"', ']':
-		return true
-	}
-	if builder >= '0' && builder <= '9' {
-		return true
-	}
-	return builder == '-' || builder == 't' || builder == 'f' || builder == 'n'
-}
-
 const defaultTimeout = 30 * time.Minute
+
+type Outcome struct {
+	Stdout   string
+	Stderr   string
+	ExitCode int
+}
+
+func (o Outcome) Said() string {
+	if said := strings.TrimSpace(o.Stderr); said != "" {
+		return said
+	}
+	return strings.TrimSpace(o.Stdout)
+}
 
 type CLI struct {
 	binaryPath string
@@ -71,59 +54,122 @@ func NewWithBinary(binaryPath, workspace string) *CLI {
 	}
 }
 
-func (c *CLI) Run(ctx context.Context, args ...string) ([]byte, int, error) {
+func (c *CLI) WithTimeout(timeout time.Duration) *CLI {
+	copied := *c
+	copied.timeout = timeout
+	return &copied
+}
+
+func (c *CLI) Run(ctx context.Context, args ...string) (Outcome, error) {
 	return c.run(ctx, c.workspace, args...)
 }
 
-func (c *CLI) RunJSON(ctx context.Context, args ...string) ([]byte, int, error) {
-	args = append(args, "--json")
-	out, code, err := c.Run(ctx, args...)
+func (c *CLI) RunJSON(ctx context.Context, args ...string) (Outcome, error) {
+	return c.runJSON(ctx, c.workspace, args...)
+}
+
+func (c *CLI) RunIn(ctx context.Context, gavelspace string, args ...string) (Outcome, error) {
+	return c.run(ctx, c.dir(gavelspace), args...)
+}
+
+func (c *CLI) RunInJSON(ctx context.Context, gavelspace string, args ...string) (Outcome, error) {
+	return c.runJSON(ctx, c.dir(gavelspace), args...)
+}
+
+func (c *CLI) Workspace(gavelspace string) string {
+	return c.dir(gavelspace)
+}
+
+func (c *CLI) dir(gavelspace string) string {
+	if gavelspace == "" {
+		return c.workspace
+	}
+	return gavelspace
+}
+
+func (c *CLI) RunDocument(ctx context.Context, args ...string) (Outcome, error) {
+	out, err := c.run(ctx, c.workspace, args...)
 	if err != nil {
-		return out, code, err
+		return out, err
 	}
-	return ExtractJSON(out), code, nil
+	return out, c.requireDocument(out)
 }
 
-func (c *CLI) RunIn(ctx context.Context, gavelspace string, args ...string) ([]byte, int, error) {
-	dir := gavelspace
-	if dir == "" {
-		dir = c.workspace
-	}
-	return c.run(ctx, dir, args...)
-}
-
-func (c *CLI) RunInJSON(ctx context.Context, gavelspace string, args ...string) ([]byte, int, error) {
-	args = append(args, "--json")
-	out, code, err := c.RunIn(ctx, gavelspace, args...)
+func (c *CLI) runJSON(ctx context.Context, dir string, args ...string) (Outcome, error) {
+	out, err := c.run(ctx, dir, append(args, "--json")...)
 	if err != nil {
-		return out, code, err
+		return out, err
 	}
-	return ExtractJSON(out), code, nil
+	return out, c.requireDocument(out)
 }
 
-func (c *CLI) run(ctx context.Context, dir string, args ...string) ([]byte, int, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+func (c *CLI) requireDocument(out Outcome) error {
+	if json.Valid([]byte(out.Stdout)) {
+		return nil
+	}
+	if said := out.Said(); said != "" {
+		return errors.New(said)
+	}
+	return fmt.Errorf("%s printed no JSON document and no error (exit status %d)", c.name(), out.ExitCode)
+}
+
+func (c *CLI) name() string {
+	return filepath.Base(c.binaryPath)
+}
+
+func (c *CLI) run(ctx context.Context, dir string, args ...string) (Outcome, error) {
+	runCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
+	if dir == "" {
+		dir = os.Getenv("BUILD_WORKSPACE_DIRECTORY")
+	}
+
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, c.binaryPath, args...)
+	cmd := exec.CommandContext(runCtx, c.binaryPath, args...)
 	if dir != "" {
 		cmd.Dir = dir
+		cmd.Env = withoutWorkspaceVariable(os.Environ())
 	}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
 	err := cmd.Run()
-	exitCode := 0
-	if err != nil {
-		if exitErr, ok := err.(*exec.ExitError); ok {
-			exitCode = exitErr.ExitCode()
-			if stdout.Len() == 0 && stderr.Len() > 0 {
-				return nil, exitCode, fmt.Errorf("%s", strings.TrimSpace(stderr.String()))
-			}
-		} else {
-			return nil, -1, fmt.Errorf("execute %s: %w\n%s", c.binaryPath, err, stderr.String())
-		}
+	out := Outcome{Stdout: stdout.String(), Stderr: stderr.String()}
+	if err == nil {
+		return out, nil
 	}
-	return stdout.Bytes(), exitCode, nil
+	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+		return out, fmt.Errorf("%s did not finish in %s and was stopped%s", c.name(), c.timeout, afterStderr(out))
+	}
+	if ctx.Err() != nil {
+		return out, fmt.Errorf("%s was cancelled before it finished%s", c.name(), afterStderr(out))
+	}
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return out, fmt.Errorf("%s could not start: %w", c.name(), err)
+	}
+	if !exitErr.Exited() {
+		return out, fmt.Errorf("%s was killed (%s) before it finished%s", c.name(), exitErr.String(), afterStderr(out))
+	}
+	out.ExitCode = exitErr.ExitCode()
+	return out, nil
+}
+
+func afterStderr(out Outcome) string {
+	if said := strings.TrimSpace(out.Stderr); said != "" {
+		return ": " + said
+	}
+	return ""
+}
+
+func withoutWorkspaceVariable(environment []string) []string {
+	kept := make([]string, 0, len(environment))
+	for _, entry := range environment {
+		if strings.HasPrefix(entry, "BUILD_WORKSPACE_DIRECTORY=") {
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	return kept
 }

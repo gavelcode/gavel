@@ -5,6 +5,7 @@ package(default_visibility = ["//visibility:public"])
 go_library(
     name = "initgavel",
     srcs = [
+        "advice.go",
         "flags.gen.go",
         "initialize.go",
         "output.go",
@@ -14,6 +15,7 @@ go_library(
     deps = [
         "//core/gavelspace/application/checkpattern",
         "//core/gavelspace/application/initworkspace",
+        "//core/gavelspace/application/loadgavelspace",
         "//core/platform/userinterface/cli/ui",
         "@com_github_charmbracelet_huh//:huh",
         "@com_github_spf13_cobra//:cobra",
@@ -26,8 +28,8 @@ go_test(
         "initialize_test.go",
         "prompt_test.go",
     ],
-    embed = [":initgavel"],
     deps = [
+        ":initgavel",
         "//core/gavelspace/application/initworkspace",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/domain/valueobjects",

@@ -28,6 +28,7 @@ function gavelspace(projects: { id: string; verdict: string }[]) {
         key: p.id,
         name: p.id,
         latest_verdict: p.verdict,
+        judged_by_gate: true,
       })),
       created_at: "2025-01-15T10:00:00Z",
     }),
@@ -111,6 +112,67 @@ function historyHandler(totals: number[], requests: URL[] = []) {
     return HttpResponse.json(historyOf(totals));
   });
 }
+
+describe("OverviewTab — the branch that stands in", () => {
+  it("says next to the figure which former branch the history shows until the new one has a run", async () => {
+    const answered = historyOf([3, 3, 3, 3, 3, 3, 3]);
+    answered.items[6] = { ...answered.items[6], former_branches: ["master"] } as (typeof answered.items)[number];
+    server.use(
+      gavelspace([{ id: "p1", verdict: "pass" }]),
+      pagedHandler("/api/v1/casefiles", [run("cf-1", "p1", "pass", daysAgo(0))]),
+      http.get("/api/v1/findings/history", () => HttpResponse.json(answered)),
+    );
+    renderOverview();
+
+    expect(await screen.findByTestId("history-former-branches")).toHaveTextContent("from master: the followed branch has no run yet");
+  });
+
+  it("says which days are of the former branch when the followed one has a run by now", async () => {
+    const answered = historyOf([3, 3, 3, 3, 3, 3, 1]);
+    for (const day of [0, 1, 2]) {
+      answered.items[day] = { ...answered.items[day], former_branches: ["master"] } as (typeof answered.items)[number];
+    }
+    server.use(
+      gavelspace([{ id: "p1", verdict: "pass" }]),
+      pagedHandler("/api/v1/casefiles", [run("cf-1", "p1", "pass", daysAgo(0))]),
+      http.get("/api/v1/findings/history", () => HttpResponse.json(answered)),
+    );
+    renderOverview();
+
+    const note = await screen.findByTestId("history-former-branches");
+    expect(note).toHaveTextContent("the first days are from master, the branch followed before");
+    expect(note).not.toHaveTextContent("has no run yet");
+  });
+
+  it("says nothing when every day is the followed branch", async () => {
+    server.use(
+      gavelspace([{ id: "p1", verdict: "pass" }]),
+      pagedHandler("/api/v1/casefiles", [run("cf-1", "p1", "pass", daysAgo(0))]),
+      historyHandler([1, 1, 1, 1, 1, 1, 1]),
+    );
+    const { container } = renderOverview();
+
+    await waitFor(() => expect(container.querySelector("polyline")).not.toBeNull());
+    expect(screen.queryByTestId("history-former-branches")).not.toBeInTheDocument();
+  });
+
+  it("says next to the verdict of a project which branch it is about when the followed one has no run", async () => {
+    server.use(
+      http.get("/api/v1/gavelspaces/:name", () =>
+        HttpResponse.json({
+          name: "acme-corp",
+          projects: [{ id: "p1", key: "p1", name: "p1", default_branch: "main", analysed_branch: "master", latest_verdict: "pass", judged_by_gate: true }],
+          created_at: "2025-01-15T10:00:00Z",
+        }),
+      ),
+      pagedHandler("/api/v1/casefiles", [run("cf-1", "p1", "pass", daysAgo(0))]),
+      historyHandler([1, 1, 1, 1, 1, 1, 1]),
+    );
+    renderOverview();
+
+    expect(await screen.findByTestId("project-strip-branch")).toHaveTextContent("from master: main has no run yet");
+  });
+});
 
 describe("OverviewTab — history", () => {
   it("asks the server for the seven days of the gavelspace and draws what it answers", async () => {

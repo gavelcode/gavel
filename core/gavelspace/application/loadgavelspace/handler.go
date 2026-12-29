@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 )
@@ -94,18 +95,36 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		index := indexByName(projects, filter)
 		selected, known := declared.Only(filter)
 		if !known {
-			return Result{}, fmt.Errorf("%w: project %q not found in config", ErrInvalidQuery, filter)
+			return Result{}, fmt.Errorf("%w: project %q is not declared; the declared projects are: %s", ErrInvalidQuery, filter, strings.Join(namesOf(projects), ", "))
 		}
 		declared, drafts = selected, drafts[index:index+1]
 	}
 
 	view := buildView(found.TenantID, declared, server, drafts)
 	view.ArchPolicyError = archPolicyError
+	if archPolicyError != "" {
+		view.UnjudgeableProjects = namesOf(declared.Projects().List())
+	}
 	if need, lacking := declared.LackingArchitecture(); lacking && missingArchPolicy {
 		view.ArchPolicyMissing = true
+		view.UnjudgeableProjects = need.Projects()
 		view.ArchPolicyError = "it does not exist, and " + need.Sentence() + ": write it, or " + need.TakeOut()
 	}
+	if view.ArchPolicyError != "" {
+		view.ArchPolicyStops = stoppedRuns(view.UnjudgeableProjects, len(view.Projects))
+	}
 	return Result{ConfigPath: found.ConfigPath, View: view, Declaration: declared}, nil
+}
+
+func stoppedRuns(unjudgeable []string, projects int) string {
+	switch {
+	case len(unjudgeable) == 0:
+		return "gavel judge does not run until it is fixed"
+	case len(unjudgeable) >= projects:
+		return "gavel judge does not run for any project until it is fixed"
+	default:
+		return "gavel judge does not run for " + strings.Join(unjudgeable, ", ") + " until it is fixed, nor without --project; the other projects can be judged one at a time with --project"
+	}
 }
 
 func indexByName(projects []declaredproject.Project, name string) int {
@@ -115,4 +134,12 @@ func indexByName(projects []declaredproject.Project, name string) int {
 		}
 	}
 	return -1
+}
+
+func namesOf(projects []declaredproject.Project) []string {
+	names := make([]string, 0, len(projects))
+	for _, project := range projects {
+		names = append(names, project.Name())
+	}
+	return names
 }

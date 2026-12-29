@@ -42,6 +42,10 @@ func TestText(t *testing.T) {
 		{79.96, "79.9%"},
 		{80, "80.0%"},
 		{-0.04, "-0.1%"},
+		{-1.11, "-1.1%"},
+		{-1.19, "-1.1%"},
+		{1.19, "1.1%"},
+		{-0.19, "-0.1%"},
 		{81.3, "81.3%"},
 		{57.99999999999999, "58.0%"},
 		{0, "0.0%"},
@@ -83,6 +87,51 @@ func TestMinusIsTheDifferenceSomebodyWouldWrite(t *testing.T) {
 	assert.Equal(t, "-0.1%", percent.Of(799, 1000).Minus(percent.Figure(80)).Text())
 }
 
+func TestMinus_ALossIsRoundedLikeAGainOfTheSameSize(t *testing.T) {
+	loss := percent.Figure(45.64).Minus(percent.Figure(46.75))
+	gain := percent.Figure(46.75).Minus(percent.Figure(45.64))
+
+	assert.Equal(t, "-1.1%", loss.Text())
+	assert.Equal(t, "1.1%", gain.Moved())
+	assert.Equal(t, gain.Moved(), loss.Moved())
+}
+
 func TestMinusKeepsASmallLossNegative(t *testing.T) {
 	assert.Negative(t, percent.Of(799999, 1000000).Minus(percent.Figure(80)).Float())
+}
+
+func TestSignedWritesThePlusOfAGainAndNothingForNoChange(t *testing.T) {
+	assert.Equal(t, "+1.5%", percent.Figure(1.5).Signed())
+	assert.Equal(t, "-1.5%", percent.Figure(-1.5).Signed())
+	assert.Equal(t, "0.0%", percent.Figure(0).Signed())
+}
+
+func TestDirection_IsWhatTheTextOfTheChangeSays(t *testing.T) {
+	cases := []struct {
+		value float64
+		want  percent.Direction
+	}{
+		{-0.004, percent.Losing},
+		{-0.04, percent.Losing},
+		{0.004, percent.Steady},
+		{0, percent.Steady},
+		{-0.0000000001, percent.Steady},
+		{0.1, percent.Gaining},
+		{-5, percent.Losing},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, percent.Figure(tc.value).Direction(), "%v reads %s", tc.value, percent.Figure(tc.value).Signed())
+	}
+}
+
+func TestMoved_IsTheTextOfTheChangeWithoutItsSign(t *testing.T) {
+	assert.Equal(t, "0.1%", percent.Figure(-0.004).Moved())
+	assert.Equal(t, "5.0%", percent.Figure(5).Moved())
+	assert.Equal(t, "0.0%", percent.Figure(0).Moved())
+}
+
+func TestDirection_SaysWhichWayTheNumberWent(t *testing.T) {
+	assert.Equal(t, "↑", percent.Gaining.Arrow())
+	assert.Equal(t, "↓", percent.Losing.Arrow())
+	assert.Equal(t, "=", percent.Steady.Arrow())
 }

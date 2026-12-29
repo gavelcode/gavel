@@ -39,7 +39,7 @@ func stored(t *testing.T, caseFiles *casefilememory.CaseFileRepository, id strin
 func TestTheFirstRunOfACommitSawItWhenItStarted(t *testing.T) {
 	caseFiles, policies := setup(t)
 	projectID := seededProjectID(t, policies)
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 
 	first := stored(t, caseFiles, open(t, handler, projectID, "abc123", "main", testTime))
 
@@ -50,7 +50,7 @@ func TestTheFirstRunOfACommitSawItWhenItStarted(t *testing.T) {
 func TestARunOfACommitAnalysedAgainKeepsWhenTheCommitWasFirstSeen(t *testing.T) {
 	caseFiles, policies := setup(t)
 	projectID := seededProjectID(t, policies)
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	open(t, handler, projectID, "abc123", "main", testTime)
 	open(t, handler, projectID, "def456", "main", testTime.Add(time.Hour))
 
@@ -64,7 +64,7 @@ func TestTheSameCommitOnAnotherBranchOrProjectIsAnotherCommit(t *testing.T) {
 	caseFiles, policies := setup(t)
 	projectID := seededProjectID(t, policies)
 	otherProject := seededProjectID(t, policies)
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	open(t, handler, projectID, "abc123", "main", testTime)
 
 	onAnotherBranch := stored(t, caseFiles, open(t, handler, projectID, "abc123", "feature", testTime.Add(time.Hour)))
@@ -95,7 +95,7 @@ func TestARunIsNotOpenedWhenItsCommitWasSeenCannotBeRead(t *testing.T) {
 	caseFiles := &unreadableCommits{CaseFileRepository: casefilememory.NewCaseFileRepository()}
 	policies := newFakePolicies()
 	projectID := seededProjectID(t, policies)
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	cmd, err := createcasefile.NewCommand(testTenantExternal.String(), projectID.String(), "abc123", "main", testTime)
 	require.NoError(t, err)
 

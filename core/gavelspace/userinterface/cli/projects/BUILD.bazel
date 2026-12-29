@@ -10,7 +10,8 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/userinterface/cli/projects",
     deps = [
-        "//core/gavelspace/application/openworkspace",
+        "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/showprojects",
         "@com_github_spf13_cobra//:cobra",
     ],
 )
@@ -23,6 +24,7 @@ go_test(
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/openworkspace",
         "//core/gavelspace/application/registerdeclared",
+        "//core/gavelspace/application/showprojects",
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects/analysisplan",
         "//core/gavelspace/domain/valueobjects/archpolicy",
@@ -32,6 +34,7 @@ go_test(
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/project/projecttest",
+        "@com_github_google_uuid//:uuid",
         "@com_github_spf13_cobra//:cobra",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

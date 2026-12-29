@@ -1,6 +1,9 @@
 package installer
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,49 +14,48 @@ const (
 	bcrRegistryURL   = "https://bcr.bazel.build"
 )
 
-var registryCommands = []string{"common", "build", "fetch"}
+var registryCommands = []string{"always", "common", "build"}
 
-func registryDeclared(root, url string) bool {
+func registryDeclared(root, url string) (bool, error) {
 	return registryIn(root, filepath.Join(root, ".bazelrc"), url, map[string]bool{})
 }
 
-func registryIn(root, path, url string, visited map[string]bool) bool {
+func registryIn(root, path, url string, visited map[string]bool) (bool, error) {
 	if visited[path] {
-		return false
+		return false, nil
 	}
 	visited[path] = true
 	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
 	}
-	for _, line := range strings.Split(string(data), "\n") {
-		fields := strings.Fields(line)
-		if comment := indexOfComment(fields); comment >= 0 {
-			fields = fields[:comment]
-		}
-		if len(fields) < 2 {
+	if err != nil {
+		return false, fmt.Errorf("read %s: %w", relativeTo(root, path), err)
+	}
+	for _, fields := range bazelrcCommands(string(data)) {
+		if imported, found := importedFile(fields); found {
+			declared, err := registryIn(root, strings.ReplaceAll(imported, "%workspace%", root), url, visited)
+			if err != nil {
+				return false, err
+			}
+			if declared {
+				return true, nil
+			}
 			continue
 		}
-		switch {
-		case fields[0] == "import" || fields[0] == "try-import":
-			imported := strings.ReplaceAll(fields[1], "%workspace%", root)
-			if registryIn(root, imported, url, visited) {
-				return true
-			}
-		case isRegistryCommand(fields[0]) && registryFlagIn(fields[1:], url):
-			return true
+		if len(fields) >= 2 && isRegistryCommand(fields[0]) && registryFlagIn(fields[1:], url) {
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
-func indexOfComment(fields []string) int {
-	for index, field := range fields {
-		if strings.HasPrefix(field, "#") {
-			return index
-		}
+func relativeTo(root, path string) string {
+	relative, err := filepath.Rel(root, path)
+	if err != nil {
+		return path
 	}
-	return -1
+	return filepath.ToSlash(relative)
 }
 
 func isRegistryCommand(command string) bool {
@@ -77,4 +79,8 @@ func registryFlagIn(flags []string, url string) bool {
 		}
 	}
 	return false
+}
+
+func joinContinuedLines(content string) string {
+	return strings.NewReplacer("\\\r\n", " ", "\\\n", " ").Replace(content)
 }

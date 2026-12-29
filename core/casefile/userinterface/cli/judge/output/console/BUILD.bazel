@@ -1,0 +1,41 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "console",
+    srcs = [
+        "baselines.go",
+        "emit.go",
+        "progress.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/console",
+    deps = [
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/finalize",
+        "//core/casefile/application/judgeworkspace",
+        "//core/casefile/application/preparegate",
+        "//core/casefile/userinterface/cli/judge/output/json",
+        "//core/casefile/userinterface/cli/judge/output/lcov",
+        "//core/casefile/userinterface/cli/judge/output/render",
+        "//core/casefile/userinterface/cli/judge/output/sarif",
+        "//core/platform/userinterface/cli/ui",
+    ],
+)
+
+go_test(
+    name = "console_test",
+    srcs = [
+        "emit_test.go",
+        "progress_test.go",
+    ],
+    deps = [
+        ":console",
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/finalize",
+        "//core/casefile/application/judgeworkspace",
+        "//core/casefile/judgeworkspacetest",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

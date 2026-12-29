@@ -140,6 +140,7 @@ func TestEvidenceToDomainToolExecutionInvalidFailureRejected(t *testing.T) {
 	}
 	_, err := evidencedto.EvidenceToDomain(dto)
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failures[0]: invalid tool execution failure: tool must not be empty")
 }
 
 func TestEvidenceToDomainArchitectureMissingPayloadRejected(t *testing.T) {
@@ -394,4 +395,27 @@ func TestEvidenceToDomainRefusesAViolationWithOnlyOneLayer(t *testing.T) {
 
 func TestViolationWithoutLayersKeepsTheOldIdentity(t *testing.T) {
 	assert.Equal(t, "r:a:b", evidencedto.Violation{Rule: "r", SourcePkg: "a", TargetPkg: "b"}.ID())
+}
+
+func TestEvidenceToDomainRefusesAnEvidenceWithMoreThanOneContent(t *testing.T) {
+	collected := time.Now().UTC()
+	tests := []struct {
+		name  string
+		input evidencedto.Evidence
+	}{
+		{"findings and coverage", evidencedto.Evidence{Subtype: "coverage", Source: "bazel", CollectedAt: collected,
+			Findings: []evidencedto.Finding{}, Coverage: &evidencedto.Coverage{TotalLines: 1, CoveredLines: 1}}},
+		{"architecture beside license", evidencedto.Evidence{Subtype: "architecture", Source: "a", CollectedAt: collected,
+			Architecture: &evidencedto.Architecture{}, License: &evidencedto.License{}}},
+		{"findings beside tool execution", evidencedto.Evidence{Subtype: "code_quality", Source: "a", CollectedAt: collected,
+			Findings: []evidencedto.Finding{}, ToolExecution: &evidencedto.ToolExecution{}}},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, err := evidencedto.EvidenceToDomain(testCase.input)
+
+			require.ErrorIs(t, err, evidencedto.ErrIncompatibleEvidence)
+			assert.Contains(t, err.Error(), "exactly one")
+		})
+	}
 }

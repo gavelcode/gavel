@@ -67,14 +67,22 @@ func (standing Standing) answersForFinding(fingerprint string, filed filing) boo
 	return standing.looksAtFile(filed.origin.place)
 }
 
-func (standing Standing) answersForViolation(id string, origin Origin) bool {
+func (standing Standing) answersForViolation(id string, origin Origin, heldOver projectvo.Scope) bool {
 	if standing.violations.holds(id) {
 		return true
+	}
+	if origin.place == "" && !standing.looksAtAsMuchAs(heldOver) {
+		return false
 	}
 	if !standing.violations.known || !standing.violations.submitted.answersFor(origin.source) {
 		return false
 	}
 	return standing.looksAtPackage(origin.place)
+}
+
+func (standing Standing) looksAtAsMuchAs(other projectvo.Scope) bool {
+	scope, scoped := standing.Scope()
+	return !scoped || other.Pattern().IsZero() || scope.Equal(other)
 }
 
 func (standing Standing) looksAtFile(file string) bool {
@@ -90,7 +98,7 @@ func (standing Standing) looksAtPackage(directory string) bool {
 func (standing Standing) SpokenAboutBy(current Standing) Standing {
 	return Standing{
 		findings:   standing.findings.spokenAboutBy(current),
-		violations: standing.violations.spokenAboutBy(current),
+		violations: standing.violations.spokenAboutBy(current, standing.coverage.scope),
 		coverage:   standing.coverage,
 		incomplete: standing.incomplete,
 	}
@@ -111,7 +119,7 @@ func (standing Standing) KeepingCoverageOf(previous Standing) Standing {
 func (standing Standing) KeepingUnknownOf(previous Standing) Standing {
 	seen := Standing{
 		findings:   standing.findings.keepingUnknownOf(previous.findings, standing),
-		violations: standing.violations.keepingUnknownOf(previous.violations, standing),
+		violations: standing.violations.keepingUnknownOf(previous.violations, standing, previous.coverage.scope),
 		coverage:   standing.coverage,
 	}
 	if standing.incomplete {
@@ -136,7 +144,7 @@ func (standing Standing) RetainingOnly(current Standing) Standing {
 	}
 	return Standing{
 		findings:   standing.findings.retainingOnly(current),
-		violations: standing.violations.retainingOnly(current),
+		violations: standing.violations.retainingOnly(current, standing.coverage.scope),
 		coverage:   standing.coverage,
 		incomplete: standing.incomplete,
 	}

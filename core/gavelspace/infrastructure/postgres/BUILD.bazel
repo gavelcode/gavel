@@ -23,7 +23,11 @@ go_library(
 
 go_test(
     name = "postgres_test",
-    srcs = ["gavelspace_integration_test.go"],
+    srcs = [
+        "gavelspace_integration_test.go",
+        "one_view_integration_test.go",
+        "stored_data_integration_test.go",
+    ],
     deps = [
         ":postgres",
         "//core/casefile/application/latestanalyses",
@@ -33,8 +37,10 @@ go_test(
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/verdict",
+        "//core/casefile/infrastructure/followedbranches",
         "//core/casefile/infrastructure/postgres",
         "//core/gavelspace/application/get",
+        "//core/gavelspace/application/list",
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects",
         "//core/gavelspace/gavelspacetest",
@@ -43,6 +49,7 @@ go_test(
         "//core/platform/domain/failure",
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/database/testkit",
+        "//core/project/application/getfollowedbranches",
         "//core/project/application/getsummaries",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",

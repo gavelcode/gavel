@@ -8,6 +8,7 @@ go_library(
     deps = [
         "//core/casefile/application/latestanalyses",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/infrastructure/database",
         "//core/project/application/latestanalysis",
     ],
 )
@@ -18,8 +19,11 @@ go_test(
     deps = [
         ":casefileanalyses",
         "//core/casefile/application/latestanalyses",
+        "//core/casefile/application/listfindings",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "//core/project/application/latestanalysis",
+        "//core/project/domain/valueobjects",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

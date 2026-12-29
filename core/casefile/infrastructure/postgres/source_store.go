@@ -100,11 +100,11 @@ func (s *SourceStore) Find(ctx context.Context, tenantID tenant.TenantID, caseFi
 	}
 	coveredLines, err := parsePgArray(covered.String)
 	if err != nil {
-		return getsource.Result{}, fmt.Errorf("read the covered lines of %s: %w", path, err)
+		return getsource.Result{}, database.Unreadable("covered lines of "+path.String()+" in case file "+caseFileID.String(), err)
 	}
 	uncoveredLines, err := parsePgArray(uncovered.String)
 	if err != nil {
-		return getsource.Result{}, fmt.Errorf("read the uncovered lines of %s: %w", path, err)
+		return getsource.Result{}, database.Unreadable("uncovered lines of "+path.String()+" in case file "+caseFileID.String(), err)
 	}
 	result.Coverage = &getsource.Coverage{Covered: coveredLines, Uncovered: uncoveredLines}
 	return result, nil

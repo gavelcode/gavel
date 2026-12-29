@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
+
+	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 )
 
 type Handler struct {
@@ -39,7 +42,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	if branch == "" && !query.AllBranches() {
 		defaultBranch, err := h.finder.DefaultBranch(ctx, project)
 		if err != nil {
-			return Result{}, fmt.Errorf("find the default branch of project %s: %w", project, err)
+			return Result{}, fmt.Errorf("find the default branch of project %s: %w", project, refusedBy(err))
 		}
 		if defaultBranch == "" {
 			return Result{}, NoDefaultBranchError{Project: project}
@@ -48,9 +51,13 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 	runs, err := h.finder.ListRuns(ctx, project, branch, query.Limit())
 	if err != nil {
-		return Result{}, fmt.Errorf("list runs: %w", err)
+		return Result{}, fmt.Errorf("list runs: %w", refusedBy(err))
 	}
-	return Result{Branch: branch, AllBranches: query.AllBranches(), Runs: runs}, nil
+	trend, err := trendOf(runs)
+	if err != nil {
+		return Result{}, fmt.Errorf("work out the trend of the runs of %s: %w", project, err)
+	}
+	return Result{Branch: branch, AllBranches: query.AllBranches(), Runs: runs, Trend: trend, Notes: notesOf(project, runs)}, nil
 }
 
 func (h *Handler) keyOf(ctx context.Context, project string) string {
@@ -63,4 +70,11 @@ func (h *Handler) keyOf(ctx context.Context, project string) string {
 		return project
 	}
 	return key
+}
+
+func notesOf(project string, runs []RunView) []string {
+	if slices.ContainsFunc(runs, func(run RunView) bool { return run.Approved() && !run.JudgedByGate }) {
+		return []string{judgeworkspace.NoQualityGateText(project)}
+	}
+	return nil
 }

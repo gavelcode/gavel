@@ -1,20 +1,17 @@
 package tree
 
 import (
-	"math"
 	"path"
 	"sort"
-)
 
-const (
-	percentScale   = 100
-	decimalQuantum = 10
+	"github.com/usegavel/gavel/core/platform/application/figures"
 )
 
 type FileCoverage struct {
 	FilePath     string
 	CoveredLines int
 	TotalLines   int
+	Percent      float64
 }
 
 type CoverageFile struct {
@@ -49,15 +46,11 @@ func BuildCoverageTree(files []FileCoverage) *CoverageNode {
 		ensureDir(nodes, dir)
 		node := nodes[dir]
 
-		var pct float64
-		if fileCov.TotalLines > 0 {
-			pct = roundPercent(float64(fileCov.CoveredLines) / float64(fileCov.TotalLines) * percentScale)
-		}
 		node.Files = append(node.Files, CoverageFile{
 			Name:         name,
 			CoveredLines: fileCov.CoveredLines,
 			TotalLines:   fileCov.TotalLines,
-			Percent:      pct,
+			Percent:      fileCov.Percent,
 		})
 	}
 
@@ -91,9 +84,7 @@ func aggregate(node *CoverageNode) {
 		node.CoveredLines += child.CoveredLines
 		node.TotalLines += child.TotalLines
 	}
-	if node.TotalLines > 0 {
-		node.Percent = roundPercent(float64(node.CoveredLines) / float64(node.TotalLines) * percentScale)
-	}
+	node.Percent = figures.Of(node.CoveredLines, node.TotalLines).Float()
 }
 
 func sortTree(node *CoverageNode) {
@@ -106,8 +97,4 @@ func sortTree(node *CoverageNode) {
 	for _, child := range node.Children {
 		sortTree(child)
 	}
-}
-
-func roundPercent(p float64) float64 {
-	return math.Round(p*decimalQuantum) / decimalQuantum
 }

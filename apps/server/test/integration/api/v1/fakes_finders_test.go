@@ -1,4 +1,4 @@
-package v1integration
+package v1integration_test
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 
 	"github.com/bazelbuild/rules_go/go/runfiles"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
@@ -38,7 +39,6 @@ import (
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/search/application/find"
@@ -213,6 +213,9 @@ func (s *casefileStore) List(_ context.Context, _ tenant.TenantID, filters findi
 		if filters.Tool != "" && finding.Tool != filters.Tool {
 			continue
 		}
+		if filters.FilePath != "" && !strings.Contains(strings.ToLower(finding.FilePath), strings.ToLower(filters.FilePath)) {
+			continue
+		}
 		matches = append(matches, finding)
 	}
 	total := len(matches)
@@ -369,45 +372,16 @@ func (s *sourceStore) Find(ctx context.Context, tenantID tenant.TenantID, caseFi
 
 type keyIndexedProjects struct {
 	*memproject.ProjectRepository
-	mu       sync.Mutex
-	idsByKey map[string]projectvo.ProjectID
 }
 
 func newKeyIndexedProjects() *keyIndexedProjects {
-	return &keyIndexedProjects{
-		ProjectRepository: memproject.NewProjectRepository(),
-		idsByKey:          make(map[string]projectvo.ProjectID),
-	}
-}
-
-func (r *keyIndexedProjects) Save(ctx context.Context, project projectagg.Project) error {
-	if err := r.ProjectRepository.Save(ctx, project); err != nil {
-		return fmt.Errorf("save project: %w", err)
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.idsByKey[project.Key().String()] = project.ID()
-	return nil
+	return &keyIndexedProjects{ProjectRepository: memproject.NewProjectRepository()}
 }
 
 type noAnalyses struct{}
 
 func (noAnalyses) OfProjects(context.Context, tenant.TenantID, []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
 	return map[string]latestanalysis.Analysis{}, nil
-}
-
-func (r *keyIndexedProjects) FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (projectagg.Project, error) {
-	r.mu.Lock()
-	id, ok := r.idsByKey[key]
-	r.mu.Unlock()
-	if !ok {
-		return projectagg.Project{}, fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, key)
-	}
-	found, err := r.FindByID(ctx, tenantID, id)
-	if err != nil {
-		return projectagg.Project{}, fmt.Errorf("find project: %w", err)
-	}
-	return found, nil
 }
 
 type noGavelspaceProjects struct{}
@@ -420,12 +394,6 @@ type noPleadingGavelspaceProjects struct{}
 
 func (noPleadingGavelspaceProjects) ProjectIDsOf(context.Context, tenant.TenantID, string) ([]projectvo.ProjectID, error) {
 	return nil, nil
-}
-
-type noProjectKeys struct{}
-
-func (noProjectKeys) KeysOf(context.Context, tenant.TenantID, []projectvo.ProjectID) (map[string]string, error) {
-	return map[string]string{}, nil
 }
 
 type limitRecorder struct {
@@ -660,4 +628,36 @@ func readContract(t *testing.T, path string) []byte {
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
 	return raw
+}
+
+type everyProjectKnown struct{}
+
+func (everyProjectKnown) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
+	keys := make(map[string]string, len(projectIDs))
+	for _, id := range projectIDs {
+		keys[id.String()] = "known"
+	}
+	return keys, nil
+}
+
+func TestEveryListRefusesACursorThatIsNotANextCursor(t *testing.T) {
+	operations := operationsDeclaringLimit(t)
+	require.GreaterOrEqual(t, len(operations), 8)
+
+	for _, operation := range operations {
+		if operation.path == "/search" {
+			continue
+		}
+		t.Run(operation.id, func(t *testing.T) {
+			fixture := newTestFixture(t)
+			cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+			projectID := seedProject(fixture, "core", "Core")
+			path := strings.ReplaceAll(exampleRequestPath(operation.path), "00000000-0000-0000-0000-000000000001", fixture.viewer.ID().String())
+
+			res := fixture.do(t, http.MethodGet, path+"?"+url.Values{"cursor": {"zzz"}, "project_id": {projectID}}.Encode(), nil, cookie)
+
+			assert.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+			assert.Contains(t, res.Body.String(), "next_cursor")
+		})
+	}
 }

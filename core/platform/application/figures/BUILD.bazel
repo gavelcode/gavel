@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "figures",
+    srcs = ["figures.go"],
+    importpath = "github.com/usegavel/gavel/core/platform/application/figures",
+    visibility = ["//visibility:public"],
+    deps = ["//core/platform/domain/percent"],
+)
+
+go_test(
+    name = "figures_test",
+    srcs = ["figures_test.go"],
+    deps = [
+        ":figures",
+        "@com_github_stretchr_testify//assert",
+    ],
+)

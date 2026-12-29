@@ -18,8 +18,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	"github.com/usegavel/gavel/apps/server/internal/servertest"
+	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
-	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
@@ -45,7 +46,7 @@ var (
 	leakedText     = []string{"secret_table", "pq:", "storage.go", "/srv/gavel"}
 )
 
-func administrator(t *testing.T) (*auth.Middleware, *http.Cookie) {
+func administratorSession(t *testing.T) (*auth.Middleware, *http.Cookie) {
 	t.Helper()
 	ctx := context.Background()
 	tenants, users, sessions, tokens := memorg.NewTenantRepository(), memorg.NewUserRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()
@@ -69,11 +70,11 @@ func administrator(t *testing.T) (*auth.Middleware, *http.Cookie) {
 
 	cmd, err := authlogin.NewCommand("default", guardEmail, guardPassword, guardNow, time.Hour)
 	require.NoError(t, err)
-	session, err := authlogin.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now).Execute(ctx, cmd)
+	session, err := authlogin.NewHandler(context.Background(), servertest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now).Execute(ctx, cmd)
 	require.NoError(t, err)
 
-	cookie := auth.SessionCookie{Name: guardCookie, TTL: time.Hour}
-	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler))), cookie, func() time.Time { return guardNow }, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
+	cookie := auth.SessionCookie{Name: guardCookie}
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authadmit.NewHandler(servertest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler))), cookie, func() time.Time { return guardNow }, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 	return middleware, &http.Cookie{Name: guardCookie, Value: session.SessionToken}
 }
 
@@ -87,7 +88,7 @@ func concreteGuardPath(pattern string) string {
 }
 
 func TestNoRouteShowsAnInternalErrorToTheCaller(t *testing.T) {
-	middleware, admin := administrator(t)
+	middleware, admin := administratorSession(t)
 	var logs strings.Builder
 	mux := apiv1.NewMux(failingServer{}, middleware, slog.New(slog.NewTextHandler(&logs, nil)))
 	routes, ok := mux.(chi.Routes)
@@ -124,7 +125,7 @@ func TestNoRouteShowsAnInternalErrorToTheCaller(t *testing.T) {
 }
 
 func TestARouteAnswersTheStatusOfTheKindOfItsError(t *testing.T) {
-	middleware, admin := administrator(t)
+	middleware, admin := administratorSession(t)
 	scenarios := []struct {
 		name string
 		kind failure.Kind

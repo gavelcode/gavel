@@ -44,6 +44,22 @@ func TestNewAPITokenSecret(t *testing.T) {
 	}
 }
 
+func TestNewSecretFromRandomWritesThePrefixOnce(t *testing.T) {
+	sec, err := apitoken.NewSecretFromRandom(validSecret[4:])
+
+	require.NoError(t, err)
+	assert.Equal(t, validSecret, sec.Reveal())
+}
+
+func TestNewSecretFromRandomRefusesARandomTextThatDoesNotFit(t *testing.T) {
+	for name, random := range map[string]string{"empty": "", "short": "abc", "padded": strings.Repeat("A", 44), "not base64": strings.Repeat("!", 43)} {
+		t.Run(name, func(t *testing.T) {
+			_, err := apitoken.NewSecretFromRandom(random)
+			require.ErrorIs(t, err, apitoken.ErrInvalid)
+		})
+	}
+}
+
 func TestAPITokenSecretPrefix(t *testing.T) {
 	s, err := apitoken.NewSecret(validSecret)
 	require.NoError(t, err)

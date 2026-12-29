@@ -10,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -20,8 +21,8 @@ func TestAbandonedRunDisappearsFromTheListWhenTheProjectOpensAnother(t *testing.
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	caseFiles := casefilepostgres.NewRepository(testDB)
-	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewRepository(testDB)))
-	open := createcasefile.NewHandler(caseFiles, policies)
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(testDB)))
+	open := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	finder := casefilepostgres.NewCaseFileFinder(testDB)
 	ctx := context.Background()
 	opening := func(commit string) createcasefile.Command {

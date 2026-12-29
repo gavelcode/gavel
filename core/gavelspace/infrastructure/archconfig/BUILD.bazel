@@ -18,6 +18,7 @@ go_library(
         "//core/gavelspace/domain/valueobjects/archpolicy",
         "//core/gavelspace/infrastructure/workspacefolders",
         "//core/platform/domain/failure",
+        "//core/platform/infrastructure/yamldocument",
         "@in_gopkg_yaml_v3//:yaml_v3",
     ],
 )
@@ -28,6 +29,7 @@ go_test(
         "loader_test.go",
         "parser_test.go",
         "writer_test.go",
+        "wrong_kind_test.go",
     ],
     deps = [
         ":archconfig",

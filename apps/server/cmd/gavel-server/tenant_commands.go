@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"log/slog"
 	"os"
 	"time"
@@ -14,8 +15,6 @@ import (
 	tenantprovision "github.com/usegavel/gavel/core/authentication/application/provisiontenant"
 	tenantactivate "github.com/usegavel/gavel/core/organization/application/tenant/activate"
 	tenantsuspend "github.com/usegavel/gavel/core/organization/application/tenant/suspend"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -25,6 +24,8 @@ func tenantCmd() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "tenant",
 		Short: "Manage tenants (operator-only)",
+		Args:  groupArgs,
+		RunE:  showHelp,
 	}
 	for _, sub := range []*cobra.Command{provisionTenantCmd(), suspendTenantCmd(), activateTenantCmd()} {
 		sub.SilenceUsage = true
@@ -37,28 +38,29 @@ func provisionTenantCmd() *cobra.Command {
 	var tenantSlug, displayName, adminEmail, adminName, adminPassword string
 	command := &cobra.Command{
 		Use:   "provision",
+		Args:  cobra.NoArgs,
 		Short: "Provision a new tenant together with its first administrator",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dbConn, logger, err := openOperatorDB(cmd.Context())
 			if err != nil {
 				return err
 			}
-			defer func() { _ = dbConn.Close() }()
+			defer closeDatabase(logger, dbConn)
 
 			password, generated, err := firstadmin.ResolvePassword(adminPassword, rand.Reader)
 			if err != nil {
-				return err
+				return fmt.Errorf("resolve the password of the first administrator: %w", err)
 			}
 
 			handler := newProvisioning(dbConn)
 			provisionCmd, err := tenantprovision.NewCommand(
 				tenantSlug, displayName, adminEmail, adminName, password, time.Now().UTC())
 			if err != nil {
-				return err
+				return fmt.Errorf("build the provision-tenant command: %w", err)
 			}
 			result, err := handler.Execute(cmd.Context(), provisionCmd)
 			if err != nil {
-				return err
+				return refusal(logger, err)
 			}
 
 			if generated {
@@ -83,26 +85,22 @@ func suspendTenantCmd() *cobra.Command {
 	var tenantSlug string
 	command := &cobra.Command{
 		Use:   "suspend",
+		Args:  cobra.NoArgs,
 		Short: "Suspend a tenant, blocking authentication for its users",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dbConn, logger, err := openOperatorDB(cmd.Context())
 			if err != nil {
 				return err
 			}
-			defer func() { _ = dbConn.Close() }()
+			defer closeDatabase(logger, dbConn)
 
-			tenants := pgorg.NewTenantRepo(dbConn)
-			found, err := tenantBySlug(cmd.Context(), tenants, tenantSlug)
+			suspendCmd, err := tenantsuspend.NewCommand(tenantSlug, time.Now().UTC())
 			if err != nil {
-				return err
+				return fmt.Errorf("build the suspend-tenant command: %w", err)
 			}
-			suspendCmd, err := tenantsuspend.NewCommand(found.ID().String(), time.Now().UTC())
+			result, err := tenantsuspend.NewHandler(pgorg.NewTenantRepo(dbConn)).Execute(cmd.Context(), suspendCmd)
 			if err != nil {
-				return err
-			}
-			result, err := tenantsuspend.NewHandler(tenants).Execute(cmd.Context(), suspendCmd)
-			if err != nil {
-				return err
+				return refusal(logger, err)
 			}
 			logger.Info("tenant suspended", "slug", tenantSlug, "tenant_id", result.TenantID)
 			return nil
@@ -117,26 +115,22 @@ func activateTenantCmd() *cobra.Command {
 	var tenantSlug string
 	command := &cobra.Command{
 		Use:   "activate",
+		Args:  cobra.NoArgs,
 		Short: "Reactivate a suspended tenant",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dbConn, logger, err := openOperatorDB(cmd.Context())
 			if err != nil {
 				return err
 			}
-			defer func() { _ = dbConn.Close() }()
+			defer closeDatabase(logger, dbConn)
 
-			tenants := pgorg.NewTenantRepo(dbConn)
-			found, err := tenantBySlug(cmd.Context(), tenants, tenantSlug)
+			activateCmd, err := tenantactivate.NewCommand(tenantSlug, time.Now().UTC())
 			if err != nil {
-				return err
+				return fmt.Errorf("build the activate-tenant command: %w", err)
 			}
-			activateCmd, err := tenantactivate.NewCommand(found.ID().String(), time.Now().UTC())
+			result, err := tenantactivate.NewHandler(pgorg.NewTenantRepo(dbConn)).Execute(cmd.Context(), activateCmd)
 			if err != nil {
-				return err
-			}
-			result, err := tenantactivate.NewHandler(tenants).Execute(cmd.Context(), activateCmd)
-			if err != nil {
-				return err
+				return refusal(logger, err)
 			}
 			logger.Info("tenant activated", "slug", tenantSlug, "tenant_id", result.TenantID)
 			return nil
@@ -150,25 +144,20 @@ func activateTenantCmd() *cobra.Command {
 func openOperatorDB(ctx context.Context) (*database.DB, *slog.Logger, error) {
 	cfg, err := config.Load()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("load the server configuration: %w", err)
 	}
-	dbConn, err := openAndMigrateDB(ctx, cfg)
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	dbConn, err := openAndMigrateDB(ctx, cfg, logger)
 	if err != nil {
 		return nil, nil, err
 	}
-	return dbConn, slog.New(slog.NewTextHandler(os.Stderr, nil)), nil
-}
-
-func tenantBySlug(ctx context.Context, tenants *pgorg.TenantRepo, slugRaw string) (tenant.Tenant, error) {
-	slugVO, err := tenantvo.NewSlug(slugRaw)
-	if err != nil {
-		return tenant.Tenant{}, err
-	}
-	return tenants.BySlug(ctx, slugVO)
+	return dbConn, logger, nil
 }
 
 func mustMarkRequired(command *cobra.Command, names ...string) {
 	for _, flagName := range names {
-		_ = command.MarkFlagRequired(flagName)
+		if err := command.MarkFlagRequired(flagName); err != nil {
+			panic(fmt.Sprintf("mark the flag %q of %q as required: %v", flagName, command.Name(), err))
+		}
 	}
 }

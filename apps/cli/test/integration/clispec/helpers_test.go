@@ -1,6 +1,7 @@
 package clispec_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -116,7 +117,7 @@ func findRepoRoot(t *testing.T) string {
 func runGavel(t *testing.T, args ...string) (stdout, stderr string, exitCode int) {
 	t.Helper()
 	binary := gavelBinary(t)
-	cmd := exec.Command(binary, args...)
+	cmd := exec.CommandContext(t.Context(), binary, args...)
 	cmd.Env = []string{"HOME=" + t.TempDir()}
 
 	var outBuf, errBuf strings.Builder
@@ -126,7 +127,8 @@ func runGavel(t *testing.T, args ...string) (stdout, stderr string, exitCode int
 	err := cmd.Run()
 	exitCode = 0
 	if err != nil {
-		if exitErr, ok := err.(*exec.ExitError); ok {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
 			exitCode = exitErr.ExitCode()
 		} else {
 			t.Fatalf("failed to run gavel: %v", err)

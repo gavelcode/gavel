@@ -20,22 +20,21 @@ type Finding struct {
 
 func ExtractFindings(evidences []Evidence) []Finding {
 	var out []Finding
-	position := make(map[string]int)
 	for _, ev := range evidences {
-		for _, reported := range ev.Findings {
-			if reported.FingerprintID != "" {
-				if at, dup := position[reported.FingerprintID]; dup {
-					if isWorseSeverity(reported.Severity, out[at].Severity) {
-						out[at] = reported
-					}
-					continue
-				}
-				position[reported.FingerprintID] = len(out)
-			}
-			out = append(out, reported)
-		}
+		out = append(out, ev.Findings...)
 	}
-	return out
+	return distinct(out)
+}
+
+func distinct(findings []Finding) []Finding {
+	if len(findings) < 2 {
+		return findings
+	}
+	converted, err := toDomainFindings(findings)
+	if err != nil {
+		return findings
+	}
+	return fromDomainFindings(finding.Distinct(converted))
 }
 
 func CheckSeverity(text string) error {
@@ -43,18 +42,6 @@ func CheckSeverity(text string) error {
 		return fmt.Errorf("severity: %w", err)
 	}
 	return nil
-}
-
-func isWorseSeverity(candidate, kept string) bool {
-	worse, err := finding.NewSeverity(candidate)
-	if err != nil {
-		return false
-	}
-	known, err := finding.NewSeverity(kept)
-	if err != nil {
-		return true
-	}
-	return worse.IsWorseThan(known)
 }
 
 func fromDomainFindings(findings []finding.Finding) []Finding {

@@ -1,4 +1,4 @@
-package judge
+package judge_test
 
 import (
 	"bytes"
@@ -44,6 +44,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
@@ -74,8 +75,12 @@ const (
 
 type stubSourceContext struct{}
 
-func (s stubSourceContext) CommitSHA(_ context.Context) (string, error) { return "abc123", nil }
-func (s stubSourceContext) Branch(_ context.Context) (string, error)    { return testDefaultBranch, nil }
+func (s stubSourceContext) CommitSHA(_ context.Context, _ string) (string, error) {
+	return "abc123", nil
+}
+func (s stubSourceContext) Branch(_ context.Context, _ string) (string, error) {
+	return testDefaultBranch, nil
+}
 
 type stubFindingsParser struct {
 	results []parsefind.Parsed
@@ -98,7 +103,7 @@ func newTestDeps() deps {
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 	baselines := casefiletest.NewBaselines()
 
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
@@ -117,6 +122,9 @@ func newTestDeps() deps {
 type stubStructureVerifier struct{}
 
 func (s stubStructureVerifier) VerifyStructure(_ string) ([]string, error) { return nil, nil }
+func (s stubStructureVerifier) VerifyTooling(string, map[string][]string) ([]string, error) {
+	return nil, nil
+}
 
 var _ judgeworkspace.SourceContext = stubSourceContext{}
 var _ parsefind.Parser = stubFindingsParser{}
@@ -124,8 +132,10 @@ var _ parsecov.Parser = stubCoverageParser{}
 
 type stubSourceCode struct{}
 
-func (stubSourceCode) DeclaresItselfGenerated(string, string) bool { return false }
-func (stubSourceCode) ExecutableLinesOf(string, string) []int      { return nil }
+func (stubSourceCode) HoldsFile(string, string) bool { return false }
+
+func (stubSourceCode) DeclaresItselfGenerated(string, string) (bool, error) { return false, nil }
+func (stubSourceCode) ExecutableLinesOf(string, string) ([]int, error)      { return nil, nil }
 
 func stubWorkspaceResolver() (string, error) { return "/tmp/workspace", nil }
 
@@ -133,7 +143,7 @@ var _ judgeworkspace.StructureVerifier = stubStructureVerifier{}
 
 func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(runnerOf(dependencies))
+	cmd := judge.NewCommand(runnerOf(dependencies))
 
 	assert.Equal(t, "judge", cmd.Use)
 	assert.NotNil(t, cmd.RunE)
@@ -141,7 +151,7 @@ func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
 
 func TestNewCommand_HasNoGavelspaceFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(runnerOf(dependencies))
+	cmd := judge.NewCommand(runnerOf(dependencies))
 
 	assert.Nil(t, cmd.Flags().Lookup("gavelspace"))
 }
@@ -150,7 +160,7 @@ func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 	for _, flagName := range []string{"quick", "affected", "target-file", "base-ref"} {
 		t.Run(flagName, func(t *testing.T) {
 			dependencies := newTestDeps()
-			cmd := NewCommand(runnerOf(dependencies))
+			cmd := judge.NewCommand(runnerOf(dependencies))
 
 			assert.Nil(t, cmd.Flags().Lookup(flagName))
 			assert.Nil(t, cmd.Flags().ShorthandLookup("q"))
@@ -160,7 +170,7 @@ func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 
 func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(runnerOf(dependencies))
+	cmd := judge.NewCommand(runnerOf(dependencies))
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"--quick"})
@@ -173,7 +183,7 @@ func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
 
 func TestNewCommand_HasProjectFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(runnerOf(dependencies))
+	cmd := judge.NewCommand(runnerOf(dependencies))
 
 	flag := cmd.Flags().Lookup("project")
 	require.NotNil(t, flag)
@@ -182,7 +192,7 @@ func TestNewCommand_HasProjectFlag(t *testing.T) {
 
 func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(runnerOf(dependencies))
+	cmd := judge.NewCommand(runnerOf(dependencies))
 
 	flag := cmd.Flags().Lookup("absolute")
 	require.NotNil(t, flag)
@@ -191,7 +201,7 @@ func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 
 func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(runnerOf(dependencies))
+	cmd := judge.NewCommand(runnerOf(dependencies))
 
 	flag := cmd.Flags().Lookup("require-submit")
 	require.NotNil(t, flag)
@@ -200,7 +210,7 @@ func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 
 func TestNewCommand_HasOutputSARIFFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(runnerOf(dependencies))
+	cmd := judge.NewCommand(runnerOf(dependencies))
 
 	flag := cmd.Flags().Lookup("output-sarif")
 	require.NotNil(t, flag)
@@ -210,9 +220,9 @@ func TestNewCommand_HasOutputSARIFFlag(t *testing.T) {
 func TestEnvOrDefault_UsesEnvVar(t *testing.T) {
 	t.Setenv("GAVEL_SERVER_URL", "http://test-server")
 
-	got := envOrDefault("GAVEL_SERVER_URL", "fallback")
+	cmd := judge.NewCommand(judge.Runner{})
 
-	assert.Equal(t, "http://test-server", got)
+	assert.Equal(t, "http://test-server", cmd.Flags().Lookup("server").DefValue)
 }
 
 type stubRegistrar struct{}
@@ -222,15 +232,15 @@ func (stubRegistrar) Register(context.Context, declaredworkspace.Request) (decla
 }
 
 func TestNewRunner_PanicsOnNilWorkspaceResolver(t *testing.T) {
-	handler := runnerOf(newTestDeps()).handler
+	handler := handlerOf(newTestDeps())
 	assert.PanicsWithValue(t, "judge: WorkspaceResolver must not be nil", func() {
-		NewRunner(handler, nil, nil)
+		judge.NewRunner(handler, nil, nil)
 	})
 }
 
 func TestNewRunner_PanicsOnNilHandler(t *testing.T) {
 	assert.PanicsWithValue(t, "judge: Handler must not be nil", func() {
-		NewRunner(nil, stubWorkspaceResolver, nil)
+		judge.NewRunner(nil, stubWorkspaceResolver, nil)
 	})
 }
 
@@ -358,6 +368,10 @@ func (s *stubTargetResolver) FindOwnerTarget(_ context.Context, _, _ string) (st
 	return s.ownerTarget, s.ownerErr
 }
 
+func (s *stubTargetResolver) ReadsFile(context.Context, string, string, string, map[string][]string, bool) (bool, error) {
+	return true, nil
+}
+
 func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
 	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name), gavelspacetest.Moment)
@@ -402,7 +416,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
 	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverageParser}, stubSourceCode{})
 
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
@@ -515,8 +529,10 @@ func newJudgeCommand(t *testing.T, finder fakeFinder, args ...string) (*bytes.Bu
 	cmd.SetErr(&buf)
 	cmd.SetArgs(args)
 
-	err := cmd.Execute()
-	return &buf, err
+	if err := cmd.Execute(); err != nil {
+		return &buf, fmt.Errorf("execute the quick judge command: %w", err)
+	}
+	return &buf, nil
 }
 
 func TestRun_JSONOutput_SingleProject(t *testing.T) {
@@ -813,7 +829,7 @@ func newProjectWithGate(t *testing.T, key, pattern string) projectagg.Project {
 
 	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, pattern), projecttest.Moment)
 	require.NoError(t, err)
-	p.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &p, gate, time.Now())
 	return p
 }
 
@@ -848,7 +864,7 @@ func TestRun_VerdictFail_ReturnsError(t *testing.T) {
 	err := cmd.Execute()
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrVerdictFail)
+	assert.ErrorIs(t, err, judge.ErrVerdictFail)
 }
 
 type findingsCollectorWithData struct {
@@ -872,97 +888,6 @@ func (w *countFailWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func TestEmitResults_TextWriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{
-		{Name: "core", Verdict: "pass"},
-	}
-	opts := Options{JSONOutput: false}
-
-	err := emitResults(&countFailWriter{max: 0}, results, opts, time.Now())
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "write failed")
-}
-
-func TestEmitResults_RulingsWriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{
-		{
-			Name:    "core",
-			Verdict: "pass",
-			Rulings: []finalize.RulingView{
-				{Subtype: "code_quality", Passed: true, Detail: "ok"},
-			},
-		},
-	}
-	opts := Options{JSONOutput: false}
-
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "write failed")
-}
-
-func TestEmitResults_FirstRunHintWriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{
-		{Name: "core", Verdict: "pass", FirstRun: true},
-	}
-	opts := Options{JSONOutput: false}
-
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
-
-	require.Error(t, err)
-}
-
-func TestEmitResults_JudgedByServerWriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{
-		{Name: "core", Verdict: "pass", JudgedBy: judgeworkspace.JudgedByServer, ServerURL: "https://gavel.example"},
-	}
-	opts := Options{JSONOutput: false}
-
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
-
-	require.Error(t, err)
-}
-
-func TestEmitResults_BuildWarningWriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{
-		{Name: "core", Verdict: "pass", BuildWarning: "partial failure"},
-	}
-	opts := Options{JSONOutput: false}
-
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
-
-	require.Error(t, err)
-}
-
-func TestEmitSARIF_WriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{
-		{RawSARIFDocs: [][]byte{[]byte(`not valid json`)}},
-	}
-	opts := Options{OutputSARIF: "/dev/null/bad/report.sarif"}
-
-	err := emitSARIF(io.Discard, results, opts)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "write SARIF output")
-}
-
-func TestEmitSARIF_ConfirmationWriteError(t *testing.T) {
-	sarifDir := t.TempDir()
-	sarifPath := filepath.Join(sarifDir, "report.sarif")
-
-	validSARIF := `{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[]}`
-	results := []judgeworkspace.ProjectResult{
-		{RawSARIFDocs: [][]byte{[]byte(validSARIF)}},
-	}
-	opts := Options{OutputSARIF: sarifPath, JSONOutput: false}
-
-	err := emitSARIF(failWriter{}, results, opts)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "write failed")
-}
-
 func TestRun_ValidateStructureError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
@@ -982,6 +907,47 @@ func TestRun_ValidateStructureError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "structure broken")
+}
+
+func TestRun_AWorkspaceWithStructureIssuesPointsToValidate(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
+	dependencies.validate = &issueVerifier{issues: []string{"missing .bazelrc"}}
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs(nil)
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.EqualError(t, err, "gavel structure invalid — run `gavel validate` to see what is missing and the command that repairs it")
+}
+
+func TestRun_ABaselineOfTheServerThatCannotBeReadSaysWhatTheRunDoesWithoutAServer(t *testing.T) {
+	cause := errors.New("fetch baseline: status 503")
+	server := &judgingServer{hasGate: true, baseline: cause, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	var out bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, newProject(t, "core", "//core/..."), nil, &out, &out)
+
+	require.ErrorIs(t, err, cause)
+	assert.Contains(t, err.Error(), "could not be read: ")
+	assert.True(t, strings.HasSuffix(err.Error(), "; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run compares against .gavel/baseline"), err.Error())
+}
+
+func TestRun_AServerThatDoesNotKnowWhoAsksIsNotToldToRunWithoutIt(t *testing.T) {
+	notKnown := fmt.Errorf("fetch baseline: status 401: no token was given: %w", sendtoserver.ErrNotAuthenticated)
+	server := &judgingServer{hasGate: true, baseline: notKnown, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	var out bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, newProject(t, "core", "//core/..."), nil, &out, &out)
+
+	require.ErrorIs(t, err, sendtoserver.ErrNotAuthenticated)
+	assert.NotContains(t, err.Error(), "without a server")
 }
 
 type failingCollector struct {
@@ -1047,7 +1013,7 @@ func TestRun_BuildWarning(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, buf.String(), "bazel build had failures")
-	assert.Contains(t, buf.String(), "some targets failed to build, so they were not analyzed")
+	assert.Contains(t, buf.String(), "the build failed, so what did not build was not analysed")
 }
 
 type unanalyzedToolCollector struct{ tools []string }
@@ -1056,7 +1022,7 @@ func (c unanalyzedToolCollector) CollectFindings(_ context.Context, _ string, _ 
 	return collectevidence.FindingsRun{Reports: []collectevidence.FindingsReport{{Source: "empty", Data: []byte("{}")}}, Unreported: c.tools}, nil
 }
 
-func TestRun_AToolThatAnalysedNothingIsSaidOnceInTheText(t *testing.T) {
+func TestRun_AToolThatAnalysedNothingIsOneNoteAndNotTwo(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
 	dependencies.collectEvH = collectevidence.NewHandler(
@@ -1074,8 +1040,8 @@ func TestRun_AToolThatAnalysedNothingIsSaidOnceInTheText(t *testing.T) {
 
 	require.NoError(t, cmd.Execute())
 
-	assert.Contains(t, buf.String(), "incomplete analysis")
-	assert.Equal(t, 1, strings.Count(buf.String(), "golangci-lint"), buf.String())
+	assert.Equal(t, 1, strings.Count(buf.String(), "Analysis incomplete — golangci-lint"), buf.String())
+	assert.NotContains(t, buf.String(), "no analyzable targets were found", "the tool failed, and the note of its failure says it")
 }
 
 func TestRun_ServerURLFromConfig(t *testing.T) {
@@ -1304,39 +1270,6 @@ func TestRun_BaselineStatusWriteError(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestEmitResults_CoverageSummaryWriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{
-		{Name: "core", Verdict: "pass"},
-	}
-	opts := Options{JSONOutput: false}
-
-	err := emitResults(&countFailWriter{max: 1}, results, opts, time.Now())
-
-	require.Error(t, err)
-}
-
-func TestEmitResults_JudgeVerdictWriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{
-		{Name: "core", Verdict: "pass"},
-	}
-	opts := Options{JSONOutput: false}
-
-	err := emitResults(&countFailWriter{max: 2}, results, opts, time.Now())
-
-	require.Error(t, err)
-}
-
-func TestEmitResults_DeltaSummaryWriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{
-		{Name: "core", Verdict: "pass"},
-	}
-	opts := Options{JSONOutput: false}
-
-	err := emitResults(&countFailWriter{max: 3}, results, opts, time.Now())
-
-	require.Error(t, err)
-}
-
 func newBaselinedProject(t *testing.T) projectagg.Project {
 	t.Helper()
 	proj := newProject(t, "core", "//core/...")
@@ -1435,7 +1368,7 @@ func TestRun_WriteCacheError(t *testing.T) {
 
 	dependencies.resolveWorkspace = func() (string, error) { return "/dev/null/bad", nil }
 
-	writeCmd := NewCommand(runnerOf(dependencies))
+	writeCmd := judge.NewCommand(runnerOf(dependencies))
 
 	var buf bytes.Buffer
 	writeCmd.SetOut(&buf)
@@ -1466,40 +1399,6 @@ func TestRun_JudgeHeaderWriteError(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestEmitResults_SummaryOmitsFindingList(t *testing.T) {
-	result := judgeworkspace.ProjectResult{
-		Name:    "api",
-		Verdict: "fail",
-		Findings: []evidencedto.Finding{
-			{FilePath: "internal/foo.go", Line: 10, Severity: "error", Message: "boom", Tool: "golangci-lint", RuleID: "errcheck"},
-		},
-	}
-
-	var full, summary bytes.Buffer
-	require.NoError(t, emitResults(&full, []judgeworkspace.ProjectResult{result}, Options{}, time.Now()))
-	require.NoError(t, emitResults(&summary, []judgeworkspace.ProjectResult{result}, Options{Summary: true}, time.Now()))
-
-	assert.Contains(t, full.String(), "internal/foo.go", "default output lists each finding")
-	assert.NotContains(t, summary.String(), "internal/foo.go", "summary omits the per-finding list")
-	assert.Contains(t, summary.String(), "VERDICT", "summary still shows the verdict")
-}
-
-func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{
-		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed}}},
-	}
-	var buf bytes.Buffer
-
-	err := emitResults(&buf, results, Options{}, time.Now())
-
-	require.NoError(t, err)
-	out := buf.String()
-	assert.Contains(t, out, "coverage is incomplete — some tests failed")
-	assert.Contains(t, out, "no coverage")
-	assert.NotContains(t, out, "verdict is unreliable")
-	assert.NotContains(t, out, "0.0%")
-}
-
 func projectWithCoverageRule(t *testing.T) projectagg.Project {
 	t.Helper()
 	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
@@ -1508,7 +1407,7 @@ func projectWithCoverageRule(t *testing.T) projectagg.Project {
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 	p := newProject(t, "web", "//apps/web/...")
-	p.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &p, gate, time.Now())
 	return p
 }
 
@@ -1531,9 +1430,17 @@ func runJudgeWithArgs(t *testing.T, proj projectagg.Project, args ...string) (st
 func TestRun_UnmeasuredCoverageWithACoverageRuleFailsTheVerdictAndTheExitStatus(t *testing.T) {
 	out, err := runJudgeWithArgs(t, projectWithCoverageRule(t), "--absolute", "--no-baseline-update")
 
-	require.ErrorIs(t, err, ErrVerdictFail)
+	require.ErrorIs(t, err, judge.ErrVerdictFail)
 	assert.Contains(t, out, "VERDICT: FAIL")
 	assert.Contains(t, out, "coverage was not measured: no coverage data")
+}
+
+func TestRun_AnAbsoluteRunThatFailsSaysItsFindingsWereNotComparedInsteadOfNew(t *testing.T) {
+	out, err := runJudgeWithArgs(t, projectWithCoverageRule(t), "--absolute", "--no-baseline-update")
+
+	require.ErrorIs(t, err, judge.ErrVerdictFail)
+	assert.Contains(t, out, "findings (not compared: absolute run)")
+	assert.NotContains(t, out, "(0 new)")
 }
 
 func TestRun_UnmeasuredCoverageWithoutACoverageRuleStillPasses(t *testing.T) {
@@ -1541,7 +1448,7 @@ func TestRun_UnmeasuredCoverageWithoutACoverageRuleStillPasses(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, out, "VERDICT: PASS")
-	assert.Contains(t, out, "no coverage")
+	assert.Contains(t, out, "coverage not measured")
 }
 
 func TestRun_QuickRunDoesNotEvaluateTheCoverageRule(t *testing.T) {
@@ -1587,7 +1494,7 @@ func runJudgeWithCoverage(t *testing.T, proj projectagg.Project, coverage collec
 func TestRun_FailedTestsFailTheVerdictEvenWithoutACoverageRule(t *testing.T) {
 	out, err := runJudgeWithCoverage(t, newProject(t, "web", "//apps/web/..."), testsFailedCoverage{}, "--absolute", "--no-baseline-update")
 
-	require.ErrorIs(t, err, ErrVerdictFail)
+	require.ErrorIs(t, err, judge.ErrVerdictFail)
 	assert.Contains(t, out, "VERDICT: FAIL")
 	assert.Contains(t, out, "tests: FAIL")
 	assert.Contains(t, out, "tests failed")
@@ -1597,7 +1504,7 @@ func TestRun_FailedTestsFailTheVerdictEvenWithoutACoverageRule(t *testing.T) {
 func TestRun_FailedTestsAndACoverageRuleShowBothRulings(t *testing.T) {
 	out, err := runJudgeWithCoverage(t, projectWithCoverageRule(t), testsFailedCoverage{}, "--absolute", "--no-baseline-update")
 
-	require.ErrorIs(t, err, ErrVerdictFail)
+	require.ErrorIs(t, err, judge.ErrVerdictFail)
 	assert.Contains(t, out, "tests: FAIL")
 	assert.Contains(t, out, "coverage: FAIL")
 	assert.Contains(t, out, "coverage was not measured: tests failed during the coverage run")
@@ -1608,7 +1515,7 @@ func TestRun_NoTestsFoundKeepsItsWarningAndFailsOnlyTheCoverageRule(t *testing.T
 
 	out, err := runJudgeWithCoverage(t, projectWithCoverageRule(t), noTests, "--absolute", "--no-baseline-update")
 
-	require.ErrorIs(t, err, ErrVerdictFail)
+	require.ErrorIs(t, err, judge.ErrVerdictFail)
 	assert.Contains(t, out, "no tests found for coverage")
 	assert.NotContains(t, out, "tests:")
 	assert.Contains(t, out, "coverage was not measured: no tests found")
@@ -1636,7 +1543,7 @@ func TestRun_AnIncompleteTestRunFailsTheVerdictWithPartialCoverageAndNoFindings(
 
 	out, err := runJudgeWithCoverage(t, newProject(t, "web", "//apps/web/..."), partial, "--absolute", "--no-baseline-update")
 
-	require.ErrorIs(t, err, ErrVerdictFail)
+	require.ErrorIs(t, err, judge.ErrVerdictFail)
 	assert.Contains(t, out, "VERDICT: FAIL")
 	assert.Contains(t, out, "tests: FAIL")
 	assert.Contains(t, out, "tests could not be fully run")
@@ -1654,7 +1561,10 @@ func runJudgeInWorkspace(t *testing.T, workspace string, args ...string) error {
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
 	cmd.SetArgs(args)
-	return cmd.Execute()
+	if err := cmd.Execute(); err != nil {
+		return fmt.Errorf("execute the judge command in %s: %w", workspace, err)
+	}
+	return nil
 }
 
 func newJudgeWorkspace(t *testing.T) (string, string) {
@@ -1667,7 +1577,7 @@ func newJudgeWorkspace(t *testing.T) (string, string) {
 func TestRun_FullRunStoresVerdict(t *testing.T) {
 	workspace, verdict := newJudgeWorkspace(t)
 
-	_ = runJudgeInWorkspace(t, workspace)
+	require.NoError(t, runJudgeInWorkspace(t, workspace))
 
 	assert.FileExists(t, verdict)
 }
@@ -1675,18 +1585,18 @@ func TestRun_FullRunStoresVerdict(t *testing.T) {
 func TestRun_QuickRunDoesNotStoreVerdict(t *testing.T) {
 	workspace, verdict := newJudgeWorkspace(t)
 
-	_ = runJudgeInWorkspace(t, workspace, lintVerb)
+	require.NoError(t, runJudgeInWorkspace(t, workspace, lintVerb))
 
 	assert.NoFileExists(t, verdict)
 }
 
 func TestRun_QuickRunKeepsStoredVerdict(t *testing.T) {
 	workspace, verdict := newJudgeWorkspace(t)
-	_ = runJudgeInWorkspace(t, workspace)
+	require.NoError(t, runJudgeInWorkspace(t, workspace))
 	before, err := os.ReadFile(verdict)
 	require.NoError(t, err)
 
-	_ = runJudgeInWorkspace(t, workspace, lintVerb)
+	require.NoError(t, runJudgeInWorkspace(t, workspace, lintVerb))
 
 	after, err := os.ReadFile(verdict)
 	require.NoError(t, err)
@@ -1694,14 +1604,14 @@ func TestRun_QuickRunKeepsStoredVerdict(t *testing.T) {
 }
 
 func newQuickCommand(dependencies deps) *cobra.Command {
-	opts := RunOptions{Quick: true}
+	opts := judge.RunOptions{Quick: true}
 	cmd := &cobra.Command{
 		Use: "lint",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return run(cmd, opts, runnerOf(dependencies))
+			return runnerOf(dependencies).Run(cmd, opts)
 		},
 	}
-	RegisterFlags(cmd, &opts.Options)
+	judge.RegisterFlags(cmd, &opts.Options)
 	cmd.Flags().StringVar(&opts.TargetFile, "target-file", "", "")
 	return cmd
 }
@@ -1710,83 +1620,12 @@ func commandFor(dependencies deps, args []string) (*cobra.Command, []string) {
 	if len(args) > 0 && args[0] == lintVerb {
 		return newQuickCommand(dependencies), args[1:]
 	}
-	return NewCommand(runnerOf(dependencies)), args
-}
-
-func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
-	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
-	results := []judgeworkspace.ProjectResult{
-		{RawLCOV: []byte("SF:a.go\nDA:1,1\nend_of_record")},
-		{RawLCOV: []byte("SF:b.go\nDA:1,0\nend_of_record\n")},
-	}
-
-	err := emitLCOV(io.Discard, results, Options{OutputLCOV: lcovPath})
-
-	require.NoError(t, err)
-	got, readErr := os.ReadFile(lcovPath)
-	require.NoError(t, readErr)
-	assert.Equal(t, "SF:a.go\nDA:1,1\nend_of_record\nSF:b.go\nDA:1,0\nend_of_record\n", string(got))
-}
-
-func TestEmitLCOV_SkipsProjectWithoutCoverage(t *testing.T) {
-	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
-	results := []judgeworkspace.ProjectResult{
-		{RawLCOV: nil},
-		{RawLCOV: []byte("SF:b.go\nend_of_record\n")},
-	}
-
-	err := emitLCOV(io.Discard, results, Options{OutputLCOV: lcovPath})
-
-	require.NoError(t, err)
-	got, readErr := os.ReadFile(lcovPath)
-	require.NoError(t, readErr)
-	assert.Equal(t, "SF:b.go\nend_of_record\n", string(got))
-}
-
-func TestEmitLCOV_FlagUnsetWritesNothing(t *testing.T) {
-	dir := t.TempDir()
-	results := []judgeworkspace.ProjectResult{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
-
-	err := emitLCOV(io.Discard, results, Options{})
-
-	require.NoError(t, err)
-	entries, readErr := os.ReadDir(dir)
-	require.NoError(t, readErr)
-	assert.Empty(t, entries)
-}
-
-func TestEmitLCOV_NoCoverageDataCreatesNoFile(t *testing.T) {
-	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
-
-	err := emitLCOV(io.Discard, []judgeworkspace.ProjectResult{{}, {}}, Options{OutputLCOV: lcovPath})
-
-	require.NoError(t, err)
-	_, statErr := os.Stat(lcovPath)
-	assert.True(t, os.IsNotExist(statErr))
-}
-
-func TestEmitLCOV_PrintsConfirmation(t *testing.T) {
-	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
-	var out strings.Builder
-
-	err := emitLCOV(&out, []judgeworkspace.ProjectResult{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}, Options{OutputLCOV: lcovPath})
-
-	require.NoError(t, err)
-	assert.Contains(t, out.String(), "LCOV report written to "+lcovPath)
-}
-
-func TestEmitLCOV_WriteError(t *testing.T) {
-	results := []judgeworkspace.ProjectResult{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
-
-	err := emitLCOV(io.Discard, results, Options{OutputLCOV: "/dev/null/bad/coverage.lcov"})
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "write LCOV output")
+	return judge.NewCommand(runnerOf(dependencies)), args
 }
 
 func TestNewCommand_HasOutputLCOVFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(runnerOf(dependencies))
+	cmd := judge.NewCommand(runnerOf(dependencies))
 
 	flag := cmd.Flags().Lookup("output-lcov")
 	require.NotNil(t, flag)
@@ -1794,7 +1633,7 @@ func TestNewCommand_HasOutputLCOVFlag(t *testing.T) {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 }
 
 func testFindingsHandler() *parsefind.Handler {
@@ -1803,18 +1642,6 @@ func testFindingsHandler() *parsefind.Handler {
 
 func testCoverageHandler() *parsecov.Handler {
 	return parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}}, stubSourceCode{})
-}
-
-func TestEmitResults_SaysWhichServerJudgedTheRun(t *testing.T) {
-	var out bytes.Buffer
-	results := []judgeworkspace.ProjectResult{
-		{Name: "core", Verdict: "fail", JudgedBy: judgeworkspace.JudgedByServer, ServerURL: "https://gavel.example"},
-		{Name: "cli", Verdict: "pass", JudgedBy: judgeworkspace.JudgedByLocal},
-	}
-
-	require.NoError(t, emitResults(&out, results, Options{Summary: true}, time.Now()))
-
-	assert.Equal(t, 1, strings.Count(out.String(), "judged by the quality gate of https://gavel.example"))
 }
 
 type judgingServer struct {
@@ -1909,23 +1736,27 @@ func runDelegated(t *testing.T, server *judgingServer, proj projectagg.Project, 
 
 func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Project, seed func(*deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
 	t.Helper()
+	return runDelegatedAt(t, t.TempDir(), server, proj, seed, out, errOut, args...)
+}
+
+func runDelegatedAt(t *testing.T, workspace string, server *judgingServer, proj projectagg.Project, seed func(*deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
+	t.Helper()
 	gs := newGavelspace(t, "test")
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	if seed != nil {
 		seed(&dependencies)
 	}
 	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return server, nil }
-	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-	opts := RunOptions{}
+	opts := judge.RunOptions{}
 	cmd := &cobra.Command{
 		Use: "judge",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return run(cmd, opts, runnerOf(dependencies))
+			return runnerOf(dependencies).Run(cmd, opts)
 		},
 	}
-	RegisterFlags(cmd, &opts.Options)
+	judge.RegisterFlags(cmd, &opts.Options)
 	cmd.SetOut(out)
 	cmd.SetErr(errOut)
 	cmd.SetArgs(args)
@@ -1980,21 +1811,21 @@ func TestRun_AServerJudgesTheRunAndFailsTheCommand(t *testing.T) {
 	proj := newProjectWithGate(t, "core", "//core/...")
 	buf, dependencies, err := newDelegatedCommand(t, server, proj)
 
-	require.ErrorIs(t, err, ErrVerdictFail)
+	require.ErrorIs(t, err, judge.ErrVerdictFail)
 	assert.Contains(t, buf.String(), "judged by the quality gate of http://gavel.example.com")
 	assert.Contains(t, buf.String(), "70% (min 80%)")
 	assert.Zero(t, dependencies.baselines.(*casefiletest.Baselines).SaveAttempts["main"])
 }
 
-func TestRun_AServerThatCannotJudgeFailsTheCommandWithItsReasonAndNoVerdict(t *testing.T) {
+func TestRun_AServerThatCannotJudgeLeavesTheProjectNotJudgedWithItsReasonAndFailsTheCommand(t *testing.T) {
 	server := &judgingServer{hasGate: true, failAt: errors.New("connection refused")}
 
 	buf, _, err := newDelegatedCommand(t, server, newProjectWithGate(t, "core", "//core/..."))
 
-	require.Error(t, err)
-	require.NotErrorIs(t, err, ErrVerdictFail)
-	assert.Contains(t, err.Error(), "http://gavel.example.com")
-	assert.Contains(t, err.Error(), "connection refused")
+	require.ErrorIs(t, err, judge.ErrVerdictFail)
+	assert.Contains(t, buf.String(), "http://gavel.example.com")
+	assert.Contains(t, buf.String(), "connection refused")
+	assert.Contains(t, buf.String(), "was not judged")
 	assert.NotContains(t, buf.String(), "PASS")
 	assert.NotContains(t, buf.String(), "judged by the quality gate of")
 }
@@ -2043,6 +1874,21 @@ func TestRun_NoBaselineUpdateJudgesLocallyEvenWithAServer(t *testing.T) {
 	assert.NotContains(t, buf.String(), "judged by the quality gate of")
 }
 
+func TestRun_ADryRunWritesNoVerdictAndSendsNothingWhereNoBaselineUpdateKeepsTheVerdict(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProject(t, "core", "//core/...")
+	dry, kept := t.TempDir(), t.TempDir()
+
+	_, err := runDelegatedAt(t, dry, server, proj, nil, &bytes.Buffer{}, &bytes.Buffer{}, "--dry-run")
+	require.NoError(t, err)
+	_, err = runDelegatedAt(t, kept, server, proj, nil, &bytes.Buffer{}, &bytes.Buffer{}, "--no-baseline-update")
+	require.NoError(t, err)
+
+	assert.NoDirExists(t, filepath.Join(dry, ".gavel", "results"))
+	assert.DirExists(t, filepath.Join(kept, ".gavel", "results", "core"))
+	assert.Empty(t, server.opened)
+}
+
 func TestRun_ATargetFileRunWithAServerIsJudgedLocallyAndSendsNothing(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail"}}}
 	proj := newProject(t, "core", "//core/...")
@@ -2075,10 +1921,11 @@ func TestRun_RequireSubmitIsAcceptedAndChangesNothing(t *testing.T) {
 
 type detachedSourceContext struct{}
 
-func (detachedSourceContext) CommitSHA(context.Context) (string, error) { return "abc123", nil }
-func (detachedSourceContext) Branch(context.Context) (string, error)    { return "HEAD", nil }
+func (detachedSourceContext) CommitSHA(context.Context, string) (string, error) { return "abc123", nil }
+func (detachedSourceContext) Branch(context.Context, string) (string, error)    { return "HEAD", nil }
 
-const detachedBranchWarning = "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"
+const detachedBranchWarning = "warning: the checkout has no branch, so the run counts for neither the state nor the baseline of a branch; pass --branch"
+const detachedBranchWarningOfAFiledPullRequest = "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"
 
 func TestRun_AServerRunFromACheckoutWithoutABranchSaysItCountsForNoBranch(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
@@ -2091,6 +1938,36 @@ func TestRun_AServerRunFromACheckoutWithoutABranchSaysItCountsForNoBranch(t *tes
 	assert.Equal(t, 1, strings.Count(errOut.String(), detachedBranchWarning))
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
+}
+
+func TestRun_AServerRunFromACheckoutWithoutABranchSpeaksOfThePullRequestOnlyWhenItIsFiled(t *testing.T) {
+	cases := map[string]struct {
+		args   []string
+		filed  bool
+		notice string
+	}{
+		"filed with its branch":      {args: []string{"--pr-number", "7", "--pr-title", "fix", "--pr-branch", "feature/x"}, filed: true},
+		"not filed, no source given": {args: []string{"--pr-number", "7", "--pr-title", "fix"}, notice: "pass --pr-branch"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+			detached := func(dependencies *deps) { dependencies.source = detachedSourceContext{} }
+			var out, errOut bytes.Buffer
+
+			_, err := runDelegatedSeeded(t, server, newProject(t, "core", "//core/..."), detached, &out, &errOut, append([]string{"--json"}, each.args...)...)
+
+			require.NoError(t, err)
+			if each.filed {
+				assert.Contains(t, errOut.String(), detachedBranchWarningOfAFiledPullRequest)
+				return
+			}
+			assert.Contains(t, errOut.String(), detachedBranchWarning)
+			assert.NotContains(t, errOut.String(), "counts for the pull request")
+			assert.Contains(t, out.String(), "The pull request was not filed: the checkout has no branch")
+			assert.Contains(t, out.String(), each.notice)
+		})
+	}
 }
 
 func TestRun_AServerRunWithABranchFlagDoesNotWarnAboutTheBranch(t *testing.T) {
@@ -2153,11 +2030,11 @@ func TestRun_ALintOfTheWholeProjectWithAServerNeverWritesTheBaselineFiles(t *tes
 	projects := projectmemory.NewProjectRepository()
 	require.NoError(t, projects.Save(context.Background(), proj))
 	policies := judgingPolicies(projects)
-	baselines := baselinefile.NewRepository(workspace, getpolicy.NewHandler(projects))
+	baselines := baselinefile.NewRepository(workspace, getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 	caseFiles := casefilememory.NewCaseFileRepository()
 	dependencies.baselines = baselines
 	dependencies.submitH = submit.NewHandler(
-		createcasefile.NewHandler(caseFiles, policies),
+		createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{}),
 		ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{}),
 		finalize.NewHandler(caseFiles, policies, baselines, recordbaseline.NewHandler(caseFiles, policies, baselines)),
 	)
@@ -2299,7 +2176,7 @@ func TestRun_ADeclarationThatFailsIsAWarningAndKeepsTheVerdictAndTheExitCode(t *
 	_, failErr := runDelegatedSeeded(t, failing, proj, nil, &bytes.Buffer{}, &bytes.Buffer{})
 
 	require.NoError(t, passErr)
-	require.ErrorIs(t, failErr, ErrVerdictFail)
+	require.ErrorIs(t, failErr, judge.ErrVerdictFail)
 	assert.Contains(t, logged.String(), "level=WARN")
 	assert.Contains(t, logged.String(), "could not declare the gavelspace")
 	assert.Contains(t, logged.String(), "status 500")
@@ -2323,18 +2200,82 @@ func runLocalLogging(t *testing.T, proj projectagg.Project, sink *bytes.Buffer, 
 	return nil
 }
 
-func TestRun_APullRequestNumberWithoutAServerIsAWarningAndChangesNothingElse(t *testing.T) {
+func TestRun_APullRequestNumberWithoutAServerIsANoteThatItWasNotFiledAndNoWarning(t *testing.T) {
 	proj := newProject(t, "web", "//apps/web/...")
-	var withNumber, without bytes.Buffer
+	var logged bytes.Buffer
 
-	numberErr := runLocalLogging(t, proj, &withNumber, "--absolute", "--no-baseline-update", "--pr-number", "7")
-	plainErr := runLocalLogging(t, proj, &without, "--absolute", "--no-baseline-update")
+	run := runOneErrorFinding(t, nil, proj, false, "--json", "--pr-number", "7", "--pr-title", "fix")
+	plain := runOneErrorFinding(t, nil, proj, false, "--json")
+	require.NoError(t, runLocalLogging(t, proj, &logged, "--absolute", "--no-baseline-update", "--pr-number", "7", "--pr-title", "fix"))
 
-	require.NoError(t, numberErr)
-	require.NoError(t, plainErr)
-	assert.Contains(t, withNumber.String(), "level=WARN")
-	assert.Contains(t, withNumber.String(), "--pr-number only files the pull request on a server: pass --server")
-	assert.Empty(t, without.String())
+	require.NoError(t, run.err)
+	assert.Contains(t, run.projectJSON(t)["notes"], map[string]any{"code": "pull_request_not_filed", "text": "The pull request was not filed: there is no server to file it on."})
+	assert.NotContains(t, plain.projectJSON(t)["notes"], map[string]any{"code": "pull_request_not_filed", "text": "The pull request was not filed: there is no server to file it on."})
+	assert.Empty(t, logged.String())
+}
+
+func TestRun_AServerOrATokenGivenEmptyIsRefusedNotReadAsLocal(t *testing.T) {
+	for _, flag := range []string{"--server", "--token"} {
+		t.Run(flag, func(t *testing.T) {
+			proj := newProject(t, "web", "//apps/web/...")
+			var logged bytes.Buffer
+
+			err := runLocalLogging(t, proj, &logged, flag, "")
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), flag+" was given empty")
+		})
+	}
+}
+
+func TestRun_ATimeoutThatIsNotPositiveIsRefused(t *testing.T) {
+	for _, given := range []string{"0", "-1s", "0s"} {
+		t.Run(given, func(t *testing.T) {
+			proj := newProject(t, "web", "//apps/web/...")
+			var logged bytes.Buffer
+
+			err := runLocalLogging(t, proj, &logged, "--timeout="+given)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "--timeout must be longer than zero")
+		})
+	}
+}
+
+func TestRun_AConfigGivenEmptyIsRefusedNotReadAsTheDefault(t *testing.T) {
+	proj := newProject(t, "web", "//apps/web/...")
+	var logged bytes.Buffer
+
+	err := runLocalLogging(t, proj, &logged, "--config", "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--config was given empty")
+}
+
+func TestRun_AnIncompletePullRequestIsRefusedBeforeJudgingAndNamesTheFlag(t *testing.T) {
+	cases := map[string]struct {
+		args []string
+		flag string
+	}{
+		"a number without a title":   {args: []string{"--pr-number", "7"}, flag: "--pr-title"},
+		"a number that is zero":      {args: []string{"--pr-number", "0", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a number that is too large": {args: []string{"--pr-number", "4294967303", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a number that is negative":  {args: []string{"--pr-number", "-2", "--pr-title", "fix"}, flag: "--pr-number"},
+		"a title without a number":   {args: []string{"--pr-title", "fix"}, flag: "--pr-title"},
+		"an author without number":   {args: []string{"--pr-author", "me"}, flag: "--pr-author"},
+		"a branch without a number":  {args: []string{"--pr-branch", "feat"}, flag: "--pr-branch"},
+		"a target without a number":  {args: []string{"--pr-target", "main"}, flag: "--pr-target"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			proj := newProject(t, "web", "//apps/web/...")
+
+			err := runLocalLogging(t, proj, &bytes.Buffer{}, append([]string{"--absolute", "--no-baseline-update"}, each.args...)...)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), each.flag)
+		})
+	}
 }
 
 func TestRun_APullRequestNumberWithAServerDoesNotWarnAboutIt(t *testing.T) {
@@ -2342,7 +2283,7 @@ func TestRun_APullRequestNumberWithAServerDoesNotWarnAboutIt(t *testing.T) {
 	proj := newProjectWithGate(t, "core", "//core/...")
 	var logged bytes.Buffer
 
-	_, err := runDelegatedSeeded(t, server, proj, loggingAt(slog.LevelWarn, &logged), &bytes.Buffer{}, &bytes.Buffer{}, "--pr-number", "7")
+	_, err := runDelegatedSeeded(t, server, proj, loggingAt(slog.LevelWarn, &logged), &bytes.Buffer{}, &bytes.Buffer{}, "--pr-number", "7", "--pr-title", "fix")
 
 	require.NoError(t, err)
 	assert.NotContains(t, logged.String(), "--pr-number")
@@ -2361,7 +2302,7 @@ func projectAllowingErrors(t *testing.T, key string, maxErrors int) projectagg.P
 	require.NoError(t, err)
 	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(gate, time.Now())
+	projecttest.EnforceGate(t, &project, gate, time.Now())
 	return project
 }
 
@@ -2409,7 +2350,7 @@ func runOneErrorFinding(t *testing.T, server *judgingServer, yamlProject project
 		&findingsCollectorWithData{findings: parsed.results},
 		nil, nil, handler, testCoverageHandler(), nil,
 	)
-	var cmd = NewCommand(runnerOf(dependencies))
+	var cmd = judge.NewCommand(runnerOf(dependencies))
 	if quick {
 		cmd = newQuickCommand(dependencies)
 	}
@@ -2442,7 +2383,7 @@ func TestRun_ADraftWithAServerFailsWithTheStrictGateOfTheServerWhereGavelYamlWou
 
 	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--no-baseline-update", "--json")
 
-	require.ErrorIs(t, run.err, ErrVerdictFail)
+	require.ErrorIs(t, run.err, judge.ErrVerdictFail)
 	assert.Equal(t, "fail", run.projectJSON(t)["verdict"])
 	assert.Equal(t, "server", run.projectJSON(t)["gate_from"])
 }
@@ -2464,7 +2405,7 @@ func TestRun_ADraftKeepsTheGateOfGavelYamlWhenTheServerHasNoneForTheProject(t *t
 		t.Run(name, func(t *testing.T) {
 			run := runOneErrorFinding(t, server, newProjectWithGate(t, "core", "//core/..."), false, "--no-baseline-update", "--json")
 
-			require.ErrorIs(t, run.err, ErrVerdictFail)
+			require.ErrorIs(t, run.err, judge.ErrVerdictFail)
 			project := run.projectJSON(t)
 			assert.Equal(t, "gavel.yaml", project["gate_from"])
 			assert.Equal(t, gateServerURL, project["server_url"])
@@ -2478,15 +2419,16 @@ func TestRun_ADraftFailsWhenTheServerCannotSayWhatItsGateIs(t *testing.T) {
 	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--no-baseline-update", "--json")
 
 	require.Error(t, run.err)
-	require.NotErrorIs(t, run.err, ErrVerdictFail)
+	require.NotErrorIs(t, run.err, judge.ErrVerdictFail)
 	assert.Contains(t, run.err.Error(), "the quality gate on the server could not be read")
 	assert.Contains(t, run.err.Error(), "status 502")
+	assert.Contains(t, run.err.Error(), "; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml")
 	assert.Equal(t, 1, strings.Count(run.err.Error(), "quality gate"), "the failure is said once: %s", run.err)
 	assert.Empty(t, run.out, "no verdict is given with a gate that is not the one of the server")
 }
 
 func TestRun_AWholeRunDoesNotAskForTheGateBecauseTheServerJudges(t *testing.T) {
-	server := &judgingServer{hasGate: true, publishedGate: errorsAllowed(0), judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	server := &judgingServer{hasGate: true, publishedGate: errorsAllowed(0), judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass", Rulings: []sendtoserver.Ruling{{Subtype: "code_quality", Passed: true, State: "passed"}}}}}
 
 	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--json")
 
@@ -2498,12 +2440,23 @@ func TestRun_AWholeRunDoesNotAskForTheGateBecauseTheServerJudges(t *testing.T) {
 }
 
 func TestRun_ARunThatSetTheGateOfTheServerSaysTheGateCameFromGavelYaml(t *testing.T) {
-	server := &judgingServer{judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	server := &judgingServer{judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass", Rulings: []sendtoserver.Ruling{{Subtype: "code_quality", Passed: true, State: "passed"}}}}}
 
 	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--json")
 
 	require.NoError(t, run.err)
 	assert.Equal(t, "gavel.yaml", run.projectJSON(t)["gate_from"])
+}
+
+func TestRun_AServerThatJudgedWithoutAnyRuleOfAGateIsSaidToHaveNoGate(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass", Rulings: []sendtoserver.Ruling{{Subtype: "tool_execution", Passed: true, State: "passed"}}}}}
+
+	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--json")
+
+	require.NoError(t, run.err)
+	project := run.projectJSON(t)
+	assert.Equal(t, "none", project["gate_from"])
+	assert.Contains(t, project["notes"], map[string]any{"code": "no_quality_gate", "text": "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality."})
 }
 
 func TestRun_WithoutAServerTheGateComesFromGavelYamlAndThereIsNoServerUrl(t *testing.T) {
@@ -2549,6 +2502,10 @@ type recordingResolver struct {
 func (r *recordingResolver) FindOwnerTarget(_ context.Context, _, file string) (string, error) {
 	r.asked = append(r.asked, file)
 	return "//core/lib:lib", nil
+}
+
+func (r *recordingResolver) ReadsFile(context.Context, string, string, string, map[string][]string, bool) (bool, error) {
+	return true, nil
 }
 
 func runTargetFile(t *testing.T, written string, resolver *recordingResolver, relative func(workspace string) string) (string, error) {
@@ -2645,12 +2602,78 @@ func TestRun_AFileNoBazelTargetBuildsSaysSoAndWhatToDo(t *testing.T) {
 	assert.Equal(t, "no Bazel target builds main.go: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again", err.Error())
 }
 
+func TestRun_AFileNoBazelTargetBuildsIsAnsweredAsAFieldOfTheJSONWithTheSameFailure(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
+	dependencies.targetResolver = &stubTargetResolver{ownerErr: noTargetBuildsItError{}}
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(io.Discard)
+	cmd.SilenceUsage = true
+	cmd.SilenceErrors = true
+	cmd.SetArgs([]string{"--target-file=main.go", "--json"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err, "the exit code is the one of a failure, as without --json")
+	var document struct {
+		Projects       []any `json:"projects"`
+		NoTargetBuilds *struct {
+			File    string `json:"file"`
+			Message string `json:"message"`
+		} `json:"no_target_builds"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &document))
+	require.NotNil(t, document.NoTargetBuilds)
+	assert.Equal(t, "main.go", document.NoTargetBuilds.File)
+	assert.Equal(t, err.Error(), document.NoTargetBuilds.Message)
+	assert.Empty(t, document.Projects)
+}
+
+func TestRun_AFileNobodyAnalysesIsAnsweredAsAFieldOfTheJSONAndAsTheNoteSaysIt(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
+	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core:f"}
+	dependencies.collectEvH = collectevidence.NewHandler(nil, nil, nil, nil, nil, nil)
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(io.Discard)
+	cmd.SilenceUsage = true
+	cmd.SilenceErrors = true
+	cmd.SetArgs([]string{"--target-file=main.go", "--json"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err, "the exit code is the one of a failure, as for a file no target builds")
+	var document struct {
+		Projects       []any `json:"projects"`
+		NobodyAnalyses *struct {
+			File    string `json:"file"`
+			Message string `json:"message"`
+		} `json:"nobody_analyses"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &document))
+	require.NotNil(t, document.NobodyAnalyses)
+	assert.Equal(t, "main.go", document.NobodyAnalyses.File)
+	assert.Equal(t, "No analyzer of core looks at main.go: no finding is not a clean file.", document.NobodyAnalyses.Message)
+	assert.Equal(t, err.Error(), document.NobodyAnalyses.Message)
+	assert.Empty(t, document.Projects)
+}
+
 type deps struct {
 	submitH          *submit.Handler
 	collectEvH       *collectevidence.Handler
 	registrar        declaredworkspace.Registrar
 	baselines        preparebaseline.BaselineRepository
-	resolveWorkspace WorkspaceResolver
+	resolveWorkspace judge.WorkspaceResolver
 	source           judgeworkspace.SourceContext
 	validate         judgeworkspace.StructureVerifier
 	log              *slog.Logger
@@ -2662,7 +2685,7 @@ type deps struct {
 	files            judgeworkspace.WorkspaceFiles
 }
 
-func runnerOf(fixture deps) Runner {
+func handlerOf(fixture deps) *judgeworkspace.Handler {
 	if fixture.registrar == nil {
 		fixture.registrar = stubRegistrar{}
 	}
@@ -2693,7 +2716,7 @@ func runnerOf(fixture deps) Runner {
 	if fixture.log == nil {
 		fixture.log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	handler := judgeworkspace.NewHandler(judgeworkspace.Dependencies{
+	return judgeworkspace.NewHandler(judgeworkspace.Dependencies{
 		Submit:         fixture.submitH,
 		Collect:        fixture.collectEvH,
 		Registrar:      fixture.registrar,
@@ -2708,7 +2731,13 @@ func runnerOf(fixture deps) Runner {
 		Verdicts:       fixture.verdicts,
 		Log:            fixture.log,
 	})
-	return NewRunner(handler, fixture.resolveWorkspace, fixture.log)
+}
+
+func runnerOf(fixture deps) judge.Runner {
+	if fixture.log == nil {
+		fixture.log = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	return judge.NewRunner(handlerOf(fixture), fixture.resolveWorkspace, fixture.log)
 }
 
 type fakeRemoteServer struct {
@@ -2730,3 +2759,43 @@ func (f *fakeRemoteServer) FetchBaseline(_ context.Context, projectKey string) (
 	f.fetched = append(f.fetched, projectKey)
 	return &preparebaseline.RemoteBaseline{HasPrevious: true, Fingerprints: map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp1", "fp2"}}}, nil
 }
+
+func TestRun_AFlagGivenEmptyStopsTheRunBeforeAnyAnalysis(t *testing.T) {
+	for _, flag := range []string{"--target-file=", "--project=", "--branch=", "--commit="} {
+		t.Run(flag, func(t *testing.T) {
+			proj := newProject(t, "core", "//core/...")
+			finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
+
+			buf, err := newJudgeCommand(t, finder, flag)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), strings.TrimSuffix(flag, "="))
+			assert.Contains(t, err.Error(), "empty")
+			assert.NotContains(t, buf.String(), "PASS")
+		})
+	}
+}
+
+type failingSource struct {
+	commitErr error
+	branchErr error
+}
+
+func (f *failingSource) CommitSHA(_ context.Context, _ string) (string, error) {
+	return "", f.commitErr
+}
+
+func (f *failingSource) Branch(_ context.Context, _ string) (string, error) {
+	return "", f.branchErr
+}
+
+type issueVerifier struct {
+	issues []string
+	err    error
+}
+
+func (v *issueVerifier) VerifyStructure(_ string) ([]string, error) {
+	return v.issues, v.err
+}
+
+func (v *issueVerifier) VerifyTooling(string, map[string][]string) ([]string, error) { return nil, nil }

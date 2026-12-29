@@ -460,12 +460,13 @@ func TestExecute_WithoutFilterDeclaresEveryProjectInTheOrderOfTheFile(t *testing
 }
 
 func TestExecute_FilterNotFoundReturnsError(t *testing.T) {
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{})
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."), declared(t, "web", "//web/..."))}, &fakeRules{})
 
 	_, err := h.Execute(context.Background(), query(t, loadgavelspace.WithProjectFilter("nonexistent")))
 
 	require.ErrorIs(t, err, loadgavelspace.ErrInvalidQuery)
-	assert.Contains(t, err.Error(), `project "nonexistent" not found in config`)
+	assert.Contains(t, err.Error(), `project "nonexistent" is not declared`)
+	assert.Contains(t, err.Error(), "the declared projects are: core, web")
 }
 
 func TestExecute_AProjectTheProjectRulesRefuseIsAnErrorOfTheFile(t *testing.T) {
@@ -673,4 +674,120 @@ func TestExecute_LeavesToTheProjectContextALanguageItRefuses(t *testing.T) {
 	_, err := h.Execute(context.Background(), query(t))
 
 	require.NoError(t, err)
+}
+
+func TestExecute_NoArchitectureFileStopsOnlyTheProjectsThatSelectTheToolsThatReadIt(t *testing.T) {
+	archtest := map[string][]string{"go": {"archtest"}}
+	projects := []declaredproject.Project{
+		declared(t, "a", "//a/...", withSelection(archtest)),
+		declared(t, "plain", "//plain/..."),
+		declared(t, "b", "//b/...", withSelection(archtest)),
+	}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b"}, result.View.UnjudgeableProjects)
+}
+
+func TestExecute_NoArchitectureFileStopsNobodyWhenTheProjectAskedForDoesNotNeedIt(t *testing.T) {
+	archtest := map[string][]string{"go": {"archtest"}}
+	projects := []declaredproject.Project{
+		declared(t, "a", "//a/...", withSelection(archtest)),
+		declared(t, "plain", "//plain/..."),
+	}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+	asked := query(t, loadgavelspace.WithProjectFilter("plain"))
+
+	result, err := h.Execute(context.Background(), asked)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.View.UnjudgeableProjects)
+	assert.Empty(t, result.View.ArchPolicyError)
+}
+
+func TestExecute_AnArchitectureFileThatCannotBeReadStopsEveryProject(t *testing.T) {
+	loader := &fakeArchLoader{err: fmt.Errorf("parse architecture config: unknown layer %q", "domein")}
+	projects := []declaredproject.Project{
+		declared(t, "a", "//a/...", withSelection(map[string][]string{"go": {"archtest"}})),
+		declared(t, "plain", "//plain/..."),
+	}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "plain"}, result.View.UnjudgeableProjects)
+}
+
+func TestExecute_AUsableArchitectureFileStopsNobody(t *testing.T) {
+	layer, err := archpolicy.NewLayer("domain", []string{"core/domain/"})
+	require.NoError(t, err)
+	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, false)
+	require.NoError(t, err)
+	loader := &fakeArchLoader{policy: policy}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "a", "//a/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Empty(t, result.View.UnjudgeableProjects)
+}
+
+func TestExecute_SaysWhichRunsAnUnusableArchitectureStops(t *testing.T) {
+	archtest := map[string][]string{"go": {"archtest"}}
+	cases := []struct {
+		name     string
+		projects []declaredproject.Project
+		filter   string
+		want     string
+	}{
+		{"some", []declaredproject.Project{declared(t, "a", "//a/...", withSelection(archtest)), declared(t, "plain", "//plain/..."), declared(t, "b", "//b/...", withSelection(archtest))}, "",
+			"gavel judge does not run for a, b until it is fixed, nor without --project; the other projects can be judged one at a time with --project"},
+		{"all", []declaredproject.Project{declared(t, "a", "//a/...", withSelection(archtest))}, "",
+			"gavel judge does not run for any project until it is fixed"},
+	}
+	for _, scenario := range cases {
+		t.Run(scenario.name, func(t *testing.T) {
+			h := handlerOf(&fakeFinder{declaration: declaration(t, "test", scenario.projects...)}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+
+			result, err := h.Execute(context.Background(), query(t))
+
+			require.NoError(t, err)
+			assert.Equal(t, scenario.want, result.View.ArchPolicyStops)
+		})
+	}
+}
+
+func TestExecute_AnArchitectureThatCanBeUsedStopsNothing(t *testing.T) {
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "a", "//a/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(noArchitectureFile()))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Empty(t, result.View.ArchPolicyStops)
+}
+
+func TestNewQuery_RefusesAConfigPathGivenEmpty(t *testing.T) {
+	for _, path := range []string{"", "  "} {
+		_, err := loadgavelspace.NewQuery("/repo", loadgavelspace.WithGivenConfigPath(path))
+
+		require.ErrorIs(t, err, loadgavelspace.ErrInvalidQuery)
+		assert.Contains(t, err.Error(), "config")
+	}
+}
+
+func TestNewQuery_AConfigPathGivenIsCarried(t *testing.T) {
+	query, err := loadgavelspace.NewQuery("/repo", loadgavelspace.WithGivenConfigPath("ci/gavel.yaml"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "ci/gavel.yaml", query.ConfigPath())
+}
+
+func TestGateRuleView_PublishesTheThresholdsUnderTheNamesTheVocabularyGivesThem(t *testing.T) {
+	view := loadgavelspace.GateRuleView{Thresholds: map[string]float64{"maxError": 0, "maxWarning": 10, "min": 80.5}}
+
+	assert.Equal(t, map[string]float64{"max_error": 0, "max_warning": 10, "min": 80.5}, view.PublishedThresholds())
+	assert.Nil(t, loadgavelspace.GateRuleView{}.PublishedThresholds())
 }

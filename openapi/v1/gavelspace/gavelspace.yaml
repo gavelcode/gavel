@@ -14,8 +14,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GavelspaceList'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
     post:
       summary: Create a gavelspace (admin only)
       description: |
@@ -39,6 +43,8 @@ paths:
                 $ref: '#/components/schemas/CreatedGavelspace'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -64,8 +70,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GavelspaceDetail'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
     delete:
@@ -115,6 +125,8 @@ paths:
                 $ref: '#/components/schemas/DeclaredGavelspace'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -126,7 +138,11 @@ paths:
               schema:
                 $ref: '../shared/common.yaml#/components/schemas/Problem'
         "409":
-          description: The gavelspace kept changing while it was declared; try again.
+          description: |
+            The gavelspace kept changing while it was declared: try again. Or
+            a project of the declaration belongs to another gavelspace: trying
+            again does not help, the answer names that gavelspace: the project
+            has to leave it first, or be renamed in `gavel.yaml`.
           content:
             application/json:
               schema:
@@ -152,6 +168,8 @@ paths:
           description: Project registered.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -164,8 +182,8 @@ paths:
                 $ref: '../shared/common.yaml#/components/schemas/Problem'
         "409":
           description: |
-            The project is already in the gavelspace, or the gavelspace kept
-            changing while it was registered.
+            The project is already in the gavelspace or belongs to another
+            one, or the gavelspace kept changing while it was registered.
           content:
             application/json:
               schema:
@@ -244,7 +262,7 @@ components:
     GavelspaceProject:
       description: Project registered in a gavelspace.
       type: object
-      required: [id, key, name, default_branch, latest_verdict]
+      required: [id, key, name, default_branch, latest_verdict, judged_by_gate]
       properties:
         id:
           type: string
@@ -255,9 +273,22 @@ components:
           type: string
         default_branch:
           type: string
-          description: The branch the project follows. Its latest verdict is the one of this branch.
+          description: The branch the project follows. Its latest verdict is the one of this branch unless `analysed_branch` says otherwise.
+        analysed_branch:
+          type: string
+          description: |
+            The branch `latest_verdict` is about, only
+            when it is not `default_branch`: after a change of default branch
+            the former one stands in until the new one has a run. Absent when
+            it is about `default_branch`.
         latest_verdict:
           type: string
+        judged_by_gate:
+          type: boolean
+          description: >-
+            True when a quality gate judged the run that `latest_verdict` is
+            about. False when it was not judged by one (no gate, or no run yet):
+            `latest_verdict` `pass` then says nothing of its quality.
 
     GavelspaceList:
       type: object

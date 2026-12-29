@@ -17,6 +17,9 @@ type Command struct {
 	startedAt time.Time
 	absolute  bool
 
+	gavelspace    string
+	hasGavelspace bool
+
 	scope         projectvo.Scope
 	hasScope      bool
 	scopePattern  string
@@ -32,20 +35,20 @@ func NewCommand(rawTenantID, rawProjectID, commitSHA, branch string, startedAt t
 		return Command{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidCommand, err)
 	}
 	if strings.TrimSpace(rawProjectID) == "" {
-		return Command{}, fmt.Errorf("%w: projectID must not be empty", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: project_id must not be empty", ErrInvalidCommand)
 	}
 	projectID, err := projectvo.ParseProjectID(rawProjectID)
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: project id: %w", ErrInvalidCommand, err)
 	}
 	if strings.TrimSpace(commitSHA) == "" {
-		return Command{}, fmt.Errorf("%w: commitSHA must not be empty", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: commit_sha must not be empty", ErrInvalidCommand)
 	}
 	if strings.TrimSpace(branch) == "" {
 		return Command{}, fmt.Errorf("%w: branch must not be empty", ErrInvalidCommand)
 	}
 	if startedAt.IsZero() {
-		return Command{}, fmt.Errorf("%w: startedAt must not be zero", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: started_at must not be zero", ErrInvalidCommand)
 	}
 	cmd := Command{
 		tenantID:  tenantID,
@@ -56,6 +59,9 @@ func NewCommand(rawTenantID, rawProjectID, commitSHA, branch string, startedAt t
 	}
 	for _, opt := range opts {
 		opt(&cmd)
+	}
+	if cmd.hasGavelspace && cmd.gavelspace == "" {
+		return Command{}, fmt.Errorf("%w: gavelspace must not be empty", ErrInvalidCommand)
 	}
 	if cmd.hasScope {
 		scope, err := scopeOf(cmd.scopePattern, cmd.scopeExcludes)
@@ -73,6 +79,8 @@ func (c Command) CommitSHA() string              { return c.commitSHA }
 func (c Command) Branch() string                 { return c.branch }
 func (c Command) StartedAt() time.Time           { return c.startedAt }
 func (c Command) Absolute() bool                 { return c.absolute }
+
+func (c Command) Gavelspace() (string, bool) { return c.gavelspace, c.hasGavelspace }
 
 func (c Command) Scope() (projectvo.Scope, bool) { return c.scope, c.hasScope }
 

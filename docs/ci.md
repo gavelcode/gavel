@@ -56,8 +56,10 @@ developers run `gavel judge` locally before pushing.
 
 Use `--server` and `--token` to delegate the judgement to a Gavel server: the
 CLI analyses, the server judges with the gate and the baseline it stores, and
-the command ends with the server's verdict. The command fails when the server
-cannot judge the run; `--require-submit` is accepted but changes nothing.
+the command ends with the server's verdict. A project the server cannot judge is
+a `fail` with the note `not_judged` and the reason, the others keep their
+verdict, and the command fails; `--require-submit` is accepted but changes
+nothing.
 
 ```yaml
 - name: Run Gavel
@@ -74,8 +76,10 @@ in `GAVEL_TOKEN` goes to the server `gavel.yaml` names: use it in repositories
 you trust, or pass `--server`.
 
 In a checkout without a branch (a pull request in GitHub Actions, GitLab CI) git
-says `HEAD`: the run counts for the pull request but not for the state nor the
-baseline of a branch, so pass `--branch` as the [examples](ci/) do.
+says `HEAD`: the run counts for neither the state nor the baseline of a branch,
+so pass `--branch` as the [examples](ci/) do. With `--pr-number` it also needs
+`--pr-branch` to be filed: without it the pull request is not filed and the note
+`pull_request_not_filed` says why.
 
 This is the recommended approach for teams and CI, as the baseline is
 always up to date regardless of local developer runs. A token
@@ -151,7 +155,9 @@ jobs:
 
 `gavel report` reads `GITHUB_TOKEN` and `GITHUB_REPOSITORY` from the Actions
 environment by default, and attaches the check to the commit `gavel judge`
-recorded (pass `--commit` to override). `if: always()` runs it even when
+recorded (pass `--commit` to override). It sends the checks to `GITHUB_API_URL`
+when the environment sets it (GitHub Enterprise does), and refuses an address
+that is not `https` or on this machine, because the token travels there. `if: always()` runs it even when
 `judge` failed the gate — which is exactly when you want the red check.
 `judge` writes the verdict cache before it exits, so the failing verdict
 is available to report. Report's own exit code reflects **delivery**, not
@@ -173,7 +179,9 @@ Two caveats:
 
 Use `--absolute` to evaluate against ALL findings, not just new ones.
 This ignores the baseline entirely and is useful for release gates or
-nightly audits:
+nightly audits. Nothing is compared, so no finding counts as new or accepted:
+the verdict says "not compared: absolute run" and the JSON
+(`newness.findings_comparison`) says `absolute`.
 
 ```bash
 gavel judge --json --absolute
@@ -181,7 +189,9 @@ gavel judge --json --absolute
 
 ## SARIF export
 
-Export findings as SARIF 2.1.0 for GitHub Code Scanning:
+Export findings as SARIF 2.1.0 for GitHub Code Scanning. The file holds the
+findings of the JSON output, once each, with paths relative to the workspace and
+one `run` per tool (GitHub accepts up to 20 runs per file):
 
 ```bash
 gavel judge --output-sarif report.sarif

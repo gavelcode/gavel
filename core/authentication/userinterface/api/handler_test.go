@@ -20,6 +20,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/authentication/application/logout"
+	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
 	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
@@ -28,16 +29,13 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
@@ -49,8 +47,7 @@ const testTenantSlug = "test"
 func nowFunc() time.Time { return fixedNow }
 
 type testFixture struct {
-	users    *memorg.UserRepository
-	tenantOf tenant.Tenant
+	members  *authenticationtest.FakeMembers
 	handler  *authapi.Handler
 	userID   string
 	viewerID string
@@ -64,9 +61,19 @@ func newTestFixture(t *testing.T) testFixture {
 
 func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionRepository) repositories.SessionRepository) testFixture {
 	t.Helper()
+	return newTestFixtureBuilt(t, sessionsOf, func(credentials repositories.PasswordCredentialRepository) repositories.PasswordCredentialRepository {
+		return credentials
+	})
+}
 
-	tenantRepo := memorg.NewTenantRepository()
-	userRepo := memorg.NewUserRepository()
+func newTestFixtureBuilt(
+	t *testing.T,
+	sessionsOf func(repositories.SessionRepository) repositories.SessionRepository,
+	givenCredentialsOf func(repositories.PasswordCredentialRepository) repositories.PasswordCredentialRepository,
+) testFixture {
+	t.Helper()
+
+	fake := authenticationtest.NewFakeMembers()
 	credentials := memauth.NewPasswordCredentialRepository()
 	memorySessions := memauth.NewSessionRepository()
 	sessionRepo := sessionsOf(memorySessions)
@@ -76,54 +83,49 @@ func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionReposi
 
 	slug, err := tenantvo.NewSlug(testTenantSlug)
 	require.NoError(t, err)
-	testTenant, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Test Tenant"), fixedNow)
-	require.NoError(t, err)
-	require.NoError(t, tenantRepo.Save(context.Background(), testTenant))
-
 	email, err := uservo.NewEmail("test@example.com")
 	require.NoError(t, err)
-	role, err := uservo.NewRole("admin")
+	provisioned, err := fake.Provision(context.Background(), members.NewOrganization{
+		Slug: slug, DisplayName: organizationtest.TenantDisplayName(t, "Test Tenant"),
+		AdminEmail: email, AdminDisplayName: organizationtest.UserDisplayName(t, "Test User"), OccurredAt: fixedNow,
+	})
 	require.NoError(t, err)
-	plain, err := password.NewPassword("password123")
+	_, err = fake.Admit(context.Background(), provisioned.Admin, fixedNow)
 	require.NoError(t, err)
-	hash, err := hasher.Hash(context.Background(), plain)
-	require.NoError(t, err)
-	testUser, err := user.NewUser(testTenant.ID(), email, organizationtest.UserDisplayName(t, "Test User"), role, fixedNow)
-	require.NoError(t, err)
-	require.NoError(t, userRepo.Save(context.Background(), testUser))
-	credential, err := passwordcredential.NewPasswordCredential(testUser.ID(), hash, false, fixedNow)
-	require.NoError(t, err)
-	require.NoError(t, credentials.Save(context.Background(), credential))
+	authenticationtest.Credential(t, credentials, hasher, provisioned.Admin.UserID, "password123", false, fixedNow)
 
 	viewerEmail, err := uservo.NewEmail("reader@example.com")
 	require.NoError(t, err)
-	viewer, err := user.NewUser(testTenant.ID(), viewerEmail, organizationtest.UserDisplayName(t, "Viewer"), uservo.RoleViewer, fixedNow)
+	added, err := fake.Add(context.Background(), members.NewMember{
+		TenantID: provisioned.TenantID, Email: viewerEmail, DisplayName: organizationtest.UserDisplayName(t, "Viewer"),
+		Role: uservo.RoleViewer, OccurredAt: fixedNow,
+	})
 	require.NoError(t, err)
-	require.NoError(t, userRepo.Save(context.Background(), viewer))
-	viewerCredential, err := passwordcredential.NewPasswordCredential(viewer.ID(), hash, false, fixedNow)
+	viewer := added.Member
+	_, err = fake.Admit(context.Background(), viewer, fixedNow)
 	require.NoError(t, err)
-	require.NoError(t, credentials.Save(context.Background(), viewerCredential))
+	authenticationtest.Credential(t, credentials, hasher, viewer.UserID, "password123", false, fixedNow)
 
 	handler := authapi.New(authapi.Deps{
-		Login:          login.NewHandler(context.Background(), authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher, secretGen, time.Now),
+		Login:          login.NewHandler(context.Background(), fake, credentials, sessionRepo, hasher, secretGen, time.Now),
 		Logout:         logout.NewHandler(sessionRepo),
-		ChangePassword: changepassword.NewHandler(credentials, sessionRepo, hasher, time.Now),
-		IssueToken:     issuetoken.NewHandler(authenticationtest.Members(tenantRepo, userRepo), credentials, tokenRepo, secretGen),
+		ChangePassword: changepassword.NewHandler(credentials, hasher, time.Now),
+		IssueToken:     issuetoken.NewHandler(fake, credentials, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
-		CreateUser:     createuser.NewHandler(authenticationtest.Members(tenantRepo, userRepo), unfinishedmember.NewFinder(authenticationtest.Members(tenantRepo, userRepo)), temporarypassword.NewGiver(authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher)),
-		Cookie:         auth.SessionCookie{Name: "session", TTL: 24 * time.Hour},
+		CreateUser:     createuser.NewHandler(fake, unfinishedmember.NewFinder(fake), temporarypassword.NewGiver(fake, givenCredentialsOf(credentials), hasher)),
+		Cookie:         auth.SessionCookie{Name: "session"},
+		SessionTTL:     24 * time.Hour,
 		DefaultTenant:  testTenantSlug,
 		Now:            nowFunc,
 	})
 
 	return testFixture{
-		users:    userRepo,
-		tenantOf: testTenant,
+		members:  fake,
 		handler:  handler,
-		userID:   testUser.ID().String(),
-		viewerID: viewer.ID().String(),
-		tenantID: testTenant.ID().String(),
+		userID:   provisioned.Admin.UserID.String(),
+		viewerID: viewer.UserID.String(),
+		tenantID: provisioned.TenantID.String(),
 	}
 }
 
@@ -182,6 +184,24 @@ func TestCreateSession_InvalidCredentials(t *testing.T) {
 	assert.True(t, ok, "expected 401, got %T", resp)
 }
 
+func TestCreateSession_AnEmptyTenantIsRefusedNamingTheField(t *testing.T) {
+	fix := newTestFixture(t)
+	empty := ""
+
+	resp, err := fix.handler.CreateSession(context.Background(), gen.CreateSessionRequestObject{
+		Body: &gen.LoginRequest{
+			Email:    openapi_types.Email("test@example.com"),
+			Password: "password123",
+			Tenant:   &empty,
+		},
+	})
+
+	require.NoError(t, err)
+	refused, ok := resp.(gen.CreateSession400JSONResponse)
+	require.True(t, ok, "expected 400, got %T", resp)
+	assert.Contains(t, refused.Title, "tenant")
+}
+
 func TestCreateSession_ValidCredentialsReturnsSuccess(t *testing.T) {
 	fix := newTestFixture(t)
 
@@ -219,7 +239,7 @@ func TestGetMe_WithPrincipalReturnsMe(t *testing.T) {
 	jsonResp, ok := resp.(gen.GetMe200JSONResponse)
 	require.True(t, ok, "expected 200, got %T", resp)
 	assert.Equal(t, "admin", string(jsonResp.Role))
-	assert.Equal(t, openapi_types.Email("test@example.com"), jsonResp.Email)
+	assert.Equal(t, "test@example.com", jsonResp.Email)
 }
 
 func TestDeleteCurrentSession_Returns204(t *testing.T) {
@@ -229,6 +249,19 @@ func TestDeleteCurrentSession_Returns204(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotNil(t, resp)
+}
+
+func TestDeleteCurrentSessionRefusesAnAPITokenAndSaysHowToRevokeIt(t *testing.T) {
+	fix := newTestFixture(t)
+	ctx := auth.WithPrincipal(context.Background(), &auth.Principal{UserID: fix.userID, TenantID: fix.tenantID, ViaAPIToken: true})
+
+	resp, err := fix.handler.DeleteCurrentSession(ctx, gen.DeleteCurrentSessionRequestObject{})
+
+	require.NoError(t, err)
+	refused, ok := resp.(gen.DeleteCurrentSession403JSONResponse)
+	require.True(t, ok, "expected 403, got %T", resp)
+	assert.Contains(t, refused.Title, "has no session")
+	assert.Contains(t, refused.Title, "DELETE /me/tokens/{id}")
 }
 
 func TestChangeMyPassword_NoPrincipalReturns401(t *testing.T) {
@@ -482,7 +515,7 @@ func TestCreateUser_SuccessReturns201(t *testing.T) {
 	require.NoError(t, err)
 	jsonResp, ok := resp.(gen.CreateUser201JSONResponse)
 	require.True(t, ok, "expected 201, got %T", resp)
-	assert.Equal(t, openapi_types.Email("newuser@example.com"), jsonResp.Email)
+	assert.Equal(t, "newuser@example.com", jsonResp.Email)
 }
 
 func TestCreateUser_DuplicateEmailReturns409(t *testing.T) {
@@ -590,6 +623,26 @@ func TestCreateUser_InvalidEmailReturns400(t *testing.T) {
 	assert.True(t, ok, "expected 400 for invalid email, got %T", resp)
 }
 
+func TestCreateUser_AnEmptyRoleIsRefusedNamingTheField(t *testing.T) {
+	fix := newTestFixture(t)
+	ctx := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
+	role := gen.CreateUserRequestRole("")
+
+	resp, err := fix.handler.CreateUser(ctx, gen.CreateUserRequestObject{
+		Body: &gen.CreateUserRequest{
+			Email:       openapi_types.Email("empty-role@example.com"),
+			DisplayName: "Empty Role",
+			Password:    "securepass123",
+			Role:        &role,
+		},
+	})
+
+	require.NoError(t, err)
+	refused, ok := resp.(gen.CreateUser400JSONResponse)
+	require.True(t, ok, "expected 400, got %T", resp)
+	assert.Contains(t, refused.Title, "role")
+}
+
 func TestCreateUser_WithExplicitRole(t *testing.T) {
 	fix := newTestFixture(t)
 	ctx := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
@@ -607,10 +660,10 @@ func TestCreateUser_WithExplicitRole(t *testing.T) {
 	require.NoError(t, err)
 	jsonResp, ok := resp.(gen.CreateUser201JSONResponse)
 	require.True(t, ok, "expected 201, got %T", resp)
-	assert.Equal(t, openapi_types.Email("viewer@example.com"), jsonResp.Email)
+	assert.Equal(t, "viewer@example.com", jsonResp.Email)
 }
 
-func TestDeleteMyToken_UnauthorizedReturns403(t *testing.T) {
+func TestDeleteMyToken_OfSomebodyElseReturns404(t *testing.T) {
 	fix := newTestFixture(t)
 
 	ctx1 := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
@@ -626,8 +679,8 @@ func TestDeleteMyToken_UnauthorizedReturns403(t *testing.T) {
 	resp, err := fix.handler.DeleteMyToken(ctx2, gen.DeleteMyTokenRequestObject{Id: created.Id})
 
 	require.NoError(t, err)
-	_, found = resp.(gen.DeleteMyToken403JSONResponse)
-	assert.True(t, found, "expected 403 for wrong user, got %T", resp)
+	_, found = resp.(gen.DeleteMyToken404JSONResponse)
+	assert.True(t, found, "expected 404 for the token of somebody else, got %T", resp)
 }
 
 func TestCreateSession_VisitSetsCookie(t *testing.T) {
@@ -653,6 +706,24 @@ func TestCreateSession_VisitSetsCookie(t *testing.T) {
 		}
 	}
 	assert.True(t, found, "expected session cookie to be set")
+}
+
+func TestCreateSession_CookieEndsWhenTheSessionEnds(t *testing.T) {
+	fix := newTestFixture(t)
+
+	resp, err := fix.handler.CreateSession(context.Background(), gen.CreateSessionRequestObject{
+		Body: &gen.LoginRequest{
+			Email:    openapi_types.Email("test@example.com"),
+			Password: "password123",
+		},
+	})
+	require.NoError(t, err)
+
+	rec := httptest.NewRecorder()
+	require.NoError(t, resp.VisitCreateSessionResponse(rec))
+	cookies := rec.Result().Cookies()
+	require.Len(t, cookies, 1)
+	assert.True(t, fixedNow.Add(24*time.Hour).Equal(cookies[0].Expires), "cookie expires at %s", cookies[0].Expires)
 }
 
 func TestDeleteCurrentSession_VisitClearsCookie(t *testing.T) {
@@ -748,14 +819,47 @@ func TestDeleteCurrentSessionReturnsTheErrorOfTheStore(t *testing.T) {
 	require.ErrorIs(t, err, storeDown)
 }
 
+type conflictingCredentials struct {
+	repositories.PasswordCredentialRepository
+	err error
+}
+
+func (c conflictingCredentials) Save(context.Context, passwordcredential.PasswordCredential) error {
+	return c.err
+}
+
+func TestCreateUser_ACauseOfConflictThatIsNotTheEmailKeepsItsOwnText(t *testing.T) {
+	other := failure.New("the organization is being closed", failure.Conflict)
+	fix := newTestFixtureBuilt(t,
+		func(sessions repositories.SessionRepository) repositories.SessionRepository { return sessions },
+		func(credentials repositories.PasswordCredentialRepository) repositories.PasswordCredentialRepository {
+			return conflictingCredentials{PasswordCredentialRepository: credentials, err: other}
+		})
+	ctx := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
+
+	resp, err := fix.handler.CreateUser(ctx, gen.CreateUserRequestObject{
+		Body: &gen.CreateUserRequest{Email: openapi_types.Email("new@example.com"), DisplayName: "New", Password: "securepass123"},
+	})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.CreateUser409JSONResponse)
+	require.True(t, ok, "expected 409, got %T", resp)
+	assert.Contains(t, conflict.Title, "the organization is being closed")
+	assert.NotContains(t, conflict.Title, "email already in use")
+}
+
 func TestCreateUser_AMemberLeftWithoutAPasswordIsToldHowToCompleteIt(t *testing.T) {
 	fix := newTestFixture(t)
 	ctx := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
 	pendingEmail, err := uservo.NewEmail("pending@example.com")
 	require.NoError(t, err)
-	pending, err := user.NewPendingUser(fix.tenantOf.ID(), pendingEmail, organizationtest.UserDisplayName(t, "Pending"), uservo.RoleViewer, fixedNow)
+	tenantID, err := tenantvo.ParseTenantID(fix.tenantID)
 	require.NoError(t, err)
-	require.NoError(t, fix.users.Save(context.Background(), pending))
+	_, err = fix.members.Add(context.Background(), members.NewMember{
+		TenantID: tenantID, Email: pendingEmail, DisplayName: organizationtest.UserDisplayName(t, "Pending"),
+		Role: uservo.RoleViewer, OccurredAt: fixedNow,
+	})
+	require.NoError(t, err)
 
 	resp, err := fix.handler.CreateUser(ctx, gen.CreateUserRequestObject{
 		Body: &gen.CreateUserRequest{Email: openapi_types.Email("pending@example.com"), DisplayName: "Someone", Password: "securepass123"},

@@ -95,9 +95,32 @@ func TestNewCommandRefusesABranchThatIsNotOneAndSaysWhich(t *testing.T) {
 		assert.Equal(t, failure.Validation, failure.Of(err), field)
 		assert.Contains(t, err.Error(), fmt.Sprintf("%s: ", field))
 		assert.Contains(t, err.Error(), `"HEAD" is not a valid branch name`)
+		assert.NotContains(t, err.Error(), "invalid project")
+		assert.Equal(t, fmt.Sprintf(`%s: "HEAD" is not a valid branch name`, field), err.Error())
 	}
 
 	_, err := file.NewCommand(tenantText, projectText, 1, "t", "", "feature", "main", "x", "fea\nture")
 	require.Error(t, err)
 	assert.Equal(t, failure.Validation, failure.Of(err))
+}
+
+func TestNewCommandByKeyParsesTheKeyAndLeavesTheIdToTheHandler(t *testing.T) {
+	cmd, err := file.NewCommandByKey(tenantText, "core", 42, "Add login", "alice", "feature", "main", "abc123", "feature")
+
+	require.NoError(t, err)
+	assert.Equal(t, "core", cmd.ProjectKey().String())
+	assert.True(t, cmd.ProjectID().IsZero())
+}
+
+func TestNewCommandByKeyRefusesWhatCannotBeAKeyAsAProjectThatDoesNotExist(t *testing.T) {
+	_, err := file.NewCommandByKey(tenantText, "Not A Key", 42, "Add login", "alice", "feature", "main", "abc123", "feature")
+
+	require.ErrorIs(t, err, file.ErrUnknownProject)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestNewCommandByKeyRefusesAnEmptyKey(t *testing.T) {
+	_, err := file.NewCommandByKey(tenantText, " ", 42, "Add login", "alice", "feature", "main", "abc123", "feature")
+
+	require.ErrorIs(t, err, file.ErrInvalidCommand)
 }

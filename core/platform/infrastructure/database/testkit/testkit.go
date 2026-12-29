@@ -2,50 +2,39 @@ package testkit
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	tcpg "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
-	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
-	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
-	"github.com/usegavel/gavel/core/organization/application/admituser"
-	tenantprovision "github.com/usegavel/gavel/core/organization/application/tenant/provision"
-	useragg "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
-	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
-const SeedAdminPassword = "changeme"
-
 var (
-	once          sync.Once
-	sharedDB      *database.DB
-	sharedDSN     string
-	seedAdminHash password.PasswordHash
-	initErr       error
-	seedTime      = time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	once       sync.Once
+	sharedDB   *database.DB
+	sharedDSN  string
+	errStartup error
 )
 
 var errRuntimeUnavailable = errors.New("container runtime unavailable")
 
 func skipOrFail(t *testing.T) {
 	t.Helper()
-	if errors.Is(initErr, errRuntimeUnavailable) {
-		t.Skip("database: " + initErr.Error())
+	if errors.Is(errStartup, errRuntimeUnavailable) {
+		t.Skip("database: " + errStartup.Error())
 	}
-	t.Fatal("database: " + initErr.Error())
+	t.Fatal("database: " + errStartup.Error())
 }
 
 const (
@@ -55,22 +44,46 @@ const (
 	testIsolationAdvisoryLock = 8723451
 )
 
-const truncateSQL = `
-	TRUNCATE gavelspace_version_marks, gavelspace_projects, gavelspaces,
-	         pleadings,
-	         rulings,
-	         architecture_violations, tool_execution_failures, license_dependencies, new_code_coverage_data,
-	         coverage_by_language, coverage_data,
-	         findings, evidences, casefile_file_coverage, casefile_sources, casefiles,
-	         project_baselines, project_quality_gate_rules, project_languages, projects,
-	         authentication_password_credentials, iam_api_tokens, iam_sessions, iam_users, iam_tenants
-	CASCADE
-`
+const (
+	schemaOfTheTables = "public"
+	ordinaryTable     = "r"
+	migrationsTable   = "goose_db_version"
+)
+
+const tablesSQL = `
+	SELECT quote_ident(c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+	WHERE n.nspname = ? AND c.relkind = ? AND c.relname <> ?
+	ORDER BY c.relname`
+
+func emptyEveryTable(ctx context.Context, pool *database.DB) error {
+	rows, err := pool.QueryContext(ctx, tablesSQL, schemaOfTheTables, ordinaryTable, migrationsTable)
+	if err != nil {
+		return fmt.Errorf("list tables: %w", err)
+	}
+	var tables []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return fmt.Errorf("read table name: %w", err)
+		}
+		tables = append(tables, name)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return fmt.Errorf("list tables: %w", err)
+	}
+	if len(tables) == 0 {
+		return nil
+	}
+	if _, err := pool.ExecContext(ctx, "TRUNCATE "+strings.Join(tables, ", ")+" CASCADE"); err != nil {
+		return fmt.Errorf("empty the tables: %w", err)
+	}
+	return nil
+}
 
 func TestDB(t *testing.T) *database.DB {
 	t.Helper()
 	once.Do(initialize)
-	if initErr != nil {
+	if errStartup != nil {
 		skipOrFail(t)
 	}
 	ctx := context.Background()
@@ -79,54 +92,36 @@ func TestDB(t *testing.T) *database.DB {
 	_, err = conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", testIsolationAdvisoryLock)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = conn.ExecContext(ctx, "SELECT pg_advisory_unlock($1)", testIsolationAdvisoryLock)
-		_ = conn.Close()
+		_, unlockErr := conn.ExecContext(ctx, "SELECT pg_advisory_unlock($1)", testIsolationAdvisoryLock)
+		require.NoError(t, unlockErr)
+		require.NoError(t, conn.Close())
 	})
-	_, err = sharedDB.ExecContext(ctx, truncateSQL)
-	require.NoError(t, err)
-
-	cmd, err := tenantprovision.NewCommand(
-		bootstrap.DefaultTenantSlug, bootstrap.DefaultTenantDisplayName, bootstrap.DefaultAdminEmail,
-		bootstrap.DefaultAdminDisplayName, seedTime)
-	require.NoError(t, err)
-	provisioned, err := tenantprovision.NewHandler(pgorg.NewTenantProvisioner(sharedDB)).Execute(ctx, cmd)
-	require.NoError(t, err)
-	adminID, err := useragg.ParseUserID(provisioned.AdminUserID)
-	require.NoError(t, err)
-	credential, err := passwordcredential.NewPasswordCredential(adminID, seedAdminHash, true, seedTime)
-	require.NoError(t, err)
-	require.NoError(t, pgauth.NewPasswordCredentialRepo(sharedDB).Save(ctx, credential))
-	admit, err := admituser.NewCommand(provisioned.TenantID, provisioned.AdminUserID, seedTime)
-	require.NoError(t, err)
-	_, err = admituser.NewHandler(pgorg.NewUserRepo(sharedDB)).Execute(ctx, admit)
-	require.NoError(t, err)
+	require.NoError(t, emptyEveryTable(ctx, sharedDB))
 	return sharedDB
 }
 
 func TestDSN(t *testing.T) string {
 	t.Helper()
 	once.Do(initialize)
-	if initErr != nil {
+	if errStartup != nil {
 		skipOrFail(t)
 	}
 	return sharedDSN
 }
 
-func initialize() {
-	sharedDB, sharedDSN, initErr = startPostgresContainer(context.Background())
-	if initErr != nil {
-		fmt.Fprintf(os.Stderr, "WARN: %v\n", initErr)
-		return
-	}
-	seedPassword, err := password.NewPassword(SeedAdminPassword)
-	if err != nil {
-		initErr = err
-		return
-	}
-	seedAdminHash, initErr = argon2.New(rand.Reader).Hash(context.Background(), seedPassword)
+func OwnDatabaseName(purpose string) string {
+	return fmt.Sprintf("%s_%x", purpose, uuid.New().ID())
 }
 
-func startPostgresContainer(ctx context.Context) (*database.DB, string, error) {
+func initialize() {
+	sharedDB, sharedDSN, errStartup = StartPostgresContainer(context.Background())
+	if errStartup != nil {
+		fmt.Fprintf(os.Stderr, "WARN: %v\n", errStartup)
+		return
+	}
+}
+
+func StartPostgresContainer(ctx context.Context) (*database.DB, string, error) {
 	container, err := tcpg.Run(ctx,
 		"postgres:16-alpine",
 		tcpg.WithDatabase("gaveltest"),
@@ -150,7 +145,7 @@ func startPostgresContainer(ctx context.Context) (*database.DB, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("open database: %w", err)
 	}
-	if err := database.Migrate(ctx, pgDB); err != nil {
+	if err := database.Migrate(ctx, pgDB, slog.New(slog.DiscardHandler)); err != nil {
 		return nil, "", fmt.Errorf("migrate: %w", err)
 	}
 	return pgDB, dsn, nil

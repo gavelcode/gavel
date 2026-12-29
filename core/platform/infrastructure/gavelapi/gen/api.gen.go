@@ -139,9 +139,15 @@ func (e HealthStatus) Valid() bool {
 const (
 	Architecture    IngestEvidenceRequestSubtype = "architecture"
 	CodeQuality     IngestEvidenceRequestSubtype = "code_quality"
+	Complexity      IngestEvidenceRequestSubtype = "complexity"
 	Coverage        IngestEvidenceRequestSubtype = "coverage"
+	Dast            IngestEvidenceRequestSubtype = "dast"
 	License         IngestEvidenceRequestSubtype = "license"
+	Malware         IngestEvidenceRequestSubtype = "malware"
 	NewCodeCoverage IngestEvidenceRequestSubtype = "new_code_coverage"
+	Sast            IngestEvidenceRequestSubtype = "sast"
+	Sca             IngestEvidenceRequestSubtype = "sca"
+	Secrets         IngestEvidenceRequestSubtype = "secrets"
 	ToolExecution   IngestEvidenceRequestSubtype = "tool_execution"
 )
 
@@ -151,11 +157,23 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 		return true
 	case CodeQuality:
 		return true
+	case Complexity:
+		return true
 	case Coverage:
+		return true
+	case Dast:
 		return true
 	case License:
 		return true
+	case Malware:
+		return true
 	case NewCodeCoverage:
+		return true
+	case Sast:
+		return true
+	case Sca:
+		return true
+	case Secrets:
 		return true
 	case ToolExecution:
 		return true
@@ -386,12 +404,12 @@ func (e ListFindingsParamsStatus) Valid() bool {
 }
 
 type AnalysisCounters struct {
-	CoveragePercent float64 `json:"coverage_percent"`
-	ExistingCount   int32   `json:"existing_count"`
-	FindingsCount   int32   `json:"findings_count"`
-	HasTracking     bool    `json:"has_tracking"`
-	NewCount        int32   `json:"new_count"`
-	ResolvedCount   int32   `json:"resolved_count"`
+	CoveragePercent *float64 `json:"coverage_percent"`
+	ExistingCount   int32    `json:"existing_count"`
+	FindingsCount   int32    `json:"findings_count"`
+	HasTracking     bool     `json:"has_tracking"`
+	NewCount        int32    `json:"new_count"`
+	ResolvedCount   int32    `json:"resolved_count"`
 }
 
 type Baseline struct {
@@ -399,7 +417,16 @@ type Baseline struct {
 
 	ArchitectureKnown *bool `json:"architecture_known,omitempty"`
 
+	Branch *string `json:"branch,omitempty"`
+
+	CoverageHasFiles *bool `json:"coverage_has_files,omitempty"`
+
 	CoveragePercent *float64 `json:"coverage_percent,omitempty"`
+
+	CoverageScope *struct {
+		Excludes *[]string `json:"excludes,omitempty"`
+		Pattern  string    `json:"pattern"`
+	} `json:"coverage_scope,omitempty"`
 
 	FindingOrigins *map[string]FindingOrigin `json:"finding_origins,omitempty"`
 
@@ -419,14 +446,21 @@ type CaseFile struct {
 	CreatedAt        time.Time          `json:"created_at"`
 	ExistingFindings int32              `json:"existing_findings"`
 	Id               openapi_types.UUID `json:"id"`
-	NewFindings      int32              `json:"new_findings"`
-	ProjectId        openapi_types.UUID `json:"project_id"`
-	ResolvedFindings int32              `json:"resolved_findings"`
 
-	Scope          *RunScope `json:"scope,omitempty"`
-	StartedAt      time.Time `json:"started_at"`
-	TotalFindings  int32     `json:"total_findings"`
-	VerdictOutcome string    `json:"verdict_outcome"`
+	Incomplete bool `json:"incomplete"`
+
+	JudgedByGate bool               `json:"judged_by_gate"`
+	NewFindings  int32              `json:"new_findings"`
+	ProjectId    openapi_types.UUID `json:"project_id"`
+
+	ProjectKey       string `json:"project_key"`
+	ResolvedFindings int32  `json:"resolved_findings"`
+
+	Scope     *RunScope `json:"scope,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+
+	TotalFindings  *int32 `json:"total_findings"`
+	VerdictOutcome string `json:"verdict_outcome"`
 }
 
 type CaseFileDetail struct {
@@ -438,15 +472,22 @@ type CaseFileDetail struct {
 	Evidences        []Evidence         `json:"evidences"`
 	ExistingFindings int32              `json:"existing_findings"`
 	Id               openapi_types.UUID `json:"id"`
-	NewFindings      int32              `json:"new_findings"`
-	ProjectId        openapi_types.UUID `json:"project_id"`
-	ResolvedFindings int32              `json:"resolved_findings"`
-	Rulings          []Ruling           `json:"rulings"`
 
-	Scope          *RunScope `json:"scope,omitempty"`
-	StartedAt      time.Time `json:"started_at"`
-	TotalFindings  int32     `json:"total_findings"`
-	VerdictOutcome string    `json:"verdict_outcome"`
+	Incomplete bool `json:"incomplete"`
+
+	JudgedByGate bool               `json:"judged_by_gate"`
+	NewFindings  int32              `json:"new_findings"`
+	ProjectId    openapi_types.UUID `json:"project_id"`
+
+	ProjectKey       string   `json:"project_key"`
+	ResolvedFindings int32    `json:"resolved_findings"`
+	Rulings          []Ruling `json:"rulings"`
+
+	Scope     *RunScope `json:"scope,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+
+	TotalFindings  *int32 `json:"total_findings"`
+	VerdictOutcome string `json:"verdict_outcome"`
 }
 
 type CaseFileList struct {
@@ -537,9 +578,9 @@ type CreatedToken struct {
 }
 
 type CreatedUser struct {
-	Email openapi_types.Email `json:"email"`
-	Id    openapi_types.UUID  `json:"id"`
-	Role  CreatedUserRole     `json:"role"`
+	Email string             `json:"email"`
+	Id    openapi_types.UUID `json:"id"`
+	Role  CreatedUserRole    `json:"role"`
 }
 
 type CreatedUserRole string
@@ -584,6 +625,8 @@ type FiledPleading struct {
 type FinalizeCaseFileRequest struct {
 	CoverageGap *FinalizeCaseFileRequestCoverageGap `json:"coverage_gap,omitempty"`
 
+	FailedTests *[]string `json:"failed_tests,omitempty"`
+
 	NewCodeGap *bool                        `json:"new_code_gap,omitempty"`
 	Tests      FinalizeCaseFileRequestTests `json:"tests"`
 }
@@ -599,6 +642,7 @@ type FinalizedCaseFile struct {
 }
 
 type Finding struct {
+	Branch      string             `json:"branch"`
 	CasefileId  openapi_types.UUID `json:"casefile_id"`
 	CommitSha   string             `json:"commit_sha"`
 	FilePath    string             `json:"file_path"`
@@ -626,8 +670,11 @@ type FindingOrigin struct {
 }
 
 type FindingsDay struct {
-	Day           openapi_types.Date `json:"day"`
-	TotalFindings int                `json:"total_findings"`
+	Day openapi_types.Date `json:"day"`
+
+	FormerBranches *[]string `json:"former_branches,omitempty"`
+
+	TotalFindings *int `json:"total_findings"`
 }
 
 type FindingsHistory struct {
@@ -649,7 +696,9 @@ type GateCondition struct {
 
 type GateResult struct {
 	Conditions *[]GateCondition `json:"conditions,omitempty"`
-	Passed     bool             `json:"passed"`
+
+	JudgedByGate bool `json:"judged_by_gate"`
+	Passed       bool `json:"passed"`
 }
 
 type Gavelspace struct {
@@ -670,11 +719,15 @@ type GavelspaceList struct {
 }
 
 type GavelspaceProject struct {
+	AnalysedBranch *string `json:"analysed_branch,omitempty"`
+
 	DefaultBranch string             `json:"default_branch"`
 	Id            openapi_types.UUID `json:"id"`
-	Key           string             `json:"key"`
-	LatestVerdict string             `json:"latest_verdict"`
-	Name          string             `json:"name"`
+
+	JudgedByGate  bool   `json:"judged_by_gate"`
+	Key           string `json:"key"`
+	LatestVerdict string `json:"latest_verdict"`
+	Name          string `json:"name"`
 }
 
 type Health struct {
@@ -690,8 +743,8 @@ type IngestArchitecture struct {
 type IngestCoverage struct {
 	ByFile        *[]IngestFileCoverage  `json:"by_file,omitempty"`
 	ByLanguage    *[]IngestLanguageStats `json:"by_language,omitempty"`
-	CoveredLines  int32                  `json:"covered_lines"`
-	TotalLines    int32                  `json:"total_lines"`
+	CoveredLines  wire.Required[int32]   `json:"covered_lines"`
+	TotalLines    wire.Required[int32]   `json:"total_lines"`
 	UntestedFiles *[]string              `json:"untested_files,omitempty"`
 }
 
@@ -749,8 +802,10 @@ type IngestLicense struct {
 }
 
 type IngestNewCodeCoverage struct {
-	CoverableLines  int32     `json:"coverable_lines"`
-	CoveredLines    int32     `json:"covered_lines"`
+	CoverableLines wire.Required[int32] `json:"coverable_lines"`
+	CoveredLines   wire.Required[int32] `json:"covered_lines"`
+
+	UncoveredFiles  *[]string `json:"uncovered_files,omitempty"`
 	UnmeasuredFiles *[]string `json:"unmeasured_files,omitempty"`
 }
 
@@ -794,10 +849,11 @@ type MaxViolationsStrategy struct {
 }
 
 type Me struct {
-	DisplayName        string              `json:"display_name"`
-	Email              openapi_types.Email `json:"email"`
-	Id                 openapi_types.UUID  `json:"id"`
-	MustChangePassword bool                `json:"must_change_password"`
+	DisplayName string `json:"display_name"`
+
+	Email              string             `json:"email"`
+	Id                 openapi_types.UUID `json:"id"`
+	MustChangePassword bool               `json:"must_change_password"`
 
 	Permissions []MePermissions    `json:"permissions"`
 	Role        MeRole             `json:"role"`
@@ -841,35 +897,46 @@ type PleadingList struct {
 type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
 	Instance *string `json:"instance,omitempty"`
-	Status   int32   `json:"status"`
-	Title    string  `json:"title"`
-	Type     string  `json:"type"`
+
+	MissingPermission *bool  `json:"missing_permission,omitempty"`
+	Status            int32  `json:"status"`
+	Title             string `json:"title"`
+	Type              string `json:"type"`
 }
 
 type Project struct {
-	CreatedAt     time.Time          `json:"created_at"`
-	DefaultBranch string             `json:"default_branch"`
-	Id            openapi_types.UUID `json:"id"`
-	Key           string             `json:"key"`
-	LatestVerdict string             `json:"latest_verdict"`
-	Name          string             `json:"name"`
-	TotalFindings int32              `json:"total_findings"`
+	AnalysedBranch *string            `json:"analysed_branch,omitempty"`
+	CreatedAt      time.Time          `json:"created_at"`
+	DefaultBranch  string             `json:"default_branch"`
+	Id             openapi_types.UUID `json:"id"`
+
+	JudgedByGate  bool   `json:"judged_by_gate"`
+	Key           string `json:"key"`
+	LatestVerdict string `json:"latest_verdict"`
+	Name          string `json:"name"`
+
+	TotalFindings *int32 `json:"total_findings"`
 }
 
 type ProjectDetail struct {
-	CreatedAt     time.Time          `json:"created_at"`
-	DefaultBranch string             `json:"default_branch"`
-	Id            openapi_types.UUID `json:"id"`
-	Key           string             `json:"key"`
-	Languages     []string           `json:"languages"`
-	LatestVerdict string             `json:"latest_verdict"`
-	Name          string             `json:"name"`
+	AnalysedBranch *string            `json:"analysed_branch,omitempty"`
+	CreatedAt      time.Time          `json:"created_at"`
+	DefaultBranch  string             `json:"default_branch"`
+	Id             openapi_types.UUID `json:"id"`
+
+	JudgedByGate  bool     `json:"judged_by_gate"`
+	Key           string   `json:"key"`
+	Languages     []string `json:"languages"`
+	LatestVerdict string   `json:"latest_verdict"`
+	Name          string   `json:"name"`
 
 	QualityGateDecided bool              `json:"quality_gate_decided"`
 	QualityGateRules   []ProjectRuleView `json:"quality_gate_rules"`
-	SeverityCounts     map[string]int32  `json:"severity_counts"`
-	TargetPattern      string            `json:"target_pattern"`
-	TotalFindings      int32             `json:"total_findings"`
+
+	SeverityCounts *map[string]int32 `json:"severity_counts"`
+	TargetPattern  string            `json:"target_pattern"`
+
+	TotalFindings *int32 `json:"total_findings"`
 }
 
 type ProjectList struct {
@@ -920,7 +987,9 @@ type RevokedTokens struct {
 
 type Ruling struct {
 	Detail string `json:"detail"`
-	Passed bool   `json:"passed"`
+
+	FailedForWhatIsNew *bool `json:"failed_for_what_is_new,omitempty"`
+	Passed             bool  `json:"passed"`
 
 	State   *string `json:"state,omitempty"`
 	Subtype string  `json:"subtype"`
@@ -1003,11 +1072,12 @@ type UserList struct {
 }
 
 type UserSummary struct {
-	CreatedAt   time.Time           `json:"created_at"`
-	DisplayName string              `json:"display_name"`
-	Email       openapi_types.Email `json:"email"`
-	Id          openapi_types.UUID  `json:"id"`
-	IsActive    bool                `json:"is_active"`
+	CreatedAt   time.Time `json:"created_at"`
+	DisplayName string    `json:"display_name"`
+
+	Email    string             `json:"email"`
+	Id       openapi_types.UUID `json:"id"`
+	IsActive bool               `json:"is_active"`
 
 	Pending bool            `json:"pending"`
 	Role    UserSummaryRole `json:"role"`
@@ -1052,6 +1122,8 @@ type Forbidden = Problem
 type InvalidCredentials = Problem
 
 type NotFound = Problem
+
+type PayloadTooLarge = Problem
 
 type Unauthorized = Problem
 
@@ -1099,9 +1171,10 @@ type ListFindingsParams struct {
 
 	Severity *ListFindingsParamsSeverity `form:"severity,omitempty" json:"severity,omitempty"`
 
-	Status      *ListFindingsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
-	FilePath    *string                   `form:"file_path,omitempty" json:"file_path,omitempty"`
-	Fingerprint *string                   `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
+	Status *ListFindingsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	FilePath    *string `form:"file_path,omitempty" json:"file_path,omitempty"`
+	Fingerprint *string `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
 }
 
 type ListFindingsParamsSeverity string
@@ -1171,7 +1244,7 @@ type FileProjectPleadingParams struct {
 type SearchParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 
-	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 type CreateUserJSONRequestBody = CreateUserRequest
@@ -4588,13 +4661,14 @@ func (r ListUsersResponse) ContentType() string {
 }
 
 type CreateUserResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON201      *CreatedUser
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON201                   *CreatedUser
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r CreateUserResponse) Status() string {
@@ -4619,14 +4693,15 @@ func (r CreateUserResponse) ContentType() string {
 }
 
 type UpdateUserResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *UserSummary
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *NotFound
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON200                   *UserSummary
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *NotFound
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r UpdateUserResponse) Status() string {
@@ -4651,13 +4726,14 @@ func (r UpdateUserResponse) ContentType() string {
 }
 
 type SetUserPasswordResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *NotFound
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *NotFound
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r SetUserPasswordResponse) Status() string {
@@ -4749,6 +4825,7 @@ type ListCaseFilesResponse struct {
 	JSON200      *CaseFileList
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *Problem
 }
 
@@ -4774,14 +4851,15 @@ func (r ListCaseFilesResponse) ContentType() string {
 }
 
 type CreateCaseFileResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON201      *CreatedCaseFile
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *Problem
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON201                   *CreatedCaseFile
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *Problem
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r CreateCaseFileResponse) Status() string {
@@ -4809,7 +4887,9 @@ type GetCaseFileResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *CaseFileDetail
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 }
 
@@ -4835,14 +4915,15 @@ func (r GetCaseFileResponse) ContentType() string {
 }
 
 type IngestCaseFileEvidenceResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON201      *IngestedEvidence
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *NotFound
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON201                   *IngestedEvidence
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *NotFound
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r IngestCaseFileEvidenceResponse) Status() string {
@@ -4867,14 +4948,15 @@ func (r IngestCaseFileEvidenceResponse) ContentType() string {
 }
 
 type FinalizeCaseFileResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *FinalizedCaseFile
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *NotFound
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON200                   *FinalizedCaseFile
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *NotFound
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r FinalizeCaseFileResponse) Status() string {
@@ -4904,6 +4986,7 @@ type GetCaseFileSourceResponse struct {
 	JSON200      *CaseFileSource
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 }
 
@@ -4929,12 +5012,14 @@ func (r GetCaseFileSourceResponse) ContentType() string {
 }
 
 type UploadCaseFileSourceResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON404      *NotFound
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *NotFound
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r UploadCaseFileSourceResponse) Status() string {
@@ -4964,6 +5049,7 @@ type ListFindingsResponse struct {
 	JSON200      *FindingList
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *Problem
 }
 
@@ -4994,6 +5080,7 @@ type GetFindingsHistoryResponse struct {
 	JSON200      *FindingsHistory
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *Problem
 }
 
@@ -5022,7 +5109,9 @@ type ListGavelspacesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *GavelspaceList
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 }
 
 func (r ListGavelspacesResponse) Status() string {
@@ -5047,13 +5136,14 @@ func (r ListGavelspacesResponse) ContentType() string {
 }
 
 type CreateGavelspaceResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON201      *CreatedGavelspace
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON201                   *CreatedGavelspace
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r CreateGavelspaceResponse) Status() string {
@@ -5111,7 +5201,9 @@ type GetGavelspaceResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *GavelspaceDetail
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 }
 
@@ -5137,14 +5229,15 @@ func (r GetGavelspaceResponse) ContentType() string {
 }
 
 type DeclareGavelspaceResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *DeclaredGavelspace
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *Problem
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON200                   *DeclaredGavelspace
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *Problem
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r DeclareGavelspaceResponse) Status() string {
@@ -5169,13 +5262,14 @@ func (r DeclareGavelspaceResponse) ContentType() string {
 }
 
 type RegisterGavelspaceProjectResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *Problem
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *Problem
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r RegisterGavelspaceProjectResponse) Status() string {
@@ -5285,11 +5379,12 @@ func (r GetMeResponse) ContentType() string {
 }
 
 type ChangeMyPasswordResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON400      *BadRequest
-	JSON401      *CurrentPasswordIncorrect
-	JSON403      *Forbidden
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON400                   *BadRequest
+	JSON401                   *CurrentPasswordIncorrect
+	JSON403                   *Forbidden
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r ChangeMyPasswordResponse) Status() string {
@@ -5317,7 +5412,9 @@ type ListMyTokensResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *TokenList
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 }
 
 func (r ListMyTokensResponse) Status() string {
@@ -5342,12 +5439,13 @@ func (r ListMyTokensResponse) ContentType() string {
 }
 
 type CreateMyTokenResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON201      *CreatedToken
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON201                   *CreatedToken
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r CreateMyTokenResponse) Status() string {
@@ -5405,7 +5503,9 @@ type ListPleadingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *PleadingList
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *Problem
 }
 
@@ -5434,7 +5534,9 @@ type GetPleadingResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *Pleading
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 }
 
@@ -5463,7 +5565,9 @@ type ListProjectsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *ProjectList
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 }
 
 func (r ListProjectsResponse) Status() string {
@@ -5488,13 +5592,14 @@ func (r ListProjectsResponse) ContentType() string {
 }
 
 type CreateProjectResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON201      *CreatedProject
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON201                   *CreatedProject
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r CreateProjectResponse) Status() string {
@@ -5522,7 +5627,9 @@ type GetProjectResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *ProjectDetail
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 }
 
@@ -5551,7 +5658,9 @@ type GetProjectBaselineResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *Baseline
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 	JSON409      *Problem
 }
@@ -5581,7 +5690,9 @@ type ListProjectCaseFilesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *CaseFileList
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 }
 
@@ -5607,13 +5718,14 @@ func (r ListProjectCaseFilesResponse) ContentType() string {
 }
 
 type UpdateProjectDefaultBranchResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *NotFound
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *NotFound
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r UpdateProjectDefaultBranchResponse) Status() string {
@@ -5638,13 +5750,14 @@ func (r UpdateProjectDefaultBranchResponse) ContentType() string {
 }
 
 type UpdateProjectLanguagesResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *NotFound
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *NotFound
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r UpdateProjectLanguagesResponse) Status() string {
@@ -5672,7 +5785,9 @@ type ListProjectPleadingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *PleadingList
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 	JSON404      *NotFound
 }
 
@@ -5698,15 +5813,16 @@ func (r ListProjectPleadingsResponse) ContentType() string {
 }
 
 type FileProjectPleadingResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *FiledPleading
-	JSON201      *FiledPleading
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *NotFound
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON200                   *FiledPleading
+	JSON201                   *FiledPleading
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *NotFound
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r FileProjectPleadingResponse) Status() string {
@@ -5731,13 +5847,14 @@ func (r FileProjectPleadingResponse) ContentType() string {
 }
 
 type AdoptProjectQualityGateResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *NotFound
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *NotFound
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r AdoptProjectQualityGateResponse) Status() string {
@@ -5762,13 +5879,14 @@ func (r AdoptProjectQualityGateResponse) ContentType() string {
 }
 
 type UpdateProjectQualityGateResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON400      *BadRequest
-	JSON401      *Unauthorized
-	JSON403      *Forbidden
-	JSON404      *NotFound
-	JSON409      *Problem
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON400                   *BadRequest
+	JSON401                   *Unauthorized
+	JSON403                   *Forbidden
+	JSON404                   *NotFound
+	JSON409                   *Problem
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r UpdateProjectQualityGateResponse) Status() string {
@@ -5796,7 +5914,9 @@ type SearchResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *SearchResults
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON403      *Forbidden
 }
 
 func (r SearchResponse) Status() string {
@@ -5821,11 +5941,12 @@ func (r SearchResponse) ContentType() string {
 }
 
 type CreateSessionResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *Me
-	JSON400      *BadRequest
-	JSON401      *InvalidCredentials
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON200                   *Me
+	JSON400                   *BadRequest
+	JSON401                   *InvalidCredentials
+	ApplicationproblemJSON413 *PayloadTooLarge
 }
 
 func (r CreateSessionResponse) Status() string {
@@ -5853,6 +5974,7 @@ type DeleteCurrentSessionResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON401      *Unauthorized
+	JSON403      *Problem
 }
 
 func (r DeleteCurrentSessionResponse) Status() string {
@@ -6474,6 +6596,13 @@ func ParseCreateUserResponse(rsp *http.Response) (*CreateUserResponse, error) {
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -6534,6 +6663,13 @@ func ParseUpdateUserResponse(rsp *http.Response) (*UpdateUserResponse, error) {
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -6586,6 +6722,13 @@ func ParseSetUserPasswordResponse(rsp *http.Response) (*SetUserPasswordResponse,
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
 
 	}
 
@@ -6732,6 +6875,13 @@ func ParseListCaseFilesResponse(rsp *http.Response) (*ListCaseFilesResponse, err
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -6799,6 +6949,13 @@ func ParseCreateCaseFileResponse(rsp *http.Response) (*CreateCaseFileResponse, e
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -6824,12 +6981,26 @@ func ParseGetCaseFileResponse(rsp *http.Response) (*GetCaseFileResponse, error) 
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -6898,6 +7069,13 @@ func ParseIngestCaseFileEvidenceResponse(rsp *http.Response) (*IngestCaseFileEvi
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -6958,6 +7136,13 @@ func ParseFinalizeCaseFileResponse(rsp *http.Response) (*FinalizeCaseFileRespons
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -6996,6 +7181,13 @@ func ParseGetCaseFileSourceResponse(rsp *http.Response) (*GetCaseFileSourceRespo
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -7036,6 +7228,13 @@ func ParseUploadCaseFileSourceResponse(rsp *http.Response) (*UploadCaseFileSourc
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -7049,6 +7248,13 @@ func ParseUploadCaseFileSourceResponse(rsp *http.Response) (*UploadCaseFileSourc
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
 
 	}
 
@@ -7088,6 +7294,13 @@ func ParseListFindingsResponse(rsp *http.Response) (*ListFindingsResponse, error
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
@@ -7135,6 +7348,13 @@ func ParseGetFindingsHistoryResponse(rsp *http.Response) (*GetFindingsHistoryRes
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -7167,12 +7387,26 @@ func ParseListGavelspacesResponse(rsp *http.Response) (*ListGavelspacesResponse,
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 
@@ -7226,6 +7460,13 @@ func ParseCreateGavelspaceResponse(rsp *http.Response) (*CreateGavelspaceRespons
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
 
 	}
 
@@ -7298,12 +7539,26 @@ func ParseGetGavelspaceResponse(rsp *http.Response) (*GetGavelspaceResponse, err
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -7372,6 +7627,13 @@ func ParseDeclareGavelspaceResponse(rsp *http.Response) (*DeclareGavelspaceRespo
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -7424,6 +7686,13 @@ func ParseRegisterGavelspaceProjectResponse(rsp *http.Response) (*RegisterGavels
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
 
 	}
 
@@ -7567,6 +7836,13 @@ func ParseChangeMyPasswordResponse(rsp *http.Response) (*ChangeMyPasswordRespons
 		}
 		response.JSON403 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -7592,12 +7868,26 @@ func ParseListMyTokensResponse(rsp *http.Response) (*ListMyTokensResponse, error
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 
@@ -7644,6 +7934,13 @@ func ParseCreateMyTokenResponse(rsp *http.Response) (*CreateMyTokenResponse, err
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
 
 	}
 
@@ -7716,12 +8013,26 @@ func ParseListPleadingsResponse(rsp *http.Response) (*ListPleadingsResponse, err
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
@@ -7755,12 +8066,26 @@ func ParseGetPleadingResponse(rsp *http.Response) (*GetPleadingResponse, error) 
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -7794,12 +8119,26 @@ func ParseListProjectsResponse(rsp *http.Response) (*ListProjectsResponse, error
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 
@@ -7854,6 +8193,13 @@ func ParseCreateProjectResponse(rsp *http.Response) (*CreateProjectResponse, err
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -7879,12 +8225,26 @@ func ParseGetProjectResponse(rsp *http.Response) (*GetProjectResponse, error) {
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -7918,12 +8278,26 @@ func ParseGetProjectBaselineResponse(rsp *http.Response) (*GetProjectBaselineRes
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -7964,12 +8338,26 @@ func ParseListProjectCaseFilesResponse(rsp *http.Response) (*ListProjectCaseFile
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -8031,6 +8419,13 @@ func ParseUpdateProjectDefaultBranchResponse(rsp *http.Response) (*UpdateProject
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -8084,6 +8479,13 @@ func ParseUpdateProjectLanguagesResponse(rsp *http.Response) (*UpdateProjectLang
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -8109,12 +8511,26 @@ func ParseListProjectPleadingsResponse(rsp *http.Response) (*ListProjectPleading
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -8190,6 +8606,13 @@ func ParseFileProjectPleadingResponse(rsp *http.Response) (*FileProjectPleadingR
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -8242,6 +8665,13 @@ func ParseAdoptProjectQualityGateResponse(rsp *http.Response) (*AdoptProjectQual
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
 
 	}
 
@@ -8296,6 +8726,13 @@ func ParseUpdateProjectQualityGateResponse(rsp *http.Response) (*UpdateProjectQu
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -8321,12 +8758,26 @@ func ParseSearchResponse(rsp *http.Response) (*SearchResponse, error) {
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 
@@ -8367,6 +8818,13 @@ func ParseCreateSessionResponse(rsp *http.Response) (*CreateSessionResponse, err
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	}
 
 	return response, nil
@@ -8391,6 +8849,13 @@ func ParseDeleteCurrentSessionResponse(rsp *http.Response) (*DeleteCurrentSessio
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 

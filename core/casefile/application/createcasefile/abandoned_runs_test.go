@@ -69,7 +69,7 @@ func openCommand(t *testing.T, projectID projectvo.ProjectID) createcasefile.Com
 func TestExecuteDeletesTheAbandonedRunsAfterSavingTheNewOne(t *testing.T) {
 	caseFiles, policies := recordingSetup(t)
 	projectID := seededProjectID(t, policies)
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	before := time.Now().UTC()
 
 	_, err := handler.Execute(context.Background(), openCommand(t, projectID))
@@ -89,7 +89,7 @@ func TestExecuteAnswersAsUsualWhenTheDeletionFails(t *testing.T) {
 	caseFiles, policies := recordingSetup(t)
 	caseFiles.deleteErr = errors.New("database is busy")
 	var logged bytes.Buffer
-	handler := createcasefile.NewHandler(caseFiles, policies, createcasefile.WithLogger(slog.New(slog.NewTextHandler(&logged, nil))))
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{}, createcasefile.WithLogger(slog.New(slog.NewTextHandler(&logged, nil))))
 
 	result, err := handler.Execute(context.Background(), openCommand(t, seededProjectID(t, policies)))
 
@@ -102,7 +102,7 @@ func TestExecuteAnswersAsUsualWhenTheDeletionFails(t *testing.T) {
 
 func TestExecuteDoesNotDeleteWhenTheRunIsNotOpened(t *testing.T) {
 	caseFiles, policies := recordingSetup(t)
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	cmd, err := createcasefile.NewCommand(testTenantExternal.String(), seededProjectID(t, policies).String(), "abc123", "main", testTime)
 	require.NoError(t, err)
 	_, err = handler.Execute(context.Background(), cmd)

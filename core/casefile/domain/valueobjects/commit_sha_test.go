@@ -37,8 +37,7 @@ func TestNewCommitSHA(t *testing.T) {
 			got, err := valueobjects.NewCommitSHA(tcase.input)
 
 			if tcase.wantErr {
-				require.Error(t, err)
-				assert.ErrorIs(t, err, valueobjects.ErrInvalidCaseFile)
+				require.ErrorIs(t, err, valueobjects.ErrInvalidCaseFile)
 				assert.True(t, got.IsZero())
 				return
 			}

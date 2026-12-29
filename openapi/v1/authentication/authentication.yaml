@@ -20,6 +20,8 @@ paths:
                 $ref: '#/components/schemas/Me'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/InvalidCredentials'
 
@@ -33,6 +35,12 @@ paths:
           description: Session deleted. Clears the `gavel_session` cookie.
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          description: The caller holds an API token, which has no session. Revoke the token with `DELETE /me/tokens/{id}`.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
 
   /me:
     get:
@@ -72,6 +80,8 @@ paths:
           description: Password changed. Session has been revoked.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/CurrentPasswordIncorrect'
         "403":
@@ -94,8 +104,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenList'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
     post:
       summary: Create a new API token for the current user
       description: |
@@ -128,6 +142,8 @@ paths:
                 $ref: '#/components/schemas/CreatedToken'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -158,7 +174,7 @@ paths:
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
-          description: Token does not belong to the current user, or the caller lacks the `admin` scope.
+          description: The caller holds an API token without the `admin` scope.
           content:
             application/json:
               schema:
@@ -174,7 +190,8 @@ paths:
         when they sign in, and their sessions end now. Their API tokens do not
         work until they have changed it, and work again afterwards. Changing one's own
         password is done with `POST /me/password`, which asks for the
-        current one: this refuses with `409`.
+        current one: this refuses with `409`. A person who is not of the
+        organization is refused with `404` and the title `member not found`.
       operationId: setUserPassword
       tags: [users]
       parameters:
@@ -190,6 +207,8 @@ paths:
           description: The password was replaced.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -206,7 +225,7 @@ paths:
   /admin/users/{id}/tokens:
     get:
       summary: List the API tokens of a person
-      description: Needs the permission to manage people.
+      description: Needs the permission to manage people. A person who is not of the organization is refused with `404` and the title `member not found`.
       operationId: listUserTokens
       tags: [tokens]
       parameters:
@@ -230,7 +249,7 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/NotFound'
     delete:
       summary: Revoke every API token of a person that still works
-      description: Needs the permission to manage people.
+      description: Needs the permission to manage people. A person who is not of the organization is refused with `404` and the title `member not found`.
       operationId: revokeUserTokens
       tags: [tokens]
       parameters:
@@ -287,7 +306,7 @@ components:
           format: uuid
         email:
           type: string
-          format: email
+          description: The email as it is stored.
         display_name:
           type: string
         role:
@@ -295,7 +314,7 @@ components:
           enum: [admin, maintainer, viewer]
         permissions:
           type: array
-          description: What the role may do, in the words of the domain.
+          description: What this credential may do, in the words of the domain; with an API token, what its scopes allow, otherwise what the role allows.
           items:
             type: string
             enum:

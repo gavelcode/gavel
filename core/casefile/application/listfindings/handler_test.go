@@ -155,7 +155,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 		},
 	}
 	fake := &fakeFindingLister{items: expected, total: 25}
-	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}, mainOfBoth(t))
+	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{keys: map[string]string{projectOne: "core"}}, mainOfBoth(t))
 
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectOne}, 10, 0)
 	require.NoError(t, err)
@@ -298,7 +298,7 @@ func TestExecuteWithAProjectAsksOnlyForItsBranch(t *testing.T) {
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectTwo}, 10, 0)
 	require.NoError(t, err)
 
-	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}, followed).Execute(context.Background(), query)
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{keys: map[string]string{projectTwo: "web"}}, followed).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Equal(t, [][]projectvo.ProjectID{{projectIDOf(t, projectTwo)}}, followed.calls)
@@ -355,4 +355,29 @@ func TestExecutePropagatesAFailureOfTheFollowedBranches(t *testing.T) {
 	_, err = list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{}, &fakeKeys{}, &fakeFollowed{err: boom}).Execute(context.Background(), query)
 
 	require.ErrorIs(t, err, boom)
+}
+
+func TestExecuteOfAProjectIdThatDoesNotExistIsNotFoundAndListsNothing(t *testing.T) {
+	fake := &fakeFindingLister{items: []list.FindingView{{FingerprintID: "a"}}, total: 1}
+	keys := &fakeKeys{keys: map[string]string{projectTwo: "web"}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectOne}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, keys, mainOfBoth(t)).Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, list.ErrUnknownProject)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+	assert.Zero(t, fake.calls)
+}
+
+func TestExecuteOfAProjectIdThatExistsListsItsFindings(t *testing.T) {
+	fake := &fakeFindingLister{total: 0}
+	keys := &fakeKeys{keys: map[string]string{projectOne: "core"}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectOne}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, keys, mainOfBoth(t)).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, fake.calls)
 }

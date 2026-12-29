@@ -1,4 +1,4 @@
-package runner
+package runner_test
 
 import (
 	"fmt"
@@ -8,26 +8,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestParseQueryLabels_EmptyOutput(t *testing.T) {
-	assert.Empty(t, parseQueryLabels(nil))
-	assert.Empty(t, parseQueryLabels([]byte("")))
-	assert.Empty(t, parseQueryLabels([]byte("\n\n")))
+func TestQueryTargetsOfKind_LabelsEmptyOutput(t *testing.T) {
+	assert.Empty(t, labelsOf(t, ""))
+	assert.Empty(t, labelsOf(t, "\n\n"))
 }
 
-func TestParseQueryLabels_SingleLine(t *testing.T) {
-	got := parseQueryLabels([]byte("//backend:server\n"))
+func TestQueryTargetsOfKind_LabelsSingleLine(t *testing.T) {
+	got := labelsOf(t, "//backend:server\n")
 	assert.Equal(t, []string{"//backend:server"}, got)
 }
 
-func TestParseQueryLabels_MultipleLines(t *testing.T) {
+func TestQueryTargetsOfKind_LabelsMultipleLines(t *testing.T) {
 	out := []byte("//backend:server\n//backend:server_test\n//backend/api:lib\n")
-	got := parseQueryLabels(out)
+	got := labelsOf(t, string(out))
 	assert.Equal(t, []string{"//backend:server", "//backend:server_test", "//backend/api:lib"}, got)
 }
 
-func TestParseQueryLabels_TrimsAndSkipsBlanks(t *testing.T) {
+func TestQueryTargetsOfKind_LabelsTrimsAndSkipsBlanks(t *testing.T) {
 	out := []byte("  //a:b  \n\n  //c:d\n  \n")
-	got := parseQueryLabels(out)
+	got := labelsOf(t, string(out))
 	assert.Equal(t, []string{"//a:b", "//c:d"}, got)
 }
 
@@ -36,7 +35,7 @@ func TestQueryTargetsOfKind_Success(t *testing.T) {
 		{Stdout: []byte("//backend:server\n//backend:lib\n")},
 	}}
 
-	targets, err := queryTargetsOfKind(t.Context(), fake, "/ws", "//backend/...", []string{"go_library", "go_binary"})
+	targets, err := bazelOf(fake).QueryTargetsOfKind(t.Context(), "/ws", "//backend/...", []string{"go_library", "go_binary"})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"//backend:server", "//backend:lib"}, targets)
@@ -47,7 +46,7 @@ func TestQueryTargetsOfKind_Success(t *testing.T) {
 func TestQueryTargetsOfKind_EmptyKinds(t *testing.T) {
 	fake := &fakeRunner{}
 
-	targets, err := queryTargetsOfKind(t.Context(), fake, "/ws", "//...", nil)
+	targets, err := bazelOf(fake).QueryTargetsOfKind(t.Context(), "/ws", "//...", nil)
 
 	require.NoError(t, err)
 	assert.Nil(t, targets)
@@ -57,7 +56,7 @@ func TestQueryTargetsOfKind_EmptyKinds(t *testing.T) {
 func TestQueryTargetsOfKind_EmptyPattern(t *testing.T) {
 	fake := &fakeRunner{}
 
-	targets, err := queryTargetsOfKind(t.Context(), fake, "/ws", "  ", []string{"go_library"})
+	targets, err := bazelOf(fake).QueryTargetsOfKind(t.Context(), "/ws", "  ", []string{"go_library"})
 
 	require.NoError(t, err)
 	assert.Nil(t, targets)
@@ -69,8 +68,16 @@ func TestQueryTargetsOfKind_Error(t *testing.T) {
 		{Stderr: []byte("query error"), Err: fmt.Errorf("bazel failed")},
 	}}
 
-	_, err := queryTargetsOfKind(t.Context(), fake, "/ws", "//...", []string{"go_library"})
+	_, err := bazelOf(fake).QueryTargetsOfKind(t.Context(), "/ws", "//...", []string{"go_library"})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel query")
+}
+
+func labelsOf(t *testing.T, stdout string) []string {
+	t.Helper()
+	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte(stdout)}}}
+	got, err := bazelOf(fake).QueryTargetsOfKind(t.Context(), "/ws", "//...", []string{"go_library"})
+	require.NoError(t, err)
+	return got
 }

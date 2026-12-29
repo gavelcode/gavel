@@ -18,6 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -151,6 +152,11 @@ func coverageEvidence() evidencedto.Evidence {
 
 func submitWithFileCoverage(t *testing.T, evidences []evidencedto.Evidence) (*casefiletest.Baselines, aggregates.Project) {
 	t.Helper()
+	return submitWithCoverageOf(t, evidences, []evidencedto.FileCoverage{{FilePath: "file.go", Covered: []int{1, 2}, Uncovered: []int{3}}})
+}
+
+func submitWithCoverageOf(t *testing.T, evidences []evidencedto.Evidence, files []evidencedto.FileCoverage) (*casefiletest.Baselines, aggregates.Project) {
+	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := projectmemory.NewProjectRepository()
 	baselines := casefiletest.NewBaselines()
@@ -160,7 +166,7 @@ func submitWithFileCoverage(t *testing.T, evidences []evidencedto.Evidence) (*ca
 
 	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
-	cmd, err := submit.NewCommand(testTenant.String(), project.ID().String(), "abc123", "main", evidences, finalize.Reported{Tests: "not_run"}, []evidencedto.FileCoverage{{FilePath: "file.go", Covered: []int{1, 2}, Uncovered: []int{3}}}, false, false, time.Now().UTC())
+	cmd, err := submit.NewCommand(testTenant.String(), project.ID().String(), "abc123", "main", evidences, finalize.Reported{Tests: "not_run"}, files, false, false, time.Now().UTC())
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -185,6 +191,36 @@ func TestExecuteFileCoverageWithoutCoverageEvidenceLeavesTheBaselineWithoutCover
 	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
 	assert.False(t, baseline.Standing().Coverage().IsMeasured())
 	assert.Empty(t, baseline.Standing().Coverage().Files())
+}
+
+func TestExecuteWithoutFileCoverageLeavesTheBaselineWithoutFiles(t *testing.T) {
+	baselines, project := submitWithCoverageOf(t, []evidencedto.Evidence{findingsEvidence("fp-1"), coverageEvidence()}, nil)
+
+	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
+	assert.Empty(t, baseline.Standing().Coverage().Files())
+}
+
+func TestExecuteKeepsEveryValidFileCoverage(t *testing.T) {
+	files := []evidencedto.FileCoverage{
+		{FilePath: "pkg/a.go", Covered: []int{1, 2}, Uncovered: []int{3}},
+		{FilePath: "pkg/b.go", Covered: []int{1}, Uncovered: []int{2, 3}},
+	}
+	baselines, project := submitWithCoverageOf(t, []evidencedto.Evidence{findingsEvidence("fp-1"), coverageEvidence()}, files)
+
+	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
+	assert.Len(t, baseline.Standing().Coverage().Files(), 2)
+}
+
+func TestExecuteSkipsFileCoverageWithoutPath(t *testing.T) {
+	files := []evidencedto.FileCoverage{
+		{FilePath: "", Covered: []int{1}, Uncovered: []int{2}},
+		{FilePath: "valid.go", Covered: []int{1}, Uncovered: []int{2}},
+	}
+	baselines, project := submitWithCoverageOf(t, []evidencedto.Evidence{findingsEvidence("fp-1"), coverageEvidence()}, files)
+
+	entries := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main").Standing().Coverage().Files()
+	require.Len(t, entries, 1)
+	assert.Equal(t, "valid.go", entries[0].Path())
 }
 
 func degradedToolEvidence(tool, reason string) evidencedto.Evidence {
@@ -421,7 +457,7 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 	projRepo := projectmemory.NewProjectRepository()
 	baselines := casefiletest.NewBaselines()
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 
 	assert.Panics(t, func() {
@@ -437,7 +473,7 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), casefilememory.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	return submit.NewHandler(createH, ingestH, finalizeH)
 }
@@ -483,5 +519,5 @@ func findingsEvidence(fingerprints ...string) evidencedto.Evidence {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 }

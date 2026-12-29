@@ -25,7 +25,7 @@ var testTime = time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC)
 func TestExecutePersistsEmptyCaseFile(t *testing.T) {
 	caseFiles, policies := setup(t)
 
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	cmd, err := createcasefile.NewCommand(
 		testTenantExternal.String(),
 		seededProjectID(t, policies).String(),
@@ -47,7 +47,7 @@ func TestExecutePersistsEmptyCaseFile(t *testing.T) {
 
 func TestExecuteAbsoluteOption(t *testing.T) {
 	caseFiles, policies := setup(t)
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 
 	cmd, err := createcasefile.NewCommand(
 		testTenantExternal.String(),
@@ -71,7 +71,7 @@ func TestExecuteAbsoluteOption(t *testing.T) {
 
 func TestExecuteIsNotAbsoluteByDefault(t *testing.T) {
 	caseFiles, policies := setup(t)
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	cmd, err := createcasefile.NewCommand(testTenantExternal.String(), seededProjectID(t, policies).String(), "abc123", "main", testTime)
 	require.NoError(t, err)
 
@@ -87,17 +87,18 @@ func TestExecuteIsNotAbsoluteByDefault(t *testing.T) {
 
 func TestExecuteProjectNotFound(t *testing.T) {
 	caseFiles, policies := setup(t)
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 
-	cmd, _ := createcasefile.NewCommand(
+	cmd, err := createcasefile.NewCommand(
 		testTenantExternal.String(),
 		valueobjects.NewProjectID(uuid.New()).String(),
 		"abc123",
 		"main",
 		testTime,
 	)
+	require.NoError(t, err)
 
-	_, err := handler.Execute(context.Background(), cmd)
+	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load judging policy")
 	assert.Equal(t, apperr.NotFound, apperr.Of(err))
@@ -105,12 +106,12 @@ func TestExecuteProjectNotFound(t *testing.T) {
 
 func TestNewHandlerPanicsOnNilCaseFiles(t *testing.T) {
 	_, policies := setup(t)
-	assert.Panics(t, func() { createcasefile.NewHandler(nil, policies) })
+	assert.Panics(t, func() { createcasefile.NewHandler(nil, policies, casefilememory.LocalRegistry{}) })
 }
 
 func TestNewHandlerPanicsOnNilPolicies(t *testing.T) {
 	caseFiles, _ := setup(t)
-	assert.Panics(t, func() { createcasefile.NewHandler(caseFiles, nil) })
+	assert.Panics(t, func() { createcasefile.NewHandler(caseFiles, nil, casefilememory.LocalRegistry{}) })
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {
@@ -145,7 +146,7 @@ func seededProjectID(t *testing.T, policies *fakePolicies) valueobjects.ProjectI
 func TestExecutePolicyLookupFailurePropagates(t *testing.T) {
 	caseFiles, policies := setup(t)
 	policies.err = errors.New("policy source down")
-	handler := createcasefile.NewHandler(caseFiles, policies)
+	handler := createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{})
 	cmd, err := createcasefile.NewCommand(testTenantExternal.String(), uuid.NewString(), "abc123", "main", testTime)
 	require.NoError(t, err)
 

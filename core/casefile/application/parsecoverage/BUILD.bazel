@@ -15,6 +15,7 @@ go_library(
     deps = [
         "//core/casefile/application/evidencedto",
         "//core/casefile/domain/services",
+        "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/platform/domain/failure",
@@ -32,6 +33,7 @@ go_test(
     embed = [":parsecoverage"],
     deps = [
         "//core/casefile/application/evidencedto",
+        "//core/casefile/domain/services",
         "//core/casefile/domain/valueobjects/evidence",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

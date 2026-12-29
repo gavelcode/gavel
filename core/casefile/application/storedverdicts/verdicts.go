@@ -67,6 +67,17 @@ type Verdict struct {
 	Notes              []Note
 }
 
+const NoteNotJudged = "not_judged"
+
+func (v Verdict) NotJudged() bool {
+	for _, note := range v.Notes {
+		if note.Code == NoteNotJudged {
+			return true
+		}
+	}
+	return false
+}
+
 type Unreadable struct {
 	Project  string
 	Location string

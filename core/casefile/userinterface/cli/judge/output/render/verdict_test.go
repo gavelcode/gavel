@@ -1,6 +1,7 @@
 package render_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -249,4 +250,25 @@ func TestANoteIsOneLineMarkedAsAWarning(t *testing.T) {
 	got := render.Note("No baseline to compare with: every finding counts as new.")
 
 	assert.Equal(t, "  ⚠ No baseline to compare with: every finding counts as new.\n", got)
+}
+
+func TestSummaryTableAProjectThatWasNotJudgedHasNoFiguresAndSaysSo(t *testing.T) {
+	projects := []render.ProjectSummary{
+		{Name: "core", Verdict: "pass", Findings: 10, Coverage: 95.0, CoverageDisplay: render.CoverageShown},
+		{Name: "ghost", Verdict: "fail", NotJudged: true},
+	}
+
+	got := render.SummaryTable(projects, 10*time.Second)
+
+	var row string
+	for _, line := range strings.Split(got, "\n") {
+		if strings.Contains(line, "ghost") {
+			row = line
+		}
+	}
+	assert.Contains(t, row, "not judged")
+	assert.NotContains(t, row, "FAIL")
+	assert.NotContains(t, row, "0 (0 new)")
+	assert.NotContains(t, row, "%")
+	assert.Contains(t, got, "1/2 FAILED")
 }

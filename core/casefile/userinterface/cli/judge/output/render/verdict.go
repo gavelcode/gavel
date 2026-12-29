@@ -124,6 +124,7 @@ type ProjectSummary struct {
 
 	NewViolations   int
 	NotCompared     string
+	NotJudged       bool
 	CoverageDisplay CoverageDisplay
 }
 
@@ -139,7 +140,7 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 		}
 	}
 
-	header := fmt.Sprintf("\n%s\n\n  %-*s  %-7s  %10s  %10s  %s\n",
+	header := fmt.Sprintf("\n%s\n\n  %-*s  %-10s  %10s  %10s  %s\n",
 		ui.Title.Render("⚖  SUMMARY"),
 		nameW, "PROJECT", "VERDICT", "FINDINGS", "COVERAGE", "ARCHITECTURE")
 
@@ -150,6 +151,10 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 		if !finalize.Approves(proj.Verdict) {
 			verdict = ui.Error.Render("FAIL")
 			failed++
+		}
+		if proj.NotJudged {
+			rows += fmt.Sprintf("  %-*s  %s  %10s  %10s  %s\n", nameW, proj.Name, ui.Error.Render("not judged"), "—", "—", "—")
+			continue
 		}
 		findingsCol := fmt.Sprintf("%d (%d new)", proj.Findings, proj.NewFindings)
 		if proj.NotCompared != "" {
@@ -163,7 +168,7 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 		if proj.Violations > 0 {
 			archCol = Counts{Violations: proj.Violations, NewViolations: proj.NewViolations, NotCompared: proj.NotCompared}.violationsText()
 		}
-		rows += fmt.Sprintf("  %-*s  %s   %10s  %10s  %s\n",
+		rows += fmt.Sprintf("  %-*s  %s      %10s  %10s  %s\n",
 			nameW, proj.Name, verdict, findingsCol, coverageCol, archCol)
 	}
 

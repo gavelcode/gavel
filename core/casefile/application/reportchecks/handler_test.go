@@ -419,3 +419,16 @@ func TestHandler_ProjectCarriesWhetherTheRunWasAbsoluteAndWhatDidNotRunInFull(t 
 	assert.True(t, project.AnalysisIncomplete)
 	assert.Equal(t, reportchecks.ConclusionSuccess, setup.publisher.published.Conclusion)
 }
+
+func TestHandler_AProjectThatWasNotJudgedIsReportedAsSuch(t *testing.T) {
+	ghost := failed("ghost", "c1")
+	ghost.Notes = []storedverdicts.Note{{Code: storedverdicts.NoteNotJudged, Text: "Project ghost was not judged: no target."}}
+	setup := newFixture(passed("core", "c1"), ghost)
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	require.Len(t, setup.publisher.published.Projects, 2)
+	assert.False(t, setup.publisher.published.Projects[0].NotJudged)
+	assert.True(t, setup.publisher.published.Projects[1].NotJudged)
+}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/preparegate"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 )
 
 type NoteCode string
@@ -25,7 +26,7 @@ const (
 	NoteAbsoluteRun               NoteCode = "absolute_run"
 	NoteNoQualityGate             NoteCode = "no_quality_gate"
 	NoteNotFiled                  NoteCode = "pull_request_not_filed"
-	NoteNotJudged                 NoteCode = "not_judged"
+	NoteNotJudged                 NoteCode = storedverdicts.NoteNotJudged
 )
 
 func AllNoteCodes() []NoteCode {

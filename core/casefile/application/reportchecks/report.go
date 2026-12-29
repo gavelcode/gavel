@@ -25,6 +25,7 @@ type Project struct {
 	Fixed              int
 	Compared           bool
 	Absolute           bool
+	NotJudged          bool
 	Coverage           *float64
 	Incomplete         []ToolFailure
 	AnalysisIncomplete bool

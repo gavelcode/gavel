@@ -86,7 +86,7 @@ var legacyConfigNames = map[string]string{
 }
 
 var legacyToolOrder = map[string][]string{
-	"python": {"pycompile", "ruff", "bandit", "archtest"},
+	"python": {"pycompile", "ruff", "bandit", catalog.ArchitectureTool},
 }
 
 func orderedTools(language string) []string {

@@ -62,6 +62,13 @@ func TestEveryFlagThatRefusesAnEmptyValueSaysSoAndChangesNothing(t *testing.T) {
 		{"judge --server", append([]string{"judge", "--server="}, run...), givenEmpty("server")},
 		{"judge --token", append([]string{"judge", "--token="}, run...), givenEmpty("token")},
 
+		{"judge --output-sarif", append([]string{"judge", "--output-sarif="}, run...), givenEmpty("output-sarif")},
+		{"judge --output-lcov", append([]string{"judge", "--output-lcov="}, run...), givenEmpty("output-lcov")},
+		{"judge --pr-title", append([]string{"judge", "--pr-number=1", "--pr-title="}, run...), givenEmpty("pr-title")},
+		{"judge --pr-author", append([]string{"judge", "--pr-number=1", "--pr-title=t", "--pr-author="}, run...), givenEmpty("pr-author")},
+		{"judge --pr-branch", append([]string{"judge", "--pr-number=1", "--pr-title=t", "--pr-branch="}, run...), givenEmpty("pr-branch")},
+		{"judge --pr-target", append([]string{"judge", "--pr-number=1", "--pr-title=t", "--pr-target="}, run...), givenEmpty("pr-target")},
+
 		{"lint --project", append([]string{"lint", "--project="}, run...), givenEmpty("project")},
 		{"lint --commit", []string{"lint", "--commit=", "--branch=main"}, givenEmpty("commit")},
 		{"lint --branch", []string{"lint", "--commit=c1", "--branch="}, givenEmpty("branch")},
@@ -69,6 +76,8 @@ func TestEveryFlagThatRefusesAnEmptyValueSaysSoAndChangesNothing(t *testing.T) {
 		{"lint --server", append([]string{"lint", "--server="}, run...), givenEmpty("server")},
 		{"lint --token", append([]string{"lint", "--token="}, run...), givenEmpty("token")},
 		{"lint --target-file", append([]string{"lint", "--target-file="}, run...), givenEmpty("target-file")},
+
+		{"lint --output-sarif", append([]string{"lint", "--output-sarif="}, run...), givenEmpty("output-sarif")},
 
 		{"trends --project", []string{"trends", "--project="}, givenEmpty("project")},
 		{"trends --branch", []string{"trends", "--project=api-gateway", "--branch="}, givenEmpty("branch")},
@@ -81,6 +90,9 @@ func TestEveryFlagThatRefusesAnEmptyValueSaysSoAndChangesNothing(t *testing.T) {
 		{"report --repo", []string{"report", "--github-token=token", "--repo="}, `github: repo must be in owner/name form: ""`},
 		{"report --to", append([]string{"report", "--to="}, reporting...), `unsupported sink ""`},
 
+		{"report --check-name", append([]string{"report", "--check-name="}, reporting...), givenEmpty("check-name")},
+
+		{"init --config", []string{"init", "--config="}, configEmpty},
 		{"init --from", []string{"init", "--from="}, "--from needs the path of the gavel.yaml to re-apply"},
 		{"validate --config", []string{"validate", "--config="}, configEmpty},
 		{"config --config", []string{"config", "--config="}, configEmpty},

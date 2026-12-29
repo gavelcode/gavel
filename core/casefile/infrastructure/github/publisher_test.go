@@ -405,3 +405,34 @@ func readJSON(t *testing.T, request *http.Request, target any) {
 	assert.NoError(t, err)
 	assert.NoError(t, json.Unmarshal(rawBody, target))
 }
+
+func TestNewChecksPublisherAtOnlyTakesAnAddressWhereTheTokenMayTravel(t *testing.T) {
+	accepted := []string{"", "https://api.github.com", "https://github.example.com/api/v3/", "http://127.0.0.1:8080", "http://localhost:9000", "http://[::1]:9000"}
+	for _, address := range accepted {
+		_, err := github.NewChecksPublisherAt("secret", "octo/repo", address)
+		assert.NoError(t, err, address)
+	}
+	refused := []string{"http://api.github.com", "http://10.0.0.5:8080", "ftp://api.github.com", "api.github.com", "https://", "//api.github.com", "https://user:pass@api.github.com"}
+	for _, address := range refused {
+		_, err := github.NewChecksPublisherAt("secret", "octo/repo", address)
+		require.Error(t, err, address)
+		assert.Contains(t, err.Error(), "GITHUB_API_URL", address)
+	}
+}
+
+func TestNewChecksPublisherAtSendsTheCheckToTheAddressGiven(t *testing.T) {
+	var path string
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		path = request.URL.Path
+		writeBody(t, writer, `{"id":7,"html_url":"http://127.0.0.1/check/7"}`)
+	}))
+	defer server.Close()
+	publisher, err := github.NewChecksPublisherAt("secret", "octo/repo", server.URL)
+	require.NoError(t, err)
+
+	published, err := publisher.Publish(context.Background(), reportchecks.Report{Name: "gavel", HeadSHA: "abc"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "/repos/octo/repo/check-runs", path)
+	assert.Equal(t, int64(7), published.CheckRunID)
+}

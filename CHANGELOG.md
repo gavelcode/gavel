@@ -6,12 +6,18 @@
   findings".** `--target-file ""`, `--project ""`, `--commit ""`, `--branch ""`
   and the same inputs of the MCP tools are refused (a variable that is not set
   expands to nothing and used to judge everything). `gavel lint --target-file`
-  says "no findings" only for a file in the `srcs` of a target whose language an
-  analyzer of the project reads; otherwise it answers that nobody analyses it.
+  says "no findings" only for a file that an enabled tool reads: `.go`, `.py`,
+  `.java`, `.rs`, `.ts` and `.tsx` in `srcs` for its language, any file in
+  `srcs`, `data` or `compile_data` for a `common` tool, and any file when the
+  project declares a bridge; otherwise it answers that nobody analyses it. A run
+  cut by `--timeout` or Ctrl-C is never judged.
 - **A project that cannot be judged is a failed result, not the end of the
   run.** It is `fail`, with no rulings and the note `not_judged` and its
   reason; the other projects are judged, printed and stored, and the exit code
-  is a failure. What belongs to no project (no git, no server, a declaration
+  is a failure. In `--json` it has `not_judged` and none of `judged_by`,
+  `gate_from`, the counts, `coverage_percent` and `newness`; the table, the MCP
+  tools and the GitHub check say it was not judged and `gavel report` fails.
+  What belongs to no project (no git, no server, a declaration
   that cannot be read) still stops the run before anything is written.
 - **`failed_for_what_is_new` is the server's.** `Ruling` of the finalize answer
   carries it, and `Problem` carries `missing_permission` on a 403. Update the

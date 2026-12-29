@@ -70,7 +70,7 @@ var (
 	scriptStatements = []*regexp.Regexp{
 		regexp.MustCompile(`(?m)^[ \t]*(?:import|export)\s+(?:type\s+)?(?:\*(?:\s+as\s+` + name + `)?|` + name + `(?:\s*,\s*(?:\*\s+as\s+` + name + `|` + braces + `))?|` + braces + `)\s*from\s*` + scriptString + `[ \t]*;?` + endOfLine),
 		regexp.MustCompile(`(?m)^[ \t]*import\s*` + scriptString + `[ \t]*;?` + endOfLine),
-		regexp.MustCompile(`(?m)^[ \t]*(?:(?:export|declare)\s+)*type\s+\w+(?:<[\w\s,.=|]*>)?[ \t]*=[ \t]*(?:[\w\s.|&<>\[\],?:]|"[^"\n()\[\]{}]*"|'[^'\n()\[\]{}]*')*;?` + endOfLine),
+		regexp.MustCompile(`(?m)^[ \t]*(?:(?:export|declare)\s+)*type\s+\w+(?:<[\w \t,.=|]*>)?[ \t]*=[ \t]*(?:[\w \t.|&<>\[\],?:]|"[^"\n()\[\]{}]*"|'[^'\n()\[\]{}]*')*[\w\]>"']` + `;?` + endOfLine),
 	}
 	pythonImports = []*regexp.Regexp{
 		regexp.MustCompile(`(?m)^[ \t]*from[ \t]+[\w.]+[ \t]+import[ \t]+(?:\*|\(\s*(?:\w+(?:\s+as\s+\w+)?\s*,?\s*)*\)|\w+(?:[ \t]+as[ \t]+\w+)?(?:[ \t]*,[ \t]*\w+(?:[ \t]+as[ \t]+\w+)?)*)` + endOfLine),
@@ -107,6 +107,15 @@ func linesOfStatements(rules profile, content string) map[int]bool {
 func approximateExecutableLines(rules profile, content []byte) map[int]bool {
 	source := strings.Split(string(content), "\n")
 	statements := linesOfStatements(rules, string(content))
+	candidates, open := scanLines(rules, source, statements)
+	if open {
+		rules.typeBlock = nil
+		candidates, _ = scanLines(rules, source, statements)
+	}
+	return candidates
+}
+
+func scanLines(rules profile, source []string, statements map[int]bool) (map[int]bool, bool) {
 	candidates := make(map[int]bool)
 	definesFunction := false
 	inBlockComment := false
@@ -163,10 +172,13 @@ func approximateExecutableLines(rules profile, content []byte) map[int]bool {
 		previous = line
 		candidates[index+1] = true
 	}
-	if !definesFunction {
-		return nil
+	if skipDepth > 0 {
+		return nil, true
 	}
-	return candidates
+	if !definesFunction {
+		return nil, false
+	}
+	return candidates, false
 }
 
 func startsComment(rules profile, line string) bool {

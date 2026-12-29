@@ -38,15 +38,15 @@ func (r *UserRepository) Save(_ context.Context, user useragg.User) error {
 
 func (r *UserRepository) save(user useragg.User) error {
 	key := tenantEmailKey(user.TenantID(), user.Email())
-	if existingID, taken := r.idByTenantEmail[key]; taken && existingID != user.ID().String() {
-		return fmt.Errorf("%w: %s", useragg.ErrEmailAlreadyInUse, user.Email().String())
-	}
 	current, exists := r.byID[user.ID().String()]
 	if user.Version() == 0 && exists {
 		return fmt.Errorf("%w: %s", useragg.ErrConcurrentUpdate, user.ID())
 	}
 	if user.Version() > 0 && (!exists || current.Version() != user.Version()) {
 		return fmt.Errorf("%w: %s at version %d", useragg.ErrConcurrentUpdate, user.ID(), user.Version())
+	}
+	if existingID, taken := r.idByTenantEmail[key]; taken && existingID != user.ID().String() {
+		return fmt.Errorf("%w: %s", useragg.ErrEmailAlreadyInUse, user.Email().String())
 	}
 	next, err := useragg.ReconstituteUser(
 		user.ID(), user.TenantID(), user.Email(), user.DisplayName(), user.Role(), user.IsActive(), user.IsPending(), user.CreatedAt(), user.ActiveSince(), user.Version()+1)

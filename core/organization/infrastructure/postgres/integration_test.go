@@ -356,3 +356,14 @@ func TestUserRepoRefusesAnEmailChangeToAnAddressOfAnotherPersonOfTheOrganization
 
 	require.ErrorIs(t, err, useragg.ErrEmailAlreadyInUse)
 }
+
+func TestUserRepoKeepsTheContractOfEveryRepository(t *testing.T) {
+	organizationtest.RunUserRepositoryContract(t, func(t *testing.T) organizationtest.UserRepositorySubject {
+		database := setupDB(t)
+		home := seedTenant(t, database, "acme")
+		return organizationtest.UserRepositorySubject{
+			Repository: pgorg.NewUserRepo(database),
+			TenantID:   home.ID(),
+		}
+	})
+}

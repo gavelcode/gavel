@@ -99,6 +99,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 	markWhereTheGateCameFrom(results, current.drafts, declaredGateRules(current.view.Projects), current.view.ServerURL)
 	for index := range results {
 		results[index].TargetFile = current.targetFile
+		if cmd.pullRequest.Number > 0 && current.view.ServerURL == "" {
+			results[index].PullRequestNotFiled = "there is no server to file it on"
+		}
 	}
 	current.preparation.DeclareGavelspace(ctx, current.view, results)
 
@@ -191,8 +194,6 @@ func (h *Handler) prepare(ctx context.Context, current *run, progress Progress) 
 		server = connected
 		current.sendToServer = sendtoserver.NewHandler(server, h.deps.Sources, sendtoserver.WithLogger(h.deps.Log))
 		h.deps.Log.DebugContext(ctx, "server mode enabled", "url", view.ServerURL)
-	} else if cmd.pullRequest.Number > 0 {
-		progress.PullRequestWithoutServer(ctx)
 	}
 
 	commit, branch, err := h.gitInfo(ctx, cmd)

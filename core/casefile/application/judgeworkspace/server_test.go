@@ -150,8 +150,6 @@ type observed struct {
 	differences   []judgeworkspace.DefaultBranchDifference
 }
 
-func (o *observed) PullRequestWithoutServer(context.Context) {}
-
 func (o *observed) PullRequestWithoutBranch(_ context.Context, project string, number int) {
 	o.withoutBranch = append(o.withoutBranch, fmt.Sprintf("%s#%d", project, number))
 }

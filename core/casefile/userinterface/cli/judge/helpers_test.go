@@ -187,11 +187,9 @@ func TestTerminal_TheNoticesAreLoggedAsWarningsWithTheirAttributes(t *testing.T)
 	var logs bytes.Buffer
 	progress := terminal{log: slog.New(slog.NewTextHandler(&logs, nil))}
 
-	progress.PullRequestWithoutServer(context.Background())
 	progress.PullRequestWithoutBranch(context.Background(), "backend", 42)
 	progress.DefaultBranchDiffers(context.Background(), "backend", judgeworkspace.DefaultBranchDifference{ProjectKey: "my-service", Server: "master", Declared: "main"})
 
-	assert.Contains(t, logs.String(), `level=WARN msg="--pr-number only files the pull request on a server: pass --server (or declare one) to keep it; this run files nothing"`)
 	assert.Contains(t, logs.String(), `project=backend "pull request"=42`)
 	assert.Contains(t, logs.String(), "pass --pr-branch")
 	assert.Contains(t, logs.String(), `project=backend server=master gavel.yaml=main "change it with"="PUT /api/v1/projects/my-service/default-branch"`)

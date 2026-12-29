@@ -2417,18 +2417,18 @@ func runLocalLogging(t *testing.T, proj projectagg.Project, sink *bytes.Buffer, 
 	return nil
 }
 
-func TestRun_APullRequestNumberWithoutAServerIsAWarningAndChangesNothingElse(t *testing.T) {
+func TestRun_APullRequestNumberWithoutAServerIsANoteThatItWasNotFiledAndNoWarning(t *testing.T) {
 	proj := newProject(t, "web", "//apps/web/...")
-	var withNumber, without bytes.Buffer
+	var logged bytes.Buffer
 
-	numberErr := runLocalLogging(t, proj, &withNumber, "--absolute", "--no-baseline-update", "--pr-number", "7", "--pr-title", "fix")
-	plainErr := runLocalLogging(t, proj, &without, "--absolute", "--no-baseline-update")
+	run := runOneErrorFinding(t, nil, proj, false, "--json", "--pr-number", "7", "--pr-title", "fix")
+	plain := runOneErrorFinding(t, nil, proj, false, "--json")
+	runLocalLogging(t, proj, &logged, "--absolute", "--no-baseline-update", "--pr-number", "7", "--pr-title", "fix")
 
-	require.NoError(t, numberErr)
-	require.NoError(t, plainErr)
-	assert.Contains(t, withNumber.String(), "level=WARN")
-	assert.Contains(t, withNumber.String(), "--pr-number only files the pull request on a server: pass --server")
-	assert.Empty(t, without.String())
+	require.NoError(t, run.err)
+	assert.Contains(t, run.projectJSON(t)["notes"], map[string]any{"code": "pull_request_not_filed", "text": "The pull request was not filed: there is no server to file it on."})
+	assert.NotContains(t, plain.projectJSON(t)["notes"], map[string]any{"code": "pull_request_not_filed", "text": "The pull request was not filed: there is no server to file it on."})
+	assert.Empty(t, logged.String())
 }
 
 func TestRun_AnIncompletePullRequestIsRefusedBeforeJudgingAndNamesTheFlag(t *testing.T) {

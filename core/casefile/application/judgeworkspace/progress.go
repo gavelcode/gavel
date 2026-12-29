@@ -26,7 +26,6 @@ type DefaultBranchDifference struct {
 }
 
 type Notices interface {
-	PullRequestWithoutServer(ctx context.Context)
 	PullRequestWithoutBranch(ctx context.Context, project string, number int)
 	DefaultBranchDiffers(ctx context.Context, project string, difference DefaultBranchDifference)
 }

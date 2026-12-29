@@ -146,10 +146,6 @@ func (r *recordingProgress) CheckoutWithoutBranch() error {
 	return r.record("checkout without branch")
 }
 
-func (r *recordingProgress) PullRequestWithoutServer(context.Context) {
-	r.calls = append(r.calls, "pull request without server")
-}
-
 func (r *recordingProgress) PullRequestWithoutBranch(context.Context, string, int) {}
 
 func (r *recordingProgress) DefaultBranchDiffers(context.Context, string, judgeworkspace.DefaultBranchDifference) {
@@ -416,22 +412,4 @@ func TestExecute_ProgressThatFailsStopsTheRunWhereItFails(t *testing.T) {
 			assert.Empty(t, setup.verdicts.saved, "a verdict that could not be shown is not stored")
 		})
 	}
-}
-
-func TestExecute_APullRequestWithoutAServerIsToldAndFilesNothing(t *testing.T) {
-	setup := newFixture(t)
-
-	_, err := setup.execute(t, "/ws", judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{Number: 7, Title: "fix"}))
-
-	require.NoError(t, err)
-	assert.Contains(t, setup.progress.calls, "pull request without server")
-}
-
-func TestExecute_ARunWithoutAPullRequestSaysNothingAboutIt(t *testing.T) {
-	setup := newFixture(t)
-
-	_, err := setup.execute(t, "/ws")
-
-	require.NoError(t, err)
-	assert.NotContains(t, setup.progress.calls, "pull request without server")
 }

@@ -169,13 +169,14 @@ const (
 	projectSync
 	pullRequest
 	credentials
+	sessionOnly
 	administrator
 )
 
 var routePermissions = map[string]level{
 	"GET /health":                                      open,
 	"POST /sessions":                                   open,
-	"DELETE /sessions/current":                         authenticated,
+	"DELETE /sessions/current":                         sessionOnly,
 	"GET /me":                                          authenticated,
 	"POST /me/password":                                credentials,
 	"GET /me/tokens":                                   reader,
@@ -266,6 +267,8 @@ func (l level) allows(who caller) bool {
 		return (who.session && who.canWrite()) || who.holds("ingest")
 	case credentials:
 		return who.session || who.holds(scopeAdmin)
+	case sessionOnly:
+		return who.session
 	case administrator:
 		return who.role == scopeAdmin && (who.session || who.holds(scopeAdmin))
 	}
@@ -301,7 +304,7 @@ func TestEveryRouteDeclaresItsPermissions(t *testing.T) {
 
 	assert.Empty(t, undeclared, "these routes have no entry in routePermissions (iam_auth_test.go): "+
 		"add one line per route with the lowest level that may call it "+
-		"(open, authenticated, reader, readerOrSubmitter, ingest, projectSync, pullRequest, credentials or administrator); "+
+		"(open, authenticated, reader, readerOrSubmitter, ingest, projectSync, pullRequest, credentials, sessionOnly or administrator); "+
 		"the permission table then checks it against every kind of caller")
 	assert.Empty(t, stale, "these entries in routePermissions match no route of the mux: remove them")
 }
@@ -621,7 +624,9 @@ func TestWhoMustChangeThePasswordIsRefusedOnEveryRouteButThreeWithASessionAndWit
 				res := callMounted(t, fixture.router, method, concretePath(pattern), nil, apply)
 				if want == open || routesOpenToWhoMustChangeThePassword[key] {
 					assert.NotContains(t, res.Body.String(), mustChangeTitle, key)
-					if routesOpenToWhoMustChangeThePassword[key] {
+					if want == sessionOnly && name == "token" {
+						assert.Equal(t, http.StatusForbidden, res.Code, "%s: %s", key, res.Body.String())
+					} else if routesOpenToWhoMustChangeThePassword[key] {
 						assert.NotContains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, res.Code, "%s: %s", key, res.Body.String())
 					}
 					return

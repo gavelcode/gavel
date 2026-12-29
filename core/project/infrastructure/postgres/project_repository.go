@@ -197,7 +197,7 @@ func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectI
 	if err != nil {
 		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("key: %w", err))
 	}
-	nameValue, err := valueobjects.NewName(name)
+	nameValue, err := valueobjects.ReconstituteName(name)
 	if err != nil {
 		return aggregates.Project{}, database.Unreadable("project "+projectID.String(), fmt.Errorf("name: %w", err))
 	}

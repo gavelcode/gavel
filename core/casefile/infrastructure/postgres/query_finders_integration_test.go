@@ -105,6 +105,13 @@ func TestCaseFileQueryListSaysWhichRunsWereIncomplete(t *testing.T) {
 		incomplete[item.CommitSHA] = item.Incomplete
 	}
 	assert.Equal(t, map[string]bool{"whole": false, "partial": true}, incomplete)
+
+	detail, err := query.GetByID(ctx, testTenantID, partial.ID())
+	require.NoError(t, err)
+	assert.True(t, detail.Incomplete, "the detail of a run says what its list entry says")
+	detail, err = query.GetByID(ctx, testTenantID, whole.ID())
+	require.NoError(t, err)
+	assert.False(t, detail.Incomplete)
 }
 
 func TestCaseFileQueryGetByIDNotFound(t *testing.T) {

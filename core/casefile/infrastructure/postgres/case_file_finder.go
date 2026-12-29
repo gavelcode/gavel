@@ -135,12 +135,13 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 		       c.resolved_findings,
 		       c.covered_lines, c.total_lines,
 		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes,
+		       EXISTS (SELECT 1 FROM rulings r WHERE r.casefile_id = c.id AND r.state = ?),
 		       `+rulingSubtypesOf("c")+`
 		FROM casefiles c
 		WHERE c.id = ? AND c.tenant_id = ?
-	`, caseFileID.String(), tenantID.UUID()).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
+	`, verdict.StateIncomplete.String(), caseFileID.String(), tenantID.UUID()).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
 		&verdictOutcome, &totalFindings, &detail.NewFindings, &detail.ExistingFindings,
-		&detail.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &detail.Absolute, &scopePattern, &scopeExcludes, &rulingSubtypes)
+		&detail.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &detail.Absolute, &scopePattern, &scopeExcludes, &detail.Incomplete, &rulingSubtypes)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)

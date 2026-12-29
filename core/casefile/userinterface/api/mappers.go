@@ -70,6 +70,7 @@ func caseFileDetailFrom(src *casefileget.CaseFileDetail) gen.CaseFileDetail {
 		ResolvedFindings: int32(src.ResolvedFindings),
 		CreatedAt:        src.CreatedAt,
 		Absolute:         src.Absolute,
+		Incomplete:       src.Incomplete,
 		JudgedByGate:     src.JudgedByGate,
 		Evidences:        evidences,
 		Rulings:          rulings,

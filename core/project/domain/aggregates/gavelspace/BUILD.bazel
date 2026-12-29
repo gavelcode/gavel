@@ -1,0 +1,41 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "gavelspace",
+    srcs = [
+        "errors.go",
+        "events.go",
+        "gavelspace.go",
+        "project_taken_error.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/event",
+        "//core/platform/domain/failure",
+        "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gavelspace",
+    ],
+)
+
+go_test(
+    name = "gavelspace_test",
+    srcs = [
+        "gavelspace_enrichment_test.go",
+        "gavelspace_test.go",
+        "project_taken_error_test.go",
+    ],
+    deps = [
+        ":gavelspace",
+        "//core/gavelspace/domain/valueobjects",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
+        "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gavelspace",
+        "//core/project/projecttest",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

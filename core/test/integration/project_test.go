@@ -11,13 +11,13 @@ import (
 	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
-func mustCreateAndFindProject(t *testing.T, repo *memproject.ProjectRepository, key string) aggregates.Project {
+func mustCreateAndFindProject(t *testing.T, repo *memproject.ProjectRepository, key string) projectagg.Project {
 	t.Helper()
 	ctx := context.Background()
 

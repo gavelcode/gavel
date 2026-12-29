@@ -20,7 +20,6 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
-	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
@@ -28,6 +27,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/projects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -88,7 +88,7 @@ func workspaceFail() (string, error) { return "", errors.New("no workspace") }
 
 func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name), gavelspacetest.Moment)
+	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, projecttest.GavelspaceID(t, name), projecttest.Moment)
 	require.NoError(t, err)
 	return gs
 }

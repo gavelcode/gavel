@@ -4,7 +4,6 @@ go_library(
     name = "valueobjects",
     srcs = [
         "errors.go",
-        "gavelspace_id.go",
         "server_config.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects",
@@ -14,10 +13,7 @@ go_library(
 
 go_test(
     name = "valueobjects_test",
-    srcs = [
-        "gavelspace_id_test.go",
-        "server_config_test.go",
-    ],
+    srcs = ["server_config_test.go"],
     deps = [
         ":valueobjects",
         "//core/platform/domain/failure",

@@ -14,7 +14,7 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/reviseproject"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
@@ -25,38 +25,38 @@ var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-2222
 
 type versionedRepo struct {
 	mu         sync.Mutex
-	stored     aggregates.Project
+	stored     projectagg.Project
 	finds      int
 	saves      int
 	findErr    error
 	saveErr    error
-	beforeSave func(attempt int, stored aggregates.Project) aggregates.Project
+	beforeSave func(attempt int, stored projectagg.Project) projectagg.Project
 }
 
-func (r *versionedRepo) FindByID(_ context.Context, _ tenant.TenantID, _ valueobjects.ProjectID) (aggregates.Project, error) {
+func (r *versionedRepo) FindByID(_ context.Context, _ tenant.TenantID, _ valueobjects.ProjectID) (projectagg.Project, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.finds++
 	if r.findErr != nil {
-		return aggregates.Project{}, r.findErr
+		return projectagg.Project{}, r.findErr
 	}
 	return r.stored, nil
 }
 
-func (r *versionedRepo) FindByKey(_ context.Context, _ tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {
+func (r *versionedRepo) FindByKey(_ context.Context, _ tenant.TenantID, key valueobjects.Key) (projectagg.Project, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.finds++
 	if r.findErr != nil {
-		return aggregates.Project{}, r.findErr
+		return projectagg.Project{}, r.findErr
 	}
 	if !r.stored.Key().Equal(key) {
-		return aggregates.Project{}, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, key)
+		return projectagg.Project{}, fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, key)
 	}
 	return r.stored, nil
 }
 
-func (r *versionedRepo) Save(_ context.Context, project aggregates.Project) error {
+func (r *versionedRepo) Save(_ context.Context, project projectagg.Project) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.saves++
@@ -67,9 +67,9 @@ func (r *versionedRepo) Save(_ context.Context, project aggregates.Project) erro
 		r.stored = r.beforeSave(r.saves, r.stored)
 	}
 	if project.Version() != r.stored.Version() {
-		return aggregates.ErrConcurrentUpdate
+		return projectagg.ErrConcurrentUpdate
 	}
-	next, err := aggregates.ReconstituteProject(project.ID(), project.TenantID(), project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), project.GateDecided(), project.FormerDefaultBranches(), project.Version()+1)
+	next, err := projectagg.ReconstituteProject(project.ID(), project.TenantID(), project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), project.GateDecided(), project.FormerDefaultBranches(), project.Version()+1)
 	if err != nil {
 		return fmt.Errorf("advance version: %w", err)
 	}
@@ -79,22 +79,22 @@ func (r *versionedRepo) Save(_ context.Context, project aggregates.Project) erro
 
 func seeded(t *testing.T) *versionedRepo {
 	t.Helper()
-	created, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
+	created, err := projectagg.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
-	stored, err := aggregates.ReconstituteProject(created.ID(), testTenant, created.Key(), created.Name(), created.DefaultBranch(), created.Pattern(), created.Languages(), created.GatePolicy(), created.GateDecided(), nil, 1)
+	stored, err := projectagg.ReconstituteProject(created.ID(), testTenant, created.Key(), created.Name(), created.DefaultBranch(), created.Pattern(), created.Languages(), created.GatePolicy(), created.GateDecided(), nil, 1)
 	require.NoError(t, err)
 	return &versionedRepo{stored: stored}
 }
 
-func rivalAdoptsGo(t *testing.T) func(int, aggregates.Project) aggregates.Project {
+func rivalAdoptsGo(t *testing.T) func(int, projectagg.Project) projectagg.Project {
 	t.Helper()
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
-	return func(_ int, stored aggregates.Project) aggregates.Project {
+	return func(_ int, stored projectagg.Project) projectagg.Project {
 		rival := stored
 		projecttest.AdoptLanguages(t, &rival, []language.Language{golang}, time.Now().UTC())
 		rival.ClearEvents()
-		next, err := aggregates.ReconstituteProject(rival.ID(), rival.TenantID(), rival.Key(), rival.Name(), rival.DefaultBranch(), rival.Pattern(), rival.Languages(), rival.GatePolicy(), rival.GateDecided(), rival.FormerDefaultBranches(), rival.Version()+1)
+		next, err := projectagg.ReconstituteProject(rival.ID(), rival.TenantID(), rival.Key(), rival.Name(), rival.DefaultBranch(), rival.Pattern(), rival.Languages(), rival.GatePolicy(), rival.GateDecided(), rival.FormerDefaultBranches(), rival.Version()+1)
 		require.NoError(t, err)
 		return next
 	}
@@ -112,7 +112,7 @@ func strictGate(t *testing.T) gatepolicy.Policy {
 func enforceStrictGate(t *testing.T) reviseproject.Change {
 	t.Helper()
 	gate := strictGate(t)
-	return func(project *aggregates.Project, now time.Time) (bool, error) {
+	return func(project *projectagg.Project, now time.Time) (bool, error) {
 		return project.EnforceGate(gate, now)
 	}
 }
@@ -126,7 +126,7 @@ func TestReviseSavesTheChangeAndDrainsTheEvents(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, revision.Events)
 	require.Len(t, revision.Events, 1)
-	assert.Equal(t, aggregates.EventNameQualityGateUpdated, revision.Events[0].Name)
+	assert.Equal(t, projectagg.EventNameQualityGateUpdated, revision.Events[0].Name)
 	assert.Len(t, repo.stored.GatePolicy().Rules(), 1)
 	assert.Empty(t, repo.stored.Events())
 	assert.Equal(t, 1, repo.saves)
@@ -135,7 +135,7 @@ func TestReviseSavesTheChangeAndDrainsTheEvents(t *testing.T) {
 func TestReviseDoesNotSaveWhenTheChangeAppliesNothing(t *testing.T) {
 	repo := seeded(t)
 	reviser := reviseproject.NewReviser(repo)
-	noChange := func(*aggregates.Project, time.Time) (bool, error) { return false, nil }
+	noChange := func(*projectagg.Project, time.Time) (bool, error) { return false, nil }
 
 	revision, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), noChange)
 
@@ -147,7 +147,7 @@ func TestReviseDoesNotSaveWhenTheChangeAppliesNothing(t *testing.T) {
 
 func TestReviseReloadsAndAppliesTheSameChangeAgainAfterAConflict(t *testing.T) {
 	repo := seeded(t)
-	repo.beforeSave = func(attempt int, stored aggregates.Project) aggregates.Project {
+	repo.beforeSave = func(attempt int, stored projectagg.Project) projectagg.Project {
 		if attempt == 1 {
 			return rivalAdoptsGo(t)(attempt, stored)
 		}
@@ -174,7 +174,7 @@ func TestReviseGivesUpAfterThreeAttemptsWithTheConflict(t *testing.T) {
 	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), enforceStrictGate(t))
 
 	require.Error(t, err)
-	require.ErrorIs(t, err, aggregates.ErrConcurrentUpdate)
+	require.ErrorIs(t, err, projectagg.ErrConcurrentUpdate)
 	assert.Equal(t, 3, repo.finds)
 	assert.Equal(t, 3, repo.saves)
 }
@@ -208,7 +208,7 @@ func TestReviseReturnsTheErrorOfTheChangeWithoutSaving(t *testing.T) {
 	repo := seeded(t)
 	reviser := reviseproject.NewReviser(repo)
 	rejected := errors.New("rejected by the domain")
-	failing := func(*aggregates.Project, time.Time) (bool, error) { return false, rejected }
+	failing := func(*projectagg.Project, time.Time) (bool, error) { return false, rejected }
 
 	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), failing)
 
@@ -237,6 +237,6 @@ func TestReviseOfAKeyThatDoesNotExistIsNotFound(t *testing.T) {
 
 	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByKey(projecttest.Key(t, "other")), enforceStrictGate(t))
 
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, 0, repo.saves)
 }

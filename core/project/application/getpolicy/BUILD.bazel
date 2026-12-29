@@ -32,7 +32,7 @@ go_test(
         ":getpolicy",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/application/apperr",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/infrastructure/memory",

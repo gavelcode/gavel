@@ -30,7 +30,7 @@ import (
 	gavelapi "github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -65,7 +65,7 @@ func judgeLocally(t *testing.T, gate gatepolicy.Policy, evidences []evidencedto.
 	cfRepo := memcf.NewCaseFileRepository()
 	projects := memproject.NewProjectRepository()
 	baselines := casefiletest.NewBaselines()
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 	projecttest.EnforceGate(t, &project, gate, time.Now().UTC())
 	require.NoError(t, projects.Save(context.Background(), project))
@@ -95,11 +95,11 @@ func judgeOnTheServer(t *testing.T, gate gatepolicy.Policy, evidences []evidence
 	return runOnTheServer(t, handler, project.ID().String(), "abc123", evidences, tests)
 }
 
-func saveProjectWithGate(t *testing.T, projects *memproject.ProjectRepository, gate gatepolicy.Policy) aggregates.Project {
+func saveProjectWithGate(t *testing.T, projects *memproject.ProjectRepository, gate gatepolicy.Policy) projectagg.Project {
 	t.Helper()
 	tenantID, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	project, err := aggregates.NewProject(tenantID, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenantID, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 	projecttest.EnforceGate(t, &project, gate, time.Now().UTC())
 	require.NoError(t, projects.Save(context.Background(), project))
@@ -192,7 +192,7 @@ func TestARuleNobodySubmittedEvidenceForFailsTheSameLocallyAndOnTheServer(t *tes
 type baselineOfTheHandler struct {
 	handler  *casefilev1.Handler
 	projects *memproject.ProjectRepository
-	project  aggregates.Project
+	project  projectagg.Project
 }
 
 func (published baselineOfTheHandler) DefaultBranch(ctx context.Context, _ string) (string, error) {

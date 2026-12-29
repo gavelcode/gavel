@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/gavelspace/application/get"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/gavelspace/get"
 	"github.com/usegavel/gavel/core/project/application/getsummaries"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	"github.com/usegavel/gavel/core/project/application/list"

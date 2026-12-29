@@ -3,6 +3,8 @@ load("@rules_go//go:def.bzl", "go_library")
 go_library(
     name = "projecttest",
     srcs = [
+        "gavelspace_repository.go",
+        "known_projects.go",
         "no_analyses.go",
         "projecttest.go",
     ],
@@ -11,10 +13,13 @@ go_library(
     deps = [
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/latestanalysis",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/gavelspace",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",
+        "//core/project/domain/valueobjects/gavelspace",
         "//core/project/domain/valueobjects/language",
+        "//core/project/infrastructure/memory",
         "@com_github_stretchr_testify//require",
     ],
 )

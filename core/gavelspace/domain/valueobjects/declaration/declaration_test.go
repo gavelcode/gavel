@@ -38,7 +38,7 @@ func project(t *testing.T, name string, selection map[string][]string, bridges .
 
 func declare(t *testing.T, projects ...declaredproject.Project) (declaration.Declaration, error) {
 	t.Helper()
-	declared, err := declaration.New(gavelspacetest.ID(t, "mono"), gavelspacetest.Projects(t, projects...), workspace.Workspace{})
+	declared, err := declaration.New(projecttest.GavelspaceID(t, "mono"), gavelspacetest.Projects(t, projects...), workspace.Workspace{})
 	if err != nil {
 		return declaration.Declaration{}, fmt.Errorf("declare: %w", err)
 	}

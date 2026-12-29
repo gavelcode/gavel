@@ -48,8 +48,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
-	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	declarationvo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
@@ -60,7 +59,8 @@ import (
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
@@ -247,7 +247,7 @@ func TestNewRunner_PanicsOnNilHandler(t *testing.T) {
 type fakeFinder struct {
 	gavelspace  gavelspaceagg.Gavelspace
 	projects    []projectagg.Project
-	server      gavelspacevo.ServerConfig
+	server      valueobjects.ServerConfig
 	plans       map[projectvo.ProjectID]analysisplan.Plan
 	declaration *loadgavelspace.Found
 	err         error
@@ -374,7 +374,7 @@ func (s *stubTargetResolver) ReadsFile(context.Context, string, string, string, 
 
 func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name), gavelspacetest.Moment)
+	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, projecttest.GavelspaceID(t, name), projecttest.Moment)
 	require.NoError(t, err)
 	return gs
 }

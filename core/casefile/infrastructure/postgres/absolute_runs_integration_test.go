@@ -17,7 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 )
 
 func saveAbsoluteRun(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, sha string, startedAt time.Time, severities ...finding.Severity) string {

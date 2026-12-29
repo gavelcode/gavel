@@ -10,7 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
@@ -19,7 +19,7 @@ import (
 
 func TestPolicyFinderPublishesTheProjectAndEveryRuleField(t *testing.T) {
 	testDB := setupDB(t)
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "svc"), projecttest.Name(t, "Service"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "svc"), projecttest.Name(t, "Service"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	policy := mustPolicy(t,
 		mustRule(t, "coverage", gatepolicy.StrategyMinPercentage, gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80), gatepolicy.WithMinDelta(-0.5)),
@@ -61,8 +61,8 @@ func TestPolicyFinderSaysTheProjectIsNotFoundForAnUnknownOneOrAnotherTenant(t *t
 	_, unknown := finder.Policy(context.Background(), testTenantID, mustGenerateProjectID(t))
 	_, elsewhere := finder.Policy(context.Background(), tenant.NewTenantID(uuid.New()), project.ID())
 
-	require.ErrorIs(t, unknown, aggregates.ErrProjectNotFound)
-	require.ErrorIs(t, elsewhere, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, unknown, projectagg.ErrProjectNotFound)
+	require.ErrorIs(t, elsewhere, projectagg.ErrProjectNotFound)
 }
 
 func TestPolicyFinderFailsAsTheServerWhenWhatIsStoredCannotBeRead(t *testing.T) {

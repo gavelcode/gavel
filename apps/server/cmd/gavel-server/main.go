@@ -63,19 +63,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	sourcev1 "github.com/usegavel/gavel/core/casefile/userinterface/api/source"
-	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
-	gsdeclare "github.com/usegavel/gavel/core/gavelspace/application/declare"
-	gsdelete "github.com/usegavel/gavel/core/gavelspace/application/deletegavelspace"
-	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
-	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
-	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
-	gsownerofproject "github.com/usegavel/gavel/core/gavelspace/application/ownerofproject"
-	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
-	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
-	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectcatalog"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
-	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -92,6 +81,15 @@ import (
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
+	gscreate "github.com/usegavel/gavel/core/project/application/gavelspace/create"
+	gsdeclare "github.com/usegavel/gavel/core/project/application/gavelspace/declare"
+	gsdelete "github.com/usegavel/gavel/core/project/application/gavelspace/deletegavelspace"
+	gsget "github.com/usegavel/gavel/core/project/application/gavelspace/get"
+	gsgetprojectids "github.com/usegavel/gavel/core/project/application/gavelspace/getprojectids"
+	gslist "github.com/usegavel/gavel/core/project/application/gavelspace/list"
+	gsownerofproject "github.com/usegavel/gavel/core/project/application/gavelspace/ownerofproject"
+	gsregisterproject "github.com/usegavel/gavel/core/project/application/gavelspace/registerproject"
+	gsremoveproject "github.com/usegavel/gavel/core/project/application/gavelspace/removeproject"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectgetfollowedbranches "github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	projectgetid "github.com/usegavel/gavel/core/project/application/getid"
@@ -103,8 +101,10 @@ import (
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
+	gavelspacepostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
+	gavelspacev1 "github.com/usegavel/gavel/core/project/userinterface/api/gavelspace"
 )
 
 const (
@@ -313,7 +313,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	coreProjectRepo := projectpostgres.NewRepository(dbConn)
 	caseFileRepo := casefilepostgres.NewRepository(dbConn)
 	pleadingRepo := pleadingpostgres.NewRepository(dbConn)
-	gavelspaceRepo := gavelspacepostgres.NewRepository(dbConn)
+	gavelspaceRepo := gavelspacepostgres.NewGavelspaceRepository(dbConn)
 	fileCoverageStore := casefilepostgres.NewFileCoverageStore(dbConn)
 	sourceStore := casefilepostgres.NewSourceStore(dbConn)
 

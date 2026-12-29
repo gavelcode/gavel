@@ -11,7 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/application/apperr"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -20,9 +20,9 @@ import (
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 
-func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, policy gatepolicy.Policy) aggregates.Project {
+func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, policy gatepolicy.Policy) projectagg.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "Service"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "Service"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	projecttest.EnforceGate(t, &project, policy, testTime)
 	project.ClearEvents()

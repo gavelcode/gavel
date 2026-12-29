@@ -12,7 +12,7 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/resolveserver"
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
@@ -142,7 +142,7 @@ func TestExecute_AServerGivenThatIsNotAnAddressIsRefusedWithoutItsSecrets(t *tes
 	for _, finder := range []*fakeFinder{declaring(t, "https://gavel.dev", "file-token"), failing(errors.New("broken"))} {
 		_, err := resolve(t, finder, "/ws", "https://user:secret@host", "hand")
 
-		require.ErrorIs(t, err, gavelspacevo.ErrInvalidServer)
+		require.ErrorIs(t, err, valueobjects.ErrInvalidServer)
 		require.EqualError(t, err, "execute: --server: invalid server: the address must not carry a user or a password: the token goes in token")
 		assert.NotContains(t, err.Error(), "hand")
 	}

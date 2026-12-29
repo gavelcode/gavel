@@ -35,6 +35,7 @@ go_library(
         "//core/platform/infrastructure/yamldocument",
         "//core/project/application/gateinput",
         "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gavelspace",
         "@in_gopkg_yaml_v3//:yaml_v3",
     ],
 )
@@ -67,6 +68,7 @@ go_test(
         "//core/platform/domain/failure",
         "//core/project/application/create",
         "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gavelspace",
         "//core/project/infrastructure/memory",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

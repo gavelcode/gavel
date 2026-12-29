@@ -2,12 +2,17 @@ load("@rules_go//go:def.bzl", "go_library")
 
 go_library(
     name = "repositories",
-    srcs = ["repository.go"],
+    srcs = [
+        "gavelspace_repository.go",
+        "repository.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/project/domain/repositories",
     visibility = ["//visibility:public"],
     deps = [
         "//core/organization/domain/valueobjects/tenant",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/gavelspace",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gavelspace",
     ],
 )

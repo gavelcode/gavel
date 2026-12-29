@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/usegavel/gavel/core/project/projecttest"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,14 +17,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
-	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
-	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
-	gspostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
+	"github.com/usegavel/gavel/core/project/application/gavelspace/getprojectids"
 	"github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	"github.com/usegavel/gavel/core/project/application/getkeys"
+	gavelspaceagg "github.com/usegavel/gavel/core/project/domain/aggregates/gavelspace"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	gspostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
 
@@ -32,10 +33,10 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	inside := insertProjectKeyed(t, database, "inside")
 	outside := insertProjectKeyed(t, database, "outside")
 
-	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "mine"), time.Now().UTC())
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, projecttest.GavelspaceID(t, "mine"), time.Now().UTC())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.Register(inside.ID(), time.Now().UTC()))
-	require.NoError(t, gspostgres.NewRepository(database).Save(ctx, gavelspace))
+	require.NoError(t, gspostgres.NewGavelspaceRepository(database).Save(ctx, gavelspace))
 
 	saveCaseFileOf := func(projectID projectvo.ProjectID) string {
 		caseFile := newTestCaseFile(t, projectID, "abc123", "main")

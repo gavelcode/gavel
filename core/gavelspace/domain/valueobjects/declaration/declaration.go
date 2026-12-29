@@ -4,20 +4,20 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
+	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
 )
 
 type Declaration struct {
-	name      valueobjects.GavelspaceID
+	name      gavelspacevo.GavelspaceID
 	projects  declaredproject.Projects
 	workspace workspace.Workspace
 }
 
-func New(name valueobjects.GavelspaceID, projects declaredproject.Projects, declared workspace.Workspace) (Declaration, error) {
+func New(name gavelspacevo.GavelspaceID, projects declaredproject.Projects, declared workspace.Workspace) (Declaration, error) {
 	list := projects.List()
 	if len(list) == 0 {
 		return Declaration{}, fmt.Errorf("%w: must define at least one project", ErrInvalidDeclaration)
@@ -45,7 +45,7 @@ func agreeOnBridges(projects []declaredproject.Project) error {
 	return nil
 }
 
-func (d Declaration) Name() valueobjects.GavelspaceID { return d.name }
+func (d Declaration) Name() gavelspacevo.GavelspaceID { return d.name }
 
 func (d Declaration) Projects() declaredproject.Projects { return d.projects }
 

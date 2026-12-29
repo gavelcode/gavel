@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/platform/application/event"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -41,45 +41,45 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}, nil
 }
 
-func born(cmd Command) (aggregates.Project, error) {
+func born(cmd Command) (projectagg.Project, error) {
 	key, err := valueobjects.NewKey(cmd.Key())
 	if err != nil {
-		return aggregates.Project{}, refused(FieldKey, err)
+		return projectagg.Project{}, refused(FieldKey, err)
 	}
 	name, err := valueobjects.NewName(cmd.Name())
 	if err != nil {
-		return aggregates.Project{}, refused(FieldName, err)
+		return projectagg.Project{}, refused(FieldName, err)
 	}
 	targetPattern := valueobjects.WholeRepository()
 	if requested := cmd.TargetPattern(); requested != "" {
 		targetPattern, err = valueobjects.NewTargetPattern(requested)
 		if err != nil {
-			return aggregates.Project{}, refused(FieldTargetPattern, err)
+			return projectagg.Project{}, refused(FieldTargetPattern, err)
 		}
 	}
 
-	var opts []aggregates.Option
+	var opts []projectagg.Option
 	if requested := cmd.DefaultBranch(); requested != "" {
 		branch, err := valueobjects.NewBranch(requested)
 		if err != nil {
-			return aggregates.Project{}, refused(FieldDefaultBranch, err)
+			return projectagg.Project{}, refused(FieldDefaultBranch, err)
 		}
-		opts = append(opts, aggregates.FollowingBranch(branch))
+		opts = append(opts, projectagg.FollowingBranch(branch))
 	}
 	now := time.Now().UTC()
-	project, err := aggregates.NewProject(cmd.TenantID(), key, name, targetPattern, now, opts...)
+	project, err := projectagg.NewProject(cmd.TenantID(), key, name, targetPattern, now, opts...)
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("new project: %w", err)
+		return projectagg.Project{}, fmt.Errorf("new project: %w", err)
 	}
 
 	if languages := cmd.Languages(); len(languages) > 0 {
 		if _, err := project.AdoptLanguages(languages, now); err != nil {
-			return aggregates.Project{}, fieldError(FieldLanguages, -1, err, fmt.Sprintf("adopt languages: %s", err))
+			return projectagg.Project{}, fieldError(FieldLanguages, -1, err, fmt.Sprintf("adopt languages: %s", err))
 		}
 	}
 	if gate := cmd.Gate(); len(gate.Rules()) > 0 {
 		if err := project.AdoptInitialGate(gate, now); err != nil {
-			return aggregates.Project{}, fieldError(FieldGate, -1, err, fmt.Sprintf("adopt gate: %s", err))
+			return projectagg.Project{}, fieldError(FieldGate, -1, err, fmt.Sprintf("adopt gate: %s", err))
 		}
 	}
 	return project, nil

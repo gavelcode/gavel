@@ -21,7 +21,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -110,19 +110,19 @@ func buildCollectedEvidence(t *testing.T, fingerprints []string, coveragePct flo
 	}
 }
 
-type projectOption func(t *testing.T, p *aggregates.Project)
+type projectOption func(t *testing.T, p *projectagg.Project)
 
 func withGate(gate gatepolicy.Policy) projectOption {
-	return func(t *testing.T, p *aggregates.Project) {
+	return func(t *testing.T, p *projectagg.Project) {
 		t.Helper()
 		projecttest.EnforceGate(t, p, gate, time.Now().UTC())
 	}
 }
 
-func mustSeedProject(t *testing.T, repo *memproject.ProjectRepository, key string, opts ...projectOption) aggregates.Project {
+func mustSeedProject(t *testing.T, repo *memproject.ProjectRepository, key string, opts ...projectOption) projectagg.Project {
 	t.Helper()
 
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, "Test "+key), projecttest.TargetPattern(t, "//..."), projecttest.Moment)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, "Test "+key), projecttest.TargetPattern(t, "//..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	for _, opt := range opts {

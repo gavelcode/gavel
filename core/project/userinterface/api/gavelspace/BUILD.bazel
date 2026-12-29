@@ -1,0 +1,52 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "gavelspace",
+    srcs = [
+        "handler.go",
+        "mappers.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/userinterface/api/gavelspace",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/platform/application/apperr",
+        "//core/platform/userinterface/api/gen",
+        "//core/platform/userinterface/api/httpx",
+        "//core/platform/userinterface/api/httpx/auth",
+        "//core/project/application/gavelspace/create",
+        "//core/project/application/gavelspace/declare",
+        "//core/project/application/gavelspace/deletegavelspace",
+        "//core/project/application/gavelspace/get",
+        "//core/project/application/gavelspace/list",
+        "//core/project/application/gavelspace/registerproject",
+        "//core/project/application/gavelspace/removeproject",
+    ],
+)
+
+go_test(
+    name = "gavelspace_test",
+    srcs = [
+        "fakes_test.go",
+        "handler_test.go",
+    ],
+    deps = [
+        ":gavelspace",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
+        "//core/platform/userinterface/api/gen",
+        "//core/platform/userinterface/api/httpx",
+        "//core/platform/userinterface/api/httpx/auth",
+        "//core/project/application/gavelspace/create",
+        "//core/project/application/gavelspace/declare",
+        "//core/project/application/gavelspace/deletegavelspace",
+        "//core/project/application/gavelspace/get",
+        "//core/project/application/gavelspace/list",
+        "//core/project/application/gavelspace/registerproject",
+        "//core/project/application/gavelspace/removeproject",
+        "//core/project/domain/valueobjects",
+        "//core/project/projecttest",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

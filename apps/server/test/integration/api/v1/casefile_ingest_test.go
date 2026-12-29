@@ -17,15 +17,15 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
-func seedProjectInRepo(t *testing.T, fixture *testFixture) aggregates.Project {
+func seedProjectInRepo(t *testing.T, fixture *testFixture) projectagg.Project {
 	t.Helper()
 	tenantID, err := tenant.ParseTenantID(fixture.defTenantID)
 	require.NoError(t, err)
-	p, err := aggregates.NewProject(tenantID, projecttest.Key(t, "ingest-test"), projecttest.Name(t, "Ingest Test"), projecttest.TargetPattern(t, "//..."), projecttest.Moment)
+	p, err := projectagg.NewProject(tenantID, projecttest.Key(t, "ingest-test"), projecttest.Name(t, "Ingest Test"), projecttest.TargetPattern(t, "//..."), projecttest.Moment)
 	require.NoError(t, err)
 	p.ClearEvents()
 	require.NoError(t, fixture.projRepo.Save(context.Background(), p))

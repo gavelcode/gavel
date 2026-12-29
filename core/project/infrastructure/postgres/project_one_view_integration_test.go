@@ -15,7 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -27,15 +27,15 @@ type projectReading struct {
 }
 
 func TestAProjectIsReadAsItWasAtOneMomentWhileAnotherSaveCommits(t *testing.T) {
-	reads := map[string]func(ctx context.Context, repo *projectpostgres.Repository, finder *projectpostgres.ProjectFinder, project aggregates.Project) (projectReading, error){
-		"FindByID": func(ctx context.Context, repo *projectpostgres.Repository, _ *projectpostgres.ProjectFinder, project aggregates.Project) (projectReading, error) {
+	reads := map[string]func(ctx context.Context, repo *projectpostgres.Repository, finder *projectpostgres.ProjectFinder, project projectagg.Project) (projectReading, error){
+		"FindByID": func(ctx context.Context, repo *projectpostgres.Repository, _ *projectpostgres.ProjectFinder, project projectagg.Project) (projectReading, error) {
 			found, err := repo.FindByID(ctx, testTenantID, project.ID())
 			if err != nil {
 				return projectReading{}, fmt.Errorf("find project: %w", err)
 			}
 			return projectReading{name: found.Name().String(), languages: len(found.Languages()), rules: len(found.GatePolicy().Rules())}, nil
 		},
-		"GetByKey": func(ctx context.Context, _ *projectpostgres.Repository, finder *projectpostgres.ProjectFinder, project aggregates.Project) (projectReading, error) {
+		"GetByKey": func(ctx context.Context, _ *projectpostgres.Repository, finder *projectpostgres.ProjectFinder, project projectagg.Project) (projectReading, error) {
 			detail, err := finder.GetByKey(ctx, testTenantID, project.Key().String())
 			if err != nil {
 				return projectReading{}, fmt.Errorf("get project by key: %w", err)
@@ -51,7 +51,7 @@ func TestAProjectIsReadAsItWasAtOneMomentWhileAnotherSaveCommits(t *testing.T) {
 			finder := projectpostgres.NewProjectFinder(testDB)
 			ctx := context.Background()
 
-			created, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "one-view"), projecttest.Name(t, "Before"), projecttest.TargetPattern(t, "//one/..."), projecttest.Moment)
+			created, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "one-view"), projecttest.Name(t, "Before"), projecttest.TargetPattern(t, "//one/..."), projecttest.Moment)
 			require.NoError(t, err)
 			require.NoError(t, repo.Save(ctx, created))
 			gateCommand, err := updatequalitygate.NewCommand(testTenantID.String(), created.ID().String(), gateinput.Input{

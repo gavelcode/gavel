@@ -13,7 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/getid"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -58,11 +58,11 @@ func TestIDOfAsksTheProjectContextForTheIdOfTheKey(t *testing.T) {
 }
 
 func TestIDOfOfAnUnknownProjectKeepsTheNotFoundKind(t *testing.T) {
-	finder := &fakeFinder{err: fmt.Errorf("%w: core", aggregates.ErrProjectNotFound)}
+	finder := &fakeFinder{err: fmt.Errorf("%w: core", projectagg.ErrProjectNotFound)}
 
 	_, err := projectids.New(getid.NewHandler(finder)).IDOf(context.Background(), testTenant, key(t, "core"))
 
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 

@@ -1,0 +1,32 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "getprojectids",
+    srcs = [
+        "errors.go",
+        "finder.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/application/gavelspace/getprojectids",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
+        "//core/project/domain/valueobjects/gavelspace",
+    ],
+)
+
+go_test(
+    name = "getprojectids_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":getprojectids",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
+        "//core/project/domain/aggregates/gavelspace",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

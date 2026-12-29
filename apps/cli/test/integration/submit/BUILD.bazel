@@ -16,7 +16,7 @@ go_test(
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/database/testkit",
         "//core/project/application/getpolicy",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/repositories",
         "//core/project/infrastructure/memory",
         "//core/project/infrastructure/postgres",

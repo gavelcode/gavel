@@ -1,0 +1,37 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "get",
+    srcs = [
+        "errors.go",
+        "finder.go",
+        "gavelspace_detail.go",
+        "handler.go",
+        "project_ref_view.go",
+        "project_refs.go",
+        "query.go",
+        "record.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/application/gavelspace/get",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
+        "//core/project/domain/valueobjects/gavelspace",
+    ],
+)
+
+go_test(
+    name = "get_test",
+    srcs = [
+        "fakes_test.go",
+        "handler_test.go",
+    ],
+    deps = [
+        ":get",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

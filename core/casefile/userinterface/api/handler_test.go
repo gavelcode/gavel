@@ -39,7 +39,7 @@ import (
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	"github.com/usegavel/gavel/core/platform/wire"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -533,11 +533,11 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 	return handler, cfRepo, projRepo
 }
 
-func seedProject(t *testing.T, repo *memproject.ProjectRepository) aggregates.Project {
+func seedProject(t *testing.T, repo *memproject.ProjectRepository) projectagg.Project {
 	t.Helper()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	p, err := aggregates.NewProject(tid, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
+	p, err := projectagg.NewProject(tid, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), p))
 	return p

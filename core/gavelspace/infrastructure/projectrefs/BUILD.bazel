@@ -6,8 +6,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/gavelspace/application/get",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/project/application/gavelspace/get",
         "//core/project/application/getsummaries",
     ],
 )
@@ -17,8 +17,8 @@ go_test(
     srcs = ["projectrefs_test.go"],
     deps = [
         ":projectrefs",
-        "//core/gavelspace/application/get",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/project/application/gavelspace/get",
         "//core/project/application/getsummaries",
         "//core/project/application/latestanalysis",
         "//core/project/application/list",

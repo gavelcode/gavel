@@ -12,7 +12,7 @@ import (
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
@@ -120,22 +120,22 @@ func newConflictRepo() *conflictRepo {
 	return &conflictRepo{inner: memproject.NewProjectRepository()}
 }
 
-func (r *conflictRepo) Save(_ context.Context, _ aggregates.Project) error {
+func (r *conflictRepo) Save(_ context.Context, _ projectagg.Project) error {
 	return failure.New("project key already exists", failure.Conflict)
 }
 
-func (r *conflictRepo) FindByID(ctx context.Context, tenantID tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error) {
+func (r *conflictRepo) FindByID(ctx context.Context, tenantID tenant.TenantID, id valueobjects.ProjectID) (projectagg.Project, error) {
 	project, err := r.inner.FindByID(ctx, tenantID, id)
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("find project by id: %w", err)
+		return projectagg.Project{}, fmt.Errorf("find project by id: %w", err)
 	}
 	return project, nil
 }
 
-func (r *conflictRepo) FindByKey(ctx context.Context, tenantID tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {
+func (r *conflictRepo) FindByKey(ctx context.Context, tenantID tenant.TenantID, key valueobjects.Key) (projectagg.Project, error) {
 	project, err := r.inner.FindByKey(ctx, tenantID, key)
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("find project by key: %w", err)
+		return projectagg.Project{}, fmt.Errorf("find project by key: %w", err)
 	}
 	return project, nil
 }
@@ -144,8 +144,8 @@ type staleRepo struct {
 	*memproject.ProjectRepository
 }
 
-func (r *staleRepo) Save(_ context.Context, _ aggregates.Project) error {
-	return aggregates.ErrConcurrentUpdate
+func (r *staleRepo) Save(_ context.Context, _ projectagg.Project) error {
+	return projectagg.ErrConcurrentUpdate
 }
 
 const testTenant = "22222222-2222-2222-2222-222222222222"

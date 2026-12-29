@@ -11,12 +11,12 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/gavelspace/domain/valueobjects",
         "//core/gavelspace/domain/valueobjects/analysisplan",
         "//core/gavelspace/domain/valueobjects/archpolicy",
         "//core/gavelspace/domain/valueobjects/declaredproject",
         "//core/gavelspace/domain/valueobjects/workspace",
         "//core/platform/domain/failure",
+        "//core/project/domain/valueobjects/gavelspace",
     ],
 )
 

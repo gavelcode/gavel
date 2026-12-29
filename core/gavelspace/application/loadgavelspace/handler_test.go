@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
@@ -102,7 +102,7 @@ func declaration(t *testing.T, name string, projects ...declaredproject.Project)
 	return loadgavelspace.Found{TenantID: tenant.LocalTenantID, Declaration: gavelspacetest.Declaration(t, name, workspace.Workspace{}, projects...)}
 }
 
-func withWorkspace(t *testing.T, found loadgavelspace.Found, server gavelspacevo.ServerConfig, bazelConfigs []string) loadgavelspace.Found {
+func withWorkspace(t *testing.T, found loadgavelspace.Found, server valueobjects.ServerConfig, bazelConfigs []string) loadgavelspace.Found {
 	t.Helper()
 	declared, err := workspace.New(server, bazelConfigs)
 	require.NoError(t, err)
@@ -625,7 +625,7 @@ func TestExecute_ATokenGivenWithoutAnyServerLeavesTheViewWithoutOne(t *testing.T
 func TestExecute_AServerGivenThatIsNotAnAddressIsNotAFaultOfTheFile(t *testing.T) {
 	_, err := serverView(t, "https://gavel.dev", "file-token", loadgavelspace.WithServer("localhost:8080", "hand-token"))
 
-	require.ErrorIs(t, err, gavelspacevo.ErrInvalidServer)
+	require.ErrorIs(t, err, valueobjects.ErrInvalidServer)
 	require.NotErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
 	var fault *loadgavelspace.DeclarationError
 	require.NotErrorAs(t, err, &fault)

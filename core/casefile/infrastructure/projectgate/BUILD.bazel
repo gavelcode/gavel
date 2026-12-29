@@ -25,7 +25,7 @@ go_test(
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getpolicy",
         "//core/project/application/updatequalitygate",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/infrastructure/memory",

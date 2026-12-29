@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
 )
 
 type ProjectAnswer struct {
@@ -19,7 +19,7 @@ type Command struct {
 	configGiven bool
 	overwriting bool
 	source      string
-	name        valueobjects.GavelspaceID
+	name        gavelspacevo.GavelspaceID
 	projects    []ProjectAnswer
 }
 
@@ -41,7 +41,7 @@ func NewStartCommand(workspace, name string, projects []ProjectAnswer, opts ...O
 	if strings.TrimSpace(workspace) == "" {
 		return Command{}, fmt.Errorf("%w: workspace must not be empty", ErrInvalidCommand)
 	}
-	gavelspaceID, err := valueobjects.NewGavelspaceID(name)
+	gavelspaceID, err := gavelspacevo.NewGavelspaceID(name)
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: %w", ErrInvalidCommand, err)
 	}

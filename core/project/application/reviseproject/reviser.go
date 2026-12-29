@@ -8,13 +8,13 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/application/event"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 )
 
 const maxAttempts = 3
 
-type Change func(project *aggregates.Project, now time.Time) (bool, error)
+type Change func(project *projectagg.Project, now time.Time) (bool, error)
 
 type Revision struct {
 	Events []event.Event
@@ -54,7 +54,7 @@ func (r *Reviser) Revise(ctx context.Context, tenantID tenant.TenantID, target T
 		if err == nil {
 			return Revision{Events: event.EventsFromDomain(events)}, nil
 		}
-		if !errors.Is(err, aggregates.ErrConcurrentUpdate) {
+		if !errors.Is(err, projectagg.ErrConcurrentUpdate) {
 			return Revision{}, fmt.Errorf("save project: %w", err)
 		}
 		lastConflict = err
@@ -62,17 +62,17 @@ func (r *Reviser) Revise(ctx context.Context, tenantID tenant.TenantID, target T
 	return Revision{}, fmt.Errorf("save project: %w", lastConflict)
 }
 
-func (r *Reviser) find(ctx context.Context, tenantID tenant.TenantID, target Target) (aggregates.Project, error) {
+func (r *Reviser) find(ctx context.Context, tenantID tenant.TenantID, target Target) (projectagg.Project, error) {
 	if !target.Key().IsZero() {
 		project, err := r.projects.FindByKey(ctx, tenantID, target.Key())
 		if err != nil {
-			return aggregates.Project{}, fmt.Errorf("find project by key: %w", err)
+			return projectagg.Project{}, fmt.Errorf("find project by key: %w", err)
 		}
 		return project, nil
 	}
 	project, err := r.projects.FindByID(ctx, tenantID, target.ID())
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("find project by id: %w", err)
+		return projectagg.Project{}, fmt.Errorf("find project by id: %w", err)
 	}
 	return project, nil
 }

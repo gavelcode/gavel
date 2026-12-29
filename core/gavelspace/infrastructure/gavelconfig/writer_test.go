@@ -8,13 +8,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
 )
 
 const everythingConfig = `
@@ -139,7 +141,7 @@ func TestWriteOmitsWhatWasNotDeclared(t *testing.T) {
 	assert.Equal(t, "name: test-mono\nprojects:\n    - name: api\n      pattern: //api/...\n      tooling: {}\n", string(written))
 }
 
-func starterDeclaration(t *testing.T, server gavelspacevo.ServerConfig) declaration.Declaration {
+func starterDeclaration(t *testing.T, server valueobjects.ServerConfig) declaration.Declaration {
 	t.Helper()
 	name, err := gavelspacevo.NewGavelspaceID("my-repo")
 	require.NoError(t, err)
@@ -201,7 +203,7 @@ projects:
 func TestWriteOfWhatInitProposesIsTheTextInitHasAlwaysWritten(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".gavel", "gavel.yaml")
 
-	require.NoError(t, gavelconfig.Write(path, starterDeclaration(t, gavelspacevo.ServerConfig{})))
+	require.NoError(t, gavelconfig.Write(path, starterDeclaration(t, valueobjects.ServerConfig{})))
 
 	written, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -209,7 +211,7 @@ func TestWriteOfWhatInitProposesIsTheTextInitHasAlwaysWritten(t *testing.T) {
 }
 
 func TestWriteOfWhatInitProposesWithAServerAddsItAtTheEnd(t *testing.T) {
-	server, err := gavelspacevo.NewServerConfig("https://x.example", "t")
+	server, err := valueobjects.NewServerConfig("https://x.example", "t")
 	require.NoError(t, err)
 	path := filepath.Join(t.TempDir(), "gavel.yaml")
 

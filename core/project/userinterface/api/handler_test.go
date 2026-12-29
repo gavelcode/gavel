@@ -19,7 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -258,7 +258,7 @@ func TestUpdateProjectQualityGate_Success(t *testing.T) {
 	repo := memproject.NewProjectRepository()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
+	proj, err := projectagg.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), proj))
 
@@ -360,7 +360,7 @@ func TestUpdateProjectLanguages_Success(t *testing.T) {
 	repo := memproject.NewProjectRepository()
 	tid2, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	proj, err := aggregates.NewProject(tid2, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
+	proj, err := projectagg.NewProject(tid2, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), proj))
 
@@ -396,7 +396,7 @@ func newHandlerOverStaleRepo(t *testing.T) *project.Handler {
 	inner := memproject.NewProjectRepository()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
+	proj, err := projectagg.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, inner.Save(context.Background(), proj))
 	repo := &staleRepo{ProjectRepository: inner}
@@ -476,13 +476,13 @@ func TestCreateProject_ExplicitEmptyTargetPatternIsRejected(t *testing.T) {
 	assert.True(t, ok, "expected 400 response, got %T", resp)
 }
 
-func storedCore(t *testing.T) (*memproject.ProjectRepository, aggregates.Project) {
+func storedCore(t *testing.T) (*memproject.ProjectRepository, projectagg.Project) {
 	t.Helper()
 	detail := testProjectDetail()
 	repo := memproject.NewProjectRepository()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
+	proj, err := projectagg.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), proj))
 	return repo, proj
@@ -648,7 +648,7 @@ func TestCreateProject_RejectsAnInvalidDefaultBranch(t *testing.T) {
 	assert.True(t, ok, "expected 400 response, got %T", resp)
 }
 
-func storedProject(t *testing.T, repo *memproject.ProjectRepository, id string) aggregates.Project {
+func storedProject(t *testing.T, repo *memproject.ProjectRepository, id string) projectagg.Project {
 	t.Helper()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)

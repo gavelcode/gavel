@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/checkgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/ownerofproject"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/gavelspace/ownerofproject"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 

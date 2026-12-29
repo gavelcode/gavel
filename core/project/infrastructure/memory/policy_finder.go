@@ -6,14 +6,14 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var _ getpolicy.Finder = (*PolicyFinder)(nil)
 
 type projectReader interface {
-	FindByID(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (aggregates.Project, error)
+	FindByID(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (projectagg.Project, error)
 }
 
 type PolicyFinder struct {

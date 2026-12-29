@@ -11,14 +11,14 @@ import (
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	"github.com/usegavel/gavel/core/project/application/gateinput"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
-func mustProject(t *testing.T) aggregates.Project {
+func mustProject(t *testing.T) projectagg.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
+	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	return project
 }
@@ -54,7 +54,7 @@ func TestHandlerSetsTheGateOfAProjectWithNone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, persisted.GatePolicy().Rules(), 1)
 	require.NotEmpty(t, result.Events)
-	assert.Equal(t, aggregates.EventNameQualityGateUpdated, result.Events[len(result.Events)-1].Name)
+	assert.Equal(t, projectagg.EventNameQualityGateUpdated, result.Events[len(result.Events)-1].Name)
 }
 
 func TestHandlerRefusesAProjectThatAlreadyHasRules(t *testing.T) {
@@ -71,7 +71,7 @@ func TestHandlerRefusesAProjectThatAlreadyHasRules(t *testing.T) {
 
 	_, err = handler.Execute(context.Background(), mustCommand(t, project.ID().String(), other))
 
-	require.ErrorIs(t, err, aggregates.ErrGateAlreadySet)
+	require.ErrorIs(t, err, projectagg.ErrGateAlreadySet)
 	assert.Equal(t, failure.Conflict, failure.Of(err))
 	persisted, findErr := projects.FindByID(context.Background(), testTenant, project.ID())
 	require.NoError(t, findErr)
@@ -84,7 +84,7 @@ func TestHandlerReportsAnUnknownProject(t *testing.T) {
 
 	_, err := handler.Execute(context.Background(), mustCommand(t, "11111111-1111-1111-1111-111111111111", strictGateInput()))
 
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
@@ -131,7 +131,7 @@ func TestHandlerRefusesAProjectWhoseGateWasEmptiedOnPurpose(t *testing.T) {
 
 	_, err := adoptinitialgate.NewHandler(projects).Execute(context.Background(), mustCommand(t, project.ID().String(), strictGateInput()))
 
-	require.ErrorIs(t, err, aggregates.ErrGateAlreadySet)
+	require.ErrorIs(t, err, projectagg.ErrGateAlreadySet)
 	assert.Equal(t, failure.Conflict, failure.Of(err))
 	persisted, findErr := projects.FindByID(context.Background(), testTenant, project.ID())
 	require.NoError(t, findErr)
@@ -161,14 +161,14 @@ func TestHandlerExecuteByAKeyThatDoesNotExistIsNotFound(t *testing.T) {
 
 	_, err = adoptinitialgate.NewHandler(projects).Execute(context.Background(), cmd)
 
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
 func TestNewCommandByKeyRefusesWhatCannotBeAKeyAsAProjectThatDoesNotExist(t *testing.T) {
 	_, err := adoptinitialgate.NewCommandByKey(testTenant.String(), "Not A Key", strictGateInput())
 
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 

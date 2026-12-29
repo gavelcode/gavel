@@ -16,7 +16,7 @@ import (
 	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/pleading/pleadingtest"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"

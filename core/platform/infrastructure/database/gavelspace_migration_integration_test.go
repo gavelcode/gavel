@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
-	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
+	gavelspacepostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
 
 const gavelspaceNamesMigrationDatabase = "test_gavelspace_names_migration"
@@ -76,7 +76,7 @@ func TestGavelspacesFromBeforeKeepTheirProjectsWhenTheirNamesAreCleanedAndTheOne
 	_, err = provider.UpTo(ctx, 27)
 	require.NoError(t, err)
 
-	repository := gavelspacepostgres.NewRepository(migrated)
+	repository := gavelspacepostgres.NewGavelspaceRepository(migrated)
 	seen := map[string]bool{}
 	for _, each := range cases {
 		name, nameErr := gavelspacevo.NewGavelspaceID(each.want)

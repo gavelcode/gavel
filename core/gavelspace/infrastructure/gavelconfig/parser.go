@@ -10,7 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
@@ -18,6 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 	"github.com/usegavel/gavel/core/platform/infrastructure/yamldocument"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	gavelspacevo "github.com/usegavel/gavel/core/project/domain/valueobjects/gavelspace"
 )
 
 func ParseFile(path string) (declaration.Declaration, error) {
@@ -83,7 +84,7 @@ func mapToDomain(dto configDTO) (declarationParts, error) {
 		return declarationParts{}, errFindingsSourceRemoved
 	}
 
-	server, err := gavelspacevo.NewServerConfig(dto.Server.URL, dto.Server.Token)
+	server, err := valueobjects.NewServerConfig(dto.Server.URL, dto.Server.Token)
 	if err != nil {
 		return declarationParts{}, fmt.Errorf("server: %w", err)
 	}

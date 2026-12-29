@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/gavelspace/application/get"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/gavelspace/get"
 	"github.com/usegavel/gavel/core/project/application/getsummaries"
 )
 

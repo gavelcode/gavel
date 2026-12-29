@@ -11,7 +11,7 @@ go_library(
     deps = [
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/application/event",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
     ],
@@ -23,7 +23,7 @@ go_test(
     deps = [
         ":reviseproject",
         "//core/organization/domain/valueobjects/tenant",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/aggregates/project",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/domain/valueobjects/language",

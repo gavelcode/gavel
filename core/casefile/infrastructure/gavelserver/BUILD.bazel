@@ -46,7 +46,7 @@ go_test(
         "//core/casefile/application/preparegate",
         "//core/casefile/application/sendtoserver",
         "//core/casefile/domain/valueobjects/evidence",
-        "//core/gavelspace/application/declare",
+        "//core/project/application/gavelspace/declare",
         "//core/project/domain/valueobjects/gatepolicy",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

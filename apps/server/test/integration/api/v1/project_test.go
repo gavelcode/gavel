@@ -13,7 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
@@ -202,7 +202,7 @@ func createProjectViaAPI(t *testing.T, fixture *testFixture, cookie *http.Cookie
 	})
 }
 
-func storedProject(t *testing.T, fixture *testFixture) aggregates.Project {
+func storedProject(t *testing.T, fixture *testFixture) projectagg.Project {
 	t.Helper()
 	tenantID, err := tenant.ParseTenantID(fixture.defTenantID)
 	require.NoError(t, err)

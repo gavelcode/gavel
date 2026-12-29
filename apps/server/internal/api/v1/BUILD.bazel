@@ -16,7 +16,6 @@ go_library(
         "//core/authentication/userinterface/api",
         "//core/casefile/userinterface/api",
         "//core/casefile/userinterface/api/source",
-        "//core/gavelspace/userinterface/api",
         "//core/organization/domain/valueobjects/user",
         "//core/organization/userinterface/api",
         "//core/platform/infrastructure/database",
@@ -26,6 +25,7 @@ go_library(
         "//core/platform/userinterface/api/ops",
         "//core/pleading/userinterface/api",
         "//core/project/userinterface/api",
+        "//core/project/userinterface/api/gavelspace",
         "@com_github_go_chi_chi_v5//:chi",
     ],
 )

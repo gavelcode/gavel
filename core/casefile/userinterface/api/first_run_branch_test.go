@@ -14,7 +14,7 @@ import (
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -55,7 +55,7 @@ func finalizeOnBranch(t *testing.T, handler *casefilev1.Handler, projectID, bran
 	return gen.FinalizedCaseFile(finalized)
 }
 
-func followBranch(t *testing.T, projects *memproject.ProjectRepository, project aggregates.Project, name string) {
+func followBranch(t *testing.T, projects *memproject.ProjectRepository, project projectagg.Project, name string) {
 	t.Helper()
 	branch, err := valueobjects.NewBranch(name)
 	require.NoError(t, err)

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -21,15 +21,15 @@ var (
 
 type fakeProjectRepo struct {
 	mu      sync.Mutex
-	store   map[string]aggregates.Project
+	store   map[string]projectagg.Project
 	saveErr error
 }
 
 func newFakeProjectRepo() *fakeProjectRepo {
-	return &fakeProjectRepo{store: make(map[string]aggregates.Project)}
+	return &fakeProjectRepo{store: make(map[string]projectagg.Project)}
 }
 
-func (r *fakeProjectRepo) Save(_ context.Context, project aggregates.Project) error {
+func (r *fakeProjectRepo) Save(_ context.Context, project projectagg.Project) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.saveErr != nil {
@@ -39,17 +39,17 @@ func (r *fakeProjectRepo) Save(_ context.Context, project aggregates.Project) er
 	return nil
 }
 
-func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error) {
+func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, id valueobjects.ProjectID) (projectagg.Project, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	project, ok := r.store[id.String()]
 	if !ok {
-		return aggregates.Project{}, errNotFound
+		return projectagg.Project{}, errNotFound
 	}
 	return project, nil
 }
 
-func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {
+func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, key valueobjects.Key) (projectagg.Project, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, project := range r.store {
@@ -57,7 +57,7 @@ func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, key va
 			return project, nil
 		}
 	}
-	return aggregates.Project{}, errNotFound
+	return projectagg.Project{}, errNotFound
 }
 
 func (r *fakeProjectRepo) count() int {
@@ -66,7 +66,7 @@ func (r *fakeProjectRepo) count() int {
 	return len(r.store)
 }
 
-func (r *fakeProjectRepo) only(t *testing.T) aggregates.Project {
+func (r *fakeProjectRepo) only(t *testing.T) projectagg.Project {
 	t.Helper()
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -74,5 +74,5 @@ func (r *fakeProjectRepo) only(t *testing.T) aggregates.Project {
 	for _, project := range r.store {
 		return project
 	}
-	return aggregates.Project{}
+	return projectagg.Project{}
 }

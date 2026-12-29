@@ -14,7 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 )
 
 func saveJudgedWith(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, sha string, startedAt time.Time, rulings ...verdict.Ruling) string {

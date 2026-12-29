@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
@@ -67,7 +67,7 @@ func TestHandlerExecuteProjectNotFound(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
@@ -94,7 +94,7 @@ func TestHandlerExecuteDrainsEvent(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NotEmpty(t, result.Events, "LanguagesUpdated event drained to caller")
-	assert.Equal(t, aggregates.EventNameLanguagesUpdated, result.Events[len(result.Events)-1].Name)
+	assert.Equal(t, projectagg.EventNameLanguagesUpdated, result.Events[len(result.Events)-1].Name)
 
 	persisted, err := projects.FindByID(context.Background(), testTenant, project.ID())
 	require.NoError(t, err)
@@ -131,9 +131,9 @@ func mustCommand(t *testing.T, projectID string, langs []string, tenantID string
 	return cmd
 }
 
-func mustProject(t *testing.T) aggregates.Project {
+func mustProject(t *testing.T) projectagg.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
+	p, err := projectagg.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	return p
 }
@@ -161,14 +161,14 @@ func TestHandlerExecuteByAKeyThatDoesNotExistIsNotFound(t *testing.T) {
 
 	_, err = updatelanguages.NewHandler(projects).Execute(context.Background(), cmd)
 
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
 func TestNewCommandByKeyRefusesWhatCannotBeAKeyAsAProjectThatDoesNotExist(t *testing.T) {
 	_, err := updatelanguages.NewCommandByKey(testTenant.String(), "Not A Key", []string{"go"})
 
-	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 

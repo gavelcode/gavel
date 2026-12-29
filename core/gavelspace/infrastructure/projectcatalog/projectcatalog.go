@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/gavelspace/application/declare"
-	"github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
+	"github.com/usegavel/gavel/core/project/application/gavelspace/declare"
+	"github.com/usegavel/gavel/core/project/application/gavelspace/registerproject"
 	"github.com/usegavel/gavel/core/project/application/getid"
 	"github.com/usegavel/gavel/core/project/application/getkeys"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"

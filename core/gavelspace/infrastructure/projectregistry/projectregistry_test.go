@@ -16,7 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/project/application/create"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -51,7 +51,7 @@ func newRegistry() (*projectregistry.Registry, *projectmemory.ProjectRepository)
 	return projectregistry.New(create.NewHandler(repository)), repository
 }
 
-func stored(t *testing.T, repository *projectmemory.ProjectRepository, id string) aggregates.Project {
+func stored(t *testing.T, repository *projectmemory.ProjectRepository, id string) projectagg.Project {
 	t.Helper()
 	projectID, err := valueobjects.ParseProjectID(id)
 	require.NoError(t, err)
@@ -121,7 +121,7 @@ func TestRegisterRefusesAKeyThatAnotherProjectAlreadyHas(t *testing.T) {
 	_, err = registry.Register(context.Background(), tenant.LocalTenantID, declare(t, "web-app", "//other/...", "", nil))
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, aggregates.ErrDuplicateProjectKey)
+	assert.ErrorIs(t, err, projectagg.ErrDuplicateProjectKey)
 }
 
 func TestRegisterRefusesWhatTheProjectContextRefuses(t *testing.T) {

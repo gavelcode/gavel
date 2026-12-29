@@ -592,6 +592,7 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
+            missing_permission?: boolean;
         };
         Health: {
             status: "ok";

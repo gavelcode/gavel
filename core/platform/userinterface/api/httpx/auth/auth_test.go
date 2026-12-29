@@ -346,6 +346,7 @@ func TestRequireSaysWhatAnAPITokenNeedsInsteadOfAskingForARole(t *testing.T) {
 
 	assert.Equal(t, http.StatusForbidden, recorder.Code)
 	assert.Contains(t, recorder.Body.String(), "this token may not manage people: it needs the admin scope")
+	assert.JSONEq(t, `{"type":"about:blank","title":"Forbidden","status":403,"detail":"this token may not manage people: it needs the admin scope","missing_permission":true}`, recorder.Body.String())
 }
 
 func TestRequireKeepsTheSimpleTextForASessionEvenWhenThereIsAReason(t *testing.T) {

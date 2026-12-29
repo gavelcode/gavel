@@ -188,11 +188,55 @@ func ruleToWire(rule sendtoserver.GateRule) gavelapi.QualityGateRule {
 	return out
 }
 
+type RefusalError struct {
+	status            int
+	reason            string
+	missingPermission bool
+	text              string
+	cause             error
+}
+
+func (e RefusalError) Error() string { return e.text }
+
+func (e RefusalError) Unwrap() error { return e.cause }
+
+func (e RefusalError) Status() int { return e.status }
+
+func (e RefusalError) Reason() string { return e.reason }
+
+func (e RefusalError) MissingPermission() bool { return e.missingPermission }
+
 func refusal(status int, body []byte, forbidden error) error {
+	problem := problemOf(body)
+	refused := RefusalError{status: status, reason: problem.reason(), missingPermission: problem.MissingPermission}
 	if status == http.StatusForbidden {
-		return fmt.Errorf("status 403%s: %w", problemText(body), forbidden)
+		refused.cause = forbidden
+		refused.text = fmt.Sprintf("status 403%s: %s", problemText(body), forbidden)
+		return refused
 	}
-	return fmt.Errorf("status %d%s", status, problemText(body))
+	refused.text = fmt.Sprintf("status %d%s", status, problemText(body))
+	return refused
+}
+
+type problemDocument struct {
+	Title             string `json:"title"`
+	Detail            string `json:"detail"`
+	MissingPermission bool   `json:"missing_permission"`
+}
+
+func (p problemDocument) reason() string {
+	if p.Detail != "" {
+		return p.Detail
+	}
+	return p.Title
+}
+
+func problemOf(body []byte) problemDocument {
+	var problem problemDocument
+	if err := json.Unmarshal(body, &problem); err != nil {
+		return problemDocument{}
+	}
+	return problem
 }
 
 func problemText(body []byte) string {

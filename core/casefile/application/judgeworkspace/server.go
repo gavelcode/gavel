@@ -2,6 +2,7 @@ package judgeworkspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -128,7 +129,12 @@ func countsWhatIsNew(subtype string) bool {
 }
 
 func whyNotFiled(failure error) string {
-	reason := strings.TrimPrefix(failure.Error(), "file pleading: ")
-	reason = strings.ReplaceAll(reason, "pleadings", "pull requests")
-	return strings.ReplaceAll(reason, "pleading", "pull request")
+	var refused interface {
+		Status() int
+		Reason() string
+	}
+	if errors.As(failure, &refused) {
+		return fmt.Sprintf("the server refused it (status %d): %s", refused.Status(), refused.Reason())
+	}
+	return strings.TrimPrefix(failure.Error(), "file pleading: ")
 }

@@ -841,9 +841,11 @@ type PleadingList struct {
 type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
 	Instance *string `json:"instance,omitempty"`
-	Status   int32   `json:"status"`
-	Title    string  `json:"title"`
-	Type     string  `json:"type"`
+
+	MissingPermission *bool  `json:"missing_permission,omitempty"`
+	Status            int32  `json:"status"`
+	Title             string `json:"title"`
+	Type              string `json:"type"`
 }
 
 type Project struct {

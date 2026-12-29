@@ -725,6 +725,40 @@ func TestListRuns_AForbiddenAnswerIsTheForbiddenFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "missing scope: read")
 }
 
+type refusalSeen interface {
+	error
+	Status() int
+	Reason() string
+	MissingPermission() bool
+}
+
+func TestRefusal_IsTypedWithTheStatusTheReasonAndWhetherAPermissionIsMissing(t *testing.T) {
+	cases := map[string]struct {
+		status  int
+		body    map[string]any
+		reason  string
+		missing bool
+	}{
+		"a permission the token lacks": {http.StatusForbidden, map[string]any{"title": "Forbidden", "detail": "this token may not read the casefiles of a project: it has only the project_sync scope", "missing_permission": true}, "this token may not read the casefiles of a project: it has only the project_sync scope", true},
+		"a password to change":         {http.StatusForbidden, map[string]any{"title": "Forbidden", "detail": "the password must be changed before anything else"}, "the password must be changed before anything else", false},
+		"a conflict":                   {http.StatusConflict, map[string]any{"title": "no judged run of commit abc123: send it first"}, "no judged run of commit abc123: send it first", false},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) { return each.status, each.body })
+			defer srv.Close()
+
+			err := clientOf(t, srv).FilePleading(context.Background(), sendtoserver.PleadingFiling{Project: "core", Number: 1, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "c", CommitSHA: "abc123", RunBranch: "feature"})
+
+			var refused refusalSeen
+			require.ErrorAs(t, err, &refused)
+			assert.Equal(t, each.status, refused.Status())
+			assert.Equal(t, each.reason, refused.Reason())
+			assert.Equal(t, each.missing, refused.MissingPermission())
+		})
+	}
+}
+
 func TestListRuns_SendsTheLimit(t *testing.T) {
 	var gotLimit string
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {

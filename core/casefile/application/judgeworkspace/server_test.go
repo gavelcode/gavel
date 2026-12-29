@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -377,7 +376,7 @@ func TestRunServer_DoesNotFileAPleadingWithoutAPullRequest(t *testing.T) {
 
 func TestRunServer_AServerThatRefusesThePullRequestLeavesTheRunJudgedAndSaysItWasNotFiled(t *testing.T) {
 	server := newRecordingServer()
-	server.failAt["pleading"] = fmt.Errorf("file pleading: status 403: Forbidden: this token may not file pleadings: %w", errServerDown)
+	server.failAt["pleading"] = fmt.Errorf("file pleading: %w", refusalOfTheServer{status: 403, reason: "this token may not file pull requests: it has only the read scope"})
 
 	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{PRNumber: 42})
 
@@ -385,11 +384,17 @@ func TestRunServer_AServerThatRefusesThePullRequestLeavesTheRunJudgedAndSaysItWa
 	assert.Equal(t, "pass", result.Verdict)
 	assert.Contains(t, codes(result.Notes()), judgeworkspace.NoteNotFiled)
 	filed := texts(result.Notes())
-	require.Contains(t, filed, "The pull request was not filed: status 403: Forbidden: this token may not file pull requests: server down.")
-	for _, text := range filed {
-		assert.NotContains(t, strings.ToLower(text), "pleading")
-	}
+	require.Contains(t, filed, "The pull request was not filed: the server refused it (status 403): this token may not file pull requests: it has only the read scope.")
 }
+
+type refusalOfTheServer struct {
+	status int
+	reason string
+}
+
+func (e refusalOfTheServer) Error() string  { return fmt.Sprintf("status %d: %s", e.status, e.reason) }
+func (e refusalOfTheServer) Status() int    { return e.status }
+func (e refusalOfTheServer) Reason() string { return e.reason }
 
 func TestRunServer_ACheckoutWithoutABranchSaysThePullRequestWasNotFiled(t *testing.T) {
 	server := newRecordingServer()

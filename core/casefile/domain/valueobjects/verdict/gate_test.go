@@ -34,3 +34,7 @@ func TestAListOfStoredSubtypesIsJudgedByAGateOnlyWithOneThatComesFromIt(t *testi
 	assert.False(t, verdict.JudgedByGate(nil))
 	assert.True(t, verdict.JudgedByGate([]string{"tool_execution", "code_quality"}))
 }
+
+func TestTheNoteOfARunNoGateJudgedNamesTheProjectAndSaysPassSaysNothing(t *testing.T) {
+	assert.Equal(t, "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality.", verdict.NoQualityGateNote("core"))
+}

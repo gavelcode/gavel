@@ -1,6 +1,7 @@
 package verdict
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -23,4 +24,8 @@ func (v Result) JudgedByGate() bool {
 		subtypes = append(subtypes, ruling.Subtype().String())
 	}
 	return JudgedByGate(subtypes)
+}
+
+func NoQualityGateNote(project string) string {
+	return fmt.Sprintf("No quality gate is set for %s: nothing was demanded, so PASS says nothing of its quality.", project)
 }

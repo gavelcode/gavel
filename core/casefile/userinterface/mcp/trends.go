@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/platform/application/figures"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
@@ -85,6 +87,7 @@ type trendEntry struct {
 	ResolvedFindings int      `json:"resolved_findings"`
 	VerdictOutcome   string   `json:"verdict_outcome"`
 	Approved         bool     `json:"approved"`
+	JudgedByGate     bool     `json:"judged_by_gate"`
 	CreatedAt        string   `json:"created_at"`
 }
 
@@ -171,6 +174,9 @@ func formatTrendsOutput(data []byte, project string, scope trendScope) (string, 
 	}
 
 	builder.WriteString("\n")
+	if slices.ContainsFunc(entries, func(each trendEntry) bool { return each.Approved && !each.JudgedByGate }) {
+		builder.WriteString(verdict.NoQualityGateNote(project) + "\n")
+	}
 	writeTrendSummary(&builder, resp.Summary)
 	return builder.String(), nil
 }

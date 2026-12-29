@@ -75,6 +75,7 @@ type caseFileItem struct {
 	ExistingFindings int
 	StartedAt        string
 	NobodyLooked     bool
+	JudgedByGate     bool
 }
 
 type fakeFinder struct {
@@ -113,7 +114,7 @@ func connectorFor(t *testing.T, items []caseFileItem) (trends.RunsConnector, *fa
 		runs = append(runs, listserverruns.RunView{
 			CommitSHA: item.CommitSHA, Branch: item.Branch, CoveragePercent: item.CoveragePercent,
 			TotalFindings: found, NewFindings: item.NewFindings, ResolvedFindings: item.ResolvedFindings,
-			VerdictOutcome: item.VerdictOutcome, CreatedAt: createdAt,
+			VerdictOutcome: item.VerdictOutcome, JudgedByGate: item.JudgedByGate, CreatedAt: createdAt,
 		})
 	}
 	finder := &fakeFinder{runs: runs, defaultBranch: "main"}
@@ -162,7 +163,7 @@ func sampleItems() []caseFileItem {
 			ID: "11111111-1111-1111-1111-111111111111", ProjectID: "22222222-2222-2222-2222-222222222222",
 			CommitSHA: "abc1234567890", Branch: "main", CoveragePercent: &cov1,
 			TotalFindings: 5, NewFindings: 1, ResolvedFindings: 2, ExistingFindings: 2,
-			VerdictOutcome: "pass", CreatedAt: now.Add(-2 * time.Hour).Format(time.RFC3339),
+			VerdictOutcome: "pass", JudgedByGate: true, CreatedAt: now.Add(-2 * time.Hour).Format(time.RFC3339),
 			StartedAt: now.Add(-2 * time.Hour).Format(time.RFC3339),
 		},
 		{
@@ -997,4 +998,46 @@ func TestTrendsWithoutAnyMeasuredRunHasNoFindingsFigure(t *testing.T) {
 
 	assert.Contains(t, table.String(), "Findings: not measured")
 	assert.NotContains(t, table.String(), "improving")
+}
+
+const noGateNote = "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality."
+
+func outputOf(t *testing.T, items []caseFileItem, args ...string) string {
+	t.Helper()
+	connect, _ := connectorFor(t, items)
+	output, err := runTrends(t, connect, args...)
+	require.NoError(t, err)
+	return output
+}
+
+func TestTrends_ATableOfRunsNoGateJudgedSaysPassSaysNothingOfTheirQuality(t *testing.T) {
+	items := sampleItems()
+	items[0].JudgedByGate = false
+
+	assert.Contains(t, outputOf(t, items), noGateNote)
+}
+
+func TestTrends_ATableOfRunsAGateJudgedHasNoSuchNote(t *testing.T) {
+	assert.NotContains(t, outputOf(t, sampleItems()), "No quality gate")
+}
+
+func TestTrends_ARunNoGateJudgedThatFailedNeedsNoNote(t *testing.T) {
+	items := sampleItems()
+	items[0].JudgedByGate = false
+	items[0].VerdictOutcome = "fail"
+
+	assert.NotContains(t, outputOf(t, items), "No quality gate")
+}
+
+func TestTrends_TheJSONSaysWhichRunsAGateJudged(t *testing.T) {
+	items := sampleItems()
+	items[1].JudgedByGate = false
+	var answer struct {
+		Runs []map[string]any `json:"runs"`
+	}
+
+	require.NoError(t, json.Unmarshal([]byte(outputOf(t, items, "--json")), &answer))
+
+	assert.Equal(t, true, answer.Runs[0]["judged_by_gate"])
+	assert.Equal(t, false, answer.Runs[1]["judged_by_gate"])
 }

@@ -687,6 +687,7 @@ func (c *Client) listRunsPage(ctx context.Context, projectKey, branch string, li
 			NewFindings:      int(caseF.NewFindings),
 			ResolvedFindings: int(caseF.ResolvedFindings),
 			VerdictOutcome:   caseF.VerdictOutcome,
+			JudgedByGate:     caseF.JudgedByGate,
 			CreatedAt:        caseF.CreatedAt,
 		})
 	}

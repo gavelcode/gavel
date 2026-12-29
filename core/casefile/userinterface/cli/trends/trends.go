@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/platform/application/figures"
 )
 
@@ -72,6 +74,7 @@ type entry struct {
 	ResolvedFindings int       `json:"resolved_findings"`
 	VerdictOutcome   string    `json:"verdict_outcome"`
 	Approved         bool      `json:"approved"`
+	JudgedByGate     bool      `json:"judged_by_gate"`
 	CreatedAt        time.Time `json:"created_at"`
 }
 
@@ -199,6 +202,7 @@ func entriesOf(runs []listserverruns.RunView) []entry {
 			ResolvedFindings: run.ResolvedFindings,
 			VerdictOutcome:   run.VerdictOutcome,
 			Approved:         run.Approved(),
+			JudgedByGate:     run.JudgedByGate,
 			CreatedAt:        run.CreatedAt,
 		})
 	}
@@ -265,6 +269,11 @@ func writeTable(writer io.Writer, entries []entry, project string, result listse
 
 	if _, err := fmt.Fprintln(writer); err != nil {
 		return err
+	}
+	if slices.ContainsFunc(entries, func(each entry) bool { return each.Approved && !each.JudgedByGate }) {
+		if _, err := fmt.Fprintln(writer, verdict.NoQualityGateNote(project)); err != nil {
+			return err
+		}
 	}
 	return writeSummary(writer, result.Trend)
 }

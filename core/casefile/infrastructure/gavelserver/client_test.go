@@ -712,6 +712,7 @@ func TestListRuns_ReturnsHistory(t *testing.T) {
 					"existing_findings": 40,
 					"resolved_findings": 3,
 					"verdict_outcome":   "pass",
+					"judged_by_gate":    true,
 					"started_at":        "2026-06-14T10:00:00Z",
 					"created_at":        "2026-06-14T10:01:00Z",
 				},
@@ -752,6 +753,8 @@ func TestListRuns_ReturnsHistory(t *testing.T) {
 	assert.Equal(t, 2, entries[0].NewFindings)
 	assert.Equal(t, 3, entries[0].ResolvedFindings)
 	assert.Equal(t, "pass", entries[0].VerdictOutcome)
+	assert.True(t, entries[0].JudgedByGate)
+	assert.False(t, entries[1].JudgedByGate)
 	assert.Equal(t, 2026, entries[0].CreatedAt.Year())
 
 	assert.Equal(t, "def5678", entries[1].CommitSHA)

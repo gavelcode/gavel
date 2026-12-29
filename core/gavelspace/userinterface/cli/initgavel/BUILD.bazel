@@ -5,6 +5,7 @@ package(default_visibility = ["//visibility:public"])
 go_library(
     name = "initgavel",
     srcs = [
+        "advice.go",
         "flags.gen.go",
         "initialize.go",
         "output.go",

@@ -79,7 +79,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 			if err := printConfigPhase(writer); err != nil {
 				return err
 			}
-			return write(writer, ui.ExistingConfig(placement.DeclaredAt, placement.WrittenTo)+ui.RepairAdvice(loadgavelspace.ReapplyCommand(placement.DeclaredAt)))
+			return write(writer, existingConfig(placement.DeclaredAt, placement.WrittenTo)+repairAdvice(loadgavelspace.ReapplyCommand(placement.DeclaredAt)))
 		}
 		command, err = asking(workspace, opts, cmd.Flags().Changed("config"), questions)
 	}
@@ -98,7 +98,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 		return err
 	}
 	if result.AlreadyDeclared {
-		return write(writer, ui.ExistingConfig(result.ConfigPath, result.WrittenWithForce)+ui.RepairAdvice(loadgavelspace.ReapplyCommand(result.ConfigPath)))
+		return write(writer, existingConfig(result.ConfigPath, result.WrittenWithForce)+repairAdvice(loadgavelspace.ReapplyCommand(result.ConfigPath)))
 	}
 	return printResult(writer, result)
 }

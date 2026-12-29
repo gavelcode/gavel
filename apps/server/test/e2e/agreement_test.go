@@ -86,10 +86,7 @@ type whatAJudgmentSays struct {
 	AnalysisIncomplete bool     `json:"analysis_incomplete"`
 	CoverageIncomplete bool     `json:"coverage_incomplete"`
 	ReportedTools      []string `json:"reported_tools"`
-	Delta              *struct {
-		BaselineHasCoverageByFile bool `json:"baseline_has_coverage_by_file"`
-	} `json:"delta"`
-	Newness struct {
+	Newness            struct {
 		FindingsComparison string `json:"findings_comparison"`
 		NewFindings        int    `json:"new_findings"`
 		AcceptedFindings   int    `json:"accepted_findings"`

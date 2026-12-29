@@ -270,9 +270,10 @@
   says `coverage_delta` once (null, with `coverage_not_compared`, when the scopes
   differ), and a cycle between layers is not reported resolved by a run that
   looked at less.
-- `delta.baseline_has_coverage_by_file` is the same with and without a server:
-  the published baseline says whether it keeps the coverage by file
-  (`coverage_has_files`).
+- `delta.baseline_has_coverage_by_file` is what the baseline has, not an
+  assumption: the published baseline says whether it keeps the coverage by file
+  (`coverage_has_files`). The baseline of a server keeps only the percentage
+  today, so a run judged with a server says false.
 - A number that does not fit in the field is answered with its range, not only
   "must be a whole number".
 - `gavel judge`, `gavel lint`, `gavel report` and `gavel init` refuse an empty

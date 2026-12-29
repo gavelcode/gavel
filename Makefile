@@ -10,7 +10,7 @@ V1_BUNDLE := /tmp/gavel-openapi-bundled.yaml
 
 CATALOG_DST := core/platform/infrastructure/bazel/catalog/catalog.yaml
 
-.PHONY: openapi-bundle openapi-gen openapi-gen-ts openapi-check clispec-gen clispec-check catalog-sync catalog-check baseline-check e2e e2e-web e2e-server e2e-cli release
+.PHONY: openapi-bundle openapi-gen openapi-gen-ts openapi-check clispec-gen clispec-check catalog-sync catalog-check baseline-check context-map-gen context-map-check context-map-code e2e e2e-web e2e-server e2e-cli release
 
 openapi-bundle:
 	cd apps/web && npx redocly bundle ../../$(V1_SPEC) -o $(V1_BUNDLE)
@@ -51,6 +51,15 @@ baseline-check:
 	done
 	@! grep -c . .gavel/baseline/*/findings .gavel/baseline/*/architecture | grep -v ':0$$' \
 		|| { echo "the baseline accepts findings: correct them in the code"; exit 1; }
+
+context-map-gen:
+	cd tools && go run ./contextmap/cmd/contextmap draw ..
+
+context-map-check:
+	cd tools && go run ./contextmap/cmd/contextmap check ..
+
+context-map-code:
+	cd tools && go run ./contextmap/cmd/contextmap code ..
 
 e2e: e2e-cli e2e-server e2e-web
 

@@ -117,6 +117,9 @@ jobs:
       - name: No accepted findings
         run: make baseline-check
 
+      - name: Context map
+        run: make context-map-check
+
   onboarding:
     strategy:
       fail-fast: false

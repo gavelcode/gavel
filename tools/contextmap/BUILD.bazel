@@ -1,0 +1,34 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "contextmap",
+    srcs = [
+        "check.go",
+        "code.go",
+        "contextmap.go",
+        "draw.go",
+        "parse.go",
+        "run.go",
+        "validate.go",
+    ],
+    importpath = "github.com/usegavel/gavel/tools/contextmap",
+    visibility = ["//visibility:public"],
+    deps = ["@in_gopkg_yaml_v3//:yaml_v3"],
+)
+
+go_test(
+    name = "contextmap_test",
+    srcs = [
+        "check_test.go",
+        "code_test.go",
+        "draw_test.go",
+        "map_test.go",
+        "repository_test.go",
+        "run_test.go",
+    ],
+    deps = [
+        ":contextmap",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

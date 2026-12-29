@@ -97,16 +97,9 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	progress := terminal{log: runner.log, writer: writer, stderr: cmd.ErrOrStderr(), opts: opts.Options, interactive: !opts.JSONOutput && ui.IsTerminal(writer)}
 	result, err := runner.handler.Execute(ctx, command, progress)
 	if err != nil {
-		var unbuilt judgeworkspace.NoTargetBuildsFileError
-		if opts.JSONOutput && errors.As(err, &unbuilt) {
-			if written := outputjson.WriteNoTargetBuilds(writer, unbuilt.File, err.Error()); written != nil {
-				return fmt.Errorf("write the answer for %s: %w", unbuilt.File, written)
-			}
-		}
-		var nobody judgeworkspace.NobodyAnalysesFileError
-		if opts.JSONOutput && errors.As(err, &nobody) {
-			if written := outputjson.WriteNobodyAnalyses(writer, nobody.File, err.Error()); written != nil {
-				return fmt.Errorf("write the answer for %s: %w", nobody.File, written)
+		if opts.JSONOutput {
+			if written := writeFileAnswer(writer, err); written != nil {
+				return written
 			}
 		}
 		return explained(err)
@@ -367,4 +360,20 @@ func archSummaryOf(result judgeworkspace.ProjectResult) render.ArchSummary {
 		Fixed:    result.Delta.FixedViolationsCount,
 		Existing: result.Delta.ExistingViolationsCount,
 	}
+}
+
+func writeFileAnswer(writer io.Writer, err error) error {
+	var unbuilt judgeworkspace.NoTargetBuildsFileError
+	if errors.As(err, &unbuilt) {
+		if written := outputjson.WriteNoTargetBuilds(writer, unbuilt.File, err.Error()); written != nil {
+			return fmt.Errorf("write the answer for %s: %w", unbuilt.File, written)
+		}
+	}
+	var nobody judgeworkspace.NobodyAnalysesFileError
+	if errors.As(err, &nobody) {
+		if written := outputjson.WriteNobodyAnalyses(writer, nobody.File, err.Error()); written != nil {
+			return fmt.Errorf("write the answer for %s: %w", nobody.File, written)
+		}
+	}
+	return nil
 }

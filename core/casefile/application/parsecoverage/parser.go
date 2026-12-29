@@ -8,6 +8,6 @@ type Parser interface {
 
 type SourceCode interface {
 	HoldsFile(workspace, file string) bool
-	DeclaresItselfGenerated(workspace, file string) bool
-	ExecutableLinesOf(workspace, file string) []int
+	DeclaresItselfGenerated(workspace, file string) (bool, error)
+	ExecutableLinesOf(workspace, file string) ([]int, error)
 }

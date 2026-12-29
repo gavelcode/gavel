@@ -95,6 +95,34 @@ func TestExecuteCompletesTheViewWithTheLatestAnalysis(t *testing.T) {
 	assert.Empty(t, found.LatestVerdict, "the finder's own result is not modified")
 }
 
+func TestExecuteSaysWhichBranchTheLatestAnalysisIsOfWhenItIsNotTheFollowedOne(t *testing.T) {
+	found := &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project", DefaultBranch: "main"}
+	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
+		"proj-1": {Branch: "trunk", StandsIn: true, Verdict: "pass", TotalFindings: counted(1)},
+	}}
+	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
+	require.NoError(t, err)
+
+	result, err := getbykey.NewHandler(&fakeProjectKeyGetter{result: found}, analyses).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "trunk", result.AnalysedBranch)
+}
+
+func TestExecuteSaysNothingOfTheBranchWhenTheLatestAnalysisIsOfTheFollowedOne(t *testing.T) {
+	found := &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project", DefaultBranch: "main"}
+	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
+		"proj-1": {Branch: "main", Verdict: "pass", TotalFindings: counted(1)},
+	}}
+	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
+	require.NoError(t, err)
+
+	result, err := getbykey.NewHandler(&fakeProjectKeyGetter{result: found}, analyses).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.AnalysedBranch)
+}
+
 func TestExecuteAnswersEmptyWhenTheProjectHasNoAnalysis(t *testing.T) {
 	found := &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project"}
 	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{}}

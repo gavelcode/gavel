@@ -216,7 +216,7 @@ func TestExecuteAnswersEveryDayWithZeroForAGavelspaceWithoutProjects(t *testing.
 	assert.Equal(t, "2026-03-10", result.Items[6].Date.Format(time.DateOnly))
 }
 
-func TestExecuteAnswersEveryDayWithZeroWhenNoProjectFollowsABranch(t *testing.T) {
+func TestExecuteSaysNothingIsKnownWhenTheProjectsFollowNoBranch(t *testing.T) {
 	world := newFixture(t)
 	world.followed.followed = nil
 
@@ -224,6 +224,9 @@ func TestExecuteAnswersEveryDayWithZeroWhenNoProjectFollowsABranch(t *testing.T)
 
 	require.NoError(t, err)
 	require.Len(t, result.Items, 2)
+	for _, item := range result.Items {
+		assert.Nil(t, item.TotalFindings)
+	}
 	assert.Zero(t, world.finder.calls)
 }
 

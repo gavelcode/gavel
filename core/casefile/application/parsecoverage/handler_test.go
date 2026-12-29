@@ -10,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	"github.com/usegavel/gavel/core/casefile/domain/services"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
@@ -200,6 +201,43 @@ func TestTotalsLanguagesAndFilesAgree(t *testing.T) {
 	assert.Equal(t, cov.CoveredLines, byLanguageCovered)
 	assert.Equal(t, cov.TotalLines, byFileTotal)
 	assert.Equal(t, cov.CoveredLines, byFileCovered)
+}
+
+func TestAFileThatCannotBeReadFailsTheCoverageInsteadOfRaisingIt(t *testing.T) {
+	cause := errors.New("permission denied")
+	query := queryOf(t, parsecoverage.WithSources("/ws", nil))
+
+	for name, code := range map[string]*fakeSourceCode{
+		"whose lines are listed": func() *fakeSourceCode {
+			code := newFakeSourceCode()
+			code.unreadable = map[string]error{"cmd/main.go": cause}
+			return code
+		}(),
+		"that may declare itself generated": func() *fakeSourceCode {
+			code := newFakeSourceCode()
+			code.unreadable = map[string]error{"a.go": cause}
+			return code
+		}(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler := newHandler(&fakeParser{parsed: parsecoverage.Parsed{Files: []parsecoverage.File{withLines("a.go", 1, 1), withoutLines("cmd/main.go")}}}, code)
+
+			_, err := handler.Execute(context.Background(), query)
+
+			require.ErrorIs(t, err, cause)
+		})
+	}
+}
+
+func TestAFileThatIsNotThereIsNotCounted(t *testing.T) {
+	code := newFakeSourceCode()
+	code.unreadable = map[string]error{"cmd/main.go": services.ErrSourceNotThere}
+	query := queryOf(t, parsecoverage.WithSources("/ws", nil))
+
+	result := execute(t, code, query, withLines("a.go", 1, 1), withoutLines("cmd/main.go"))
+
+	assert.Equal(t, 2, result.Evidence.Coverage.TotalLines)
+	assert.Empty(t, result.Evidence.Coverage.UntestedFiles)
 }
 
 func TestAFileWithoutLinesAndWithoutExecutableLinesAddsNothing(t *testing.T) {

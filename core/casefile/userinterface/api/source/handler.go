@@ -73,14 +73,17 @@ func (h *Handler) GetCaseFileSource(ctx context.Context, req gen.GetCaseFileSour
 	case err != nil:
 		return nil, fmt.Errorf("get source: %w", err)
 	}
-	response := gen.GetCaseFileSource200JSONResponse{Content: found.Content}
-	if found.Coverage != nil {
-		response.Coverage = &gen.FileCoverageData{
-			CoveredLines:   toInt32Slice(found.Coverage.Covered),
-			UncoveredLines: toInt32Slice(found.Coverage.Uncovered),
-		}
+	return gen.GetCaseFileSource200JSONResponse{Content: found.Content, Coverage: coverageDataOf(found.Coverage)}, nil
+}
+
+func coverageDataOf(found *getsource.Coverage) *gen.FileCoverageData {
+	if found == nil {
+		return nil
 	}
-	return response, nil
+	return &gen.FileCoverageData{
+		CoveredLines:   toInt32Slice(found.Covered),
+		UncoveredLines: toInt32Slice(found.Uncovered),
+	}
 }
 
 func toInt32Slice(lines []int) []int32 {

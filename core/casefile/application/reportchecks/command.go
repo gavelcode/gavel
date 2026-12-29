@@ -76,11 +76,11 @@ func (c Command) Commit() string    { return c.commit }
 func (c Command) NewOnly() bool     { return c.newOnly }
 func (c Command) PRNumber() int     { return c.prNumber }
 
-const defaultCheckName = "gavel"
+const DefaultCheckName = "gavel"
 
 func (c Command) CheckName() string {
 	if c.checkName == "" {
-		return defaultCheckName
+		return DefaultCheckName
 	}
 	return c.checkName
 }

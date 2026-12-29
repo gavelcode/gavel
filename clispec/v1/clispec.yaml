@@ -339,13 +339,19 @@ commands:
                           description: Findings not present in previous baseline.
                         fixed_count:
                           type: int
-                          description: Findings present in previous baseline but now gone.
+                          nullable: true
+                          description: Findings present in previous baseline but now gone. Omitted when what was fixed is not known (see fixed_unknown_because).
+                        fixed_unknown_because:
+                          type: string
+                          nullable: true
+                          description: Why what was fixed is not known (the analysis is incomplete, or the run is over part of the project). Omitted when it is known.
                         existing_count:
                           type: int
                           description: Findings present in both current and previous.
                         findings_delta:
                           type: int
-                          description: Net change in total findings (positive = regression).
+                          nullable: true
+                          description: Net change in total findings (positive = regression). Omitted when what was fixed is not known.
                         coverage_delta:
                           type: float
                           nullable: true
@@ -354,7 +360,8 @@ commands:
                             Omitted when there was nothing to compare with.
                         violations_delta:
                           type: int
-                          description: Net change in architecture violations.
+                          nullable: true
+                          description: Net change in architecture violations. Omitted when what was fixed is not known.
                         new_violations_count:
                           type: int
                           nullable: true

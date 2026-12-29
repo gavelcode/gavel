@@ -28,8 +28,8 @@ func (lcovOfNothing) CollectCoverage(context.Context, string, []string, []string
 
 type noSourceCode struct{}
 
-func (noSourceCode) PackageOf(_, _ string) (string, bool)       { return "", false }
-func (noSourceCode) ExecutableLines(_, _ string, l []int) []int { return l }
+func (noSourceCode) PackageOf(_, _ string) (string, bool)                { return "", false }
+func (noSourceCode) ExecutableLines(_, _ string, l []int) ([]int, error) { return l, nil }
 
 func TestRun_ADelegatedRunFindsTheNewCodeAgainstTheDefaultBranchOfTheServer(t *testing.T) {
 	server := &judgingServer{hasGate: true, branch: "trunk", judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}

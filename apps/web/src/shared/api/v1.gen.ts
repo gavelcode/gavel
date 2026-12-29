@@ -668,6 +668,7 @@ export interface components {
             key: string;
             name: string;
             default_branch: string;
+            analysed_branch?: string;
             latest_verdict: string;
             judged_by_gate: boolean;
         };
@@ -689,6 +690,7 @@ export interface components {
             key: string;
             name: string;
             default_branch: string;
+            analysed_branch?: string;
             latest_verdict: string;
             judged_by_gate: boolean;
             total_findings: number | null;
@@ -699,6 +701,7 @@ export interface components {
             key: string;
             name: string;
             default_branch: string;
+            analysed_branch?: string;
             latest_verdict: string;
             judged_by_gate: boolean;
             total_findings: number | null;
@@ -819,6 +822,7 @@ export interface components {
             status: string;
             source: string;
             commit_sha: string;
+            branch: string;
             project_key: string;
             casefile_id: string;
         };
@@ -832,6 +836,7 @@ export interface components {
         FindingsDay: {
             day: string;
             total_findings: number | null;
+            former_branches?: string[];
         };
         Baseline: {
             branch?: string;

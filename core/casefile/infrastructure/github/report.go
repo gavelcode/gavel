@@ -152,7 +152,9 @@ func summaryOf(report reportchecks.Report, limit int) string {
 		case project.NotJudged:
 		case project.Absolute:
 		case project.Compared:
-			fixed = fmt.Sprintf("%d", project.Fixed)
+			if project.WhyFixedUnknown == "" {
+				fixed = fmt.Sprintf("%d", project.Fixed)
+			}
 			fresh = fmt.Sprintf("%d", project.New)
 		default:
 			fresh = fmt.Sprintf("%d", project.New)

@@ -273,7 +273,14 @@ components:
           type: string
         default_branch:
           type: string
-          description: The branch the project follows. Its latest verdict is the one of this branch.
+          description: The branch the project follows. Its latest verdict is the one of this branch unless `analysed_branch` says otherwise.
+        analysed_branch:
+          type: string
+          description: |
+            The branch `latest_verdict` is about, only
+            when it is not `default_branch`: after a change of default branch
+            the former one stands in until the new one has a run. Absent when
+            it is about `default_branch`.
         latest_verdict:
           type: string
         judged_by_gate:

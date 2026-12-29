@@ -735,6 +735,32 @@ func TestExecuteExtractsArchIDsFromEvidence(t *testing.T) {
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 }
 
+func TestExecuteCountsTheViolationsByIdentityNotByFile(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp"})
+	now := time.Now().UTC()
+	content, err := architecture.NewContent([]architecture.Violation{
+		mustViolation(t, "layer", "api", "domain", "a.go imports domain"),
+		mustViolation(t, "layer", "api", "domain", "b.go imports domain"),
+		mustViolation(t, "layer", "web", "domain", "c.go imports domain"),
+	})
+	require.NoError(t, err)
+	archEv, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, now)
+	require.NoError(t, err)
+	require.NoError(t, caseF.AddEvidence(archEv, now))
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
+
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.Counters.ViolationsCount)
+}
+
 func mustViolation(t *testing.T, rule, sourcePkg, targetPkg, message string) architecture.Violation {
 	t.Helper()
 	v, err := architecture.NewViolation(rule, sourcePkg, targetPkg, message)

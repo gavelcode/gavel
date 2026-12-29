@@ -1,6 +1,12 @@
 package listserverruns
 
-import "github.com/usegavel/gavel/core/platform/application/figures"
+import (
+	"fmt"
+
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/platform/application/figures"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+)
 
 type Direction string
 
@@ -21,9 +27,9 @@ type Trend struct {
 	FindingsDirection Direction
 }
 
-func trendOf(runs []RunView) Trend {
+func trendOf(runs []RunView) (Trend, error) {
 	if len(runs) == 0 {
-		return Trend{}
+		return Trend{}, nil
 	}
 	newest := runs[0]
 	oldest := runs[len(runs)-1]
@@ -44,12 +50,19 @@ func trendOf(runs []RunView) Trend {
 			trend.Passed++
 		}
 	}
-	if newest.CoveragePercent != nil && oldest.CoveragePercent != nil {
-		change := *newest.CoveragePercent - *oldest.CoveragePercent
+	latestCoverage, err := coverageOf(newest)
+	if err != nil {
+		return Trend{}, err
+	}
+	earliestCoverage, err := coverageOf(oldest)
+	if err != nil {
+		return Trend{}, err
+	}
+	if change, known := latestCoverage.ChangeFrom(earliestCoverage); known {
 		trend.CoverageChange = &change
 		trend.CoverageDirection = directionOf(change)
 	}
-	return trend
+	return trend, nil
 }
 
 func measuredEnds(runs []RunView) (latest, earliest *int, measured bool) {
@@ -73,4 +86,22 @@ func directionOf(change float64) Direction {
 		return Worsening
 	}
 	return Steady
+}
+
+func coverageOf(run RunView) (standing.Coverage, error) {
+	if run.CoveragePercent == nil {
+		return standing.Unmeasured(), nil
+	}
+	measured, err := standing.NewCoverage(*run.CoveragePercent, nil)
+	if err != nil {
+		return standing.Coverage{}, fmt.Errorf("the coverage the server answered for run %s cannot be read: %w", run.CommitSHA, err)
+	}
+	if run.Scope == nil {
+		return measured, nil
+	}
+	scope, err := projectvo.ParseScope(run.Scope.Pattern, run.Scope.Excludes)
+	if err != nil {
+		return standing.Coverage{}, fmt.Errorf("the scope the server answered for run %s cannot be read: %w", run.CommitSHA, err)
+	}
+	return measured.MeasuredOver(scope), nil
 }

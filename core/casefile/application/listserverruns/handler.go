@@ -53,7 +53,11 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("list runs: %w", refusedBy(err))
 	}
-	return Result{Branch: branch, AllBranches: query.AllBranches(), Runs: runs, Trend: trendOf(runs), Notes: notesOf(project, runs)}, nil
+	trend, err := trendOf(runs)
+	if err != nil {
+		return Result{}, fmt.Errorf("work out the trend of the runs of %s: %w", project, err)
+	}
+	return Result{Branch: branch, AllBranches: query.AllBranches(), Runs: runs, Trend: trend, Notes: notesOf(project, runs)}, nil
 }
 
 func (h *Handler) keyOf(ctx context.Context, project string) string {

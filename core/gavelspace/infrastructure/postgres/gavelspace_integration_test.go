@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
@@ -30,6 +31,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
+	projectgetfollowedbranches "github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	projectgetsummaries "github.com/usegavel/gavel/core/project/application/getsummaries"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -317,7 +319,7 @@ func TestGetHandlerAnswersWithTheKeyNameAndLatestVerdictOfEachProjectOrderedByNa
 	insertCaseFileWithPassingVerdict(t, testDB, judged.ID(), "sha-pass")
 	handler := gsget.NewHandler(
 		gspostgres.NewGavelspaceFinder(testDB),
-		projectrefs.New(projectgetsummaries.NewHandler(projectpostgres.NewProjectFinder(testDB), projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(testDB))))),
+		projectrefs.New(projectgetsummaries.NewHandler(projectpostgres.NewProjectFinder(testDB), projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(testDB), followedbranches.New(projectgetfollowedbranches.NewHandler(projectpostgres.NewProjectFinder(testDB))))))),
 	)
 	query, err := gsget.NewQuery(testTenantID.String(), "verdict-test")
 	require.NoError(t, err)

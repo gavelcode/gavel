@@ -97,10 +97,13 @@ func (r *CaseFileRepository) ReplaceEarlierRuns(_ context.Context, judged casefi
 	}
 	kept := r.byID[winner]
 	for storedID, other := range r.byID {
-		if storedID == winner || !isJudgedRunOfTheSameName(other, judged) {
+		if storedID == winner || !isRunOfTheSameName(other, judged) {
 			continue
 		}
 		kept.TakeSightingOfItsCommit(other.CommitSeenAt())
+		if _, otherJudged := other.Verdict(); !otherJudged {
+			continue
+		}
 		delete(r.byID, storedID)
 		delete(r.opened, storedID)
 		delete(r.order, storedID)
@@ -139,6 +142,10 @@ func isJudgedRunOfTheSameName(other, judged casefileagg.CaseFile) bool {
 	if _, isJudged := other.Verdict(); !isJudged {
 		return false
 	}
+	return isRunOfTheSameName(other, judged)
+}
+
+func isRunOfTheSameName(other, judged casefileagg.CaseFile) bool {
 	return other.TenantID().Equal(judged.TenantID()) && other.ProjectID().Equal(judged.ProjectID()) &&
 		other.CommitSHA() == judged.CommitSHA() && other.Branch() == judged.Branch() && other.IsAbsolute() == judged.IsAbsolute()
 }

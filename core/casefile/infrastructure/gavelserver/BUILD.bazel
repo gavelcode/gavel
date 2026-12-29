@@ -17,6 +17,7 @@ go_library(
         "//core/casefile/application/listserverruns",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/preparegate",
+        "//core/casefile/application/runscope",
         "//core/casefile/application/savesource",
         "//core/casefile/application/sendtoserver",
         "//core/casefile/domain/valueobjects/evidence",

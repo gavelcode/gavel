@@ -8,6 +8,7 @@ go_library(
         "executable_changes.go",
         "first_baseline_of.go",
         "judging_policies.go",
+        "source_errors.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/services",
     visibility = ["//visibility:public"],

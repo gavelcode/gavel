@@ -60,6 +60,14 @@ func (r ProjectResult) CoverageMeasured() bool {
 	return r.Judged() && !r.CoverageSkipped && !r.NoCoverageData
 }
 
+func (r ProjectResult) MeasuredCoverage() *float64 {
+	if !r.CoverageMeasured() {
+		return nil
+	}
+	percent := r.CoveragePercent
+	return &percent
+}
+
 func (r ProjectResult) WithoutQualityGate() bool {
 	subtypes := make([]string, 0, len(r.Rulings))
 	for _, ruling := range r.Rulings {
@@ -72,8 +80,6 @@ func (r ProjectResult) WithoutQualityGate() bool {
 func (r ProjectResult) AnalysisIncomplete() bool { return len(r.ToolFailures) > 0 }
 
 func (r ProjectResult) NobodyLooked() bool { return len(r.ReportedTools) == 0 }
-
-const catalogProvenance = "catalog"
 
 func (r ProjectResult) FindingStatus(fingerprint string) string {
 	if !r.Delta.HasPreviousFindings {
@@ -117,10 +123,6 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 		stored.CoveragePercent = &coverage
 	}
 	for _, found := range r.Findings {
-		provenance := found.Provenance
-		if provenance == "" {
-			provenance = catalogProvenance
-		}
 		stored.Findings = append(stored.Findings, storedverdicts.Finding{
 			Tool:        found.Tool,
 			RuleID:      found.RuleID,
@@ -130,7 +132,7 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 			Message:     found.Message,
 			Fingerprint: found.FingerprintID,
 			Status:      r.FindingStatus(found.FingerprintID),
-			Provenance:  provenance,
+			Provenance:  evidencedto.ProvenanceName(found.Provenance),
 		})
 	}
 	for _, violation := range r.Violations {
@@ -144,10 +146,11 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 	}
 	if r.Delta.HasPrevious || r.Delta.HasArchPrevious {
 		stored.Delta = &storedverdicts.Delta{
-			HasPrevious:   r.Delta.HasPreviousFindings,
-			NewCount:      r.Delta.NewCount,
-			FixedCount:    r.Delta.FixedCount,
-			ExistingCount: r.Delta.ExistingCount,
+			HasPrevious:     r.Delta.HasPreviousFindings,
+			NewCount:        r.Delta.NewCount,
+			FixedCount:      r.Delta.FixedCount,
+			WhyFixedUnknown: r.Delta.WhyFixedUnknown,
+			ExistingCount:   r.Delta.ExistingCount,
 		}
 	}
 	return stored

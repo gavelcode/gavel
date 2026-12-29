@@ -196,3 +196,13 @@ func TestPatchContentMergeJoinsTheUncoveredFiles(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a.go", "b.go"}, merged.(coverage.PatchContent).UncoveredFiles())
 }
+
+func TestPatchContentIsMeasuredOnlyWhenSomeLineCanBeCovered(t *testing.T) {
+	none, err := coverage.NewPatchContent(0, 0)
+	require.NoError(t, err)
+	some, err := coverage.NewPatchContent(0, 3)
+	require.NoError(t, err)
+
+	assert.False(t, none.Measured())
+	assert.True(t, some.Measured())
+}

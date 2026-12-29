@@ -67,6 +67,20 @@ func TestRefsOfAsksTheProjectContextOnceAndKeepsItsOrder(t *testing.T) {
 	assert.Equal(t, []string{second, first}, finder.asked)
 }
 
+func TestRefsOfSayWhichBranchTheVerdictIsOfWhenItIsAFormerOne(t *testing.T) {
+	former, followed := uuid.NewString(), uuid.NewString()
+	finder := &fakeFinder{summaries: []list.ProjectSummary{{ID: former, Key: "core", DefaultBranch: "main"}, {ID: followed, Key: "web", DefaultBranch: "main"}}}
+
+	refs, err := resolver(finder, fakeAnalyses{
+		former:   {Branch: "master", StandsIn: true, Verdict: "pass"},
+		followed: {Branch: "main", Verdict: "pass"},
+	}).RefsOf(context.Background(), testTenant, []string{former, followed})
+
+	require.NoError(t, err)
+	assert.Equal(t, "master", refs[0].AnalysedBranch)
+	assert.Empty(t, refs[1].AnalysedBranch)
+}
+
 func TestRefsOfReportsAFailure(t *testing.T) {
 	boom := errors.New("down")
 

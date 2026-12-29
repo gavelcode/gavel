@@ -25,7 +25,6 @@ const (
 	jsonContentType   = "application/json"
 	requestTimeout    = 30 * time.Second
 	commentMarker     = "<!-- gavel-report -->"
-	defaultCheckName  = "gavel"
 
 	maxAnnotationsPerRequest = 50
 	commentsPerPage          = 100
@@ -230,7 +229,7 @@ func (p *Publisher) request(ctx context.Context, method, endpoint string, payloa
 }
 
 func (p *Publisher) UpsertComment(ctx context.Context, prNumber int, report reportchecks.Report) error {
-	marker := markerOf(report.Name)
+	marker := markerOf(report)
 	fullBody := marker + "\n" + summaryOf(report, maxCommentBytes-len(marker)-1)
 	existing, err := p.findComment(ctx, prNumber, marker)
 	if err != nil {
@@ -323,9 +322,9 @@ type commentResponse struct {
 	Body string `json:"body"`
 }
 
-func markerOf(checkName string) string {
-	if checkName == "" || checkName == defaultCheckName {
+func markerOf(report reportchecks.Report) string {
+	if report.HasDefaultName() {
 		return commentMarker
 	}
-	return "<!-- gavel-report:" + url.PathEscape(checkName) + " -->"
+	return "<!-- gavel-report:" + url.PathEscape(report.Name) + " -->"
 }

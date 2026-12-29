@@ -2,6 +2,7 @@ import { projectPath } from "@/entities/project/path";
 import { Link } from "react-router-dom";
 import type { ProjectRef } from "@/entities/gavelspace/model";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
+import { branchNoteOf } from "@/entities/project/branch-note";
 import { Card } from "@/shared/ui/card";
 import { cn } from "@/shared/lib/utils";
 
@@ -31,6 +32,11 @@ export function ProjectStrip({ projects }: ProjectStripProps) {
                 <VerdictBadge outcome={p.latestVerdict} judgedByGate={p.judgedByGate} />
               </div>
               <div className="mt-1 font-mono text-2xs text-muted-foreground">{p.key}</div>
+              {p.analysedBranch !== null && (
+                <div data-testid="project-strip-branch" className="mt-1 text-2xs text-muted-foreground">
+                  {branchNoteOf(p.defaultBranch, p.analysedBranch)}
+                </div>
+              )}
             </Card>
           </Link>
         );

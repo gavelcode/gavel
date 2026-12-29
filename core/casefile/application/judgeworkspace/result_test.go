@@ -43,7 +43,7 @@ func TestTheStoredVerdictKeepsWhatAReportNeeds(t *testing.T) {
 		},
 		Violations: []evidencedto.Violation{violation},
 		Delta: judgeworkspace.Delta{
-			HasPrevious: true, HasPreviousFindings: true, NewCount: 1, FixedCount: 2, ExistingCount: 1, NewFingerprints: map[string]bool{"fresh": true},
+			HasPrevious: true, HasPreviousFindings: true, NewCount: 1, FixedCount: 2, WhyFixedUnknown: "the analysis is incomplete", ExistingCount: 1, NewFingerprints: map[string]bool{"fresh": true},
 			HasArchPrevious: true, NewViolationIDs: map[string]bool{violation.ID(): true},
 		},
 	}
@@ -62,7 +62,7 @@ func TestTheStoredVerdictKeepsWhatAReportNeeds(t *testing.T) {
 		{Tool: "revive", RuleID: "r", Severity: "warning", FilePath: "b.go", Line: 4, Message: "n", Fingerprint: "old", Status: "existing", Provenance: "bridge"},
 	}, stored.Findings)
 	assert.Equal(t, []storedverdicts.Violation{{Rule: "deny", SourcePkg: "a", TargetPkg: "b", Message: "forbidden", Status: "new"}}, stored.Violations)
-	assert.Equal(t, &storedverdicts.Delta{HasPrevious: true, NewCount: 1, FixedCount: 2, ExistingCount: 1}, stored.Delta)
+	assert.Equal(t, &storedverdicts.Delta{HasPrevious: true, NewCount: 1, FixedCount: 2, WhyFixedUnknown: "the analysis is incomplete", ExistingCount: 1}, stored.Delta)
 }
 
 func TestTheStoredVerdictHasNoCoverageWhenNoneWasMeasured(t *testing.T) {
@@ -162,4 +162,17 @@ func TestAProjectThatWasNotJudgedHasNoCoverageMeasured(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAProjectSaysItsMeasuredCoverageAndNothingWhenNobodyMeasuredIt(t *testing.T) {
+	zero := judgeworkspace.ProjectResult{Name: "core", CoveragePercent: 0}.MeasuredCoverage()
+	quick := judgeworkspace.ProjectResult{Name: "core", CoveragePercent: 80, CoverageSkipped: true}.MeasuredCoverage()
+	noData := judgeworkspace.ProjectResult{Name: "core", NoCoverageData: true}.MeasuredCoverage()
+	notJudged := judgeworkspace.ProjectResult{Name: "core", CoveragePercent: 80, NotJudged: "nothing to judge"}.MeasuredCoverage()
+
+	require.NotNil(t, zero)
+	assert.Zero(t, *zero)
+	assert.Nil(t, quick)
+	assert.Nil(t, noData)
+	assert.Nil(t, notJudged)
 }

@@ -401,3 +401,20 @@ func TestCoverageChangeSaysWhyItIsNotKnown(t *testing.T) {
 	assert.Equal(t, "the baseline measured another scope", other.WhyCoverageChangeIsUnknown())
 	assert.Equal(t, "the baseline has no coverage", without.WhyCoverageChangeIsUnknown())
 }
+
+func TestAComparisonSaysWhetherWhatWasFixedIsKnownAndWhyNot(t *testing.T) {
+	reference, current := referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation()
+
+	whole := comparison.Between(reference, current)
+	partial := comparison.Between(reference, current, comparison.OverPartOfTheProject())
+	incomplete := comparison.Between(reference, current.OfAnIncompleteAnalysis())
+	both := comparison.Between(reference, current.OfAnIncompleteAnalysis(), comparison.OverPartOfTheProject())
+
+	assert.True(t, whole.ResolvedAreKnown())
+	assert.Empty(t, whole.WhyResolvedAreUnknown())
+	assert.False(t, partial.ResolvedAreKnown())
+	assert.Equal(t, "the run is over part of the project", partial.WhyResolvedAreUnknown())
+	assert.False(t, incomplete.ResolvedAreKnown())
+	assert.Equal(t, "the analysis is incomplete", incomplete.WhyResolvedAreUnknown())
+	assert.Equal(t, "the analysis is incomplete", both.WhyResolvedAreUnknown())
+}

@@ -125,6 +125,20 @@ func TestGetGavelspace_ReturnsDetail(t *testing.T) {
 	assert.Equal(t, "trunk", jsonResp.Projects[0].DefaultBranch)
 }
 
+func TestGetGavelspace_SaysWhichBranchTheVerdictOfAProjectIsOfWhenItIsAFormerOne(t *testing.T) {
+	detail := testDetail()
+	detail.Projects[0].AnalysedBranch = "master"
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{detail: detail})
+
+	resp, err := handler.GetGavelspace(authContext(), gen.GetGavelspaceRequestObject{Name: "gavel"})
+
+	require.NoError(t, err)
+	jsonResp, ok := resp.(gen.GetGavelspace200JSONResponse)
+	require.True(t, ok, "expected 200 JSON response, got %T", resp)
+	require.NotNil(t, jsonResp.Projects[0].AnalysedBranch)
+	assert.Equal(t, "master", *jsonResp.Projects[0].AnalysedBranch)
+}
+
 func TestGetGavelspace_NotFoundReturns404WithTheText(t *testing.T) {
 	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{err: errNotFound})
 

@@ -39,6 +39,21 @@ func TestGetFindingsHistory_AnswersTheSevenDaysEndingTodayByDefault(t *testing.T
 	assert.Equal(t, 7, *answer.Items[6].TotalFindings)
 }
 
+func TestGetFindingsHistory_SaysWhichFormerBranchesStandInOnADay(t *testing.T) {
+	finder := &fakeHistoryFinder{former: map[int][]string{1: {"master"}}}
+
+	resp, err := newHistoryHandler(finder).GetFindingsHistory(authContext(), gen.GetFindingsHistoryRequestObject{
+		Params: gen.GetFindingsHistoryParams{Gavelspace: "core"},
+	})
+
+	require.NoError(t, err)
+	answer, isOK := resp.(gen.GetFindingsHistory200JSONResponse)
+	require.True(t, isOK, "expected 200 response, got %T", resp)
+	assert.Nil(t, answer.Items[0].FormerBranches)
+	require.NotNil(t, answer.Items[1].FormerBranches)
+	assert.Equal(t, []string{"master"}, *answer.Items[1].FormerBranches)
+}
+
 func TestGetFindingsHistory_HonoursTheDaysRequested(t *testing.T) {
 	handler := newHistoryHandler(&fakeHistoryFinder{})
 	days := 90

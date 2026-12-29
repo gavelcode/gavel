@@ -48,10 +48,11 @@ type violationFile struct {
 }
 
 type deltaFile struct {
-	HasPrevious   bool `json:"has_previous"`
-	NewCount      int  `json:"new_count"`
-	FixedCount    int  `json:"fixed_count"`
-	ExistingCount int  `json:"existing_count"`
+	HasPrevious     bool   `json:"has_previous"`
+	NewCount        int    `json:"new_count"`
+	FixedCount      int    `json:"fixed_count"`
+	WhyFixedUnknown string `json:"fixed_unknown_because,omitempty"`
+	ExistingCount   int    `json:"existing_count"`
 }
 
 type toolFailureFile struct {

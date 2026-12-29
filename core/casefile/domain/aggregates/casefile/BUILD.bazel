@@ -45,7 +45,6 @@ go_test(
         "evidence_test.go",
         "offer_to_baseline_test.go",
         "resolution_test.go",
-        "unsaved_evidences_test.go",
         "what_may_become_the_baseline_test.go",
         "what_was_looked_at_test.go",
     ],

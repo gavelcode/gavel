@@ -2,7 +2,6 @@ package evidencedto
 
 import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 )
 
 type mergeKey struct {
@@ -54,14 +53,7 @@ func keyOf(held Evidence) (mergeKey, bool) {
 
 func distinctFindings(evidences []Evidence) []Evidence {
 	for index, each := range evidences {
-		if len(each.Findings) < 2 {
-			continue
-		}
-		converted, err := toDomainFindings(each.Findings)
-		if err != nil {
-			continue
-		}
-		evidences[index].Findings = fromDomainFindings(finding.Distinct(converted))
+		evidences[index].Findings = distinct(each.Findings)
 	}
 	return evidences
 }

@@ -185,3 +185,18 @@ func TestAScopeIsTheSameAsAnotherWhenPatternAndExcludesAreTheSameInAnyOrder(t *t
 	assert.False(t, scopeOf("//app/...").Equal(scopeOf("//app/...", "//app/a/...")))
 	assert.False(t, scopeOf("//app/...", "//app/a/...").Equal(scopeOf("//app/...", "//app/b/...")))
 }
+
+func TestParseScopeReadsThePatternAndItsExcludes(t *testing.T) {
+	scope, err := valueobjects.ParseScope("//core/...", []string{"//core/gen/..."})
+
+	require.NoError(t, err)
+	assert.Equal(t, "//core/...", scope.Pattern().String())
+	require.Len(t, scope.Excludes(), 1)
+}
+
+func TestParseScopeRefusesWhatIsNotAPatternOrAnExcludeOutsideIt(t *testing.T) {
+	_, err := valueobjects.ParseScope("", nil)
+	require.Error(t, err)
+	_, err = valueobjects.ParseScope("//core/...", []string{"//apps/..."})
+	require.Error(t, err)
+}

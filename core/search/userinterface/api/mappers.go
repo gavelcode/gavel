@@ -14,18 +14,18 @@ const (
 
 func resultFromQuery(result find.SearchResult) gen.SearchResult {
 	title, subtitle := textOf(result)
-	mapped := gen.SearchResult{
+	var caseFileID *string
+	if result.CaseFileID != "" {
+		caseFileID = &result.CaseFileID
+	}
+	return gen.SearchResult{
 		Type:       gen.SearchResultType(result.Type),
 		Id:         result.ID,
 		Title:      title,
 		Subtitle:   subtitle,
 		ProjectKey: result.ProjectKey,
+		CaseFileId: caseFileID,
 	}
-	if result.CaseFileID != "" {
-		caseFileID := result.CaseFileID
-		mapped.CaseFileId = &caseFileID
-	}
-	return mapped
 }
 
 func textOf(result find.SearchResult) (title, subtitle string) {

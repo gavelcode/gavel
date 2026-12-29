@@ -145,7 +145,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	projectQuery := projectpostgres.NewProjectFinder(dbConn)
 	caseFileQuery := casefilepostgres.NewCaseFileFinder(dbConn)
 	findingQuery := casefilepostgres.NewFindingFinder(dbConn)
-	analyses := projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn)))
+	analyses := projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn), followedbranches.New(projectgetfollowedbranches.NewHandler(projectQuery))))
 	baselines := casefilepostgres.NewBaselineRepository(dbConn)
 	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(dbConn)))
 	projectIDs := projectgetid.NewHandler(projectQuery)

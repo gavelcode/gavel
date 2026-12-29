@@ -115,3 +115,33 @@ func TestACoverageSaysWhetherItHasTheDetailByFile(t *testing.T) {
 	assert.True(t, plain.KnownToHaveFiles().HasFiles(), "a coverage that was told to have its files elsewhere says so")
 	assert.False(t, standing.Unmeasured().KnownToHaveFiles().HasFiles(), "nobody measured it, so there is no detail")
 }
+
+func measuredAt(t *testing.T, percent float64) standing.Coverage {
+	t.Helper()
+	coverage, err := standing.NewCoverage(percent, nil)
+	require.NoError(t, err)
+	return coverage
+}
+
+func TestTheChangeOfCoverageIsRoundedAndNeedsBothMeasured(t *testing.T) {
+	change, known := measuredAt(t, 80).ChangeFrom(measuredAt(t, 79.9))
+	assert.True(t, known)
+	assert.Equal(t, 0.1, change)
+
+	_, known = measuredAt(t, 80).ChangeFrom(standing.Unmeasured())
+	assert.False(t, known)
+	_, known = standing.Unmeasured().ChangeFrom(measuredAt(t, 80))
+	assert.False(t, known)
+}
+
+func TestTheChangeOfCoverageIsUnknownAcrossAnotherScope(t *testing.T) {
+	same := measuredAt(t, 90).MeasuredOver(scopeOf(t, "//core/..."))
+
+	_, knownOverTheSame := same.ChangeFrom(measuredAt(t, 60).MeasuredOver(scopeOf(t, "//core/...")))
+	_, knownOverAnother := same.ChangeFrom(measuredAt(t, 60).MeasuredOver(scopeOf(t, "//apps/...")))
+	_, knownWithoutScope := same.ChangeFrom(measuredAt(t, 60))
+
+	assert.True(t, knownOverTheSame)
+	assert.False(t, knownOverAnother)
+	assert.True(t, knownWithoutScope, "a coverage that does not say its scope is not refused")
+}

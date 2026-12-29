@@ -302,6 +302,26 @@ func TestWrite_IncludesViolations(t *testing.T) {
 	assert.Equal(t, "domain", first["target_pkg"])
 }
 
+func TestWrite_DoesNotSayHowManyWereFixedWhenItIsNotKnown(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{
+		Name: "backend", Verdict: "pass",
+		Delta: judgeworkspace.Delta{HasPrevious: true, HasPreviousFindings: true, NewCount: 3, ExistingCount: 4, WhyFixedUnknown: "the run is over part of the project"},
+	}}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	delta := got["projects"].([]any)[0].(map[string]any)["delta"].(map[string]any)
+	assert.NotContains(t, delta, "fixed_count")
+	assert.NotContains(t, delta, "fixed_violations_count")
+	assert.NotContains(t, delta, "findings_delta", "new minus fixed is not known when what was fixed is not")
+	assert.NotContains(t, delta, "violations_delta")
+	assert.Equal(t, "the run is over part of the project", delta["fixed_unknown_because"])
+	assert.Equal(t, float64(3), delta["new_count"])
+}
+
 func TestWrite_IncludesDelta(t *testing.T) {
 	var buf bytes.Buffer
 	results := []judgeworkspace.ProjectResult{

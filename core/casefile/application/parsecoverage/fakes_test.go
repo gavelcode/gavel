@@ -23,16 +23,19 @@ type fakeSourceCode struct {
 	executable map[string][]int
 	notSource  map[string]bool
 	held       map[string]bool
+	unreadable map[string]error
 	reads      []string
 }
 
 func (c *fakeSourceCode) HoldsFile(_, file string) bool { return c.held[file] }
 
-func (c *fakeSourceCode) DeclaresItselfGenerated(_, file string) bool { return c.notSource[file] }
+func (c *fakeSourceCode) DeclaresItselfGenerated(_, file string) (bool, error) {
+	return c.notSource[file], c.unreadable[file]
+}
 
-func (c *fakeSourceCode) ExecutableLinesOf(_, file string) []int {
+func (c *fakeSourceCode) ExecutableLinesOf(_, file string) ([]int, error) {
 	c.reads = append(c.reads, file)
-	return c.executable[file]
+	return c.executable[file], c.unreadable[file]
 }
 
 func newFakeSourceCode() *fakeSourceCode {

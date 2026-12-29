@@ -197,7 +197,7 @@ func TestVerdictOfReportsAFailure(t *testing.T) {
 	require.ErrorIs(t, err, cause)
 }
 
-func TestVerdictOfDoesNotShowAsMetARulingThatWasNotEvaluatedOrReadPartOfTheFiles(t *testing.T) {
+func TestVerdictOfDoesNotShowAsMetARulingThatWasNotEvaluatedOrIncompleteButShowsAsMetTheConditionMeasuredAndMet(t *testing.T) {
 	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
 	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
 		commit: {CaseFileID: "run-9", Outcome: "pass", Rulings: []latestverdicts.Ruling{
@@ -218,7 +218,7 @@ func TestVerdictOfDoesNotShowAsMetARulingThatWasNotEvaluatedOrReadPartOfTheFiles
 	for _, condition := range gate.Conditions {
 		states = append(states, condition.State)
 	}
-	assert.Equal(t, []string{"not_evaluated", "incomplete", "passed", "incomplete"}, states)
+	assert.Equal(t, []string{"not_evaluated", "incomplete", "passed", "passed"}, states)
 }
 
 func TestVerdictsOfSaysWhichCaseFileEachVerdictCameFrom(t *testing.T) {

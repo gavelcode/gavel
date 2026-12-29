@@ -15,6 +15,7 @@ linters:
     - depguard
     - errname
     - errorlint
+    - exhaustruct
     - fatcontext
     - forbidigo
     - gochecknoinits
@@ -34,6 +35,9 @@ linters:
     - thelper
     - wrapcheck
   settings:
+    exhaustruct:
+      include:
+        - 'github\.com/usegavel/gavel/core/platform/userinterface/api/gen\..*'
     mnd:
       ignored-numbers:
         - "0"
@@ -147,6 +151,9 @@ linters:
         - error-nil
   exclusions:
     rules:
+      - path: (_test\.go|/test/|/testkit/)
+        linters:
+          - exhaustruct
       - path: (_test\.go|/cmd/|/test/|/testkit/)
         linters:
           - forbidigo

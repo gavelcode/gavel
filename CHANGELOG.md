@@ -240,6 +240,15 @@
   imported and cannot be read (not one that does not exist) stops `init`
   instead of writing the registry lines again, and `validate` says it cannot
   read it instead of saying the registry is not set.
+- **Fixed: what was fixed is not said to be zero when it is not known, a tool
+  that analysed only part is a warning in the SARIF export, and a file that
+  cannot be read no longer raises the coverage.** When the analysis is
+  incomplete or the run is over part of the project, `judge` does not know what
+  was fixed: the text says why, `fixed_count` is absent in the JSON next to
+  `fixed_unknown_because`, and the GitHub table shows a dash. `--output-sarif`
+  exports a tool that analysed only part as `executionSuccessful: true` with a
+  warning notification. A source file that exists but cannot be read fails the
+  coverage instead of leaving its lines out, and lines count from 1.
 
 - **Fixed: one answer about the pull request, and a server that fails on one
   project no longer hides the others.** The warning of a checkout without a
@@ -644,6 +653,14 @@
   person who is not of the organization is `member not found` (or `user not
   found` when changing a person) and a taken email is `email already in use`
   over HTTP, as in `gavel-server`.
+- **Fixed: a run says whether its analysis was incomplete, and the history
+  and the latest analysis follow the branch that stands in after a change of
+  default.** The detail of a run has `incomplete`. For one rule, the findings,
+  the history of findings and the latest analysis show the former default
+  branch until the new one has a run; a day or a project never analysed is
+  `null` in the history, and `0` only for a gavelspace without projects. The
+  trend of coverage of the runs of a project no longer subtracts percentages
+  measured over different scopes.
 
 - **A request that cannot be read is told in the words of the contract.**
   A body or a parameter of the wrong kind says the field and what was

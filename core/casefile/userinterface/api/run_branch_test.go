@@ -48,10 +48,12 @@ type goSources struct{}
 
 func (goSources) HoldsFile(string, string) bool { return false }
 
-func (goSources) DeclaresItselfGenerated(string, string) bool    { return false }
-func (goSources) ExecutableLinesOf(string, string) []int         { return nil }
-func (goSources) PackageOf(_, file string) (string, bool)        { return path.Dir(file), true }
-func (goSources) ExecutableLines(_, _ string, lines []int) []int { return lines }
+func (goSources) DeclaresItselfGenerated(string, string) (bool, error) { return false, nil }
+func (goSources) ExecutableLinesOf(string, string) ([]int, error)      { return nil, nil }
+func (goSources) PackageOf(_, file string) (string, bool)              { return path.Dir(file), true }
+func (goSources) ExecutableLines(_, _ string, lines []int) ([]int, error) {
+	return lines, nil
+}
 
 type measuredCoverage struct{ data []byte }
 

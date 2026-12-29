@@ -85,19 +85,7 @@ type CoverageScope struct {
 }
 
 func (published CoverageScope) scope() (projectvo.Scope, error) {
-	pattern, err := projectvo.NewTargetPattern(published.Pattern)
-	if err != nil {
-		return projectvo.Scope{}, fmt.Errorf("pattern %q: %w", published.Pattern, err)
-	}
-	excludes := make([]projectvo.TargetPattern, 0, len(published.Excludes))
-	for _, each := range published.Excludes {
-		exclude, err := projectvo.NewTargetPattern(each)
-		if err != nil {
-			return projectvo.Scope{}, fmt.Errorf("exclude %q: %w", each, err)
-		}
-		excludes = append(excludes, exclude)
-	}
-	scope, err := projectvo.NewScope(pattern, excludes)
+	scope, err := projectvo.ParseScope(published.Pattern, published.Excludes)
 	if err != nil {
 		return projectvo.Scope{}, fmt.Errorf("read the scope: %w", err)
 	}

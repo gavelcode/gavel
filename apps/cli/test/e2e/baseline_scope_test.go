@@ -17,7 +17,8 @@ type judgedDelta struct {
 	CoverageDelta    *float64 `json:"coverage_delta"`
 	NewViolations    int      `json:"new_violations_count"`
 	FixedViolations  int      `json:"fixed_violations_count"`
-	FixedCount       int      `json:"fixed_count"`
+	FixedCount       *int     `json:"fixed_count"`
+	WhyFixedUnknown  string   `json:"fixed_unknown_because"`
 	NewCount         int      `json:"new_count"`
 	ExistingCount    int      `json:"existing_count"`
 	ViolationsChange int      `json:"violations_delta"`
@@ -76,7 +77,8 @@ func TestJudge_AnIncompleteAnalysisDoesNotRemoveTheFindingsTheBaselineAccepted(t
 	assert.True(t, incomplete.AnalysisIncomplete, "stdout: %s", incompleteRun.Stdout)
 	assert.Equal(t, string(accepted), string(afterIncomplete), "what the run did not analyse is unknown, not fixed")
 	require.NotNil(t, incomplete.Delta)
-	assert.Zero(t, incomplete.Delta.FixedCount)
+	assert.Nil(t, incomplete.Delta.FixedCount, "what was fixed is not known, so it is not said to be zero")
+	assert.Equal(t, "the analysis is incomplete", incomplete.Delta.WhyFixedUnknown)
 
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, "internal", "domain", "product", "product.go"), mustRead(t, filepath.Join(examplesGoRepo(t), "internal", "domain", "product", "product.go")), 0o644))
 	repaired, repairedRun := judgedWith(t, workspace, config, "a3")
@@ -84,7 +86,8 @@ func TestJudge_AnIncompleteAnalysisDoesNotRemoveTheFindingsTheBaselineAccepted(t
 	assert.False(t, repaired.AnalysisIncomplete, "stdout: %s", repairedRun.Stdout)
 	require.NotNil(t, repaired.Delta)
 	assert.Zero(t, repaired.Delta.NewCount, "the findings that came back were accepted before")
-	assert.Zero(t, repaired.Delta.FixedCount)
+	require.NotNil(t, repaired.Delta.FixedCount)
+	assert.Zero(t, *repaired.Delta.FixedCount)
 }
 
 func mustRead(t *testing.T, path string) []byte {

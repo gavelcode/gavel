@@ -3,6 +3,7 @@ export interface ProjectSummary {
   key: string;
   name: string;
   defaultBranch: string;
+  analysedBranch: string | null;
   latestVerdict: string;
   judgedByGate: boolean;
   totalFindings: number | null;

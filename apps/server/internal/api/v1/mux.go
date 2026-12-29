@@ -26,7 +26,8 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 			RequestErrorHandlerFunc:  requestErrorHandler,
 			ResponseErrorHandlerFunc: httpx.ResponseErrorHandler(logger, database.IsUnstorableText),
 		}),
-		ErrorHandlerFunc: badRequestProblem,
+		ErrorHandlerFunc:   badRequestProblem,
+		HandlerMiddlewares: nil,
 	}
 
 	router := chi.NewRouter()

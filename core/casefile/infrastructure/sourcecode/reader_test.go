@@ -1,6 +1,7 @@
 package sourcecode_test
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/domain/services"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode"
 )
 
@@ -27,7 +29,9 @@ func executableLinesOf(t *testing.T, name, source string, changed []int) []int {
 	path := filepath.Join(workspace, name)
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, os.WriteFile(path, []byte(strings.TrimPrefix(source, "\n")), 0o644))
-	return sourcecode.NewReader().ExecutableLines(workspace, name, changed)
+	got, err := sourcecode.NewReader().ExecutableLines(workspace, name, changed)
+	require.NoError(t, err)
+	return got
 }
 
 func TestExecutableLinesOfGo(t *testing.T) {
@@ -257,8 +261,11 @@ pub enum Reason {
 	}
 }
 
-func TestAFileThatWasDeletedHasNoExecutableLines(t *testing.T) {
-	assert.Empty(t, sourcecode.NewReader().ExecutableLines(t.TempDir(), "gone.go", []int{1, 2}))
+func TestAFileThatWasDeletedIsNotThereAndHasNoExecutableLines(t *testing.T) {
+	got, err := sourcecode.NewReader().ExecutableLines(t.TempDir(), "gone.go", []int{1, 2})
+
+	require.ErrorIs(t, err, services.ErrSourceNotThere)
+	assert.Empty(t, got)
 }
 
 func TestALanguageWithoutAnApproximationCountsItsNonBlankLines(t *testing.T) {
@@ -304,17 +311,58 @@ func writeSource(t *testing.T, name, source string) string {
 func TestEveryExecutableLineOfAFileIsListedWithoutKnowingTheLines(t *testing.T) {
 	workspace := writeSource(t, "core/refund/refund.go", "package refund\n\nfunc F() int {\n\tx := 1\n\treturn x\n}\n")
 
-	assert.Equal(t, []int{4, 5}, sourcecode.NewReader().ExecutableLinesOf(workspace, "core/refund/refund.go"))
+	got, err := sourcecode.NewReader().ExecutableLinesOf(workspace, "core/refund/refund.go")
+
+	require.NoError(t, err)
+	assert.Equal(t, []int{4, 5}, got)
 }
 
 func TestAFileOfOnlyDeclarationsListsNoExecutableLine(t *testing.T) {
 	workspace := writeSource(t, "core/refund/errors.go", "package refund\n\nconst Max = 3\n\ntype Reason string\n")
 
-	assert.Empty(t, sourcecode.NewReader().ExecutableLinesOf(workspace, "core/refund/errors.go"))
+	got, err := sourcecode.NewReader().ExecutableLinesOf(workspace, "core/refund/errors.go")
+
+	require.NoError(t, err)
+	assert.Empty(t, got)
 }
 
-func TestAFileThatIsNotThereListsNoExecutableLine(t *testing.T) {
-	assert.Empty(t, sourcecode.NewReader().ExecutableLinesOf(t.TempDir(), "gone.go"))
+func TestAFileThatIsNotThereIsSaidToBeNotThere(t *testing.T) {
+	got, err := sourcecode.NewReader().ExecutableLinesOf(t.TempDir(), "gone.go")
+
+	require.ErrorIs(t, err, services.ErrSourceNotThere)
+	assert.Empty(t, got)
+}
+
+func TestAFileThatCannotBeReadIsAnErrorAndNotAFileWithoutCode(t *testing.T) {
+	workspace := writeSource(t, "core/refund/refund.go", "package refund\n\nfunc F() int {\n\treturn 1\n}\n")
+	path := filepath.Join(workspace, "core/refund/refund.go")
+	require.NoError(t, os.Chmod(path, 0o000))
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(path, 0o644)) })
+	if _, err := os.ReadFile(path); err == nil {
+		t.Skip("the file is readable whatever its mode, as it is for root")
+	}
+	reader := sourcecode.NewReader()
+
+	lines, linesErr := reader.ExecutableLinesOf(workspace, "core/refund/refund.go")
+	changed, changedErr := reader.ExecutableLines(workspace, "core/refund/refund.go", []int{4})
+	_, generatedErr := reader.DeclaresItselfGenerated(workspace, "core/refund/refund.go")
+
+	for _, err := range []error{linesErr, changedErr, generatedErr} {
+		require.Error(t, err)
+		require.NotErrorIs(t, err, services.ErrSourceNotThere)
+		require.ErrorIs(t, err, fs.ErrPermission)
+	}
+	assert.Empty(t, lines)
+	assert.Empty(t, changed)
+}
+
+func TestADirectoryIsNotASourceFileThere(t *testing.T) {
+	workspace := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "core", "refund.go"), 0o755))
+
+	_, err := sourcecode.NewReader().ExecutableLinesOf(workspace, "core/refund.go")
+
+	require.ErrorIs(t, err, services.ErrSourceNotThere)
 }
 
 func TestAGoFileThatSaysItIsGeneratedDeclaresItself(t *testing.T) {
@@ -335,13 +383,19 @@ func TestAGoFileThatSaysItIsGeneratedDeclaresItself(t *testing.T) {
 		t.Run(tcase.name, func(t *testing.T) {
 			workspace := writeSource(t, tcase.file, tcase.source)
 
-			assert.Equal(t, tcase.generated, sourcecode.NewReader().DeclaresItselfGenerated(workspace, tcase.file))
+			generated, err := sourcecode.NewReader().DeclaresItselfGenerated(workspace, tcase.file)
+
+			require.NoError(t, err)
+			assert.Equal(t, tcase.generated, generated)
 		})
 	}
 }
 
-func TestAFileThatCannotBeReadDoesNotDeclareItselfGenerated(t *testing.T) {
-	assert.False(t, sourcecode.NewReader().DeclaresItselfGenerated(t.TempDir(), "gone.go"))
+func TestAFileThatIsNotThereDoesNotDeclareItselfGenerated(t *testing.T) {
+	generated, err := sourcecode.NewReader().DeclaresItselfGenerated(t.TempDir(), "gone.go")
+
+	require.ErrorIs(t, err, services.ErrSourceNotThere)
+	assert.False(t, generated)
 }
 
 func allExecutableLinesOf(t *testing.T, name, source string) []int {
@@ -350,7 +404,9 @@ func allExecutableLinesOf(t *testing.T, name, source string) []int {
 	path := filepath.Join(workspace, name)
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, os.WriteFile(path, []byte(strings.TrimPrefix(source, "\n")), 0o644))
-	return sourcecode.NewReader().ExecutableLinesOf(workspace, name)
+	got, err := sourcecode.NewReader().ExecutableLinesOf(workspace, name)
+	require.NoError(t, err)
+	return got
 }
 
 func TestExecutableLinesOfATypeScriptFileThatOnlyDeclaresTypesHasNone(t *testing.T) {

@@ -17,3 +17,9 @@ func TestOnlyTheBridgeProvenanceIsABridge(t *testing.T) {
 func TestTheBridgeLabelSaysGavelDoesNotGuaranteeIt(t *testing.T) {
 	assert.Equal(t, "bridge — not guaranteed by gavel", evidencedto.BridgeLabel)
 }
+
+func TestAFindingWithoutProvenanceCameFromTheCatalog(t *testing.T) {
+	assert.Equal(t, "catalog", evidencedto.ProvenanceName(""))
+	assert.Equal(t, "catalog", evidencedto.ProvenanceName("catalog"))
+	assert.Equal(t, "bridge", evidencedto.ProvenanceName("bridge"))
+}

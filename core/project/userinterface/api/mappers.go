@@ -12,14 +12,15 @@ import (
 
 func projectFromSummary(summary projectlist.ProjectSummary) gen.Project {
 	return gen.Project{
-		Id:            httpx.ParseUUIDOrZero(summary.ID),
-		Key:           summary.Key,
-		Name:          summary.Name,
-		DefaultBranch: summary.DefaultBranch,
-		LatestVerdict: summary.LatestVerdict,
-		JudgedByGate:  summary.JudgedByGate,
-		TotalFindings: findingsOf(summary.TotalFindings),
-		CreatedAt:     summary.CreatedAt,
+		Id:             httpx.ParseUUIDOrZero(summary.ID),
+		Key:            summary.Key,
+		Name:           summary.Name,
+		DefaultBranch:  summary.DefaultBranch,
+		AnalysedBranch: nonEmptyBranch(summary.AnalysedBranch),
+		LatestVerdict:  summary.LatestVerdict,
+		JudgedByGate:   summary.JudgedByGate,
+		TotalFindings:  findingsOf(summary.TotalFindings),
+		CreatedAt:      summary.CreatedAt,
 	}
 }
 
@@ -41,6 +42,7 @@ func ProjectDetailFromView(detail *projectgetbykey.ProjectDetail) gen.ProjectDet
 		Key:                detail.Key,
 		Name:               detail.Name,
 		DefaultBranch:      detail.DefaultBranch,
+		AnalysedBranch:     nonEmptyBranch(detail.AnalysedBranch),
 		LatestVerdict:      detail.LatestVerdict,
 		JudgedByGate:       detail.JudgedByGate,
 		TotalFindings:      findingsOf(detail.TotalFindings),
@@ -54,21 +56,29 @@ func ProjectDetailFromView(detail *projectgetbykey.ProjectDetail) gen.ProjectDet
 }
 
 func ruleViewOf(rule projectgetbykey.QualityGateRuleView) gen.ProjectRuleView {
-	view := gen.ProjectRuleView{
+	var minResolved *int32
+	if rule.MinResolved != nil {
+		resolved := int32(*rule.MinResolved)
+		minResolved = &resolved
+	}
+	return gen.ProjectRuleView{
 		Subtype:      rule.Subtype,
 		StrategyType: rule.StrategyType,
 		Strategy:     strategyView(rule),
 		MinDelta:     rule.MinDelta,
+		MinResolved:  minResolved,
 	}
-	if rule.MinResolved != nil {
-		resolved := int32(*rule.MinResolved)
-		view.MinResolved = &resolved
-	}
-	return view
 }
 
 func strategyView(rule projectgetbykey.QualityGateRuleView) gen.QualityGateStrategy {
-	strategy := gen.QualityGateStrategy{Type: gen.QualityGateStrategyType(rule.StrategyType)}
+	strategy := gen.QualityGateStrategy{
+		Type:               gen.QualityGateStrategyType(rule.StrategyType),
+		CountBySeverity:    nil,
+		ForbiddenList:      nil,
+		MaxViolations:      nil,
+		MinNewCodeCoverage: nil,
+		MinPercentage:      nil,
+	}
 	switch rule.StrategyType {
 	case getpolicy.StrategyCountBySeverity:
 		strategy.CountBySeverity = &gen.CountBySeverityStrategy{
@@ -161,4 +171,11 @@ func findingsOf(count *int) *int32 {
 	}
 	narrowed := int32(*count)
 	return &narrowed
+}
+
+func nonEmptyBranch(branch string) *string {
+	if branch == "" {
+		return nil
+	}
+	return &branch
 }

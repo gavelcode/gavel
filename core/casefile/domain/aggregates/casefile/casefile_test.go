@@ -257,6 +257,13 @@ func TestCaseFileIsAbsoluteWhenOpenedAsSuch(t *testing.T) {
 	assert.True(t, caseF.IsAbsolute())
 }
 
+func TestNothingFailsForWhatIsNewInAnAbsoluteRun(t *testing.T) {
+	over := verdict.NewRuling(evidence.SubtypeCodeQuality, false, "2 findings", verdict.AtMost("findings", 2, 0, verdict.UnitCount))
+
+	assert.True(t, mustNewCaseFile(t).FailedForWhatIsNew(over))
+	assert.False(t, mustNewAbsoluteCaseFile(t).FailedForWhatIsNew(over))
+}
+
 func TestReconstituteCaseFilePreservesAbsolute(t *testing.T) {
 	caseFileID := casefilevo.NewCaseFileID(uuid.New())
 

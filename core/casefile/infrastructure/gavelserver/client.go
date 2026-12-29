@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/runscope"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -273,6 +274,17 @@ func scopeToWire(scope *sendtoserver.RunScope) *gavelapi.RunScope {
 		wire.Excludes = &excludes
 	}
 	return wire
+}
+
+func scopeOf(wire *gavelapi.RunScope) *runscope.Scope {
+	if wire == nil {
+		return nil
+	}
+	scope := &runscope.Scope{Pattern: wire.Pattern}
+	if wire.Excludes != nil {
+		scope.Excludes = append([]string(nil), *wire.Excludes...)
+	}
+	return scope
 }
 
 func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, startedAt time.Time, fresh bool, scope *sendtoserver.RunScope) (string, error) {
@@ -689,6 +701,7 @@ func (c *Client) listRunsPage(ctx context.Context, projectKey, branch string, li
 			ResolvedFindings: int(caseF.ResolvedFindings),
 			VerdictOutcome:   caseF.VerdictOutcome,
 			JudgedByGate:     caseF.JudgedByGate,
+			Scope:            scopeOf(caseF.Scope),
 			CreatedAt:        caseF.CreatedAt,
 		})
 	}

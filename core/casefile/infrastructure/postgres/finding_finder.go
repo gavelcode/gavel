@@ -49,6 +49,13 @@ func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tena
 			return nil, 0, fmt.Errorf("%w: %s", findinglist.ErrUnknownRun, filters.CaseFileID)
 		}
 	}
+	if filters.CaseFileID.IsZero() {
+		shownOnes, err := shownFollowed(ctx, transaction, tenantID, filters.Followed)
+		if err != nil {
+			return nil, 0, err
+		}
+		filters.Followed = shownOnes
+	}
 	where, args := buildFindingWhere(tenantID, filters)
 	var total int
 	countQuery := "SELECT COUNT(*) FROM findings f" + where
@@ -61,6 +68,7 @@ func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tena
 		       f.message, f.fingerprint, f.status,
 		       COALESCE(e.source, '') as source,
 		       COALESCE(cf.commit_sha, '') as commit_sha,
+		       COALESCE(cf.branch, '') as branch,
 		       COALESCE(cf.project_id::text, '') as project_id,
 		       COALESCE(f.casefile_id::text, '') as casefile_id
 		FROM findings f
@@ -81,12 +89,34 @@ func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tena
 		var findingView findinglist.FindingView
 		if err := rows.Scan(&findingView.Tool, &findingView.RuleID, &findingView.Severity, &findingView.FilePath,
 			&findingView.Line, &findingView.Message, &findingView.FingerprintID, &findingView.Status, &findingView.Source,
-			&findingView.CommitSHA, &findingView.ProjectID, &findingView.CaseFileID); err != nil {
+			&findingView.CommitSHA, &findingView.Branch, &findingView.ProjectID, &findingView.CaseFileID); err != nil {
 			return nil, 0, fmt.Errorf("scan a finding: %w", err)
 		}
 		items = append(items, findingView)
 	}
 	return items, total, rows.Err()
+}
+
+func shownFollowed(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, followed []findinglist.ProjectBranch) ([]findinglist.ProjectBranch, error) {
+	projects := make([]followedProject, 0, len(followed))
+	for _, pair := range followed {
+		project, err := followedProjectOf(pair.ProjectID, pair.Branch, pair.Former)
+		if err != nil {
+			return nil, err
+		}
+		projects = append(projects, project)
+	}
+	shown, err := shownBranchesOf(ctx, transaction, tenantID, projects)
+	if err != nil {
+		return nil, err
+	}
+	standing := make([]findinglist.ProjectBranch, 0, len(shown))
+	for _, pair := range followed {
+		if found, ok := shown[pair.ProjectID.String()]; ok {
+			standing = append(standing, findinglist.ProjectBranch{ProjectID: pair.ProjectID, Branch: found.Branch()})
+		}
+	}
+	return standing, nil
 }
 
 func latestRunsOf(tenantID tenant.TenantID, followed []findinglist.ProjectBranch) (string, []any) {
@@ -125,6 +155,8 @@ func buildFindingWhere(tenantID tenant.TenantID, filters findinglist.Filters) (s
 	if !filters.CaseFileID.IsZero() {
 		conditions = append(conditions, "f.casefile_id = ?")
 		args = append(args, filters.CaseFileID.String())
+	} else if len(filters.Followed) == 0 {
+		conditions = append(conditions, "1 = 0")
 	} else {
 		latestRuns, latestArgs := latestRunsOf(tenantID, filters.Followed)
 		conditions = append(conditions, "f.casefile_id IN ("+latestRuns+")")

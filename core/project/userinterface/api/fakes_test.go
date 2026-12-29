@@ -70,6 +70,17 @@ func (uniformAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, followed
 	return analyses, nil
 }
 
+type formerBranchAnalyses struct{}
+
+func (formerBranchAnalyses) OfProjects(ctx context.Context, tenantID tenant.TenantID, followed []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
+	analyses, err := uniformAnalyses{}.OfProjects(ctx, tenantID, followed)
+	for id, analysis := range analyses {
+		analysis.Branch, analysis.StandsIn = "master", true
+		analyses[id] = analysis
+	}
+	return analyses, err
+}
+
 func testProjectDetail() *projectgetbykey.ProjectDetail {
 	return &projectgetbykey.ProjectDetail{
 		ID:            "00000000-0000-0000-0000-000000000001",

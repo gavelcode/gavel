@@ -83,7 +83,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 	var result Result
 	if stored, judged := run.caseFile.Verdict(); judged {
-		result, err = h.answerAgain(ctx, run, stored)
+		result, err = h.answerAgain(ctx, run, stored, cmd)
 	} else {
 		result, err = h.judge(ctx, &run, cmd)
 	}
@@ -124,18 +124,18 @@ func (h *Handler) judge(ctx context.Context, run *finalization, cmd Command) (Re
 	}
 	percent, measured := observed.Coverage().Percent()
 	found, compared := run.caseFile.Changes()
-	counters := buildCounters(percent, measured, len(observed.Fingerprints()), found, compared)
+	counters := buildCounters(percent, measured, observed, found, compared)
 
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
-		Verdict:    toVerdictView(decided.verdict, run.caseFile.IsAbsolute()),
+		Verdict:    toVerdictView(decided.verdict, &run.caseFile),
 		Counters:   counters,
 		Delta:      delta,
 		Events:     decided.events,
 	}, nil
 }
 
-func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verdict.Result) (Result, error) {
+func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verdict.Result, cmd Command) (Result, error) {
 	observed, err := run.caseFile.Observed()
 	if err != nil {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
@@ -144,9 +144,9 @@ func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verd
 	found, compared := run.caseFile.Changes()
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
-		Verdict:    toVerdictView(stored, run.caseFile.IsAbsolute()),
-		Counters:   buildCounters(percent, measured, len(observed.Fingerprints()), found, compared),
-		Delta:      deltaFromChanges(found, compared),
+		Verdict:    toVerdictView(stored, &run.caseFile),
+		Counters:   buildCounters(percent, measured, observed, found, compared),
+		Delta:      deltaFromChanges(found, compared, comparison.DoubtOf(!stored.AnalysisCompleted(), cmd.circumstances().PartOfTheProject()).Why()),
 	}, nil
 }
 
@@ -191,8 +191,8 @@ func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
 	return finalization{caseFile: caseFile, policy: policy}, nil
 }
 
-func buildCounters(coveragePercent float64, measured bool, findingsCount int, found changes.Changes, compared bool) Counters {
-	out := Counters{FindingsCount: findingsCount}
+func buildCounters(coveragePercent float64, measured bool, observed standing.Standing, found changes.Changes, compared bool) Counters {
+	out := Counters{FindingsCount: len(observed.Fingerprints()), ViolationsCount: len(observed.ViolationIDs())}
 	if measured {
 		out.CoveragePercent = &coveragePercent
 	}

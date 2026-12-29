@@ -179,6 +179,25 @@ func TestNewRuleWithMinResolved(t *testing.T) {
 	assert.Nil(t, rule.MinDelta())
 }
 
+func TestMinResolvedIsAcceptedWhereTheSubtypeCountsWhatIsNew(t *testing.T) {
+	maxViolations, err := qualitygate.NewMaxViolations(0)
+	require.NoError(t, err)
+	forSubtype := map[evidence.Subtype]qualitygate.Strategy{
+		evidence.SubtypeCodeQuality:  qualitygate.NewZeroTolerance(),
+		evidence.SubtypeArchitecture: maxViolations,
+	}
+	for subtype, strategy := range forSubtype {
+		_, err := qualitygate.NewRule(subtype, strategy, qualitygate.WithMinResolved(1))
+
+		assert.Equal(t, subtype.CountsWhatIsNew(), err == nil, subtype.String())
+	}
+	pct, err := qualitygate.NewMinPercentage(80)
+	require.NoError(t, err)
+	_, err = qualitygate.NewRule(evidence.SubtypeCoverage, pct, qualitygate.WithMinResolved(1))
+	assert.False(t, evidence.SubtypeCoverage.CountsWhatIsNew())
+	require.ErrorIs(t, err, qualitygate.ErrInvalidRule)
+}
+
 func TestNewRuleWithMinDelta(t *testing.T) {
 	pct, err := qualitygate.NewMinPercentage(80)
 	require.NoError(t, err)

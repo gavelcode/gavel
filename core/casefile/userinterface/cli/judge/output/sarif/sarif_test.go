@@ -183,6 +183,27 @@ func TestWriteSaysThatAToolThatFailedDidNotLookAtEverything(t *testing.T) {
 	assert.Equal(t, "no SARIF produced", doc.Runs[0].Invocations[0].Notifications[0].Message.Text)
 }
 
+func TestWriteSaysThatAToolThatAnalysedOnlyPartDidRunWithAWarning(t *testing.T) {
+	doc := writtenReport(t, sarif.Report{
+		ToolFailures: []evidencedto.ToolFailure{
+			{Tool: "pmd", Reason: "analysed 3 of 5 files", Degraded: true},
+			{Tool: "eslint", Reason: "analysed part", Degraded: true},
+			{Tool: "eslint", Reason: "no SARIF produced"},
+		},
+	})
+
+	require.Len(t, doc.Runs, 2)
+	eslint, pmd := doc.Runs[0], doc.Runs[1]
+	require.Len(t, pmd.Invocations, 1)
+	assert.True(t, pmd.Invocations[0].ExecutionSuccessful)
+	require.Len(t, pmd.Invocations[0].Notifications, 1)
+	assert.Equal(t, "warning", pmd.Invocations[0].Notifications[0].Level)
+	require.Len(t, eslint.Invocations, 1)
+	assert.False(t, eslint.Invocations[0].ExecutionSuccessful, "one tool that failed outright makes the execution failed")
+	levels := []string{eslint.Invocations[0].Notifications[0].Level, eslint.Invocations[0].Notifications[1].Level}
+	assert.ElementsMatch(t, []string{"warning", "error"}, levels)
+}
+
 func TestWriteGivesAPathAsARelativeURI(t *testing.T) {
 	doc := written(t, []evidencedto.Finding{{Tool: "t", RuleID: "a", Severity: "error", FilePath: "/apps/my app/a#b.go", Line: 1, Message: "m"}})
 

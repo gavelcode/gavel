@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as projectApi from "@/entities/project/api";
 import * as casefileApi from "@/entities/casefile/api";
 import { findingsTextOf } from "@/entities/project/findings-text";
+import { branchNoteOf } from "@/entities/project/branch-note";
 import { NOBODY_LOOKED } from "@/entities/finding/not-looked";
 import { placeOf } from "@/entities/finding/place";
 import * as findingApi from "@/entities/finding/api";
@@ -178,6 +179,11 @@ export function ProjectDetailPage() {
           <p className="mt-1 max-w-xl text-label text-muted-foreground">
             {findingsTextOf(project)}
           </p>
+          {project.analysedBranch !== null && (
+            <p data-testid="project-branch-note" className="mt-1 max-w-xl text-label text-muted-foreground">
+              {branchNoteOf(project.defaultBranch, project.analysedBranch)}
+            </p>
+          )}
         </div>
 
         <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">

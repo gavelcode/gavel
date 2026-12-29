@@ -9,6 +9,7 @@ import { listAll, MAX_PAGE_SIZE } from "@/shared/api/pagination";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Button } from "@/shared/ui/button";
+import { branchNoteOf } from "@/entities/project/branch-note";
 import { ConfirmRemoval } from "@/entities/gavelspace/ui/confirm-removal";
 import { mayDo } from "@/entities/user/model";
 import { useAuth } from "@/entities/user/use-auth";
@@ -73,7 +74,12 @@ export function ProjectsTab() {
                     <td className="px-4 py-3">
                       <VerdictBadge outcome={p.latestVerdict} judgedByGate={p.judgedByGate} />
                     </td>
-                    <td className="px-4 py-3">{p.latestVerdict === "" ? "—" : (p.totalFindings ?? "—")}</td>
+                    <td className="px-4 py-3">
+                      {p.latestVerdict === "" ? "—" : (p.totalFindings ?? "—")}
+                      {p.analysedBranch !== null && (
+                        <div className="text-2xs text-muted-foreground">{branchNoteOf(p.defaultBranch, p.analysedBranch)}</div>
+                      )}
+                    </td>
                     <td className="px-4 py-3">{p.defaultBranch}</td>
                     <td className="px-4 py-3">
                       <span title={p.createdAt}>{timeAgo(p.createdAt)}</span>

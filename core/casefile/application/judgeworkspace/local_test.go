@@ -640,6 +640,27 @@ func TestMapSubmitResult_FindingsDeltaIsZeroWithoutABaseline(t *testing.T) {
 	assert.Zero(t, got.Delta.FindingsDelta)
 }
 
+func TestMapSubmitResult_TheNetChangeIsNotKnownWhenWhatWasFixedIsNot(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{
+		HasPrevious: true, HasPreviousFindings: true, HasArchPrevious: true,
+		NewCount: 5, NewViolationsCount: 2, WhyFixedUnknown: "the analysis is incomplete",
+	}}
+
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
+
+	assert.Nil(t, got.Delta.FindingsChange())
+	assert.Nil(t, got.Delta.ViolationsChange())
+}
+
+func TestMapSubmitResult_TheNetChangeIsKnownWhenWhatWasFixedIs(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, HasPreviousFindings: true, NewCount: 5, FixedCount: 2}}
+
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
+
+	require.NotNil(t, got.Delta.FindingsChange())
+	assert.Equal(t, 3, *got.Delta.FindingsChange())
+}
+
 func TestMapSubmitResult_ViolationsDeltaIsNewMinusFixedWhenThereWereViolationsToCompareWith(t *testing.T) {
 	submitted := submit.Result{Delta: finalize.Delta{HasArchPrevious: true, NewViolationsCount: 2, FixedViolationsCount: 5}}
 
@@ -673,9 +694,18 @@ func TestRunLocal_ARunOverPartOfTheProjectFixesNothingWhateverTheBaselineHad(t *
 	require.NoError(t, err)
 	assert.True(t, result.Delta.HasPrevious)
 	assert.Zero(t, result.Delta.FixedCount)
+	assert.Equal(t, "the run is over part of the project", result.Delta.WhyFixedUnknown)
 	assert.Zero(t, result.Delta.NewCount)
 	assert.Zero(t, result.Delta.FindingsDelta)
 	assert.Equal(t, 1, result.Delta.ExistingCount)
+}
+
+func TestMapSubmitResult_CarriesWhyWhatWasFixedIsNotKnown(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, HasPreviousFindings: true, WhyFixedUnknown: "the analysis is incomplete"}}
+
+	got := judgeworkspace.MapSubmitResult(submitted, collectevidence.Result{}, "web", judgeworkspace.Options{})
+
+	assert.Equal(t, "the analysis is incomplete", got.Delta.WhyFixedUnknown)
 }
 
 func TestRunLocal_AWholeProjectRunStillCountsWhatItFixed(t *testing.T) {
@@ -715,7 +745,7 @@ func TestMapSubmitResult_EveryViolationIsKeptAndCountedOnceWhateverTheFilesAndTh
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {
-			got := judgeworkspace.MapSubmitResult(submit.Result{Delta: each.delta}, collected, "web", judgeworkspace.Options{Absolute: each.absolute})
+			got := judgeworkspace.MapSubmitResult(submit.Result{Counters: finalize.Counters{ViolationsCount: 2}, Delta: each.delta}, collected, "web", judgeworkspace.Options{Absolute: each.absolute})
 
 			assert.Equal(t, 2, got.ViolationsCount)
 			assert.Len(t, got.Violations, 3)

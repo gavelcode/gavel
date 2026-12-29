@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 )
 
 const bazelQueryTimeout = 2 * time.Minute
@@ -84,7 +86,14 @@ func buildOwnerTarget(pkg string) string {
 	return "//" + pkg + ":all"
 }
 
-func (r *BazelTargetResolver) ListsAsSource(ctx context.Context, workspace, ownerTarget, file string) (bool, error) {
+func (r *BazelTargetResolver) ReadsFile(ctx context.Context, workspace, ownerTarget, file string, selection map[string][]string, bridged bool) (bool, error) {
+	if bridged {
+		return true, nil
+	}
+	attributes := catalog.AttributesReading(selection, file)
+	if len(attributes) == 0 {
+		return false, nil
+	}
 	pkg := strings.TrimSuffix(strings.TrimPrefix(ownerTarget, "//"), ":all")
 	relative := strings.TrimPrefix(strings.TrimPrefix(file, pkg), "/")
 	owner, okOwner := quoteQueryWord(ownerTarget)
@@ -96,9 +105,20 @@ func (r *BazelTargetResolver) ListsAsSource(ctx context.Context, workspace, owne
 	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
 	defer cancel()
 
-	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", withPlainText("query", fmt.Sprintf("labels(srcs, %s) intersect %s", owner, label), "--output=label")...)
+	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", withPlainText("query", fmt.Sprintf("%s intersect %s", listedIn(attributes, owner), label), "--output=label")...)
 	if err != nil {
-		return false, fmt.Errorf("bazel query srcs of %s: %w\n%s", file, err, string(stderr))
+		return false, fmt.Errorf("bazel query %s of %s: %w\n%s", strings.Join(attributes, ", "), file, err, string(stderr))
 	}
 	return strings.TrimSpace(string(stdout)) != "", nil
+}
+
+func listedIn(attributes []string, owner string) string {
+	listed := make([]string, 0, len(attributes))
+	for _, attribute := range attributes {
+		listed = append(listed, fmt.Sprintf("labels(%s, %s)", attribute, owner))
+	}
+	if len(listed) == 1 {
+		return listed[0]
+	}
+	return "(" + strings.Join(listed, " union ") + ")"
 }

@@ -101,7 +101,7 @@ func (nobodyOwns) FindOwnerTarget(context.Context, string, string) (string, erro
 	return "//core:core", nil
 }
 
-func (nobodyOwns) ListsAsSource(context.Context, string, string, string) (bool, error) {
+func (nobodyOwns) ReadsFile(context.Context, string, string, string, map[string][]string, bool) (bool, error) {
 	return true, nil
 }
 

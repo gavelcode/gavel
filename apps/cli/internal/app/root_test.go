@@ -265,7 +265,7 @@ type stubOwners struct{}
 
 func (stubOwners) FindOwnerTarget(context.Context, string, string) (string, error) { return "", nil }
 
-func (stubOwners) ListsAsSource(context.Context, string, string, string) (bool, error) {
+func (stubOwners) ReadsFile(context.Context, string, string, string, map[string][]string, bool) (bool, error) {
 	return true, nil
 }
 

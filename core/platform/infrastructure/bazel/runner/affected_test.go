@@ -123,41 +123,122 @@ func TestFindOwnerTarget_AFileNoTargetBuildsIsToldApartFromAnyOtherFailure(t *te
 	}
 }
 
-func TestListsAsSource_AskBazelForTheSrcsOfThePackageThatHoldTheFile(t *testing.T) {
+var goTools = map[string][]string{"go": {"golangci-lint"}}
+
+func TestReadsFile_AskBazelForTheSrcsOfThePackageThatHoldTheFile(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//pkg/data:dir/main.go\n")}}}
 
-	listed, err := NewBazelTargetResolver(fake).ListsAsSource(t.Context(), "/ws", "//pkg/data:all", "pkg/data/dir/main.go")
+	read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//pkg/data:all", "pkg/data/dir/main.go", goTools, false)
 
 	require.NoError(t, err)
-	assert.True(t, listed)
+	assert.True(t, read)
 	require.Len(t, fake.calls, 1)
 	assert.Equal(t, []string{"query", `labels(srcs, "//pkg/data:all") intersect "//pkg/data:dir/main.go"`, "--output=label", "--color=no", "--noshow_timestamps"}, fake.calls[0].Args)
 }
 
-func TestListsAsSource_AFileThatNoTargetTakesInSrcsIsNotListed(t *testing.T) {
+func TestReadsFile_AFileThatNoTargetTakesInSrcsIsNotRead(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("\n")}}}
 
-	listed, err := NewBazelTargetResolver(fake).ListsAsSource(t.Context(), "/ws", "//pkg:all", "pkg/vitest.config.ts")
+	read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//pkg:all", "pkg/vitest.config.ts", map[string][]string{"typescript": {"eslint"}}, false)
 
 	require.NoError(t, err)
-	assert.False(t, listed)
+	assert.False(t, read)
 }
 
-func TestListsAsSource_TheRootPackageHoldsItsFilesByTheirName(t *testing.T) {
+func TestReadsFile_TheRootPackageHoldsItsFilesByTheirName(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//:main.go\n")}}}
 
-	_, err := NewBazelTargetResolver(fake).ListsAsSource(t.Context(), "/ws", "//:all", "main.go")
+	_, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//:all", "main.go", goTools, false)
 
 	require.NoError(t, err)
 	assert.Equal(t, `labels(srcs, "//:all") intersect "//:main.go"`, fake.calls[0].Args[1])
 }
 
-func TestListsAsSource_BazelFailingIsAnErrorThatSaysWhatWasAsked(t *testing.T) {
+func TestReadsFile_BazelFailingIsAnErrorThatSaysWhatWasAsked(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("boom"), Err: errors.New("exit status 7")}}}
 
-	_, err := NewBazelTargetResolver(fake).ListsAsSource(t.Context(), "/ws", "//pkg:all", "pkg/a.go")
+	_, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//pkg:all", "pkg/a.go", goTools, false)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "pkg/a.go")
 	assert.Contains(t, err.Error(), "boom")
+}
+
+func TestReadsFile_NoEnabledToolReadsTheExtensionSoBazelIsNotAsked(t *testing.T) {
+	cases := map[string]struct {
+		selection map[string][]string
+		file      string
+	}{
+		"a js file with typescript":   {map[string][]string{"typescript": {"eslint"}}, "frontend/eslint.config.js"},
+		"an mts file with typescript": {map[string][]string{"typescript": {"eslint"}}, "web/a.mts"},
+		"a kotlin file with java":     {map[string][]string{"java": {"pmd"}}, "app/A.kt"},
+		"a go file with rust":         {map[string][]string{"rust": {"clippy"}}, "core/a.go"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeRunner{}
+
+			read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//pkg:all", each.file, each.selection, false)
+
+			require.NoError(t, err)
+			assert.False(t, read)
+			assert.Empty(t, fake.calls)
+		})
+	}
+}
+
+func TestReadsFile_EachExtensionIsReadByItsToolFromSrcs(t *testing.T) {
+	cases := map[string]struct {
+		selection map[string][]string
+		file      string
+	}{
+		"go":         {map[string][]string{"go": {"golangci-lint"}}, "a.go"},
+		"python":     {map[string][]string{"python": {"ruff"}}, "a.py"},
+		"java":       {map[string][]string{"java": {"pmd"}}, "A.java"},
+		"rust":       {map[string][]string{"rust": {"clippy"}}, "a.rs"},
+		"typescript": {map[string][]string{"typescript": {"eslint"}}, "a.ts"},
+		"tsx":        {map[string][]string{"typescript": {"eslint"}}, "a.tsx"},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//:" + each.file + "\n")}}}
+
+			read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//:all", each.file, each.selection, false)
+
+			require.NoError(t, err)
+			assert.True(t, read)
+			assert.Equal(t, `labels(srcs, "//:all") intersect "//:`+each.file+`"`, fake.calls[0].Args[1])
+		})
+	}
+}
+
+func TestReadsFile_AFileInDataIsReadByACommonTool(t *testing.T) {
+	common := map[string][]string{"common": {"nocomments"}}
+	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//web:vitest.config.ts\n")}}}
+
+	read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//web:all", "web/vitest.config.ts", common, false)
+
+	require.NoError(t, err)
+	assert.True(t, read)
+	assert.Equal(t, `(labels(srcs, "//web:all") union labels(data, "//web:all") union labels(compile_data, "//web:all")) intersect "//web:vitest.config.ts"`, fake.calls[0].Args[1])
+}
+
+func TestReadsFile_AFileInDataIsNotReadWithoutACommonTool(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("\n")}}}
+
+	read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//web:all", "web/vitest.config.ts", map[string][]string{"typescript": {"eslint"}}, false)
+
+	require.NoError(t, err)
+	assert.False(t, read)
+	assert.Equal(t, `labels(srcs, "//web:all") intersect "//web:vitest.config.ts"`, fake.calls[0].Args[1])
+}
+
+func TestReadsFile_ABridgeMayReadAnyFileSoTheRunGoesOnWithoutAsking(t *testing.T) {
+	fake := &fakeRunner{}
+
+	read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//scripts:all", "scripts/run.sh", goTools, true)
+
+	require.NoError(t, err)
+	assert.True(t, read)
+	assert.Empty(t, fake.calls)
 }

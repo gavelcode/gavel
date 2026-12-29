@@ -365,7 +365,7 @@ func (s *stubTargetResolver) FindOwnerTarget(_ context.Context, _, _ string) (st
 	return s.ownerTarget, s.ownerErr
 }
 
-func (s *stubTargetResolver) ListsAsSource(context.Context, string, string, string) (bool, error) {
+func (s *stubTargetResolver) ReadsFile(context.Context, string, string, string, map[string][]string, bool) (bool, error) {
 	return true, nil
 }
 
@@ -2685,7 +2685,7 @@ func (r *recordingResolver) FindOwnerTarget(_ context.Context, _, file string) (
 	return "//core/lib:lib", nil
 }
 
-func (r *recordingResolver) ListsAsSource(context.Context, string, string, string) (bool, error) {
+func (r *recordingResolver) ReadsFile(context.Context, string, string, string, map[string][]string, bool) (bool, error) {
 	return true, nil
 }
 

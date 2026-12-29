@@ -11,7 +11,6 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/targetscope"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 )
 
 type FileKind int
@@ -144,28 +143,13 @@ func (t targetFiles) Narrow(ctx context.Context, workspace string, project decla
 		}
 		return nil, errProjectOutOfScope
 	}
-	listed, err := t.Resolver.ListsAsSource(ctx, workspace, ownerTarget, targetFile)
+	read, err := t.Resolver.ReadsFile(ctx, workspace, ownerTarget, targetFile, project.ToolSelection, len(project.Bridges) > 0)
 	if err != nil {
-		return nil, fmt.Errorf("find out whether a target takes %s as a source: %w", targetFile, err)
+		return nil, fmt.Errorf("find out whether a tool of project %s reads %s: %w", project.Name, targetFile, err)
 	}
-	if !listed || !toolsReadFile(project, targetFile) {
+	if !read {
 		return nil, NobodyAnalysesFileError{File: targetFile, Projects: []string{project.Name}}
 	}
 	t.Log.DebugContext(ctx, "target-file analysis", "file", targetFile, "target", ownerTarget)
 	return scoped, nil
-}
-
-const commonTooling = "common"
-
-func toolsReadFile(project declaredworkspace.Project, file string) bool {
-	if len(project.ToolSelection) == 0 || len(project.ToolSelection[commonTooling]) > 0 {
-		return true
-	}
-	written := coverage.NewFilePath(file).Language()
-	for language, tools := range project.ToolSelection {
-		if len(tools) > 0 && coverage.NewLanguage(language).Covers(written) {
-			return true
-		}
-	}
-	return false
 }

@@ -14,13 +14,13 @@ type NewCodeCoverage struct {
 	UncoveredFiles  []string
 }
 
-func fromDomainNewCodeCoverage(c coverage.PatchContent) NewCodeCoverage {
+func fromDomainNewCodeCoverage(content coverage.PatchContent) NewCodeCoverage {
 	return NewCodeCoverage{
-		CoveredLines:   c.CoveredLines(),
-		CoverableLines: c.CoverableLines(),
+		CoveredLines:   content.CoveredLines(),
+		CoverableLines: content.CoverableLines(),
 
-		UnmeasuredFiles: c.UnmeasuredFiles(),
-		UncoveredFiles:  c.UncoveredFiles(),
+		UnmeasuredFiles: content.UnmeasuredFiles(),
+		UncoveredFiles:  content.UncoveredFiles(),
 	}
 }
 

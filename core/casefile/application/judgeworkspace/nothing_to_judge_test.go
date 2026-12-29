@@ -171,11 +171,11 @@ func TestExecute_ARunThatStoresNothingForgetsNothing(t *testing.T) {
 	}
 }
 
-type unjudgeableProject struct{ reason string }
+type unjudgeableProjectError struct{ reason string }
 
-func (e unjudgeableProject) Error() string      { return e.reason }
-func (e unjudgeableProject) OfTheProject() bool { return true }
-func (e unjudgeableProject) Detail() string     { return "bazel build --aspects=x" }
+func (e unjudgeableProjectError) Error() string      { return e.reason }
+func (e unjudgeableProjectError) OfTheProject() bool { return true }
+func (e unjudgeableProjectError) Detail() string     { return "bazel build --aspects=x" }
 
 type failsForTarget struct {
 	target string
@@ -203,7 +203,7 @@ func twoProjectsOneOfWhichCannotBeJudged(t *testing.T, cause error) *fixture {
 }
 
 func TestExecute_AProjectThatCannotBeJudgedFailsAndTheOthersAreJudgedAndStored(t *testing.T) {
-	cause := fmt.Errorf("findings: run analysis: %w", unjudgeableProject{reason: "no target matches //b/...: check the pattern of the project in gavel.yaml"})
+	cause := fmt.Errorf("findings: run analysis: %w", unjudgeableProjectError{reason: "no target matches //b/...: check the pattern of the project in gavel.yaml"})
 	setup := twoProjectsOneOfWhichCannotBeJudged(t, cause)
 
 	result, err := setup.execute(t, t.TempDir())
@@ -230,7 +230,7 @@ func TestExecute_AProjectThatCannotBeJudgedFailsAndTheOthersAreJudgedAndStored(t
 
 func TestExecute_TheOnlyProjectThatCannotBeJudgedIsAFailedResultToo(t *testing.T) {
 	setup := newFixture(t)
-	setup.deps.Collect = collectevidence.NewHandler(failsForTarget{target: "//...", err: unjudgeableProject{reason: "no target matches //...: check the pattern"}}, nil, nil, parsefind.NewHandler(map[string]parsefind.Parser{"sarif": noFindings{}}), nil, nil)
+	setup.deps.Collect = collectevidence.NewHandler(failsForTarget{target: "//...", err: unjudgeableProjectError{reason: "no target matches //...: check the pattern"}}, nil, nil, parsefind.NewHandler(map[string]parsefind.Parser{"sarif": noFindings{}}), nil, nil)
 	setup.declare(t, theProject("a"))
 
 	result, err := setup.execute(t, t.TempDir())

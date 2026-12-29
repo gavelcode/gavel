@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"io"
 	"log/slog"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 var ErrStructureInvalid = errors.New("the structure of the workspace is invalid")
@@ -279,13 +279,8 @@ func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Prog
 			if errors.As(err, &unbuilt) {
 				return nil, unbuilt
 			}
-			var notJudged NotJudgedError
-			if errors.As(err, &notJudged) {
-				var detailed interface{ Detail() string }
-				if errors.As(err, &detailed) {
-					h.deps.Log.DebugContext(ctx, "project not judged", "project", project.Name, "detail", detailed.Detail())
-				}
-				results = append(results, notJudgedResult(project.Name, notJudged.Reason))
+			if unjudged, ok := h.notJudged(ctx, project.Name, err); ok {
+				results = append(results, unjudged)
 				continue
 			}
 			return nil, fmt.Errorf("project %s: %w", project.Name, err)
@@ -322,4 +317,16 @@ func preparedBaselinesOf(prepared preparebaseline.Result) []PreparedBaseline {
 
 func notJudgedResult(name, reason string) ProjectResult {
 	return ProjectResult{Name: name, Verdict: verdict.OutcomeFail.String(), NotJudged: reason}
+}
+
+func (h *Handler) notJudged(ctx context.Context, project string, err error) (ProjectResult, bool) {
+	var notJudged NotJudgedError
+	if !errors.As(err, &notJudged) {
+		return ProjectResult{}, false
+	}
+	var detailed interface{ Detail() string }
+	if errors.As(err, &detailed) {
+		h.deps.Log.DebugContext(ctx, "project not judged", "project", project, "detail", detailed.Detail())
+	}
+	return notJudgedResult(project, notJudged.Reason), true
 }

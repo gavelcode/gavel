@@ -1,7 +1,6 @@
 package judgeworkspace_test
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -102,7 +101,7 @@ func TestNewCommand_AnOptionGivenEmptyIsAnErrorThatNamesIt(t *testing.T) {
 
 			require.ErrorIs(t, err, judgeworkspace.ErrInvalidCommand)
 			var empty judgeworkspace.EmptyOptionError
-			require.True(t, errors.As(err, &empty))
+			require.ErrorAs(t, err, &empty)
 			assert.Equal(t, name, empty.Option)
 			assert.Contains(t, err.Error(), "--"+name)
 		})

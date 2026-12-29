@@ -52,7 +52,7 @@ func TestRunAnalysis_ABuildThatFailedNamesTheTargetAndTheFirstErrorsOfTheCompile
 
 	require.NoError(t, err, "a build that failed is a result that says what failed")
 	var failed BuildFailedError
-	require.True(t, errors.As(result.BuildWarning, &failed))
+	require.ErrorAs(t, result.BuildWarning, &failed)
 	require.Len(t, failed.Targets, 1)
 	assert.Equal(t, "//internal/domain/customer:customer", failed.Targets[0].Label)
 	assert.Equal(t, []string{"internal/domain/customer/broken.go:3:14: syntax error: unexpected {, expected )", "compilepkg: error running subcommand: exit status 2"}, failed.Targets[0].Errors)
@@ -83,7 +83,7 @@ func TestRunAnalysis_ABuildFileThatCannotBeReadIsNamedWithItsFileAndLine(t *test
 
 	require.NoError(t, err)
 	var failed BuildFailedError
-	require.True(t, errors.As(result.BuildWarning, &failed))
+	require.ErrorAs(t, result.BuildWarning, &failed)
 	assert.Equal(t, []string{"/ws/core/BUILD.bazel:14:1: name 'go_librari' is not defined (did you mean 'go_library'?)"}, failed.Problems)
 	assert.Equal(t, "the build failed: /ws/core/BUILD.bazel:14:1: name 'go_librari' is not defined (did you mean 'go_library'?)", result.BuildWarning.Error())
 }
@@ -103,7 +103,7 @@ func TestRunAnalysis_ATargetThatFailedInSeveralActionsIsNamedOnce(t *testing.T) 
 
 	require.NoError(t, err)
 	var failed BuildFailedError
-	require.True(t, errors.As(result.BuildWarning, &failed))
+	require.ErrorAs(t, result.BuildWarning, &failed)
 	require.Len(t, failed.Targets, 1)
 	assert.Equal(t, []string{"a.go:1:1: first", "b.go:2:2: second"}, failed.Targets[0].Errors)
 }
@@ -162,16 +162,16 @@ func TestRunAnalysis_ARunThatReachedItsTimeoutOrWasInterruptedSaysThat(t *testin
 	interrupted, cancel := context.WithCancel(t.Context())
 	cancel()
 	for name, each := range map[string]struct {
-		ctx  context.Context
+		ctx  func() context.Context
 		want string
 	}{
-		"timeout":     {timedOut, "the time allowed for the run (--timeout) ran out while bazel was working"},
-		"interrupted": {interrupted, "the run was interrupted while bazel was working"},
+		"timeout":     {func() context.Context { return timedOut }, "the time allowed for the run (--timeout) ran out while bazel was working"},
+		"interrupted": {func() context.Context { return interrupted }, "the run was interrupted while bazel was working"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := &fakeRunner{results: []fakeResult{{Err: errors.New("signal: killed")}}}
 
-			_, err := runAnalysis(each.ctx, fake, analysisConfig("//core/..."))
+			_, err := runAnalysis(each.ctx(), fake, analysisConfig("//core/..."))
 
 			assert.EqualError(t, err, each.want)
 		})

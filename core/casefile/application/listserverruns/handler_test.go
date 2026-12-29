@@ -281,7 +281,7 @@ func TestHandler_ARefusalCarriesTheReasonOfTheServerAndSaysWhetherItIsAMissingPe
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {
-			finder := &fakeFinder{runs: nil, err: fmt.Errorf("list: %w", refusedWith{reason: each.reason, missing: each.permission})}
+			finder := &fakeFinder{runs: nil, err: fmt.Errorf("list: %w", refusedWithError{reason: each.reason, missing: each.permission})}
 			query, err := listserverruns.NewQuery("core", 5, listserverruns.WithBranch("main"))
 			require.NoError(t, err)
 
@@ -296,13 +296,13 @@ func TestHandler_ARefusalCarriesTheReasonOfTheServerAndSaysWhetherItIsAMissingPe
 	}
 }
 
-type refusedWith struct {
+type refusedWithError struct {
 	reason  string
 	missing bool
 }
 
-func (e refusedWith) Error() string           { return "status 403: " + e.reason }
-func (e refusedWith) Is(target error) bool    { return target == listserverruns.ErrForbidden }
-func (e refusedWith) Status() int             { return 403 }
-func (e refusedWith) Reason() string          { return e.reason }
-func (e refusedWith) MissingPermission() bool { return e.missing }
+func (e refusedWithError) Error() string           { return "status 403: " + e.reason }
+func (e refusedWithError) Is(target error) bool    { return target == listserverruns.ErrForbidden }
+func (e refusedWithError) Status() int             { return 403 }
+func (e refusedWithError) Reason() string          { return e.reason }
+func (e refusedWithError) MissingPermission() bool { return e.missing }

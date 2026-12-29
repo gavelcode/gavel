@@ -498,7 +498,7 @@ func TestProjectsTellsWhatEachRuleOfTheGateAsksFor(t *testing.T) {
 	rules := out["projects"].([]any)[0].(map[string]any)["quality_gate"].(map[string]any)["rules"].([]any)
 	require.Len(t, rules, 3)
 	quality := rules[0].(map[string]any)
-	assert.Equal(t, map[string]any{"maxError": float64(0)}, quality["thresholds"])
+	assert.Equal(t, map[string]any{"max_error": float64(0)}, quality["thresholds"])
 	assert.Equal(t, float64(2), quality["min_resolved"])
 	coverage := rules[1].(map[string]any)
 	assert.Equal(t, map[string]any{"min": float64(90)}, coverage["thresholds"])

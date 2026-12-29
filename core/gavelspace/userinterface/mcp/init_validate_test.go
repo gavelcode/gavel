@@ -185,3 +185,9 @@ func TestRunInit_ARelativeFromIsReadInTheWorkspaceBazelRunWasStartedFrom(t *test
 	require.NoError(t, err)
 	assert.Equal(t, "name: here", result)
 }
+
+func TestDescribeRule_SaysTheThresholdsUnderTheNamesTheCLIPublishes(t *testing.T) {
+	rule := gateRule{Subtype: "code_quality", Thresholds: map[string]float64{"max_warning": 10, "max_error": 0}}
+
+	assert.Equal(t, "code_quality: max_error 0, max_warning 10", describeRule(rule))
+}

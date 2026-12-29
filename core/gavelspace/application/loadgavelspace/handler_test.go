@@ -784,3 +784,10 @@ func TestNewQuery_AConfigPathGivenIsCarried(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ci/gavel.yaml", query.ConfigPath())
 }
+
+func TestGateRuleView_PublishesTheThresholdsUnderTheNamesTheVocabularyGivesThem(t *testing.T) {
+	view := loadgavelspace.GateRuleView{Thresholds: map[string]float64{"maxError": 0, "maxWarning": 10, "min": 80.5}}
+
+	assert.Equal(t, map[string]float64{"max_error": 0, "max_warning": 10, "min": 80.5}, view.PublishedThresholds())
+	assert.Nil(t, loadgavelspace.GateRuleView{}.PublishedThresholds())
+}

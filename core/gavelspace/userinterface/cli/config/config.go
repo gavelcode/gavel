@@ -98,7 +98,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 			rules = append(rules, ruleDTO{
 				Subtype:     gate.Subtype,
 				Strategy:    gate.Strategy,
-				Thresholds:  gate.Thresholds,
+				Thresholds:  gate.PublishedThresholds(),
 				Forbidden:   gate.Forbidden,
 				MinResolved: gate.MinResolved,
 				MinDelta:    gate.MinDelta,

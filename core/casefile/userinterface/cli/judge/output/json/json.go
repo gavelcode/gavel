@@ -196,7 +196,10 @@ func Write(writer io.Writer, results []judgeworkspace.ProjectResult, skipped []j
 	for _, each := range skipped {
 		answer.Skipped = append(answer.Skipped, skippedDTO{Name: each.Name, Reason: each.Reason})
 	}
-	return enc.Encode(answer)
+	if err := enc.Encode(answer); err != nil {
+		return fmt.Errorf("write the projects: %w", err)
+	}
+	return nil
 }
 
 func toProjectDTO(result judgeworkspace.ProjectResult) projectDTO {

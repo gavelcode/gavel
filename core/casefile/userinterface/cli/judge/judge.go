@@ -245,8 +245,10 @@ func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, skipp
 		return outputjson.Write(writer, results, skipped)
 	}
 	if len(results) == 0 && len(skipped) > 0 {
-		_, err := fmt.Fprintln(writer, "Nothing was looked at: every project was skipped, see the warnings.")
-		return err
+		if _, err := fmt.Fprintln(writer, "Nothing was looked at: every project was skipped, see the warnings."); err != nil {
+			return fmt.Errorf("write the answer: %w", err)
+		}
+		return nil
 	}
 	elapsed := time.Since(startedAt)
 	for _, projResult := range results {

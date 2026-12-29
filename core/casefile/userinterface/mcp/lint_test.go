@@ -403,6 +403,7 @@ func TestTheToolsThatLintSayWhichProjectsWereNotLookedAt(t *testing.T) {
 		"findings": {
 			`{"projects":[{"name":"core","verdict":"pass","findings":[]}],` + skipped + `}`,
 			func(t *testing.T, document string) string {
+				t.Helper()
 				result, err := runFindings(context.Background(), fakeCLI(t, document), FindingsInput{})
 				require.NoError(t, err)
 				return result
@@ -411,6 +412,7 @@ func TestTheToolsThatLintSayWhichProjectsWereNotLookedAt(t *testing.T) {
 		"arch": {
 			`{"projects":[{"name":"core","verdict":"pass","violations":[]}],` + skipped + `}`,
 			func(t *testing.T, document string) string {
+				t.Helper()
 				result, err := formatArchOutput([]byte(document), false)
 				require.NoError(t, err)
 				return result
@@ -419,6 +421,7 @@ func TestTheToolsThatLintSayWhichProjectsWereNotLookedAt(t *testing.T) {
 		"lint file": {
 			`{"projects":[{"name":"core","verdict":"pass","target_file":"core/a.go","findings":[]}],` + skipped + `}`,
 			func(t *testing.T, document string) string {
+				t.Helper()
 				result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "core/a.go"})
 				require.NoError(t, err)
 				return result

@@ -12,6 +12,7 @@ go_library(
         "//apps/server:__subpackages__",
     ],
     deps = [
+        "//apps/server/internal/search/api",
         "//core/authentication/userinterface/api",
         "//core/casefile/userinterface/api",
         "//core/casefile/userinterface/api/source",
@@ -25,7 +26,6 @@ go_library(
         "//core/platform/userinterface/api/ops",
         "//core/pleading/userinterface/api",
         "//core/project/userinterface/api",
-        "//core/search/userinterface/api",
         "@com_github_go_chi_chi_v5//:chi",
     ],
 )

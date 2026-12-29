@@ -7,14 +7,14 @@ go_library(
         "finding_source.go",
         "project_source.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/search/infrastructure/sources",
+    importpath = "github.com/usegavel/gavel/apps/server/internal/search/sources",
     visibility = ["//visibility:public"],
     deps = [
+        "//apps/server/internal/search/find",
         "//core/casefile/application/searchcasefiles",
         "//core/casefile/application/searchfindings",
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/searchprojects",
-        "//core/search/application/find",
     ],
 )
 
@@ -26,6 +26,7 @@ go_test(
     ],
     deps = [
         ":sources",
+        "//apps/server/internal/search/find",
         "//core/casefile/application/listfindings",
         "//core/casefile/application/searchcasefiles",
         "//core/casefile/application/searchfindings",
@@ -50,7 +51,6 @@ go_test(
         "//core/project/domain/valueobjects",
         "//core/project/infrastructure/postgres",
         "//core/project/projecttest",
-        "//core/search/application/find",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

@@ -10,7 +10,7 @@ go_library(
         "search_result.go",
         "source.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/search/application/find",
+    importpath = "github.com/usegavel/gavel/apps/server/internal/search/find",
     visibility = ["//visibility:public"],
     deps = [
         "//core/organization/domain/valueobjects/tenant",

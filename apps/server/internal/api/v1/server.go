@@ -1,6 +1,7 @@
 package v1
 
 import (
+	searchv1 "github.com/usegavel/gavel/apps/server/internal/search/api"
 	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	casefile "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	"github.com/usegavel/gavel/core/casefile/userinterface/api/source"
@@ -10,7 +11,6 @@ import (
 	"github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleading "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	project "github.com/usegavel/gavel/core/project/userinterface/api"
-	searchv1 "github.com/usegavel/gavel/core/search/userinterface/api"
 )
 
 var _ gen.StrictServerInterface = (*Server)(nil)

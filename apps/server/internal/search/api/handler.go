@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/usegavel/gavel/apps/server/internal/search/find"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	"github.com/usegavel/gavel/core/search/application/find"
 )
 
 const DefaultLimit = 10

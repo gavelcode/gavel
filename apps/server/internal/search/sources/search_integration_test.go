@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/apps/server/internal/search/find"
+	"github.com/usegavel/gavel/apps/server/internal/search/sources"
 	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
 	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
@@ -31,8 +33,6 @@ import (
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
-	"github.com/usegavel/gavel/core/search/application/find"
-	"github.com/usegavel/gavel/core/search/infrastructure/sources"
 )
 
 func seedTenant(t *testing.T, connection *database.DB, slugText string) tenantvo.TenantID {

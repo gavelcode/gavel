@@ -6,13 +6,13 @@ go_library(
         "handler.go",
         "mappers.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/search/userinterface/api",
+    importpath = "github.com/usegavel/gavel/apps/server/internal/search/api",
     visibility = ["//visibility:public"],
     deps = [
+        "//apps/server/internal/search/find",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
-        "//core/search/application/find",
     ],
 )
 
@@ -25,11 +25,11 @@ go_test(
     data = ["//openapi/v1:specs"],
     deps = [
         ":api",
+        "//apps/server/internal/search/find",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
-        "//core/search/application/find",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
         "@in_gopkg_yaml_v3//:yaml_v3",

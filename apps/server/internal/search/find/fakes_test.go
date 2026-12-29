@@ -3,8 +3,8 @@ package find_test
 import (
 	"context"
 
+	"github.com/usegavel/gavel/apps/server/internal/search/find"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/search/application/find"
 )
 
 type asked struct {

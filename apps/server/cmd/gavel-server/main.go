@@ -20,6 +20,9 @@ import (
 	"github.com/usegavel/gavel/apps/server/internal/platform/firstadmin"
 	"github.com/usegavel/gavel/apps/server/internal/platform/frontend"
 	"github.com/usegavel/gavel/apps/server/internal/platform/spa"
+	searchv1 "github.com/usegavel/gavel/apps/server/internal/search/api"
+	"github.com/usegavel/gavel/apps/server/internal/search/find"
+	"github.com/usegavel/gavel/apps/server/internal/search/sources"
 	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	"github.com/usegavel/gavel/core/authentication/application/firstadministrator"
@@ -102,9 +105,6 @@ import (
 	projectcasefileanalyses "github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
-	"github.com/usegavel/gavel/core/search/application/find"
-	"github.com/usegavel/gavel/core/search/infrastructure/sources"
-	searchv1 "github.com/usegavel/gavel/core/search/userinterface/api"
 )
 
 const (

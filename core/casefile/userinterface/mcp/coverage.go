@@ -65,38 +65,59 @@ func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (s
 		return "", fmt.Errorf("parse judge output: %w", err)
 	}
 
-	files, err := askedFiles(resp, input)
+	asked, err := askedFiles(resp, input)
 	if err != nil {
 		return "", err
 	}
 	if input.Diff {
-		return formatCoverageDiff(resp, files), nil
+		return formatCoverageDiff(resp, asked.files) + asked.unanswered(), nil
 	}
 	if nothingMeasured(resp) {
 		return formatCoverage(resp, nil), nil
 	}
-	return formatCoverage(resp, files), nil
+	return formatCoverage(resp, asked.files) + asked.unanswered(), nil
 }
 
-func askedFiles(resp judgeResponse, input CoverageInput) ([]string, error) {
+type askedCoverage struct {
+	files   []string
+	missing []string
+}
+
+func (asked askedCoverage) unanswered() string {
+	var builder strings.Builder
+	for _, what := range asked.missing {
+		fmt.Fprintf(&builder, "No coverage data for %s (a typo, no production code, or a project that was not measured: see its notes).\n", what)
+	}
+	return builder.String()
+}
+
+func askedFiles(resp judgeResponse, input CoverageInput) (askedCoverage, error) {
 	if nothingMeasured(resp) {
-		return nil, nil
+		return askedCoverage{}, nil
+	}
+	var asked askedCoverage
+	switch {
+	case len(input.Files) > 0:
+		asked = askedCoverage{files: []string{}}
+		covered := coveredPaths(resp)
+		for _, file := range input.Files {
+			if slices.Contains(covered, file) {
+				asked.files = append(asked.files, file)
+				continue
+			}
+			asked.missing = append(asked.missing, fmt.Sprintf("file %q", file))
+		}
+	case len(input.Packages) > 0:
+		files, missing := splitPackages(resp, input.Packages)
+		asked = askedCoverage{files: files, missing: missing}
+	default:
+		return askedCoverage{}, nil
 	}
 	unmeasured := slices.ContainsFunc(resp.Projects, func(proj judgeProject) bool { return proj.CoveragePercent == nil })
-	if len(input.Files) > 0 {
-		if err := checkFiles(resp, input.Files); err != nil && !unmeasured {
-			return nil, err
-		}
-		return input.Files, nil
+	if len(asked.missing) > 0 && !unmeasured {
+		return askedCoverage{}, fmt.Errorf("no coverage data for %s (typo, no production code, or outside the analyzed project?)", asked.missing[0])
 	}
-	if len(input.Packages) > 0 {
-		files, err := resolvePackages(resp, input.Packages)
-		if err != nil && !unmeasured {
-			return nil, err
-		}
-		return files, nil
-	}
-	return nil, nil
+	return asked, nil
 }
 
 func nothingMeasured(resp judgeResponse) bool {
@@ -162,48 +183,45 @@ func validateCoverageInput(input CoverageInput) error {
 	return nil
 }
 
-func checkFiles(resp judgeResponse, files []string) error {
-	covered := make(map[string]bool)
+func coveredPaths(resp judgeResponse) []string {
+	var paths []string
 	for _, proj := range resp.Projects {
 		for _, fc := range proj.CoverageByFile {
-			covered[fc.FilePath] = true
+			paths = append(paths, fc.FilePath)
 		}
 	}
-	for _, file := range files {
-		if !covered[file] {
-			return fmt.Errorf("no coverage data for file %q (typo, no production code, or outside the analyzed project?)", file)
-		}
-	}
-	return nil
+	return paths
 }
 
-func resolvePackages(resp judgeResponse, packages []string) ([]string, error) {
-	var coveredPaths []string
-	for _, proj := range resp.Projects {
-		for _, fc := range proj.CoverageByFile {
-			coveredPaths = append(coveredPaths, fc.FilePath)
-		}
-	}
-
+func splitPackages(resp judgeResponse, packages []string) ([]string, []string) {
+	covered := coveredPaths(resp)
 	matched := make(map[string]bool)
+	var missing []string
 	for _, pkg := range packages {
 		var found bool
-		for _, filePath := range coveredPaths {
+		for _, filePath := range covered {
 			if packageMatches(pkg, filePath) {
 				matched[filePath] = true
 				found = true
 			}
 		}
 		if !found {
-			return nil, fmt.Errorf("no coverage data for package %q (typo, no production code, or outside the analyzed project?)", pkg)
+			missing = append(missing, fmt.Sprintf("package %q", pkg))
 		}
 	}
-
 	files := make([]string, 0, len(matched))
 	for filePath := range matched {
 		files = append(files, filePath)
 	}
 	sort.Strings(files)
+	return files, missing
+}
+
+func resolvePackages(resp judgeResponse, packages []string) ([]string, error) {
+	files, missing := splitPackages(resp, packages)
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("no coverage data for %s (typo, no production code, or outside the analyzed project?)", missing[0])
+	}
 	return files, nil
 }
 
@@ -230,7 +248,7 @@ func formatCoverage(resp judgeResponse, files []string) string {
 				fmt.Fprintf(&builder, "Rule %s: %s — %s\n", ruling.Subtype, ruling.status(), ruling.Detail)
 			}
 		}
-		if len(files) > 0 {
+		if files != nil {
 			writeFileBreakdown(&builder, proj.CoverageByFile, files)
 		} else if proj.CoverageTree != nil {
 			writeCoverageTree(&builder, proj.CoverageTree, 0)
@@ -285,7 +303,7 @@ func writeFileBreakdown(builder *strings.Builder, byFile []judgeFileCoverage, fi
 }
 
 func fileFilter(filter []string) map[string]bool {
-	if len(filter) == 0 {
+	if filter == nil {
 		return nil
 	}
 	set := make(map[string]bool, len(filter))

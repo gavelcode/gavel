@@ -369,3 +369,36 @@ func TestRunCoverage_TheDiffSaysWhatItWasJudgedAgainst(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, result, "Judged with the quality gate of gavel.yaml and the baseline in .gavel/baseline.\n")
 }
+
+const oneMeasuredOneNotJSON = `{"projects":[
+	{"name":"core","verdict":"pass","coverage_percent":50.0,"coverage_by_file":[
+		{"file_path":"core/a/x.go","covered_lines":2,"total_lines":4,"percent":50.0,"covered":[1,2],"uncovered":[3,4]},
+		{"file_path":"core/b/y.go","covered_lines":1,"total_lines":1,"percent":100.0,"covered":[1],"uncovered":[]}]},
+	{"name":"web","verdict":"fail","notes":[{"code":"coverage_not_measured","text":"Coverage was not measured: 3 tests failed."}]}]}`
+
+func TestRunCoverage_WhenAProjectWasNotMeasuredThePackagesStillFilterWhatWasAndNameWhatHasNoData(t *testing.T) {
+	result, err := runCoverageOn(t, oneMeasuredOneNotJSON, CoverageInput{Packages: []string{"core/a", "web/..."}})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "core/a/x.go")
+	assert.NotContains(t, result, "core/b/y.go")
+	assert.Contains(t, result, `No coverage data for package "web/..."`)
+}
+
+func TestRunCoverage_WhenNoPackageMatchedAndAProjectWasNotMeasuredNoFileIsShownAndEachIsNamed(t *testing.T) {
+	result, err := runCoverageOn(t, oneMeasuredOneNotJSON, CoverageInput{Packages: []string{"web/..."}})
+
+	require.NoError(t, err)
+	assert.NotContains(t, result, "core/a/x.go")
+	assert.NotContains(t, result, "By file")
+	assert.Contains(t, result, `No coverage data for package "web/..."`)
+}
+
+func TestRunCoverage_AMistypedFileIsNamedEvenWhenAnotherProjectWasNotMeasured(t *testing.T) {
+	result, err := runCoverageOn(t, oneMeasuredOneNotJSON, CoverageInput{Files: []string{"core/a/x.go", "core/a/typo.go"}})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "core/a/x.go")
+	assert.NotContains(t, result, "core/b/y.go")
+	assert.Contains(t, result, `No coverage data for file "core/a/typo.go"`)
+}

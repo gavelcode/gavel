@@ -61,7 +61,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 			case services.ChangePasswordOnly:
 				result.OnHold = append(result.OnHold, summary)
 			case services.Refused:
-				if !summary.IsRevoked && !summary.IsExpired {
+				if !summary.HasEnded {
 					result.Refused = append(result.Refused, summary)
 				}
 			}

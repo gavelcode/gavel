@@ -115,6 +115,24 @@ func TestExecuteFlagsExpiredAndRevokedTokens(t *testing.T) {
 	assert.False(t, res.Tokens[2].IsExpired)
 }
 
+func TestExecuteSaysWhichTokensHaveEnded(t *testing.T) {
+	expired := record("expired")
+	expired.ExpiresAt = testTime
+	revoked := record("revoked")
+	revoked.Revoked = true
+	live := record("live")
+	live.ExpiresAt = testTime.Add(time.Second)
+	endless := record("endless")
+
+	res, err := execute(t, &fakeFinder{records: []listmytokens.TokenRecord{expired, revoked, live, endless}, total: 4}, uuid.NewString(), 50, 0)
+
+	require.NoError(t, err)
+	assert.True(t, res.Tokens[0].HasEnded, "past its end")
+	assert.True(t, res.Tokens[1].HasEnded, "revoked")
+	assert.False(t, res.Tokens[2].HasEnded)
+	assert.False(t, res.Tokens[3].HasEnded)
+}
+
 func TestExecuteSaysARevokedTokenPastItsEndIsBoth(t *testing.T) {
 	both := record("both")
 	both.Revoked = true

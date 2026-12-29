@@ -12,4 +12,5 @@ type TokenSummary struct {
 	ExpiresAt  *time.Time
 	IsRevoked  bool
 	IsExpired  bool
+	HasEnded   bool
 }

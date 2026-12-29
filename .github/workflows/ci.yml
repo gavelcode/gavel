@@ -114,6 +114,9 @@ jobs:
       - name: Catalog drift (embedded gavel_tools catalog)
         run: make catalog-check
 
+      - name: No accepted findings
+        run: make baseline-check
+
   onboarding:
     strategy:
       fail-fast: false

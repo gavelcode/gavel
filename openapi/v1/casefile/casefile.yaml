@@ -1025,9 +1025,15 @@ components:
         total_lines:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
         covered_lines:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
         by_language:
           type: array
           items:
@@ -1079,9 +1085,15 @@ components:
         covered_lines:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
         coverable_lines:
           type: integer
           format: int32
+          x-go-type: wire.Required[int32]
+          x-go-type-import:
+            path: github.com/usegavel/gavel/core/platform/wire
         unmeasured_files:
           type: array
           items:

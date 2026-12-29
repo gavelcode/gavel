@@ -210,9 +210,17 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		}
 	}
 	if input.Coverage != nil {
+		totalLines, sent := input.Coverage.TotalLines.Get()
+		if !sent {
+			return evidencedto.Evidence{}, errMissing("coverage.total_lines")
+		}
+		coveredLines, sent := input.Coverage.CoveredLines.Get()
+		if !sent {
+			return evidencedto.Evidence{}, errMissing("coverage.covered_lines")
+		}
 		dto.Coverage = &evidencedto.Coverage{
-			TotalLines:   int(input.Coverage.TotalLines),
-			CoveredLines: int(input.Coverage.CoveredLines),
+			TotalLines:   int(totalLines),
+			CoveredLines: int(coveredLines),
 		}
 		if input.Coverage.ByLanguage != nil {
 			dto.Coverage.ByLanguage = make([]evidencedto.LanguageStats, 0, len(*input.Coverage.ByLanguage))
@@ -239,15 +247,26 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		}
 	}
 	if input.NewCodeCoverage != nil {
+		coveredLines, sent := input.NewCodeCoverage.CoveredLines.Get()
+		if !sent {
+			return evidencedto.Evidence{}, errMissing("new_code_coverage.covered_lines")
+		}
+		coverableLines, sent := input.NewCodeCoverage.CoverableLines.Get()
+		if !sent {
+			return evidencedto.Evidence{}, errMissing("new_code_coverage.coverable_lines")
+		}
 		dto.NewCodeCoverage = &evidencedto.NewCodeCoverage{
-			CoveredLines:   int(input.NewCodeCoverage.CoveredLines),
-			CoverableLines: int(input.NewCodeCoverage.CoverableLines),
+			CoveredLines:   int(coveredLines),
+			CoverableLines: int(coverableLines),
 		}
 		if input.NewCodeCoverage.UnmeasuredFiles != nil {
 			dto.NewCodeCoverage.UnmeasuredFiles = *input.NewCodeCoverage.UnmeasuredFiles
 		}
 	}
 	if input.License != nil {
+		if input.License.Dependencies == nil {
+			return evidencedto.Evidence{}, errMissing("license.dependencies")
+		}
 		deps := make([]evidencedto.Dependency, 0, len(input.License.Dependencies))
 		for _, d := range input.License.Dependencies {
 			deps = append(deps, evidencedto.Dependency{
@@ -259,6 +278,9 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		dto.License = &evidencedto.License{Dependencies: deps}
 	}
 	if input.Architecture != nil {
+		if input.Architecture.Violations == nil {
+			return evidencedto.Evidence{}, errMissing("architecture.violations")
+		}
 		violations := make([]evidencedto.Violation, 0, len(input.Architecture.Violations))
 		for _, stated := range input.Architecture.Violations {
 			violations = append(violations, evidencedto.Violation{
@@ -274,6 +296,9 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 	}
 
 	if input.ToolExecution != nil {
+		if input.ToolExecution.Failures == nil {
+			return evidencedto.Evidence{}, errMissing("tool_execution.failures")
+		}
 		failures := make([]evidencedto.ToolFailure, 0, len(input.ToolExecution.Failures))
 		for _, failed := range input.ToolExecution.Failures {
 			failure := evidencedto.ToolFailure{Tool: failed.Tool, Reason: failed.Reason, Degraded: failed.Degraded}
@@ -286,9 +311,25 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 	}
 
 	if dto.Findings == nil && dto.Coverage == nil && dto.NewCodeCoverage == nil && dto.License == nil && dto.Architecture == nil && dto.ToolExecution == nil {
+		if field, known := contentOf[dto.Subtype]; known {
+			return evidencedto.Evidence{}, fmt.Errorf("%s is required for the subtype %s", field, dto.Subtype)
+		}
 		return evidencedto.Evidence{}, fmt.Errorf("evidence content missing: populate one of findings, coverage, new_code_coverage, license, architecture, tool_execution")
 	}
 	return dto, nil
+}
+
+var contentOf = map[string]string{
+	"code_quality":      "findings",
+	"coverage":          "coverage",
+	"new_code_coverage": "new_code_coverage",
+	"license":           "license",
+	"architecture":      "architecture",
+	"tool_execution":    "tool_execution",
+}
+
+func errMissing(field string) error {
+	return fmt.Errorf("%s is required: send it, an empty list or a zero is a valid value", field)
 }
 
 func toIntSlice(input []int32) []int {

@@ -487,8 +487,8 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 			})
 		}
 		cov := gavelapi.IngestCoverage{
-			TotalLines:   int32(input.Coverage.TotalLines),
-			CoveredLines: int32(input.Coverage.CoveredLines),
+			TotalLines:   wire.Of(int32(input.Coverage.TotalLines)),
+			CoveredLines: wire.Of(int32(input.Coverage.CoveredLines)),
 			ByLanguage:   &byLang,
 		}
 		if len(input.Coverage.ByFile) > 0 {
@@ -510,13 +510,20 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 	}
 	if input.NewCodeCoverage != nil {
 		out.NewCodeCoverage = &gavelapi.IngestNewCodeCoverage{
-			CoveredLines:   int32(input.NewCodeCoverage.CoveredLines),
-			CoverableLines: int32(input.NewCodeCoverage.CoverableLines),
+			CoveredLines:   wire.Of(int32(input.NewCodeCoverage.CoveredLines)),
+			CoverableLines: wire.Of(int32(input.NewCodeCoverage.CoverableLines)),
 		}
 		if len(input.NewCodeCoverage.UnmeasuredFiles) > 0 {
 			files := append([]string(nil), input.NewCodeCoverage.UnmeasuredFiles...)
 			out.NewCodeCoverage.UnmeasuredFiles = &files
 		}
+	}
+	if input.License != nil {
+		dependencies := make([]gavelapi.IngestDependency, 0, len(input.License.Dependencies))
+		for _, stated := range input.License.Dependencies {
+			dependencies = append(dependencies, gavelapi.IngestDependency{Name: stated.Name, Version: stated.Version, License: stated.License})
+		}
+		out.License = &gavelapi.IngestLicense{Dependencies: dependencies}
 	}
 	if input.Architecture != nil {
 		violations := make([]gavelapi.IngestViolation, 0, len(input.Architecture.Violations))

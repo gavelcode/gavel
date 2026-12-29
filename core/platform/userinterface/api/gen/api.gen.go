@@ -689,8 +689,8 @@ type IngestArchitecture struct {
 type IngestCoverage struct {
 	ByFile        *[]IngestFileCoverage  `json:"by_file,omitempty"`
 	ByLanguage    *[]IngestLanguageStats `json:"by_language,omitempty"`
-	CoveredLines  int32                  `json:"covered_lines"`
-	TotalLines    int32                  `json:"total_lines"`
+	CoveredLines  wire.Required[int32]   `json:"covered_lines"`
+	TotalLines    wire.Required[int32]   `json:"total_lines"`
 	UntestedFiles *[]string              `json:"untested_files,omitempty"`
 }
 
@@ -748,9 +748,9 @@ type IngestLicense struct {
 }
 
 type IngestNewCodeCoverage struct {
-	CoverableLines  int32     `json:"coverable_lines"`
-	CoveredLines    int32     `json:"covered_lines"`
-	UnmeasuredFiles *[]string `json:"unmeasured_files,omitempty"`
+	CoverableLines  wire.Required[int32] `json:"coverable_lines"`
+	CoveredLines    wire.Required[int32] `json:"covered_lines"`
+	UnmeasuredFiles *[]string            `json:"unmeasured_files,omitempty"`
 }
 
 type IngestToolExecution struct {

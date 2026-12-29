@@ -37,6 +37,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	"github.com/usegavel/gavel/core/platform/wire"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
@@ -670,8 +671,8 @@ func TestIngestCaseFileEvidence_CoverageWithByFileAndByLanguage(t *testing.T) {
 			Source:      "lcov",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 			Coverage: &gen.IngestCoverage{
-				TotalLines:   1000,
-				CoveredLines: 800,
+				TotalLines:   wire.Of(int32(1000)),
+				CoveredLines: wire.Of(int32(800)),
 				ByLanguage:   &byLanguage,
 				ByFile:       &byFile,
 			},
@@ -695,7 +696,7 @@ func TestIngestCaseFileEvidence_CoverageKeepsTheFilesWithoutAnyTest(t *testing.T
 			Subtype:     gen.Coverage,
 			Source:      "bazel",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-			Coverage:    &gen.IngestCoverage{TotalLines: 10, CoveredLines: 5, UntestedFiles: &untested},
+			Coverage:    &gen.IngestCoverage{TotalLines: wire.Of(int32(10)), CoveredLines: wire.Of(int32(5)), UntestedFiles: &untested},
 		},
 	})
 
@@ -723,7 +724,7 @@ func TestIngestCaseFileEvidence_CoverageFromAnOlderClientHasNoUntestedFiles(t *t
 			Subtype:     gen.Coverage,
 			Source:      "bazel",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-			Coverage:    &gen.IngestCoverage{TotalLines: 10, CoveredLines: 5},
+			Coverage:    &gen.IngestCoverage{TotalLines: wire.Of(int32(10)), CoveredLines: wire.Of(int32(5))},
 		},
 	})
 
@@ -801,8 +802,8 @@ func TestIngestCaseFileEvidence_NewCodeCoverage(t *testing.T) {
 			Source:      "diff-cover",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 			NewCodeCoverage: &gen.IngestNewCodeCoverage{
-				CoveredLines:   45,
-				CoverableLines: 50,
+				CoveredLines:   wire.Of(int32(45)),
+				CoverableLines: wire.Of(int32(50)),
 			},
 		},
 	})
@@ -825,8 +826,8 @@ func TestIngestCaseFileEvidence_NewCodeCoverageKeepsTheFilesThatWereNotMeasured(
 			Source:      "gavel",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 			NewCodeCoverage: &gen.IngestNewCodeCoverage{
-				CoveredLines:    0,
-				CoverableLines:  8,
+				CoveredLines:    wire.Of(int32(0)),
+				CoverableLines:  wire.Of(int32(8)),
 				UnmeasuredFiles: &unmeasured,
 			},
 		},

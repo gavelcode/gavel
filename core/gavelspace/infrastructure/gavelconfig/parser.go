@@ -33,7 +33,7 @@ func Parse(data []byte) (declaration.Declaration, error) {
 	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&dto); err != nil {
-		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, yamldocument.Describe(err, configDTO{}))
 	}
 	if err := yamldocument.RefuseMore(decoder); err != nil {
 		return declaration.Declaration{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)

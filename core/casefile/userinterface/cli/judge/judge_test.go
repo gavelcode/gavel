@@ -45,16 +45,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/verdictfile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/workspacefiles"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
-	declarationvo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaration"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
-	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -66,6 +56,16 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
+	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/analysisplan"
+	declarationvo "github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaration"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/workspace"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/projectregistry"
+	"github.com/usegavel/gavel/core/workspace/workspacetest"
 )
 
 const (
@@ -427,7 +427,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	)
 
 	fixtures := newFixtureProjects(projectRepo, finder.projects)
-	loadWsH := loadgavelspace.NewHandler(finder, fixtures, gavelspacetest.Tools{})
+	loadWsH := loadgavelspace.NewHandler(finder, fixtures, workspacetest.Tools{})
 	registerH := registerdeclared.NewHandler(fixtures)
 
 	for _, p := range finder.projects {
@@ -461,7 +461,7 @@ func TestRun_ARefusedRegistrationStopsTheRunBeforeAnyAnalysis(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
 	dependencies := newRunDeps(t, finder)
-	dependencies.registrar = gavelspaceworkspace.New(openworkspace.NewHandler(loadgavelspace.NewHandler(finder, newFixtureProjects(projectmemory.NewProjectRepository(), finder.projects), gavelspacetest.Tools{}), registerdeclared.NewHandler(refusingRegistry{err: errors.New("duplicate project key: core")})))
+	dependencies.registrar = gavelspaceworkspace.New(openworkspace.NewHandler(loadgavelspace.NewHandler(finder, newFixtureProjects(projectmemory.NewProjectRepository(), finder.projects), workspacetest.Tools{}), registerdeclared.NewHandler(refusingRegistry{err: errors.New("duplicate project key: core")})))
 	dependencies.collectEvH = nil
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1048,7 +1048,7 @@ func TestRun_ServerURLFromConfig(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
 
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1069,7 +1069,7 @@ func TestRun_ServerURLFromConfig(t *testing.T) {
 func TestRun_ServerConnectionErrorAbortsTheRun(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	errConnect := errors.New("cannot connect")
 	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return nil, errConnect }
 	workspace := t.TempDir()
@@ -1134,7 +1134,7 @@ func connectedWith(t *testing.T, declaredURL, declaredToken string, args ...stri
 	proj := newProject(t, "core", "//core/...")
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
 	if declaredURL != "" {
-		finder.server = gavelspacetest.Server(t, declaredURL, declaredToken)
+		finder.server = workspacetest.Server(t, declaredURL, declaredToken)
 	}
 	dependencies := newRunDeps(t, finder)
 	var seen serverSeen
@@ -1211,7 +1211,7 @@ func TestRun_ATokenWithoutAnyServerConnectsToNothing(t *testing.T) {
 func TestRun_ConnectsToTheServerNamingTheGavelspaceOfGavelYaml(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	var named string
 	errStop := errors.New("stop here")
 	dependencies.connect = func(_, _, gavelspace string) (judgeworkspace.RemoteServer, error) {
@@ -1742,7 +1742,7 @@ func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Pro
 func runDelegatedAt(t *testing.T, workspace string, server *judgingServer, proj projectagg.Project, seed func(*deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
 	t.Helper()
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	if seed != nil {
 		seed(&dependencies)
 	}
@@ -1892,7 +1892,7 @@ func TestRun_ADryRunWritesNoVerdictAndSendsNothingWhereNoBaselineUpdateKeepsTheV
 func TestRun_ATargetFileRunWithAServerIsJudgedLocallyAndSendsNothing(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail"}}}
 	proj := newProject(t, "core", "//core/...")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	dependencies.connect = func(string, string, string) (judgeworkspace.RemoteServer, error) { return server, nil }
 	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/lib:lib"}
 	workspace := t.TempDir()
@@ -2022,7 +2022,7 @@ func TestRun_ALocalRunNeverComparesAgainstTheLocalBaselineWhenAServerIsConfigure
 
 func TestRun_ALintOfTheWholeProjectWithAServerNeverWritesTheBaselineFiles(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
-	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}}
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), server: workspacetest.Server(t, "http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}}
 	dependencies := newRunDeps(t, finder)
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -2333,7 +2333,7 @@ func runOneErrorFinding(t *testing.T, server *judgingServer, yamlProject project
 	t.Helper()
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{yamlProject}}
 	if server != nil {
-		finder.server = gavelspacetest.Server(t, gateServerURL, "tok")
+		finder.server = workspacetest.Server(t, gateServerURL, "tok")
 	}
 	dependencies := newRunDeps(t, finder)
 	if server != nil {

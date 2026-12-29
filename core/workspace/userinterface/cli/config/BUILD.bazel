@@ -1,0 +1,37 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "config",
+    srcs = [
+        "config.go",
+        "flags.gen.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/workspace/userinterface/cli/config",
+    deps = [
+        "//core/workspace/application/loadgavelspace",
+        "@com_github_spf13_cobra//:cobra",
+    ],
+)
+
+go_test(
+    name = "config_test",
+    srcs = ["config_test.go"],
+    deps = [
+        ":config",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/project/domain/aggregates/gavelspace",
+        "//core/project/domain/valueobjects",
+        "//core/project/projecttest",
+        "//core/workspace/application/loadgavelspace",
+        "//core/workspace/domain/valueobjects/analysisplan",
+        "//core/workspace/domain/valueobjects/archpolicy",
+        "//core/workspace/domain/valueobjects/declaredproject",
+        "//core/workspace/domain/valueobjects/workspace",
+        "//core/workspace/workspacetest",
+        "@com_github_spf13_cobra//:cobra",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

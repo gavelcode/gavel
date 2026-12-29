@@ -4,8 +4,8 @@ go_test(
     name = "installer_test",
     srcs = ["installer_test.go"],
     deps = [
-        "//core/gavelspace/infrastructure/installer",
         "//core/platform/infrastructure/bazel/catalog",
+        "//core/workspace/infrastructure/installer",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

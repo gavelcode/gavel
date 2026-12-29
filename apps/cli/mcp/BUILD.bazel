@@ -8,8 +8,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/apps/cli/mcp",
     deps = [
         "//core/casefile/userinterface/mcp",
-        "//core/gavelspace/userinterface/mcp",
         "//core/platform/userinterface/mcp/executor",
+        "//core/workspace/userinterface/mcp",
         "@com_github_modelcontextprotocol_go_sdk//mcp",
         "@com_github_spf13_cobra//:cobra",
     ],

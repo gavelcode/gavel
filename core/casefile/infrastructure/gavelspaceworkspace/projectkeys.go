@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
 )
 
 type ProjectKeys struct {

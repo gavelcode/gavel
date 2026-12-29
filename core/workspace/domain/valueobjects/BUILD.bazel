@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "valueobjects",
+    srcs = [
+        "errors.go",
+        "server_config.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/workspace/domain/valueobjects",
+    visibility = ["//visibility:public"],
+    deps = ["//core/platform/domain/failure"],
+)
+
+go_test(
+    name = "valueobjects_test",
+    srcs = ["server_config_test.go"],
+    deps = [
+        ":valueobjects",
+        "//core/platform/domain/failure",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

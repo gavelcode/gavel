@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
+	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
 )
 
 var _ declaredworkspace.Registrar = (*Registrar)(nil)

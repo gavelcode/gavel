@@ -12,17 +12,17 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
-	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/create"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/workspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/workspace/application/openworkspace"
+	"github.com/usegavel/gavel/core/workspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/archconfig"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/gavelconfig"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/installer"
+	"github.com/usegavel/gavel/core/workspace/infrastructure/projectregistry"
 )
 
 var _ declaredworkspace.Registrar = (*gavelspaceworkspace.Registrar)(nil)

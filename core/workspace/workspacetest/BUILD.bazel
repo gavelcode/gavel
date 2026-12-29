@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "workspacetest",
+    srcs = [
+        "gavelspacetest.go",
+        "tools.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/workspace/workspacetest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/project/projecttest",
+        "//core/workspace/domain/valueobjects",
+        "//core/workspace/domain/valueobjects/declaration",
+        "//core/workspace/domain/valueobjects/declaredproject",
+        "//core/workspace/domain/valueobjects/workspace",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -12,8 +12,8 @@ import (
 	"github.com/spf13/cobra"
 
 	casefilemcp "github.com/usegavel/gavel/core/casefile/userinterface/mcp"
-	gavelspacemcp "github.com/usegavel/gavel/core/gavelspace/userinterface/mcp"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
+	gavelspacemcp "github.com/usegavel/gavel/core/workspace/userinterface/mcp"
 )
 
 const instructions = "Gavel judges this Bazel workspace with the quality gate that CI uses. " +

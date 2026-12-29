@@ -43,13 +43,19 @@ const (
 	testIsolationAdvisoryLock = 8723451
 )
 
+const (
+	schemaOfTheTables = "public"
+	ordinaryTable     = "r"
+	migrationsTable   = "goose_db_version"
+)
+
 const tablesSQL = `
 	SELECT quote_ident(c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-	WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> 'goose_db_version'
+	WHERE n.nspname = ? AND c.relkind = ? AND c.relname <> ?
 	ORDER BY c.relname`
 
 func emptyEveryTable(ctx context.Context, pool *database.DB) error {
-	rows, err := pool.QueryContext(ctx, tablesSQL)
+	rows, err := pool.QueryContext(ctx, tablesSQL, schemaOfTheTables, ordinaryTable, migrationsTable)
 	if err != nil {
 		return fmt.Errorf("list tables: %w", err)
 	}

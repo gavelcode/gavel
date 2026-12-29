@@ -1,12 +1,25 @@
-package runner
+package runner_test
 
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
+)
+
+const (
+	bazelExitBuildFailed  = 1
+	bazelExitTestsFailed  = 3
+	bazelExitNoTestsFound = 4
+
+	printedReportPrefix = "INFO: LCOV coverage report is located at "
 )
 
 var printedEmptyReports = sync.OnceValue(func() string {
@@ -56,4 +69,29 @@ func (f *fakeRunner) Run(_ context.Context, dir, name string, args ...string) ([
 		stderr = append(append([]byte(nil), stderr...), []byte(printedReportPrefix+filepath.Join(printedEmptyReports(), "_coverage_report.dat")+"\n")...)
 	}
 	return outcome.Stdout, stderr, outcome.Err
+}
+
+func firstCallArgs(fake *fakeRunner, bepPath string, err error) ([]string, error) {
+	if len(fake.calls) == 0 {
+		return nil, err
+	}
+	args := slices.Clone(fake.calls[0].Args)
+	for index, arg := range args {
+		if strings.HasPrefix(arg, "--build_event_json_file=") {
+			args[index] = "--build_event_json_file=" + bepPath
+		}
+	}
+	return args, nil
+}
+
+func bazelArgs(config runner.AnalysisConfig, bepPath string) ([]string, error) {
+	fake := &fakeRunner{results: []fakeResult{{Err: errors.New("stopped after the first call")}}}
+	_, err := runner.NewBazel(fake).RunAnalysis(context.Background(), config)
+	return firstCallArgs(fake, bepPath, err)
+}
+
+func bridgeArgs(config runner.BridgeConfig, bepPath string) ([]string, error) {
+	fake := &fakeRunner{results: []fakeResult{{Err: errors.New("stopped after the first call")}}}
+	_, err := runner.NewBazel(fake).RunBridge(context.Background(), config)
+	return firstCallArgs(fake, bepPath, err)
 }

@@ -18,8 +18,8 @@ go_library(
 go_test(
     name = "testkit_test",
     srcs = ["testkit_test.go"],
-    embed = [":testkit"],
     deps = [
+        ":testkit",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

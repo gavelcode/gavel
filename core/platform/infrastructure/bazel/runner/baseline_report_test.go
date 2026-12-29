@@ -1,6 +1,7 @@
-package runner
+package runner_test
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
 func printedReport(dir string) []byte {
@@ -21,33 +24,41 @@ func writeReports(t *testing.T, dir, baseline, combined string) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "_coverage_report.dat"), []byte(combined), 0o600))
 }
 
-func coverageRunWithBaselineReport(t *testing.T, stderr []byte, log *slog.Logger) (*AnalysisResult, error) {
+func coverageRunWithBaselineReport(t *testing.T, stderr []byte, log *slog.Logger) (*runner.AnalysisResult, error) {
 	t.Helper()
 	outDir := t.TempDir()
 	stream := bepStream{dir: outDir, testLCOV: []string{lcovFile(t, outDir, "a/coverage.dat", "SF:tested.go\nDA:1,1\nend_of_record\n")}}
 	fake := &fakeRunner{results: []fakeResult{{Stderr: stderr}}, runHook: stream.hook(t), printsNoReport: true}
-	return runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true, Log: log})
+	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true, Log: log})
+	if err != nil {
+		return nil, fmt.Errorf("run the coverage analysis: %w", err)
+	}
+	return result, nil
 }
 
 func TestBuildBazelArgs_CoverageAsksForTheLCOVReportThatListsEveryInstrumentedFile(t *testing.T) {
-	cov := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true}, "bep.json")
+	cov, err := bazelArgs(runner.AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true}, "bep.json")
+	require.NoError(t, err)
 	assert.Contains(t, cov, "--combined_report=lcov")
 	assert.Less(t, indexOf(cov, "--combined_report=lcov"), indexOf(cov, "--"))
 
-	build := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
+	build, err := bazelArgs(runner.AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
+	require.NoError(t, err)
 	for _, arg := range build {
 		assert.NotContains(t, arg, "combined_report")
 	}
 }
 
 func TestBuildBazelArgs_CoverageShowsTheInfoLinesAfterEveryConfigThatMayHideThem(t *testing.T) {
-	cov := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true, BazelConfigs: []string{"ci", "remote"}}, "bep.json")
+	cov, err := bazelArgs(runner.AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true, BazelConfigs: []string{"ci", "remote"}}, "bep.json")
+	require.NoError(t, err)
 	filter := indexOf(cov, "--ui_event_filters=+info")
 	require.GreaterOrEqual(t, filter, 0)
 	assert.Greater(t, filter, indexOf(cov, "--config=remote"))
 	assert.Less(t, filter, indexOf(cov, "--"))
 
-	build := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
+	build, err := bazelArgs(runner.AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
+	require.NoError(t, err)
 	for _, arg := range build {
 		assert.NotContains(t, arg, "ui_event_filters")
 	}
@@ -117,9 +128,9 @@ func TestRunAnalysis_WithoutTestsThatRanThereIsNoCoverageEvenIfAReportWasPrinted
 	writeReports(t, dir, "SF:untested.go\nend_of_record\n", "")
 	fake := &fakeRunner{results: []fakeResult{{Stderr: printedReport(dir), Err: exitStatusError{bazelExitNoTestsFound}}}, runHook: emptyBEP(t)}
 
-	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
+	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
 
 	require.NoError(t, err)
 	assert.Nil(t, result.CoverageData)
-	assert.ErrorIs(t, result.CoverageWarning, ErrCoverageNoTests)
+	assert.ErrorIs(t, result.CoverageWarning, runner.ErrCoverageNoTests)
 }

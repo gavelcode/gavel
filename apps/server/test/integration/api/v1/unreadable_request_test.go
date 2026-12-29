@@ -19,7 +19,7 @@ import (
 var goWords = regexp.MustCompile(`json:|Go struct|Go value|strconv|uuid|nmarshal|regex|ParseInt|ParseUint|ParseBool|\*|decode|CreateProjectRequest|type string|type int`)
 
 func TestAnUnreadableRequestIsToldInTheWordsOfTheContract(t *testing.T) {
-	middleware, admin := administrator(t)
+	middleware, admin := administratorSession(t)
 	mux := apiv1.NewMux(failingServer{}, middleware, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	cases := []struct {
 		name, method, target, body, want string

@@ -135,11 +135,14 @@ func generateCommand(repoRoot, cmdName string, cmd commandSpec) error {
 	}
 
 	outPath := filepath.Join(repoRoot, cmd.Package, "flags.gen.go")
-	return os.WriteFile(outPath, []byte(buf.String()), filePermission)
+	if err := os.WriteFile(outPath, []byte(buf.String()), filePermission); err != nil {
+		return fmt.Errorf("write generated flags for %s: %w", cmdName, err)
+	}
+	return nil
 }
 
 func buildFlagData(flags map[string]flagSpec) []flagData {
-	var result []flagData
+	result := make([]flagData, 0, len(flags))
 	for name, flag := range flags {
 		flagEntry := flagData{
 			FlagName:    name,

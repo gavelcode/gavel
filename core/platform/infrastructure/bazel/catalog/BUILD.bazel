@@ -24,8 +24,8 @@ go_test(
         "load_test.go",
         "reading_test.go",
     ],
-    embed = [":catalog"],
     deps = [
+        ":catalog",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

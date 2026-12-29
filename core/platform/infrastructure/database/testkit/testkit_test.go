@@ -1,4 +1,4 @@
-package testkit
+package testkit_test
 
 import (
 	"context"
@@ -6,20 +6,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 )
 
-func TestStartPostgresContainerReturnsErrorOnCancelledContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, _, err := startPostgresContainer(ctx)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "container runtime unavailable")
-}
-
 func TestTestDBGivesAMigratedDatabaseWithNothingInAnyTable(t *testing.T) {
-	pool := TestDB(t)
+	pool := testkit.TestDB(t)
 
 	rows, err := pool.QueryContext(context.Background(), `
 		SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -40,4 +32,14 @@ func TestTestDBGivesAMigratedDatabaseWithNothingInAnyTable(t *testing.T) {
 		require.NoError(t, pool.QueryRowContext(context.Background(), "SELECT count(*) FROM "+name).Scan(&count))
 		assert.Zero(t, count, name)
 	}
+}
+
+func TestStartPostgresContainerReturnsErrorOnCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, _, err := testkit.StartPostgresContainer(ctx)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "container runtime unavailable")
 }

@@ -264,3 +264,15 @@ func TestReasonOfAValidationKeepsTheMeaningOfTheRefusal(t *testing.T) {
 		})
 	}
 }
+
+func TestResponseErrorHandlerLogsAResponseThatNobodyReceived(t *testing.T) {
+	logger, logs := newLogger()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil)
+
+	httpx.ResponseErrorHandler(logger, neverRefused)(&goneClient{header: http.Header{}}, req, failure.New("nothing here", failure.NotFound))
+
+	assert.Contains(t, logs.String(), "level=DEBUG")
+	assert.Contains(t, logs.String(), "the response was not delivered")
+	assert.Contains(t, logs.String(), "path=/x")
+	assert.Contains(t, logs.String(), "broken pipe")
+}

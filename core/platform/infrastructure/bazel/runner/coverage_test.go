@@ -1,48 +1,77 @@
-package runner
+package runner_test
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
-func TestResolveTestlogsDir_PrefersSymlink(t *testing.T) {
-	dir := t.TempDir()
-	testlogsDir := filepath.Join(dir, "bazel-testlogs")
-	require.NoError(t, os.MkdirAll(testlogsDir, 0o755))
-
-	got, err := resolveTestlogsDirWith(t.Context(), &fakeRunner{}, dir)
-
-	require.NoError(t, err)
-	assert.Equal(t, testlogsDir, got)
+func remoteCoverageRun(t *testing.T, workspace string, fake *fakeRunner) (*runner.AnalysisResult, error) {
+	t.Helper()
+	stream := bepStream{dir: t.TempDir(), testResults: []testResultSpec{{label: "//app:app_test", run: 1, shard: 1, attempt: 1, remote: true}}}
+	hook := stream.hook(t)
+	fake.runHook = func(dir string, args []string) {
+		if slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--build_event_json_file=") }) {
+			hook(dir, args)
+		}
+	}
+	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+	if err != nil {
+		return nil, fmt.Errorf("run the coverage analysis: %w", err)
+	}
+	return result, nil
 }
 
-func TestResolveTestlogsDirWith_FallbackToBazelInfo(t *testing.T) {
+func TestRemoteCoverage_ReadsTheTestlogsOfTheWorkspaceSymlinkWithoutAskingBazel(t *testing.T) {
 	workspace := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:a.go\nend_of_record\n")
+	fake := &fakeRunner{results: []fakeResult{{}}}
+
+	result, err := remoteCoverageRun(t, workspace, fake)
+
+	require.NoError(t, err)
+	assert.Equal(t, "SF:a.go\nend_of_record\n", string(result.CoverageData))
+	assert.Len(t, fake.calls, 1)
+}
+
+func TestRemoteCoverage_WithoutTheSymlinkAsksBazelWhereTheTestlogsAre(t *testing.T) {
+	workspace := t.TempDir()
+	base := t.TempDir()
+	createCoverageFile(t, filepath.Join(base, "execroot", "project", "testlogs"), "app/app_test", "SF:b.go\nend_of_record\n")
 	fake := &fakeRunner{results: []fakeResult{
-		{Stdout: []byte("/some/output_base/execroot/project/bazel-out\n")},
+		{},
+		{Stdout: []byte(filepath.Join(base, "execroot", "project", "bazel-out") + "\n")},
 	}}
 
-	got, err := resolveTestlogsDirWith(t.Context(), fake, workspace)
+	result, err := remoteCoverageRun(t, workspace, fake)
 
 	require.NoError(t, err)
-	assert.Equal(t, "/some/output_base/execroot/project/testlogs", got)
+	assert.Equal(t, "SF:b.go\nend_of_record\n", string(result.CoverageData))
+	require.Len(t, fake.calls, 2)
+	assert.Equal(t, []string{"info", "output_path"}, fake.calls[1].Args[:2])
+	assertPlainText(t, fake.calls[1].Args)
 }
 
-func TestResolveTestlogsDirWith_BazelInfoError(t *testing.T) {
-	workspace := t.TempDir()
+func TestRemoteCoverage_WhenBazelCannotSayWhereTheTestlogsAreTheCoverageWarnsAndSaysSo(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{
+		{},
 		{Stderr: []byte("fail"), Err: fmt.Errorf("info error")},
 	}}
 
-	_, err := resolveTestlogsDirWith(t.Context(), fake, workspace)
+	result, err := remoteCoverageRun(t, t.TempDir(), fake)
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "bazel info output_path")
+	require.NoError(t, err)
+	assert.Nil(t, result.CoverageData)
+	require.Error(t, result.CoverageWarning)
+	assert.Contains(t, result.CoverageWarning.Error(), "bazel info output_path")
 }
 
 func createCoverageFile(t *testing.T, testlogsDir, testPath, content string) {
@@ -60,9 +89,11 @@ func mergeOne(t *testing.T, workspace, label, report string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "coverage.dat")
 	require.NoError(t, os.WriteFile(path, []byte(report), 0o644))
-	data, _, err := mergeReportedCoverage(t.Context(), &fakeRunner{}, workspace, []reportedTest{{label: label, uri: "file://" + path}})
+	stream := bepStream{dir: t.TempDir(), testLCOV: []string{path}, testLabels: []string{label}}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
+	result, err := runner.NewBazel(fake).RunAnalysis(t.Context(), runner.AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
 	require.NoError(t, err)
-	return string(data)
+	return string(result.CoverageData)
 }
 
 func touch(t *testing.T, workspace string, files ...string) {

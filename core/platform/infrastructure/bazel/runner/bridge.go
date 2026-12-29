@@ -30,16 +30,17 @@ type BridgeResult struct {
 	Files []SARIFFile
 }
 
-func RunBridge(ctx context.Context, config BridgeConfig) (*BridgeResult, error) {
-	return runBridge(ctx, &ExecRunner{}, config)
-}
-
-func runBridge(ctx context.Context, cmd CommandRunner, config BridgeConfig) (*BridgeResult, error) {
+func (b *Bazel) RunBridge(ctx context.Context, config BridgeConfig) (_ *BridgeResult, err error) {
+	cmd := b.runner
 	bepPath, cleanup, err := newBuildEventFile("gavel-bridge-")
 	if err != nil {
 		return nil, err
 	}
-	defer cleanup()
+	defer func() {
+		if cleanupErr := cleanup(); cleanupErr != nil {
+			err = errors.Join(err, cleanupErr)
+		}
+	}()
 
 	args := buildBridgeArgs(config, bepPath)
 	_, stderr, runErr := cmd.Run(ctx, config.Workspace, "bazel", args...)
@@ -87,16 +88,19 @@ func IsNoBridgeSubmissions(err error) bool {
 }
 
 func buildBridgeArgs(config BridgeConfig, bepPath string) []string {
-	args := []string{"build"}
-	args = append(args, bazelConfigArgs(config.BazelConfigs)...)
-	args = append(args, plainText...)
-	args = append(args,
-		"--aspects="+config.Aspect,
-		"--output_groups="+submissionsOutputGroup,
+	configArgs := bazelConfigArgs(config.BazelConfigs)
+	aspectArgs := []string{
+		"--aspects=" + config.Aspect,
+		"--output_groups=" + submissionsOutputGroup,
 		"--keep_going",
-		"--build_event_json_file="+bepPath,
+		"--build_event_json_file=" + bepPath,
 		"--remote_download_toplevel",
-	)
+	}
+	args := make([]string, 0, 1+len(configArgs)+len(plainText)+len(aspectArgs)+len(config.BuildFlags)+1+len(config.Targets))
+	args = append(args, "build")
+	args = append(args, configArgs...)
+	args = append(args, plainText...)
+	args = append(args, aspectArgs...)
 	args = append(args, config.BuildFlags...)
 	args = append(args, "--")
 	args = append(args, config.Targets...)

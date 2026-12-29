@@ -9,19 +9,23 @@ import (
 )
 
 type BazelRunner struct {
-	log *slog.Logger
+	bazel *runner.Bazel
+	log   *slog.Logger
 }
 
-func NewBazelRunner(log *slog.Logger) *BazelRunner {
+func NewBazelRunner(bazel *runner.Bazel, log *slog.Logger) *BazelRunner {
+	if bazel == nil {
+		panic("collector: bazel must not be nil")
+	}
 	if log == nil {
 		panic("collector: bazel runner logger must not be nil")
 	}
-	return &BazelRunner{log: log}
+	return &BazelRunner{bazel: bazel, log: log}
 }
 
 func (r *BazelRunner) RunAnalysis(ctx context.Context, config runner.AnalysisConfig) (*runner.AnalysisResult, error) {
 	config.Log = r.log
-	result, err := runner.RunAnalysis(ctx, config)
+	result, err := r.bazel.RunAnalysis(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("bazel analysis: %w", err)
 	}
@@ -30,7 +34,7 @@ func (r *BazelRunner) RunAnalysis(ctx context.Context, config runner.AnalysisCon
 
 func (r *BazelRunner) RunBridge(ctx context.Context, config runner.BridgeConfig) (*runner.BridgeResult, error) {
 	config.Log = r.log
-	result, err := runner.RunBridge(ctx, config)
+	result, err := r.bazel.RunBridge(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("bazel bridge: %w", err)
 	}

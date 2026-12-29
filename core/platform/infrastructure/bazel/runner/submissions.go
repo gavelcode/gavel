@@ -19,12 +19,18 @@ const (
 	submissionsOutputGroup  = "gavel_submissions"
 )
 
-func newBuildEventFile(prefix string) (string, func(), error) {
+func newBuildEventFile(prefix string) (string, func() error, error) {
 	workDir, err := os.MkdirTemp("", prefix)
 	if err != nil {
 		return "", nil, fmt.Errorf("create scratch dir: %w", err)
 	}
-	return filepath.Join(workDir, "bep.json"), func() { _ = os.RemoveAll(workDir) }, nil
+	remove := func() error {
+		if err := os.RemoveAll(workDir); err != nil {
+			return fmt.Errorf("remove scratch dir %s: %w", workDir, err)
+		}
+		return nil
+	}
+	return filepath.Join(workDir, "bep.json"), remove, nil
 }
 
 type reportedFile struct {

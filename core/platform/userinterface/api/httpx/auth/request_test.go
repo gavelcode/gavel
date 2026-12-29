@@ -17,7 +17,7 @@ func TestExposeRawRequestAndUserAgent(t *testing.T) {
 	})
 
 	handler := auth.ExposeRawRequest(inner)
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	req.Header.Set("User-Agent", "TestBot/1.0")
 	rec := httptest.NewRecorder()
 
@@ -27,7 +27,7 @@ func TestExposeRawRequestAndUserAgent(t *testing.T) {
 }
 
 func TestUserAgentFromContextNoRequest(t *testing.T) {
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	assert.Equal(t, "", auth.UserAgentFromContext(req.Context()))
 }
 
@@ -38,7 +38,7 @@ func TestClientIPFromContextWithRequest(t *testing.T) {
 	})
 
 	handler := auth.ExposeRawRequest(inner)
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	req.Header.Set("X-Forwarded-For", "10.0.0.1")
 	rec := httptest.NewRecorder()
 
@@ -48,7 +48,7 @@ func TestClientIPFromContextWithRequest(t *testing.T) {
 }
 
 func TestClientIPFromContextNoRequest(t *testing.T) {
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	assert.Equal(t, "", auth.ClientIPFromContext(req.Context()))
 }
 
@@ -59,7 +59,7 @@ func TestSessionCookieFromContextWithCookie(t *testing.T) {
 	})
 
 	handler := auth.ExposeRawRequest(inner)
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	req.AddCookie(&http.Cookie{Name: "session", Value: "token-xyz"})
 	rec := httptest.NewRecorder()
 
@@ -75,7 +75,7 @@ func TestSessionCookieFromContextNoCookie(t *testing.T) {
 	})
 
 	handler := auth.ExposeRawRequest(inner)
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	rec := httptest.NewRecorder()
 
 	handler.ServeHTTP(rec, req)
@@ -84,6 +84,6 @@ func TestSessionCookieFromContextNoCookie(t *testing.T) {
 }
 
 func TestSessionCookieFromContextNoExposedRequest(t *testing.T) {
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	assert.Equal(t, "", auth.SessionCookieFromContext(req.Context(), "session"))
 }

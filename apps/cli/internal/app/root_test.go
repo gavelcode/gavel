@@ -53,7 +53,7 @@ func TestNewRootCommandHasExpectedSubcommands(t *testing.T) {
 	root := app.NewRootCommand(deps)
 
 	expected := []string{"judge", "lint", "init", "validate", "config", "projects", "report", "trends", "mcp"}
-	var names []string
+	names := make([]string, 0, len(root.Commands()))
 	for _, cmd := range root.Commands() {
 		names = append(names, cmd.Name())
 	}

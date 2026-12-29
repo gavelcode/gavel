@@ -30,7 +30,7 @@ import (
 func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
 	ctx := context.Background()
 	testDB := testkit.TestDB(t)
-	seedLocalTenant(t, ctx, testDB)
+	seedLocalTenant(ctx, t, testDB)
 
 	projectRepo := projectpostgres.NewRepository(testDB)
 	caseFileRepo := casefilepostgres.NewRepository(testDB)
@@ -40,7 +40,7 @@ func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 
-	project := seedProject(t, ctx, projectRepo, "dogfood")
+	project := seedProject(ctx, t, projectRepo, "dogfood")
 
 	createCmd, err := createcasefile.NewCommand(tenant.LocalTenantID.String(), project.ID().String(), "abc123", "main", time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
@@ -68,7 +68,7 @@ func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
 func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	ctx := context.Background()
 	testDB := testkit.TestDB(t)
-	seedLocalTenant(t, ctx, testDB)
+	seedLocalTenant(ctx, t, testDB)
 	projectRepo := projectpostgres.NewRepository(testDB)
 	caseFileRepo := casefilepostgres.NewRepository(testDB)
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
@@ -76,7 +76,7 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 
-	project := seedProject(t, ctx, projectRepo, "fresh-dogfood")
+	project := seedProject(ctx, t, projectRepo, "fresh-dogfood")
 
 	createCmd, err := createcasefile.NewCommand(
 		tenant.LocalTenantID.String(),
@@ -89,7 +89,8 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	createRes, err := createH.Execute(ctx, createCmd)
 	require.NoError(t, err)
 
-	ingestCmd, _ := ingestevidence.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, []evidencedto.Evidence{cleanFinding(t)})
+	ingestCmd, err := ingestevidence.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, []evidencedto.Evidence{cleanFinding(t)})
+	require.NoError(t, err)
 	_, err = ingestH.Execute(ctx, ingestCmd)
 	require.NoError(t, err)
 
@@ -105,7 +106,7 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 func TestSubmitFlow_FinalizingAgainAnswersTheStoredVerdict(t *testing.T) {
 	ctx := context.Background()
 	testDB := testkit.TestDB(t)
-	seedLocalTenant(t, ctx, testDB)
+	seedLocalTenant(ctx, t, testDB)
 	projectRepo := projectpostgres.NewRepository(testDB)
 	caseFileRepo := casefilepostgres.NewRepository(testDB)
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
@@ -113,12 +114,14 @@ func TestSubmitFlow_FinalizingAgainAnswersTheStoredVerdict(t *testing.T) {
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 
-	project := seedProject(t, ctx, projectRepo, "double-finalize")
-	createCmd, _ := createcasefile.NewCommand(tenant.LocalTenantID.String(), project.ID().String(), "abc123", "main", time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC))
+	project := seedProject(ctx, t, projectRepo, "double-finalize")
+	createCmd, err := createcasefile.NewCommand(tenant.LocalTenantID.String(), project.ID().String(), "abc123", "main", time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
 	createRes, err := createH.Execute(ctx, createCmd)
 	require.NoError(t, err)
 
-	ingestCmd, _ := ingestevidence.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, []evidencedto.Evidence{cleanFinding(t)})
+	ingestCmd, err := ingestevidence.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, []evidencedto.Evidence{cleanFinding(t)})
+	require.NoError(t, err)
 	_, err = ingestH.Execute(ctx, ingestCmd)
 	require.NoError(t, err)
 
@@ -136,7 +139,7 @@ func TestSubmitFlow_FinalizingAgainAnswersTheStoredVerdict(t *testing.T) {
 	assert.Equal(t, first.Counters, again.Counters)
 }
 
-func seedLocalTenant(t *testing.T, ctx context.Context, db *database.DB) {
+func seedLocalTenant(ctx context.Context, t *testing.T, db *database.DB) {
 	t.Helper()
 	_, err := db.ExecContext(ctx,
 		"INSERT INTO iam_tenants (id, slug, display_name, status, created_at) VALUES (?, ?, ?, ?, NOW()) ON CONFLICT DO NOTHING",
@@ -144,7 +147,7 @@ func seedLocalTenant(t *testing.T, ctx context.Context, db *database.DB) {
 	require.NoError(t, err)
 }
 
-func seedProject(t *testing.T, ctx context.Context, repo *projectpostgres.Repository, key string) aggregates.Project {
+func seedProject(ctx context.Context, t *testing.T, repo *projectpostgres.Repository, key string) aggregates.Project {
 	t.Helper()
 	p, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, "Dogfood "+key), projecttest.TargetPattern(t, "//..."), projecttest.Moment)
 	require.NoError(t, err)

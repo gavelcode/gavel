@@ -74,7 +74,7 @@ func TestParseTimeCustomFormat(t *testing.T) {
 
 func TestParseTimeInvalid(t *testing.T) {
 	_, err := database.ParseTime("not-a-date")
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "parse time")
 }
 

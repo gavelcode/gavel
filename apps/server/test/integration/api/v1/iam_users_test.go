@@ -1,4 +1,4 @@
-package v1integration
+package v1integration_test
 
 import (
 	"context"

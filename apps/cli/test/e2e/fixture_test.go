@@ -96,9 +96,14 @@ var (
 func TestMain(m *testing.M) {
 	code := m.Run()
 	if sharedDir != "" {
-		shutdown := exec.Command("bazel", "shutdown")
-		shutdown.Dir = sharedDir
-		_ = shutdown.Run()
+		if err := expunge(sharedDir, sharedDir); err != nil {
+			fmt.Fprintln(os.Stderr, "FAIL:", err)
+			code = 1
+		}
+		if err := os.RemoveAll(sharedDir); err != nil {
+			fmt.Fprintln(os.Stderr, "FAIL: remove the shared workspace:", err)
+			code = 1
+		}
 	}
 	os.Exit(code)
 }
@@ -147,6 +152,9 @@ func buildSharedWorkspace(t *testing.T) (string, error) {
 		return os.WriteFile(destination, data, 0o644)
 	})
 	if err != nil {
+		return "", err
+	}
+	if err := useSharedDiskCache(dir); err != nil {
 		return "", err
 	}
 	for relative, content := range map[string]string{

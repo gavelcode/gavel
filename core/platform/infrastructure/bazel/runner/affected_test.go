@@ -1,4 +1,4 @@
-package runner
+package runner_test
 
 import (
 	"context"
@@ -9,16 +9,26 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
+func ownerTargetOf(t *testing.T, stdout string) string {
+	t.Helper()
+	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte(stdout)}}}
+	got, err := runner.NewBazel(fake).FindOwnerTarget(t.Context(), "/ws", "x/file.go")
+	require.NoError(t, err)
+	return got
+}
+
 func TestBuildOwnerTarget(t *testing.T) {
-	got := buildOwnerTarget("pkg/data/bi-storage-uploader/internal/metrics")
+	got := ownerTargetOf(t, "pkg/data/bi-storage-uploader/internal/metrics\n")
 
 	assert.Equal(t, "//pkg/data/bi-storage-uploader/internal/metrics:all", got)
 }
 
 func TestBuildOwnerTarget_RootPackage(t *testing.T) {
-	got := buildOwnerTarget("")
+	got := ownerTargetOf(t, "\n")
 
 	assert.Equal(t, "//:all", got)
 }
@@ -27,7 +37,7 @@ func TestFindOwnerTarget_Success(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{
 		{Stdout: []byte("pkg/data/service\n")},
 	}}
-	resolver := NewBazelTargetResolver(fake)
+	resolver := runner.NewBazel(fake)
 
 	target, err := resolver.FindOwnerTarget(t.Context(), "/ws", "pkg/data/service/main.go")
 
@@ -39,7 +49,7 @@ func TestFindOwnerTarget_QuotesFileInQuery(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{
 		{Stdout: []byte("web/(group)\n")},
 	}}
-	resolver := NewBazelTargetResolver(fake)
+	resolver := runner.NewBazel(fake)
 
 	target, err := resolver.FindOwnerTarget(t.Context(), "/ws", "web/(group)/page.go")
 
@@ -51,7 +61,7 @@ func TestFindOwnerTarget_QuotesFileInQuery(t *testing.T) {
 
 func TestFindOwnerTarget_InexpressibleNameSkipsBazel(t *testing.T) {
 	fake := &fakeRunner{}
-	resolver := NewBazelTargetResolver(fake)
+	resolver := runner.NewBazel(fake)
 
 	_, err := resolver.FindOwnerTarget(t.Context(), "/ws", `a'b"c.go`)
 
@@ -65,7 +75,7 @@ func TestFindOwnerTarget_AFileOfTheRootPackageHasTheRootTarget(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{
 		{Stdout: []byte("\n")},
 	}}
-	resolver := NewBazelTargetResolver(fake)
+	resolver := runner.NewBazel(fake)
 
 	target, err := resolver.FindOwnerTarget(t.Context(), "/ws", "main.go")
 
@@ -77,7 +87,7 @@ func TestFindOwnerTarget_RunnerError(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{
 		{Stderr: []byte("not found"), Err: fmt.Errorf("query failed")},
 	}}
-	resolver := NewBazelTargetResolver(fake)
+	resolver := runner.NewBazel(fake)
 
 	_, err := resolver.FindOwnerTarget(t.Context(), "/ws", "missing.go")
 
@@ -115,7 +125,7 @@ func TestFindOwnerTarget_AFileNoTargetBuildsIsToldApartFromAnyOtherFailure(t *te
 		t.Run(name, func(t *testing.T) {
 			fake := &fakeRunner{results: []fakeResult{{Stderr: []byte(testCase.stderr), Err: errors.New("exit status 7")}}}
 
-			_, err := NewBazelTargetResolver(fake).FindOwnerTarget(t.Context(), "/ws", "x/file.go")
+			_, err := runner.NewBazel(fake).FindOwnerTarget(t.Context(), "/ws", "x/file.go")
 
 			require.Error(t, err)
 			var noOne interface{ BuildsNothing() bool }
@@ -130,7 +140,7 @@ var goTools = map[string][]string{"go": {"golangci-lint"}}
 func TestReadsFile_AskBazelForTheSrcsOfThePackageThatHoldTheFile(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//pkg/data:dir/main.go\n")}}}
 
-	read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//pkg/data:all", "pkg/data/dir/main.go", goTools, false)
+	read, err := runner.NewBazel(fake).ReadsFile(t.Context(), "/ws", "//pkg/data:all", "pkg/data/dir/main.go", goTools, false)
 
 	require.NoError(t, err)
 	assert.True(t, read)
@@ -141,7 +151,7 @@ func TestReadsFile_AskBazelForTheSrcsOfThePackageThatHoldTheFile(t *testing.T) {
 func TestReadsFile_AFileThatNoTargetTakesInSrcsIsNotRead(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("\n")}}}
 
-	read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//pkg:all", "pkg/vitest.config.ts", map[string][]string{"typescript": {"eslint"}}, false)
+	read, err := runner.NewBazel(fake).ReadsFile(t.Context(), "/ws", "//pkg:all", "pkg/vitest.config.ts", map[string][]string{"typescript": {"eslint"}}, false)
 
 	require.NoError(t, err)
 	assert.False(t, read)
@@ -150,7 +160,7 @@ func TestReadsFile_AFileThatNoTargetTakesInSrcsIsNotRead(t *testing.T) {
 func TestReadsFile_TheRootPackageHoldsItsFilesByTheirName(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//:main.go\n")}}}
 
-	_, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//:all", "main.go", goTools, false)
+	_, err := runner.NewBazel(fake).ReadsFile(t.Context(), "/ws", "//:all", "main.go", goTools, false)
 
 	require.NoError(t, err)
 	assert.Equal(t, `labels(srcs, "//:all") intersect "//:main.go"`, fake.calls[0].Args[1])
@@ -159,7 +169,7 @@ func TestReadsFile_TheRootPackageHoldsItsFilesByTheirName(t *testing.T) {
 func TestReadsFile_BazelFailingIsAnErrorThatSaysWhatWasAsked(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("boom"), Err: errors.New("exit status 7")}}}
 
-	_, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//pkg:all", "pkg/a.go", goTools, false)
+	_, err := runner.NewBazel(fake).ReadsFile(t.Context(), "/ws", "//pkg:all", "pkg/a.go", goTools, false)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "pkg/a.go")
@@ -180,7 +190,7 @@ func TestReadsFile_NoEnabledToolReadsTheExtensionSoBazelIsNotAsked(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			fake := &fakeRunner{}
 
-			read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//pkg:all", each.file, each.selection, false)
+			read, err := runner.NewBazel(fake).ReadsFile(t.Context(), "/ws", "//pkg:all", each.file, each.selection, false)
 
 			require.NoError(t, err)
 			assert.False(t, read)
@@ -205,7 +215,7 @@ func TestReadsFile_EachExtensionIsReadByItsToolFromSrcs(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//:" + each.file + "\n")}}}
 
-			read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//:all", each.file, each.selection, false)
+			read, err := runner.NewBazel(fake).ReadsFile(t.Context(), "/ws", "//:all", each.file, each.selection, false)
 
 			require.NoError(t, err)
 			assert.True(t, read)
@@ -218,7 +228,7 @@ func TestReadsFile_AFileInDataIsReadByACommonTool(t *testing.T) {
 	common := map[string][]string{"common": {"nocomments"}}
 	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//web:vitest.config.ts\n")}}}
 
-	read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//web:all", "web/vitest.config.ts", common, false)
+	read, err := runner.NewBazel(fake).ReadsFile(t.Context(), "/ws", "//web:all", "web/vitest.config.ts", common, false)
 
 	require.NoError(t, err)
 	assert.True(t, read)
@@ -228,7 +238,7 @@ func TestReadsFile_AFileInDataIsReadByACommonTool(t *testing.T) {
 func TestReadsFile_AFileInDataIsNotReadWithoutACommonTool(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("\n")}}}
 
-	read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//web:all", "web/vitest.config.ts", map[string][]string{"typescript": {"eslint"}}, false)
+	read, err := runner.NewBazel(fake).ReadsFile(t.Context(), "/ws", "//web:all", "web/vitest.config.ts", map[string][]string{"typescript": {"eslint"}}, false)
 
 	require.NoError(t, err)
 	assert.False(t, read)
@@ -238,7 +248,7 @@ func TestReadsFile_AFileInDataIsNotReadWithoutACommonTool(t *testing.T) {
 func TestReadsFile_ABridgeMayReadAnyFileSoTheRunGoesOnWithoutAsking(t *testing.T) {
 	fake := &fakeRunner{}
 
-	read, err := NewBazelTargetResolver(fake).ReadsFile(t.Context(), "/ws", "//scripts:all", "scripts/run.sh", goTools, true)
+	read, err := runner.NewBazel(fake).ReadsFile(t.Context(), "/ws", "//scripts:all", "scripts/run.sh", goTools, true)
 
 	require.NoError(t, err)
 	assert.True(t, read)
@@ -257,7 +267,7 @@ func (r *deadlineRecorder) Run(ctx context.Context, _, _ string, _ ...string) ([
 
 func TestTheQueriesAreLimitedOnlyByTheTimeOfTheRun(t *testing.T) {
 	recorder := &deadlineRecorder{}
-	resolver := NewBazelTargetResolver(recorder)
+	resolver := runner.NewBazel(recorder)
 
 	_, err := resolver.FindOwnerTarget(t.Context(), "/ws", "pkg/data/a.go")
 
@@ -268,11 +278,11 @@ func TestTheQueriesAreLimitedOnlyByTheTimeOfTheRun(t *testing.T) {
 func TestAQueryCutByTheTimeOfTheRunSaysSoAndNotSignalKilled(t *testing.T) {
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()
-	resolver := NewBazelTargetResolver(&deadlineRecorder{err: errors.New("signal: killed")})
+	resolver := runner.NewBazel(&deadlineRecorder{err: errors.New("signal: killed")})
 
 	_, err := resolver.FindOwnerTarget(ctx, "/ws", "pkg/data/a.go")
 
-	var failed RunFailedError
+	var failed runner.RunFailedError
 	require.ErrorAs(t, err, &failed)
 	assert.Equal(t, "the time allowed for the run (--timeout) ran out while bazel was working", failed.Reason)
 	assert.True(t, failed.OfTheWorkspace())
@@ -282,11 +292,11 @@ func TestAQueryCutByTheTimeOfTheRunSaysSoAndNotSignalKilled(t *testing.T) {
 func TestAReadsFileQueryCutByTheInterruptionOfTheRunSaysSo(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	resolver := NewBazelTargetResolver(&deadlineRecorder{err: errors.New("signal: killed")})
+	resolver := runner.NewBazel(&deadlineRecorder{err: errors.New("signal: killed")})
 
 	_, err := resolver.ReadsFile(ctx, "/ws", "//pkg/data:all", "pkg/data/a.go", map[string][]string{"go": {"golangci-lint"}}, false)
 
-	var failed RunFailedError
+	var failed runner.RunFailedError
 	require.ErrorAs(t, err, &failed)
 	assert.Equal(t, "the run was interrupted while bazel was working", failed.Reason)
 }

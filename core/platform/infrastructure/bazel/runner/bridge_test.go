@@ -1,4 +1,4 @@
-package runner
+package runner_test
 
 import (
 	"bytes"
@@ -13,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
 type bepStream struct {
@@ -157,8 +159,8 @@ func writeFile(t *testing.T, dir, name, content string) {
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 }
 
-func bridgeConfig() BridgeConfig {
-	return BridgeConfig{
+func bridgeConfig() runner.BridgeConfig {
+	return runner.BridgeConfig{
 		Workspace:   "/ws",
 		Targets:     []string{"//app/...", "-//app/gen/..."},
 		Aspect:      "//tools/lint:todo.bzl%todo_gavel",
@@ -174,7 +176,7 @@ func TestRunBridgeBuildsTheAspectWithItsOwnOutputGroupAndFlags(t *testing.T) {
 	config := bridgeConfig()
 	config.BazelConfigs = []string{"ci"}
 
-	_, err := runBridge(t.Context(), fake, config)
+	_, err := runner.NewBazel(fake).RunBridge(t.Context(), config)
 
 	require.NoError(t, err)
 	require.Len(t, fake.calls, 1)
@@ -198,7 +200,7 @@ func TestRunBridgeCollectsOnlyFilesThisBuildReported(t *testing.T) {
 	writeFile(t, dir, "app/other.lint.sarif", `{"other":true}`)
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, []string{"app/scripts.todo.sarif", "app/other.lint.sarif"}, false)}
 
-	result, err := runBridge(t.Context(), fake, bridgeConfig())
+	result, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.NoError(t, err)
 	require.Len(t, result.Files, 1, "stale files left in bazel-bin and other suffixes are never read")
@@ -211,7 +213,7 @@ func TestRunBridgeFollowsNestedFileSets(t *testing.T) {
 	writeFile(t, dir, "app/scripts.todo.sarif", `{"runs":[]}`)
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, []string{"app/scripts.todo.sarif"}, true)}
 
-	result, err := runBridge(t.Context(), fake, bridgeConfig())
+	result, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.NoError(t, err)
 	assert.Len(t, result.Files, 1)
@@ -225,7 +227,7 @@ func TestRunBridgeFailsWhenTheBuildFails(t *testing.T) {
 		runHook: bepHook(t, dir, []string{"app/scripts.todo.sarif"}, false),
 	}
 
-	result, err := runBridge(t.Context(), fake, bridgeConfig())
+	result, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.Error(t, err)
 	assert.Nil(t, result, "a failed build is never half-trusted")
@@ -238,7 +240,7 @@ func TestRunBridgeFailsWhenNoSARIFWithTheSuffixWasProduced(t *testing.T) {
 	writeFile(t, dir, "app/other.lint.sarif", `{}`)
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, []string{"app/other.lint.sarif"}, false)}
 
-	_, err := runBridge(t.Context(), fake, bridgeConfig())
+	_, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no SARIF files")
@@ -253,7 +255,7 @@ func TestRunBridgeBoundsTheBuildOutputInTheFailureReason(t *testing.T) {
 	}
 	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte(strings.Join(lines, "\n")), Err: errors.New("exit status 1")}}, runHook: bepHook(t, t.TempDir(), nil, false)}
 
-	_, err := runBridge(t.Context(), fake, bridgeConfig())
+	_, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "noise 99")
@@ -265,7 +267,7 @@ func TestRunBridgeSaysWhyTheBuildFailedInOneLine(t *testing.T) {
 		"ERROR: Build did NOT complete successfully\nFAILED: Build did NOT complete successfully\n"
 	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte(stderr), Err: errors.New("exit status 1")}}}
 
-	_, err := runBridge(t.Context(), fake, bridgeConfig())
+	_, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.Error(t, err)
 	assert.Equal(t, "bazel build failed (exit status 1): /ws/app/BUILD:4:10: Compiling app/main.go failed: undefined: Missing", err.Error())
@@ -274,7 +276,7 @@ func TestRunBridgeSaysWhyTheBuildFailedInOneLine(t *testing.T) {
 func TestRunBridgeSaysTheLastLineWhenBazelGaveNoError(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("some noise\nthe server terminated\n"), Err: errors.New("exit status 37")}}}
 
-	_, err := runBridge(t.Context(), fake, bridgeConfig())
+	_, err := runner.NewBazel(fake).RunBridge(t.Context(), bridgeConfig())
 
 	require.Error(t, err)
 	assert.Equal(t, "bazel build failed (exit status 37): the server terminated", err.Error())
@@ -286,7 +288,7 @@ func TestRunBridgeGivesTheRestOfTheOutputToTheDebugLog(t *testing.T) {
 	config.Log = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("ERROR: first\nERROR: second\n"), Err: errors.New("exit status 1")}}}
 
-	_, err := runBridge(t.Context(), fake, config)
+	_, err := runner.NewBazel(fake).RunBridge(t.Context(), config)
 
 	require.Error(t, err)
 	assert.Contains(t, logged.String(), "second")

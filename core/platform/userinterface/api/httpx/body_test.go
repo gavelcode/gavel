@@ -25,7 +25,7 @@ func TestMaxBodyLimitsRequestBody(t *testing.T) {
 	}))
 
 	body := strings.NewReader("this body is longer than ten bytes")
-	req := httptest.NewRequest("POST", "/", body)
+	req := httptest.NewRequestWithContext(t.Context(), "POST", "/", body)
 	rec := httptest.NewRecorder()
 
 	handler.ServeHTTP(rec, req)
@@ -38,11 +38,12 @@ func TestMaxBodyAllowsSmallBody(t *testing.T) {
 		data, err := io.ReadAll(req.Body)
 		require.NoError(t, err)
 		writer.WriteHeader(http.StatusOK)
-		_, _ = writer.Write(data)
+		_, writeErr := writer.Write(data)
+		assert.NoError(t, writeErr)
 	}))
 
 	body := strings.NewReader("small")
-	req := httptest.NewRequest("POST", "/", body)
+	req := httptest.NewRequestWithContext(t.Context(), "POST", "/", body)
 	rec := httptest.NewRecorder()
 
 	handler.ServeHTTP(rec, req)

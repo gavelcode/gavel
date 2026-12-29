@@ -139,7 +139,8 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineHandler, finalize.WithLogger(logger))
 	nccHandler := measurenewcode.NewHandler(sourceReader)
 
-	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner(logger))
+	bazelRun := runner.NewBazel(runner.NewExecRunner(logger))
+	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner(bazelRun, logger))
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner)
 	bazelCoverage := collector.NewBazelCoverageCollector(bazelRunner)
 	archCollector := collector.NewBazelArchitectureCollector(bazelRunner)
@@ -175,8 +176,6 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		Catalog:      inst,
 	})
 	showProjectsHandler := showprojects.NewHandler(openWorkspaceHandler, projectbaselines.New(getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{})))
-	execRunner := runner.NewExecRunner(logger)
-	targetResolver := runner.NewBazelTargetResolver(execRunner)
 
 	deps := app.Deps{
 		Version:             version,
@@ -197,7 +196,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		ShowProjects:        showProjectsHandler,
 		SourceContext:       sourceContext,
 		Verifier:            inst.WithoutTooling(),
-		JudgeTargetResolver: targetResolver,
+		JudgeTargetResolver: bazelRun,
 		ServerConnector:     connectServer,
 		ProjectGates:        projectgate.New(updatequalitygate.NewHandler(projectRepo)),
 		SourceReader:        sourcefiles.NewReader(),

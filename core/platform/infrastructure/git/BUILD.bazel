@@ -19,8 +19,8 @@ go_test(
         "difflines_test.go",
         "sourcecontext_integration_test.go",
     ],
-    embed = [":git"],
     deps = [
+        ":git",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

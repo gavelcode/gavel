@@ -1,4 +1,4 @@
-package v1integration
+package v1integration_test
 
 import (
 	"bytes"
@@ -80,7 +80,7 @@ type repoBackedCaseFileFinder struct {
 func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID tenantvo.TenantID, cfID valueobjects.CaseFileID) (*casefileget.CaseFileDetail, error) {
 	caseFile, err := finder.repo.FindByID(ctx, tenantID, cfID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("find the case file %s: %w", cfID, err)
 	}
 	detail := &casefileget.CaseFileDetail{
 		ID:        caseFile.ID().String(),
@@ -291,9 +291,12 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 func serverModeLogin(t *testing.T, testServer *httptest.Server, scopes ...string) string {
 	t.Helper()
 	loginReq := `{"email":"` + adminEmail + `","password":"` + adminPassword + `"}`
-	resp, err := testServer.Client().Post(testServer.URL+"/api/v1/sessions", "application/json", bytes.NewBufferString(loginReq))
+	loginHTTP, err := http.NewRequestWithContext(t.Context(), http.MethodPost, testServer.URL+"/api/v1/sessions", bytes.NewBufferString(loginReq))
 	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
+	loginHTTP.Header.Set("Content-Type", "application/json")
+	resp, err := testServer.Client().Do(loginHTTP)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, resp.Body.Close()) }()
 	require.Equal(t, 200, resp.StatusCode)
 
 	var sessionCookie *http.Cookie
@@ -312,7 +315,7 @@ func serverModeLogin(t *testing.T, testServer *httptest.Server, scopes ...string
 	tokenReq.AddCookie(sessionCookie)
 	tokenResp, err := testServer.Client().Do(tokenReq)
 	require.NoError(t, err)
-	defer func() { _ = tokenResp.Body.Close() }()
+	defer func() { require.NoError(t, tokenResp.Body.Close()) }()
 	require.Equal(t, 201, tokenResp.StatusCode)
 
 	var tokenResult struct{ Token string }

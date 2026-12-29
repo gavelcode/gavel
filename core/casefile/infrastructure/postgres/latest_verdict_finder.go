@@ -18,7 +18,7 @@ var _ latestverdicts.Finder = (*LatestVerdictFinder)(nil)
 const (
 	latestCaseFilesOfCommits = `
 		WITH latest AS (
-		    SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at, c.commit_seen_at, c.verdict_outcome, %s AS judged_by_gate,
+		    SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at, c.commit_seen_at, c.verdict_outcome, %s AS ruling_subtypes,
 		           ROW_NUMBER() OVER (
 		               PARTITION BY c.project_id, c.commit_sha, c.branch
 		               ORDER BY %s
@@ -28,12 +28,12 @@ const (
 		)
 		`
 	verdictsOnly = `
-		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.commit_seen_at, l.verdict_outcome, l.judged_by_gate, NULL, NULL, NULL, NULL
+		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.commit_seen_at, l.verdict_outcome, l.ruling_subtypes, NULL, NULL, NULL, NULL
 		FROM latest l
 		WHERE l.recency = 1
 	`
 	verdictsWithRulings = `
-		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.commit_seen_at, l.verdict_outcome, l.judged_by_gate, r.subtype, r.state, r.detail, r.conditions
+		SELECT l.id, l.project_id, l.commit_sha, l.branch, l.started_at, l.commit_seen_at, l.verdict_outcome, l.ruling_subtypes, r.subtype, r.state, r.detail, r.conditions
 		FROM latest l
 		LEFT JOIN rulings r ON r.casefile_id = l.id
 		WHERE l.recency = 1
@@ -55,14 +55,14 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		return verdicts, nil
 	}
 
-	judged, args := judgedByGateOf("c")
+	args := make([]any, 0, 1+3*len(commits))
 	args = append(args, tenantID.UUID())
 	pairs := make([]string, 0, len(commits))
 	for _, commit := range commits {
 		pairs = append(pairs, "(c.project_id = ? AND c.commit_sha = ? AND c.branch = ?)")
 		args = append(args, commit.ProjectID.UUID(), commit.CommitSHA, commit.Branch.String())
 	}
-	statement := fmt.Sprintf(latestCaseFilesOfCommits, judged, newestRunFirst("c"), runThatIsTheStateOfTheProject, strings.Join(pairs, " OR "))
+	statement := fmt.Sprintf(latestCaseFilesOfCommits, rulingSubtypesOf("c"), newestRunFirst("c"), runThatIsTheStateOfTheProject, strings.Join(pairs, " OR "))
 	if withRulings {
 		statement += verdictsWithRulings
 	} else {
@@ -82,9 +82,9 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 	for rows.Next() {
 		var caseFileID, projectID, commitSHA, branchName, startedAtText, commitSeenAtText string
 		var outcome, subtype, state, detail sql.NullString
-		var judgedByGate bool
+		var rulingSubtypes string
 		var conditionsJSON *string
-		if err := rows.Scan(&caseFileID, &projectID, &commitSHA, &branchName, &startedAtText, &commitSeenAtText, &outcome, &judgedByGate, &subtype, &state, &detail, &conditionsJSON); err != nil {
+		if err := rows.Scan(&caseFileID, &projectID, &commitSHA, &branchName, &startedAtText, &commitSeenAtText, &outcome, &rulingSubtypes, &subtype, &state, &detail, &conditionsJSON); err != nil {
 			return nil, fmt.Errorf("scan latest verdict: %w", err)
 		}
 		branch, err := casefilevo.NewBranch(branchName)
@@ -106,7 +106,10 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		key := latestverdicts.ProjectCommit{ProjectID: parsed, CommitSHA: commitSHA, Branch: branch}
 		verdict := verdicts[key]
 		verdict.Outcome = outcome.String
-		verdict.JudgedByGate = judgedByGate
+		verdict.JudgedByGate, err = judgedByGate(rulingSubtypes)
+		if err != nil {
+			return nil, err
+		}
 		verdict.CaseFileID = caseFileID
 		verdict.StartedAt = startedAt
 		verdict.CommitSeenAt = commitSeenAt

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -25,14 +26,24 @@ func TestAVerdictWithARulingOfTheGateWasJudgedByAGate(t *testing.T) {
 	assert.True(t, result.JudgedByGate())
 }
 
-func TestTheRulingsThatAreAlwaysThereAreTheToolExecutionAndTheTests(t *testing.T) {
-	assert.Equal(t, []evidence.Subtype{evidence.SubtypeToolExecution, evidence.SubtypeTests}, verdict.AlwaysThere())
+func TestWhatAVerdictRestsOnIncludesTheGateOnlyWithASubtypeThatIsNotAlwaysThere(t *testing.T) {
+	for name, subtypes := range map[string][]string{
+		"always there only": {"tool_execution", "tests"},
+		"nothing":           nil,
+	} {
+		basis, err := verdict.NewBasis(subtypes)
+		require.NoError(t, err, name)
+		assert.False(t, basis.IncludesGate(), name)
+	}
+	basis, err := verdict.NewBasis([]string{"tool_execution", "code_quality"})
+	require.NoError(t, err)
+	assert.True(t, basis.IncludesGate())
 }
 
-func TestAListOfStoredSubtypesIsJudgedByAGateOnlyWithOneThatComesFromIt(t *testing.T) {
-	assert.False(t, verdict.JudgedByGate([]string{"tool_execution", "tests"}))
-	assert.False(t, verdict.JudgedByGate(nil))
-	assert.True(t, verdict.JudgedByGate([]string{"tool_execution", "code_quality"}))
+func TestWhatAVerdictRestsOnRefusesASubtypeThatDoesNotExist(t *testing.T) {
+	_, err := verdict.NewBasis([]string{"tests", "vibes"})
+
+	assert.ErrorIs(t, err, evidence.ErrInvalidSubtype)
 }
 
 func TestTheNoteOfARunNoGateJudgedNamesTheProjectAndSaysPassSaysNothing(t *testing.T) {

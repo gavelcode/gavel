@@ -3,9 +3,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "verdict",
     srcs = [
+        "basis.go",
         "condition.go",
         "errors.go",
-        "gate.go",
+        "note.go",
         "outcome.go",
         "result.go",
         "ruling.go",
@@ -24,8 +25,8 @@ go_test(
     name = "verdict_test",
     srcs = [
         "accepts_test.go",
+        "basis_test.go",
         "condition_test.go",
-        "gate_test.go",
         "outcome_test.go",
         "result_test.go",
         "ruling_test.go",

@@ -64,7 +64,8 @@ func (r ProjectResult) WithoutQualityGate() bool {
 	for _, ruling := range r.Rulings {
 		subtypes = append(subtypes, ruling.Subtype)
 	}
-	return !verdict.JudgedByGate(subtypes)
+	basis, err := verdict.NewBasis(subtypes)
+	return err == nil && !basis.IncludesGate()
 }
 
 func (r ProjectResult) AnalysisIncomplete() bool { return len(r.ToolFailures) > 0 }

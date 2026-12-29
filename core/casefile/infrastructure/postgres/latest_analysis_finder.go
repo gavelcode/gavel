@@ -27,7 +27,7 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 		return analyses, nil
 	}
 
-	judged, args := judgedByGateOf("c")
+	args := make([]any, 0, 2*len(followed)+1)
 	args = append(args, tenantID.UUID())
 	conditions := make([]string, 0, len(followed))
 	for _, pair := range followed {
@@ -37,7 +37,7 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 
 	rows, err := f.db.QueryContext(ctx, `
 		WITH latest AS (
-		    SELECT c.id, c.project_id, c.verdict_outcome, c.total_findings, `+judged+` AS judged_by_gate,
+		    SELECT c.id, c.project_id, c.verdict_outcome, c.total_findings, `+rulingSubtypesOf("c")+` AS ruling_subtypes,
 		           ROW_NUMBER() OVER (
 		               PARTITION BY c.project_id
 		               ORDER BY `+newestSeenCommitFirst("c")+`
@@ -45,11 +45,11 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 		    FROM casefiles c
 		    WHERE c.tenant_id = ? AND `+runThatIsTheStateOfTheProject+` AND (`+strings.Join(conditions, " OR ")+`)
 		)
-		SELECT l.project_id, l.verdict_outcome, l.total_findings, l.judged_by_gate, f.severity, COUNT(f.id)
+		SELECT l.project_id, l.verdict_outcome, l.total_findings, l.ruling_subtypes, f.severity, COUNT(f.id)
 		FROM latest l
 		LEFT JOIN findings f ON f.casefile_id = l.id AND `+reportThatStands+`
 		WHERE l.recency = 1
-		GROUP BY l.project_id, l.verdict_outcome, l.total_findings, l.judged_by_gate, f.severity
+		GROUP BY l.project_id, l.verdict_outcome, l.total_findings, l.ruling_subtypes, f.severity
 	`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query latest analyses: %w", err)
@@ -64,16 +64,20 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 		var projectID string
 		var verdict, severity sql.NullString
 		var total sql.NullInt64
-		var judgedByGate bool
+		var rulingSubtypes string
 		var count int
-		if err := rows.Scan(&projectID, &verdict, &total, &judgedByGate, &severity, &count); err != nil {
+		if err := rows.Scan(&projectID, &verdict, &total, &rulingSubtypes, &severity, &count); err != nil {
 			return nil, fmt.Errorf("scan latest analysis: %w", err)
 		}
 		analysis, seen := analyses[projectID]
 		if !seen {
+			judged, err := judgedByGate(rulingSubtypes)
+			if err != nil {
+				return nil, err
+			}
 			analysis = latestanalyses.Analysis{
 				Verdict:        verdict.String,
-				JudgedByGate:   judgedByGate,
+				JudgedByGate:   judged,
 				TotalFindings:  findingsCountOf(total),
 				SeverityCounts: make(map[string]int),
 			}

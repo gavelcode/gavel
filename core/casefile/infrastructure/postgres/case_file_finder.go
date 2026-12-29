@@ -49,7 +49,6 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 		return nil, 0, fmt.Errorf("count casefiles: %w", err)
 	}
 
-	judged, judgedArgs := judgedByGateOf("c")
 	rows, err := transaction.QueryContext(ctx, `
 		SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at,
 		       c.verdict_outcome, c.total_findings, c.new_findings, c.existing_findings,
@@ -57,12 +56,12 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 		       c.covered_lines, c.total_lines,
 		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes,
 		       EXISTS (SELECT 1 FROM rulings r WHERE r.casefile_id = c.id AND r.state = ?),
-		       `+judged+`
+		       `+rulingSubtypesOf("c")+`
 		FROM casefiles c
 		`+where+`
 		ORDER BY `+listOrder(filters)+`
 		LIMIT ? OFFSET ?
-	`, append(append(append([]any{verdict.StateIncomplete.String()}, judgedArgs...), args...), limit, offset)...)
+	`, append(append([]any{verdict.StateIncomplete.String()}, args...), limit, offset)...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list case files: %w", err)
 	}
@@ -128,20 +127,20 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 	var coveredLines, totalLines, totalFindings sql.NullInt64
 	var startedAtStr, createdAtStr string
 	var scopePattern, scopeExcludes sql.NullString
+	var rulingSubtypes string
 
-	judged, judgedArgs := judgedByGateOf("c")
 	err := transaction.QueryRowContext(ctx, `
 		SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at,
 		       c.verdict_outcome, c.total_findings, c.new_findings, c.existing_findings,
 		       c.resolved_findings,
 		       c.covered_lines, c.total_lines,
 		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes,
-		       `+judged+`
+		       `+rulingSubtypesOf("c")+`
 		FROM casefiles c
 		WHERE c.id = ? AND c.tenant_id = ?
-	`, append(judgedArgs, caseFileID.String(), tenantID.UUID())...).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
+	`, caseFileID.String(), tenantID.UUID()).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
 		&verdictOutcome, &totalFindings, &detail.NewFindings, &detail.ExistingFindings,
-		&detail.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &detail.Absolute, &scopePattern, &scopeExcludes, &detail.JudgedByGate)
+		&detail.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &detail.Absolute, &scopePattern, &scopeExcludes, &rulingSubtypes)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
@@ -150,6 +149,10 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 	}
 
 	detail.VerdictOutcome = verdictOutcome.String
+	detail.JudgedByGate, err = judgedByGate(rulingSubtypes)
+	if err != nil {
+		return nil, err
+	}
 	detail.TotalFindings = findingsCountOf(totalFindings)
 	detail.Scope, err = scopeViewOf(scopePattern, scopeExcludes)
 	if err != nil {
@@ -236,15 +239,20 @@ func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
 	var coveredLines, totalLines, totalFindings sql.NullInt64
 	var startedAtStr, createdAtStr string
 	var scopePattern, scopeExcludes sql.NullString
+	var rulingSubtypes string
 
 	err := rows.Scan(&summary.ID, &summary.ProjectID, &summary.CommitSHA, &summary.Branch, &startedAtStr,
 		&verdictOutcome, &totalFindings, &summary.NewFindings, &summary.ExistingFindings,
-		&summary.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &summary.Absolute, &scopePattern, &scopeExcludes, &summary.Incomplete, &summary.JudgedByGate)
+		&summary.ResolvedFindings, &coveredLines, &totalLines, &createdAtStr, &summary.Absolute, &scopePattern, &scopeExcludes, &summary.Incomplete, &rulingSubtypes)
 	if err != nil {
 		return casefilelist.CaseFileSummary{}, err
 	}
 
 	summary.VerdictOutcome = verdictOutcome.String
+	summary.JudgedByGate, err = judgedByGate(rulingSubtypes)
+	if err != nil {
+		return casefilelist.CaseFileSummary{}, err
+	}
 	summary.TotalFindings = findingsCountOf(totalFindings)
 	summary.Scope, err = scopeViewOf(scopePattern, scopeExcludes)
 	if err != nil {

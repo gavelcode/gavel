@@ -238,3 +238,23 @@ func TestExecuteDoesNotMakeAnAdministratorOfAMemberWhoIsNotOne(t *testing.T) {
 	_, err = world.credentials.ByUserID(context.Background(), viewer.ID())
 	require.ErrorIs(t, err, passwordcredential.ErrNotFound)
 }
+
+func TestExecuteRefusesToCompleteAnOrganizationUnderAnotherDisplayNameSayingTheStoredOne(t *testing.T) {
+	world := newSetup()
+	cmd, err := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
+	handler := world.handler(&failingCredentials{failures: 1})
+	_, err = handler.Execute(context.Background(), cmd)
+	require.Error(t, err)
+	other, err := provisiontenant.NewCommand("acme", "Acme Holdings", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), other)
+
+	require.ErrorIs(t, err, provisiontenant.ErrOrganizationNamed)
+	assert.Contains(t, err.Error(), "exists without the password of its administrator")
+	assert.Contains(t, err.Error(), "named Acme:")
+	savedTenant, err := world.tenants.BySlug(context.Background(), organizationtest.TenantSlug(t, "acme"))
+	require.NoError(t, err)
+	assert.Equal(t, "Acme", savedTenant.DisplayName())
+}

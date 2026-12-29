@@ -63,6 +63,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		Admitted:           foundTenant.Admits(newUser),
 		PersonActive:       newUser.IsActive(),
 		OrganizationActive: foundTenant.Status().IsActive(),
+		OrganizationName:   foundTenant.DisplayName(),
 		Pending:            newUser.IsPending(),
 		ActiveSince:        foundTenant.AdmittingSince(newUser),
 		Events:             event.EventsFromDomain(events),

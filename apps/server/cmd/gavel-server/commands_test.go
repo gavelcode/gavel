@@ -988,3 +988,15 @@ func TestServeCompletesTheDefaultAdministratorWhoHasOtherNamesInsteadOfRefusingT
 
 	assert.Equal(t, http.StatusOK, answer.status, answer.body)
 }
+
+func TestProvisioningOverAnOrganizationWithAnotherDisplayNameSaysTheStoredOneInsteadOfIgnoringIt(t *testing.T) {
+	env := configured(t)
+	defaultAdminWithoutCredential(t, env, "admin")
+	_, err := env.database.ExecContext(context.Background(), "UPDATE iam_tenants SET display_name = 'Stored Name Ltd'")
+	require.NoError(t, err)
+
+	provisionErr := provision(t, bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, "completed-secret-1")
+
+	require.Error(t, provisionErr)
+	assert.Contains(t, provisionErr.Error(), "Stored Name Ltd")
+}

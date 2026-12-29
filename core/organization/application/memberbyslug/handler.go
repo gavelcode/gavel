@@ -50,6 +50,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		Admitted:           foundTenant.Admits(found),
 		PersonActive:       found.IsActive(),
 		OrganizationActive: foundTenant.Status().IsActive(),
+		OrganizationName:   foundTenant.DisplayName(),
 		Pending:            found.IsPending(),
 		ActiveSince:        foundTenant.AdmittingSince(found),
 	}, nil

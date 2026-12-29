@@ -11,6 +11,7 @@ type Result struct {
 	Admitted           bool
 	PersonActive       bool
 	OrganizationActive bool
+	OrganizationName   string
 	Pending            bool
 	ActiveSince        time.Time
 }

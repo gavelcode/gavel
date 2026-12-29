@@ -3,10 +3,13 @@ package runner
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,9 +68,10 @@ func (t FailedTarget) describe() string {
 }
 
 type buildFailures struct {
-	targets  []FailedTarget
-	problems []string
-	tests    []string
+	targets   []FailedTarget
+	problems  []string
+	tests     []string
+	noTargets bool
 }
 
 var fileProblem = regexp.MustCompile(`^ERROR: (\S+:\d+:\d+: .+)$`)
@@ -89,6 +93,7 @@ func readBuildFailures(bepPath string) (buildFailures, error) {
 		case event.Action != nil && event.Action.ExitCode != 0 && event.ID.ActionCompleted != nil:
 			found.add(event.ID.ActionCompleted.Label, stderrLines(event.Action.Stderr))
 		case event.Aborted != nil:
+			found.noTargets = found.noTargets || isNoTargets(event.Aborted.Description)
 			found.add(labelOfAborted(event), splitLines(event.Aborted.Description))
 		case event.Progress != nil:
 			found.addProblems(event.Progress.Stderr)
@@ -168,4 +173,63 @@ func splitLines(text string) []string {
 		}
 	}
 	return lines
+}
+
+type RunFailedError struct {
+	Reason              string
+	Command             string
+	Output              string
+	Cause               error
+	problemOfTheProject bool
+}
+
+func (e RunFailedError) Error() string { return e.Reason }
+
+func (e RunFailedError) Unwrap() error { return e.Cause }
+
+func (e RunFailedError) OfTheProject() bool { return e.problemOfTheProject }
+
+func (e RunFailedError) Detail() string {
+	return "bazel " + e.Command + "\n" + e.Output
+}
+
+func runFailure(ctx context.Context, config AnalysisConfig, args []string, runErr error, output string, failures buildFailures) RunFailedError {
+	failed := RunFailedError{Command: strings.Join(args, " "), Output: output, Cause: runErr}
+	switch {
+	case errors.Is(runErr, exec.ErrNotFound):
+		failed.Reason = "bazel was not found in the PATH: install Bazel (or Bazelisk) and try again"
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		failed.Reason = "the time allowed for the run (--timeout) ran out while bazel was working"
+	case errors.Is(ctx.Err(), context.Canceled):
+		failed.Reason = "the run was interrupted while bazel was working"
+	case failures.noTargets:
+		failed.Reason = fmt.Sprintf("no target matches %s: check the pattern of the project in gavel.yaml", strings.Join(includedPatterns(config.Targets), ", "))
+		failed.problemOfTheProject = true
+	default:
+		failed.Reason = "bazel failed: " + firstBazelError(output, runErr)
+	}
+	return failed
+}
+
+func includedPatterns(targets []string) []string {
+	included := make([]string, 0, len(targets))
+	for _, target := range targets {
+		if !strings.HasPrefix(target, "-") {
+			included = append(included, target)
+		}
+	}
+	return included
+}
+
+func firstBazelError(output string, runErr error) string {
+	for _, line := range strings.Split(output, "\n") {
+		if message, found := strings.CutPrefix(strings.TrimSpace(line), "ERROR: "); found && message != "" {
+			return message
+		}
+	}
+	return runErr.Error()
+}
+
+func isNoTargets(description string) bool {
+	return strings.HasPrefix(description, "no targets found") || strings.HasPrefix(description, "no such package")
 }

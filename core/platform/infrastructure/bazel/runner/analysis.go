@@ -79,7 +79,7 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 	reported, err := submissionFiles(bepPath)
 	if err != nil {
 		if runErr != nil {
-			return nil, fmt.Errorf("analysis: bazel %s: %w\n%s", strings.Join(args, " "), runErr, output)
+			return nil, runFailure(ctx, config, args, runErr, output, buildFailures{})
 		}
 		return nil, err
 	}
@@ -104,13 +104,17 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 		return result, nil
 	}
 
+	if runErr != nil && failures.noTargets && len(sarifFiles) == 0 && result.CoverageData == nil {
+		return nil, runFailure(ctx, config, args, runErr, output, failures)
+	}
+
 	if buildFailed(runErr) && (config.IncludeCoverage || len(failures.targets) > 0 || len(failures.problems) > 0) {
 		result.BuildWarning = BuildFailedError{Targets: failures.targets, Problems: failures.problems, Cause: runErr}
 		return result, nil
 	}
 
 	if runErr != nil && len(sarifFiles) == 0 && result.CoverageData == nil {
-		return nil, fmt.Errorf("analysis: bazel %s: %w\n%s", strings.Join(args, " "), runErr, output)
+		return nil, runFailure(ctx, config, args, runErr, output, failures)
 	}
 
 	if runErr != nil {

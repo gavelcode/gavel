@@ -1,8 +1,11 @@
 package runner
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -121,4 +124,68 @@ func TestRunAnalysis_ATestThatFailedIsNamed(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"//core:a_test", "//core:b_test"}, result.FailedTests)
+}
+
+func TestRunAnalysis_APatternThatMatchesNothingIsAProblemOfTheProject(t *testing.T) {
+	fake := &fakeRunner{
+		results: []fakeResult{{Stderr: []byte("ERROR: no targets found beneath 'nothing'"), Err: exitStatusError{bazelExitBuildFailed}}},
+		runHook: failureStream(t, map[string]any{
+			"id":      map[string]any{"pattern": map[string]any{"pattern": []string{"//nothing/..."}}},
+			"aborted": map[string]any{"reason": "LOADING_FAILURE", "description": "no targets found beneath 'nothing'"},
+		}),
+	}
+
+	_, err := runAnalysis(t.Context(), fake, analysisConfig("//nothing/...", "-//nothing/gen/..."))
+
+	var failed RunFailedError
+	require.ErrorAs(t, err, &failed)
+	assert.True(t, failed.OfTheProject())
+	assert.Equal(t, "no target matches //nothing/...: check the pattern of the project in gavel.yaml", err.Error())
+	assert.Contains(t, failed.Detail(), "--aspects")
+	assert.NotContains(t, err.Error(), "--aspects")
+}
+
+func TestRunAnalysis_WithoutBazelInThePathTheErrorSaysSo(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Err: fmt.Errorf("fork/exec: %w", exec.ErrNotFound)}}}
+
+	_, err := runAnalysis(t.Context(), fake, analysisConfig("//core/..."))
+
+	var failed RunFailedError
+	require.ErrorAs(t, err, &failed)
+	assert.False(t, failed.OfTheProject())
+	assert.Equal(t, "bazel was not found in the PATH: install Bazel (or Bazelisk) and try again", err.Error())
+}
+
+func TestRunAnalysis_ARunThatReachedItsTimeoutOrWasInterruptedSaysThat(t *testing.T) {
+	timedOut, cancelTimeout := context.WithTimeout(t.Context(), 0)
+	defer cancelTimeout()
+	interrupted, cancel := context.WithCancel(t.Context())
+	cancel()
+	for name, each := range map[string]struct {
+		ctx  context.Context
+		want string
+	}{
+		"timeout":     {timedOut, "the time allowed for the run (--timeout) ran out while bazel was working"},
+		"interrupted": {interrupted, "the run was interrupted while bazel was working"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeRunner{results: []fakeResult{{Err: errors.New("signal: killed")}}}
+
+			_, err := runAnalysis(each.ctx, fake, analysisConfig("//core/..."))
+
+			assert.EqualError(t, err, each.want)
+		})
+	}
+}
+
+func TestRunAnalysis_AnyOtherFailureNamesTheFirstErrorOfBazelAndKeepsTheCommandForTheDetail(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("INFO: x\nERROR: something broke in the loading phase\nERROR: second\n"), Err: exitStatusError{2}}}}
+
+	_, err := runAnalysis(t.Context(), fake, analysisConfig("//core/..."))
+
+	var failed RunFailedError
+	require.ErrorAs(t, err, &failed)
+	assert.Equal(t, "bazel failed: something broke in the loading phase", err.Error())
+	assert.Contains(t, failed.Detail(), "bazel build")
+	assert.Contains(t, failed.Detail(), "second")
 }

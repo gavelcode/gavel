@@ -155,6 +155,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if buildWarning == "" {
 		buildWarning = architecture.buildWarning
 	}
+	if buildWarning == "" {
+		buildWarning = coverage.buildWarning
+	}
 	if buildWarning != "" {
 		unanalyzedTools = nil
 		evidences = append(evidences, failedBuildEvidence())
@@ -323,7 +326,8 @@ type coverageOutcome struct {
 	tests   TestOutcome
 	empty   bool
 
-	failedTests []string
+	failedTests  []string
+	buildWarning string
 }
 
 func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope targetscope.Scope, targets []string, evidences *[]evidencedto.Evidence) (coverageOutcome, error) {
@@ -335,7 +339,7 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope target
 	if err != nil {
 		return coverageOutcome{}, fmt.Errorf("coverage: %w", err)
 	}
-	outcome := coverageOutcome{warning: collected.Warning, reason: collected.Reason, tests: collected.Tests, failedTests: collected.FailedTests}
+	outcome := coverageOutcome{warning: collected.Warning, reason: collected.Reason, tests: collected.Tests, failedTests: collected.FailedTests, buildWarning: collected.BuildWarning}
 	if outcome.warning == CoverageWarningNoTests && outcome.reason == "" {
 		outcome.reason = noTestsReason(options)
 	}

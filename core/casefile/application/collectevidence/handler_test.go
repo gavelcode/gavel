@@ -39,12 +39,14 @@ type fakeCoverageCollector struct {
 	err     error
 	calls   int
 	options collectevidence.CoverageOptions
+
+	buildWarning string
 }
 
 func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	f.calls++
 	f.options = options
-	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Reason: f.reason, Tests: f.tests}, f.err
+	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Reason: f.reason, Tests: f.tests, BuildWarning: f.buildWarning}, f.err
 }
 
 type fakeArchCollector struct {
@@ -1309,4 +1311,17 @@ func TestExecute_ChangedLinesCutByTheEndOfTheRunStopTheWorkspaceInsteadOfBeingUn
 	require.ErrorAs(t, err, &stops)
 	assert.True(t, stops.OfTheWorkspace())
 	assert.Contains(t, err.Error(), "interrupted")
+}
+
+func TestExecute_AFailedBuildOfTheCoverageRunAloneIsAHardToolFailureWithItsReason(t *testing.T) {
+	coverage := &fakeCoverageCollector{buildWarning: "the build failed: //core:lib_test: core/lib_test.go:3:14: undefined: Missing"}
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
+	require.NoError(t, err)
+
+	result, err := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{}).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, "the build failed: //core:lib_test: core/lib_test.go:3:14: undefined: Missing", result.BuildWarning)
+	failures := evidencedto.ExtractToolFailures(result.Evidences)
+	assert.Equal(t, []evidencedto.ToolFailure{{Tool: "bazel", Reason: failedBuildReason, Degraded: false, Provenance: "catalog"}}, failures)
 }

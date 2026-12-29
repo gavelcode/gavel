@@ -240,3 +240,21 @@ func TestStatusOfAValidationSaysWhatIsWrongThatFollowsTheKind(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, status)
 	assert.Equal(t, "invalid query: gavelspace name: must not be a dot", detail)
 }
+
+func TestReasonOfAValidationKeepsTheMeaningOfTheRefusal(t *testing.T) {
+	cases := map[string]struct{ text, want string }{
+		"command":            {"invalid change member command: invalid role: must be member or admin", "role: must be member or admin"},
+		"query":              {"invalid list query: gavelspace name: must not be a dot", "gavelspace name: must not be a dot"},
+		"only the field":     {"invalid role", "invalid role"},
+		"only the query":     {"invalid x query", "invalid x query"},
+		"only the command":   {"invalid x command", "invalid x command"},
+		"field and reason":   {"invalid pleading: has a control character", "pleading: has a control character"},
+		"a quoted value":     {`invalid role: "invalid x query" is not a role`, `role: "invalid x query" is not a role`},
+		"query then a field": {"invalid x query: invalid role: unknown", "role: unknown"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, httpx.Reason(failure.New(failure.Message(tc.text), failure.Validation)))
+		})
+	}
+}

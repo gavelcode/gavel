@@ -62,13 +62,24 @@ func Reason(err error) string {
 func inTheWordsOfThePerson(text string) string {
 	segments := strings.Split(text, ": ")
 	kept := make([]string, 0, len(segments))
-	for _, segment := range segments {
-		if strings.HasPrefix(segment, "invalid ") && strings.HasSuffix(segment, " command") {
+	for at, segment := range segments {
+		if namesTheRequest(segment) {
 			continue
 		}
-		kept = append(kept, strings.TrimPrefix(segment, "invalid "))
+		if at < len(segments)-1 {
+			segment = strings.TrimPrefix(segment, "invalid ")
+		}
+		kept = append(kept, segment)
+	}
+	if len(kept) == 0 {
+		return text
 	}
 	return strings.Join(kept, ": ")
+}
+
+func namesTheRequest(segment string) bool {
+	return strings.HasPrefix(segment, "invalid ") &&
+		(strings.HasSuffix(segment, " command") || strings.HasSuffix(segment, " query"))
 }
 
 func ResponseErrorHandler(logger *slog.Logger, isUnstorableText func(error) bool) func(http.ResponseWriter, *http.Request, error) {

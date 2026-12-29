@@ -110,9 +110,21 @@ func TestExecuteFlagsExpiredAndRevokedTokens(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, res.Tokens[0].IsExpired)
 	assert.False(t, res.Tokens[0].IsRevoked)
-	assert.True(t, res.Tokens[1].IsExpired)
+	assert.False(t, res.Tokens[1].IsExpired, "a revoked token without an end has not passed it")
 	assert.True(t, res.Tokens[1].IsRevoked)
 	assert.False(t, res.Tokens[2].IsExpired)
+}
+
+func TestExecuteSaysARevokedTokenPastItsEndIsBoth(t *testing.T) {
+	both := record("both")
+	both.Revoked = true
+	both.ExpiresAt = testTime.Add(-time.Hour)
+
+	res, err := execute(t, &fakeFinder{records: []listmytokens.TokenRecord{both}, total: 1}, uuid.NewString(), 50, 0)
+
+	require.NoError(t, err)
+	assert.True(t, res.Tokens[0].IsExpired)
+	assert.True(t, res.Tokens[0].IsRevoked)
 }
 
 func TestExecuteSaysWhatItWasDoingWhenTheFinderFails(t *testing.T) {

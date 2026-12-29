@@ -10,7 +10,15 @@ paths:
           required: false
           schema:
             type: string
-        - $ref: '../shared/common.yaml#/components/parameters/Limit'
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of results to return. Defaults to 10, capped at 200.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 10
       responses:
         "200":
           description: Mixed search results.

@@ -214,7 +214,7 @@ func newTestFixture(t *testing.T) *testFixture {
 
 	sources := newSourceStore(cfRepo)
 
-	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false, TTL: 24 * time.Hour}
+	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false}
 	authMw := auth.NewMiddleware(resolveH, cookie, clock, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	server := &apiv1.Server{
@@ -250,6 +250,7 @@ func newTestFixture(t *testing.T) *testFixture {
 			ListUserTokens:   listUserTokensH,
 			RevokeUserTokens: revokeUserTokensH,
 			Cookie:           cookie,
+			SessionTTL:       24 * time.Hour,
 			DefaultTenant:    defaultTenantSlug,
 			Now:              clock,
 		}),

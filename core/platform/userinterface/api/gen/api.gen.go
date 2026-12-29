@@ -1172,7 +1172,7 @@ type FileProjectPleadingParams struct {
 type SearchParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 
-	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 type CreateUserJSONRequestBody = CreateUserRequest
@@ -6370,6 +6370,20 @@ func (response DeleteCurrentSession401JSONResponse) VisitDeleteCurrentSessionRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCurrentSession403JSONResponse Problem
+
+func (response DeleteCurrentSession403JSONResponse) VisitDeleteCurrentSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }

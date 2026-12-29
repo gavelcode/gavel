@@ -472,6 +472,25 @@
 
 ### Server
 
+- **Fixed: a session that lasts too long stops the server at start.**
+  `GAVEL_SESSION_TTL_HOURS` accepts 1 to 8760 (one year); a larger value
+  overflowed and every login answered 400. The error names the variable, the
+  value and the bound.
+
+- **Removed: `GAVEL_DATA_DIR`.** Nothing read the data directory, yet every
+  server command created `./data/analyses` and failed in a read-only folder.
+  A server that has the variable set starts as if it had not.
+
+- **Fixed: `user change-email` with the email the person already has** wrote
+  and said "email changed". It writes nothing and says the person already has it.
+
+- **The API and `gavel-server` answer what is true.** A revoked token is no
+  longer `is_expired`; the token of somebody else and an unknown `project_id`
+  of the pleadings are 404; `DELETE /sessions/current` with an API token is 403,
+  since a token has no session; a pull request sent again without its author
+  keeps the one that was known. `gavel-server` refuses the words it does not
+  understand, and says that it listens only once it does.
+
 - **Fixed: the coverage of a run, the report that stands for a repeated
   finding and the files of an evidence are worked out and stored once.** The
   coverage of a run and the report kept for a finding two tools both report

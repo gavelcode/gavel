@@ -31,6 +31,13 @@ func (proposal Proposal) Petitioner() Petitioner   { return proposal.petitioner 
 func (proposal Proposal) Source() projectvo.Branch { return proposal.source }
 func (proposal Proposal) Target() projectvo.Branch { return proposal.target }
 
+func (proposal Proposal) KeepingWhatWasKnown(previous Proposal) Proposal {
+	if proposal.petitioner.IsZero() {
+		proposal.petitioner = previous.petitioner
+	}
+	return proposal
+}
+
 func (proposal Proposal) Equal(other Proposal) bool {
 	return proposal.title.Equal(other.title) &&
 		proposal.petitioner.Equal(other.petitioner) &&

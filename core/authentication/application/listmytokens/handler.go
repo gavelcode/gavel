@@ -33,7 +33,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 			Scopes:    record.Scopes,
 			CreatedAt: record.CreatedAt,
 			IsRevoked: record.Revoked,
-			IsExpired: apitokenvo.NewValidity(record.ExpiresAt, record.Revoked).HasEnded(query.Now()),
+			IsExpired: apitokenvo.NewValidity(record.ExpiresAt, record.Revoked).PastEnd(query.Now()),
 		}
 		if !record.LastUsedAt.IsZero() {
 			lastUsed := record.LastUsedAt

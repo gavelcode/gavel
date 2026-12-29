@@ -12,9 +12,10 @@ func NewValidity(expiresAt time.Time, revoked bool) Validity {
 }
 
 func (v Validity) HasEnded(reference time.Time) bool {
-	if v.revoked {
-		return true
-	}
+	return v.revoked || v.PastEnd(reference)
+}
+
+func (v Validity) PastEnd(reference time.Time) bool {
 	if v.expiresAt.IsZero() {
 		return false
 	}

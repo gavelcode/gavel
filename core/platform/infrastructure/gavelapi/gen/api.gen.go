@@ -1173,7 +1173,7 @@ type FileProjectPleadingParams struct {
 type SearchParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 
-	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 type CreateUserJSONRequestBody = CreateUserRequest
@@ -5855,6 +5855,7 @@ type DeleteCurrentSessionResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON401      *Unauthorized
+	JSON403      *Problem
 }
 
 func (r DeleteCurrentSessionResponse) Status() string {
@@ -8393,6 +8394,13 @@ func ParseDeleteCurrentSessionResponse(rsp *http.Response) (*DeleteCurrentSessio
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 

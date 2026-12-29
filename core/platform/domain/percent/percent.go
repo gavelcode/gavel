@@ -56,11 +56,18 @@ func (d Direction) Arrow() string {
 }
 
 func (p Percent) floored() float64 {
-	floored := math.Floor(p.value*tenth+tolerance) / tenth
-	if floored == 0 {
-		floored = 0
+	magnitude := math.Abs(p.value)
+	rounded := math.Floor(magnitude*tenth+tolerance) / tenth
+	if p.value < 0 && rounded == 0 && magnitude > tolerance {
+		rounded = 1 / float64(tenth)
 	}
-	return floored
+	if p.value < 0 {
+		rounded = -rounded
+	}
+	if rounded == 0 {
+		rounded = 0
+	}
+	return rounded
 }
 
 func (p Percent) Text() string {

@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -595,4 +597,17 @@ func TestProjectsSaysWhichKindsTheBaselineKnows(t *testing.T) {
 
 func TestNewCommandPanicsWithoutItsHandler(t *testing.T) {
 	assert.Panics(t, func() { projects.NewCommand(workspaceOK, nil) })
+}
+
+func TestProjectsOfAWorkspaceWithoutADeclarationSaysItIsNotDeclaredOnce(t *testing.T) {
+	read := &fs.PathError{Op: "open", Path: "/tmp/ws/.gavel/gavel.yaml", Err: fs.ErrNotExist}
+	open := handlersOf(fakeFinder{err: fmt.Errorf("read gavel config: /tmp/ws/.gavel/gavel.yaml: %w", read)}, fakeRegistry{})
+	cmd := projects.NewCommand(workspaceOK, showprojects.NewHandler(open, fakeSummary{}))
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Equal(t, ".gavel/gavel.yaml not found: this workspace is not declared; run gavel init to create it", err.Error())
 }

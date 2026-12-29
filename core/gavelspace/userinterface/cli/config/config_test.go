@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -339,4 +341,18 @@ func TestConfigSaysTheServerOfTheEnvironmentWhenGavelYamlNamesNone(t *testing.T)
 
 func TestNewCommandPanicsWithoutTheHandler(t *testing.T) {
 	assert.Panics(t, func() { config.NewCommand(workspaceOK, nil) })
+}
+
+func TestConfigOfAWorkspaceWithoutADeclarationSaysItIsNotDeclared(t *testing.T) {
+	read := &fs.PathError{Op: "open", Path: "/tmp/ws/.gavel/gavel.yaml", Err: fs.ErrNotExist}
+	finder := fakeFinder{err: fmt.Errorf("read gavel config: /tmp/ws/.gavel/gavel.yaml: %w", read)}
+	handler := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{})
+	cmd := config.NewCommand(workspaceOK, handler)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Equal(t, ".gavel/gavel.yaml not found: this workspace is not declared; run gavel init to create it", err.Error())
 }

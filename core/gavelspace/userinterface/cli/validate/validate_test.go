@@ -26,7 +26,9 @@ type stubVerifier struct {
 	err    error
 }
 
-func (s stubVerifier) VerifyStructure(string, map[string][]string) ([]string, error) { return s.issues, s.err }
+func (s stubVerifier) VerifyStructure(string, map[string][]string) ([]string, error) {
+	return s.issues, s.err
+}
 
 func (s stubVerifier) VerifyByHand(string) ([]string, error) { return s.byHand, s.err }
 

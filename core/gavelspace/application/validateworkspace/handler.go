@@ -49,8 +49,8 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 	loaded, loadErr := h.loader.Execute(ctx, loadQuery)
 	if loadErr != nil {
-		result.ConfigPath = declarationPath(query, loadErr)
-		result.Repair = createCommand(result.ConfigPath)
+		result.ConfigPath = loadgavelspace.DeclarationPath(query.Workspace(), query.ConfigPath(), loadErr)
+		result.Repair = loadgavelspace.CreateCommand(result.ConfigPath)
 		result.Issues = append(result.Issues, declarationIssue(result.ConfigPath, loadErr))
 	} else {
 		result.ConfigPath = relativeTo(query.Workspace(), loaded.ConfigPath)
@@ -95,13 +95,6 @@ func (h *Handler) verifyStructure(workspace string, loaded loadgavelspace.Result
 	return issues, nil
 }
 
-func createCommand(declared string) string {
-	if declared == declaration.DefaultPath {
-		return "gavel init"
-	}
-	return "gavel init --config=" + declared
-}
-
 func reapplyCommand(declared string) string {
 	if declared == declaration.DefaultPath {
 		return "gavel init --from=" + declared
@@ -109,36 +102,11 @@ func reapplyCommand(declared string) string {
 	return "gavel init --from=" + declared + " --config=" + declared
 }
 
-func declarationPath(query Query, err error) string {
-	path := query.ConfigPath()
-	var failed *loadgavelspace.DeclarationError
-	if errors.As(err, &failed) {
-		path = failed.Path()
-	}
-	if path == "" {
-		return declaration.DefaultPath
-	}
-	return relativeTo(query.Workspace(), path)
-}
-
 func declarationIssue(shown string, err error) Issue {
 	if errors.Is(err, fs.ErrNotExist) {
 		return Issue{Kind: MissingDeclaration, Text: shown + " not found"}
 	}
-	return Issue{Kind: Declaration, Text: shown + " cannot be used: " + reasonOf(err)}
-}
-
-func reasonOf(err error) string {
-	var declaration *loadgavelspace.DeclarationError
-	if errors.As(err, &declaration) {
-		err = declaration
-	}
-	reason := err.Error()
-	sentinel := loadgavelspace.ErrInvalidDeclaration.Error() + ": "
-	for strings.HasPrefix(reason, sentinel) {
-		reason = strings.TrimPrefix(reason, sentinel)
-	}
-	return reason
+	return Issue{Kind: Declaration, Text: shown + " cannot be used: " + loadgavelspace.Reason(err)}
 }
 
 func relativeTo(workspace, path string) string {

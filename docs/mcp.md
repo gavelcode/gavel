@@ -72,7 +72,11 @@ Every answer that speaks about a project starts with the notes of that
 project: what the reader must know before trusting it (an analysis that was
 incomplete, no baseline to compare with, coverage that was not measured). They
 are the `notes` of `gavel judge --json` word for word, the same list the CLI
-and the GitHub check print; the codes are in `clispec/v1/clispec.yaml`.
+and the GitHub check print; the codes are in `clispec/v1/clispec.yaml`. A
+project that could not be judged (a pattern that matches no target, a Bazel
+that is not installed for it) is a `fail` with the note `not_judged` and its
+reason; the other projects are judged as always. An empty `project`, `file` or
+other input is refused, not read as "everything".
 
 ## Exposed tools
 

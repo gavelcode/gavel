@@ -31,10 +31,10 @@ x-analysis-flags: &analysis_flags
   commit:
     type: string
     field: CommitSHA
-    description: Commit SHA. Auto-detected from git if not provided.
+    description: Commit SHA. Auto-detected from git if not provided. Given empty it is an error, not a request to detect it.
   branch:
     type: string
-    description: Branch name. Auto-detected from git if not provided.
+    description: Branch name. Auto-detected from git if not provided. Given empty it is an error, not a request to detect it.
   json:
     type: bool
     field: JSONOutput
@@ -46,7 +46,7 @@ x-analysis-flags: &analysis_flags
     description: Maximum time for the entire judge run.
   project:
     type: string
-    description: Analyze only the named project. Error if not found in config.
+    description: Analyze only the named project. Error if not found in config, and error if given empty (a variable that is not set expands to nothing).
   summary:
     type: bool
     default: false
@@ -151,8 +151,9 @@ commands:
     exit_codes: &judge_exit_codes
       0: All projects passed quality gate
       1: >
-        Verdict fail (one or more projects failed quality gate — no error
-        message printed to stderr) or runtime error (config, git detection,
+        Verdict fail (one or more projects failed quality gate, or could not
+        be judged and carry the note not_judged — no error message printed to
+        stderr) or runtime error (config, git detection,
         timeout — message printed to stderr).
 
     output: &judge_output
@@ -224,7 +225,7 @@ commands:
                         properties:
                           code:
                             type: string
-                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run, no_quality_gate, pull_request_not_filed. Stable; read it and not the text.
+                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run, no_quality_gate, pull_request_not_filed, not_judged. Stable; read it and not the text.
                           text:
                             type: string
                             description: The sentence to show, word for word.
@@ -426,7 +427,7 @@ commands:
       target-file:
         type: string
         field: TargetFile
-        description: File path relative to workspace root. Resolves the owning Bazel package and analyzes only that target.
+        description: File path relative to workspace root. Resolves the owning Bazel package and analyzes only that target. Given empty it is an error. The answer is "no findings" only when the file is in the srcs of a target and an analyzer of the project reads its language; otherwise the file is not a clean one.
 
     exit_codes: *judge_exit_codes
 

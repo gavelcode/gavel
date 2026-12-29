@@ -2,6 +2,20 @@
 
 ### Breaking
 
+- **An empty flag or input is an error, and a file nobody reads has no "no
+  findings".** `--target-file ""`, `--project ""`, `--commit ""`, `--branch ""`
+  and the same inputs of the MCP tools are refused (a variable that is not set
+  expands to nothing and used to judge everything). `gavel lint --target-file`
+  says "no findings" only for a file in the `srcs` of a target whose language an
+  analyzer of the project reads; otherwise it answers that nobody analyses it.
+- **A project that cannot be judged is a failed result, not the end of the
+  run.** It is `fail`, with no rulings and the note `not_judged` and its
+  reason; the other projects are judged, printed and stored, and the exit code
+  is a failure. What belongs to no project (no git, no server, a declaration
+  that cannot be read) still stops the run before anything is written.
+- **`failed_for_what_is_new` is the server's.** `Ruling` of the finalize answer
+  carries it, and `Problem` carries `missing_permission` on a 403. Update the
+  CLI and the server together.
 - **The violations of `gavel judge --json` and `gavel lint --json` are all of
   them, each with its `status`.** `violations_count` is the total (new and
   accepted, one per identity) and `violations` lists new and `existing` ones,
@@ -193,6 +207,18 @@
 
 ### CLI
 
+- A build that fails says which target and why: the note `build_failed` names
+  the targets and the first lines of the compiler error (a BUILD file that
+  cannot be read, with its file and line), the ruling of `tests` names the
+  tests that failed, and no note says that nobody looks at the code.
+- "Not run by any test" is now "no coverage was recorded for", which is true of
+  a file whose test ran and failed, and the ruling of `new_code_coverage` names
+  the files whose new lines no test covered.
+- Git and Bazel failures say what is missing (no repository, no commits, no
+  `bazel` in the PATH, a pattern that matches nothing, `--timeout` reached, the
+  run interrupted) instead of printing the `bazel build --aspects=…` line.
+- With several projects, the advice of `gavel_judge` names the project of each
+  failed rule.
 - **A judgment says why it stops, and what it was judged with.** A run that
   stops forgets the earlier `verdict.json` of its projects, so `gavel report`
   never publishes another commit's. A project with no quality gate is

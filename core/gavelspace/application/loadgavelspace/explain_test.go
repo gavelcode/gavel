@@ -1,6 +1,7 @@
 package loadgavelspace_test
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"testing"
@@ -13,7 +14,7 @@ import (
 
 func missingDeclaration(path string) error {
 	read := &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
-	return fmt.Errorf("load workspace: read gavel config: %s: %w", path, read)
+	return fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError(path, fmt.Errorf("read gavel config: %s: %w", path, read)))
 }
 
 func TestExplain_AWorkspaceWithoutADeclarationIsNotDeclaredAndSaysHowToDeclareIt(t *testing.T) {
@@ -45,7 +46,12 @@ func TestExplain_ADeclarationThatCannotBeUsedSaysItsReasonOnce(t *testing.T) {
 }
 
 func TestExplain_AnythingElseIsNotExplained(t *testing.T) {
-	_, ok := loadgavelspace.Explain("/repo", "", fmt.Errorf("load workspace: --server: boom"))
+	for _, err := range []error{
+		errors.New("load workspace: --server: boom"),
+		fmt.Errorf("open the workspace: read another file: %w", fs.ErrNotExist),
+	} {
+		_, ok := loadgavelspace.Explain("/repo", "", err)
 
-	assert.False(t, ok)
+		assert.False(t, ok, err)
+	}
 }

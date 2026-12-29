@@ -601,7 +601,7 @@ func TestNewCommandPanicsWithoutItsHandler(t *testing.T) {
 
 func TestProjectsOfAWorkspaceWithoutADeclarationSaysItIsNotDeclaredOnce(t *testing.T) {
 	read := &fs.PathError{Op: "open", Path: "/tmp/ws/.gavel/gavel.yaml", Err: fs.ErrNotExist}
-	open := handlersOf(fakeFinder{err: fmt.Errorf("read gavel config: /tmp/ws/.gavel/gavel.yaml: %w", read)}, fakeRegistry{})
+	open := handlersOf(fakeFinder{err: loadgavelspace.NewDeclarationError("/tmp/ws/.gavel/gavel.yaml", fmt.Errorf("read gavel config: /tmp/ws/.gavel/gavel.yaml: %w", read))}, fakeRegistry{})
 	cmd := projects.NewCommand(workspaceOK, showprojects.NewHandler(open, fakeSummary{}))
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetArgs([]string{})

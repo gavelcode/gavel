@@ -345,7 +345,7 @@ func TestNewCommandPanicsWithoutTheHandler(t *testing.T) {
 
 func TestConfigOfAWorkspaceWithoutADeclarationSaysItIsNotDeclared(t *testing.T) {
 	read := &fs.PathError{Op: "open", Path: "/tmp/ws/.gavel/gavel.yaml", Err: fs.ErrNotExist}
-	finder := fakeFinder{err: fmt.Errorf("read gavel config: /tmp/ws/.gavel/gavel.yaml: %w", read)}
+	finder := fakeFinder{err: loadgavelspace.NewDeclarationError("/tmp/ws/.gavel/gavel.yaml", fmt.Errorf("read gavel config: /tmp/ws/.gavel/gavel.yaml: %w", read))}
 	handler := loadgavelspace.NewHandler(finder, fakeRules{}, gavelspacetest.Tools{})
 	cmd := config.NewCommand(workspaceOK, handler)
 	cmd.SetOut(&bytes.Buffer{})

@@ -11,13 +11,11 @@ import (
 
 func Explain(workspace, configPath string, err error) (string, bool) {
 	var declared *DeclarationError
-	isDeclaration := errors.As(err, &declared)
-	missing := errors.Is(err, fs.ErrNotExist)
-	if !isDeclaration && !missing {
+	if !errors.As(err, &declared) {
 		return "", false
 	}
 	shown := DeclarationPath(workspace, configPath, err)
-	if missing {
+	if errors.Is(err, fs.ErrNotExist) {
 		return shown + " not found: this workspace is not declared; run " + CreateCommand(shown) + " to create it", true
 	}
 	return shown + " cannot be used: " + Reason(err), true

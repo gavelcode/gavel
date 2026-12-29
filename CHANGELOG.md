@@ -472,6 +472,20 @@
 
 ### Server
 
+- **The dashboard no longer answers a write or a missing file with the page.**
+  Only `GET` and `HEAD` of a page fall back to `index.html`; another method is
+  405 with `Allow`, a path under `/api` that no route takes is 404 with the
+  problem document, and so is a file under `/assets/` that the build does not
+  have.
+
+- **`Authorization: bearer …` is the same scheme as `Bearer …`** (RFC 9110,
+  11.1). Another scheme, or none, is still no credential.
+
+- **An empty `role` or `tenant` that was sent is refused, not replaced by the
+  default.** `POST /users` with `"role": ""` and `POST /sessions` with
+  `"tenant": ""` are 400s that name the field; the default is for what was not
+  sent.
+
 - **Fixed: a session that lasts too long stops the server at start.**
   `GAVEL_SESSION_TTL_HOURS` accepts 1 to 8760 (one year); a larger value
   overflowed and every login answered 400. The error names the variable, the

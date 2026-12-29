@@ -142,8 +142,10 @@ func runOnTheServer(t *testing.T, handler *casefilev1.Handler, projectID, commit
 
 type everyLineExecutable struct{}
 
-func (everyLineExecutable) PackageOf(_, file string) (string, bool)        { return path.Dir(file), true }
-func (everyLineExecutable) ExecutableLines(_, _ string, lines []int) []int { return lines }
+func (everyLineExecutable) PackageOf(_, file string) (string, bool) { return path.Dir(file), true }
+func (everyLineExecutable) ExecutableLines(_, _ string, lines []int) ([]int, error) {
+	return lines, nil
+}
 
 func TestANewFileNobodyMeasuredFailsTheSameLocallyAndOnTheServer(t *testing.T) {
 	measured, err := measurenewcode.NewHandler(everyLineExecutable{}).Execute(context.Background(), mustQuery(t,

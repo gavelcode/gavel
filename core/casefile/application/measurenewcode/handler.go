@@ -25,7 +25,11 @@ func NewHandler(code SourceCode) *Handler {
 func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 	perLine := query.Lines()
 
-	patch, err := coverage.NewPatchContentFromChanges(h.executableChanges(query, perLine), perLine)
+	changes, err := h.executableChanges(query, perLine)
+	if err != nil {
+		return Result{}, fmt.Errorf("find the executable lines that changed: %w", err)
+	}
+	patch, err := coverage.NewPatchContentFromChanges(changes, perLine)
 	if err != nil {
 		return Result{}, fmt.Errorf("compute patch coverage: %w", err)
 	}
@@ -49,11 +53,11 @@ type changedSourcesIn struct {
 	code      SourceCode
 }
 
-func (s changedSourcesIn) ExecutableLines(file string, lines []int) []int {
+func (s changedSourcesIn) ExecutableLines(file string, lines []int) ([]int, error) {
 	return s.code.ExecutableLines(s.workspace, file, lines)
 }
 
-func (h *Handler) executableChanges(query Query, perLine map[string]map[int]int) map[string][]int {
+func (h *Handler) executableChanges(query Query, perLine map[string]map[int]int) (map[string][]int, error) {
 	owner := func(file string) (string, bool) { return h.code.PackageOf(query.Workspace(), file) }
 	belongsToProject := func(file string) bool { return query.Scope().HasFile(file, owner) }
 	return services.ExecutableChanges(changedSourcesIn{workspace: query.Workspace(), code: h.code}, belongsToProject, query.ChangedLines(), perLine, coverage.LanguagesOf(query.DeclaredLanguages()))

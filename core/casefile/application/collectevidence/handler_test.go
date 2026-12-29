@@ -75,15 +75,17 @@ type fakeSourceCode struct {
 
 func (fakeSourceCode) HoldsFile(string, string) bool { return false }
 
-func (fakeSourceCode) DeclaresItselfGenerated(_, file string) bool {
-	return strings.HasSuffix(file, ".gen.go")
+func (fakeSourceCode) DeclaresItselfGenerated(_, file string) (bool, error) {
+	return strings.HasSuffix(file, ".gen.go"), nil
 }
 
-func (c fakeSourceCode) ExecutableLinesOf(_, file string) []int { return c.executable[file] }
+func (c fakeSourceCode) ExecutableLinesOf(_, file string) ([]int, error) {
+	return c.executable[file], nil
+}
 
 func (fakeSourceCode) PackageOf(_, file string) (string, bool) { return path.Dir(file), true }
 
-func (fakeSourceCode) ExecutableLines(_, _ string, lines []int) []int { return lines }
+func (fakeSourceCode) ExecutableLines(_, _ string, lines []int) ([]int, error) { return lines, nil }
 
 type fakeChangedLinesSource struct {
 	lines map[string][]int

@@ -2,6 +2,7 @@ package measurenewcode_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
 	"github.com/usegavel/gavel/core/casefile/application/targetscope"
+	"github.com/usegavel/gavel/core/casefile/domain/services"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -16,6 +18,7 @@ import (
 type fakeSourceCode struct {
 	executable map[string][]int
 	owners     map[string]string
+	unreadable map[string]error
 }
 
 func (f fakeSourceCode) PackageOf(_, file string) (string, bool) {
@@ -23,11 +26,14 @@ func (f fakeSourceCode) PackageOf(_, file string) (string, bool) {
 	return dir, known
 }
 
-func (f fakeSourceCode) ExecutableLines(_, file string, lines []int) []int {
-	if f.executable == nil {
-		return lines
+func (f fakeSourceCode) ExecutableLines(_, file string, lines []int) ([]int, error) {
+	if f.unreadable[file] != nil {
+		return nil, f.unreadable[file]
 	}
-	return f.executable[file]
+	if f.executable == nil {
+		return lines, nil
+	}
+	return f.executable[file], nil
 }
 
 func scopeOf(tb testing.TB, pattern string, excludes ...string) targetscope.Scope {
@@ -101,6 +107,28 @@ func TestExecute_OnlyTheExecutableLinesOfAnUnmeasuredFileCount(t *testing.T) {
 
 	assert.Equal(t, 2, result.Evidence.NewCodeCoverage.CoverableLines)
 	assert.Equal(t, []string{"core/b/refund.go"}, result.Evidence.NewCodeCoverage.UnmeasuredFiles)
+}
+
+func TestExecute_AChangedFileThatCannotBeReadFailsTheMeasure(t *testing.T) {
+	cause := errors.New("permission denied")
+	lines := map[string]map[int]int{"core/a/main.go": {1: 1}}
+	code := fakeSourceCode{unreadable: map[string]error{"core/b/refund.go": cause}}
+	query, err := measurenewcode.NewQuery(lines, map[string][]int{"core/b/refund.go": {9, 10}}, scopeOf(t, "//core/...", "//core/gen/..."), "/work", nil)
+	require.NoError(t, err)
+
+	_, err = measurenewcode.NewHandler(code).Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, cause)
+}
+
+func TestExecute_AChangedFileThatIsNotThereIsNotMeasured(t *testing.T) {
+	lines := map[string]map[int]int{"core/a/main.go": {1: 1}}
+	code := fakeSourceCode{unreadable: map[string]error{"core/b/refund.go": services.ErrSourceNotThere}}
+
+	result := execute(t, lines, code, map[string][]int{"core/b/refund.go": {9, 10}})
+
+	assert.Zero(t, result.Evidence.NewCodeCoverage.CoverableLines)
+	assert.Empty(t, result.Evidence.NewCodeCoverage.UnmeasuredFiles)
 }
 
 func TestExecute_AChangeThatTouchesNoExecutableCodePasses(t *testing.T) {

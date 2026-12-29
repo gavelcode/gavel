@@ -50,11 +50,14 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		}
 		reported = append(reported, file.toDomain(coverage.NewFilePath(file.Path).Language()))
 	}
-	counted := services.CountedFiles(
+	counted, err := services.CountedFiles(
 		sourcesIn{workspace: query.Workspace(), code: h.code},
 		reported,
 		coverage.LanguagesOf(query.DeclaredLanguages()),
 	)
+	if err != nil {
+		return Result{}, fmt.Errorf("count the files of the coverage: %w", err)
+	}
 
 	perLine := make(map[string]map[int]int)
 	var listed []coverage.File
@@ -95,12 +98,13 @@ type sourcesIn struct {
 	code      SourceCode
 }
 
-func (s sourcesIn) DeclaresItselfGenerated(file string) bool {
+func (s sourcesIn) DeclaresItselfGenerated(file string) (bool, error) {
 	return s.code.DeclaresItselfGenerated(s.workspace, file)
 }
-func (s sourcesIn) ExecutableLinesOf(file string) []int {
+
+func (s sourcesIn) ExecutableLinesOf(file string) ([]int, error) {
 	if s.workspace == "" {
-		return nil
+		return nil, nil
 	}
 	return s.code.ExecutableLinesOf(s.workspace, file)
 }

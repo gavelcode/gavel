@@ -40,7 +40,7 @@ func toVerdictView(declared verdict.Result) VerdictView {
 			Detail:  judgedRuling.Detail(),
 			State:   judgedRuling.State().String(),
 
-			CountsWhatIsNew: judgedRuling.CountsWhatIsNew(),
+			FailedForWhatIsNew: judgedRuling.FailedForWhatIsNew(),
 		})
 	}
 	return VerdictView{

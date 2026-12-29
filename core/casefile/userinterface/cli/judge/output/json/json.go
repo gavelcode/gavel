@@ -22,7 +22,7 @@ type rulingDTO struct {
 	Evaluated bool   `json:"evaluated"`
 	State     string `json:"state"`
 
-	CountsWhatIsNew bool `json:"counts_what_is_new"`
+	FailedForWhatIsNew bool `json:"failed_for_what_is_new"`
 }
 
 type findingDTO struct {
@@ -286,7 +286,7 @@ func toRulingDTOs(rulings []finalize.RulingView) []rulingDTO {
 			Evaluated: !ruling.WasNotEvaluated(),
 			State:     ruling.State,
 
-			CountsWhatIsNew: ruling.CountsWhatIsNew,
+			FailedForWhatIsNew: ruling.FailedForWhatIsNew,
 		})
 	}
 	return out

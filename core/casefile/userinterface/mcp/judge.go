@@ -121,7 +121,7 @@ type judgeRuling struct {
 	Detail  string `json:"detail"`
 	State   string `json:"state"`
 
-	CountsWhatIsNew bool `json:"counts_what_is_new"`
+	FailedForWhatIsNew bool `json:"failed_for_what_is_new"`
 }
 
 func (ruling judgeRuling) notEvaluated() bool { return ruling.State == "not_evaluated" }
@@ -251,7 +251,7 @@ func failedGateAdvice(anythingNew bool, failedRules []judgeRuling) string {
 	var fromNew, fromElsewhere []string
 	for _, rule := range failedRules {
 		names = append(names, rule.Subtype)
-		if rule.CountsWhatIsNew {
+		if rule.FailedForWhatIsNew {
 			fromNew = append(fromNew, rule.Subtype)
 		} else {
 			fromElsewhere = append(fromElsewhere, rule.Subtype)

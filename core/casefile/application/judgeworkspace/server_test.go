@@ -578,9 +578,9 @@ func TestRunServer_TheRulingsOfTheServerSayWhichOnesCountWhatIsNew(t *testing.T)
 
 	require.NoError(t, err)
 	require.Len(t, result.Rulings, 3)
-	assert.False(t, result.Rulings[0].CountsWhatIsNew, "license")
-	assert.True(t, result.Rulings[1].CountsWhatIsNew, "code_quality")
-	assert.False(t, result.Rulings[2].CountsWhatIsNew, "a subtype that is not one the gate accepts counts nothing")
+	assert.False(t, result.Rulings[0].FailedForWhatIsNew, "license")
+	assert.True(t, result.Rulings[1].FailedForWhatIsNew, "code_quality")
+	assert.False(t, result.Rulings[2].FailedForWhatIsNew, "a subtype that is not one the gate accepts counts nothing")
 }
 
 func TestRunServer_AsksTheServerForTheKeyOfTheProjectNotForItsName(t *testing.T) {

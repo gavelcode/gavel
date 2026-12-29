@@ -856,11 +856,11 @@ func TestWrite_PrintsTheNotesOfEachProjectWithTheirCodeAndTheirSentence(t *testi
 	}, got["projects"][1]["notes"])
 }
 
-func TestWrite_ARulingSaysWhetherItCountsWhatIsNew(t *testing.T) {
+func TestWrite_ARulingSaysWhetherItFailedForWhatIsNew(t *testing.T) {
 	var buf bytes.Buffer
 	result := judgeworkspace.ProjectResult{Name: "core", Rulings: []finalize.RulingView{
 		{Subtype: "license", State: "failed"},
-		{Subtype: "architecture", State: "failed", CountsWhatIsNew: true},
+		{Subtype: "architecture", State: "failed", FailedForWhatIsNew: true},
 	}}
 
 	require.NoError(t, json.Write(&buf, []judgeworkspace.ProjectResult{result}))
@@ -868,11 +868,11 @@ func TestWrite_ARulingSaysWhetherItCountsWhatIsNew(t *testing.T) {
 	var decoded struct {
 		Projects []struct {
 			Rulings []struct {
-				CountsWhatIsNew bool `json:"counts_what_is_new"`
+				FailedForWhatIsNew bool `json:"failed_for_what_is_new"`
 			} `json:"rulings"`
 		} `json:"projects"`
 	}
 	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &decoded))
-	assert.False(t, decoded.Projects[0].Rulings[0].CountsWhatIsNew)
-	assert.True(t, decoded.Projects[0].Rulings[1].CountsWhatIsNew)
+	assert.False(t, decoded.Projects[0].Rulings[0].FailedForWhatIsNew)
+	assert.True(t, decoded.Projects[0].Rulings[1].FailedForWhatIsNew)
 }

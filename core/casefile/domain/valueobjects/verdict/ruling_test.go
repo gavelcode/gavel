@@ -79,3 +79,27 @@ func TestAFailedRulingStaysFailedWhenLeftIncomplete(t *testing.T) {
 	assert.Equal(t, verdict.StateFailed, left.State())
 	assert.Equal(t, "50% (min 70%)", left.Detail())
 }
+
+func TestRulingFailedForWhatIsNewOnlyWhenWhatItCountsIsOverItsLimit(t *testing.T) {
+	newFindings := verdict.AtMost("findings", 2, 0, verdict.UnitCount)
+	resolved := verdict.AtLeast(verdict.ConditionResolved, 0, 3, verdict.UnitCount)
+	withinLimit := verdict.AtMost("findings", 0, 0, verdict.UnitCount)
+
+	tests := []struct {
+		name   string
+		ruling verdict.Ruling
+		want   bool
+	}{
+		{"the count of new findings is over its limit", verdict.NewRuling(evidence.SubtypeCodeQuality, false, "2 findings", newFindings), true},
+		{"only the resolved minimum was not met", verdict.NewRuling(evidence.SubtypeCodeQuality, false, "resolved 0 (min 3)", withinLimit, resolved), false},
+		{"both were not met", verdict.NewRuling(evidence.SubtypeCodeQuality, false, "", newFindings, resolved), true},
+		{"there was no evidence", verdict.NewRuling(evidence.SubtypeCodeQuality, false, "no code_quality evidence was submitted"), false},
+		{"it passed", verdict.NewRuling(evidence.SubtypeCodeQuality, true, "", withinLimit), false},
+		{"coverage does not count what is new", verdict.NewRuling(evidence.SubtypeCoverage, false, "", verdict.AtLeast("coverage", 50, 80, verdict.UnitPercent)), false},
+	}
+	for _, each := range tests {
+		t.Run(each.name, func(t *testing.T) {
+			assert.Equal(t, each.want, each.ruling.FailedForWhatIsNew())
+		})
+	}
+}

@@ -8,7 +8,7 @@ type RulingView struct {
 	Detail  string
 	State   string
 
-	CountsWhatIsNew bool
+	FailedForWhatIsNew bool
 }
 
 func (view RulingView) WasNotEvaluated() bool {

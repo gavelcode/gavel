@@ -92,7 +92,7 @@ func evaluateComparison(rule Rule, compared *comparison.Comparison) (bool, strin
 			notCompared = "resolved count not compared: the baseline has no " + rule.Subtype().String()
 		} else {
 			resolved := compared.Resolved(rule.Subtype())
-			condition := verdict.AtLeast("resolved", float64(resolved), float64(*minimum), verdict.UnitCount)
+			condition := verdict.AtLeast(verdict.ConditionResolved, float64(resolved), float64(*minimum), verdict.UnitCount)
 			conditions = append(conditions, condition)
 			if !condition.Passed() {
 				passed = false

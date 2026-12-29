@@ -16,7 +16,7 @@ type Command struct {
 
 func NewCommand(tenantSlug, email, plainPassword string, occurredAt time.Time, sessionTTL time.Duration) (Command, error) {
 	if strings.TrimSpace(tenantSlug) == "" {
-		return Command{}, fmt.Errorf("%w: tenantSlug must not be empty", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: tenant must not be empty", ErrInvalidCommand)
 	}
 	if strings.TrimSpace(email) == "" {
 		return Command{}, fmt.Errorf("%w: email must not be empty", ErrInvalidCommand)

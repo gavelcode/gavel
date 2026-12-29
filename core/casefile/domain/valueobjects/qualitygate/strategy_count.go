@@ -2,6 +2,7 @@ package qualitygate
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
@@ -53,14 +54,18 @@ func (c CountBySeverity) checkThresholds(counts map[finding.Severity]int) Outcom
 		verdict.AtMost("warnings", float64(warnings), float64(c.maxWarning), verdict.UnitCount),
 		verdict.AtMost("notes", float64(notes), float64(c.maxNote), verdict.UnitCount),
 	}
+	var over []string
 	if errors > c.maxError {
-		return NewOutcome(false, fmt.Sprintf("%d errors (max %d)", errors, c.maxError), conditions...)
+		over = append(over, fmt.Sprintf("%d errors (max %d)", errors, c.maxError))
 	}
 	if warnings > c.maxWarning {
-		return NewOutcome(false, fmt.Sprintf("%d warnings (max %d)", warnings, c.maxWarning), conditions...)
+		over = append(over, fmt.Sprintf("%d warnings (max %d)", warnings, c.maxWarning))
 	}
 	if notes > c.maxNote {
-		return NewOutcome(false, fmt.Sprintf("%d notes (max %d)", notes, c.maxNote), conditions...)
+		over = append(over, fmt.Sprintf("%d notes (max %d)", notes, c.maxNote))
+	}
+	if len(over) > 0 {
+		return NewOutcome(false, strings.Join(over, "; "), conditions...)
 	}
 	return NewOutcome(true, "", conditions...)
 }

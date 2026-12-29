@@ -150,8 +150,10 @@ async function seedTestData(cookie: string): Promise<void> {
       source: "bazel-coverage",
       collected_at: now,
       coverage: {
-        language_stats: [
-          { language: "go", lines: 5000, covered_lines: 4250 },
+        total_lines: 5000,
+        covered_lines: 4250,
+        by_language: [
+          { language: "go", total_lines: 5000, covered_lines: 4250 },
         ],
       },
     },

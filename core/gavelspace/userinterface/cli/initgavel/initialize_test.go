@@ -42,6 +42,7 @@ type world struct {
 	installCalls int
 	changed      map[string]bool
 	selection    map[string][]string
+	askErr       error
 }
 
 func newWorld() *world {
@@ -158,7 +159,7 @@ type questions struct {
 
 func (q questions) ProjectName(string) (string, error) {
 	q.world.asked = append(q.world.asked, "name")
-	return q.name, nil
+	return q.name, q.world.askErr
 }
 
 func (q questions) Projects() ([]initworkspace.ProjectAnswer, error) {
@@ -470,4 +471,28 @@ func TestRun_AnExistingDeclarationNamedWithConfigIsTheOneForceWrites(t *testing.
 
 	require.NoError(t, err)
 	assert.Contains(t, output, "Use --force to overwrite ci/gavel.yaml.")
+}
+
+func TestRun_WithoutATerminalSaysItNeedsAnswersAndHowToGiveThemWithoutAsking(t *testing.T) {
+	env := newWorld()
+	env.askErr = errors.New("could not open a new TTY: open /dev/tty: device not configured")
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "huh")
+	assert.NotContains(t, err.Error(), "TTY")
+	assert.Contains(t, err.Error(), "no terminal")
+	assert.Contains(t, err.Error(), "gavel init --from=")
+}
+
+func TestRun_AnotherFailureOfTheQuestionsIsNotSaidToBeAMissingTerminal(t *testing.T) {
+	env := newWorld()
+	env.askErr = errors.New("user aborted")
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "user aborted")
+	assert.NotContains(t, err.Error(), "no terminal")
 }

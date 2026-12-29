@@ -118,11 +118,11 @@ func asking(workspace string, opts Options, questions Questions) (initworkspace.
 	}
 	name, err := questions.ProjectName(defaultName)
 	if err != nil {
-		return initworkspace.Command{}, fmt.Errorf("ask the project name: %w", err)
+		return initworkspace.Command{}, askFailure("ask the project name", err)
 	}
 	projects, err := questions.Projects()
 	if err != nil {
-		return initworkspace.Command{}, fmt.Errorf("ask the projects: %w", err)
+		return initworkspace.Command{}, askFailure("ask the projects", err)
 	}
 	var options []initworkspace.Option
 	if opts.Config != "" {
@@ -136,6 +136,13 @@ func asking(workspace string, opts Options, questions Questions) (initworkspace.
 		return initworkspace.Command{}, fmt.Errorf("initialize %q: %w", name, err)
 	}
 	return command, nil
+}
+
+func askFailure(doing string, err error) error {
+	if strings.Contains(err.Error(), "TTY") {
+		return errors.New("gavel init needs answers, and there is no terminal to ask them: write the gavel.yaml and run gavel init --from=<its path>, or run gavel init in a terminal")
+	}
+	return fmt.Errorf("%s: %w", doing, err)
 }
 
 func printConfigPhase(writer io.Writer) error {

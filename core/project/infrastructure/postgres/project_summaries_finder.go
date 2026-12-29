@@ -11,7 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-func (q *ProjectFinder) SummariesOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []valueobjects.ProjectID) (summaries []projectlist.ProjectSummary, err error) {
+func (q *ProjectFinder) SummariesOrderedByName(ctx context.Context, tenantID tenant.TenantID, projectIDs []valueobjects.ProjectID) (summaries []projectlist.ProjectSummary, err error) {
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(projectIDs)), ",")
 	args := make([]any, 0, len(projectIDs)+1)
 	args = append(args, tenantID.UUID())

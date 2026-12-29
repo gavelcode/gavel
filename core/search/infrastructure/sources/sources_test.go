@@ -54,7 +54,7 @@ type projectFinder struct {
 	limit    int
 }
 
-func (f *projectFinder) Find(_ context.Context, tenantID tenant.TenantID, text string, limit int) ([]searchprojects.Match, error) {
+func (f *projectFinder) FindOrderedByName(_ context.Context, tenantID tenant.TenantID, text string, limit int) ([]searchprojects.Match, error) {
 	f.tenantID, f.text, f.limit = tenantID, text, limit
 	return f.matches, f.err
 }

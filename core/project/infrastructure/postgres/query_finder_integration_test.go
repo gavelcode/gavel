@@ -341,7 +341,7 @@ func TestProjectFinderKeysOfReturnsErrorOnCancelledContext(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestProjectFinderSummariesOfReturnsTheAskedProjectsOrderedByName(t *testing.T) {
+func TestProjectFinderSummariesOrderedByNameReturnsTheAskedProjectsOrderedByName(t *testing.T) {
 	database := setupDB(t)
 	projRepo := projectpostgres.NewRepository(database)
 	ctx := context.Background()
@@ -355,7 +355,7 @@ func TestProjectFinderSummariesOfReturnsTheAskedProjectsOrderedByName(t *testing
 		require.NoError(t, projRepo.Save(ctx, project))
 	}
 
-	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOf(ctx, testTenantID, []valueobjects.ProjectID{zeta.ID(), alpha.ID(), mustGenerateProjectID(t)})
+	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOrderedByName(ctx, testTenantID, []valueobjects.ProjectID{zeta.ID(), alpha.ID(), mustGenerateProjectID(t)})
 
 	require.NoError(t, err)
 	require.Len(t, summaries, 2)
@@ -366,25 +366,25 @@ func TestProjectFinderSummariesOfReturnsTheAskedProjectsOrderedByName(t *testing
 	assert.Equal(t, zeta.ID().String(), summaries[1].ID)
 }
 
-func TestProjectFinderSummariesOfIgnoresTheProjectsOfAnotherTenant(t *testing.T) {
+func TestProjectFinderSummariesOrderedByNameIgnoresTheProjectsOfAnotherTenant(t *testing.T) {
 	database := setupDB(t)
 	ctx := context.Background()
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "alpha"), projecttest.Name(t, "Alpha"), projecttest.TargetPattern(t, "//alpha/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectpostgres.NewRepository(database).Save(ctx, project))
 
-	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOf(ctx, tenant.NewTenantID(uuid.New()), []valueobjects.ProjectID{project.ID()})
+	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOrderedByName(ctx, tenant.NewTenantID(uuid.New()), []valueobjects.ProjectID{project.ID()})
 
 	require.NoError(t, err)
 	assert.Empty(t, summaries)
 }
 
-func TestProjectFinderSummariesOfReturnsErrorOnCancelledContext(t *testing.T) {
+func TestProjectFinderSummariesOrderedByNameReturnsErrorOnCancelledContext(t *testing.T) {
 	db := setupDB(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := projectpostgres.NewProjectFinder(db).SummariesOf(ctx, testTenantID, []valueobjects.ProjectID{mustGenerateProjectID(t)})
+	_, err := projectpostgres.NewProjectFinder(db).SummariesOrderedByName(ctx, testTenantID, []valueobjects.ProjectID{mustGenerateProjectID(t)})
 
 	require.Error(t, err)
 }

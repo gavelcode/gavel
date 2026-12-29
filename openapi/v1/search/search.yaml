@@ -2,6 +2,7 @@ paths:
   /search:
     get:
       summary: Cross-resource search
+      description: Results come grouped by type, projects first, then runs, then findings. Projects are ordered by name; runs and findings, newest first.
       operationId: search
       tags: [search]
       parameters:

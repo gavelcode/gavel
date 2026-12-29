@@ -9,5 +9,5 @@ import (
 )
 
 type Finder interface {
-	SummariesOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []valueobjects.ProjectID) ([]list.ProjectSummary, error)
+	SummariesOrderedByName(ctx context.Context, tenantID tenant.TenantID, projectIDs []valueobjects.ProjectID) ([]list.ProjectSummary, error)
 }

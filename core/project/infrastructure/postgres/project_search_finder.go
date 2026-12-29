@@ -17,7 +17,7 @@ func NewProjectSearchFinder(db *database.DB) *ProjectSearchFinder {
 	return &ProjectSearchFinder{db: db}
 }
 
-func (f *ProjectSearchFinder) Find(ctx context.Context, tenantID tenant.TenantID, text string, limit int) (matches []searchprojects.Match, err error) {
+func (f *ProjectSearchFinder) FindOrderedByName(ctx context.Context, tenantID tenant.TenantID, text string, limit int) (matches []searchprojects.Match, err error) {
 	pattern := "%" + database.EscapeLike(text) + "%"
 	rows, err := f.db.QueryContext(ctx, `
 		SELECT p.id, p.key, p.name

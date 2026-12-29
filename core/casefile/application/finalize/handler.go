@@ -85,7 +85,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if stored, judged := run.caseFile.Verdict(); judged {
 		result, err = h.answerAgain(ctx, run, stored)
 	} else {
-		result, err = h.judge(ctx, run, cmd)
+		result, err = h.judge(ctx, &run, cmd)
 	}
 	if err != nil {
 		return Result{}, err
@@ -97,7 +97,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	return result, nil
 }
 
-func (h *Handler) judge(ctx context.Context, run finalization, cmd Command) (Result, error) {
+func (h *Handler) judge(ctx context.Context, run *finalization, cmd Command) (Result, error) {
 	observed, err := run.caseFile.Observed()
 	if err != nil {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
@@ -113,7 +113,7 @@ func (h *Handler) judge(ctx context.Context, run finalization, cmd Command) (Res
 		circumstance = circumstance.ComparedWith(reference)
 	}
 
-	decided, err := h.decide(ctx, &run, circumstance)
+	decided, err := h.decide(ctx, run, circumstance)
 	if err != nil {
 		return Result{}, err
 	}

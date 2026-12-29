@@ -59,17 +59,17 @@ func (r *BaselineRepository) Save(ctx context.Context, toSave baseline.Baseline)
 	var result sql.Result
 	if toSave.Version() == 0 {
 		result, err = r.db.ExecContext(ctx, `
-			INSERT INTO project_baselines (project_id, branch, tenant_id, fingerprints, arch_ids, coverage_percent, coverage_by_file, coverage_scope, stands_for_run_started_at, finding_origins, violation_origins, version)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+			INSERT INTO project_baselines (project_id, branch, tenant_id, fingerprints, arch_ids, coverage_percent, coverage_by_file, coverage_scope, stands_for_run_started_at, stands_for_started_at, finding_origins, violation_origins, version)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT (project_id, branch) DO NOTHING
 		`, toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(),
-			fingerprints, violations, percent, byFile, coverageScope, standsForColumn(toSave.StandsFor()), findingOrigins, violationOrigins)
+			fingerprints, violations, percent, byFile, coverageScope, standsForColumn(toSave.StandsFor()), standsForColumn(toSave.StandsForRunStartedAt()), findingOrigins, violationOrigins)
 	} else {
 		result, err = r.db.ExecContext(ctx, `
 			UPDATE project_baselines
-			SET fingerprints = ?, arch_ids = ?, coverage_percent = ?, coverage_by_file = ?, coverage_scope = ?, stands_for_run_started_at = ?, finding_origins = ?, violation_origins = ?, version = version + 1
+			SET fingerprints = ?, arch_ids = ?, coverage_percent = ?, coverage_by_file = ?, coverage_scope = ?, stands_for_run_started_at = ?, stands_for_started_at = ?, finding_origins = ?, violation_origins = ?, version = version + 1
 			WHERE project_id = ? AND branch = ? AND tenant_id = ? AND version = ?
-		`, fingerprints, violations, percent, byFile, coverageScope, standsForColumn(toSave.StandsFor()), findingOrigins, violationOrigins,
+		`, fingerprints, violations, percent, byFile, coverageScope, standsForColumn(toSave.StandsFor()), standsForColumn(toSave.StandsForRunStartedAt()), findingOrigins, violationOrigins,
 			toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(), toSave.Version())
 	}
 	if err != nil {
@@ -92,6 +92,7 @@ type storedBaseline struct {
 	byFile           *string
 	coverageScope    *string
 	standsForRun     sql.NullTime
+	startedAt        sql.NullTime
 	findingOrigins   string
 	violationOrigins string
 	version          int
@@ -100,11 +101,11 @@ type storedBaseline struct {
 func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) (baseline.Baseline, error) {
 	var stored storedBaseline
 	err := r.db.QueryRowContext(ctx, `
-		SELECT fingerprints, arch_ids, coverage_percent, coverage_by_file, coverage_scope, stands_for_run_started_at, finding_origins, violation_origins, version
+		SELECT fingerprints, arch_ids, coverage_percent, coverage_by_file, coverage_scope, stands_for_run_started_at, stands_for_started_at, finding_origins, violation_origins, version
 		FROM project_baselines
 		WHERE project_id = ? AND branch = ? AND tenant_id = ?
 	`, projectID.UUID(), branch.String(), tenantID.UUID()).Scan(&stored.fingerprints, &stored.violations, &stored.percent, &stored.byFile, &stored.coverageScope,
-		&stored.standsForRun, &stored.findingOrigins, &stored.violationOrigins, &stored.version)
+		&stored.standsForRun, &stored.startedAt, &stored.findingOrigins, &stored.violationOrigins, &stored.version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return baseline.Baseline{}, fmt.Errorf("%w: %s on %s", baseline.ErrBaselineNotFound, projectID, branch)
 	}
@@ -119,7 +120,7 @@ func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.T
 	if err != nil {
 		return baseline.Baseline{}, database.Unreadable("baseline of project "+projectID.String()+" on "+branch.String(), err)
 	}
-	return rebuilt, nil
+	return rebuilt.ForRunStartedAt(stored.startedAt.Time.UTC()), nil
 }
 
 func (stored storedBaseline) standing() (standing.Standing, error) {

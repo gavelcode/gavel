@@ -45,7 +45,7 @@ func (r *BaselineRepository) Save(_ context.Context, toSave baseline.Baseline) e
 	if err != nil {
 		return fmt.Errorf("advance baseline version: %w", err)
 	}
-	r.stored[key] = next
+	r.stored[key] = next.ForRunStartedAt(toSave.StandsForRunStartedAt())
 	return nil
 }
 
@@ -62,7 +62,7 @@ func (r *BaselineRepository) Stage(_ context.Context, staged baseline.Baseline) 
 	if err != nil {
 		return fmt.Errorf("stage baseline: %w", err)
 	}
-	r.stored[key] = next
+	r.stored[key] = next.ForRunStartedAt(staged.StandsForRunStartedAt())
 	return nil
 }
 

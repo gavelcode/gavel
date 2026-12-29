@@ -66,6 +66,9 @@ func (r *fakeCaseFileRepo) CommitSeenAt(_ context.Context, _ tenant.TenantID, _ 
 func (r *fakeCaseFileRepo) ReplaceEarlierRuns(_ context.Context, judged casefileagg.CaseFile) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if _, isJudged := judged.Verdict(); !isJudged {
+		return fmt.Errorf("%w: only a judged run replaces the earlier ones", casefileagg.ErrNotJudged)
+	}
 	r.replaced = append(r.replaced, judged.ID().String())
 	if r.vanishOnReplace {
 		delete(r.store, judged.ID().String())

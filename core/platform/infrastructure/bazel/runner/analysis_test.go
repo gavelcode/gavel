@@ -52,8 +52,7 @@ func TestBuildBazelArgs_TargetsAfterOptionsMarker(t *testing.T) {
 		Aspects: []catalog.Aspect{{Path: "p"}},
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 
 	marker := slices.Index(args, "--")
 	require.GreaterOrEqual(t, marker, 0, "args must contain the -- options-end marker")
@@ -75,8 +74,7 @@ func TestBuildBazelArgs_IncludesAspectBuildFlagsBeforeMarker(t *testing.T) {
 		},
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 
 	idx := slices.Index(args, "--@rules_go//go/config:export_stdlib=True")
 	require.GreaterOrEqual(t, idx, 0, "golangci's build flag must reach the combined invocation")
@@ -93,8 +91,7 @@ func TestBuildBazelArgs_DeduplicatesSharedBuildFlags(t *testing.T) {
 		},
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 
 	count := 0
 	for _, arg := range args {
@@ -112,8 +109,7 @@ func TestBuildBazelArgs_CoverageMode(t *testing.T) {
 		IncludeCoverage: true,
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 
 	assert.Equal(t, "coverage", args[0])
 	assert.Contains(t, args, "--combined_report=lcov")
@@ -123,12 +119,10 @@ func TestBuildBazelArgs_CoverageMode(t *testing.T) {
 }
 
 func TestBuildBazelArgs_CoverageBoundsMemory(t *testing.T) {
-	cov, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true}, "bep.json")
-	require.NoError(t, err)
+	cov := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true}, "bep.json")
 	assert.Contains(t, cov, "--local_resources=memory=HOST_RAM*0.67")
 
-	build, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: false}, "bep.json")
-	require.NoError(t, err)
+	build := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: false}, "bep.json")
 	for _, a := range build {
 		assert.NotContains(t, a, "local_resources")
 	}
@@ -141,8 +135,7 @@ func TestBuildBazelArgs_BuildMode(t *testing.T) {
 		IncludeCoverage: false,
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 
 	assert.Equal(t, "build", args[0])
 	for _, a := range args {
@@ -158,8 +151,7 @@ func TestBuildBazelArgs_WithoutTestSizeFiltersTheRunnerPassesNone(t *testing.T) 
 		IncludeCoverage: true,
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 
 	for _, arg := range args {
 		assert.NotContains(t, arg, "--test_size_filters", "the default of the sizes is decided by the application")
@@ -174,8 +166,7 @@ func TestBuildBazelArgs_CustomTestSizeFilters(t *testing.T) {
 		TestSizeFilters: "small",
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 
 	assert.Contains(t, args, "--test_size_filters=small")
 	assert.NotContains(t, args, "--test_size_filters=small,medium")
@@ -188,8 +179,7 @@ func TestBuildBazelArgs_TestTagFilters(t *testing.T) {
 		TestTagFilters: "-integration,-manual",
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 
 	assert.Contains(t, args, "--test_tag_filters=-integration,-manual")
 }
@@ -202,9 +192,7 @@ func TestBuildBazelArgs_CoverageWithoutOptionsIsTheCommandLineItAlwaysWas(t *tes
 		BazelConfigs:    []string{"ci"},
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 	assert.Equal(t, []string{
 		"coverage",
 		"--config=ci",
@@ -234,9 +222,7 @@ func TestBuildBazelArgs_CoverageWithEveryOption(t *testing.T) {
 		InstrumentationFilter: "//core/...",
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 	assert.Contains(t, args, "--test_size_filters=small,medium,large")
 	assert.Contains(t, args, "--test_tag_filters=-integration")
 	assert.Contains(t, args, "--instrumentation_filter=//core/...")
@@ -244,9 +230,7 @@ func TestBuildBazelArgs_CoverageWithEveryOption(t *testing.T) {
 }
 
 func TestBuildBazelArgs_BuildModeIgnoresTheInstrumentationFilter(t *testing.T) {
-	args, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, InstrumentationFilter: "//core/..."}, "bep.json")
-
-	require.NoError(t, err)
+	args := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, InstrumentationFilter: "//core/..."}, "bep.json")
 	for _, arg := range args {
 		assert.NotContains(t, arg, "instrumentation_filter")
 	}
@@ -259,9 +243,7 @@ func TestBuildBazelArgs_BazelConfigsAfterVerbBeforeGavelFlags(t *testing.T) {
 		BazelConfigs: []string{"remote", "ci"},
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 	verbIdx := slices.Index(args, "build")
 	require.GreaterOrEqual(t, verbIdx, 0, "args must start with the bazel verb")
 
@@ -288,27 +270,12 @@ func TestBuildBazelArgs_BazelConfigsAfterVerbBeforeGavelFlags(t *testing.T) {
 	assert.Greater(t, slices.Index(args, "//..."), markerIdx)
 }
 
-func TestBuildBazelArgs_RejectsInvalidBazelConfigName(t *testing.T) {
-	tests := map[string]string{
-		"empty":            "",
-		"contains space":   "has space",
-		"contains equals":  "has=equals",
-		"starts with dash": "-startsdash",
-	}
+func TestBazelConfigArgs_ANameIsOnlyEverTheValueOfTheOption(t *testing.T) {
+	names := []string{"remote", "--output_base=/elsewhere", "-c", "two words"}
 
-	for name, badValue := range tests {
-		t.Run(name, func(t *testing.T) {
-			config := AnalysisConfig{
-				Targets:      []string{"//..."},
-				BazelConfigs: []string{badValue},
-			}
+	args := bazelConfigArgs(names)
 
-			_, err := buildBazelArgs(config, "bep.json")
-
-			require.Error(t, err, "expected an error for bazel_config value %q", badValue)
-			assert.Contains(t, err.Error(), "bazel_config")
-		})
-	}
+	assert.Equal(t, []string{"--config=remote", "--config=--output_base=/elsewhere", "--config=-c", "--config=two words"}, args)
 }
 
 func TestBuildBazelArgs_MultipleAspects(t *testing.T) {
@@ -320,8 +287,7 @@ func TestBuildBazelArgs_MultipleAspects(t *testing.T) {
 		},
 	}
 
-	args, err := buildBazelArgs(config, "bep.json")
-	require.NoError(t, err)
+	args := buildBazelArgs(config, "bep.json")
 
 	found := false
 	for _, a := range args {
@@ -495,9 +461,7 @@ func TestRunAnalysis_BuildErrorWithReportedSARIFKeepsThemWithAWarning(t *testing
 }
 
 func TestBuildBazelArgs_AsksForTheBuildEventStreamBeforeTheMarker(t *testing.T) {
-	args, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//core/..."}, Aspects: []catalog.Aspect{{Path: "p"}}}, "/tmp/bep.json")
-
-	require.NoError(t, err)
+	args := buildBazelArgs(AnalysisConfig{Targets: []string{"//core/..."}, Aspects: []catalog.Aspect{{Path: "p"}}}, "/tmp/bep.json")
 	marker := slices.Index(args, "--")
 	require.GreaterOrEqual(t, marker, 0)
 	assert.Less(t, slices.Index(args, "--build_event_json_file=/tmp/bep.json"), marker)
@@ -777,12 +741,10 @@ func TestNoBridgeSubmissionsError_NamesTheSuffix(t *testing.T) {
 }
 
 func TestBuildBazelArgs_CoverageGetsItsOwnOutputDirectory(t *testing.T) {
-	cov, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true}, "bep.json")
-	require.NoError(t, err)
+	cov := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true}, "bep.json")
 	assert.Contains(t, cov, "--platform_suffix="+coveragePlatformSuffix)
 
-	build, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
-	require.NoError(t, err)
+	build := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
 	for _, arg := range build {
 		assert.NotContains(t, arg, "platform_suffix")
 	}

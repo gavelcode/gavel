@@ -15,20 +15,17 @@ func assertPlainText(t *testing.T, args []string) {
 
 func TestEveryBazelCommandWhoseTextIsReadAsksForPlainText(t *testing.T) {
 	t.Run("build", func(t *testing.T) {
-		args, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
-		require.NoError(t, err)
+		args := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
 		assert.Equal(t, "build", args[0])
 		assertPlainText(t, args)
 	})
 	t.Run("coverage", func(t *testing.T) {
-		args, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true}, "bep.json")
-		require.NoError(t, err)
+		args := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true}, "bep.json")
 		assert.Equal(t, "coverage", args[0])
 		assertPlainText(t, args)
 	})
 	t.Run("bridge", func(t *testing.T) {
-		args, err := buildBridgeArgs(BridgeConfig{Targets: []string{"//..."}}, "bep.json")
-		require.NoError(t, err)
+		args := buildBridgeArgs(BridgeConfig{Targets: []string{"//..."}}, "bep.json")
 		assertPlainText(t, args)
 	})
 	t.Run("query of kinds", func(t *testing.T) {

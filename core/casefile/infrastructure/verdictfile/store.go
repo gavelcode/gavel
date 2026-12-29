@@ -76,6 +76,7 @@ type verdictContent struct {
 	Violations         []violationFile   `json:"violations,omitempty"`
 	Delta              *deltaFile        `json:"delta,omitempty"`
 	Absolute           bool              `json:"absolute,omitempty"`
+	Compared           bool              `json:"compared,omitempty"`
 	ToolFailures       []toolFailureFile `json:"tool_failures,omitempty"`
 	AnalysisIncomplete bool              `json:"analysis_incomplete,omitempty"`
 	Notes              []noteFile        `json:"notes,omitempty"`
@@ -123,6 +124,7 @@ func contentOf(verdict storedverdicts.Verdict) verdictContent {
 		Branch:             verdict.Branch,
 		CoveragePercent:    verdict.CoveragePercent,
 		Absolute:           verdict.Absolute,
+		Compared:           verdict.Compared,
 		AnalysisIncomplete: verdict.AnalysisIncomplete,
 		Findings:           make([]findingFile, 0, len(verdict.Findings)),
 	}
@@ -219,6 +221,7 @@ func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
 		Branch:             content.Branch,
 		CoveragePercent:    content.CoveragePercent,
 		Absolute:           content.Absolute,
+		Compared:           content.Compared,
 		AnalysisIncomplete: content.AnalysisIncomplete,
 	}
 	for _, failed := range content.ToolFailures {

@@ -100,6 +100,7 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 		Branch:             r.Branch,
 		StartedAt:          r.StartedAt,
 		Absolute:           r.Newness.Findings == AbsoluteRun,
+		Compared:           r.Newness.Findings == Compared,
 		AnalysisIncomplete: r.AnalysisIncomplete(),
 	}
 	for _, failed := range r.ToolFailures {

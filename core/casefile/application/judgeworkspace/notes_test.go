@@ -249,3 +249,21 @@ func TestARunOverOneFileDoesNotSayThatTheOtherToolsHadNoTargets(t *testing.T) {
 	assert.Equal(t, []judgeworkspace.NoteCode{judgeworkspace.NoteToolAnalysedNothing}, codes(whole.Notes()))
 	assert.Empty(t, file.Notes())
 }
+
+func TestAStoredVerdictSaysWhetherTheRunWasComparedWithTheBaseline(t *testing.T) {
+	cases := map[string]struct {
+		findings judgeworkspace.Comparison
+		want     bool
+	}{
+		"compared":    {judgeworkspace.Compared, true},
+		"no baseline": {judgeworkspace.NoBaseline, false},
+		"absolute":    {judgeworkspace.AbsoluteRun, false},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			result := judgeworkspace.ProjectResult{Name: "core", Newness: judgeworkspace.Newness{Findings: each.findings}}
+
+			assert.Equal(t, each.want, result.Stored().Compared)
+		})
+	}
+}

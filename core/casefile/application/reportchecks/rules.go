@@ -78,7 +78,7 @@ func projectsOf(verdicts []storedverdicts.Verdict) []Project {
 		for _, note := range each.Notes {
 			project.Notes = append(project.Notes, Note(note))
 		}
-		if each.Delta != nil && each.Delta.HasPrevious && !each.Absolute {
+		if each.Compared && each.Delta != nil {
 			project.Compared = true
 			project.New = each.Delta.NewCount
 			project.Fixed = each.Delta.FixedCount

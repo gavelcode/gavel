@@ -60,7 +60,8 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		return "", fmt.Errorf("parse lint output: %w", err)
 	}
 
-	notes := notesBlock(notesOfLint(resp))
+	notes := notesAndAgainst(notesOfLint(resp))
+	hasNotes := notesBlock(notesOfLint(resp)) != ""
 	incomplete := incompleteIn(notesOfLint(resp))
 	unlooked := projectsNobodyLooked(resp)
 	found := filterFindings(resp, input.Rule, input.Severity)
@@ -72,7 +73,7 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		if incomplete {
 			return notes + "No finding was reported by the part of the analysis that ran.\n", nil
 		}
-		if len(unlooked) == len(resp.Projects) && notes != "" {
+		if len(unlooked) == len(resp.Projects) && hasNotes {
 			return notes, nil
 		}
 		return notes + "No findings.", nil

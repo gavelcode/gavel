@@ -63,6 +63,7 @@ type noTargetBuilds struct {
 }
 
 type lintProject struct {
+	judgement
 	Name               string           `json:"name"`
 	TargetFile         string           `json:"target_file,omitempty"`
 	Delta              *judgeDelta      `json:"delta,omitempty"`
@@ -128,7 +129,7 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			found.keep(project.Name, finding)
 		}
 	}
-	return renderFileFindings(file, found, violations, input.IncludeAccepted, notesBlock(notesOfLint(resp)), incompleteIn(notesOfLint(resp)), unlooked), nil
+	return renderFileFindings(file, found, violations, input.IncludeAccepted, notesAndAgainst(notesOfLint(resp)), incompleteIn(notesOfLint(resp)), unlooked), nil
 }
 
 type packageViolations struct {

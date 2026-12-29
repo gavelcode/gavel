@@ -59,11 +59,9 @@ type judgeResponse struct {
 }
 
 type judgeProject struct {
-	Name               string              `json:"name"`
-	Verdict            string              `json:"verdict"`
-	JudgedBy           string              `json:"judged_by,omitempty"`
-	GateFrom           string              `json:"gate_from,omitempty"`
-	ServerURL          string              `json:"server_url,omitempty"`
+	Name    string `json:"name"`
+	Verdict string `json:"verdict"`
+	judgement
 	TargetFile         string              `json:"target_file,omitempty"`
 	FindingsCount      int                 `json:"findings_count"`
 	ViolationsCount    int                 `json:"violations_count"`
@@ -171,7 +169,7 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 		}
 		fmt.Fprintf(&builder, "## %s — %s\n\n", proj.Name, icon)
 		writeNotes(&builder, proj.Name, proj.Notes)
-		if line := judgedAgainst(proj); line != "" {
+		if line := judgedAgainst(proj.judgement); line != "" {
 			builder.WriteString(line + "\n")
 		}
 		if proj.Newness.absolute() {
@@ -232,7 +230,13 @@ func anyUnapproved(projects []judgeProject) bool {
 	return slices.ContainsFunc(projects, func(proj judgeProject) bool { return !finalize.Approves(proj.Verdict) })
 }
 
-func judgedAgainst(proj judgeProject) string {
+type judgement struct {
+	JudgedBy  string `json:"judged_by,omitempty"`
+	GateFrom  string `json:"gate_from,omitempty"`
+	ServerURL string `json:"server_url,omitempty"`
+}
+
+func judgedAgainst(proj judgement) string {
 	switch {
 	case proj.GateFrom == "server":
 		sent := " Nothing was sent."

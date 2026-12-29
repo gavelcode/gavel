@@ -358,3 +358,14 @@ func TestRunCoverage_FilesThatHaveCoverageAreAnswered(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, result, "uncovered: 3-4")
 }
+
+func TestRunCoverage_TheDiffSaysWhatItWasJudgedAgainst(t *testing.T) {
+	document := `{"projects":[{"name":"core","judged_by":"local","gate_from":"gavel.yaml","verdict":"pass","coverage_percent":80.0,
+		"delta":{"has_previous":true,"baseline_has_coverage_by_file":true},
+		"coverage_by_file":[{"file_path":"a.go","covered_lines":1,"total_lines":2,"percent":50.0,"covered":[1],"uncovered":[2],"previous_percent":0.0,"coverage_delta":50.0}]}]}`
+
+	result, err := runCoverageOn(t, document, CoverageInput{Diff: true})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Judged with the quality gate of gavel.yaml and the baseline in .gavel/baseline.\n")
+}

@@ -107,6 +107,9 @@ func formatCoverageDiff(resp judgeResponse, files []string) string {
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
 		writeNotes(&builder, proj.Name, proj.Notes)
+		if line := judgedAgainst(proj.judgement); line != "" {
+			builder.WriteString(line + "\n")
+		}
 		builder.WriteString(coverageLine(proj))
 		if proj.Delta == nil || !proj.Delta.HasPrevious {
 			builder.WriteString("No previous baseline to diff against.\n\n")

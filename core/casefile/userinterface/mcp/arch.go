@@ -85,7 +85,7 @@ func formatArchOutput(output []byte) (string, error) {
 		skipped.WriteString("\n")
 	}
 
-	notice := notesBlock(notesOfJudge(resp)) + skipped.String()
+	notice := notesAndAgainst(notesOfJudge(resp)) + skipped.String()
 	incomplete := incompleteIn(notesOfJudge(resp))
 	if totalNew == 0 {
 		clean := "No architecture violations found."

@@ -26,6 +26,7 @@ type projectNotes struct {
 	project    string
 	notes      []judgeNote
 	incomplete bool
+	against    string
 }
 
 func notesBlock(projects []projectNotes) string {
@@ -36,10 +37,34 @@ func notesBlock(projects []projectNotes) string {
 	return builder.String()
 }
 
+func againstBlock(projects []projectNotes) string {
+	var lines []string
+	for _, each := range projects {
+		if each.against != "" {
+			lines = append(lines, each.project+": "+each.against)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	same := true
+	for _, each := range projects {
+		same = same && each.against == projects[0].against
+	}
+	if same {
+		return projects[0].against + "\n"
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func notesAndAgainst(projects []projectNotes) string {
+	return notesBlock(projects) + againstBlock(projects)
+}
+
 func notesOfLint(resp lintResponse) []projectNotes {
 	projects := make([]projectNotes, 0, len(resp.Projects))
 	for _, project := range resp.Projects {
-		projects = append(projects, projectNotes{project: project.Name, notes: project.Notes, incomplete: project.AnalysisIncomplete})
+		projects = append(projects, projectNotes{project: project.Name, notes: project.Notes, incomplete: project.AnalysisIncomplete, against: judgedAgainst(project.judgement)})
 	}
 	return projects
 }
@@ -47,7 +72,7 @@ func notesOfLint(resp lintResponse) []projectNotes {
 func notesOfJudge(resp judgeResponse) []projectNotes {
 	projects := make([]projectNotes, 0, len(resp.Projects))
 	for _, project := range resp.Projects {
-		projects = append(projects, projectNotes{project: project.Name, notes: project.Notes, incomplete: project.AnalysisIncomplete})
+		projects = append(projects, projectNotes{project: project.Name, notes: project.Notes, incomplete: project.AnalysisIncomplete, against: judgedAgainst(project.judgement)})
 	}
 	return projects
 }

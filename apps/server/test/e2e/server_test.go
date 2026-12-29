@@ -106,9 +106,11 @@ type serverInstance struct {
 
 func startRealServer(t *testing.T) *serverInstance {
 	t.Helper()
+	return startServerOn(t, testkit.TestDSN(t), testkit.TestDB(t))
+}
 
-	dsn := testkit.TestDSN(t)
-	db := testkit.TestDB(t)
+func startServerOn(t *testing.T, dsn string, db *database.DB) *serverInstance {
+	t.Helper()
 
 	bin := serverBinary(t)
 	port := freePort(t)

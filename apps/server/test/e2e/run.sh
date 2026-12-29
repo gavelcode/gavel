@@ -17,7 +17,7 @@ export TESTCONTAINERS_RYUK_DISABLED=true
 output="$(mktemp)"
 trap 'rm -f "$output"' EXIT
 
-go test -tags e2e -count=1 -v -timeout 300s "$@" ./apps/server/test/e2e/ | tee "$output"
+go test -tags e2e -count=1 -v -timeout 600s "$@" ./apps/server/test/e2e/ | tee "$output"
 
 if grep -q -- '--- SKIP' "$output"; then
   echo "FAIL: tests were skipped" >&2

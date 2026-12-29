@@ -42,7 +42,7 @@ func (b *Bazel) run(dir string, args ...string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
-		return nil, fmt.Errorf("bazel %s in %s did not finish within %s: another Bazel command is using that folder", strings.Join(args, " "), dir, b.limit)
+		return nil, fmt.Errorf("bazel %s in %s did not finish within %s: another Bazel command may be using that folder", strings.Join(args, " "), dir, b.limit)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("bazel %s in %s: %w\n%s", strings.Join(args, " "), dir, err, stderr.String())

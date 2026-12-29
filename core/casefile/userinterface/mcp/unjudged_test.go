@@ -28,7 +28,7 @@ func onlyNotJudged() []judgeworkspace.ProjectResult {
 func answeringFor(t *testing.T, projects []judgeworkspace.ProjectResult) func(tool string, arguments map[string]any) string {
 	t.Helper()
 	var document bytes.Buffer
-	require.NoError(t, outputjson.Write(&document, projects))
+	require.NoError(t, outputjson.Write(&document, projects, nil))
 	session := answering(t, document.String())
 	return func(tool string, arguments map[string]any) string { return said(t, session, tool, arguments) }
 }

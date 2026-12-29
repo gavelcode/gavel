@@ -89,7 +89,7 @@ func (t terminal) DefaultBranchDiffers(ctx context.Context, project string, diff
 }
 
 func (t terminal) Judged(result judgeworkspace.Result) error {
-	if err := emitResults(t.writer, result.Projects, t.opts, result.StartedAt); err != nil {
+	if err := emitResults(t.writer, result.Projects, result.Skipped, t.opts, result.StartedAt); err != nil {
 		return err
 	}
 	if t.opts.JSONOutput {

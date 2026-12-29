@@ -887,7 +887,7 @@ func TestEmitResults_ATargetFileThatNoAnalyzerLooksAtIsNotSaidAsClean(t *testing
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", TargetFile: "docs/notes.md"}}
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	assert.Contains(t, out.String(), "No analyzer of core looks at docs/notes.md")
 }
@@ -896,7 +896,7 @@ func TestEmitResults_ATargetFileThatSomeAnalyzerLookedAtSaysNothingAboutIt(t *te
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", TargetFile: "main.go", ReportedTools: []string{"golangci-lint"}}}
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	assert.NotContains(t, out.String(), "No analyzer")
 }
@@ -905,7 +905,7 @@ func TestEmitResults_AWholeProjectRunThatNoAnalyzerReportedOnIsNotSaidAsClean(t 
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass"}}
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	assert.Contains(t, out.String(), "No analyzer looked for findings in core: 0 findings does not mean that the code is clean")
 }
@@ -914,7 +914,7 @@ func TestEmitResults_AWholeProjectRunThatAnAnalyzerReportedOnSaysNothingAboutIt(
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", ReportedTools: []string{"golangci-lint"}}}
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	assert.NotContains(t, out.String(), "No analyzer")
 }
@@ -925,7 +925,7 @@ func TestEmitResults_EveryNoteOfEveryProjectIsPrintedWhateverTheOutputAsksFor(t 
 		t.Run(name, func(t *testing.T) {
 			var out bytes.Buffer
 
-			require.NoError(t, emitResults(&out, projects, opts, time.Now()))
+			require.NoError(t, emitResults(&out, projects, nil, opts, time.Now()))
 
 			for _, text := range judgeworkspacetest.EveryNoteText(projects) {
 				assert.Contains(t, out.String(), text)
@@ -938,7 +938,7 @@ func TestEmitResults_TheNotesComeBeforeTheVerdictTheyQualify(t *testing.T) {
 	var out bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "core", Verdict: "pass", Newness: judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline}, ReportedTools: []string{"revive"}}}
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	assert.Less(t, strings.Index(out.String(), "No baseline to compare with"), strings.Index(out.String(), "VERDICT: PASS"))
 }
@@ -949,7 +949,7 @@ func TestEmitResults_TextWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 0}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 0}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write failed")
@@ -967,7 +967,7 @@ func TestEmitResults_RulingsWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 4}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write failed")
@@ -979,7 +979,7 @@ func TestEmitResults_FirstRunHintWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 4}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
@@ -990,7 +990,7 @@ func TestEmitResults_JudgedByServerWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 4}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
@@ -1001,7 +1001,7 @@ func TestEmitResults_BuildWarningWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 4}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 4}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
@@ -1381,7 +1381,7 @@ func TestEmitResults_CoverageSummaryWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 1}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 1}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
@@ -1392,7 +1392,7 @@ func TestEmitResults_JudgeVerdictWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 2}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 2}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
@@ -1403,7 +1403,7 @@ func TestEmitResults_DeltaSummaryWriteError(t *testing.T) {
 	}
 	opts := Options{JSONOutput: false}
 
-	err := emitResults(&countFailWriter{max: 3}, results, opts, time.Now())
+	err := emitResults(&countFailWriter{max: 3}, results, nil, opts, time.Now())
 
 	require.Error(t, err)
 }
@@ -1547,8 +1547,8 @@ func TestEmitResults_SummaryOmitsFindingList(t *testing.T) {
 	}
 
 	var full, summary bytes.Buffer
-	require.NoError(t, emitResults(&full, []judgeworkspace.ProjectResult{result}, Options{}, time.Now()))
-	require.NoError(t, emitResults(&summary, []judgeworkspace.ProjectResult{result}, Options{Summary: true}, time.Now()))
+	require.NoError(t, emitResults(&full, []judgeworkspace.ProjectResult{result}, nil, Options{}, time.Now()))
+	require.NoError(t, emitResults(&summary, []judgeworkspace.ProjectResult{result}, nil, Options{Summary: true}, time.Now()))
 
 	assert.Contains(t, full.String(), "internal/foo.go", "default output lists each finding")
 	assert.NotContains(t, summary.String(), "internal/foo.go", "summary omits the per-finding list")
@@ -1561,7 +1561,7 @@ func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T)
 	}
 	var buf bytes.Buffer
 
-	err := emitResults(&buf, results, Options{}, time.Now())
+	err := emitResults(&buf, results, nil, Options{}, time.Now())
 
 	require.NoError(t, err)
 	out := buf.String()
@@ -1891,7 +1891,7 @@ func TestEmitResults_SaysWhichServerJudgedTheRun(t *testing.T) {
 		{Name: "cli", Verdict: "pass", JudgedBy: judgeworkspace.JudgedByLocal},
 	}
 
-	require.NoError(t, emitResults(&out, results, Options{Summary: true}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{Summary: true}, time.Now()))
 
 	assert.Equal(t, 1, strings.Count(out.String(), "judged by the quality gate of https://gavel.example"))
 }
@@ -3024,7 +3024,7 @@ func TestEmitResults_AProjectThatWasNotJudgedSaysSoInsteadOfCountingNothing(t *t
 	results := []judgeworkspace.ProjectResult{{Name: "ghost", Verdict: "fail", NotJudged: "no target matches //ghost/...: check the pattern of the project in gavel.yaml"}}
 	var out bytes.Buffer
 
-	require.NoError(t, emitResults(&out, results, Options{}, time.Now()))
+	require.NoError(t, emitResults(&out, results, nil, Options{}, time.Now()))
 
 	text := out.String()
 	assert.Contains(t, text, "Project ghost was not judged: no target matches //ghost/...")
@@ -3032,4 +3032,12 @@ func TestEmitResults_AProjectThatWasNotJudgedSaysSoInsteadOfCountingNothing(t *t
 	assert.Contains(t, text, "not judged")
 	assert.NotContains(t, text, "0 findings")
 	assert.NotContains(t, text, "judged without a quality gate")
+}
+
+func TestEmitResults_WhenEveryProjectWasSkippedItSaysNothingWasLookedAt(t *testing.T) {
+	var out bytes.Buffer
+
+	require.NoError(t, emitResults(&out, nil, []judgeworkspace.SkippedProject{{Name: "free", Reason: "no analyzer"}}, Options{}, time.Now()))
+
+	assert.Contains(t, out.String(), "Nothing was looked at")
 }

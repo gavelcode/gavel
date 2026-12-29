@@ -93,7 +93,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 	if err := h.forgetEarlierVerdicts(ctx, current); err != nil {
 		return Result{}, err
 	}
-	results, err := h.judgeProjects(ctx, current, progress)
+	results, skipped, err := h.judgeProjects(ctx, current, progress)
 	if err != nil {
 		return Result{}, err
 	}
@@ -103,7 +103,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 	}
 	current.preparation.DeclareGavelspace(ctx, current.view, results)
 
-	outcome := Result{Projects: results, StartedAt: current.startedAt}
+	outcome := Result{Projects: results, Skipped: skipped, StartedAt: current.startedAt}
 	if err := progress.Judged(outcome); err != nil {
 		return Result{}, asItIs(err)
 	}
@@ -251,7 +251,7 @@ func (h *Handler) gitInfo(ctx context.Context, cmd Command) (string, string, err
 	return commit, branch, nil
 }
 
-func setAside(err error, project string, progress Progress, excludedBy, nobodyLooks *[]string) error {
+func setAside(err error, project string, progress Progress, excludedBy, nobodyLooks *[]string, skippedProjects *[]SkippedProject) error {
 	if errors.Is(err, errProjectOutOfScope) {
 		return nil
 	}
@@ -261,6 +261,7 @@ func setAside(err error, project string, progress Progress, excludedBy, nobodyLo
 	}
 	var skipped ProjectSkippedError
 	if errors.As(err, &skipped) {
+		*skippedProjects = append(*skippedProjects, SkippedProject{Name: skipped.Project, Reason: skipped.Reason})
 		if told := progress.ProjectSkipped(skipped.Project, skipped.Reason); told != nil {
 			return asItIs(told)
 		}
@@ -278,18 +279,19 @@ func setAside(err error, project string, progress Progress, excludedBy, nobodyLo
 	return fmt.Errorf("project %s: %w", project, err)
 }
 
-func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Progress) ([]ProjectResult, error) {
+func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Progress) ([]ProjectResult, []SkippedProject, error) {
 	projects := current.view.Projects
 	results := make([]ProjectResult, 0, len(projects))
 	var excludedBy, nobodyLooks []string
+	var skippedProjects []SkippedProject
 	for position, project := range projects {
 		if err := progress.ProjectStarted(project.Name, position+1, len(projects)); err != nil {
-			return nil, asItIs(err)
+			return nil, nil, asItIs(err)
 		}
 		result, err := h.judgeOrNotJudged(ctx, current, project, progress)
 		if err != nil {
-			if fatal := setAside(err, project.Name, progress, &excludedBy, &nobodyLooks); fatal != nil {
-				return nil, fatal
+			if fatal := setAside(err, project.Name, progress, &excludedBy, &nobodyLooks, &skippedProjects); fatal != nil {
+				return nil, nil, fatal
 			}
 			continue
 		}
@@ -297,14 +299,14 @@ func (h *Handler) judgeProjects(ctx context.Context, current *run, progress Prog
 	}
 	if current.targetFile != "" && len(results) == 0 {
 		if len(nobodyLooks) > 0 {
-			return nil, NobodyAnalysesFileError{File: current.targetFile, Projects: nobodyLooks}
+			return nil, nil, NobodyAnalysesFileError{File: current.targetFile, Projects: nobodyLooks}
 		}
 		if len(excludedBy) > 0 {
-			return nil, fmt.Errorf("%w: %s is excluded by project %s", ErrTargetFileExcluded, current.targetFile, strings.Join(excludedBy, ", "))
+			return nil, nil, fmt.Errorf("%w: %s is excluded by project %s", ErrTargetFileExcluded, current.targetFile, strings.Join(excludedBy, ", "))
 		}
-		return nil, fmt.Errorf("%w: %s", ErrNoProjectCoversTargetFile, current.targetFile)
+		return nil, nil, fmt.Errorf("%w: %s", ErrNoProjectCoversTargetFile, current.targetFile)
 	}
-	return results, nil
+	return results, skippedProjects, nil
 }
 
 func preparedBaselinesOf(prepared preparebaseline.Result) []PreparedBaseline {

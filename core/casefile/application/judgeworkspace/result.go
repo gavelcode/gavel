@@ -152,8 +152,14 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 	return stored
 }
 
+type SkippedProject struct {
+	Name   string
+	Reason string
+}
+
 type Result struct {
 	Projects  []ProjectResult
+	Skipped   []SkippedProject
 	StartedAt time.Time
 }
 

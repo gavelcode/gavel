@@ -74,7 +74,10 @@ func formatArchOutput(output []byte, includeAccepted bool) (string, error) {
 	if err := json.Unmarshal(output, &resp); err != nil {
 		return "", fmt.Errorf("parse lint output: %w", err)
 	}
+	return saySkipped(resp.Skipped, len(resp.Projects) > 0, archAnswer(resp, includeAccepted)), nil
+}
 
+func archAnswer(resp judgeResponse, includeAccepted bool) string {
 	totalNew, totalAccepted := 0, 0
 	var skipped strings.Builder
 	var evaluated []string
@@ -108,15 +111,15 @@ func formatArchOutput(output []byte, includeAccepted bool) (string, error) {
 		left := skipped.Len() > 0 || notJudged
 		switch {
 		case left && len(evaluated) == 0:
-			return notice, nil
+			return notice
 		case !left && incomplete:
-			return notice + reported + "the part of the analysis that ran.\n", nil
+			return notice + reported + "the part of the analysis that ran.\n"
 		case !left && includeAccepted && totalAccepted > 0:
-			return notice + strings.TrimSuffix(clean, ".") + ":\n\n" + acceptedViolationsBlock(resp), nil
+			return notice + strings.TrimSuffix(clean, ".") + ":\n\n" + acceptedViolationsBlock(resp)
 		case !left:
-			return notice + clean, nil
+			return notice + clean
 		}
-		return notice + reported + strings.Join(evaluated, ", ") + ".\n", nil
+		return notice + reported + strings.Join(evaluated, ", ") + ".\n"
 	}
 
 	var builder strings.Builder
@@ -143,7 +146,7 @@ func formatArchOutput(output []byte, includeAccepted bool) (string, error) {
 		fmt.Fprintf(&builder, "%d already accepted; include_accepted: true lists them.\n", totalAccepted)
 	}
 
-	return builder.String(), nil
+	return builder.String()
 }
 
 func acceptedViolationsBlock(resp judgeResponse) string {

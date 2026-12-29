@@ -240,9 +240,13 @@ func warnGateAdopted(stderr io.Writer, results []judgeworkspace.ProjectResult) e
 	return nil
 }
 
-func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts Options, startedAt time.Time) error {
+func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, skipped []judgeworkspace.SkippedProject, opts Options, startedAt time.Time) error {
 	if opts.JSONOutput {
-		return outputjson.Write(writer, results)
+		return outputjson.Write(writer, results, skipped)
+	}
+	if len(results) == 0 && len(skipped) > 0 {
+		_, err := fmt.Fprintln(writer, "Nothing was looked at: every project was skipped, see the warnings.")
+		return err
 	}
 	elapsed := time.Since(startedAt)
 	for _, projResult := range results {

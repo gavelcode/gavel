@@ -59,7 +59,8 @@ func runJudge(ctx context.Context, cli *executor.CLI, input JudgeInput) (string,
 }
 
 type judgeResponse struct {
-	Projects []judgeProject `json:"projects"`
+	Projects []judgeProject   `json:"projects"`
+	Skipped  []skippedProject `json:"skipped,omitempty"`
 }
 
 type judgeProject struct {

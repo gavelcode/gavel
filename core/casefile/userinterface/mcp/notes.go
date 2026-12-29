@@ -87,3 +87,23 @@ func byThePartThatRan(incomplete bool) string {
 	}
 	return ""
 }
+
+type skippedProject struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+func saySkipped(skipped []skippedProject, looked bool, answer string) string {
+	if len(skipped) == 0 {
+		return answer
+	}
+	parts := make([]string, 0, len(skipped))
+	for _, each := range skipped {
+		parts = append(parts, each.Name+" ("+each.Reason+")")
+	}
+	block := "Not looked at: " + strings.Join(parts, "; ") + ".\n\n"
+	if !looked {
+		return block + "Nothing was looked at.\n"
+	}
+	return block + answer
+}

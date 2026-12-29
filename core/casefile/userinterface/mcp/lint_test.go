@@ -392,3 +392,63 @@ func TestRunLintFile_WhenTheFileHasNoFindingsTheOthersOfItsTargetAreStillSaid(t 
 	require.NoError(t, err)
 	assert.Contains(t, result, "1 new finding in other files of the same target: core/b.go")
 }
+
+func TestTheToolsThatLintSayWhichProjectsWereNotLookedAt(t *testing.T) {
+	skipped := `"skipped":[{"name":"free","reason":"it has no analyzer to run"}]`
+	cases := map[string]struct {
+		document string
+		answer   func(t *testing.T, document string) string
+		wanted   string
+	}{
+		"findings": {
+			`{"projects":[{"name":"core","verdict":"pass","findings":[]}],` + skipped + `}`,
+			func(t *testing.T, document string) string {
+				result, err := runFindings(context.Background(), fakeCLI(t, document), FindingsInput{})
+				require.NoError(t, err)
+				return result
+			}, "No findings",
+		},
+		"arch": {
+			`{"projects":[{"name":"core","verdict":"pass","violations":[]}],` + skipped + `}`,
+			func(t *testing.T, document string) string {
+				result, err := formatArchOutput([]byte(document), false)
+				require.NoError(t, err)
+				return result
+			}, "## core",
+		},
+		"lint file": {
+			`{"projects":[{"name":"core","verdict":"pass","target_file":"core/a.go","findings":[]}],` + skipped + `}`,
+			func(t *testing.T, document string) string {
+				result, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "core/a.go"})
+				require.NoError(t, err)
+				return result
+			}, "core/a.go",
+		},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := each.answer(t, each.document)
+
+			assert.Contains(t, got, "free (it has no analyzer to run)")
+			assert.Less(t, strings.Index(got, "free"), strings.Index(got, each.wanted))
+		})
+	}
+}
+
+func TestWhenEveryProjectWasSkippedTheAnswerIsThatNothingWasLookedAt(t *testing.T) {
+	document := `{"projects":[],"skipped":[{"name":"free","reason":"it has no analyzer to run"}]}`
+
+	findings, err := runFindings(context.Background(), fakeCLI(t, document), FindingsInput{})
+	require.NoError(t, err)
+	arch, err := formatArchOutput([]byte(document), false)
+	require.NoError(t, err)
+	file, err := runLintFile(context.Background(), fakeCLI(t, document), LintFileInput{File: "core/a.go"})
+	require.NoError(t, err)
+
+	for _, got := range []string{findings, arch, file} {
+		assert.Contains(t, got, "Nothing was looked at")
+		assert.Contains(t, got, "free (it has no analyzer to run)")
+		assert.NotContains(t, got, "No findings.")
+		assert.NotContains(t, got, "No architecture violations found")
+	}
+}

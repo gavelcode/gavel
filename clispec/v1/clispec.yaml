@@ -183,6 +183,16 @@ commands:
                     type: string
                   message:
                     type: string
+              skipped:
+                type: array
+                description: Present when gavel lint left projects out because they have no analyzer to run (gavel judge judges them by their tests). They are not in projects, so an answer with no findings does not cover them; when every project is skipped, projects is empty and nothing was looked at.
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    reason:
+                      type: string
               projects:
                 type: array
                 items:

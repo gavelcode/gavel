@@ -375,4 +375,7 @@ func TestExecute_AProjectWithoutToolsInALintIsSkippedSayingSoAndDoesNotFailTheRu
 	require.Len(t, setup.progress.skipped, 1)
 	assert.Contains(t, setup.progress.skipped[0], "free")
 	assert.Contains(t, setup.progress.skipped[0], "gavel judge")
+	require.Len(t, result.Skipped, 1)
+	assert.Equal(t, "free", result.Skipped[0].Name)
+	assert.Contains(t, result.Skipped[0].Reason, "gavel judge")
 }

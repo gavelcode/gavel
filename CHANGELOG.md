@@ -222,8 +222,10 @@
   `--project`/`--commit` of `gavel report` and `--branch` of `gavel trends`
   given empty are refused. A project without tools whose tests ran is judged by
   its tests; in `gavel lint` it is skipped saying so. An absolute run has
-  `failed_for_what_is_new` false, an incomplete analysis is "not compared"
-  instead of "no change", and the note of unknown changed lines names the
+  `failed_for_what_is_new` false, an incomplete analysis says what is new and
+  that what was fixed is not known instead of "no change", `gavel lint` lists
+  the projects it skips (`skipped` in `--json`, before the answer in the MCP
+  tools), and the note of unknown changed lines names the
   branch.
 
 - A build that fails says which target and why: the note `build_failed` names

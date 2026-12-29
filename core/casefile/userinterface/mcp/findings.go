@@ -64,6 +64,10 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		return "", fmt.Errorf("parse lint output: %w", err)
 	}
 
+	return saySkipped(resp.Skipped, len(resp.Projects) > 0, findingsAnswer(resp, input)), nil
+}
+
+func findingsAnswer(resp lintResponse, input FindingsInput) string {
 	notes := notesAndAgainst(notesOfLint(resp))
 	hasNotes := notesBlock(notesOfLint(resp)) != ""
 	incomplete := incompleteIn(notesOfLint(resp))
@@ -72,21 +76,21 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 	filtered := input.Rule != "" || input.Severity != ""
 	if len(found.all()) == 0 {
 		if countFindings(resp) > 0 && filtered {
-			return notes + noNewMatchAnswer(input, 0, len(filterFindings(resp, "", "").fresh)) + "\n", nil
+			return notes + noNewMatchAnswer(input, 0, len(filterFindings(resp, "", "").fresh)) + "\n"
 		}
 		if incomplete {
-			return notes + "No finding was reported by the part of the analysis that ran.\n", nil
+			return notes + "No finding was reported by the part of the analysis that ran.\n"
 		}
 		if len(unlooked) == len(resp.Projects) && hasNotes {
-			return notes, nil
+			return notes
 		}
-		return notes + noFindingsAnswer(resp), nil
+		return notes + noFindingsAnswer(resp)
 	}
 	if len(found.fresh) == 0 && !input.IncludeAccepted {
 		if filtered {
-			return notes + noNewMatchAnswer(input, len(found.accepted), len(filterFindings(resp, "", "").fresh)) + "\n", nil
+			return notes + noNewMatchAnswer(input, len(found.accepted), len(filterFindings(resp, "", "").fresh)) + "\n"
 		}
-		return notes + fmt.Sprintf("No new findings (%d already accepted)%s.\n", len(found.accepted), byThePartThatRan(incomplete)), nil
+		return notes + fmt.Sprintf("No new findings (%d already accepted)%s.\n", len(found.accepted), byThePartThatRan(incomplete))
 	}
 
 	sortFindingsByPlace(found.fresh)
@@ -96,7 +100,7 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 	if limit <= 0 {
 		limit = defaultFindingsLimit
 	}
-	return notes + renderFindings(found, input.IncludeAccepted, limit), nil
+	return notes + renderFindings(found, input.IncludeAccepted, limit)
 }
 
 func projectsNobodyLooked(resp lintResponse) []string {

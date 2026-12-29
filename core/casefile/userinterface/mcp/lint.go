@@ -54,9 +54,10 @@ const bridgeLabel = "[" + evidencedto.BridgeLabel + "]"
 func isBridge(provenance string) bool { return evidencedto.IsBridge(provenance) }
 
 type lintResponse struct {
-	Projects       []lintProject   `json:"projects"`
-	NoTargetBuilds *noTargetBuilds `json:"no_target_builds,omitempty"`
-	NobodyAnalyses *noTargetBuilds `json:"nobody_analyses,omitempty"`
+	Projects       []lintProject    `json:"projects"`
+	NoTargetBuilds *noTargetBuilds  `json:"no_target_builds,omitempty"`
+	NobodyAnalyses *noTargetBuilds  `json:"nobody_analyses,omitempty"`
+	Skipped        []skippedProject `json:"skipped,omitempty"`
 }
 
 type noTargetBuilds struct {
@@ -143,7 +144,8 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 			found.keep(project.Name, finding)
 		}
 	}
-	return renderFileFindings(file, found, violations, input.IncludeAccepted, notesAndAgainst(notesOfLint(resp)), incompleteIn(notesOfLint(resp)), unlooked), nil
+	answer := renderFileFindings(file, found, violations, input.IncludeAccepted, notesAndAgainst(notesOfLint(resp)), incompleteIn(notesOfLint(resp)), unlooked)
+	return saySkipped(resp.Skipped, len(resp.Projects) > 0, answer), nil
 }
 
 type packageViolations struct {

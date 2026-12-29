@@ -292,6 +292,20 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		assert.False(t, looked)
 	})
 
+	t.Run("saving the same case file again keeps one copy of each evidence it holds", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1", "fp-2")
+
+		loaded, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), loaded))
+
+		again, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+		require.Len(t, again.Evidences(), 1)
+		assert.True(t, run.Evidences()[0].ID().Equal(again.Evidences()[0].ID()))
+	})
+
 	t.Run("an open case file has no changes", func(t *testing.T) {
 		subject := newSubject(t)
 		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")
@@ -549,6 +563,36 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 
 		require.True(t, known)
 		assert.True(t, Epoch.Equal(seen), "seen %s", seen)
+	})
+
+	t.Run("the run that stays takes the earliest moment its commit was seen", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		earlier := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch))
+		later := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch.Add(time.Hour)))
+
+		require.NoError(t, subject.Repository.ReplaceEarlierRuns(t.Context(), later))
+
+		assert.False(t, Stored(t, subject, earlier))
+		kept, err := subject.Repository.FindByID(t.Context(), subject.TenantID, later.ID())
+		require.NoError(t, err)
+		assert.True(t, Epoch.Equal(kept.CommitSeenAt()), "kept run says %s", kept.CommitSeenAt())
+		seen, known := CommitSeenAt(t, subject, project, "abc", "main")
+		require.True(t, known)
+		assert.True(t, Epoch.Equal(seen), "seen %s", seen)
+	})
+
+	t.Run("the run that stays takes the moment the commit was seen by a run that was never judged", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		OpenRun(t, subject, project, "abc", "main", Epoch)
+		later := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch.Add(time.Hour)))
+
+		require.NoError(t, subject.Repository.ReplaceEarlierRuns(t.Context(), later))
+
+		kept, err := subject.Repository.FindByID(t.Context(), subject.TenantID, later.ID())
+		require.NoError(t, err)
+		assert.True(t, Epoch.Equal(kept.CommitSeenAt()), "kept run says %s", kept.CommitSeenAt())
 	})
 
 	t.Run("a run of a commit seen before keeps the moment it was first seen", func(t *testing.T) {

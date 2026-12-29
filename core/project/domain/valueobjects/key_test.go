@@ -34,7 +34,7 @@ func TestNewKey(t *testing.T) {
 
 			if tcase.wantErr {
 				require.Error(t, err)
-				assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+				require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 				assert.True(t, got.IsZero())
 				return
 			}

@@ -13,6 +13,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/verdict",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",
@@ -24,6 +25,7 @@ go_test(
     srcs = [
         "handler_test.go",
         "ids_test.go",
+        "verdict_test.go",
     ],
     deps = [
         ":latestverdicts",

@@ -30,6 +30,7 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/Forbidden'
     post:
       summary: Create a user (admin only)
+      description: An email that is already in use in the organization is refused with `409` and the title `email already in use`.
       operationId: createUser
       tags: [users]
       requestBody:
@@ -47,6 +48,8 @@ paths:
                 $ref: '#/components/schemas/CreatedUser'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -67,7 +70,8 @@ paths:
         already so answers `200` and changes nothing. Deactivating ends
         their sessions and tokens at once; activating gives their tokens
         back but not the sessions they had. The last administrator of the
-        organization can be neither demoted nor deactivated.
+        organization can be neither demoted nor deactivated. A person who is
+        not of the organization is refused with `404` and the title `user not found`.
       operationId: updateUser
       tags: [users]
       parameters:
@@ -92,6 +96,8 @@ paths:
                 $ref: '#/components/schemas/UserSummary'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -116,7 +122,7 @@ components:
           format: uuid
         email:
           type: string
-          format: email
+          description: The email as it is stored.
         display_name:
           type: string
         role:
@@ -184,7 +190,7 @@ components:
           format: uuid
         email:
           type: string
-          format: email
+          description: The email as it is stored.
         role:
           type: string
           enum: [admin, maintainer, viewer]

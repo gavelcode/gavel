@@ -13,6 +13,7 @@ type PatchContent struct {
 	coveredLines    int
 	coverableLines  int
 	unmeasuredFiles []string
+	uncoveredFiles  []string
 }
 
 type PatchOption func(*PatchContent)
@@ -20,6 +21,12 @@ type PatchOption func(*PatchContent)
 func NotMeasured(files ...string) PatchOption {
 	return func(content *PatchContent) {
 		content.unmeasuredFiles = distinctSorted(append(slices.Clone(content.unmeasuredFiles), files...))
+	}
+}
+
+func Uncovered(files ...string) PatchOption {
+	return func(content *PatchContent) {
+		content.uncoveredFiles = distinctSorted(append(slices.Clone(content.uncoveredFiles), files...))
 	}
 }
 
@@ -34,13 +41,13 @@ func distinctSorted(files []string) []string {
 
 func NewPatchContent(coveredLines, coverableLines int, opts ...PatchOption) (PatchContent, error) {
 	if coveredLines < 0 {
-		return PatchContent{}, fmt.Errorf("%w: coveredLines must be >= 0", ErrInvalidPatchContent)
+		return PatchContent{}, fmt.Errorf("%w: covered_lines must be >= 0", ErrInvalidPatchContent)
 	}
 	if coverableLines < 0 {
-		return PatchContent{}, fmt.Errorf("%w: coverableLines must be >= 0", ErrInvalidPatchContent)
+		return PatchContent{}, fmt.Errorf("%w: coverable_lines must be >= 0", ErrInvalidPatchContent)
 	}
 	if coveredLines > coverableLines {
-		return PatchContent{}, fmt.Errorf("%w: coveredLines must be <= coverableLines", ErrInvalidPatchContent)
+		return PatchContent{}, fmt.Errorf("%w: covered_lines must be <= coverable_lines", ErrInvalidPatchContent)
 	}
 	content := PatchContent{
 		coveredLines:   coveredLines,
@@ -58,7 +65,7 @@ func NewPatchContent(coveredLines, coverableLines int, opts ...PatchOption) (Pat
 
 func NewPatchContentFromChanges(changedLines map[string][]int, perLineCoverage map[string]map[int]int) (PatchContent, error) {
 	var covered, coverable int
-	var unmeasured []string
+	var unmeasured, uncovered []string
 	for file, lines := range changedLines {
 		if len(lines) == 0 {
 			continue
@@ -69,6 +76,7 @@ func NewPatchContentFromChanges(changedLines map[string][]int, perLineCoverage m
 			unmeasured = append(unmeasured, file)
 			continue
 		}
+		missed := false
 		for _, lineNum := range lines {
 			hitCount, isCoverable := fileCov[lineNum]
 			if !isCoverable {
@@ -77,10 +85,15 @@ func NewPatchContentFromChanges(changedLines map[string][]int, perLineCoverage m
 			coverable++
 			if hitCount > 0 {
 				covered++
+			} else {
+				missed = true
 			}
 		}
+		if missed {
+			uncovered = append(uncovered, file)
+		}
 	}
-	return NewPatchContent(covered, coverable, NotMeasured(unmeasured...))
+	return NewPatchContent(covered, coverable, NotMeasured(unmeasured...), Uncovered(uncovered...))
 }
 
 func (c PatchContent) Type() evidence.Type {
@@ -103,6 +116,14 @@ func (c PatchContent) UnmeasuredFiles() []string {
 	return slices.Clone(c.unmeasuredFiles)
 }
 
+func (c PatchContent) UncoveredFiles() []string {
+	return slices.Clone(c.uncoveredFiles)
+}
+
+func (c PatchContent) Measured() bool {
+	return c.coverableLines > 0
+}
+
 func (c PatchContent) Percent() float64 {
 	return percent.Of(c.coveredLines, c.coverableLines).Float()
 }
@@ -117,6 +138,8 @@ func (c PatchContent) Merge(other evidence.Content) (evidence.Content, error) {
 		c.coverableLines+incoming.coverableLines,
 		NotMeasured(c.unmeasuredFiles...),
 		NotMeasured(incoming.unmeasuredFiles...),
+		Uncovered(c.uncoveredFiles...),
+		Uncovered(incoming.uncoveredFiles...),
 	)
 }
 
@@ -126,5 +149,5 @@ func (c PatchContent) Equal(other evidence.Content) bool {
 		return false
 	}
 	return c.coveredLines == same.coveredLines && c.coverableLines == same.coverableLines &&
-		slices.Equal(c.unmeasuredFiles, same.unmeasuredFiles)
+		slices.Equal(c.unmeasuredFiles, same.unmeasuredFiles) && slices.Equal(c.uncoveredFiles, same.uncoveredFiles)
 }

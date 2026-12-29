@@ -10,6 +10,7 @@ type Circumstances struct {
 	reference    standing.Standing
 	compared     bool
 	tests        casefilevo.TestResult
+	failedTests  []string
 	coverageGap  casefilevo.CoverageGapReason
 	newCodeGap   casefilevo.CoverageGapReason
 	partial      bool
@@ -27,6 +28,15 @@ func (circumstances Circumstances) ComparedWith(reference standing.Standing) Cir
 func (circumstances Circumstances) WithTests(result casefilevo.TestResult) Circumstances {
 	circumstances.tests = result
 	return circumstances
+}
+
+func (circumstances Circumstances) WithFailedTests(names []string) Circumstances {
+	circumstances.failedTests = append([]string(nil), names...)
+	return circumstances
+}
+
+func (circumstances Circumstances) FailedTests() []string {
+	return append([]string(nil), circumstances.failedTests...)
 }
 
 func (circumstances Circumstances) WithoutCoverage(reason casefilevo.CoverageGapReason) Circumstances {

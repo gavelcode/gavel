@@ -18,6 +18,7 @@ function toGateCondition(dto: GateConditionDTO): GateCondition {
 function toGateResult(dto: GateResultDTO): GateResult {
   return {
     passed: dto.passed,
+    judgedByGate: dto.judged_by_gate,
     conditions: dto.conditions?.map(toGateCondition) ?? [],
   };
 }

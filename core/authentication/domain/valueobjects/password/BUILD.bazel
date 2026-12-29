@@ -4,6 +4,7 @@ go_library(
     name = "password",
     srcs = [
         "errors.go",
+        "origin.go",
         "password.go",
         "password_change.go",
         "password_hash.go",
@@ -19,6 +20,7 @@ go_library(
 go_test(
     name = "password_test",
     srcs = [
+        "origin_test.go",
         "password_change_test.go",
         "password_hash_test.go",
         "password_test.go",

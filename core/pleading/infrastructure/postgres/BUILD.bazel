@@ -31,6 +31,7 @@ go_test(
     deps = [
         ":postgres",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/database/testkit",
         "//core/pleading/domain/aggregates",

@@ -15,10 +15,18 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 )
 
+func TestWriteNoTargetBuilds_AnswersWithoutProjects(t *testing.T) {
+	var buf bytes.Buffer
+
+	require.NoError(t, json.WriteNoTargetBuilds(&buf, "main.go", "no Bazel target builds main.go"))
+
+	assert.JSONEq(t, `{"projects":[],"no_target_builds":{"file":"main.go","message":"no Bazel target builds main.go"}}`, buf.String())
+}
+
 func TestWrite_EmptyResults(t *testing.T) {
 	var buf bytes.Buffer
 
-	err := json.Write(&buf, nil)
+	err := json.Write(&buf, nil, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -35,7 +43,7 @@ func TestWrite_WithResults(t *testing.T) {
 		{Name: "frontend", Verdict: "fail", FindingsCount: 3, CoveragePercent: 40.0},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -63,7 +71,7 @@ func TestWrite_IncludesCoverageByFile(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -86,7 +94,7 @@ func TestWrite_ACoverageThatWasNotComparedHasNoCoverageDelta(t *testing.T) {
 	var buf bytes.Buffer
 	results := []judgeworkspace.ProjectResult{{Name: "backend", Verdict: "pass", CoveragePercent: 40.5, Delta: judgeworkspace.Delta{HasPrevious: true}}}
 
-	require.NoError(t, json.Write(&buf, results))
+	require.NoError(t, json.Write(&buf, results, nil))
 
 	var got map[string]any
 	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
@@ -104,7 +112,7 @@ func TestWrite_WithoutCoverageByFileInTheBaselineNoFileIsNewNorCompared(t *testi
 		Delta:           judgeworkspace.Delta{HasPrevious: true},
 	}}
 
-	require.NoError(t, json.Write(&buf, results))
+	require.NoError(t, json.Write(&buf, results, nil))
 
 	var got map[string]any
 	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
@@ -132,7 +140,7 @@ func TestWrite_IncludesPerFileCoverageDiff(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -170,7 +178,7 @@ func TestWrite_OmitsPerFileDiffOnFirstRun(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -196,7 +204,7 @@ func TestWrite_OmitsCoverageByFileWhenSkipped(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -221,7 +229,7 @@ func TestWrite_IncludesRulings(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -249,7 +257,7 @@ func TestWrite_IncludesFindings(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -279,7 +287,7 @@ func TestWrite_IncludesViolations(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -294,6 +302,26 @@ func TestWrite_IncludesViolations(t *testing.T) {
 	assert.Equal(t, "domain", first["target_pkg"])
 }
 
+func TestWrite_DoesNotSayHowManyWereFixedWhenItIsNotKnown(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{
+		Name: "backend", Verdict: "pass",
+		Delta: judgeworkspace.Delta{HasPrevious: true, HasPreviousFindings: true, NewCount: 3, ExistingCount: 4, WhyFixedUnknown: "the run is over part of the project"},
+	}}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	delta := got["projects"].([]any)[0].(map[string]any)["delta"].(map[string]any)
+	assert.NotContains(t, delta, "fixed_count")
+	assert.NotContains(t, delta, "fixed_violations_count")
+	assert.NotContains(t, delta, "findings_delta", "new minus fixed is not known when what was fixed is not")
+	assert.NotContains(t, delta, "violations_delta")
+	assert.Equal(t, "the run is over part of the project", delta["fixed_unknown_because"])
+	assert.Equal(t, float64(3), delta["new_count"])
+}
+
 func TestWrite_IncludesDelta(t *testing.T) {
 	var buf bytes.Buffer
 	results := []judgeworkspace.ProjectResult{
@@ -306,18 +334,19 @@ func TestWrite_IncludesDelta(t *testing.T) {
 				{Tool: "PMD", RuleID: "R2", Severity: "warning", FilePath: "b.go", Line: 2, Message: "m", FingerprintID: "fp-old"},
 			},
 			Delta: judgeworkspace.Delta{
-				HasPrevious:     true,
-				NewCount:        3,
-				FixedCount:      8,
-				ExistingCount:   31,
-				FindingsDelta:   -5,
-				CoverageDelta:   &fiveMore,
-				NewFingerprints: map[string]bool{"fp-new": true},
+				HasPrevious:         true,
+				HasPreviousFindings: true,
+				NewCount:            3,
+				FixedCount:          8,
+				ExistingCount:       31,
+				FindingsDelta:       -5,
+				CoverageDelta:       &fiveMore,
+				NewFingerprints:     map[string]bool{"fp-new": true},
 			},
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -353,7 +382,7 @@ func TestWrite_IncludesCoverageTree(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -386,7 +415,7 @@ func TestWrite_IncludesFindingsTree(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -412,7 +441,7 @@ func TestWrite_OmitsTreesWhenCoverageSkipped(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -435,7 +464,7 @@ func TestWrite_IncludesGitMetadata(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -452,7 +481,7 @@ func TestWrite_NoDeltaOnFirstRun(t *testing.T) {
 		{Name: "backend", Verdict: "pass", Delta: judgeworkspace.Delta{HasPrevious: false}},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -480,7 +509,7 @@ func TestWrite_IncludesViolationStatusWithArchDelta(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -498,7 +527,7 @@ func TestWrite_IncludesBuildWarning(t *testing.T) {
 		{Name: "backend", Verdict: "pass", BuildWarning: "partial failure"},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -522,7 +551,7 @@ func TestWrite_ArchDeltaOnly(t *testing.T) {
 		},
 	}
 
-	err := json.Write(&buf, results)
+	err := json.Write(&buf, results, nil)
 
 	require.NoError(t, err)
 	var got map[string]any
@@ -545,7 +574,7 @@ func TestWrite_MarksFindingProvenance(t *testing.T) {
 		},
 	}}
 
-	require.NoError(t, json.Write(&buf, results))
+	require.NoError(t, json.Write(&buf, results, nil))
 
 	var got struct {
 		Projects []struct {
@@ -572,7 +601,7 @@ func TestWrite_IncludesToolFailuresWithProvenance(t *testing.T) {
 		},
 	}}
 
-	require.NoError(t, json.Write(&buf, results))
+	require.NoError(t, json.Write(&buf, results, nil))
 
 	var got struct {
 		Projects []struct {
@@ -597,13 +626,13 @@ func TestWrite_CarriesTheCoverageWarningAndNoCoveragePercentWhenNotMeasured(t *t
 	var buf bytes.Buffer
 	err := json.Write(&buf, []judgeworkspace.ProjectResult{
 		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed}}},
-	})
+	}, nil)
 	require.NoError(t, err)
 
 	var decoded map[string][]map[string]any
 	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &decoded))
 	project := decoded["projects"][0]
-	assert.Equal(t, "coverage is incomplete — some tests failed", project["coverage_warning"])
+	assert.Equal(t, "Coverage was not measured: coverage is incomplete — some tests failed.", project["coverage_warning"])
 	assert.NotContains(t, project, "coverage_percent")
 	assert.NotContains(t, project, "coverage_tree")
 }
@@ -613,7 +642,7 @@ func TestWrite_ListsTheTestsRulingLikeAnyOther(t *testing.T) {
 	err := json.Write(&buf, []judgeworkspace.ProjectResult{{
 		Name: "web", Verdict: "fail",
 		Rulings: []finalize.RulingView{{Subtype: "tests", Passed: false, Detail: "tests failed"}},
-	}})
+	}}, nil)
 	require.NoError(t, err)
 
 	var decoded map[string][]struct {
@@ -634,7 +663,7 @@ func TestWrite_SaysWhetherEachRulingWasEvaluated(t *testing.T) {
 			{Subtype: "code_quality", Passed: true},
 			{Subtype: "coverage", Passed: true, State: "not_evaluated"},
 		},
-	}})
+	}}, nil)
 	require.NoError(t, err)
 
 	var decoded map[string][]struct {
@@ -656,7 +685,7 @@ func TestWrite_SaysWhoJudgedEachProject(t *testing.T) {
 		{Name: "tools", Verdict: "pass"},
 	}
 
-	require.NoError(t, json.Write(&buf, results))
+	require.NoError(t, json.Write(&buf, results, nil))
 
 	var got map[string]any
 	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
@@ -674,7 +703,7 @@ func TestWrite_SaysWhereTheGateCameFromAndTheServerWhenThereIsOne(t *testing.T) 
 		{Name: "tools", Verdict: "pass"},
 	}
 
-	require.NoError(t, json.Write(&buf, results))
+	require.NoError(t, json.Write(&buf, results, nil))
 
 	var got map[string]any
 	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
@@ -684,4 +713,264 @@ func TestWrite_SaysWhereTheGateCameFromAndTheServerWhenThereIsOne(t *testing.T) 
 	assert.Equal(t, "gavel.yaml", projects[1].(map[string]any)["gate_from"])
 	assert.NotContains(t, projects[1].(map[string]any), "server_url")
 	assert.Equal(t, "gavel.yaml", projects[2].(map[string]any)["gate_from"], "a result from before the field existed was judged with gavel.yaml")
+}
+
+func TestWrite_SaysHowManyFindingsAndViolationsAreNewAndHowManyAreAccepted(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{
+		Name: "core",
+		Newness: judgeworkspace.Newness{
+			Findings: judgeworkspace.Compared, NewFindings: 2, AcceptedFindings: 9,
+			Violations: judgeworkspace.Compared, NewViolations: 1, AcceptedViolations: 3,
+		},
+	}}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	newness := got["projects"].([]any)[0].(map[string]any)["newness"].(map[string]any)
+	assert.Equal(t, map[string]any{
+		"findings_compared": true, "findings_comparison": "compared", "new_findings": float64(2), "accepted_findings": float64(9),
+		"violations_compared": true, "violations_comparison": "compared", "new_violations": float64(1), "accepted_violations": float64(3),
+	}, newness)
+}
+
+func TestWrite_SaysWhyNothingWasComparedAndCountsNoNewFinding(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "absolute", Newness: judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun}},
+		{Name: "first", Newness: judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline, NewFindings: 4, Violations: judgeworkspace.NoBaseline}},
+	}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	absolute := got["projects"].([]any)[0].(map[string]any)["newness"].(map[string]any)
+	first := got["projects"].([]any)[1].(map[string]any)["newness"].(map[string]any)
+	assert.Equal(t, "absolute", absolute["findings_comparison"])
+	assert.Equal(t, "absolute", absolute["violations_comparison"])
+	assert.Equal(t, false, absolute["findings_compared"])
+	assert.Equal(t, float64(0), absolute["new_findings"])
+	assert.Equal(t, "no_baseline", first["findings_comparison"])
+	assert.Equal(t, float64(4), first["new_findings"])
+}
+
+func TestWrite_EachViolationCarriesItsIdentity(t *testing.T) {
+	var buf bytes.Buffer
+	first := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "api/a.go imports domain"}
+	second := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "api/b.go imports domain"}
+	results := []judgeworkspace.ProjectResult{{Name: "core", Violations: []evidencedto.Violation{first, second}}}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	violations := got["projects"].([]any)[0].(map[string]any)["violations"].([]any)
+	require.Len(t, violations, 2)
+	assert.Equal(t, first.ID(), violations[0].(map[string]any)["id"])
+	assert.Equal(t, violations[0].(map[string]any)["id"], violations[1].(map[string]any)["id"])
+	assert.NotEmpty(t, first.ID())
+}
+
+func TestWrite_CoverageThatWasNotMeasuredIsOmittedNotWrittenAsZero(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{Name: "core", NoCoverageData: true, CoveragePercent: 0}}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	project := got["projects"].([]any)[0].(map[string]any)
+	assert.NotContains(t, project, "coverage_percent")
+	assert.NotContains(t, project, "coverage_by_file")
+	assert.NotContains(t, project, "coverage_tree")
+}
+
+func TestWrite_NewCodeCoverageIsWrittenOnlyWhenSomethingWasMeasured(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "unmeasured"},
+		{Name: "measured", NewCodeMeasured: true, NewCodeCoveragePercent: 50},
+	}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	projects := got["projects"].([]any)
+	assert.NotContains(t, projects[0], "new_code_coverage_percent")
+	assert.Equal(t, 50.0, projects[1].(map[string]any)["new_code_coverage_percent"])
+}
+
+func TestWrite_ThePercentageOfAFileIsTheOneTheApplicationComputesAndTheTreeRepeatsIt(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{{
+		Name:            "core",
+		CoveragePercent: 66.6,
+		CoverageByFile:  []evidencedto.FileCoverage{{FilePath: "pkg/a.go", Covered: []int{1, 2}, Uncovered: []int{3}}},
+	}}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	project := got["projects"].([]any)[0].(map[string]any)
+	byFile := project["coverage_by_file"].([]any)[0].(map[string]any)["percent"].(float64)
+	assert.InDelta(t, 66.666666666, byFile, 1e-6)
+	root := project["coverage_tree"].(map[string]any)
+	assert.Equal(t, byFile, root["percent"])
+	assert.Equal(t, byFile, root["children"].([]any)[0].(map[string]any)["files"].([]any)[0].(map[string]any)["percent"])
+}
+
+func TestWrite_SaysWhetherTheCoverageIsIncomplete(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "complete"},
+		{Name: "partial", CoverageNotes: []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageRunPartial}}},
+	}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	projects := got["projects"].([]any)
+	assert.Equal(t, false, projects[0].(map[string]any)["coverage_incomplete"])
+	assert.Equal(t, true, projects[1].(map[string]any)["coverage_incomplete"])
+}
+
+func TestWrite_SaysWhichToolsReportedAndAlwaysWritesTheList(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "looked", ReportedTools: []string{"golangci-lint"}},
+		{Name: "nobody"},
+	}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	projects := got["projects"].([]any)
+	assert.Equal(t, []any{"golangci-lint"}, projects[0].(map[string]any)["reported_tools"])
+	assert.Equal(t, []any{}, projects[1].(map[string]any)["reported_tools"])
+	assert.Equal(t, false, projects[0].(map[string]any)["nobody_looked"])
+	assert.Equal(t, true, projects[1].(map[string]any)["nobody_looked"])
+}
+
+func TestWrite_PrintsTheNotesOfEachProjectWithTheirCodeAndTheirSentence(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "quiet", ReportedTools: []string{"revive"}, Newness: judgeworkspace.Newness{Findings: judgeworkspace.Compared}},
+		{Name: "loud", Newness: judgeworkspace.Newness{Findings: judgeworkspace.NoBaseline}, BuildWarning: "bazel build had failures", ReportedTools: []string{"revive"}},
+	}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got map[string][]map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, []any{}, got["projects"][0]["notes"], "the key is always there")
+	assert.Equal(t, []any{
+		map[string]any{"code": "build_failed", "text": "The bazel build had failures, so results may be incomplete and the verdict is unreliable: bazel build had failures."},
+		map[string]any{"code": "no_baseline", "text": "No baseline to compare with: every finding counts as new."},
+	}, got["projects"][1]["notes"])
+}
+
+func TestWrite_ARulingSaysWhetherItFailedForWhatIsNew(t *testing.T) {
+	var buf bytes.Buffer
+	result := judgeworkspace.ProjectResult{Name: "core", Rulings: []finalize.RulingView{
+		{Subtype: "license", State: "failed"},
+		{Subtype: "architecture", State: "failed", FailedForWhatIsNew: true},
+	}}
+
+	require.NoError(t, json.Write(&buf, []judgeworkspace.ProjectResult{result}, nil))
+
+	var decoded struct {
+		Projects []struct {
+			Rulings []struct {
+				FailedForWhatIsNew bool `json:"failed_for_what_is_new"`
+			} `json:"rulings"`
+		} `json:"projects"`
+	}
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &decoded))
+	assert.False(t, decoded.Projects[0].Rulings[0].FailedForWhatIsNew)
+	assert.True(t, decoded.Projects[0].Rulings[1].FailedForWhatIsNew)
+}
+
+func TestWrite_TheDeltaSaysWhetherTheBaselineHasCoverageByFile(t *testing.T) {
+	with := judgeworkspace.ProjectResult{Name: "with", Delta: judgeworkspace.Delta{HasPrevious: true}, BaselineHasCoverageByFile: true}
+	without := judgeworkspace.ProjectResult{Name: "without", Delta: judgeworkspace.Delta{HasPrevious: true}}
+
+	var buf bytes.Buffer
+	require.NoError(t, json.Write(&buf, []judgeworkspace.ProjectResult{with, without}, nil))
+
+	var got struct {
+		Projects []struct {
+			Delta struct {
+				BaselineHasCoverageByFile bool `json:"baseline_has_coverage_by_file"`
+			} `json:"delta"`
+		} `json:"projects"`
+	}
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	assert.True(t, got.Projects[0].Delta.BaselineHasCoverageByFile)
+	assert.False(t, got.Projects[1].Delta.BaselineHasCoverageByFile)
+}
+
+func TestWrite_SaysWhetherTheAnalysisIsIncomplete(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "failed", ToolFailures: []evidencedto.ToolFailure{{Tool: "semgrep", Reason: "crashed"}}},
+		{Name: "complete"},
+	}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got struct {
+		Projects []struct {
+			AnalysisIncomplete bool `json:"analysis_incomplete"`
+		} `json:"projects"`
+	}
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	assert.True(t, got.Projects[0].AnalysisIncomplete)
+	assert.False(t, got.Projects[1].AnalysisIncomplete)
+}
+
+func TestWrite_AProjectThatWasNotJudgedSaysSoAndHasNoFigures(t *testing.T) {
+	var buf bytes.Buffer
+	results := []judgeworkspace.ProjectResult{
+		{Name: "a", Verdict: "pass", FindingsCount: 2, JudgedBy: judgeworkspace.JudgedByLocal, CoveragePercent: 50},
+		{Name: "b", Verdict: "fail", NotJudged: "no target matches //b/...", CommitSHA: "abc", GateFrom: "gavel.yaml", JudgedBy: judgeworkspace.JudgedByLocal},
+	}
+
+	require.NoError(t, json.Write(&buf, results, nil))
+
+	var got struct {
+		Projects []map[string]any `json:"projects"`
+	}
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	judged, unjudged := got.Projects[0], got.Projects[1]
+	assert.NotContains(t, judged, "not_judged")
+	assert.Contains(t, judged, "judged_by")
+	assert.Contains(t, judged, "findings_count")
+	assert.Contains(t, judged, "newness")
+	assert.Equal(t, "no target matches //b/...", unjudged["not_judged"])
+	for _, absent := range []string{"judged_by", "gate_from", "findings_count", "violations_count", "coverage_percent", "newness", "delta"} {
+		assert.NotContains(t, unjudged, absent)
+	}
+}
+
+func TestWrite_AProjectThatWasSkippedIsListedWithItsReason(t *testing.T) {
+	var buf bytes.Buffer
+
+	require.NoError(t, json.Write(&buf, nil, []judgeworkspace.SkippedProject{{Name: "free", Reason: "it has no analyzer"}}))
+
+	assert.JSONEq(t, `{"projects":[],"skipped":[{"name":"free","reason":"it has no analyzer"}]}`, buf.String())
+}
+
+func TestWrite_WithoutSkippedProjectsThereIsNoSkippedKey(t *testing.T) {
+	var buf bytes.Buffer
+
+	require.NoError(t, json.Write(&buf, nil, nil))
+
+	assert.JSONEq(t, `{"projects":[]}`, buf.String())
 }

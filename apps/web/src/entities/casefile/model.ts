@@ -6,16 +6,19 @@ export interface RunScope {
 export interface CaseFile {
   id: string;
   projectId: string;
+  projectKey: string;
   commitSha: string;
   branch: string;
   startedAt: string;
   verdictOutcome: string;
-  totalFindings: number;
+  totalFindings: number | null;
   newFindings: number;
   existingFindings: number;
   resolvedFindings: number;
   coveragePercent: number | null;
   absolute: boolean;
+  incomplete: boolean;
+  judgedByGate: boolean;
   createdAt: string;
   scope: RunScope | null;
 }

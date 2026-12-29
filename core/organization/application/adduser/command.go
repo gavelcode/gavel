@@ -30,7 +30,7 @@ func NewCommand(tenantID, email, displayName, role string, occurredAt time.Time)
 		return Command{}, fmt.Errorf("%w: email must not be empty", ErrInvalidCommand)
 	}
 	if strings.TrimSpace(displayName) == "" {
-		return Command{}, fmt.Errorf("%w: displayName must not be empty", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: display_name must not be empty", ErrInvalidCommand)
 	}
 	if strings.TrimSpace(role) == "" {
 		return Command{}, fmt.Errorf("%w: role must not be empty", ErrInvalidCommand)

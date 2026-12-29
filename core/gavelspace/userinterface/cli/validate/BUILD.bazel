@@ -23,6 +23,7 @@ go_test(
     deps = [
         ":validate",
         "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/showprojects",
         "//core/gavelspace/application/validateworkspace",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

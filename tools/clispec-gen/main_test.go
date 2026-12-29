@@ -434,7 +434,8 @@ func TestGenerateCommand_FieldOverride(t *testing.T) {
 	err := generateCommand(dir, "judge", cmd)
 
 	require.NoError(t, err)
-	data, _ := os.ReadFile(filepath.Join(pkgDir, "flags.gen.go"))
+	data, readErr := os.ReadFile(filepath.Join(pkgDir, "flags.gen.go"))
+	require.NoError(t, readErr)
 	assert.Contains(t, string(data), "SkipTests bool")
 }
 
@@ -452,7 +453,8 @@ func TestGenerateCommand_NoTimeOrEnv(t *testing.T) {
 	err := generateCommand(dir, "simple", cmd)
 
 	require.NoError(t, err)
-	data, _ := os.ReadFile(filepath.Join(pkgDir, "flags.gen.go"))
+	data, readErr := os.ReadFile(filepath.Join(pkgDir, "flags.gen.go"))
+	require.NoError(t, readErr)
 	content := string(data)
 	assert.NotContains(t, content, `"time"`)
 	assert.NotContains(t, content, `"os"`)

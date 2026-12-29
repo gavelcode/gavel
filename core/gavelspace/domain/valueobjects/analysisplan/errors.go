@@ -19,3 +19,11 @@ func (e LanguageWithoutToolsError) Error() string {
 }
 
 func (e LanguageWithoutToolsError) Kind() failure.Kind { return failure.Validation }
+
+type ToolListedTwiceError struct{ language, tool string }
+
+func (e ToolListedTwiceError) Error() string {
+	return fmt.Sprintf("%s: language %q lists the tool %q more than once, and Bazel refuses an aspect added more than once", ErrInvalidPlan.Error(), e.language, e.tool)
+}
+
+func (e ToolListedTwiceError) Unwrap() error { return ErrInvalidPlan }

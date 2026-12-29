@@ -24,7 +24,7 @@ type fakeFinder struct {
 	calls     [][]string
 }
 
-func (f *fakeFinder) SummariesOf(_ context.Context, _ tenant.TenantID, projectIDs []valueobjects.ProjectID) ([]list.ProjectSummary, error) {
+func (f *fakeFinder) SummariesOrderedByName(_ context.Context, _ tenant.TenantID, projectIDs []valueobjects.ProjectID) ([]list.ProjectSummary, error) {
 	asked := make([]string, 0, len(projectIDs))
 	for _, projectID := range projectIDs {
 		asked = append(asked, projectID.String())
@@ -66,7 +66,7 @@ func TestExecuteCompletesEverySummaryWithItsLatestAnalysisInOneCall(t *testing.T
 		{ID: second, Key: "web", Name: "Web", DefaultBranch: "trunk"},
 	}}
 	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
-		first: {Verdict: "pass", TotalFindings: 2},
+		first: {Verdict: "pass", TotalFindings: counted(2)},
 	}}
 	query, err := getsummaries.NewQuery(testTenant, []string{first, second})
 	require.NoError(t, err)
@@ -76,11 +76,32 @@ func TestExecuteCompletesEverySummaryWithItsLatestAnalysisInOneCall(t *testing.T
 	require.NoError(t, err)
 	require.Len(t, result.Summaries, 2)
 	assert.Equal(t, "pass", result.Summaries[0].LatestVerdict)
-	assert.Equal(t, 2, result.Summaries[0].TotalFindings)
+	require.NotNil(t, result.Summaries[0].TotalFindings)
+	assert.Equal(t, 2, *result.Summaries[0].TotalFindings)
 	assert.Empty(t, result.Summaries[1].LatestVerdict)
 	assert.Equal(t, [][]string{{first, second}}, finder.calls)
 	assert.Equal(t, 1, analyses.calls)
 	assert.Equal(t, []latestanalysis.Followed{{ProjectID: first, Branch: "main"}, {ProjectID: second, Branch: "trunk"}}, analyses.asked)
+}
+
+func TestExecuteSaysWhichBranchEachSummaryIsOfWhenItIsNotTheFollowedOne(t *testing.T) {
+	former, followed := uuid.NewString(), uuid.NewString()
+	finder := &fakeFinder{summaries: []list.ProjectSummary{
+		{ID: former, Key: "core", DefaultBranch: "main"},
+		{ID: followed, Key: "web", DefaultBranch: "main"},
+	}}
+	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
+		former:   {Branch: "trunk", StandsIn: true, Verdict: "pass"},
+		followed: {Branch: "main", Verdict: "pass"},
+	}}
+	query, err := getsummaries.NewQuery(testTenant, []string{former, followed})
+	require.NoError(t, err)
+
+	result, err := getsummaries.NewHandler(finder, analyses).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "trunk", result.Summaries[0].AnalysedBranch)
+	assert.Empty(t, result.Summaries[1].AnalysedBranch)
 }
 
 func TestExecuteDoesNotAskWhenThereAreNoIds(t *testing.T) {
@@ -111,3 +132,5 @@ func TestExecuteSaysWhichStepFailed(t *testing.T) {
 	require.ErrorIs(t, err, boom)
 	assert.Contains(t, err.Error(), "latest analyses")
 }
+
+func counted(count int) *int { return &count }

@@ -8,6 +8,7 @@ export interface GateCondition {
 
 export interface GateResult {
   passed: boolean;
+  judgedByGate: boolean;
   conditions: GateCondition[];
 }
 

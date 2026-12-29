@@ -34,7 +34,7 @@ func buildEvidence(evidenceID EvidenceID, subtype evidence.Subtype, source evide
 		return Evidence{}, fmt.Errorf("%w: content must not be nil", evidence.ErrInvalidEvidence)
 	}
 	if collectedAt.IsZero() {
-		return Evidence{}, fmt.Errorf("%w: collectedAt must not be zero", evidence.ErrInvalidEvidence)
+		return Evidence{}, fmt.Errorf("%w: collected_at must not be zero", evidence.ErrInvalidEvidence)
 	}
 	if content.Subtype() != subtype {
 		return Evidence{}, fmt.Errorf("%w: content subtype %q does not match expected subtype %q", evidence.ErrInvalidEvidence, content.Subtype(), subtype)

@@ -34,6 +34,13 @@ func NewPlan(scope valueobjects.Scope, selection map[string][]string, bridges []
 		if len(selection[language]) == 0 {
 			return Plan{}, LanguageWithoutToolsError{language: language}
 		}
+		listed := make(map[string]bool, len(selection[language]))
+		for _, tool := range selection[language] {
+			if listed[tool] {
+				return Plan{}, ToolListedTwiceError{language: language, tool: tool}
+			}
+			listed[tool] = true
+		}
 	}
 	selectedTools := make(map[string]bool)
 	for _, tools := range selection {

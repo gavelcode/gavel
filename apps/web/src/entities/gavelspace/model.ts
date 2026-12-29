@@ -3,7 +3,9 @@ export interface ProjectRef {
   key: string;
   name: string;
   defaultBranch: string;
+  analysedBranch: string | null;
   latestVerdict: string;
+  judgedByGate: boolean;
 }
 
 export interface GavelspaceSummary {
@@ -20,5 +22,6 @@ export interface GavelspaceDetail {
 
 export interface FindingsDay {
   day: string;
-  count: number;
+  count: number | null;
+  formerBranches: string[];
 }

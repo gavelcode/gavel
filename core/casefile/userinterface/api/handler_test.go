@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
@@ -36,6 +37,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	"github.com/usegavel/gavel/core/platform/wire"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
@@ -50,10 +52,9 @@ func newQueryHandler(
 	projectIDs *fakeProjectIDs,
 ) *casefile.Handler {
 	return casefile.New(casefile.Deps{
-		ListCaseFiles: casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}),
-		GetCaseFile:   casefileget.NewHandler(getFinder),
+		ListCaseFiles: casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}, projectIDs, fakeProjectKeys{}),
+		GetCaseFile:   casefileget.NewHandler(getFinder, fakeProjectKeys{}),
 		ListFindings:  findinglist.NewHandler(findingFinder, fakeGavelspaceProjects{}, fakeProjectKeys{}, fakeFollowedBranches{}),
-		ProjectIDs:    projectIDs,
 	})
 }
 
@@ -90,6 +91,28 @@ func TestListCaseFiles_MissingProjectAndGavelspace(t *testing.T) {
 	assert.True(t, ok, "expected 400 response, got %T", resp)
 }
 
+func TestListCaseFiles_SaysWhenTheAnalysisDidNotCoverEverything(t *testing.T) {
+	summary := testCaseFileSummary()
+	summary.Incomplete = true
+	handler := newQueryHandler(
+		&fakeListFinder{items: []casefilelist.CaseFileSummary{summary}, total: 1},
+		&fakeGetFinder{},
+		&fakeFindingFinder{},
+		&fakeProjectIDs{},
+	)
+
+	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
+	resp, err := handler.ListCaseFiles(authContext(), gen.ListCaseFilesRequestObject{
+		Params: gen.ListCaseFilesParams{ProjectId: &projectUUID},
+	})
+
+	require.NoError(t, err)
+	jsonResp, ok := resp.(gen.ListCaseFiles200JSONResponse)
+	require.True(t, ok, "expected 200 JSON response, got %T", resp)
+	require.Len(t, jsonResp.Items, 1)
+	assert.True(t, jsonResp.Items[0].Incomplete)
+}
+
 func TestListCaseFiles_WithProjectID(t *testing.T) {
 	summary := testCaseFileSummary()
 	handler := newQueryHandler(
@@ -109,9 +132,11 @@ func TestListCaseFiles_WithProjectID(t *testing.T) {
 	require.True(t, ok, "expected 200 JSON response, got %T", resp)
 	require.Len(t, jsonResp.Items, 1)
 	assert.Equal(t, "abc123", jsonResp.Items[0].CommitSha)
+	assert.Equal(t, "payments-api", jsonResp.Items[0].ProjectKey)
 	assert.Equal(t, "main", jsonResp.Items[0].Branch)
 	assert.Equal(t, "pass", jsonResp.Items[0].VerdictOutcome)
-	assert.Equal(t, int32(10), jsonResp.Items[0].TotalFindings)
+	require.NotNil(t, jsonResp.Items[0].TotalFindings)
+	assert.Equal(t, int32(10), *jsonResp.Items[0].TotalFindings)
 	assert.Equal(t, int32(2), jsonResp.Items[0].NewFindings)
 	assert.Equal(t, int32(8), jsonResp.Items[0].ExistingFindings)
 	assert.Equal(t, int32(3), jsonResp.Items[0].ResolvedFindings)
@@ -201,6 +226,21 @@ func TestListCaseFiles_FinderError(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
+func TestGetCaseFile_SaysWhenTheAnalysisDidNotCoverEverything(t *testing.T) {
+	detail := testCaseFileDetail()
+	detail.Incomplete = true
+	handler := newQueryHandler(&fakeListFinder{}, &fakeGetFinder{detail: detail}, &fakeFindingFinder{}, &fakeProjectIDs{})
+
+	resp, err := handler.GetCaseFile(authContext(), gen.GetCaseFileRequestObject{
+		Id: httpx.ParseUUIDOrZero("22222222-2222-2222-2222-222222222222"),
+	})
+
+	require.NoError(t, err)
+	jsonResp, ok := resp.(gen.GetCaseFile200JSONResponse)
+	require.True(t, ok, "expected 200 JSON response, got %T", resp)
+	assert.True(t, jsonResp.Incomplete)
+}
+
 func TestGetCaseFile_ReturnsDetail(t *testing.T) {
 	detail := testCaseFileDetail()
 	handler := newQueryHandler(
@@ -218,9 +258,11 @@ func TestGetCaseFile_ReturnsDetail(t *testing.T) {
 	jsonResp, ok := resp.(gen.GetCaseFile200JSONResponse)
 	require.True(t, ok, "expected 200 JSON response, got %T", resp)
 	assert.Equal(t, "abc123", jsonResp.CommitSha)
+	assert.Equal(t, "payments-api", jsonResp.ProjectKey)
 	assert.Equal(t, "main", jsonResp.Branch)
 	assert.Equal(t, "pass", jsonResp.VerdictOutcome)
-	assert.Equal(t, int32(10), jsonResp.TotalFindings)
+	require.NotNil(t, jsonResp.TotalFindings)
+	assert.Equal(t, int32(10), *jsonResp.TotalFindings)
 	assert.Equal(t, int32(2), jsonResp.NewFindings)
 	assert.Equal(t, int32(8), jsonResp.ExistingFindings)
 	assert.Equal(t, int32(3), jsonResp.ResolvedFindings)
@@ -281,6 +323,7 @@ func TestListFindings_ReturnsItems(t *testing.T) {
 	assert.Equal(t, "fp1", jsonResp.Items[0].Fingerprint)
 	assert.Equal(t, "new", jsonResp.Items[0].Status)
 	assert.Equal(t, "core", jsonResp.Items[0].ProjectKey)
+	assert.Equal(t, "master", jsonResp.Items[0].Branch)
 }
 
 func TestListFindings_AnIdThatIsNotOneAnswers400(t *testing.T) {
@@ -476,7 +519,7 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 	cfRepo := memcf.NewCaseFileRepository()
 	projRepo := memproject.NewProjectRepository()
 
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), memcf.LocalRegistry{})
 	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	baselines := memcf.NewBaselineRepository()
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
@@ -670,8 +713,8 @@ func TestIngestCaseFileEvidence_CoverageWithByFileAndByLanguage(t *testing.T) {
 			Source:      "lcov",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 			Coverage: &gen.IngestCoverage{
-				TotalLines:   1000,
-				CoveredLines: 800,
+				TotalLines:   wire.Of(int32(1000)),
+				CoveredLines: wire.Of(int32(800)),
 				ByLanguage:   &byLanguage,
 				ByFile:       &byFile,
 			},
@@ -695,7 +738,7 @@ func TestIngestCaseFileEvidence_CoverageKeepsTheFilesWithoutAnyTest(t *testing.T
 			Subtype:     gen.Coverage,
 			Source:      "bazel",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-			Coverage:    &gen.IngestCoverage{TotalLines: 10, CoveredLines: 5, UntestedFiles: &untested},
+			Coverage:    &gen.IngestCoverage{TotalLines: wire.Of(int32(10)), CoveredLines: wire.Of(int32(5)), UntestedFiles: &untested},
 		},
 	})
 
@@ -723,7 +766,7 @@ func TestIngestCaseFileEvidence_CoverageFromAnOlderClientHasNoUntestedFiles(t *t
 			Subtype:     gen.Coverage,
 			Source:      "bazel",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-			Coverage:    &gen.IngestCoverage{TotalLines: 10, CoveredLines: 5},
+			Coverage:    &gen.IngestCoverage{TotalLines: wire.Of(int32(10)), CoveredLines: wire.Of(int32(5))},
 		},
 	})
 
@@ -801,8 +844,8 @@ func TestIngestCaseFileEvidence_NewCodeCoverage(t *testing.T) {
 			Source:      "diff-cover",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 			NewCodeCoverage: &gen.IngestNewCodeCoverage{
-				CoveredLines:   45,
-				CoverableLines: 50,
+				CoveredLines:   wire.Of(int32(45)),
+				CoverableLines: wire.Of(int32(50)),
 			},
 		},
 	})
@@ -825,8 +868,8 @@ func TestIngestCaseFileEvidence_NewCodeCoverageKeepsTheFilesThatWereNotMeasured(
 			Source:      "gavel",
 			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 			NewCodeCoverage: &gen.IngestNewCodeCoverage{
-				CoveredLines:    0,
-				CoverableLines:  8,
+				CoveredLines:    wire.Of(int32(0)),
+				CoverableLines:  wire.Of(int32(8)),
 				UnmeasuredFiles: &unmeasured,
 			},
 		},
@@ -843,6 +886,63 @@ func TestIngestCaseFileEvidence_NewCodeCoverageKeepsTheFilesThatWereNotMeasured(
 	patch, ok := stored.Evidences()[0].Content().(coverage.PatchContent)
 	require.True(t, ok)
 	assert.Equal(t, unmeasured, patch.UnmeasuredFiles())
+}
+
+func TestIngestCaseFileEvidence_NewCodeCoverageKeepsTheFilesNoTestCovers(t *testing.T) {
+	handler, cfRepo, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	uncovered := []string{"core/a.go", "core/b.go"}
+
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.IngestEvidenceRequest{
+			Subtype:     gen.NewCodeCoverage,
+			Source:      "gavel",
+			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			NewCodeCoverage: &gen.IngestNewCodeCoverage{
+				CoveredLines:   wire.Of(int32(2)),
+				CoverableLines: wire.Of(int32(8)),
+				UncoveredFiles: &uncovered,
+			},
+		},
+	})
+
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	caseFileID, err := casefilevo.ParseCaseFileID(cfID)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), tenantID, caseFileID)
+	require.NoError(t, err)
+	patch, ok := stored.Evidences()[0].Content().(coverage.PatchContent)
+	require.True(t, ok)
+	assert.Equal(t, uncovered, patch.UncoveredFiles())
+}
+
+func TestFinalizeCaseFile_TheRulingNamesTheTestsThatFailed(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
+	failed := []string{"//core:a_test", "//core:b_test"}
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID), Body: &gen.FinalizeCaseFileRequest{Tests: gen.Failed, FailedTests: &failed},
+	})
+
+	require.NoError(t, err)
+	finalized, ok := resp.(gen.FinalizeCaseFile200JSONResponse)
+	require.True(t, ok, "expected 200 response, got %T", resp)
+	require.NotNil(t, finalized.Verdict.Rulings)
+	var detail string
+	for _, ruling := range *finalized.Verdict.Rulings {
+		if ruling.Subtype == "tests" {
+			detail = ruling.Detail
+		}
+	}
+	assert.Equal(t, "tests failed: //core:a_test, //core:b_test", detail)
 }
 
 func TestIngestCaseFileEvidence_EmptyContentReturns400(t *testing.T) {
@@ -928,7 +1028,7 @@ func TestFinalizeCaseFile_ABaselineThatCouldNotBeRecordedIsAnError(t *testing.T)
 	baselines := &failingBaselines{BaselineRepository: memcf.NewBaselineRepository()}
 	policies := judgingPolicies(projRepo)
 	handler := casefile.New(casefile.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, baselines, recordbaseline.NewHandler(cfRepo, policies, baselines)),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
@@ -1095,8 +1195,7 @@ func TestGetProjectBaseline_Success(t *testing.T) {
 	p := seedProject(t, projRepo)
 	projectIDs := &fakeProjectIDs{id: p.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository())),
-		ProjectIDs:  projectIDs,
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository()), projectIDs, memcf.LocalRegistry{}),
 		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -1121,8 +1220,7 @@ func getBaselineResponse(t *testing.T, stored standing.Standing) gen.GetProjectB
 	casefiletest.SeedBaseline(t, baselines, tenantID, project.ID(), "main", stored)
 	projectIDs := &fakeProjectIDs{id: project.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselines)),
-		ProjectIDs:  projectIDs,
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselines), projectIDs, memcf.LocalRegistry{}),
 		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -1183,8 +1281,7 @@ func TestGetProjectBaseline_WithBranchParam(t *testing.T) {
 	p := seedProject(t, projRepo)
 	projectIDs := &fakeProjectIDs{id: p.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository())),
-		ProjectIDs:  projectIDs,
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository()), projectIDs, memcf.LocalRegistry{}),
 		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -1205,8 +1302,7 @@ func TestGetProjectBaseline_BlankBranchParamMeansTheDefaultBranch(t *testing.T) 
 	p := seedProject(t, projRepo)
 	projectIDs := &fakeProjectIDs{id: p.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository())),
-		ProjectIDs:  projectIDs,
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository()), projectIDs, memcf.LocalRegistry{}),
 		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -1225,8 +1321,7 @@ func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	projectIDs := &fakeProjectIDs{err: errNotFound}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository())),
-		ProjectIDs:  projectIDs,
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(memcf.NewBaselineRepository()), projectIDs, memcf.LocalRegistry{}),
 		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -1240,7 +1335,7 @@ func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(memproject.NewPolicyFinder(projects)))
 }
 
 type failingSaves struct {
@@ -1261,7 +1356,7 @@ func (r *failingSaves) Save(ctx context.Context, caseFile casefileagg.CaseFile) 
 func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject.ProjectRepository) *casefile.Handler {
 	baselines := memcf.NewBaselineRepository()
 	return casefile.New(casefile.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo)),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo), memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
@@ -1455,7 +1550,7 @@ func TestFinalizeCaseFile_ConcurrentChangeReturns409WithItsOwnText(t *testing.T)
 	require.NoError(t, err)
 	conflict, ok := resp.(gen.FinalizeCaseFile409JSONResponse)
 	require.True(t, ok, "expected 409, got %T", resp)
-	assert.Contains(t, conflict.Title, "changed concurrently")
+	assert.Contains(t, conflict.Title, "sending it again is safe")
 	assert.NotContains(t, conflict.Title, "already judged")
 }
 
@@ -1479,6 +1574,8 @@ func TestFinalizeCaseFile_JudgesTheRunWithTheGateOfTheProject(t *testing.T) {
 	for _, ruling := range *judged.Verdict.Rulings {
 		subtypes = append(subtypes, ruling.Subtype)
 		require.NotNil(t, ruling.State, ruling.Subtype)
+		require.NotNil(t, ruling.FailedForWhatIsNew, "the ruling says whether it failed for what is new: %s", ruling.Subtype)
+		assert.False(t, *ruling.FailedForWhatIsNew, ruling.Subtype)
 	}
 	assert.Contains(t, subtypes, "tests")
 }
@@ -1634,4 +1731,84 @@ func TestIngestCaseFileEvidence_AViolationWithOnlyOneLayerIsRefused(t *testing.T
 	require.NoError(t, err)
 	assert.NotEqual(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
 	assert.IsType(t, gen.IngestCaseFileEvidence400JSONResponse{}, resp)
+}
+
+func TestAKeyThatCannotExistIsAProjectThatIsNotFound(t *testing.T) {
+	handler := newQueryHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeFindingFinder{}, &fakeProjectIDs{})
+
+	listed, err := handler.ListProjectCaseFiles(authContext(), gen.ListProjectCaseFilesRequestObject{Key: "Not A Key"})
+	require.NoError(t, err)
+	assert.IsType(t, gen.ListProjectCaseFiles404JSONResponse{}, listed)
+
+	baseline, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: "Not A Key"})
+	require.NoError(t, err)
+	assert.IsType(t, gen.GetProjectBaseline404JSONResponse{}, baseline)
+}
+
+func TestFinalizeCaseFile_AnswersNullCoverageWhenNothingWasMeasured(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id:   httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.FinalizeCaseFileRequest{Tests: gen.Failed},
+	})
+
+	require.NoError(t, err)
+	judged, ok := resp.(gen.FinalizeCaseFile200JSONResponse)
+	require.True(t, ok, "expected 200, got %T", resp)
+	assert.Nil(t, judged.Counters.CoveragePercent)
+	body, err := json.Marshal(judged.Counters)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), `"coverage_percent":null`)
+}
+
+func TestGetProjectBaseline_SaysFromWhichBranchItIs(t *testing.T) {
+	jsonResp := getBaselineResponse(t, standing.New(casefiletest.FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}}), standing.UnknownViolations(), standing.Unmeasured()))
+
+	require.NotNil(t, jsonResp.Branch)
+	assert.Equal(t, "main", *jsonResp.Branch)
+}
+
+func TestGetProjectBaseline_ABranchWithoutOneIsAnsweredFromTheReferenceBranch(t *testing.T) {
+	projRepo := memproject.NewProjectRepository()
+	project := seedProject(t, projRepo)
+	baselines := memcf.NewBaselineRepository()
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	casefiletest.SeedBaseline(t, baselines, tenantID, project.ID(), "main", casefiletest.Standing([]string{"fp"}, nil))
+	handler := casefile.New(casefile.Deps{
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
+	})
+	feature := "topic/y"
+
+	resp, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: "core", Params: gen.GetProjectBaselineParams{Branch: &feature}})
+
+	require.NoError(t, err)
+	answered, ok := resp.(gen.GetProjectBaseline200JSONResponse)
+	require.True(t, ok, "expected 200, got %T", resp)
+	require.NotNil(t, answered.Branch)
+	assert.Equal(t, "main", *answered.Branch)
+	assert.Equal(t, []string{"fp"}, answered.Fingerprints)
+}
+
+func TestTheCaseFilesSayWhetherAGateJudgedThem(t *testing.T) {
+	summary := testCaseFileSummary()
+	summary.JudgedByGate = true
+	detail := testCaseFileDetail()
+	detail.JudgedByGate = true
+	handler := newQueryHandler(&fakeListFinder{items: []casefilelist.CaseFileSummary{summary, testCaseFileSummary()}, total: 2}, &fakeGetFinder{detail: detail}, &fakeFindingFinder{}, &fakeProjectIDs{})
+
+	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
+	listed, err := handler.ListCaseFiles(authContext(), gen.ListCaseFilesRequestObject{Params: gen.ListCaseFilesParams{ProjectId: &projectUUID}})
+	require.NoError(t, err)
+	items := listed.(gen.ListCaseFiles200JSONResponse).Items
+	assert.True(t, items[0].JudgedByGate)
+	assert.False(t, items[1].JudgedByGate)
+
+	got, err := handler.GetCaseFile(authContext(), gen.GetCaseFileRequestObject{Id: httpx.ParseUUIDOrZero("22222222-2222-2222-2222-222222222222")})
+	require.NoError(t, err)
+	assert.True(t, got.(gen.GetCaseFile200JSONResponse).JudgedByGate)
 }

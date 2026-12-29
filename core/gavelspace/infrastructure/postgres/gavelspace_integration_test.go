@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
@@ -30,6 +31,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
+	projectgetfollowedbranches "github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	projectgetsummaries "github.com/usegavel/gavel/core/project/application/getsummaries"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -39,6 +41,7 @@ import (
 )
 
 func setupDB(t *testing.T) *database.DB {
+	t.Helper()
 	testDB := testkit.TestDB(t)
 	seedTenant(t, testDB)
 	return testDB
@@ -274,8 +277,8 @@ func TestFinderListReturnsErrorOnCancelledContext(t *testing.T) {
 	cancel()
 
 	_, _, err := finder.List(ctx, testTenantID, 10, 0)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "count gavelspaces")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "read of the gavelspace list")
 }
 
 func TestFinderGetByName(t *testing.T) {
@@ -317,7 +320,7 @@ func TestGetHandlerAnswersWithTheKeyNameAndLatestVerdictOfEachProjectOrderedByNa
 	insertCaseFileWithPassingVerdict(t, testDB, judged.ID(), "sha-pass")
 	handler := gsget.NewHandler(
 		gspostgres.NewGavelspaceFinder(testDB),
-		projectrefs.New(projectgetsummaries.NewHandler(projectpostgres.NewProjectFinder(testDB), projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(testDB))))),
+		projectrefs.New(projectgetsummaries.NewHandler(projectpostgres.NewProjectFinder(testDB), projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(testDB), followedbranches.New(projectgetfollowedbranches.NewHandler(projectpostgres.NewProjectFinder(testDB))))))),
 	)
 	query, err := gsget.NewQuery(testTenantID.String(), "verdict-test")
 	require.NoError(t, err)
@@ -327,7 +330,7 @@ func TestGetHandlerAnswersWithTheKeyNameAndLatestVerdictOfEachProjectOrderedByNa
 	require.NoError(t, err)
 	assert.Equal(t, "verdict-test", detail.Name)
 	assert.Equal(t, []gsget.ProjectRefView{
-		{ID: judged.ID().String(), Key: "z-key", Name: "Judged", DefaultBranch: "main", LatestVerdict: "pass"},
+		{ID: judged.ID().String(), Key: "z-key", Name: "Judged", DefaultBranch: "main", LatestVerdict: "pass", JudgedByGate: true},
 		{ID: zeta.ID().String(), Key: "a-key", Name: "Zeta", DefaultBranch: "main"},
 	}, detail.Projects)
 }
@@ -378,7 +381,7 @@ func TestFinderListReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 	require.NoError(t, err)
 
 	_, _, err = finder.List(ctx, testTenantID, 10, 0)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "created_at")
 }
 
@@ -394,7 +397,7 @@ func TestFinderGetByNameReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = finder.GetByName(ctx, testTenantID, "bad-ts-get")
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "created_at")
 }
 
@@ -408,13 +411,14 @@ func TestFinderListReturnsErrorOnDataQuerySchemaCorruption(t *testing.T) {
 		"ALTER TABLE gavelspaces RENAME COLUMN created_at TO created_at_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, cleanupErr := testDB.ExecContext(context.Background(),
 			"ALTER TABLE gavelspaces RENAME COLUMN created_at_corrupted TO created_at")
+		require.NoError(t, cleanupErr)
 	})
 
 	finder := gspostgres.NewGavelspaceFinder(testDB)
 	_, _, err = finder.List(ctx, testTenantID, 10, 0)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "list gavelspaces")
 }
 
@@ -429,8 +433,9 @@ func TestFinderGetByNameReturnsErrorWhenItsProjectsCannotBeRead(t *testing.T) {
 		"ALTER TABLE gavelspace_projects RENAME TO gavelspace_projects_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, cleanupErr := testDB.ExecContext(context.Background(),
 			"ALTER TABLE gavelspace_projects_corrupted RENAME TO gavelspace_projects")
+		require.NoError(t, cleanupErr)
 	})
 
 	finder := gspostgres.NewGavelspaceFinder(testDB)
@@ -452,7 +457,7 @@ func TestRepoSaveReturnsErrorOnForeignKeyViolation(t *testing.T) {
 	require.NoError(t, saved.Register(projectvo.NewProjectID(uuid.New()), time.Now().UTC()))
 
 	err = repo.Save(ctx, saved)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "replace project refs")
 	after, err := repo.FindByName(ctx, testTenantID, gavelspace.ID())
 	require.NoError(t, err)
@@ -471,12 +476,13 @@ func TestRepoFindByNameReturnsErrorOnProjectRefSchemaCorruption(t *testing.T) {
 		"ALTER TABLE gavelspace_projects RENAME COLUMN project_id TO project_id_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, cleanupErr := testDB.ExecContext(context.Background(),
 			"ALTER TABLE gavelspace_projects RENAME COLUMN project_id_corrupted TO project_id")
+		require.NoError(t, cleanupErr)
 	})
 
 	_, err = repo.FindByName(ctx, testTenantID, gavelspace.ID())
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "query gavelspace")
 }
 

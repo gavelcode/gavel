@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type BaselineFetcher interface {
@@ -50,6 +51,8 @@ type RemoteBaseline struct {
 
 	ArchViolationsKnown bool
 	CoveragePercent     *float64
+	CoverageScope       *CoverageScope
+	CoverageHasFiles    bool
 	HasPrevious         bool
 	FindingOrigins      map[string]Origin
 	ViolationOrigins    map[string]Origin
@@ -63,7 +66,30 @@ func (remote RemoteBaseline) coverage() (standing.Coverage, error) {
 	if err != nil {
 		return standing.Coverage{}, fmt.Errorf("coverage %v is not a percentage: %w", *remote.CoveragePercent, err)
 	}
-	return measured, nil
+	if remote.CoverageHasFiles {
+		measured = measured.KnownToHaveFiles()
+	}
+	if remote.CoverageScope == nil {
+		return measured, nil
+	}
+	scope, err := remote.CoverageScope.scope()
+	if err != nil {
+		return standing.Coverage{}, fmt.Errorf("scope of the coverage: %w", err)
+	}
+	return measured.MeasuredOver(scope), nil
+}
+
+type CoverageScope struct {
+	Pattern  string
+	Excludes []string
+}
+
+func (published CoverageScope) scope() (projectvo.Scope, error) {
+	scope, err := projectvo.ParseScope(published.Pattern, published.Excludes)
+	if err != nil {
+		return projectvo.Scope{}, fmt.Errorf("read the scope: %w", err)
+	}
+	return scope, nil
 }
 
 func (remote RemoteBaseline) archViolations() standing.Violations {

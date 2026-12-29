@@ -1,3 +1,4 @@
+import { projectPath } from "@/entities/project/path";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as pleadingApi from "@/entities/pleading/api";
@@ -69,18 +70,28 @@ export function PRCheckDetailPage() {
   }
 
   const hasGate = !!pr.gateResult;
-  const gateStatus = !hasGate ? "pending" : pr.gateResult!.passed ? "pass" : "fail";
+  const nobodyJudged = hasGate && !pr.gateResult!.judgedByGate && pr.gateResult!.passed;
+  const incomplete = (pr.gateResult?.conditions ?? []).some((c) => c.state === "incomplete");
+  const gateStatus = !hasGate || nobodyJudged ? "pending" : pr.gateResult!.passed ? (incomplete ? "warn" : "pass") : "fail";
   const gateTitle = !hasGate
     ? "Pending"
-    : pr.gateResult!.passed
-      ? "Quality gate passed"
-      : "Quality gate failed";
+    : nobodyJudged
+      ? "No quality gate"
+      : pr.gateResult!.passed
+        ? incomplete
+          ? "Quality gate passed, incomplete"
+          : "Quality gate passed"
+        : pr.gateResult!.judgedByGate
+          ? "Quality gate failed"
+          : "Run failed";
 
   const conditions = pr.gateResult?.conditions ?? [];
   const conditionCount = conditions.length;
   const gateDescription = !hasGate
     ? "The quality gate has no verdict for this pull request yet."
-    : conditionCount > 0
+    : nobodyJudged
+      ? "No quality gate judged this pull request, so nothing was demanded of it."
+      : conditionCount > 0
     ? conditionsSummary(conditions)
     : "No conditions evaluated.";
 
@@ -94,7 +105,7 @@ export function PRCheckDetailPage() {
               <span className="font-mono text-xs text-muted-foreground">
                 #{pr.number}
               </span>
-              <Link to={`/projects/${encodeURIComponent(pr.projectKey)}`} className="text-xs text-muted-foreground underline">
+              <Link to={projectPath(pr.projectKey)} className="text-xs text-muted-foreground underline">
                 {pr.projectKey}
               </Link>
             </div>

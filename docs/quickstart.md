@@ -68,15 +68,19 @@ This generates:
 - `.gavel/gavel.MODULE.bazel` — tool dependency declarations
 
 It also appends `try-import` and `include` lines to your `.bazelrc` and
-`MODULE.bazel`, and adds `common --registry=https://raw.githubusercontent.com/gavelcode/registry/main/`
+`MODULE.bazel`, adds the `gavel_lint_config` filegroup to your root `BUILD.bazel`
+(or `BUILD`, when that is the one you have) and adds `common --registry=https://raw.githubusercontent.com/gavelcode/registry/main/`
 to your `.bazelrc` so Bazel can resolve `gavel_tools`.
 
 **Upgrading later.** Each gavel release is tested against exactly one
 `gavel_tools` version, so let `gavel init` choose it: install the new gavel and
-run `gavel init --from .gavel/gavel.yaml` again. It updates the versions in
-`MODULE.bazel` and `.gavel/gavel.MODULE.bazel`, and keeps your `gavel.yaml`
-(byte for byte, comments included), `architecture.yml` and baselines; a file
-that cannot be used changes nothing.
+run `gavel init --from .gavel/gavel.yaml` again. It moves `gavel_tools` in
+`MODULE.bazel` and the modules of `.gavel/gavel.MODULE.bazel` to that version,
+and keeps your `gavel.yaml` (byte for byte, comments included),
+`architecture.yml` and baselines; a file that cannot be used changes nothing.
+A `gavel_tools_*` module that you declared yourself in `MODULE.bazel` is yours:
+`init` does not touch it, says which ones are at another version, and
+`gavel validate` reports them until you put them at the same version.
 
 ## 3. Verify
 
@@ -119,7 +123,7 @@ This runs the full pipeline:
         42  error    null check missing              PMD:NullCheck  NEW
         18  warning  exposed field                   SpotBugs:EI_EXPOSE
 
-  42 findings (↓5 since last run)
+  42 findings (↓5 against the baseline)
   coverage: 73.5% (↑5.0%)
   3 new · 8 fixed · 31 existing
 ```
@@ -171,8 +175,8 @@ quality_gate:
 
 All finding and violation thresholds evaluate against **new** items only
 (compared to the baseline). Coverage thresholds are absolute. Use
-`min_delta` to require coverage improvement and `min_resolved` to require
-a minimum number of findings resolved per run.
+`min_delta` to require coverage improvement and `min_resolved`, which needs a
+server, to require a minimum number of findings resolved per run.
 
 See [Configuration Reference](configuration.md) for the full schema.
 

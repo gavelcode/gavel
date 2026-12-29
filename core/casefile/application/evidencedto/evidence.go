@@ -2,6 +2,7 @@ package evidencedto
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -40,7 +41,7 @@ func FromContent(subtype evidence.Subtype, source string, content evidence.Conte
 		return Evidence{}, fmt.Errorf("%w: content subtype %q does not match expected subtype %q", evidence.ErrInvalidEvidence, content.Subtype(), subtype)
 	}
 	if collectedAt.IsZero() {
-		return Evidence{}, fmt.Errorf("%w: collectedAt must not be zero", evidence.ErrInvalidEvidence)
+		return Evidence{}, fmt.Errorf("%w: collected_at must not be zero", evidence.ErrInvalidEvidence)
 	}
 	out := Evidence{
 		ID:          casefileagg.NewEvidenceID(uuid.New()).String(),
@@ -75,6 +76,9 @@ func EvidenceToDomain(input Evidence) (casefileagg.Evidence, error) {
 	if err != nil {
 		return casefileagg.Evidence{}, fmt.Errorf("evidence subtype: %w", err)
 	}
+	if held := input.contents(); len(held) > 1 {
+		return casefileagg.Evidence{}, fmt.Errorf("%w: an evidence has exactly one content, that of its subtype; got %s", ErrIncompatibleEvidence, strings.Join(held, ", "))
+	}
 	content, err := toDomainContent(subtype, input)
 	if err != nil {
 		return casefileagg.Evidence{}, err
@@ -91,6 +95,29 @@ func EvidenceToDomain(input Evidence) (casefileagg.Evidence, error) {
 		return casefileagg.Evidence{}, fmt.Errorf("evidence id: %w", err)
 	}
 	return wrapEvidence(casefileagg.ReconstituteEvidence(id, subtype, source, content, input.CollectedAt))
+}
+
+func (input Evidence) contents() []string {
+	var held []string
+	if input.Findings != nil {
+		held = append(held, "findings")
+	}
+	if input.Coverage != nil {
+		held = append(held, "coverage")
+	}
+	if input.NewCodeCoverage != nil {
+		held = append(held, "new_code_coverage")
+	}
+	if input.License != nil {
+		held = append(held, "license")
+	}
+	if input.Architecture != nil {
+		held = append(held, "architecture")
+	}
+	if input.ToolExecution != nil {
+		held = append(held, "tool_execution")
+	}
+	return held
 }
 
 func wrapEvidence(built casefileagg.Evidence, err error) (casefileagg.Evidence, error) {
@@ -135,6 +162,10 @@ func toDomainContent(subtype evidence.Subtype, input Evidence) (evidence.Content
 		if err != nil {
 			return nil, err
 		}
-		return finding.NewContent(subtype, findings)
+		content, err := finding.NewContent(subtype, findings)
+		if err != nil {
+			return nil, fmt.Errorf("%s evidence: %w", subtype, err)
+		}
+		return content, nil
 	}
 }

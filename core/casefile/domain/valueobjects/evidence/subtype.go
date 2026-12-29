@@ -72,6 +72,13 @@ func (s Subtype) Equal(other Subtype) bool {
 	return s.value == other.value && s.parentType.Equal(other.parentType)
 }
 
+func (s Subtype) CountsWhatIsNew() bool {
+	if _, accepted := validSubtypes[s.value]; !accepted {
+		return false
+	}
+	return s.IsFindingBased() || s == SubtypeArchitecture
+}
+
 func (s Subtype) IsFindingBased() bool {
 	return !nonFindingBasedSubtypes[s]
 }

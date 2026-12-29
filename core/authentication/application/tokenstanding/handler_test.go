@@ -31,13 +31,15 @@ func newScene(t *testing.T) scene {
 	t.Helper()
 	world := authenticationtest.NewWorld(t, testTime)
 	tokens := memauth.NewAPITokenRepository()
-	handler := tokenstanding.NewHandler(world.Members, world.Credentials, tokens, listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)))
+	handler := tokenstanding.NewHandler(world.Members, memauth.NewPasswordOriginFinder(world.Credentials), listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)))
 	return scene{world: world, secrets: memauth.NewFakeSecretGenerator(), tokens: tokens, handler: handler}
 }
 
 func (stage scene) token(t *testing.T, owner uservo.UserID, name string, endsAt time.Time) apitoken.APIToken {
 	t.Helper()
-	secret, err := stage.secrets.NewAPITokenSecret()
+	random, err := stage.secrets.NewRandomSecret()
+	require.NoError(t, err)
+	secret, err := apitokenvo.NewSecretFromRandom(random)
 	require.NoError(t, err)
 	created, err := apitoken.NewAPIToken(secret, stage.world.Tenant.ID(), owner, authenticationtest.APITokenName(t, name), apitokenvo.Scopes{apitokenvo.ScopeRead}, testTime.Add(-24*time.Hour), endsAt)
 	require.NoError(t, err)
@@ -100,7 +102,7 @@ func TestExecuteDoesNotCountARevokedToken(t *testing.T) {
 	assert.Empty(t, result.OnHold)
 }
 
-func TestExecuteCountsNothingForAPersonWhoIsNotAdmitted(t *testing.T) {
+func TestExecuteSaysARefusedTokenWhenThePersonIsNotAdmitted(t *testing.T) {
 	scene := newScene(t)
 	owner := scene.world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
 	scene.token(t, owner.ID(), "forever", time.Time{})
@@ -110,6 +112,23 @@ func TestExecuteCountsNothingForAPersonWhoIsNotAdmitted(t *testing.T) {
 
 	assert.Empty(t, result.Working)
 	assert.Empty(t, result.OnHold)
+	assert.Equal(t, []string{"forever"}, names(result.Refused))
+}
+
+func TestExecuteDoesNotCallRefusedATokenThatEndedOrWasRevoked(t *testing.T) {
+	scene := newScene(t)
+	owner := scene.world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
+	scene.token(t, owner.ID(), "ended", testTime.Add(time.Minute))
+	created := scene.token(t, owner.ID(), "revoked", time.Time{})
+	revoked, err := scene.tokens.ByID(context.Background(), created.ID())
+	require.NoError(t, err)
+	require.NoError(t, revoked.Revoke(testTime))
+	require.NoError(t, scene.tokens.Save(context.Background(), revoked))
+	scene.world.Deactivate(t, owner)
+
+	result := scene.ask(t, owner.ID(), testTime.Add(time.Hour))
+
+	assert.Empty(t, result.Refused)
 }
 
 func TestExecuteReadsEveryPageOfTokens(t *testing.T) {
@@ -134,8 +153,54 @@ func TestNewQueryRefusesWhatIsNotAPerson(t *testing.T) {
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	scene := newScene(t)
 	lister := listmytokens.NewHandler(memauth.NewAPITokenFinder(scene.tokens))
-	assert.Panics(t, func() { tokenstanding.NewHandler(nil, scene.world.Credentials, scene.tokens, lister) })
-	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, nil, scene.tokens, lister) })
-	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, scene.world.Credentials, nil, lister) })
-	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, scene.world.Credentials, scene.tokens, nil) })
+	origins := memauth.NewPasswordOriginFinder(scene.world.Credentials)
+	assert.Panics(t, func() { tokenstanding.NewHandler(nil, origins, lister) })
+	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, nil, lister) })
+	assert.Panics(t, func() { tokenstanding.NewHandler(scene.world.Members, origins, nil) })
+}
+
+func TestExecuteSaysWhatTheTokensOfThePersonAreWaitingFor(t *testing.T) {
+	cases := map[string]struct {
+		prepare func(t *testing.T, world authenticationtest.World, owner authenticationtest.Person)
+		want    tokenstanding.Missing
+	}{
+		"nothing": {
+			prepare: func(*testing.T, authenticationtest.World, authenticationtest.Person) {},
+		},
+		"the person is not active": {
+			prepare: func(t *testing.T, world authenticationtest.World, owner authenticationtest.Person) {
+				t.Helper()
+				world.Deactivate(t, owner)
+			},
+			want: tokenstanding.Missing{PersonNotActive: true},
+		},
+		"the organization is not active": {
+			prepare: func(t *testing.T, world authenticationtest.World, _ authenticationtest.Person) {
+				t.Helper()
+				world.Suspend(t)
+			},
+			want: tokenstanding.Missing{OrganizationNotActive: true},
+		},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			scene := newScene(t)
+			owner := scene.world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
+			scenario.prepare(t, scene.world, owner)
+
+			result := scene.ask(t, owner.ID(), testTime.Add(time.Minute))
+
+			assert.Equal(t, scenario.want, result.Missing)
+		})
+	}
+}
+
+func TestExecuteSaysThatThePasswordIsWhatTheTokensWaitFor(t *testing.T) {
+	scene := newScene(t)
+	owner := scene.world.Member(t, "alice@example.com", uservo.RoleAdmin, true)
+	scene.world.Suspend(t)
+
+	result := scene.ask(t, owner.ID(), testTime.Add(time.Minute))
+
+	assert.Equal(t, tokenstanding.Missing{OrganizationNotActive: true, PasswordToChange: true}, result.Missing)
 }

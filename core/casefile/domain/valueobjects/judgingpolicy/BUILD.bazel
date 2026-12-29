@@ -4,6 +4,7 @@ go_library(
     name = "judgingpolicy",
     srcs = [
         "errors.go",
+        "followed.go",
         "policy.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy",

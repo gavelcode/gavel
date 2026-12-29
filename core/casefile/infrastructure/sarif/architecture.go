@@ -45,7 +45,7 @@ type archProperties struct {
 func ParseArchitectureViolations(data []byte) ([]evidencedto.Violation, error) {
 	var doc archDocument
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("decode architecture violations: %w", err)
 	}
 	var violations []evidencedto.Violation
 	for _, run := range doc.Runs {

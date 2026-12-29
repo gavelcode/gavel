@@ -257,6 +257,13 @@ func TestCaseFileIsAbsoluteWhenOpenedAsSuch(t *testing.T) {
 	assert.True(t, caseF.IsAbsolute())
 }
 
+func TestNothingFailsForWhatIsNewInAnAbsoluteRun(t *testing.T) {
+	over := verdict.NewRuling(evidence.SubtypeCodeQuality, false, "2 findings", verdict.AtMost("findings", 2, 0, verdict.UnitCount))
+
+	assert.True(t, mustNewCaseFile(t).FailedForWhatIsNew(over))
+	assert.False(t, mustNewAbsoluteCaseFile(t).FailedForWhatIsNew(over))
+}
+
 func TestReconstituteCaseFilePreservesAbsolute(t *testing.T) {
 	caseFileID := casefilevo.NewCaseFileID(uuid.New())
 
@@ -1162,6 +1169,32 @@ func coverageEvidenceOf(t *testing.T, total, covered int) casefileagg.Evidence {
 	evid, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "jacoco"), content, testTime)
 	require.NoError(t, err)
 	return evid
+}
+
+func TestCaseFileCoverageIsTheSumOfEveryCoverageEvidence(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 10, 8), testTime))
+	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 5, 1), testTime))
+
+	content, measured, err := caseF.Coverage()
+
+	require.NoError(t, err)
+	assert.True(t, measured)
+	assert.Equal(t, 15, content.TotalLines())
+	assert.Equal(t, 9, content.CoveredLines())
+}
+
+func TestCaseFileCoverageIsNotMeasuredWithoutCoverageOrWithNothingToCount(t *testing.T) {
+	without := mustNewCaseFile(t)
+	nothing := mustNewCaseFile(t)
+	require.NoError(t, nothing.AddEvidence(coverageEvidenceOf(t, 0, 0), testTime))
+
+	for name, caseF := range map[string]*casefileagg.CaseFile{"no coverage evidence": without, "no line to count": nothing} {
+		_, measured, err := caseF.Coverage()
+
+		require.NoError(t, err, name)
+		assert.False(t, measured, name)
+	}
 }
 
 func TestCaseFileObservedCoverageMergesEveryCoverageEvidence(t *testing.T) {

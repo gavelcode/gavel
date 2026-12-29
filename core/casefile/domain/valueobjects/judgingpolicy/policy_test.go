@@ -97,3 +97,41 @@ func TestNewRejectsFormerBranchesThatCannotBeReferences(t *testing.T) {
 		})
 	}
 }
+
+func TestAFollowedBranchIsShownOnItsOwnWhenItHasARun(t *testing.T) {
+	followed, err := judgingpolicy.Follow(branches(t, "main")[0], branches(t, "master", "dev")...)
+	require.NoError(t, err)
+
+	shown, found := followed.Showing(branches(t, "master", "main"))
+
+	require.True(t, found)
+	assert.Equal(t, "main", shown.Branch().String())
+	assert.False(t, shown.StandsIn())
+}
+
+func TestUntilTheFollowedBranchHasARunTheMostRecentFormerOneStandsIn(t *testing.T) {
+	followed, err := judgingpolicy.Follow(branches(t, "main")[0], branches(t, "master", "dev")...)
+	require.NoError(t, err)
+
+	shown, found := followed.Showing(branches(t, "dev", "master"))
+
+	require.True(t, found)
+	assert.Equal(t, "master", shown.Branch().String())
+	assert.True(t, shown.StandsIn())
+}
+
+func TestNothingIsShownWhenNoFollowedNorFormerBranchHasARun(t *testing.T) {
+	followed, err := judgingpolicy.Follow(branches(t, "main")[0], branches(t, "master")...)
+	require.NoError(t, err)
+
+	_, found := followed.Showing(branches(t, "feature/x"))
+
+	assert.False(t, found)
+}
+
+func TestTheReferenceBranchesOfAPolicyAreTheOnesItFollows(t *testing.T) {
+	policy, err := judgingpolicy.New(branches(t, "main")[0], qualitygate.Gate{}, judgingpolicy.WithFormerDefaultBranches(branches(t, "master")))
+	require.NoError(t, err)
+
+	assert.Equal(t, names(policy.Followed().Branches()), names(policy.ReferenceBranches()))
+}

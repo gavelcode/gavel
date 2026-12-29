@@ -515,3 +515,32 @@ func TestApplyVerdictFailRemovesWhatASubmittedSubtypeNoLongerHasAndMovesWhatChan
 
 	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"moved"}, evidence.SubtypeSAST: nil}, current.Standing().Findings().BySubtype())
 }
+
+func TestApplyVerdictOfTheSameCommitIgnoresARunThatStartedBeforeTheOneTheBaselineStandsFor(t *testing.T) {
+	current := seeded(t, snap([]string{"x"}, nil, standing.Unmeasured()))
+	current.ApplyVerdict(offer.Of(outcome(t, "pass"), snap([]string{}, nil, standing.Unmeasured()), evaluatedAt).StartedAt(evaluatedAt.Add(time.Hour)))
+
+	current.ApplyVerdict(offer.Of(outcome(t, "pass"), snap([]string{"x"}, nil, standing.Unmeasured()), evaluatedAt).StartedAt(evaluatedAt))
+
+	assert.Empty(t, current.Standing().Fingerprints())
+	assert.Equal(t, evaluatedAt.Add(time.Hour), current.StandsForRunStartedAt())
+}
+
+func TestApplyVerdictOfTheSameCommitAppliesARunThatStartedLater(t *testing.T) {
+	current := seeded(t, snap([]string{"x"}, nil, standing.Unmeasured()))
+	current.ApplyVerdict(offer.Of(outcome(t, "pass"), snap([]string{"x"}, nil, standing.Unmeasured()), evaluatedAt).StartedAt(evaluatedAt))
+
+	current.ApplyVerdict(offer.Of(outcome(t, "pass"), snap([]string{}, nil, standing.Unmeasured()), evaluatedAt).StartedAt(evaluatedAt.Add(time.Minute)))
+
+	assert.Empty(t, current.Standing().Fingerprints())
+	assert.Equal(t, evaluatedAt.Add(time.Minute), current.StandsForRunStartedAt())
+}
+
+func TestAnOfferWithoutTheStartOfItsRunDoesNotMoveTheStartTheBaselineStandsFor(t *testing.T) {
+	current := seeded(t, snap([]string{"x"}, nil, standing.Unmeasured()))
+	current.ApplyVerdict(offer.Of(outcome(t, "pass"), snap([]string{"x"}, nil, standing.Unmeasured()), evaluatedAt).StartedAt(evaluatedAt))
+
+	current.ApplyVerdict(offer.Of(outcome(t, "pass"), snap([]string{}, nil, standing.Unmeasured()), evaluatedAt))
+
+	assert.Equal(t, evaluatedAt, current.StandsForRunStartedAt())
+}

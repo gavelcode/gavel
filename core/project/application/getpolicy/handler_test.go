@@ -24,7 +24,7 @@ func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, policy gat
 	t.Helper()
 	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "Service"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(policy, testTime)
+	projecttest.EnforceGate(t, &project, policy, testTime)
 	project.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project
@@ -68,7 +68,7 @@ func TestExecutePublishesProjectAndEveryRuleField(t *testing.T) {
 	query, err := getpolicy.NewQuery(testTenant.String(), project.ID().String())
 	require.NoError(t, err)
 
-	result, err := getpolicy.NewHandler(repo).Execute(context.Background(), query)
+	result, err := getpolicy.NewHandler(projectmemory.NewPolicyFinder(repo)).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Equal(t, project.ID().String(), result.ProjectID)
@@ -102,7 +102,7 @@ func TestExecuteEmptyPolicyYieldsNoRules(t *testing.T) {
 	query, err := getpolicy.NewQuery(testTenant.String(), project.ID().String())
 	require.NoError(t, err)
 
-	result, err := getpolicy.NewHandler(repo).Execute(context.Background(), query)
+	result, err := getpolicy.NewHandler(projectmemory.NewPolicyFinder(repo)).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Empty(t, result.GateRules)
@@ -113,7 +113,7 @@ func TestExecuteUnknownProjectIsNotFound(t *testing.T) {
 	query, err := getpolicy.NewQuery(testTenant.String(), valueobjects.NewProjectID(uuid.New()).String())
 	require.NoError(t, err)
 
-	_, err = getpolicy.NewHandler(repo).Execute(context.Background(), query)
+	_, err = getpolicy.NewHandler(projectmemory.NewPolicyFinder(repo)).Execute(context.Background(), query)
 
 	require.Error(t, err)
 	assert.Equal(t, apperr.NotFound, apperr.Of(err))
@@ -126,7 +126,7 @@ func TestExecuteProjectOfAnotherTenantIsNotFound(t *testing.T) {
 	query, err := getpolicy.NewQuery(other.String(), project.ID().String())
 	require.NoError(t, err)
 
-	_, err = getpolicy.NewHandler(repo).Execute(context.Background(), query)
+	_, err = getpolicy.NewHandler(projectmemory.NewPolicyFinder(repo)).Execute(context.Background(), query)
 
 	require.Error(t, err)
 	assert.Equal(t, apperr.NotFound, apperr.Of(err))
@@ -145,7 +145,7 @@ func TestExecutePublishesTheBranchesTheProjectFollowedBefore(t *testing.T) {
 	query, err := getpolicy.NewQuery(testTenant.String(), project.ID().String())
 	require.NoError(t, err)
 
-	result, err := getpolicy.NewHandler(repo).Execute(context.Background(), query)
+	result, err := getpolicy.NewHandler(projectmemory.NewPolicyFinder(repo)).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Equal(t, "dev", result.DefaultBranch)

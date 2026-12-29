@@ -10,41 +10,37 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/application/createuser"
 	"github.com/usegavel/gavel/core/authentication/application/firstadministrator"
+	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/application/provisiontenant"
 	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
 	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
 type scene struct {
-	tenants     *memorg.TenantRepository
-	users       *memorg.UserRepository
+	fake        *authenticationtest.FakeMembers
 	credentials *memauth.PasswordCredentialRepository
 	handler     *firstadministrator.Handler
 }
 
 func newScene(t *testing.T) scene {
 	t.Helper()
-	tenants := memorg.NewTenantRepository()
-	users := memorg.NewUserRepository()
+	fake := authenticationtest.NewFakeMembers()
 	credentials := memauth.NewPasswordCredentialRepository()
-	organization := authenticationtest.Members(tenants, users)
-	giver := temporarypassword.NewGiver(organization, credentials, memauth.NewSessionRepository(), memauth.NewFakeHasher())
+	giver := temporarypassword.NewGiver(fake, credentials, memauth.NewFakeHasher())
 	return scene{
-		tenants: tenants, users: users, credentials: credentials,
+		fake: fake, credentials: credentials,
 		handler: firstadministrator.NewHandler(
-			organization, unfinishedmember.NewFinder(organization),
-			provisiontenant.NewHandler(organization, unfinishedmember.NewFinder(organization), giver),
-			createuser.NewHandler(organization, unfinishedmember.NewFinder(organization), giver)),
+			fake, unfinishedmember.NewFinder(fake),
+			provisiontenant.NewHandler(fake, unfinishedmember.NewFinder(fake), giver),
+			createuser.NewHandler(fake, unfinishedmember.NewFinder(fake), giver)),
 	}
 }
 
@@ -55,13 +51,26 @@ func (stage scene) command(t *testing.T) firstadministrator.Command {
 	return cmd
 }
 
-func (stage scene) administrator(t *testing.T) user.User {
+func (stage scene) administrator(t *testing.T) members.Member {
 	t.Helper()
-	home, err := stage.tenants.BySlug(context.Background(), organizationtest.TenantSlug(t, "default"))
-	require.NoError(t, err)
-	admin, err := stage.users.ByEmail(context.Background(), home.ID(), organizationtest.UserEmail(t, "admin@gavel.local"))
+	admin, err := stage.fake.BySlugAndEmail(context.Background(), organizationtest.TenantSlug(t, "default"), organizationtest.UserEmail(t, "admin@gavel.local"))
 	require.NoError(t, err)
 	return admin
+}
+
+func (stage scene) emptyOrganization(t *testing.T) tenantvo.TenantID {
+	t.Helper()
+	return stage.fake.Organization(t, organizationtest.TenantSlug(t, "default"), organizationtest.TenantDisplayName(t, "Default"), testTime)
+}
+
+func (stage scene) pending(t *testing.T, tenantID tenantvo.TenantID, email, name string, role uservo.Role) members.Member {
+	t.Helper()
+	added, err := stage.fake.Add(context.Background(), members.NewMember{
+		TenantID: tenantID, Email: organizationtest.UserEmail(t, email), DisplayName: organizationtest.UserDisplayName(t, name),
+		Role: role, OccurredAt: testTime,
+	})
+	require.NoError(t, err)
+	return added.Member
 }
 
 func TestExecuteProvisionsTheOrganizationWhenThereIsNone(t *testing.T) {
@@ -72,92 +81,63 @@ func TestExecuteProvisionsTheOrganizationWhenThereIsNone(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, result.Seeded)
 	admin := scene.administrator(t)
-	assert.True(t, admin.IsActive())
-	assert.Equal(t, uservo.RoleAdmin, admin.Role())
-	credential, err := scene.credentials.ByUserID(context.Background(), admin.ID())
+	assert.True(t, admin.Admitted)
+	assert.Equal(t, uservo.RoleAdmin, admin.Role)
+	credential, err := scene.credentials.ByUserID(context.Background(), admin.UserID)
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
 }
 
-func TestExecuteDoesNothingWhenTheAdministratorIsComplete(t *testing.T) {
-	scene := newScene(t)
-	_, err := scene.handler.Execute(context.Background(), scene.command(t))
-	require.NoError(t, err)
-	before := scene.administrator(t)
-
-	result, err := scene.handler.Execute(context.Background(), scene.command(t))
-
-	require.NoError(t, err)
-	assert.False(t, result.Seeded)
-	after := scene.administrator(t)
-	assert.Equal(t, before.Version(), after.Version())
-}
-
 func TestExecuteAddsTheAdministratorToAnOrganizationThatLostEveryone(t *testing.T) {
 	scene := newScene(t)
-	home, err := tenant.NewTenant(organizationtest.TenantSlug(t, "default"), organizationtest.TenantDisplayName(t, "Default"), testTime)
-	require.NoError(t, err)
-	require.NoError(t, scene.tenants.Save(context.Background(), home))
+	scene.emptyOrganization(t)
 
 	result, err := scene.handler.Execute(context.Background(), scene.command(t))
 
 	require.NoError(t, err)
 	assert.True(t, result.Seeded)
-	admin := scene.administrator(t)
-	assert.True(t, admin.IsActive())
+	assert.True(t, scene.administrator(t).Admitted)
 }
 
 func TestExecuteDoesNotBringBackAnAdministratorWhoWasRemovedWhileOthersRemain(t *testing.T) {
 	scene := newScene(t)
-	home, err := tenant.NewTenant(organizationtest.TenantSlug(t, "default"), organizationtest.TenantDisplayName(t, "Default"), testTime)
-	require.NoError(t, err)
-	require.NoError(t, scene.tenants.Save(context.Background(), home))
-	other, err := user.NewUser(home.ID(), organizationtest.UserEmail(t, "boss@gavel.local"), organizationtest.UserDisplayName(t, "Boss"), uservo.RoleAdmin, testTime)
-	require.NoError(t, err)
-	require.NoError(t, scene.users.Save(context.Background(), other))
+	tenantID := scene.emptyOrganization(t)
+	scene.pending(t, tenantID, "boss@gavel.local", "Boss", uservo.RoleAdmin)
 
 	result, err := scene.handler.Execute(context.Background(), scene.command(t))
 
 	require.NoError(t, err)
 	assert.False(t, result.Seeded)
-	_, err = scene.users.ByEmail(context.Background(), home.ID(), organizationtest.UserEmail(t, "admin@gavel.local"))
-	require.ErrorIs(t, err, user.ErrUserNotFound)
+	_, err = scene.fake.ByTenantAndEmail(context.Background(), tenantID, organizationtest.UserEmail(t, "admin@gavel.local"))
+	require.ErrorIs(t, err, members.ErrMemberNotFound)
 }
 
 func TestExecuteCompletesAnAdministratorLeftWithoutAPasswordWhateverTheirName(t *testing.T) {
 	scene := newScene(t)
-	home, err := tenant.NewTenant(organizationtest.TenantSlug(t, "default"), organizationtest.TenantDisplayName(t, "Default"), testTime)
-	require.NoError(t, err)
-	require.NoError(t, scene.tenants.Save(context.Background(), home))
-	half, err := user.NewPendingUser(home.ID(), organizationtest.UserEmail(t, "admin@gavel.local"), organizationtest.UserDisplayName(t, "Renamed Boss"), uservo.RoleAdmin, testTime)
-	require.NoError(t, err)
-	require.NoError(t, scene.users.Save(context.Background(), half))
+	tenantID := scene.emptyOrganization(t)
+	scene.pending(t, tenantID, "admin@gavel.local", "Renamed Boss", uservo.RoleAdmin)
 
 	result, err := scene.handler.Execute(context.Background(), scene.command(t))
 
 	require.NoError(t, err)
 	assert.True(t, result.Seeded)
 	admin := scene.administrator(t)
-	assert.True(t, admin.IsActive())
-	assert.Equal(t, "Renamed Boss", admin.DisplayName())
-	_, err = scene.credentials.ByUserID(context.Background(), admin.ID())
+	assert.True(t, admin.Admitted)
+	assert.Equal(t, "Renamed Boss", admin.DisplayName.String())
+	_, err = scene.credentials.ByUserID(context.Background(), admin.UserID)
 	require.NoError(t, err)
 }
 
 func TestExecuteLeavesAnUnfinishedAdministratorWhoIsNotOneAlone(t *testing.T) {
 	scene := newScene(t)
-	home, err := tenant.NewTenant(organizationtest.TenantSlug(t, "default"), organizationtest.TenantDisplayName(t, "Default"), testTime)
-	require.NoError(t, err)
-	require.NoError(t, scene.tenants.Save(context.Background(), home))
-	viewer, err := user.NewPendingUser(home.ID(), organizationtest.UserEmail(t, "admin@gavel.local"), organizationtest.UserDisplayName(t, "Viewer"), uservo.RoleViewer, testTime)
-	require.NoError(t, err)
-	require.NoError(t, scene.users.Save(context.Background(), viewer))
+	tenantID := scene.emptyOrganization(t)
+	viewer := scene.pending(t, tenantID, "admin@gavel.local", "Viewer", uservo.RoleViewer)
 
 	result, err := scene.handler.Execute(context.Background(), scene.command(t))
 
 	require.NoError(t, err)
 	assert.False(t, result.Seeded)
-	_, err = scene.credentials.ByUserID(context.Background(), viewer.ID())
+	_, err = scene.credentials.ByUserID(context.Background(), viewer.UserID)
 	require.ErrorIs(t, err, passwordcredential.ErrNotFound)
 }
 

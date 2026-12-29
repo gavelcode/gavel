@@ -36,8 +36,10 @@ import (
 	"github.com/usegavel/gavel/core/pleading/infrastructure/casefileverdicts"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/gavelspaceprojects"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/pleading/infrastructure/projectids"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/projectkeys"
 	"github.com/usegavel/gavel/core/pleading/pleadingtest"
+	projectgetid "github.com/usegavel/gavel/core/project/application/getid"
 	projectgetkeys "github.com/usegavel/gavel/core/project/application/getkeys"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
@@ -47,9 +49,10 @@ import (
 var epoch = time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
 
 type wiring struct {
-	db   *database.DB
-	list *pleadinglist.Handler
-	get  *pleadingget.Handler
+	db       *database.DB
+	projects *projectids.Resolver
+	list     *pleadinglist.Handler
+	get      *pleadingget.Handler
 }
 
 func setup(t *testing.T) wiring {
@@ -62,8 +65,10 @@ func setup(t *testing.T) wiring {
 	finder := pleadingpostgres.NewPleadingFinder(testDB)
 	verdicts := casefileverdicts.New(latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(testDB)))
 	gavelspaces := gavelspaceprojects.New(getprojectids.NewHandler(gavelspacepostgres.NewGavelspaceFinder(testDB)))
-	keys := projectkeys.New(projectgetkeys.NewHandler(projectpostgres.NewProjectFinder(testDB)))
-	return wiring{db: testDB, list: pleadinglist.NewHandler(finder, gavelspaces, verdicts, keys), get: pleadingget.NewHandler(finder, verdicts, keys)}
+	projectFinder := projectpostgres.NewProjectFinder(testDB)
+	keys := projectkeys.New(projectgetkeys.NewHandler(projectFinder))
+	projects := projectids.New(projectgetid.NewHandler(projectFinder))
+	return wiring{db: testDB, projects: projects, list: pleadinglist.NewHandler(finder, gavelspaces, verdicts, keys, projects), get: pleadingget.NewHandler(finder, verdicts, keys)}
 }
 
 func (world wiring) project(t *testing.T, key string) projectagg.Project {
@@ -171,7 +176,7 @@ func TestTwoProjectsAnalysedOnTheSameCommitEachShowTheirOwnVerdict(t *testing.T)
 	require.NotNil(t, detailAlpha.GateResult)
 	assert.True(t, detailAlpha.GateResult.Passed)
 	require.Len(t, detailAlpha.GateResult.Conditions, 2)
-	assert.Equal(t, "Code quality", detailAlpha.GateResult.Conditions[0].Label)
+	assert.Equal(t, "code_quality", detailAlpha.GateResult.Conditions[0].Subject)
 	assert.Equal(t, "passed", detailAlpha.GateResult.Conditions[0].State)
 	require.NotNil(t, detailBeta.GateResult)
 	assert.False(t, detailBeta.GateResult.Passed)
@@ -317,9 +322,9 @@ func TestACoverageRuleThatFailsByItsMinimumShowsEachNumberOfTheRealRuling(t *tes
 	conditions := world.detail(t, pleading).GateResult.Conditions
 
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Coverage", Operator: ">=", Value: "88.0%", Threshold: "90.0%", State: "failed"},
-		{Label: "Coverage change", Operator: ">=", Value: "-1.0%", Threshold: "0.0%", State: "failed"},
-		{Label: "Tool execution", State: "passed"},
+		{Subject: "coverage", Name: "coverage", Operator: "at_least", MeasuredText: "88.0%", LimitText: "90.0%", State: "failed"},
+		{Subject: "coverage", Name: "coverage change", Operator: "at_least", MeasuredText: "-1.0%", LimitText: "0.0%", State: "failed"},
+		{Subject: "tool_execution", State: "passed"},
 	}, conditions)
 }
 
@@ -333,9 +338,9 @@ func TestACoverageRuleThatPassesByItsDeltaShowsItsNumbersToo(t *testing.T) {
 
 	assert.True(t, detail.GateResult.Passed)
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Coverage", Operator: ">=", Value: "85.0%", Threshold: "80.0%", State: "passed"},
-		{Label: "Coverage change", Operator: ">=", Value: "1.0%", Threshold: "0.0%", State: "passed"},
-		{Label: "Tool execution", State: "passed"},
+		{Subject: "coverage", Name: "coverage", Operator: "at_least", MeasuredText: "85.0%", LimitText: "80.0%", State: "passed"},
+		{Subject: "coverage", Name: "coverage change", Operator: "at_least", MeasuredText: "1.0%", LimitText: "0.0%", State: "passed"},
+		{Subject: "tool_execution", State: "passed"},
 	}, detail.GateResult.Conditions)
 }
 
@@ -357,8 +362,8 @@ func TestAPassingCodeQualityRuleShowsWhatWasCounted(t *testing.T) {
 
 	assert.True(t, detail.GateResult.Passed)
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Code quality findings", Operator: "<=", Value: "0", Threshold: "0", State: "passed"},
-		{Label: "Tool execution", State: "passed"},
+		{Subject: "code_quality", Name: "findings", Operator: "at_most", MeasuredText: "0", LimitText: "0", State: "passed"},
+		{Subject: "tool_execution", State: "passed"},
 	}, detail.GateResult.Conditions)
 }
 
@@ -376,8 +381,8 @@ func TestCoverageThatWasNotMeasuredShowsItsReasonWithoutAnOperator(t *testing.T)
 
 	assert.False(t, detail.GateResult.Passed)
 	assert.Equal(t, []pleadingget.GateCondition{
-		{Label: "Coverage", Value: "coverage was not measured: no tests found", State: "failed"},
-		{Label: "Tool execution", State: "passed"},
+		{Subject: "coverage", Detail: "coverage was not measured: no tests found", State: "failed"},
+		{Subject: "tool_execution", State: "passed"},
 	}, detail.GateResult.Conditions)
 }
 
@@ -385,7 +390,7 @@ func TestAPullRequestShowsTheNewestCommitWhenAnOlderOneIsJudgedAgain(t *testing.
 	world := setup(t)
 	project := world.project(t, "alpha")
 	filer := pleadingfile.NewHandler(pleadingpostgres.NewRepository(world.db),
-		casefilejudgedruns.New(latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(world.db))))
+		casefilejudgedruns.New(latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(world.db))), world.projects)
 	fileCommit := func(sha string) {
 		t.Helper()
 		command, err := pleadingfile.NewCommand(testTenant.String(), project.ID().String(), 7, "Add login", "alice", "feature", "main", sha, "feature")
@@ -430,4 +435,47 @@ func TestAPullRequestShowsTheNewestCommitWhenAnOlderOneIsJudgedAgain(t *testing.
 	assert.Equal(t, rerunOfB, detail.CaseFileID, "the same commit judged again does change it")
 	require.NotNil(t, detail.GateResult)
 	assert.True(t, detail.GateResult.Passed)
+}
+
+func TestAProjectIsListedAndFiledByItsKeyThroughTheRealProjectContext(t *testing.T) {
+	world := setup(t)
+	project := world.project(t, "alpha")
+	other := world.project(t, "beta")
+	world.pleading(t, project, 1, "sha-1")
+	world.pleading(t, other, 2, "sha-2")
+	world.caseFile(t, project, "sha-3", epoch, true, true)
+	filer := pleadingfile.NewHandler(pleadingpostgres.NewRepository(world.db),
+		casefilejudgedruns.New(latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(world.db))), world.projects)
+	command, err := pleadingfile.NewCommandByKey(testTenant.String(), "alpha", 3, "Add login", "alice", "feature", "main", "sha-3", "feature")
+	require.NoError(t, err)
+
+	filed, err := filer.Execute(context.Background(), command)
+	require.NoError(t, err)
+	query, err := pleadinglist.NewQueryByKey(testTenant.String(), "alpha", 50, 0)
+	require.NoError(t, err)
+	listed, err := world.list.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.True(t, filed.Created)
+	numbers := make([]int, 0, len(listed.Items))
+	for _, item := range listed.Items {
+		numbers = append(numbers, item.Number)
+		assert.Equal(t, project.ID().String(), item.ProjectID)
+	}
+	assert.ElementsMatch(t, []int{1, 3}, numbers)
+}
+
+func TestAKeyOfAProjectThatDoesNotExistIsNotFoundWhenListingOrFiling(t *testing.T) {
+	world := setup(t)
+	query, err := pleadinglist.NewQueryByKey(testTenant.String(), "missing", 50, 0)
+	require.NoError(t, err)
+	_, err = world.list.Execute(context.Background(), query)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+
+	filer := pleadingfile.NewHandler(pleadingpostgres.NewRepository(world.db),
+		casefilejudgedruns.New(latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(world.db))), world.projects)
+	command, err := pleadingfile.NewCommandByKey(testTenant.String(), "missing", 1, "Add login", "alice", "feature", "main", "sha-1", "feature")
+	require.NoError(t, err)
+	_, err = filer.Execute(context.Background(), command)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 }

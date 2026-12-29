@@ -128,7 +128,7 @@ func TestRegisterSaysAFileThatCannotBeLoadedInTheWordsOfTheFile(t *testing.T) {
 	_, err := realRegistrar().Register(context.Background(), declaredworkspace.Request{Workspace: t.TempDir(), ConfigPath: config})
 
 	require.Error(t, err)
-	assert.Equal(t, `load workspace: parse gavel config: projects[0] "web": pattern: invalid project: targetPattern must be a valid Bazel pattern (e.g. //pkg/...)`, err.Error())
+	assert.Equal(t, `load workspace: parse gavel config: projects[0] "web": pattern: invalid project: target_pattern must be a valid Bazel pattern (e.g. //pkg/...)`, err.Error())
 }
 
 func TestRegisterSaysAProjectThatCannotBeRegisteredInTheWordsOfTheRegistry(t *testing.T) {
@@ -221,4 +221,13 @@ func TestRegisterRefusesAServerGivenThatIsNotAnAddressInItsOwnWords(t *testing.T
 
 	require.Error(t, err)
 	assert.EqualError(t, err, `load workspace: --server: invalid server: the address "localhost:8080" must start with http:// or https://`)
+}
+
+func TestRegisterSaysAProjectNotDeclaredWithoutTheNamesOfTheQuery(t *testing.T) {
+	config := writeConfig(t, "name: m\nprojects:\n  - name: backend\n    pattern: //backend/...\n")
+
+	_, err := realRegistrar().Register(context.Background(), declaredworkspace.Request{Workspace: t.TempDir(), ConfigPath: config, Project: "nope"})
+
+	require.Error(t, err)
+	assert.Equal(t, `project "nope" is not declared; the declared projects are: backend`, err.Error())
 }

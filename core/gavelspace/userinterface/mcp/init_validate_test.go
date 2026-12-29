@@ -1,75 +1,160 @@
-package mcp
+package mcp_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
-func TestRunInit_Success(t *testing.T) {
+func TestInit_Success(t *testing.T) {
 	cli := fakeCLI(t, "Gavel initialized successfully.")
 
-	result, err := runInit(context.Background(), cli, InitInput{From: "gavel.yaml"})
+	text, isError := call(t, cli, "gavel_init", map[string]any{"from": "gavel.yaml"})
 
-	require.NoError(t, err)
-	assert.Contains(t, result, "initialized")
+	require.False(t, isError, text)
+	assert.Contains(t, text, "initialized")
 }
 
-func TestRunInit_Failure(t *testing.T) {
+func TestInit_Failure(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, "missing gavel.yaml", 1)
 
-	result, err := runInit(context.Background(), cli, InitInput{From: "missing.yaml"})
+	text, isError := call(t, cli, "gavel_init", map[string]any{"from": "missing.yaml"})
 
-	require.NoError(t, err)
-	assert.Contains(t, result, "failed")
-	assert.Contains(t, result, "missing gavel.yaml")
+	require.True(t, isError)
+	assert.Contains(t, text, "gavel init failed")
+	assert.Contains(t, text, "missing gavel.yaml")
 }
 
-func TestRunValidate_Valid(t *testing.T) {
+func TestInit_TheReasonOfTheCLIReachesTheToolAsAnError(t *testing.T) {
+	text, isError := call(t, failingCLI(t), "gavel_init", map[string]any{"from": "x.yaml"})
+
+	require.True(t, isError)
+	assert.Contains(t, text, "gavel init failed")
+	assert.Contains(t, text, "command failed")
+}
+
+func TestValidate_Valid(t *testing.T) {
 	cli := fakeCLI(t, "VALID  Gavel structure is valid")
 
-	result, err := runValidate(context.Background(), cli, ValidateInput{})
+	text, isError := call(t, cli, "gavel_validate", nil)
 
-	require.NoError(t, err)
-	assert.Equal(t, "VALID  Gavel structure is valid", result)
+	require.False(t, isError, text)
+	assert.Equal(t, "VALID  Gavel structure is valid", text)
 }
 
-func TestRunValidate_Invalid(t *testing.T) {
+func TestValidate_Invalid(t *testing.T) {
 	cli := fakeCLIWithExitCode(t, "INVALID  Gavel structure has issues\n  · missing .bazelrc include\n\nCorrect it by hand: gavel init does not rewrite it.", 1)
 
-	result, err := runValidate(context.Background(), cli, ValidateInput{})
+	text, isError := call(t, cli, "gavel_validate", nil)
 
-	require.NoError(t, err)
-	assert.Equal(t, "INVALID  Gavel structure has issues\n  · missing .bazelrc include\n\nCorrect it by hand: gavel init does not rewrite it.", result)
-	assert.NotContains(t, result, "Run `gavel init` to fix")
+	require.False(t, isError, text)
+	assert.Equal(t, "INVALID  Gavel structure has issues\n  · missing .bazelrc include\n\nCorrect it by hand: gavel init does not rewrite it.", text)
+	assert.NotContains(t, text, "Run `gavel init` to fix")
 }
 
-func TestRunInit_CLIError(t *testing.T) {
-	cli := failingCLI(t)
-	_, err := runInit(context.Background(), cli, InitInput{From: "gavel.yaml"})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "execute gavel init")
+func TestValidate_CLIError(t *testing.T) {
+	text, isError := call(t, failingCLI(t), "gavel_validate", nil)
+
+	require.True(t, isError)
+	assert.Contains(t, text, "gavel validate failed")
+	assert.Contains(t, text, "command failed")
 }
 
-func TestRunInit_WithGavelspace(t *testing.T) {
+func TestInit_WithGavelspace(t *testing.T) {
 	cli := fakeCLI(t, "Initialized.")
-	result, err := runInit(context.Background(), cli, InitInput{From: "gavel.yaml", Gavelspace: t.TempDir()})
-	require.NoError(t, err)
-	assert.Contains(t, result, "Initialized")
+
+	text, isError := call(t, cli, "gavel_init", map[string]any{"from": "gavel.yaml", "gavelspace": t.TempDir()})
+
+	require.False(t, isError, text)
+	assert.Contains(t, text, "Initialized")
 }
 
-func TestRunValidate_CLIError(t *testing.T) {
-	cli := failingCLI(t)
-	_, err := runValidate(context.Background(), cli, ValidateInput{})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "execute gavel validate")
-}
-
-func TestRunValidate_WithGavelspace(t *testing.T) {
+func TestValidate_WithGavelspace(t *testing.T) {
 	cli := fakeCLI(t, "all checks passed")
-	result, err := runValidate(context.Background(), cli, ValidateInput{Gavelspace: t.TempDir()})
+
+	text, isError := call(t, cli, "gavel_validate", map[string]any{"gavelspace": t.TempDir()})
+
+	require.False(t, isError, text)
+	assert.Equal(t, "all checks passed", text)
+}
+
+func TestInit_ReappliesTheFileAskedForInPlaceWhenItIsNotTheDefaultOne(t *testing.T) {
+	text, isError := call(t, echoingCLI(t), "gavel_init", map[string]any{"from": "gavel.yaml", "config": "gavel.yaml"})
+
+	require.False(t, isError, text)
+	assert.Equal(t, "init --from gavel.yaml --force --config gavel.yaml", text)
+}
+
+func TestInit_WithoutAConfigWritesTheDefaultFile(t *testing.T) {
+	text, isError := call(t, echoingCLI(t), "gavel_init", map[string]any{"from": "ci/gavel.yaml"})
+
+	require.False(t, isError, text)
+	assert.Equal(t, "init --from ci/gavel.yaml --force", text)
+}
+
+func TestInitDescription_SaysWhichFileItReplacesAndWhatElseItMayCreate(t *testing.T) {
+	tools, err := sessionOver(t, fakeCLI(t, "")).ListTools(context.Background(), nil)
 	require.NoError(t, err)
-	assert.Equal(t, "all checks passed", result)
+
+	var description string
+	for _, tool := range tools.Tools {
+		if tool.Name == "gavel_init" {
+			description = tool.Description
+		}
+	}
+
+	assert.Contains(t, description, "replaces .gavel/gavel.yaml")
+	assert.Contains(t, description, "config")
+	assert.Contains(t, description, ".gavel/architecture.yml")
+}
+
+func argumentsGiven(t *testing.T, arguments map[string]any) []string {
+	t.Helper()
+	dir := t.TempDir()
+	record := filepath.Join(dir, "arguments")
+	script := filepath.Join(dir, "fake-gavel")
+	body := "#!/bin/sh\nfor argument in \"$@\"; do printf '[%s]\\n' \"$argument\" >> " + record + "; done\n"
+	require.NoError(t, os.WriteFile(script, []byte(body), 0o755))
+
+	text, isError := call(t, executor.NewWithBinary(script, dir), "gavel_init", arguments)
+
+	require.False(t, isError, text)
+	data, err := os.ReadFile(record)
+	require.NoError(t, err)
+	return strings.Split(strings.TrimSpace(string(data)), "\n")
+}
+
+func TestInit_AConfigGivenEmptyReachesTheCLIAsGivenSoItIsRefused(t *testing.T) {
+	given := argumentsGiven(t, map[string]any{"from": "gavel.yaml", "config": ""})
+
+	assert.Equal(t, []string{"[init]", "[--from]", "[gavel.yaml]", "[--force]", "[--config]", "[]"}, given)
+}
+
+func TestInit_WithoutConfigNoConfigFlagIsPassed(t *testing.T) {
+	given := argumentsGiven(t, map[string]any{"from": "gavel.yaml"})
+
+	assert.Equal(t, []string{"[init]", "[--from]", "[gavel.yaml]", "[--force]"}, given)
+}
+
+func TestInit_ARelativeFromIsReadInTheWorkspaceBazelRunWasStartedFrom(t *testing.T) {
+	workspace := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "gavel.yaml"), []byte("name: here"), 0o644))
+	t.Setenv("BUILD_WORKSPACE_DIRECTORY", workspace)
+	t.Chdir(t.TempDir())
+	scriptDir := t.TempDir()
+	script := filepath.Join(scriptDir, "reading-gavel")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\ncat \"$3\"\n"), 0o755))
+
+	text, isError := call(t, executor.NewWithBinary(script, ""), "gavel_init", map[string]any{"from": ".gavel/gavel.yaml"})
+
+	require.False(t, isError, text)
+	assert.Equal(t, "name: here", text)
 }

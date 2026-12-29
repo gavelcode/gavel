@@ -11,7 +11,6 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
-	"github.com/usegavel/gavel/core/casefile/application/checkgavelspace"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
@@ -20,7 +19,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	"github.com/usegavel/gavel/core/casefile/application/projectids"
 	"github.com/usegavel/gavel/core/platform/application/apperr"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
@@ -36,9 +34,7 @@ type Deps struct {
 	CreateCaseFile   *createcasefile.Handler
 	IngestEvidence   *ingestevidence.Handler
 	FinalizeCaseFile *finalize.Handler
-	GavelspaceCheck  *checkgavelspace.Handler
 	Logger           *slog.Logger
-	ProjectIDs       projectids.ProjectIDs
 	Now              func() time.Time
 }
 
@@ -61,7 +57,10 @@ func (h *Handler) ListCaseFiles(ctx context.Context, req gen.ListCaseFilesReques
 	if !ok {
 		return gen.ListCaseFiles401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
+	}
 	projectID := ""
 	if req.Params.ProjectId != nil {
 		projectID = req.Params.ProjectId.String()
@@ -75,11 +74,11 @@ func (h *Handler) ListCaseFiles(ctx context.Context, req gen.ListCaseFilesReques
 	}
 	q, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectID: projectID, Gavelspace: gavelspace, Branch: httpx.Deref(req.Params.Branch), OnlyState: req.Params.OnlyState != nil && *req.Params.OnlyState}, limit, offset)
 	if err != nil {
-		return gen.ListCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.ListCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	res, err := h.deps.ListCaseFiles.Execute(ctx, q)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the case files: %w", err)
 	}
 	items := make([]gen.CaseFile, 0, len(res.Items))
 	for _, c := range res.Items {
@@ -95,14 +94,14 @@ func (h *Handler) GetCaseFile(ctx context.Context, req gen.GetCaseFileRequestObj
 	}
 	q, err := casefileget.NewQuery(principal.TenantID, req.Id.String())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("ask for case file %s: %w", req.Id, err)
 	}
 	detail, err := h.deps.GetCaseFile.Execute(ctx, q)
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.GetCaseFile404JSONResponse{NotFoundJSONResponse: httpx.NotFound("case file not found")}, nil
 		}
-		return nil, err
+		return nil, fmt.Errorf("get case file %s: %w", req.Id, err)
 	}
 	return gen.GetCaseFile200JSONResponse(caseFileDetailFrom(detail)), nil
 }
@@ -119,7 +118,10 @@ func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestO
 	if !ok {
 		return gen.ListFindings401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListFindings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
+	}
 
 	criteria := findinglist.Criteria{
 		Tool:        httpx.Deref(req.Params.Tool),
@@ -138,14 +140,14 @@ func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestO
 
 	query, err := findinglist.NewQuery(principal.TenantID, criteria, limit, offset)
 	if errors.Is(err, findinglist.ErrInvalidQuery) {
-		return gen.ListFindings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.ListFindings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("ask for the findings: %w", err)
 	}
 	res, err := h.deps.ListFindings.Execute(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the findings: %w", err)
 	}
 	items := make([]gen.Finding, 0, len(res.Items))
 	for _, f := range res.Items {
@@ -159,21 +161,23 @@ func (h *Handler) ListProjectCaseFiles(ctx context.Context, req gen.ListProjectC
 	if !ok {
 		return gen.ListProjectCaseFiles401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListProjectCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
+	}
+	query, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectKey: string(req.Key), Branch: httpx.Deref(req.Params.Branch), OnlyState: req.Params.OnlyState != nil && *req.Params.OnlyState}, limit, offset)
+	if apperr.Of(err) == apperr.NotFound {
+		return gen.ListProjectCaseFiles404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("ask for the case files of project %s: %w", req.Key, err)
+	}
+	res, err := h.deps.ListCaseFiles.Execute(ctx, query)
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.ListProjectCaseFiles404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		}
-		return nil, err
-	}
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
-	q, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectID: projectID, Branch: httpx.Deref(req.Params.Branch), OnlyState: req.Params.OnlyState != nil && *req.Params.OnlyState}, limit, offset)
-	if err != nil {
-		return nil, err
-	}
-	res, err := h.deps.ListCaseFiles.Execute(ctx, q)
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the case files of project %s: %w", req.Key, err)
 	}
 	items := make([]gen.CaseFile, 0, len(res.Items))
 	for _, c := range res.Items {
@@ -187,42 +191,36 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 	if !ok {
 		return gen.GetProjectBaseline401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
-	if err != nil {
-		if apperr.Of(err) == apperr.NotFound {
-			return gen.GetProjectBaseline404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
-		}
-		return nil, err
-	}
-	branch := ""
-	if req.Params.Branch != nil {
-		branch = *req.Params.Branch
-	}
+	var opts []getbaseline.Option
 	if req.Params.Gavelspace != nil {
-		if err := h.checkGavelspace(ctx, principal.TenantID, projectID, *req.Params.Gavelspace); err != nil {
-			if reason, conflict := conflictOf(err); conflict {
-				return gen.GetProjectBaseline409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
-			}
-			return nil, fmt.Errorf("read the baseline of the project: %w", err)
-		}
+		opts = append(opts, getbaseline.WithGavelspace(*req.Params.Gavelspace))
 	}
-	q, err := getbaseline.NewQuery(principal.TenantID, projectID, branch)
+	query, err := getbaseline.NewQueryByKey(principal.TenantID, string(req.Key), httpx.Deref(req.Params.Branch), opts...)
+	if apperr.Of(err) == apperr.NotFound {
+		return gen.GetProjectBaseline404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the baseline of the project: %w", err)
 	}
-	res, err := h.deps.GetBaseline.Execute(ctx, q)
+	res, err := h.deps.GetBaseline.Execute(ctx, query)
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.GetProjectBaseline404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+		}
+		if reason, conflict := conflictOf(err); conflict {
+			return gen.GetProjectBaseline409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
 		}
 		return nil, fmt.Errorf("get the baseline of the project: %w", err)
 	}
 	return gen.GetProjectBaseline200JSONResponse{
+		Branch:                optionalText(res.Branch),
 		Fingerprints:          res.Fingerprints,
 		FingerprintsBySubtype: &res.FingerprintsBySubtype,
 		ArchitectureIds:       res.ArchIDs,
 		ArchitectureKnown:     &res.ArchKnown,
 		CoveragePercent:       res.CoveragePercent,
+		CoverageScope:         coverageScopeOf(res.CoverageScope),
+		CoverageHasFiles:      &res.CoverageHasFiles,
 		HasPrevious:           res.HasPrevious,
 		FindingOrigins:        findingOriginsOf(res.FindingOrigins),
 		ViolationOrigins:      violationOriginsOf(res.ViolationOrigins),
@@ -240,7 +238,7 @@ func (h *Handler) GetFindingsHistory(ctx context.Context, req gen.GetFindingsHis
 	}
 	query, err := findingshistory.NewQuery(principal.TenantID, req.Params.Gavelspace, days)
 	if errors.Is(err, findingshistory.ErrInvalidQuery) {
-		return gen.GetFindingsHistory400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.GetFindingsHistory400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("findings history query: %w", err)
@@ -251,26 +249,33 @@ func (h *Handler) GetFindingsHistory(ctx context.Context, req gen.GetFindingsHis
 	}
 	items := make([]gen.FindingsDay, 0, len(res.Items))
 	for _, day := range res.Items {
-		items = append(items, gen.FindingsDay{Day: openapi_types.Date{Time: day.Date}, TotalFindings: day.TotalFindings})
+		items = append(items, gen.FindingsDay{Day: openapi_types.Date{Time: day.Date}, TotalFindings: day.TotalFindings, FormerBranches: formerBranchesOf(day.FormerBranches)})
 	}
 	return gen.GetFindingsHistory200JSONResponse{Items: items}, nil
-}
-
-func (h *Handler) checkGavelspace(ctx context.Context, tenantID, projectID, gavelspace string) error {
-	if h.deps.GavelspaceCheck == nil {
-		return errors.New("the gavelspace of the run cannot be checked: no gavelspace check is wired")
-	}
-	query, err := checkgavelspace.NewQuery(tenantID, projectID, gavelspace)
-	if err != nil {
-		return fmt.Errorf("gavelspace of the run: %w", err)
-	}
-	if err := h.deps.GavelspaceCheck.Execute(ctx, query); err != nil {
-		return fmt.Errorf("check the gavelspace of the run: %w", err)
-	}
-	return nil
 }
 
 func conflictOf(err error) (string, bool) {
 	kind, reason, classified := apperr.ReasonOf(err)
 	return reason, classified && kind == apperr.Conflict
+}
+
+func optionalText(text string) *string {
+	if text == "" {
+		return nil
+	}
+	return &text
+}
+
+func coverageScopeOf(scope *getbaseline.CoverageScope) *struct {
+	Excludes *[]string `json:"excludes,omitempty"`
+	Pattern  string    `json:"pattern"`
+} {
+	if scope == nil {
+		return nil
+	}
+	excludes := append([]string{}, scope.Excludes...)
+	return &struct {
+		Excludes *[]string `json:"excludes,omitempty"`
+		Pattern  string    `json:"pattern"`
+	}{Excludes: &excludes, Pattern: scope.Pattern}
 }

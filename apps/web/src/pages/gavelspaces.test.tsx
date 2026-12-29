@@ -77,6 +77,15 @@ describe("GavelspacesPage", () => {
   });
 });
 
+describe("GavelspacesPage — the cards are links", () => {
+  it("each gavelspace is a real link that can be opened in a new tab", async () => {
+    renderApp(<GavelspacesPage />);
+    const link = await screen.findByRole("link", { name: /acme-corp/ });
+    expect(link).toHaveAttribute("href", "/gavelspaces/acme-corp");
+    expect(link.tagName).toBe("A");
+  });
+});
+
 describe("GavelspacesPage — pagination", () => {
   it("reads every gavelspace with Load more", async () => {
     const user = userEvent.setup();

@@ -17,7 +17,7 @@ func NewCaseFileID(value uuid.UUID) CaseFileID {
 func ParseCaseFileID(s string) (CaseFileID, error) {
 	parsedUUID, err := uuid.Parse(s)
 	if err != nil {
-		return CaseFileID{}, fmt.Errorf("%w: %v", ErrInvalidCaseFile, err)
+		return CaseFileID{}, fmt.Errorf("%w: %w", ErrInvalidCaseFile, err)
 	}
 	if parsedUUID == uuid.Nil {
 		return CaseFileID{}, fmt.Errorf("%w: id must not be nil uuid", ErrInvalidCaseFile)

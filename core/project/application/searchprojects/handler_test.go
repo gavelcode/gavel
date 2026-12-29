@@ -24,7 +24,7 @@ type fakeFinder struct {
 	calls    int
 }
 
-func (f *fakeFinder) Find(_ context.Context, tenantID tenant.TenantID, text string, limit int) ([]searchprojects.Match, error) {
+func (f *fakeFinder) FindOrderedByName(_ context.Context, tenantID tenant.TenantID, text string, limit int) ([]searchprojects.Match, error) {
 	f.calls++
 	f.tenantID, f.text, f.limit = tenantID, text, limit
 	return f.matches, f.err

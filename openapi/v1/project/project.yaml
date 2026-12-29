@@ -14,8 +14,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProjectList'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
     post:
       summary: Create a project (admin only)
       description: |
@@ -37,6 +41,8 @@ paths:
                 $ref: '#/components/schemas/CreatedProject'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -64,8 +70,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProjectDetail'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
 
@@ -95,6 +105,8 @@ paths:
           description: Quality gate set.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -126,6 +138,8 @@ paths:
           description: Quality gate updated.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -162,6 +176,8 @@ paths:
           description: Default branch updated.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -196,6 +212,8 @@ paths:
           description: Languages updated.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -223,7 +241,7 @@ components:
     Project:
       description: Project summary as returned in lists.
       type: object
-      required: [id, key, name, default_branch, latest_verdict, total_findings, created_at]
+      required: [id, key, name, default_branch, latest_verdict, judged_by_gate, total_findings, created_at]
       properties:
         id:
           type: string
@@ -234,11 +252,28 @@ components:
           type: string
         default_branch:
           type: string
+        analysed_branch:
+          type: string
+          description: |
+            The branch `latest_verdict` and `total_findings` are about, only
+            when it is not `default_branch`: after a change of default branch
+            the former one stands in until the new one has a run. Absent when
+            they are about `default_branch`.
         latest_verdict:
           type: string
+        judged_by_gate:
+          type: boolean
+          description: >-
+            True when a quality gate judged the run that `latest_verdict` is
+            about. False when it was not judged by one (no gate, or no run yet):
+            `latest_verdict` `pass` then says nothing of its quality.
         total_findings:
           type: integer
           format: int32
+          nullable: true
+          description: |
+            Null when the last judged run did not look for findings. A project
+            never analysed answers 0.
         created_at:
           type: string
           format: date-time
@@ -251,6 +286,7 @@ components:
         - name
         - default_branch
         - latest_verdict
+        - judged_by_gate
         - total_findings
         - created_at
         - target_pattern
@@ -268,11 +304,28 @@ components:
           type: string
         default_branch:
           type: string
+        analysed_branch:
+          type: string
+          description: |
+            The branch `latest_verdict` and `total_findings` are about, only
+            when it is not `default_branch`: after a change of default branch
+            the former one stands in until the new one has a run. Absent when
+            they are about `default_branch`.
         latest_verdict:
           type: string
+        judged_by_gate:
+          type: boolean
+          description: >-
+            True when a quality gate judged the run that `latest_verdict` is
+            about. False when it was not judged by one (no gate, or no run yet):
+            `latest_verdict` `pass` then says nothing of its quality.
         total_findings:
           type: integer
           format: int32
+          nullable: true
+          description: |
+            Null when the last judged run did not look for findings. A project
+            never analysed answers 0.
         created_at:
           type: string
           format: date-time
@@ -296,9 +349,11 @@ components:
             false. It is not the same as having rules.
         severity_counts:
           type: object
+          nullable: true
           additionalProperties:
             type: integer
             format: int32
+          description: Null when the last judged run did not look for findings.
 
     ProjectRuleView:
       description: |

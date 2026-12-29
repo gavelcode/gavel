@@ -4,16 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
-	"path"
 	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 )
-
-const defaultTestSizeFilters = "small,medium"
 
 var (
 	ErrCoverageTestsFailed = errors.New("tests failed during the coverage run")
@@ -39,7 +35,6 @@ type AnalysisConfig struct {
 	TestTagFilters        string
 	BazelConfigs          []string
 	InstrumentationFilter string
-	Log                   *slog.Logger
 }
 
 type TestOutcome int
@@ -57,31 +52,29 @@ type AnalysisResult struct {
 	CoverageData    []byte
 	CoverageWarning error
 	BuildWarning    error
+	FailedTests     []string
 }
 
-func RunAnalysis(ctx context.Context, config AnalysisConfig) (*AnalysisResult, error) {
-	return runAnalysis(ctx, &ExecRunner{}, config)
-}
-
-func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) (*AnalysisResult, error) {
-	bepPath, cleanup, err := newBuildEventFile("gavel-analysis-")
+func (b *Bazel) RunAnalysis(ctx context.Context, config AnalysisConfig) (*AnalysisResult, error) {
+	cmd := b.runner
+	bepPath, err := newBuildEventFile("gavel-analysis-")
 	if err != nil {
 		return nil, err
 	}
-	defer cleanup()
+	defer b.removeScratch(ctx, bepPath)
 
-	args, err := buildBazelArgs(config, bepPath)
-	if err != nil {
-		return nil, err
-	}
+	args := buildBazelArgs(config, bepPath)
 
 	stdout, stderr, runErr := cmd.Run(ctx, config.Workspace, "bazel", args...)
 	output := string(stdout) + string(stderr)
+	if runErr != nil && ctx.Err() != nil {
+		return nil, runFailure(ctx, config, args, runErr, output, buildFailures{})
+	}
 
 	reported, err := submissionFiles(bepPath)
 	if err != nil {
 		if runErr != nil {
-			return nil, fmt.Errorf("analysis: bazel %s: %w\n%s", strings.Join(args, " "), runErr, output)
+			return nil, runFailure(ctx, config, args, runErr, output, buildFailures{})
 		}
 		return nil, err
 	}
@@ -91,7 +84,11 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 		return nil, fmt.Errorf("collect sarif: %w", err)
 	}
 
-	result := &AnalysisResult{SARIFFiles: sarifFiles}
+	failures, err := readBuildFailures(bepPath)
+	if err != nil {
+		return nil, err
+	}
+	result := &AnalysisResult{SARIFFiles: sarifFiles, FailedTests: failures.tests}
 
 	if config.IncludeCoverage {
 		result.CoverageData, result.CoverageWarning = collectCoverage(ctx, cmd, config, bepPath, runErr, output)
@@ -102,17 +99,21 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 		return result, nil
 	}
 
-	if config.IncludeCoverage && buildFailed(runErr) {
-		result.BuildWarning = fmt.Errorf("bazel build had failures (partial results collected): %w", runErr)
+	if runErr != nil && failures.noTargets && len(sarifFiles) == 0 && result.CoverageData == nil {
+		return nil, runFailure(ctx, config, args, runErr, output, failures)
+	}
+
+	if buildFailed(runErr) && (config.IncludeCoverage || len(failures.targets) > 0 || len(failures.problems) > 0) {
+		result.BuildWarning = BuildFailedError{Targets: failures.targets, Problems: failures.problems, Cause: runErr}
 		return result, nil
 	}
 
 	if runErr != nil && len(sarifFiles) == 0 && result.CoverageData == nil {
-		return nil, fmt.Errorf("analysis: bazel %s: %w\n%s", strings.Join(args, " "), runErr, output)
+		return nil, runFailure(ctx, config, args, runErr, output, failures)
 	}
 
 	if runErr != nil {
-		result.BuildWarning = fmt.Errorf("bazel build had failures (partial results collected): %w", runErr)
+		result.BuildWarning = BuildFailedError{Targets: failures.targets, Problems: failures.problems, Cause: runErr}
 	}
 
 	return result, nil
@@ -153,7 +154,7 @@ func coverageFailureKind(runErr error) error {
 	return nil
 }
 
-func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
+func buildBazelArgs(config AnalysisConfig, bepPath string) []string {
 	var args []string
 	if config.IncludeCoverage {
 		args = append(args, "coverage")
@@ -161,11 +162,8 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 		args = append(args, "build")
 	}
 
-	configArgs, err := bazelConfigArgs(config.BazelConfigs)
-	if err != nil {
-		return nil, err
-	}
-	args = append(args, configArgs...)
+	args = append(args, bazelConfigArgs(config.BazelConfigs)...)
+	args = append(args, plainText...)
 	if config.IncludeCoverage {
 		args = append(args, "--ui_event_filters=+info")
 	}
@@ -188,12 +186,10 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 	}
 
 	if config.IncludeCoverage {
-		sizeFilters := config.TestSizeFilters
-		if sizeFilters == "" {
-			sizeFilters = defaultTestSizeFilters
+		if config.TestSizeFilters != "" {
+			args = append(args, "--test_size_filters="+config.TestSizeFilters)
 		}
 		args = append(args,
-			"--test_size_filters="+sizeFilters,
 			"--local_resources="+coverageRAMBudget,
 			"--platform_suffix="+coveragePlatformSuffix,
 			"--combined_report=lcov",
@@ -208,90 +204,20 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 
 	args = append(args, "--")
 	args = append(args, config.Targets...)
-	return args, nil
+	return args
 }
 
-func bazelConfigArgs(names []string) ([]string, error) {
+func bazelConfigArgs(names []string) []string {
 	args := make([]string, 0, len(names))
 	for _, name := range names {
-		if err := validateBazelConfigName(name); err != nil {
-			return nil, err
-		}
 		args = append(args, "--config="+name)
 	}
-	return args, nil
-}
-
-func validateBazelConfigName(name string) error {
-	if name == "" {
-		return fmt.Errorf("bazel_config: config name must not be empty")
-	}
-	if strings.ContainsAny(name, " \t\n=") {
-		return fmt.Errorf("bazel_config: invalid config name %q: must not contain whitespace or '='", name)
-	}
-	if strings.HasPrefix(name, "-") {
-		return fmt.Errorf("bazel_config: invalid config name %q: must not start with '-'", name)
-	}
-	return nil
-}
-
-type targetScope struct {
-	pkg      string
-	name     string
-	negative bool
-}
-
-func parseTargetScope(target string) (targetScope, bool) {
-	scope := targetScope{}
-	if strings.HasPrefix(target, "-") {
-		scope.negative = true
-		target = target[1:]
-	}
-	target = strings.TrimPrefix(target, "@")
-	if !strings.HasPrefix(target, "//") {
-		return targetScope{}, false
-	}
-	target = strings.TrimPrefix(target, "//")
-	beforeLabel, label, hasLabel := strings.Cut(target, ":")
-	recursive := strings.HasSuffix(beforeLabel, "...")
-	pkg := extractPackagePath("//" + target)
-	scope.pkg = pkg
-	switch {
-	case recursive:
-	case !hasLabel:
-		scope.name = path.Base(pkg)
-		if pkg == "" {
-			scope.name = ""
-		}
-	case label == "all" || label == "*" || label == "all-targets" || label == "":
-	default:
-		scope.name = label
-	}
-	return scope, true
-}
-
-func parseTargetScopes(targets []string) (include, exclude []targetScope) {
-	for _, target := range targets {
-		scope, ok := parseTargetScope(target)
-		if !ok {
-			continue
-		}
-		if scope.negative {
-			exclude = append(exclude, scope)
-		} else {
-			include = append(include, scope)
-		}
-	}
-	return include, exclude
+	return args
 }
 
 func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[string][]SARIFFile, error) {
-	include, _ := parseTargetScopes(config.Targets)
 	result := make(map[string][]SARIFFile)
 	for _, file := range reported {
-		if !inTargetScope(file.name, include) {
-			continue
-		}
 		owners := ownersOfReport(file, config.Aspects)
 		if len(owners) == 0 {
 			continue
@@ -310,7 +236,7 @@ func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[s
 func ownersOfReport(file reportedFile, aspects []catalog.Aspect) []catalog.Aspect {
 	var named []catalog.Aspect
 	for _, asp := range aspects {
-		if slices.Contains(file.aspects, asp.Name) {
+		if file.belongsTo(reportingName(asp), sarifSuffix(asp)) {
 			named = append(named, asp)
 		}
 	}
@@ -320,8 +246,22 @@ func ownersOfReport(file reportedFile, aspects []catalog.Aspect) []catalog.Aspec
 	return longestSuffixOwners(file.name, aspects)
 }
 
+func (f reportedFile) belongsTo(aspectName, suffix string) bool {
+	if !strings.HasSuffix(f.name, suffix) {
+		return false
+	}
+	return len(f.aspects) == 0 || slices.Contains(f.aspects, aspectName)
+}
+
+func reportingName(asp catalog.Aspect) string {
+	if name := aspectNameOf(asp.Path); name != "" {
+		return name
+	}
+	return asp.Name
+}
+
 func longestSuffixOwners(name string, aspects []catalog.Aspect) []catalog.Aspect {
-	var owners []catalog.Aspect
+	owners := make([]catalog.Aspect, 0, len(aspects))
 	longest := 0
 	for _, asp := range aspects {
 		suffix := sarifSuffix(asp)
@@ -331,7 +271,7 @@ func longestSuffixOwners(name string, aspects []catalog.Aspect) []catalog.Aspect
 		switch {
 		case len(suffix) > longest:
 			longest = len(suffix)
-			owners = []catalog.Aspect{asp}
+			owners = append(owners[:0], asp)
 		case len(suffix) == longest:
 			owners = append(owners, asp)
 		}
@@ -344,28 +284,6 @@ func sarifSuffix(asp catalog.Aspect) string {
 		return ".sarif"
 	}
 	return asp.SARIFSuffix
-}
-
-func inTargetScope(name string, include []targetScope) bool {
-	if len(include) == 0 {
-		return true
-	}
-	for _, scope := range include {
-		if scope.pkg == "" || strings.HasPrefix(name, scope.pkg+"/") {
-			return true
-		}
-	}
-	return false
-}
-
-func extractPackagePath(target string) string {
-	target = strings.TrimPrefix(target, "//")
-	if idx := strings.LastIndex(target, ":"); idx >= 0 {
-		target = target[:idx]
-	}
-	target = strings.TrimSuffix(target, "...")
-	target = strings.TrimSuffix(target, "/")
-	return target
 }
 
 func SARIFReportsFromResult(result *AnalysisResult, aspects []catalog.Aspect) []SARIFReport {

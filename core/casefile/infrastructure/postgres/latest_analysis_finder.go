@@ -27,17 +27,34 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 		return analyses, nil
 	}
 
-	args := make([]any, 0, 2*len(followed)+1)
-	args = append(args, tenantID.UUID())
-	conditions := make([]string, 0, len(followed))
+	projects := make([]followedProject, 0, len(followed))
 	for _, pair := range followed {
-		conditions = append(conditions, "(c.project_id = ? AND c.branch = ?)")
-		args = append(args, pair.ProjectID().String(), pair.Branch().String())
+		project, err := followedProjectOf(pair.ProjectID(), pair.Branch(), pair.Former())
+		if err != nil {
+			return nil, err
+		}
+		projects = append(projects, project)
+	}
+	shown, err := shownBranchesOf(ctx, f.db, tenantID, projects)
+	if err != nil {
+		return nil, err
+	}
+	if len(shown) == 0 {
+		return analyses, nil
+	}
+	args := make([]any, 0, 2*len(shown)+1)
+	args = append(args, tenantID.UUID())
+	conditions := make([]string, 0, len(shown))
+	for _, project := range projects {
+		if found, ok := shown[project.projectID.String()]; ok {
+			conditions = append(conditions, "(c.project_id = ? AND c.branch = ?)")
+			args = append(args, project.projectID.String(), found.Branch().String())
+		}
 	}
 
 	rows, err := f.db.QueryContext(ctx, `
 		WITH latest AS (
-		    SELECT c.id, c.project_id, c.verdict_outcome, c.total_findings,
+		    SELECT c.id, c.project_id, c.verdict_outcome, c.total_findings, `+rulingSubtypesOf("c")+` AS ruling_subtypes,
 		           ROW_NUMBER() OVER (
 		               PARTITION BY c.project_id
 		               ORDER BY `+newestSeenCommitFirst("c")+`
@@ -45,11 +62,11 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 		    FROM casefiles c
 		    WHERE c.tenant_id = ? AND `+runThatIsTheStateOfTheProject+` AND (`+strings.Join(conditions, " OR ")+`)
 		)
-		SELECT l.project_id, l.verdict_outcome, l.total_findings, f.severity, COUNT(f.id)
+		SELECT l.project_id, l.verdict_outcome, l.total_findings, l.ruling_subtypes, f.severity, COUNT(f.id)
 		FROM latest l
-		LEFT JOIN findings f ON f.casefile_id = l.id AND `+worstReportOfEachFingerprint+`
+		LEFT JOIN findings f ON f.casefile_id = l.id AND `+reportThatStands+`
 		WHERE l.recency = 1
-		GROUP BY l.project_id, l.verdict_outcome, l.total_findings, f.severity
+		GROUP BY l.project_id, l.verdict_outcome, l.total_findings, l.ruling_subtypes, f.severity
 	`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query latest analyses: %w", err)
@@ -64,19 +81,27 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 		var projectID string
 		var verdict, severity sql.NullString
 		var total sql.NullInt64
+		var rulingSubtypes string
 		var count int
-		if err := rows.Scan(&projectID, &verdict, &total, &severity, &count); err != nil {
+		if err := rows.Scan(&projectID, &verdict, &total, &rulingSubtypes, &severity, &count); err != nil {
 			return nil, fmt.Errorf("scan latest analysis: %w", err)
 		}
 		analysis, seen := analyses[projectID]
 		if !seen {
+			judged, err := judgedByGate(rulingSubtypes)
+			if err != nil {
+				return nil, err
+			}
 			analysis = latestanalyses.Analysis{
+				Branch:         shown[projectID].Branch().String(),
+				StandsIn:       shown[projectID].StandsIn(),
 				Verdict:        verdict.String,
-				TotalFindings:  int(total.Int64),
+				JudgedByGate:   judged,
+				TotalFindings:  findingsCountOf(total),
 				SeverityCounts: make(map[string]int),
 			}
 		}
-		if severity.Valid {
+		if severity.Valid && analysis.TotalFindings != nil {
 			analysis.SeverityCounts[severity.String] = count
 		}
 		analyses[projectID] = analysis

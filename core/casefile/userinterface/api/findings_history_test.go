@@ -33,8 +33,25 @@ func TestGetFindingsHistory_AnswersTheSevenDaysEndingTodayByDefault(t *testing.T
 	require.Len(t, answer.Items, 7)
 	assert.Equal(t, "2026-03-04", answer.Items[0].Day.Format(time.DateOnly))
 	assert.Equal(t, "2026-03-10", answer.Items[6].Day.Format(time.DateOnly))
-	assert.Equal(t, 1, answer.Items[0].TotalFindings)
-	assert.Equal(t, 7, answer.Items[6].TotalFindings)
+	require.NotNil(t, answer.Items[0].TotalFindings)
+	assert.Equal(t, 1, *answer.Items[0].TotalFindings)
+	require.NotNil(t, answer.Items[6].TotalFindings)
+	assert.Equal(t, 7, *answer.Items[6].TotalFindings)
+}
+
+func TestGetFindingsHistory_SaysWhichFormerBranchesStandInOnADay(t *testing.T) {
+	finder := &fakeHistoryFinder{former: map[int][]string{1: {"master"}}}
+
+	resp, err := newHistoryHandler(finder).GetFindingsHistory(authContext(), gen.GetFindingsHistoryRequestObject{
+		Params: gen.GetFindingsHistoryParams{Gavelspace: "core"},
+	})
+
+	require.NoError(t, err)
+	answer, isOK := resp.(gen.GetFindingsHistory200JSONResponse)
+	require.True(t, isOK, "expected 200 response, got %T", resp)
+	assert.Nil(t, answer.Items[0].FormerBranches)
+	require.NotNil(t, answer.Items[1].FormerBranches)
+	assert.Equal(t, []string{"master"}, *answer.Items[1].FormerBranches)
 }
 
 func TestGetFindingsHistory_HonoursTheDaysRequested(t *testing.T) {

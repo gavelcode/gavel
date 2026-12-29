@@ -7,8 +7,10 @@ type ProjectDetail struct {
 	Key                string
 	Name               string
 	DefaultBranch      string
+	AnalysedBranch     string
 	LatestVerdict      string
-	TotalFindings      int
+	JudgedByGate       bool
+	TotalFindings      *int
 	CreatedAt          time.Time
 	TargetPattern      string
 	Languages          []string

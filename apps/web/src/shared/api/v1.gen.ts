@@ -592,6 +592,7 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
+            missing_permission?: boolean;
         };
         Health: {
             status: "ok";
@@ -667,7 +668,9 @@ export interface components {
             key: string;
             name: string;
             default_branch: string;
+            analysed_branch?: string;
             latest_verdict: string;
+            judged_by_gate: boolean;
         };
         GavelspaceList: {
             items: components["schemas"]["Gavelspace"][];
@@ -687,8 +690,10 @@ export interface components {
             key: string;
             name: string;
             default_branch: string;
+            analysed_branch?: string;
             latest_verdict: string;
-            total_findings: number;
+            judged_by_gate: boolean;
+            total_findings: number | null;
             created_at: string;
         };
         ProjectDetail: {
@@ -696,8 +701,10 @@ export interface components {
             key: string;
             name: string;
             default_branch: string;
+            analysed_branch?: string;
             latest_verdict: string;
-            total_findings: number;
+            judged_by_gate: boolean;
+            total_findings: number | null;
             created_at: string;
             target_pattern: string;
             languages: string[];
@@ -705,7 +712,7 @@ export interface components {
             quality_gate_decided: boolean;
             severity_counts: {
                 [key: string]: number;
-            };
+            } | null;
         };
         ProjectRuleView: {
             subtype: string;
@@ -767,11 +774,14 @@ export interface components {
         CaseFile: {
             id: string;
             project_id: string;
+            project_key: string;
+            incomplete: boolean;
             commit_sha: string;
             branch: string;
             started_at: string;
             verdict_outcome: string;
-            total_findings: number;
+            judged_by_gate: boolean;
+            total_findings: number | null;
             new_findings: number;
             existing_findings: number;
             resolved_findings: number;
@@ -795,6 +805,7 @@ export interface components {
             passed: boolean;
             detail: string;
             state?: string;
+            failed_for_what_is_new?: boolean;
         };
         CaseFileList: {
             items: components["schemas"]["CaseFile"][];
@@ -811,6 +822,7 @@ export interface components {
             status: string;
             source: string;
             commit_sha: string;
+            branch: string;
             project_key: string;
             casefile_id: string;
         };
@@ -823,9 +835,11 @@ export interface components {
         };
         FindingsDay: {
             day: string;
-            total_findings: number;
+            total_findings: number | null;
+            former_branches?: string[];
         };
         Baseline: {
+            branch?: string;
             fingerprints: string[];
             fingerprints_by_subtype?: {
                 [key: string]: string[];
@@ -833,6 +847,11 @@ export interface components {
             architecture_ids: string[];
             architecture_known?: boolean;
             coverage_percent?: number | null;
+            coverage_scope?: {
+                pattern: string;
+                excludes?: string[];
+            };
+            coverage_has_files?: boolean;
             finding_origins?: {
                 [key: string]: components["schemas"]["FindingOrigin"];
             };
@@ -845,6 +864,7 @@ export interface components {
             tests: "passed" | "failed" | "incomplete" | "not_run";
             coverage_gap?: "tests_failed" | "no_tests" | "no_data";
             new_code_gap?: boolean;
+            failed_tests?: string[];
         };
         Pleading: {
             id: string;
@@ -863,6 +883,7 @@ export interface components {
         };
         GateResult: {
             passed: boolean;
+            judged_by_gate: boolean;
             conditions?: components["schemas"]["GateCondition"][];
         };
         GateCondition: {
@@ -928,7 +949,7 @@ export interface components {
         };
         IngestEvidenceRequest: {
             id?: string;
-            subtype: "code_quality" | "coverage" | "new_code_coverage" | "license" | "architecture" | "tool_execution";
+            subtype: "code_quality" | "complexity" | "sast" | "secrets" | "malware" | "dast" | "sca" | "coverage" | "new_code_coverage" | "license" | "architecture" | "tool_execution";
             source: string;
             collected_at: string;
             findings?: components["schemas"]["IngestFinding"][] | null;
@@ -967,6 +988,7 @@ export interface components {
             covered_lines: number;
             coverable_lines: number;
             unmeasured_files?: string[];
+            uncovered_files?: string[];
         };
         IngestLicense: {
             dependencies: components["schemas"]["IngestDependency"][];
@@ -999,7 +1021,7 @@ export interface components {
         };
         AnalysisCounters: {
             findings_count: number;
-            coverage_percent: number;
+            coverage_percent: number | null;
             new_count: number;
             existing_count: number;
             resolved_count: number;
@@ -1115,6 +1137,14 @@ export interface components {
                 "application/json": components["schemas"]["Problem"];
             };
         };
+        PayloadTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         Limit: number;
@@ -1173,6 +1203,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["InvalidCredentials"];
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     deleteCurrentSession: {
@@ -1191,6 +1222,14 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getMe: {
@@ -1235,6 +1274,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["CurrentPasswordIncorrect"];
             403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     listMyTokens: {
@@ -1257,7 +1297,9 @@ export interface operations {
                     "application/json": components["schemas"]["TokenList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     createMyToken: {
@@ -1291,6 +1333,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     deleteMyToken: {
@@ -1343,7 +1386,9 @@ export interface operations {
                     "application/json": components["schemas"]["GavelspaceList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     createGavelspace: {
@@ -1378,6 +1423,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     getGavelspace: {
@@ -1399,7 +1445,9 @@ export interface operations {
                     "application/json": components["schemas"]["GavelspaceDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -1468,6 +1516,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     registerGavelspaceProject: {
@@ -1510,6 +1559,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     removeGavelspaceProject: {
@@ -1556,7 +1606,9 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     createProject: {
@@ -1591,6 +1643,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     getProject: {
@@ -1612,7 +1665,9 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -1649,6 +1704,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     adoptProjectQualityGate: {
@@ -1684,6 +1740,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     updateProjectDefaultBranch: {
@@ -1719,6 +1776,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     updateProjectLanguages: {
@@ -1754,6 +1812,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     listProjectCaseFiles: {
@@ -1780,7 +1839,9 @@ export interface operations {
                     "application/json": components["schemas"]["CaseFileList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -1806,7 +1867,9 @@ export interface operations {
                     "application/json": components["schemas"]["PleadingList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -1856,6 +1919,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     getProjectBaseline: {
@@ -1880,7 +1944,9 @@ export interface operations {
                     "application/json": components["schemas"]["Baseline"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: {
                 headers: {
@@ -1914,7 +1980,9 @@ export interface operations {
                     "application/json": components["schemas"]["PleadingList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1944,7 +2012,9 @@ export interface operations {
                     "application/json": components["schemas"]["Pleading"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -1974,6 +2044,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2024,6 +2095,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     ingestCaseFileEvidence: {
@@ -2061,6 +2133,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     finalizeCaseFile: {
@@ -2098,6 +2171,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     getCaseFileSource: {
@@ -2123,6 +2197,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -2149,6 +2224,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: {
                 headers: {
@@ -2158,6 +2234,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     getCaseFile: {
@@ -2179,7 +2256,9 @@ export interface operations {
                     "application/json": components["schemas"]["CaseFileDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -2213,6 +2292,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2245,6 +2325,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2259,7 +2340,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                limit?: components["parameters"]["Limit"];
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -2275,7 +2356,9 @@ export interface operations {
                     "application/json": components["schemas"]["SearchResults"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listUsers: {
@@ -2336,6 +2419,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     updateUser: {
@@ -2373,6 +2457,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     setUserPassword: {
@@ -2408,6 +2493,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     listUserTokens: {

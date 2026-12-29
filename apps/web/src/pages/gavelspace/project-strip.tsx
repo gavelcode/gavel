@@ -1,6 +1,8 @@
-import { useNavigate } from "react-router-dom";
+import { projectPath } from "@/entities/project/path";
+import { Link } from "react-router-dom";
 import type { ProjectRef } from "@/entities/gavelspace/model";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
+import { branchNoteOf } from "@/entities/project/branch-note";
 import { Card } from "@/shared/ui/card";
 import { cn } from "@/shared/lib/utils";
 
@@ -9,7 +11,6 @@ interface ProjectStripProps {
 }
 
 export function ProjectStrip({ projects }: ProjectStripProps) {
-  const navigate = useNavigate();
   if (projects.length === 0) {
     return null;
   }
@@ -19,22 +20,25 @@ export function ProjectStrip({ projects }: ProjectStripProps) {
       {projects.map((p) => {
         const isCalm = p.latestVerdict === "pass" || p.latestVerdict === "";
         return (
-          <Card
-            key={p.id}
-            data-testid="project-strip-card"
-            className={cn(
-              "cursor-pointer p-3 transition-colors duration-fast hover:bg-muted/50",
-              isCalm ? "calm border-muted" : "border-danger/40",
-            )}
-            onClick={() => void navigate(`/projects/${encodeURIComponent(p.key)}`)}
-            role="link"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-sm font-medium">{p.name}</span>
-              <VerdictBadge outcome={p.latestVerdict} />
-            </div>
-            <div className="mt-1 font-mono text-2xs text-muted-foreground">{p.key}</div>
-          </Card>
+          <Link key={p.id} to={projectPath(p.key)} data-testid="project-strip-card" className={cn("block", isCalm && "calm")}>
+            <Card
+              className={cn(
+                "p-3 transition-colors duration-fast hover:bg-muted/50",
+                isCalm ? "border-muted" : "border-danger/40",
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-sm font-medium">{p.name}</span>
+                <VerdictBadge outcome={p.latestVerdict} judgedByGate={p.judgedByGate} />
+              </div>
+              <div className="mt-1 font-mono text-2xs text-muted-foreground">{p.key}</div>
+              {p.analysedBranch !== null && (
+                <div data-testid="project-strip-branch" className="mt-1 text-2xs text-muted-foreground">
+                  {branchNoteOf(p.defaultBranch, p.analysedBranch)}
+                </div>
+              )}
+            </Card>
+          </Link>
         );
       })}
     </div>

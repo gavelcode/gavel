@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -52,6 +53,8 @@ func (f *fakeGetByKeyFinder) IDOf(_ context.Context, _ tenant.TenantID, _ string
 	return f.detail.ID, nil
 }
 
+var answeredFindings = 42
+
 type uniformAnalyses struct{}
 
 func (uniformAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, followed []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
@@ -59,11 +62,23 @@ func (uniformAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, followed
 	for _, pair := range followed {
 		analyses[pair.ProjectID] = latestanalysis.Analysis{
 			Verdict:        "pass",
-			TotalFindings:  42,
+			JudgedByGate:   true,
+			TotalFindings:  &answeredFindings,
 			SeverityCounts: map[string]int{"error": 10, "warning": 32},
 		}
 	}
 	return analyses, nil
+}
+
+type formerBranchAnalyses struct{}
+
+func (formerBranchAnalyses) OfProjects(ctx context.Context, tenantID tenant.TenantID, followed []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
+	analyses, err := uniformAnalyses{}.OfProjects(ctx, tenantID, followed)
+	for id, analysis := range analyses {
+		analysis.Branch, analysis.StandsIn = "master", true
+		analyses[id] = analysis
+	}
+	return analyses, err
 }
 
 func testProjectDetail() *projectgetbykey.ProjectDetail {
@@ -110,7 +125,19 @@ func (r *conflictRepo) Save(_ context.Context, _ aggregates.Project) error {
 }
 
 func (r *conflictRepo) FindByID(ctx context.Context, tenantID tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error) {
-	return r.inner.FindByID(ctx, tenantID, id)
+	project, err := r.inner.FindByID(ctx, tenantID, id)
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("find project by id: %w", err)
+	}
+	return project, nil
+}
+
+func (r *conflictRepo) FindByKey(ctx context.Context, tenantID tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {
+	project, err := r.inner.FindByKey(ctx, tenantID, key)
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("find project by key: %w", err)
+	}
+	return project, nil
 }
 
 type staleRepo struct {

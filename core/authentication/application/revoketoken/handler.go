@@ -42,7 +42,7 @@ func (h *Handler) revoke(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("find token: %w", err)
 	}
 	if !token.UserID().Equal(callerID) {
-		return Result{}, fmt.Errorf("%w: token belongs to %s, caller is %s", ErrUnauthorized, token.UserID(), callerID)
+		return Result{}, fmt.Errorf("%w: token belongs to %s, caller is %s", ErrTokenOfSomebodyElse, token.UserID(), callerID)
 	}
 	if err := token.Revoke(cmd.OccurredAt()); err != nil {
 		return Result{}, fmt.Errorf("revoke token: %w", err)

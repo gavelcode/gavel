@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -76,7 +77,7 @@ func TestCaseFileRepoFindByIDNotFound(t *testing.T) {
 	id := valueobjects.NewCaseFileID(uuid.New())
 
 	_, err := repo.FindByID(context.Background(), testTenantID, id)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.ErrorIs(t, err, casefileagg.ErrCaseFileNotFound)
 }
 
@@ -304,6 +305,28 @@ func TestCaseFileRepoKeepsTheFilesThatNewCodeCoverageDidNotMeasure(t *testing.T)
 	require.True(t, ok)
 	assert.Equal(t, []string{"core/a.go", "core/b.go"}, loaded.UnmeasuredFiles())
 	assert.Equal(t, 12, loaded.CoverableLines())
+}
+
+func TestCaseFileRepoKeepsTheFilesNoTestCovers(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
+	patch, err := coverage.NewPatchContent(4, 12, coverage.Uncovered("core/b.go", "core/a.go"))
+	require.NoError(t, err)
+	held, err := casefileagg.NewEvidence(evidence.SubtypeNewCodeCoverage, casefiletest.Source(t, "gavel"), patch, time.Now().UTC())
+	require.NoError(t, err)
+	require.NoError(t, caseFile.AddEvidence(held, time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, caseFile))
+
+	found, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
+
+	require.NoError(t, err)
+	loaded, ok := found.Evidences()[0].Content().(coverage.PatchContent)
+	require.True(t, ok)
+	assert.Equal(t, []string{"core/a.go", "core/b.go"}, loaded.UncoveredFiles())
+	assert.True(t, patch.Equal(loaded), "what was stored must equal what was sent")
 }
 
 func TestCaseFileRepoLoadsNewCodeCoverageStoredWithoutAFileList(t *testing.T) {
@@ -735,7 +758,7 @@ func TestCaseFileRepoSaveStoresTheCountersOfTheChanges(t *testing.T) {
 	assert.Equal(t, 2, detail.NewFindings)
 	assert.Equal(t, 1, detail.ExistingFindings)
 	assert.Equal(t, 2, detail.ResolvedFindings)
-	assert.Equal(t, 3, detail.TotalFindings)
+	assert.Equal(t, 3, *detail.TotalFindings)
 }
 
 func TestCaseFileRepoSaveMarksTheFindingsThatAreNotNewAsExisting(t *testing.T) {
@@ -885,7 +908,7 @@ func abandonedRunsSubject(t *testing.T) (casefiletest.CaseFileSubject, *dbpkg.DB
 
 func setCreatedAt(t *testing.T, testDB *dbpkg.DB, run casefileagg.CaseFile, createdAt string) {
 	t.Helper()
-	_, err := testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = ? WHERE id = ?", createdAt, run.ID().UUID())
+	_, err := testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = ? WHERE id = ?", strings.Replace(createdAt, "Z", ".000000Z", 1), run.ID().UUID())
 	require.NoError(t, err)
 }
 

@@ -26,45 +26,25 @@ func NewSession(token sessionvo.Token, userID user.UserID, createdAt, expiresAt,
 	if token.IsZero() {
 		return Session{}, fmt.Errorf("%w: a session needs its token", sessionvo.ErrInvalid)
 	}
-	if userID.IsZero() {
-		return Session{}, fmt.Errorf("%w: a session belongs to a user", sessionvo.ErrInvalid)
-	}
-	if createdAt.IsZero() {
-		return Session{}, fmt.Errorf("%w: createdAt must not be zero", sessionvo.ErrInvalid)
-	}
-	if expiresAt.IsZero() {
-		return Session{}, fmt.Errorf("%w: expiresAt must not be zero", sessionvo.ErrInvalid)
-	}
-	if passwordSetAt.IsZero() {
-		return Session{}, fmt.Errorf("%w: a session belongs to the password it was opened with", sessionvo.ErrInvalid)
-	}
-	if !expiresAt.After(createdAt) {
-		return Session{}, fmt.Errorf("%w: expiresAt must be strictly after createdAt", sessionvo.ErrInvalid)
-	}
 	hash := sessionvo.HashToken(token)
 	sessionID := sessionvo.NewSessionID(uuid.New())
-	return Session{
+	created := Session{
 		id:            sessionID,
 		tokenHash:     hash,
 		userID:        userID,
 		createdAt:     createdAt,
 		expiresAt:     expiresAt,
 		passwordSetAt: passwordSetAt,
-		events:        []event.DomainEvent{NewCreated(sessionID, hash, userID, expiresAt, createdAt)},
-	}, nil
+	}
+	if err := created.check(); err != nil {
+		return Session{}, err
+	}
+	created.events = []event.DomainEvent{NewCreated(sessionID, hash, userID, expiresAt, createdAt)}
+	return created, nil
 }
 
 func ReconstituteSession(sessionID sessionvo.SessionID, tokenHash sessionvo.TokenHash, userID user.UserID, createdAt, expiresAt, passwordSetAt time.Time, isRevoked bool) (Session, error) {
-	if createdAt.IsZero() {
-		return Session{}, fmt.Errorf("%w: createdAt must not be zero", sessionvo.ErrInvalid)
-	}
-	if expiresAt.IsZero() {
-		return Session{}, fmt.Errorf("%w: expiresAt must not be zero", sessionvo.ErrInvalid)
-	}
-	if passwordSetAt.IsZero() {
-		return Session{}, fmt.Errorf("%w: passwordSetAt must not be zero", sessionvo.ErrInvalid)
-	}
-	return Session{
+	stored := Session{
 		id:            sessionID,
 		tokenHash:     tokenHash,
 		userID:        userID,
@@ -72,7 +52,36 @@ func ReconstituteSession(sessionID sessionvo.SessionID, tokenHash sessionvo.Toke
 		expiresAt:     expiresAt,
 		passwordSetAt: passwordSetAt,
 		isRevoked:     isRevoked,
-	}, nil
+	}
+	if err := stored.check(); err != nil {
+		return Session{}, err
+	}
+	return stored, nil
+}
+
+func (s *Session) check() error {
+	if s.id.IsZero() {
+		return fmt.Errorf("%w: id must not be empty", sessionvo.ErrInvalid)
+	}
+	if s.tokenHash.IsZero() {
+		return fmt.Errorf("%w: a session needs its token hash", sessionvo.ErrInvalid)
+	}
+	if s.userID.IsZero() {
+		return fmt.Errorf("%w: a session belongs to a user", sessionvo.ErrInvalid)
+	}
+	if s.createdAt.IsZero() {
+		return fmt.Errorf("%w: createdAt must not be zero", sessionvo.ErrInvalid)
+	}
+	if s.expiresAt.IsZero() {
+		return fmt.Errorf("%w: expiresAt must not be zero", sessionvo.ErrInvalid)
+	}
+	if s.passwordSetAt.IsZero() {
+		return fmt.Errorf("%w: a session belongs to the password it was opened with", sessionvo.ErrInvalid)
+	}
+	if !s.expiresAt.After(s.createdAt) {
+		return fmt.Errorf("%w: expiresAt must be strictly after createdAt", sessionvo.ErrInvalid)
+	}
+	return nil
 }
 
 func (s *Session) ID() sessionvo.SessionID        { return s.id }

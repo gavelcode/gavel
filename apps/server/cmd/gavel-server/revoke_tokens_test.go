@@ -2,72 +2,102 @@ package main
 
 import (
 	"bytes"
-	"context"
-	"errors"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	"github.com/usegavel/gavel/core/authentication/application/revokealltokens"
+	"github.com/usegavel/gavel/core/authentication/application/setpassword"
+	"github.com/usegavel/gavel/core/authentication/application/tokenstanding"
 )
 
-type scriptedRevoker struct {
-	result revokealltokens.Result
-	err    error
-	asked  []revokealltokens.Command
-}
-
-func (s *scriptedRevoker) Execute(_ context.Context, command revokealltokens.Command) (revokealltokens.Result, error) {
-	s.asked = append(s.asked, command)
-	return s.result, s.err
-}
-
-const (
-	revokeTenant = "55555555-5555-5555-5555-555555555555"
-	revokeUser   = "44444444-4444-4444-4444-444444444444"
-)
-
-func TestRevokingTheTokensAsksTheUseCaseForThePersonOfTheTenantAndSaysHowMany(t *testing.T) {
-	revoker := &scriptedRevoker{result: revokealltokens.Result{Revoked: 3}}
+func TestReportingTheTokensSaysHowManyWereRevoked(t *testing.T) {
 	var out bytes.Buffer
 
-	err := revokeAll(context.Background(), &out, revoker, revokeTenant, revokeUser, time.Now())
+	err := reportTokens(&out, setpassword.Result{Revoked: 3, StandingKnown: true}, true)
 
 	require.NoError(t, err)
-	require.Len(t, revoker.asked, 1)
-	assert.Equal(t, revokeTenant, revoker.asked[0].TenantID().String())
-	assert.Equal(t, revokeUser, revoker.asked[0].UserID().String())
 	assert.Contains(t, out.String(), "revoked 3 tokens")
 }
 
-func TestRevokingTheTokensSaysWhichOnesWereNotAndFails(t *testing.T) {
-	revoker := &scriptedRevoker{
-		result: revokealltokens.Result{Revoked: 2, NotRevoked: []revokealltokens.NotRevoked{{TokenID: "x", Name: "tok\x1b1"}}},
-		err:    errors.New("store unavailable"),
+func TestReportingTheTokensSaysWhichOnesWereNotRevokedWithoutLettingTheirNameMoveTheCursor(t *testing.T) {
+	result := setpassword.Result{
+		StandingKnown: true,
+		Revoked:       2,
+		NotRevoked:    []revokealltokens.NotRevoked{{TokenID: "x", Name: "tok\x1b1"}},
+		Standing:      tokenstanding.Result{Working: []listmytokens.TokenSummary{{Name: "tok\x1b1", Prefix: "gav_A"}}},
 	}
 	var out bytes.Buffer
 
-	err := revokeAll(context.Background(), &out, revoker, revokeTenant, revokeUser, time.Now())
+	err := reportTokens(&out, result, true)
 
-	require.Error(t, err)
+	require.NoError(t, err)
 	assert.Contains(t, out.String(), "revoked 2 of 3 tokens")
 	assert.Contains(t, out.String(), `not revoked: "tok\x1b1"`)
-	assert.Contains(t, err.Error(), "store unavailable")
-	assert.NotContains(t, out.String()+err.Error(), "\x1b")
+	assert.NotContains(t, out.String(), "\x1b")
+	assert.NotContains(t, out.String(), "pass --revoke-tokens")
 }
 
-func TestRevokingTheTokensFailsWhenTheUseCaseDoes(t *testing.T) {
-	revoker := &scriptedRevoker{err: errors.New("no such person")}
+func TestReportingTheTokensOfAPersonWithoutOnesSaysSo(t *testing.T) {
+	var out bytes.Buffer
 
-	err := revokeAll(context.Background(), &bytes.Buffer{}, revoker, revokeTenant, revokeUser, time.Now())
+	err := reportTokens(&out, setpassword.Result{StandingKnown: true}, true)
 
-	require.ErrorContains(t, err, "no such person")
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "no token on hold or working")
 }
 
-func TestRevokingTheTokensRefusesWhatCannotIdentify(t *testing.T) {
-	err := revokeAll(context.Background(), &bytes.Buffer{}, &scriptedRevoker{}, "", revokeUser, time.Now())
+func TestReportingTheTokensOfAPersonWhoseTokensWereNotCountedSaysSo(t *testing.T) {
+	var out bytes.Buffer
 
-	require.ErrorIs(t, err, revokealltokens.ErrInvalidCommand)
+	err := reportTokens(&out, setpassword.Result{UserID: "u"}, false)
+
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "could not be counted")
+	assert.NotContains(t, out.String(), "no token on hold or working")
+	assert.NotContains(t, out.String(), "may still be alive")
+}
+
+func TestReportingTheTokensThatCouldNotBeCountedWhenRevokingSaysTheyMayStillBeAlive(t *testing.T) {
+	var out bytes.Buffer
+
+	err := reportTokens(&out, setpassword.Result{UserID: "u"}, true)
+
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "could not be counted")
+	assert.Contains(t, out.String(), "may still be alive")
+}
+
+func TestReportingTheRefusedTokensSaysExactlyWhatTheyWaitFor(t *testing.T) {
+	refused := []listmytokens.TokenSummary{{Name: "ci", Prefix: "gav_A"}}
+	cases := map[string]struct {
+		missing  tokenstanding.Missing
+		contains string
+	}{
+		"person": {
+			tokenstanding.Missing{PersonNotActive: true, PasswordToChange: true},
+			"they will work again when the person is active and the password has been changed",
+		},
+		"organization": {
+			tokenstanding.Missing{OrganizationNotActive: true, PasswordToChange: true},
+			"they will work again when the organization is active and the password has been changed",
+		},
+		"both": {
+			tokenstanding.Missing{PersonNotActive: true, OrganizationNotActive: true, PasswordToChange: true},
+			"they will work again when the person is active, the organization is active and the password has been changed",
+		},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			result := setpassword.Result{StandingKnown: true, Standing: tokenstanding.Result{Refused: refused, Missing: scenario.missing}}
+
+			err := reportTokens(&out, result, false)
+
+			require.NoError(t, err)
+			assert.Contains(t, out.String(), scenario.contains)
+		})
+	}
 }

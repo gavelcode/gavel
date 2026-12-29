@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	gsregister "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
@@ -54,7 +55,7 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 
 	baselines := casefiletest.NewBaselines()
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
-	createCF := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCF := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo), casefilememory.LocalRegistry{})
 	ingestEv := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
 
@@ -178,7 +179,8 @@ func TestCrossBC_GavelspaceProjectRegistration(t *testing.T) {
 	assert.NotEmpty(t, result.CaseFileID)
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 	assert.Equal(t, 1, result.Counters.FindingsCount)
-	assert.InDelta(t, 90.0, result.Counters.CoveragePercent, 0.001)
+	require.NotNil(t, result.Counters.CoveragePercent)
+	assert.InDelta(t, 90.0, *result.Counters.CoveragePercent, 0.001)
 }
 
 const testTenant = "22222222-2222-2222-2222-222222222222"

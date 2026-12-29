@@ -46,7 +46,7 @@ func (h *Handler) UploadCaseFileSource(ctx context.Context, req gen.UploadCaseFi
 	cmd, err := savesource.NewCommand(principal.TenantID, req.Id.String(), files)
 	if err != nil {
 		if errors.Is(err, savesource.ErrInvalidCommand) {
-			return gen.UploadCaseFileSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.UploadCaseFileSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		}
 		return nil, fmt.Errorf("upload source command: %w", err)
 	}
@@ -64,7 +64,7 @@ func (h *Handler) GetCaseFileSource(ctx context.Context, req gen.GetCaseFileSour
 	query, err := getsource.NewQuery(principal.TenantID, req.Id.String(), req.Params.Path)
 	if err != nil {
 		if errors.Is(err, getsource.ErrInvalidQuery) {
-			return gen.GetCaseFileSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.GetCaseFileSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		}
 		return nil, fmt.Errorf("get source query: %w", err)
 	}
@@ -73,14 +73,17 @@ func (h *Handler) GetCaseFileSource(ctx context.Context, req gen.GetCaseFileSour
 	case err != nil:
 		return nil, fmt.Errorf("get source: %w", err)
 	}
-	response := gen.GetCaseFileSource200JSONResponse{Content: found.Content}
-	if found.Coverage != nil {
-		response.Coverage = &gen.FileCoverageData{
-			CoveredLines:   toInt32Slice(found.Coverage.Covered),
-			UncoveredLines: toInt32Slice(found.Coverage.Uncovered),
-		}
+	return gen.GetCaseFileSource200JSONResponse{Content: found.Content, Coverage: coverageDataOf(found.Coverage)}, nil
+}
+
+func coverageDataOf(found *getsource.Coverage) *gen.FileCoverageData {
+	if found == nil {
+		return nil
 	}
-	return response, nil
+	return &gen.FileCoverageData{
+		CoveredLines:   toInt32Slice(found.Covered),
+		UncoveredLines: toInt32Slice(found.Uncovered),
+	}
 }
 
 func toInt32Slice(lines []int) []int32 {

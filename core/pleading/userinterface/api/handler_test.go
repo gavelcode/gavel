@@ -23,10 +23,9 @@ func newTestHandlerWithRuns(listFinder *fakeListFinder, getFinder *fakeGetFinder
 	repo := mempleading.NewPleadingRepository()
 	keys := fakeKeys{}
 	return pleading.New(pleading.Deps{
-		ListPleadings: pleadinglist.NewHandler(listFinder, listFinder, listFinder, keys),
+		ListPleadings: pleadinglist.NewHandler(listFinder, listFinder, listFinder, keys, projectIDs),
 		GetPleading:   pleadingget.NewHandler(getFinder, getFinder, keys),
-		FilePleading:  pleadingfile.NewHandler(repo, runs),
-		ProjectIDs:    projectIDs,
+		FilePleading:  pleadingfile.NewHandler(repo, runs, projectIDs),
 	})
 }
 
@@ -348,8 +347,8 @@ func TestFileProjectPleading_SaysWhatIsWrongWithTheTextOfTheDomainAlone(t *testi
 		change func(*gen.FilePleadingRequest)
 		want   string
 	}{
-		{"title", func(body *gen.FilePleadingRequest) { body.Title = " " }, "invalid pleading: title must not be empty"},
-		{"number", func(body *gen.FilePleadingRequest) { body.Number = 0 }, "invalid pleading: number must be from 1 to 2147483647, got 0"},
+		{"title", func(body *gen.FilePleadingRequest) { body.Title = " " }, "pleading: title must not be empty"},
+		{"number", func(body *gen.FilePleadingRequest) { body.Number = 0 }, "pleading: number must be from 1 to 2147483647, got 0"},
 		{"control character in the run branch", func(body *gen.FilePleadingRequest) { body.RunBranch = "fea\nture" }, "run branch: "},
 		{"HEAD as the source branch", func(body *gen.FilePleadingRequest) { body.SourceBranch = "HEAD" }, "source branch: "},
 	}
@@ -375,4 +374,25 @@ func TestFileProjectPleading_ARunRecordedUnderHEADCanStandBehindAPullRequest(t *
 	_, ok := fileWith(t, handler, body).(gen.FileProjectPleading201JSONResponse)
 
 	require.True(t, ok)
+}
+
+func TestListProjectPleadings_AKeyThatCannotExistReturns404(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeProjectIDs{id: testProjectID})
+
+	resp, err := handler.ListProjectPleadings(authContext(), gen.ListProjectPleadingsRequestObject{Key: "Not A Key"})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.ListProjectPleadings404JSONResponse)
+	assert.True(t, ok, "expected 404 response, got %T", resp)
+}
+
+func TestFileProjectPleading_AKeyThatCannotExistReturns404(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeProjectIDs{id: testProjectID})
+	body := validBody()
+
+	resp, err := handler.FileProjectPleading(authContext(), gen.FileProjectPleadingRequestObject{Key: "Not A Key", Body: &body})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.FileProjectPleading404JSONResponse)
+	assert.True(t, ok, "expected 404 response, got %T", resp)
 }

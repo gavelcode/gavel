@@ -3,11 +3,14 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -19,38 +22,98 @@ func NewFileCoverageStore(db *database.DB) *FileCoverageStore {
 	return &FileCoverageStore{db: db}
 }
 
-func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
-	return s.store(ctx, caseFileID, entries, `
-			ON CONFLICT (casefile_id, file_path) DO UPDATE SET
-				covered_lines = EXCLUDED.covered_lines,
-				uncovered_lines = EXCLUDED.uncovered_lines`)
+func (s *FileCoverageStore) Within(ctx context.Context, work func(ctx context.Context) error) error {
+	if err := database.Within(ctx, s.db, func(inside context.Context, _ *database.Tx) error {
+		return work(inside)
+	}); err != nil {
+		return fmt.Errorf("work of the file coverage in a transaction: %w", err)
+	}
+	return nil
 }
 
-func (s *FileCoverageStore) SaveMissing(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
-	return s.store(ctx, caseFileID, entries, `
-			ON CONFLICT (casefile_id, file_path) DO NOTHING`)
-}
-
-func (s *FileCoverageStore) store(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage, onConflict string) error {
+func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []ingestevidence.CoveredFile) error {
 	if len(entries) == 0 {
 		return nil
 	}
-	transaction, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer func() { _ = transaction.Rollback() }()
-
-	for _, entry := range entries {
-		_, err := transaction.ExecContext(ctx, `
-			INSERT INTO casefile_file_coverage (casefile_id, file_path, covered_lines, uncovered_lines)
-			VALUES (?, ?, ?::integer[], ?::integer[])`+onConflict,
-			caseFileID.String(), entry.FilePath, formatPgArray(entry.Covered), formatPgArray(entry.Uncovered))
-		if err != nil {
-			return fmt.Errorf("upsert file coverage %s: %w", entry.FilePath, err)
+	ordered := slices.Clone(entries)
+	sort.SliceStable(ordered, func(first, second int) bool { return ordered[first].Path.String() < ordered[second].Path.String() })
+	if err := database.Within(ctx, s.db, func(inside context.Context, transaction *database.Tx) error {
+		for _, entry := range ordered {
+			if err := mergeFileCoverage(inside, transaction, caseFileID, entry); err != nil {
+				return err
+			}
 		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("write the lines of %d files: %w", len(ordered), err)
 	}
-	return transaction.Commit()
+	return nil
+}
+
+func insertFileCoverage(ctx context.Context, transaction *database.Tx, caseFileID casefilevo.CaseFileID, entry ingestevidence.CoveredFile) (bool, error) {
+	result, err := transaction.ExecContext(ctx, `
+		INSERT INTO casefile_file_coverage (casefile_id, file_path, covered_lines, uncovered_lines)
+		VALUES (?, ?, ?::integer[], ?::integer[])
+		ON CONFLICT (casefile_id, file_path) DO NOTHING`,
+		caseFileID.String(), entry.Path.String(), formatPgArray(entry.Lines.Covered()), formatPgArray(entry.Lines.Uncovered()))
+	if err != nil {
+		return false, fmt.Errorf("upsert file coverage %s of case file %s: %w", entry.Path, caseFileID, err)
+	}
+	inserted, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("count the file coverage %s inserted for case file %s: %w", entry.Path, caseFileID, err)
+	}
+	return inserted > 0, nil
+}
+
+func mergeFileCoverage(ctx context.Context, transaction *database.Tx, caseFileID casefilevo.CaseFileID, entry ingestevidence.CoveredFile) error {
+	inserted, err := insertFileCoverage(ctx, transaction, caseFileID, entry)
+	if err != nil || inserted {
+		return err
+	}
+	var covered, uncovered string
+	err = transaction.QueryRowContext(ctx, `
+		SELECT covered_lines::text, uncovered_lines::text
+		FROM casefile_file_coverage
+		WHERE casefile_id = ? AND file_path = ?
+		FOR UPDATE`,
+		caseFileID.String(), entry.Path.String()).Scan(&covered, &uncovered)
+	if err != nil {
+		return fmt.Errorf("lock the file coverage %s of case file %s: %w", entry.Path, caseFileID, err)
+	}
+	stored, err := fileLinesOf(covered, uncovered)
+	if err != nil {
+		return database.Unreadable("file coverage "+entry.Path.String()+" of case file "+caseFileID.String(), err)
+	}
+	merged := stored.Merge(entry.Lines)
+	if merged.Equal(stored) {
+		return nil
+	}
+	_, err = transaction.ExecContext(ctx, `
+		UPDATE casefile_file_coverage
+		SET covered_lines = ?::integer[], uncovered_lines = ?::integer[]
+		WHERE casefile_id = ? AND file_path = ?`,
+		formatPgArray(merged.Covered()), formatPgArray(merged.Uncovered()), caseFileID.String(), entry.Path.String())
+	if err != nil {
+		return fmt.Errorf("merge the file coverage %s of case file %s: %w", entry.Path, caseFileID, err)
+	}
+	return nil
+}
+
+func fileLinesOf(covered, uncovered string) (coverage.FileLines, error) {
+	coveredLines, err := parsePgArray(covered)
+	if err != nil {
+		return coverage.FileLines{}, fmt.Errorf("covered lines: %w", err)
+	}
+	uncoveredLines, err := parsePgArray(uncovered)
+	if err != nil {
+		return coverage.FileLines{}, fmt.Errorf("uncovered lines: %w", err)
+	}
+	lines, err := coverage.NewFileLines(coveredLines, uncoveredLines)
+	if err != nil {
+		return coverage.FileLines{}, fmt.Errorf("lines: %w", err)
+	}
+	return lines, nil
 }
 
 func formatPgArray(ints []int) string {

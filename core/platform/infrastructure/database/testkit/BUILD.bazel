@@ -6,16 +6,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database/testkit",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/authentication/domain/aggregates/passwordcredential",
-        "//core/authentication/domain/valueobjects/password",
-        "//core/authentication/infrastructure/argon2",
-        "//core/authentication/infrastructure/postgres",
-        "//core/organization/application/admituser",
-        "//core/organization/application/tenant/provision",
-        "//core/organization/domain/valueobjects/user",
-        "//core/organization/infrastructure/bootstrap",
-        "//core/organization/infrastructure/postgres",
         "//core/platform/infrastructure/database",
+        "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//require",
         "@com_github_testcontainers_testcontainers_go//:testcontainers-go",
         "@com_github_testcontainers_testcontainers_go//wait",
@@ -26,8 +18,8 @@ go_library(
 go_test(
     name = "testkit_test",
     srcs = ["testkit_test.go"],
-    embed = [":testkit"],
     deps = [
+        ":testkit",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

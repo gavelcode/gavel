@@ -25,7 +25,7 @@ func NewBazelBridgeCollector(r BridgeRunner) *BazelBridgeCollector {
 	return &BazelBridgeCollector{runner: r}
 }
 
-func (c *BazelBridgeCollector) CollectBridge(ctx context.Context, workspace string, targets []string, bridge collectevidence.BridgeSpec, bazelConfigs []string) ([]collectevidence.BridgeFile, error) {
+func (c *BazelBridgeCollector) CollectBridge(ctx context.Context, workspace string, targets []string, bridge collectevidence.BridgeSpec, bazelConfigs []string) (collectevidence.BridgeRun, error) {
 	built, err := c.runner.RunBridge(ctx, runner.BridgeConfig{
 		Workspace:    workspace,
 		Targets:      targets,
@@ -34,12 +34,22 @@ func (c *BazelBridgeCollector) CollectBridge(ctx context.Context, workspace stri
 		BuildFlags:   bridge.BuildFlags,
 		BazelConfigs: bazelConfigs,
 	})
+	if runner.IsNoBridgeSubmissions(err) {
+		return collectevidence.BridgeRun{NothingHere: err.Error()}, nil
+	}
 	if err != nil {
-		return nil, bridgeBuildError{cause: err}
+		return collectevidence.BridgeRun{}, bridgeBuildError{cause: err}
+	}
+	scoped, err := inScope(workspace, targets, map[string][]runner.SARIFFile{bridge.Aspect: built.Files})
+	if err != nil {
+		return collectevidence.BridgeRun{}, err
+	}
+	if len(built.Files) > 0 && len(scoped[bridge.Aspect]) == 0 {
+		return collectevidence.BridgeRun{NothingHere: "the bridge reported only on packages outside the project or excluded from it, so it analysed nothing here"}, nil
 	}
 	files := make([]collectevidence.BridgeFile, 0, len(built.Files))
-	for _, file := range built.Files {
+	for _, file := range scoped[bridge.Aspect] {
 		files = append(files, collectevidence.BridgeFile{Name: file.Name, Data: file.Data})
 	}
-	return files, nil
+	return collectevidence.BridgeRun{Files: files}, nil
 }

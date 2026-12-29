@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"strings"
 	"time"
 
@@ -31,6 +33,8 @@ const (
 var (
 	errEmptyToken  = errors.New("github: token is required")
 	errInvalidRepo = errors.New("github: repo must be in owner/name form")
+
+	errUntrustedAPIURL = errors.New("github: the address of the API is not one the token may be sent to")
 )
 
 type Config struct {
@@ -79,7 +83,36 @@ func NewPublisher(config Config, options ...Option) (*Publisher, error) {
 }
 
 func NewChecksPublisher(token, repo string) (reportchecks.Publisher, error) {
-	return NewPublisher(Config{Token: token, Repo: repo})
+	return NewChecksPublisherAt(token, repo, "")
+}
+
+func NewChecksPublisherAt(token, repo, apiURL string) (reportchecks.Publisher, error) {
+	if err := checkAPIURL(apiURL); err != nil {
+		return nil, err
+	}
+	return NewPublisher(Config{Token: token, Repo: repo, BaseURL: apiURL})
+}
+
+func checkAPIURL(apiURL string) error {
+	if apiURL == "" {
+		return nil
+	}
+	parsed, err := url.Parse(apiURL)
+	if err != nil || parsed.Host == "" || parsed.User != nil {
+		return fmt.Errorf("%w: GITHUB_API_URL %q is not an address", errUntrustedAPIURL, apiURL)
+	}
+	if parsed.Scheme == "https" || (parsed.Scheme == "http" && isLoopback(parsed.Hostname())) {
+		return nil
+	}
+	return fmt.Errorf("%w: GITHUB_API_URL %q must be https, or http on this machine, since the token travels there", errUntrustedAPIURL, apiURL)
+}
+
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	address, err := netip.ParseAddr(host)
+	return err == nil && address.IsLoopback()
 }
 
 func (p *Publisher) Publish(ctx context.Context, report reportchecks.Report) (reportchecks.Published, error) {
@@ -196,8 +229,9 @@ func (p *Publisher) request(ctx context.Context, method, endpoint string, payloa
 }
 
 func (p *Publisher) UpsertComment(ctx context.Context, prNumber int, report reportchecks.Report) error {
-	fullBody := commentMarker + "\n" + summaryOf(report, maxCommentBytes-len(commentMarker)-1)
-	existing, err := p.findComment(ctx, prNumber)
+	marker := markerOf(report)
+	fullBody := marker + "\n" + summaryOf(report, maxCommentBytes-len(marker)-1)
+	existing, err := p.findComment(ctx, prNumber, marker)
 	if err != nil {
 		return err
 	}
@@ -211,7 +245,7 @@ func (p *Publisher) UpsertComment(ctx context.Context, prNumber int, report repo
 	return err
 }
 
-func (p *Publisher) findComment(ctx context.Context, prNumber int) (int64, error) {
+func (p *Publisher) findComment(ctx context.Context, prNumber int, marker string) (int64, error) {
 	for page := 1; ; page++ {
 		endpoint := fmt.Sprintf("%s/repos/%s/%s/issues/%d/comments?per_page=%d&page=%d", p.baseURL, p.owner, p.repo, prNumber, commentsPerPage, page)
 		bodyBytes, err := p.request(ctx, http.MethodGet, endpoint, nil)
@@ -223,7 +257,7 @@ func (p *Publisher) findComment(ctx context.Context, prNumber int) (int64, error
 			return 0, fmt.Errorf("decode comments: %w", err)
 		}
 		for _, comment := range comments {
-			if strings.Contains(comment.Body, commentMarker) {
+			if strings.Contains(comment.Body, marker) {
 				return comment.ID, nil
 			}
 		}
@@ -286,4 +320,11 @@ type commentPayload struct {
 type commentResponse struct {
 	ID   int64  `json:"id"`
 	Body string `json:"body"`
+}
+
+func markerOf(report reportchecks.Report) string {
+	if report.HasDefaultName() {
+		return commentMarker
+	}
+	return "<!-- gavel-report:" + url.PathEscape(report.Name) + " -->"
 }

@@ -40,10 +40,14 @@ func (f *Finder) Find(ctx context.Context, tenantID tenant.TenantID, projectID p
 		coveragePercent = &percent
 	}
 	return getbaseline.Result{
+		CoverageScope:         coverageScopeOf(known.Coverage()),
+		CoverageHasFiles:      known.Coverage().HasFiles(),
+		Branch:                reference.Branch().String(),
 		Fingerprints:          nonNilStrings(known.Fingerprints()),
 		FingerprintsBySubtype: bySubtypeName(known.Findings()),
 		ArchIDs:               nonNilStrings(known.ViolationIDs()),
 		ArchKnown:             known.Violations().IsKnown(),
+		FindingsKnown:         known.Findings().IsKnown(),
 		CoveragePercent:       coveragePercent,
 		HasPrevious:           !known.IsEmpty(),
 		FindingOrigins:        originsOf(known.Findings().Origins()),
@@ -72,6 +76,18 @@ func originsOf(origins map[string]standing.Origin) map[string]getbaseline.Origin
 		source, _ := origin.Source()
 		place, _ := origin.Place()
 		published[key] = getbaseline.Origin{Source: source.String(), Place: place}
+	}
+	return published
+}
+
+func coverageScopeOf(coverage standing.Coverage) *getbaseline.CoverageScope {
+	scope, known := coverage.Scope()
+	if !known {
+		return nil
+	}
+	published := &getbaseline.CoverageScope{Pattern: scope.Pattern().String(), Excludes: []string{}}
+	for _, exclude := range scope.Excludes() {
+		published.Excludes = append(published.Excludes, exclude.String())
 	}
 	return published
 }

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -61,7 +62,7 @@ func (m *Middleware) authenticate(operation string, next http.Handler) http.Hand
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		principal, err := m.resolve(request)
 		if errors.Is(err, ErrUnauthenticated) {
-			httpx.WriteProblem(writer, http.StatusUnauthorized, "unauthenticated")
+			m.refuse(writer, request, http.StatusUnauthorized, "unauthenticated")
 			return
 		}
 		if err != nil {
@@ -69,7 +70,7 @@ func (m *Middleware) authenticate(operation string, next http.Handler) http.Hand
 			return
 		}
 		if principal.MustChangePassword && (operation == "" || !m.Gate.Permits(operation)) {
-			httpx.WriteProblem(writer, http.StatusForbidden, passwordMustChangeDetail)
+			m.refuse(writer, request, http.StatusForbidden, passwordMustChangeDetail)
 			return
 		}
 		ctx := WithPrincipal(request.Context(), principal)
@@ -92,15 +93,23 @@ func (m *Middleware) Require(permission Permission) func(http.Handler) http.Hand
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			principal, ok := PrincipalFromContext(request.Context())
 			if !ok {
-				httpx.WriteProblem(writer, http.StatusUnauthorized, "unauthenticated")
+				m.refuse(writer, request, http.StatusUnauthorized, "unauthenticated")
 				return
 			}
 			if !slices.Contains(principal.Permissions, permission.String()) {
-				httpx.WriteProblem(writer, http.StatusForbidden, refusal(principal, permission))
+				if writeErr := httpx.WriteMissingPermission(writer, refusal(principal, permission)); writeErr != nil {
+					httpx.LogUndelivered(m.Logger, request, writeErr)
+				}
 				return
 			}
 			next.ServeHTTP(writer, request)
 		})
+	}
+}
+
+func (m *Middleware) refuse(writer http.ResponseWriter, request *http.Request, status int, detail string) {
+	if err := httpx.WriteProblem(writer, status, detail); err != nil {
+		httpx.LogUndelivered(m.Logger, request, err)
 	}
 }
 
@@ -120,15 +129,15 @@ func (m *Middleware) resolve(request *http.Request) (*Principal, error) {
 
 	principal, err := m.Resolve.Resolve(request.Context(), cookie, bearer, m.Now())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("resolve the principal of the request: %w", err)
 	}
 	return &principal, nil
 }
 
 func extractBearer(authz string) string {
-	const prefix = "Bearer "
-	if !strings.HasPrefix(authz, prefix) {
+	scheme, token, found := strings.Cut(authz, " ")
+	if !found || !strings.EqualFold(scheme, "Bearer") {
 		return ""
 	}
-	return strings.TrimSpace(authz[len(prefix):])
+	return strings.TrimSpace(token)
 }

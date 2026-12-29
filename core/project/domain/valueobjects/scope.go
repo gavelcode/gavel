@@ -13,7 +13,7 @@ type Scope struct {
 
 func NewScope(pattern TargetPattern, excludes []TargetPattern) (Scope, error) {
 	if pattern.IsZero() {
-		return Scope{}, fmt.Errorf("%w: targetPattern must not be empty", ErrInvalidProject)
+		return Scope{}, fmt.Errorf("%w: target_pattern must not be empty", ErrInvalidProject)
 	}
 	for _, exclude := range excludes {
 		if exclude.IsZero() {
@@ -26,9 +26,41 @@ func NewScope(pattern TargetPattern, excludes []TargetPattern) (Scope, error) {
 	return Scope{pattern: pattern, excludes: slices.Clone(excludes)}, nil
 }
 
+func ParseScope(pattern string, excludes []string) (Scope, error) {
+	parsed, err := NewTargetPattern(pattern)
+	if err != nil {
+		return Scope{}, fmt.Errorf("pattern %q: %w", pattern, err)
+	}
+	parsedExcludes := make([]TargetPattern, 0, len(excludes))
+	for _, each := range excludes {
+		exclude, err := NewTargetPattern(each)
+		if err != nil {
+			return Scope{}, fmt.Errorf("exclude %q: %w", each, err)
+		}
+		parsedExcludes = append(parsedExcludes, exclude)
+	}
+	return NewScope(parsed, parsedExcludes)
+}
+
 func (scope Scope) Pattern() TargetPattern { return scope.pattern }
 
 func (scope Scope) Excludes() []TargetPattern { return slices.Clone(scope.excludes) }
+
+func (scope Scope) Equal(other Scope) bool {
+	if !scope.pattern.Equal(other.pattern) || len(scope.excludes) != len(other.excludes) {
+		return false
+	}
+	return slices.Equal(sortedStrings(scope.excludes), sortedStrings(other.excludes))
+}
+
+func sortedStrings(patterns []TargetPattern) []string {
+	names := make([]string, 0, len(patterns))
+	for _, pattern := range patterns {
+		names = append(names, pattern.String())
+	}
+	slices.Sort(names)
+	return names
+}
 
 func (scope Scope) HasTarget(label string) bool {
 	if !scope.pattern.CoversTarget(label) {

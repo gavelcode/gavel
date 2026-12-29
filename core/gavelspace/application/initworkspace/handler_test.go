@@ -53,7 +53,9 @@ type world struct {
 	folders       []string
 	walkErr       error
 	installErr    error
-	installTool   []string
+	modulesErr    error
+	byHand        []string
+	installTool   map[string][]string
 	installBridge []loadgavelspace.BridgeView
 	modified      map[string]bool
 	tools         map[string][]string
@@ -148,16 +150,24 @@ func (f folders) Walk(string) initworkspace.FolderWalk { return walk(f) }
 
 type installer struct{ *world }
 
-func (i installer) Install(_ string, tooling []string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (i installer) Install(_ string, selection map[string][]string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	i.log("install")
-	i.installTool, i.installBridge = tooling, bridges
+	i.installTool, i.installBridge = selection, bridges
 	return i.modified, i.installErr
+}
+
+func (i installer) ModulesFor(_ string, selection map[string][]string) ([]string, error) {
+	return []string{"module:" + strings.Join(languagesOf(selection), "+")}, i.modulesErr
+}
+
+func (i installer) ModulesAtAnotherVersion(string) ([]string, error) {
+	return i.byHand, nil
 }
 
 type catalog struct{ *world }
 
-func (c catalog) Catalog(tooling []string) ([]string, []string) {
-	return []string{"aspect:" + strings.Join(tooling, "+")}, []string{"binary:" + strings.Join(tooling, "+")}
+func (c catalog) Catalog(selection map[string][]string) []string {
+	return []string{"aspect:" + strings.Join(languagesOf(selection), "+")}
 }
 
 func (c catalog) ToolsForLanguage(language string) []string {
@@ -237,31 +247,52 @@ func TestStart_OverwritingReplacesADeclaredWorkspace(t *testing.T) {
 	assert.Equal(t, "write declaration", env.events[len(env.events)-1])
 }
 
-func TestIsDeclaredAsksTheFileWithTheExplicitPathAsGiven(t *testing.T) {
+func TestDeclarationAsksTheFileWithTheExplicitPathAsGiven(t *testing.T) {
 	env := newWorld()
 	env.exists = true
 
-	_, declared := env.handler().IsDeclared(workspace, "")
-	assert.True(t, declared)
-	path, declared := env.handler().IsDeclared(workspace, "ci/gavel.yaml")
-	assert.True(t, declared)
-	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", path)
+	assert.True(t, env.handler().Declaration(workspace, "").Declared)
+	placement := env.handler().Declaration(workspace, "ci/gavel.yaml")
+	assert.True(t, placement.Declared)
+	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", placement.DeclaredAt)
+	assert.Equal(t, "/where-the-command-runs/ci/gavel.yaml", placement.WrittenTo)
 	assert.Equal(t, "ci/gavel.yaml", env.explicitSeen)
 
 	env.exists = false
-	_, declared = env.handler().IsDeclared(workspace, "")
-	assert.False(t, declared)
+	assert.False(t, env.handler().Declaration(workspace, "").Declared)
 }
 
-func TestIsDeclaredNamesTheFileAtTheRootWhenThatIsTheOneThatDeclares(t *testing.T) {
+func TestDeclarationNamesTheFileAtTheRootWhenThatIsTheOneThatDeclares(t *testing.T) {
 	env := newWorld()
 	env.exists = true
 	env.locatedPath = rootFile
 
-	path, declared := env.handler().IsDeclared(workspace, "")
+	placement := env.handler().Declaration(workspace, "")
 
-	assert.True(t, declared)
-	assert.Equal(t, "gavel.yaml", path)
+	assert.True(t, placement.Declared)
+	assert.Equal(t, "gavel.yaml", placement.DeclaredAt)
+	assert.Equal(t, ".gavel/gavel.yaml", placement.WrittenTo)
+}
+
+func TestDeclarationWithoutAFileSaysTheDefaultIsTheOneThatWillBeWritten(t *testing.T) {
+	env := newWorld()
+
+	placement := env.handler().Declaration(workspace, "")
+
+	assert.False(t, placement.Declared)
+	assert.Equal(t, ".gavel/gavel.yaml", placement.WrittenTo)
+}
+
+func TestStart_ADeclaredWorkspaceSaysWhichFileForceWouldOverwrite(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.locatedPath = rootFile
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.NoError(t, err)
+	assert.Equal(t, "gavel.yaml", result.ConfigPath)
+	assert.Equal(t, ".gavel/gavel.yaml", result.WrittenWithForce)
 }
 
 func TestStart_AFileAtTheRootDeclaresTheWorkspaceAndIsNamedAsSuch(t *testing.T) {
@@ -309,7 +340,7 @@ func TestStart_WritesWhatInitProposesWithTheLayersThatExist(t *testing.T) {
 	require.NotNil(t, env.policyWritten)
 	assert.Equal(t, initworkspace.ArchitectureCreated, result.Architecture)
 	assert.Empty(t, result.WithoutArchitecture)
-	assert.Equal(t, []string{"go"}, env.installTool)
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint", "archtest", "dddcheck"}}, env.installTool)
 	assert.Empty(t, env.installBridge)
 }
 
@@ -324,7 +355,7 @@ func TestStart_ResultTellsWhatTheUserInterfacePrints(t *testing.T) {
 	assert.Equal(t, "my-repo", result.Name)
 	assert.Equal(t, []initworkspace.ProjectSummary{{Name: "backend", Pattern: "//backend/...", Languages: []string{"go"}}}, result.Projects)
 	assert.Equal(t, []string{"aspect:go"}, result.Aspects)
-	assert.Equal(t, []string{"binary:go"}, result.Binaries)
+	assert.Equal(t, []string{"module:go"}, result.Modules)
 	assert.Equal(t, env.modified, result.Modified)
 }
 
@@ -368,8 +399,42 @@ func TestStart_WithoutConventionalFoldersArchtestIsLeftOutAndSaidSo(t *testing.T
 	require.Len(t, result.WithoutArchitecture, 1)
 	assert.Equal(t, "go", result.WithoutArchitecture[0].Language)
 	assert.Equal(t, []string{"archtest", "dddcheck"}, result.WithoutArchitecture[0].Tools)
-	assert.Equal(t, archpolicy.ConventionOf("go").Folders(), result.WithoutArchitecture[0].Folders)
 	assert.Contains(t, env.events, "install")
+}
+
+func TestStart_WithOneConventionalFolderTheReasonSaysWhichOneIsThere(t *testing.T) {
+	env := newWorld()
+	env.folders = []string{"internal/domain/order", "cmd/app"}
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.NoError(t, err)
+	require.Len(t, result.WithoutArchitecture, 1)
+	unchecked := result.WithoutArchitecture[0]
+	assert.Equal(t, []string{"internal/domain/..."}, unchecked.Found)
+	assert.Equal(t, "only internal/domain/... of the folders gavel knows is there, and 2 are needed (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...)", unchecked.Reason)
+}
+
+func TestStart_WithNoConventionalFolderTheReasonSaysNoneIsThere(t *testing.T) {
+	env := newWorld()
+	env.folders = []string{"cmd/app"}
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.NoError(t, err)
+	assert.Empty(t, result.WithoutArchitecture[0].Found)
+	assert.Equal(t, "none of the folders gavel knows is there (internal/domain/..., internal/application/..., internal/infrastructure/..., internal/userinterface/...)", result.WithoutArchitecture[0].Reason)
+}
+
+func TestReapply_ArchtestWithoutAFileAndWithOneFolderSaysWhichOneIsThere(t *testing.T) {
+	env := newWorld()
+	env.loadResult = reappliedView(t)
+	env.folders = []string{"internal/domain/order"}
+
+	_, err := env.handler().Execute(context.Background(), reapply(t))
+
+	require.ErrorIs(t, err, initworkspace.ErrMissingArchitecture)
+	assert.Contains(t, err.Error(), "go: only internal/domain/... of the folders gavel knows is there, and 2 are needed")
 }
 
 func TestStart_ArchtestStaysOnlyForTheLanguagesTheFoldersCover(t *testing.T) {
@@ -420,7 +485,7 @@ func TestStart_ALanguageWithoutArchtestInTheCatalogIsNotReportedAsUnchecked(t *t
 	assert.Equal(t, initworkspace.ArchitectureAbsent, result.Architecture)
 }
 
-func TestStart_TheLanguagesGoToTheInstallerInTheOrderAnsweredWithoutRepeats(t *testing.T) {
+func TestStart_TheLanguagesGoToTheInstallerWithoutRepeats(t *testing.T) {
 	env := newWorld()
 	projects := []initworkspace.ProjectAnswer{
 		{Name: "backend", Pattern: "//backend/...", Languages: []string{"python", "go"}},
@@ -430,7 +495,7 @@ func TestStart_TheLanguagesGoToTheInstallerInTheOrderAnsweredWithoutRepeats(t *t
 	_, err := env.handler().Execute(context.Background(), start(t, projects))
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"python", "go", "java"}, env.installTool)
+	assert.Equal(t, []string{"go", "java", "python"}, languagesOf(env.installTool))
 }
 
 func TestStart_AProjectTheDomainRefusesStopsBeforeWritingAnything(t *testing.T) {
@@ -565,7 +630,7 @@ func TestReapply_CopiesTheFileInstallsAndWritesTheStarterWhenArchtestIsSelected(
 	assert.Equal(t, []string{"install", "write architecture", "copy declaration"}, env.events)
 	assert.Equal(t, "/src/gavel.yaml", env.copiedFrom)
 	assert.Equal(t, "/repo/.gavel/gavel.yaml", env.copiedTo)
-	assert.Equal(t, []string{"common", "go"}, env.installTool)
+	assert.Equal(t, []string{"common", "go"}, languagesOf(env.installTool))
 	require.Len(t, env.installBridge, 1)
 	assert.Equal(t, "external", env.installBridge[0].Name)
 	assert.Equal(t, initworkspace.ArchitectureCreated, result.Architecture)
@@ -838,4 +903,54 @@ func TestStart_ALanguageTheCatalogDoesNotKnowIsRefusedAsALanguageWithoutTools(t 
 
 	require.ErrorIs(t, err, initworkspace.ErrRefusedProject)
 	assert.Contains(t, err.Error(), `language "cobol" must list at least one tool`)
+}
+
+func TestStart_AnInstallerThatCannotSayWhichModulesItWroteFailsTheInit(t *testing.T) {
+	env := newWorld()
+	env.folders = goFolders
+	env.modulesErr = errors.New("module files unreadable")
+
+	_, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.ErrorIs(t, err, initworkspace.ErrInstallBazelFiles)
+	assert.Contains(t, err.Error(), "module files unreadable")
+}
+
+func TestStart_TheModulesDeclaredByHandAtAnotherVersionAreInTheResult(t *testing.T) {
+	env := newWorld()
+	env.folders = goFolders
+	env.byHand = []string{"gavel_tools_go 0.8.0 in MODULE.bazel"}
+
+	result, err := env.handler().Execute(context.Background(), start(t, answers("go")))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gavel_tools_go 0.8.0 in MODULE.bazel"}, result.ByHand)
+}
+
+func languagesOf(selection map[string][]string) []string {
+	languages := make([]string, 0, len(selection))
+	for language := range selection {
+		languages = append(languages, language)
+	}
+	slices.Sort(languages)
+	return languages
+}
+
+func TestNewCommand_RefusesAConfigPathGivenEmpty(t *testing.T) {
+	for _, path := range []string{"", "  "} {
+		_, err := initworkspace.NewReapplyCommand("/repo", "/src/gavel.yaml", initworkspace.WithGivenConfigPath(path))
+		require.ErrorIs(t, err, initworkspace.ErrInvalidCommand)
+		assert.Contains(t, err.Error(), "config")
+
+		_, err = initworkspace.NewStartCommand("/repo", "n", answers("go"), initworkspace.WithGivenConfigPath(path))
+		require.ErrorIs(t, err, initworkspace.ErrInvalidCommand)
+		assert.Contains(t, err.Error(), "config")
+	}
+}
+
+func TestNewCommand_AConfigPathGivenIsCarried(t *testing.T) {
+	command, err := initworkspace.NewReapplyCommand("/repo", "/src/gavel.yaml", initworkspace.WithGivenConfigPath("ci/gavel.yaml"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "ci/gavel.yaml", command.ConfigPath())
 }

@@ -26,6 +26,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 
 	out := make([]TokenSummary, 0, len(records))
 	for _, record := range records {
+		validity := apitokenvo.NewValidity(record.ExpiresAt, record.Revoked)
 		summary := TokenSummary{
 			ID:        record.ID,
 			Name:      record.Name,
@@ -33,7 +34,8 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 			Scopes:    record.Scopes,
 			CreatedAt: record.CreatedAt,
 			IsRevoked: record.Revoked,
-			IsExpired: apitokenvo.NewValidity(record.ExpiresAt, record.Revoked).HasEnded(query.Now()),
+			IsExpired: validity.PastEnd(query.Now()),
+			HasEnded:  validity.HasEnded(query.Now()),
 		}
 		if !record.LastUsedAt.IsZero() {
 			lastUsed := record.LastUsedAt

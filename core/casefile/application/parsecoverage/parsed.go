@@ -11,6 +11,8 @@ type File struct {
 	Lines        map[int]int
 	TotalLines   int
 	CoveredLines int
+
+	FromBuildOutput bool
 }
 
 func (f File) toDomain(language coverage.Language) coverage.File {

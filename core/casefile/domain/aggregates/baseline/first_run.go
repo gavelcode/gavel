@@ -28,6 +28,7 @@ func OfFirstRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch,
 	if err != nil {
 		return FirstRunBaselines{}, err
 	}
+	own = own.ForRunStartedAt(given.RunStartedAt())
 	started := FirstRunBaselines{own: own}
 	if branch.Equal(defaultBranch) || !reference.IsEmpty() {
 		return started, nil

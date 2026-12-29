@@ -109,7 +109,7 @@ func TestProjectRepositorySaveAdvancesTheVersionOfAChangedProject(t *testing.T) 
 	require.NoError(t, err)
 
 	gate := mustGate(t)
-	require.True(t, stored.EnforceGate(gate, time.Now().UTC()))
+	require.True(t, projecttest.EnforceGate(t, &stored, gate, time.Now().UTC()))
 	require.NoError(t, repo.Save(ctx, stored))
 
 	found, err := repo.FindByID(ctx, testTenantID, stored.ID())
@@ -129,7 +129,7 @@ func TestProjectRepositorySaveRejectsTheSecondWriterOfAStaleCopy(t *testing.T) {
 	require.NoError(t, err)
 
 	gate := mustGate(t)
-	gateEditor.EnforceGate(gate, time.Now().UTC())
+	projecttest.EnforceGate(t, &gateEditor, gate, time.Now().UTC())
 	projecttest.AdoptLanguages(t, &languageEditor, []language.Language{mustLanguage(t, "go")}, time.Now().UTC())
 
 	require.NoError(t, repo.Save(ctx, gateEditor))
@@ -170,7 +170,7 @@ func TestProjectRepositoryKeepsEveryPartOfTheProjectAndNoPendingEvents(t *testin
 	project := newProject(t)
 	projecttest.AdoptLanguages(t, &project, []language.Language{mustLanguage(t, "go"), mustLanguage(t, "java")}, time.Now().UTC())
 	gate := mustGate(t)
-	project.EnforceGate(gate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, gate, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
@@ -235,4 +235,32 @@ func TestProjectRepositoryKeepsTheBranchesTheProjectFollowedBefore(t *testing.T)
 	require.Len(t, former, 2)
 	assert.Equal(t, "trunk", former[0].String())
 	assert.Equal(t, "main", former[1].String())
+}
+
+func TestProjectRepositoryFindByKeyOfTheTenant(t *testing.T) {
+	repo := memory.NewProjectRepository()
+	ctx := context.Background()
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, project))
+
+	found, err := repo.FindByKey(ctx, testTenantID, projecttest.Key(t, "backend"))
+
+	require.NoError(t, err)
+	assert.Equal(t, project.ID(), found.ID())
+}
+
+func TestProjectRepositoryFindByKeyDoesNotSeeTheProjectsOfAnotherTenant(t *testing.T) {
+	repo := memory.NewProjectRepository()
+	ctx := context.Background()
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, project))
+
+	_, err = repo.FindByKey(ctx, tenant.NewTenantID(uuid.New()), projecttest.Key(t, "backend"))
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+
+	_, err = repo.FindByKey(ctx, testTenantID, projecttest.Key(t, "missing"))
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 }

@@ -46,10 +46,14 @@ func (source *changedOnlyOnTheBranch) ChangedLines(_ context.Context, _, baseRef
 
 type goSources struct{}
 
-func (goSources) DeclaresItselfGenerated(string, string) bool    { return false }
-func (goSources) ExecutableLinesOf(string, string) []int         { return nil }
-func (goSources) PackageOf(_, file string) (string, bool)        { return path.Dir(file), true }
-func (goSources) ExecutableLines(_, _ string, lines []int) []int { return lines }
+func (goSources) HoldsFile(string, string) bool { return false }
+
+func (goSources) DeclaresItselfGenerated(string, string) (bool, error) { return false, nil }
+func (goSources) ExecutableLinesOf(string, string) ([]int, error)      { return nil, nil }
+func (goSources) PackageOf(_, file string) (string, bool)              { return path.Dir(file), true }
+func (goSources) ExecutableLines(_, _ string, lines []int) ([]int, error) {
+	return lines, nil
+}
 
 type measuredCoverage struct{ data []byte }
 
@@ -65,11 +69,10 @@ func TestNewCodeWithoutTestsFailsWhenTheServerFollowsAnotherBranchThanGavelYaml(
 	serverBaselines := memcf.NewBaselineRepository()
 	policies := judgingPolicies(projects)
 	server := casefilev1.New(casefilev1.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
-		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
-		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	prepare, err := preparebaseline.NewCommand(testTenant, []preparebaseline.ProjectInput{{ID: project.ID().String(), Key: "core", Name: "core", DefaultBranch: "develop"}})
@@ -83,7 +86,7 @@ func TestNewCodeWithoutTestsFailsWhenTheServerFollowsAnotherBranchThanGavelYaml(
 		emptyFindings{}, measuredCoverage{data: []byte("SF:core/known/known.go\nDA:1,1\nDA:2,1\nLF:2\nLH:2\nend_of_record\n")}, nil,
 		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
 		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": parser}, goSources{}),
-		measurenewcode.NewHandler(parser, goSources{}),
+		measurenewcode.NewHandler(goSources{}),
 		collectevidence.WithChangedLinesSource(changed),
 	)
 	collect, err := collectevidence.NewCommand("/ws", "//core/...", "core", prepared.Baselines[0].Branch, []string{"go"}, false)
@@ -106,11 +109,10 @@ func TestAnAbsoluteRunAlsoComparesNewCodeWithTheBranchTheServerFollows(t *testin
 	serverBaselines := memcf.NewBaselineRepository()
 	policies := judgingPolicies(projects)
 	server := casefilev1.New(casefilev1.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
-		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
-		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	prepare, err := preparebaseline.NewCommand(testTenant, []preparebaseline.ProjectInput{{ID: project.ID().String(), Key: "core", Name: "core", DefaultBranch: "develop"}})
@@ -124,7 +126,7 @@ func TestAnAbsoluteRunAlsoComparesNewCodeWithTheBranchTheServerFollows(t *testin
 		emptyFindings{}, measuredCoverage{data: []byte("SF:core/known/known.go\nDA:1,1\nDA:2,1\nLF:2\nLH:2\nend_of_record\n")}, nil,
 		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
 		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": parser}, goSources{}),
-		measurenewcode.NewHandler(parser, goSources{}),
+		measurenewcode.NewHandler(goSources{}),
 		collectevidence.WithChangedLinesSource(changed),
 	)
 	collect, err := collectevidence.NewCommand("/ws", "//core/...", "core", prepared.Baselines[0].Branch, []string{"go"}, false)

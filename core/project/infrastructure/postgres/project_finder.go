@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -26,19 +27,18 @@ func NewProjectFinder(db *database.DB) *ProjectFinder {
 func (q *ProjectFinder) List(ctx context.Context, tenantID tenant.TenantID, limit, offset int) ([]projectlist.ProjectSummary, int, error) {
 	var items []projectlist.ProjectSummary
 	var total int
-	err := readInOneView(ctx, q.db, "the project list", func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, q.db, "the project list", func(transaction *database.Tx) error {
 		var err error
 		items, total, err = listIn(ctx, transaction, tenantID, limit, offset)
 		return err
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("list the projects: %w", err)
 	}
 	return items, total, nil
 }
 
-func listIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, limit, offset int) ([]projectlist.ProjectSummary, int, error) {
-	var total int
+func listIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, limit, offset int) (items []projectlist.ProjectSummary, total int, err error) {
 	if err := transaction.QueryRowContext(ctx, "SELECT COUNT(*) FROM projects WHERE tenant_id = ?", tenantID.UUID()).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count projects: %w", err)
 	}
@@ -51,24 +51,30 @@ func listIn(ctx context.Context, transaction *database.Tx, tenantID tenant.Tenan
 		LIMIT ? OFFSET ?
 	`, tenantID.UUID(), limit, offset)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("query the projects: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			items, total, err = nil, 0, fmt.Errorf("close the projects: %w", closeErr)
+		}
+	}()
 
-	var items []projectlist.ProjectSummary
 	for rows.Next() {
 		var summary projectlist.ProjectSummary
 		var createdAtStr string
 		if err := rows.Scan(&summary.ID, &summary.Key, &summary.Name, &summary.DefaultBranch, &createdAtStr); err != nil {
-			return nil, 0, err
+			return nil, 0, fmt.Errorf("scan a project: %w", err)
 		}
 		summary.CreatedAt, err = database.ParseTime(createdAtStr)
 		if err != nil {
-			return nil, 0, fmt.Errorf("project %s created_at: %w", summary.ID, err)
+			return nil, 0, database.Unreadable("project "+summary.ID, fmt.Errorf("created_at: %w", err))
 		}
 		items = append(items, summary)
 	}
-	return items, total, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read the projects: %w", err)
+	}
+	return items, total, nil
 }
 
 func (q *ProjectFinder) GetByKey(ctx context.Context, tenantID tenant.TenantID, key string) (*projectgetbykey.ProjectDetail, error) {
@@ -91,13 +97,13 @@ func (q *ProjectFinder) GetByKey(ctx context.Context, tenantID tenant.TenantID, 
 
 func (q *ProjectFinder) getProject(ctx context.Context, query string, tenantID tenant.TenantID, param string) (*projectDetailRow, error) {
 	var detail *projectDetailRow
-	err := readInOneView(ctx, q.db, "project "+param, func(transaction *database.Tx) error {
+	err := database.ReadInOneView(ctx, q.db, "project "+param, func(transaction *database.Tx) error {
 		var err error
 		detail, err = projectDetailIn(ctx, transaction, query, tenantID, param)
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the project: %w", err)
 	}
 	return detail, nil
 }
@@ -108,52 +114,60 @@ func projectDetailIn(ctx context.Context, transaction *database.Tx, query string
 	err := transaction.QueryRowContext(ctx, query, param, tenantID.UUID()).Scan(
 		&detail.id, &detail.key, &detail.name, &detail.targetPattern, &detail.defaultBranch, &createdAtStr, &detail.gateDecided)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, param)
 		}
-		return nil, err
+		return nil, fmt.Errorf("query project %s: %w", param, err)
 	}
 	detail.createdAt, err = database.ParseTime(createdAtStr)
 	if err != nil {
-		return nil, fmt.Errorf("project %s created_at: %w", detail.id, err)
+		return nil, database.Unreadable("project "+detail.id, fmt.Errorf("created_at: %w", err))
 	}
 
 	languages, err := loadLanguageStrings(ctx, transaction, detail.id)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load languages of project %s: %w", detail.id, err)
 	}
 	detail.languages = languages
 
 	projectUUID, err := uuid.Parse(detail.id)
 	if err != nil {
-		return nil, fmt.Errorf("project id %q: %w", detail.id, err)
+		return nil, database.Unreadable("project "+detail.id, fmt.Errorf("id: %w", err))
 	}
 	policy, err := reading{transaction: transaction}.loadGatePolicy(ctx, projectUUID)
 	if err != nil {
-		return nil, fmt.Errorf("quality gate of project %s: %w", detail.id, err)
+		return nil, fmt.Errorf("load quality gate of project %s: %w", detail.id, err)
 	}
 	detail.qgRules = policy.Rules()
+	detail.gateDecided = policy.GateDecided(detail.gateDecided)
 
 	return &detail, nil
 }
 
-func loadLanguageStrings(ctx context.Context, transaction *database.Tx, projectID string) ([]string, error) {
+func loadLanguageStrings(ctx context.Context, transaction *database.Tx, projectID string) (langs []string, err error) {
 	rows, err := transaction.QueryContext(ctx,
 		"SELECT language FROM project_languages WHERE project_id = ?", projectID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query the languages: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			langs, err = nil, fmt.Errorf("close the languages: %w", closeErr)
+		}
+	}()
 
-	langs := make([]string, 0)
+	langs = make([]string, 0)
 	for rows.Next() {
 		var l string
 		if err := rows.Scan(&l); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("scan a language: %w", err)
 		}
 		langs = append(langs, l)
 	}
-	return langs, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the languages: %w", err)
+	}
+	return langs, nil
 }
 
 func toQualityGateRules(rules []gatepolicy.Rule) []projectgetbykey.QualityGateRuleView {

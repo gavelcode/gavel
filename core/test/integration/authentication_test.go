@@ -9,16 +9,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/application/admit"
 	"github.com/usegavel/gavel/core/authentication/application/changepassword"
 	"github.com/usegavel/gavel/core/authentication/application/createuser"
 	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	"github.com/usegavel/gavel/core/authentication/application/login"
-	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
 	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
-	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/application/changemember"
@@ -40,7 +39,7 @@ type authenticationFixture struct {
 	listTokens  *listmytokens.Handler
 	changePw    *changepassword.Handler
 	deactivate  *changemember.Handler
-	resolve     *resolveprincipal.Handler
+	resolve     *admit.Handler
 	suspend     *tenantsuspend.Handler
 }
 
@@ -54,18 +53,18 @@ func newAuthenticationFixture(t *testing.T) authenticationFixture {
 	credentials := memauth.NewPasswordCredentialRepository()
 	hasher := memauth.NewFakeHasher()
 	secrets := memauth.NewFakeSecretGenerator()
-	organization := authenticationtest.Members(tenants, users)
+	organization := organizationMembers(tenants, users)
 
 	return authenticationFixture{
 		tenants:     tenants,
-		createUser:  createuser.NewHandler(organization, unfinishedmember.NewFinder(organization), temporarypassword.NewGiver(organization, credentials, sessions, hasher)),
-		login:       login.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now),
-		issueToken:  issuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets),
+		createUser:  createuser.NewHandler(organization, unfinishedmember.NewFinder(organization), temporarypassword.NewGiver(organization, credentials, hasher)),
+		login:       login.NewHandler(context.Background(), organizationMembers(tenants, users), credentials, sessions, hasher, secrets, time.Now),
+		issueToken:  issuetoken.NewHandler(organizationMembers(tenants, users), credentials, tokens, secrets),
 		revokeToken: revoketoken.NewHandler(tokens),
 		listTokens:  listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)),
-		changePw:    changepassword.NewHandler(credentials, sessions, hasher, time.Now),
+		changePw:    changepassword.NewHandler(credentials, hasher, time.Now),
 		deactivate:  changemember.NewHandler(users),
-		resolve:     resolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)),
+		resolve:     admit.NewHandler(organizationMembers(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)),
 		suspend:     tenantsuspend.NewHandler(tenants),
 	}
 }
@@ -84,11 +83,19 @@ func mustCreateTenant(t *testing.T, fixture authenticationFixture) string {
 
 func mustCreateUser(t *testing.T, f authenticationFixture, tenantID, email, password string) string {
 	t.Helper()
-	cmd, err := createuser.NewCommand(tenantID, email, "Test User", "admin", password, false, testTime)
+	cmd, err := createuser.NewCommand(tenantID, email, "Test User", "admin", password, testTime)
 	require.NoError(t, err)
 	result, err := f.createUser.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 	return result.UserID
+}
+
+func mustSettlePassword(t *testing.T, f authenticationFixture, userID, temporary string) {
+	t.Helper()
+	cmd, err := changepassword.NewCommand(userID, temporary, "settled-password", testTime)
+	require.NoError(t, err)
+	_, err = f.changePw.Execute(context.Background(), cmd)
+	require.NoError(t, err)
 }
 
 func mustLogin(t *testing.T, f authenticationFixture, tenantSlug, email, password string) login.Result {
@@ -126,6 +133,7 @@ func TestAuthenticationLifecycle_TokenIssueAndRevoke(t *testing.T) {
 
 	tenantID := mustCreateTenant(t, fixture)
 	userID := mustCreateUser(t, fixture, tenantID, "bob@example.com", "password123")
+	mustSettlePassword(t, fixture, userID, "password123")
 
 	issueCmd, err := issuetoken.NewCommand(userID, "ci-token", []string{"ingest"}, testTime, apitoken.NoDuration(), fullAsker())
 	require.NoError(t, err)
@@ -222,7 +230,7 @@ func TestAuthenticationLifecycle_TenantSuspend(t *testing.T) {
 
 	_ = mustLogin(t, fixture, "acme", "eve@example.com", "password123")
 
-	suspendCmd, err := tenantsuspend.NewCommand(tenantID, testTime)
+	suspendCmd, err := tenantsuspend.NewCommand("acme", testTime)
 	require.NoError(t, err)
 
 	_, err = fixture.suspend.Execute(ctx, suspendCmd)
@@ -245,7 +253,7 @@ func TestAuthenticationLifecycle_ResolvePrincipal_Session(t *testing.T) {
 
 	loginResult := mustLogin(t, fixture, "acme", "frank@example.com", "password123")
 
-	query, err := resolveprincipal.NewQuery(loginResult.SessionToken, "", testTime)
+	query, err := admit.NewCommand(loginResult.SessionToken, "", testTime)
 	require.NoError(t, err)
 
 	principal, err := fixture.resolve.Execute(ctx, query)
@@ -265,6 +273,7 @@ func TestAuthenticationLifecycle_ResolvePrincipal_APIToken(t *testing.T) {
 
 	tenantID := mustCreateTenant(t, fixture)
 	userID := mustCreateUser(t, fixture, tenantID, "grace@example.com", "password123")
+	mustSettlePassword(t, fixture, userID, "password123")
 
 	issueCmd, err := issuetoken.NewCommand(userID, "deploy-token", []string{"ingest"}, testTime, apitoken.NoDuration(), fullAsker())
 	require.NoError(t, err)
@@ -272,7 +281,7 @@ func TestAuthenticationLifecycle_ResolvePrincipal_APIToken(t *testing.T) {
 	issueResult, err := fixture.issueToken.Execute(ctx, issueCmd)
 	require.NoError(t, err)
 
-	query, err := resolveprincipal.NewQuery("", issueResult.PlainSecret, testTime)
+	query, err := admit.NewCommand("", issueResult.PlainSecret, testTime)
 	require.NoError(t, err)
 
 	principal, err := fixture.resolve.Execute(ctx, query)

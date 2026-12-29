@@ -19,13 +19,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/apps/server/internal/servertest"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 )
 
 const (
 	adminEmail    = "admin@gavel.local"
-	adminPassword = testkit.SeedAdminPassword
+	adminPassword = servertest.SeedAdminPassword
 	newPassword   = "e2e-test-password-123!"
 )
 
@@ -106,9 +107,11 @@ type serverInstance struct {
 
 func startRealServer(t *testing.T) *serverInstance {
 	t.Helper()
+	return startServerOn(t, testkit.TestDSN(t), servertest.SeededDB(t))
+}
 
-	dsn := testkit.TestDSN(t)
-	db := testkit.TestDB(t)
+func startServerOn(t *testing.T, dsn string, db *database.DB) *serverInstance {
+	t.Helper()
 
 	bin := serverBinary(t)
 	port := freePort(t)
@@ -451,12 +454,12 @@ func TestServer_TrendsAfterJudge(t *testing.T) {
 		"--server="+srv.URL, "--token="+readToken, "--json")
 	require.Equal(t, 0, trendsExit, "trends should succeed")
 
-	var entries []map[string]any
-	require.NoError(t, json.Unmarshal([]byte(stdout), &entries))
-	require.NotEmpty(t, entries, "should have at least 1 history entry")
-	assert.Contains(t, entries[0], "commit_sha")
-	assert.Contains(t, entries[0], "verdict_outcome")
-	assert.Contains(t, entries[0], "total_findings")
+	trends := trendsOf(t, stdout)
+	require.NotEmpty(t, trends.Runs, "should have at least 1 history entry")
+	assert.Contains(t, trends.Runs[0], "commit_sha")
+	assert.Contains(t, trends.Runs[0], "verdict_outcome")
+	assert.Contains(t, trends.Runs[0], "total_findings")
+	assert.EqualValues(t, trends.Runs[0]["total_findings"], trends.Summary.Findings.Latest)
 }
 
 func TestServer_BaselineTracking(t *testing.T) {
@@ -481,9 +484,26 @@ func TestServer_BaselineTracking(t *testing.T) {
 		"--server="+srv.URL, "--token="+readToken, "--json")
 	require.Equal(t, 0, trendsExit)
 
-	var entries []map[string]any
-	require.NoError(t, json.Unmarshal([]byte(stdout), &entries))
-	assert.GreaterOrEqual(t, len(entries), 2, "should have 2 history entries after 2 judges")
+	trends := trendsOf(t, stdout)
+	assert.GreaterOrEqual(t, len(trends.Runs), 2, "should have 2 history entries after 2 judges")
+	assert.Equal(t, len(trends.Runs), trends.Summary.Runs)
+}
+
+type trendsAnswer struct {
+	Runs    []map[string]any `json:"runs"`
+	Summary struct {
+		Runs     int `json:"runs"`
+		Findings struct {
+			Latest int `json:"latest"`
+		} `json:"findings"`
+	} `json:"summary"`
+}
+
+func trendsOf(t *testing.T, stdout string) trendsAnswer {
+	t.Helper()
+	var answer trendsAnswer
+	require.NoError(t, json.Unmarshal([]byte(stdout), &answer))
+	return answer
 }
 
 func TestServer_LintAutoCreatesProject(t *testing.T) {

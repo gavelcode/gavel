@@ -9,16 +9,18 @@ import (
 )
 
 type SourceContext interface {
-	CommitSHA(ctx context.Context) (string, error)
-	Branch(ctx context.Context) (string, error)
+	CommitSHA(ctx context.Context, workspace string) (string, error)
+	Branch(ctx context.Context, workspace string) (string, error)
 }
 
 type TargetResolver interface {
 	FindOwnerTarget(ctx context.Context, workspace, file string) (string, error)
+	ReadsFile(ctx context.Context, workspace, ownerTarget, file string, selection map[string][]string, bridged bool) (bool, error)
 }
 
 type StructureVerifier interface {
 	VerifyStructure(workspace string) ([]string, error)
+	VerifyTooling(workspace string, selection map[string][]string) ([]string, error)
 }
 
 type GavelspaceDeclarer interface {

@@ -29,7 +29,7 @@ func (m MinNewCodeCoverage) Evaluate(content evidence.Content) Outcome {
 	if !ok {
 		return foreignEvidence(content)
 	}
-	if ncc.CoverableLines() == 0 {
+	if !ncc.Measured() {
 		return NewOutcome(true, "")
 	}
 	pct := ncc.Percent()
@@ -40,6 +40,9 @@ func (m MinNewCodeCoverage) Evaluate(content evidence.Content) Outcome {
 	detail := condition.MeasuredText() + " new code coverage (min " + condition.LimitText() + ")"
 	if unmeasured := ncc.UnmeasuredFiles(); len(unmeasured) > 0 {
 		detail += "; not measured: " + namedFiles(unmeasured)
+	}
+	if uncovered := ncc.UncoveredFiles(); len(uncovered) > 0 {
+		detail += "; new lines not covered in: " + namedFiles(uncovered)
 	}
 	return NewOutcome(false, detail, condition)
 }

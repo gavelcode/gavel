@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/application/admit"
 	"github.com/usegavel/gavel/core/authentication/application/changepassword"
 	"github.com/usegavel/gavel/core/authentication/application/login"
-	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
@@ -37,7 +37,7 @@ type admission struct {
 	store       *database.DB
 	login       *login.Handler
 	change      *changepassword.Handler
-	resolve     *resolveprincipal.Handler
+	resolve     *admit.Handler
 	sessions    *pgauth.SessionRepo
 	tokens      *pgauth.APITokenRepo
 	credentials *pgauth.PasswordCredentialRepo
@@ -47,18 +47,19 @@ type admission struct {
 func newAdmission(t *testing.T, pool *database.DB) admission {
 	t.Helper()
 	tenants, users := pgorg.NewTenantRepo(pool), pgorg.NewUserRepo(pool)
+	lookup := pgorg.NewMemberLookup(pool)
 	members := organizationmembers.New(
-		adduser.NewHandler(tenants, users), memberbyemail.NewHandler(tenants, users), memberbyid.NewHandler(tenants, users),
-		memberbyslug.NewHandler(tenants, users), provision.NewHandler(pgorg.NewTenantProvisioner(pool)),
-		admituser.NewHandler(users), population.NewHandler(tenants, users),
+		adduser.NewHandler(tenants, users), memberbyemail.NewHandler(lookup), memberbyid.NewHandler(lookup),
+		memberbyslug.NewHandler(lookup), provision.NewHandler(pgorg.NewTenantProvisioner(pool)),
+		admituser.NewHandler(users), population.NewHandler(lookup),
 	)
 	hasher := memauth.NewFakeHasher()
 	credentials, sessions, tokens := pgauth.NewPasswordCredentialRepo(pool), pgauth.NewSessionRepo(pool), pgauth.NewAPITokenRepo(pool)
 	return admission{
 		store: pool, hasher: hasher, sessions: sessions, tokens: tokens, credentials: credentials,
 		login:   login.NewHandler(context.Background(), members, credentials, sessions, hasher, memauth.NewFakeSecretGenerator(), time.Now),
-		change:  changepassword.NewHandler(credentials, sessions, hasher, time.Now),
-		resolve: resolveprincipal.NewHandler(members, credentials, sessions, tokens, slog.New(slog.DiscardHandler)),
+		change:  changepassword.NewHandler(credentials, hasher, time.Now),
+		resolve: admit.NewHandler(members, credentials, sessions, tokens, slog.New(slog.DiscardHandler)),
 	}
 }
 
@@ -117,10 +118,10 @@ func TestTheOldPasswordNeverComesBackWhileItIsBeingChangedAmongRightAndWrongOnes
 		_, err = world.logIn(t, email, "old-password", time.Now().UTC())
 		require.ErrorIs(t, err, login.ErrInvalidCredentials, "round %d", round)
 		for _, token := range opened {
-			query, qErr := resolveprincipal.NewQuery(token, "", time.Now().UTC().Add(time.Minute))
+			query, qErr := admit.NewCommand(token, "", time.Now().UTC().Add(time.Minute))
 			require.NoError(t, qErr)
 			_, err = world.resolve.Execute(context.Background(), query)
-			assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated, "round %d: a session opened with the old password lives", round)
+			assert.ErrorIs(t, err, admit.ErrUnauthenticated, "round %d: a session opened with the old password lives", round)
 		}
 	}
 }
@@ -135,7 +136,7 @@ func TestASessionIsAdmittedWhenThePasswordWasSetAtATimeWithNanoseconds(t *testin
 	opened, err := world.logIn(t, "alice@example.com", "hunter22", setAt.Add(time.Minute))
 	require.NoError(t, err)
 
-	query, err := resolveprincipal.NewQuery(opened.SessionToken, "", setAt.Add(2*time.Minute))
+	query, err := admit.NewCommand(opened.SessionToken, "", setAt.Add(2*time.Minute))
 	require.NoError(t, err)
 	_, err = world.resolve.Execute(context.Background(), query)
 
@@ -157,8 +158,8 @@ func TestASuspendedTenantLosesItsLiveSessionAndTokenOnPostgres(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, adm.tokens.Save(context.Background(), issued))
 	resolveAt := testTime.Add(2 * time.Minute)
-	query := func(cookie, bearer string) (resolveprincipal.Principal, error) {
-		q, qErr := resolveprincipal.NewQuery(cookie, bearer, resolveAt)
+	query := func(cookie, bearer string) (admit.Result, error) {
+		q, qErr := admit.NewCommand(cookie, bearer, resolveAt)
 		require.NoError(t, qErr)
 		return adm.resolve.Execute(context.Background(), q)
 	}
@@ -171,9 +172,9 @@ func TestASuspendedTenantLosesItsLiveSessionAndTokenOnPostgres(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = query(opened.SessionToken, "")
-	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, admit.ErrUnauthenticated)
 	_, err = query("", secret.Reveal())
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	assert.ErrorIs(t, err, admit.ErrUnauthenticated)
 }
 
 func TestAStoreThatIsDownIsAnErrorNotAnUnauthenticated(t *testing.T) {
@@ -181,11 +182,11 @@ func TestAStoreThatIsDownIsAnErrorNotAnUnauthenticated(t *testing.T) {
 	require.NoError(t, err)
 	adm := newAdmission(t, private)
 	require.NoError(t, private.Close())
-	q, err := resolveprincipal.NewQuery("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "", testTime)
+	q, err := admit.NewCommand("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "", testTime)
 	require.NoError(t, err)
 
 	_, err = adm.resolve.Execute(context.Background(), q)
 
 	require.Error(t, err)
-	assert.NotErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	assert.NotErrorIs(t, err, admit.ErrUnauthenticated)
 }

@@ -323,3 +323,14 @@ func TestNewAPITokenRefusesEmptyValueObjects(t *testing.T) {
 		})
 	}
 }
+
+func TestAPITokenHandsOverItsValidity(t *testing.T) {
+	expiresAt := authTestTime.Add(time.Hour)
+	tok, err := apitoken.NewAPIToken(mustAPITokenSecret(t), mustTenantID(t), mustUserID(t), authenticationtest.APITokenName(t, "ci-bot"),
+		apitokenvo.Scopes{apitokenvo.ScopeIngest}, authTestTime, expiresAt)
+	require.NoError(t, err)
+	assert.Equal(t, apitokenvo.NewValidity(expiresAt, false), tok.Validity())
+
+	require.NoError(t, tok.Revoke(authTestTime.Add(time.Minute)))
+	assert.Equal(t, apitokenvo.NewValidity(expiresAt, true), tok.Validity())
+}

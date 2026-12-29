@@ -27,7 +27,7 @@ type fakeFinder struct {
 	asked     []string
 }
 
-func (f *fakeFinder) SummariesOf(_ context.Context, tenantID tenant.TenantID, projectIDs []valueobjects.ProjectID) ([]list.ProjectSummary, error) {
+func (f *fakeFinder) SummariesOrderedByName(_ context.Context, tenantID tenant.TenantID, projectIDs []valueobjects.ProjectID) ([]list.ProjectSummary, error) {
 	f.tenantID, f.asked = tenantID, nil
 	for _, projectID := range projectIDs {
 		f.asked = append(f.asked, projectID.String())
@@ -67,6 +67,20 @@ func TestRefsOfAsksTheProjectContextOnceAndKeepsItsOrder(t *testing.T) {
 	assert.Equal(t, []string{second, first}, finder.asked)
 }
 
+func TestRefsOfSayWhichBranchTheVerdictIsOfWhenItIsAFormerOne(t *testing.T) {
+	former, followed := uuid.NewString(), uuid.NewString()
+	finder := &fakeFinder{summaries: []list.ProjectSummary{{ID: former, Key: "core", DefaultBranch: "main"}, {ID: followed, Key: "web", DefaultBranch: "main"}}}
+
+	refs, err := resolver(finder, fakeAnalyses{
+		former:   {Branch: "master", StandsIn: true, Verdict: "pass"},
+		followed: {Branch: "main", Verdict: "pass"},
+	}).RefsOf(context.Background(), testTenant, []string{former, followed})
+
+	require.NoError(t, err)
+	assert.Equal(t, "master", refs[0].AnalysedBranch)
+	assert.Empty(t, refs[1].AnalysedBranch)
+}
+
 func TestRefsOfReportsAFailure(t *testing.T) {
 	boom := errors.New("down")
 
@@ -79,4 +93,15 @@ func TestRefsOfRejectsAnIdThatIsNotAUUID(t *testing.T) {
 	_, err := resolver(&fakeFinder{}, fakeAnalyses{}).RefsOf(context.Background(), testTenant, []string{"nope"})
 
 	require.ErrorIs(t, err, getsummaries.ErrInvalidQuery)
+}
+
+func TestRefsOfSayWhetherAGateJudgedTheLatestRun(t *testing.T) {
+	gated, ungated := uuid.NewString(), uuid.NewString()
+	finder := &fakeFinder{summaries: []list.ProjectSummary{{ID: gated, Key: "core"}, {ID: ungated, Key: "web"}}}
+
+	refs, err := resolver(finder, fakeAnalyses{gated: {Verdict: "pass", JudgedByGate: true}, ungated: {Verdict: "pass"}}).RefsOf(context.Background(), testTenant, []string{gated, ungated})
+
+	require.NoError(t, err)
+	assert.True(t, refs[0].JudgedByGate)
+	assert.False(t, refs[1].JudgedByGate)
 }

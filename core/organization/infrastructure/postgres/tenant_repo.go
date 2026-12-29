@@ -77,15 +77,15 @@ func (r *TenantRepo) scanOne(ctx context.Context, where string, args ...any) (te
 	tenantID := tenantvo.NewTenantID(idVal)
 	slug, err := tenantvo.NewSlug(slugRaw)
 	if err != nil {
-		return tenantagg.Tenant{}, fmt.Errorf("hydrate tenant slug: %w", err)
+		return tenantagg.Tenant{}, database.Unreadable("organization "+tenantID.String(), fmt.Errorf("slug: %w", err))
 	}
 	status, err := tenantvo.NewStatus(statusRaw)
 	if err != nil {
-		return tenantagg.Tenant{}, fmt.Errorf("hydrate tenant status: %w", err)
+		return tenantagg.Tenant{}, database.Unreadable("organization "+tenantID.String(), fmt.Errorf("status: %w", err))
 	}
 	reconstituted, err := tenantagg.ReconstituteTenant(tenantID, slug, displayName, status, createdAt.Time, activeSince.Time)
 	if err != nil {
-		return tenantagg.Tenant{}, fmt.Errorf("reconstitute tenant: %w", err)
+		return tenantagg.Tenant{}, database.Unreadable("organization "+tenantID.String(), fmt.Errorf("reconstitute: %w", err))
 	}
 	return reconstituted, nil
 }

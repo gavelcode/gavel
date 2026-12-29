@@ -22,10 +22,13 @@ func (h *Handler) ListUsers(ctx context.Context, req gen.ListUsersRequestObject)
 	if req.Params.Q != nil {
 		text = *req.Params.Q
 	}
-	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	limit, offset, cursorErr := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	if cursorErr != nil {
+		return gen.ListUsers400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(cursorErr))}, nil
+	}
 	query, err := listmembers.NewQuery(principal.TenantID, text, limit, offset)
 	if err != nil {
-		return gen.ListUsers400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.ListUsers400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	found, err := h.deps.ListMembers.Execute(ctx, query)
 	if err != nil {
@@ -43,8 +46,8 @@ func (h *Handler) UpdateUser(ctx context.Context, req gen.UpdateUserRequestObjec
 	if !ok {
 		return gen.UpdateUser401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	if req.Body == nil || (req.Body.Role == nil && req.Body.IsActive == nil) {
-		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("send a role, is_active or both")}, nil
+	if req.Body == nil {
+		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("send a body")}, nil
 	}
 	var role *string
 	if req.Body.Role != nil {
@@ -53,7 +56,7 @@ func (h *Handler) UpdateUser(ctx context.Context, req gen.UpdateUserRequestObjec
 	}
 	command, err := changemember.NewCommand(principal.TenantID, req.Id.String(), role, req.Body.IsActive, h.deps.Now())
 	if err != nil {
-		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	changed, err := h.deps.ChangeMember.Execute(ctx, command)
 	if err != nil {
@@ -69,7 +72,7 @@ func (h *Handler) refused(err error) (gen.UpdateUserResponseObject, error) {
 	}
 	switch kind {
 	case apperr.NotFound:
-		return gen.UpdateUser404JSONResponse{NotFoundJSONResponse: httpx.NotFound("person not found")}, nil
+		return gen.UpdateUser404JSONResponse{NotFoundJSONResponse: httpx.NotFound(reason)}, nil
 	case apperr.Conflict:
 		return gen.UpdateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
 	case apperr.Validation:

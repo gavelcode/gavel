@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-#[allow(unused_imports)]
 use crate::infrastructure::memory_repo::InMemoryOrderRepository;
 
 #[derive(Debug, Clone)]
@@ -69,6 +68,10 @@ impl Order {
         }
         self.status = OrderStatus::Shipped;
         Ok(())
+    }
+
+    pub fn save_into(&self, repository: &mut InMemoryOrderRepository) {
+        repository.save(self.clone());
     }
 
     pub fn is_complete(&self) -> bool {
@@ -141,6 +144,14 @@ mod tests {
     fn has_lines_returns_false_for_empty() {
         let order = Order::new("O1".into(), "C1".into());
         assert!(!order.has_lines());
+    }
+
+    #[test]
+    fn save_into_stores_the_order_in_the_repository() {
+        let order = Order::new("O1".into(), "C1".into());
+        let mut repository = InMemoryOrderRepository::new();
+        order.save_into(&mut repository);
+        assert!(repository.find_by_id("O1").is_some());
     }
 
     #[test]

@@ -11,7 +11,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
@@ -30,13 +29,14 @@ func newScene(t *testing.T) scene {
 	return scene{world: world, finder: unfinishedmember.NewFinder(world.Members)}
 }
 
-func (stage scene) pending(t *testing.T, email, name string, role uservo.Role) user.User {
+func (stage scene) pending(t *testing.T, email, name string, role uservo.Role) members.Member {
 	t.Helper()
-	created, err := user.NewPendingUser(stage.world.Tenant.ID(), organizationtest.UserEmail(t, email), organizationtest.UserDisplayName(t, name), role, testTime)
+	added, err := stage.world.Members.Add(context.Background(), members.NewMember{
+		TenantID: stage.world.Tenant.ID(), Email: organizationtest.UserEmail(t, email),
+		DisplayName: organizationtest.UserDisplayName(t, name), Role: role, OccurredAt: testTime,
+	})
 	require.NoError(t, err)
-	created.ClearEvents()
-	require.NoError(t, stage.world.Users.Save(context.Background(), created))
-	return created
+	return added.Member
 }
 
 func asked(t *testing.T, email, name string, role uservo.Role) unfinishedmember.Asked {
@@ -55,7 +55,7 @@ func TestInTenantFindsAMemberWhoWasLeftWithoutAPasswordWhenTheRoleAndTheNameAreT
 	found, err := scene.finder.InTenant(context.Background(), scene.world.Tenant.ID(), asked(t, "alice@acme.test", "Alice", uservo.RoleViewer))
 
 	require.NoError(t, err)
-	assert.Equal(t, pending.ID(), found.UserID)
+	assert.Equal(t, pending.UserID, found.UserID)
 }
 
 func TestInTenantTakesWhateverNameWhenNoneIsAsked(t *testing.T) {
@@ -65,8 +65,8 @@ func TestInTenantTakesWhateverNameWhenNoneIsAsked(t *testing.T) {
 	found, err := scene.finder.InTenant(context.Background(), scene.world.Tenant.ID(), asked(t, "alice@acme.test", "", uservo.RoleAdmin))
 
 	require.NoError(t, err)
-	assert.Equal(t, pending.ID(), found.UserID)
-	assert.Equal(t, "Alice", found.DisplayName)
+	assert.Equal(t, pending.UserID, found.UserID)
+	assert.Equal(t, "Alice", found.DisplayName.String())
 }
 
 func TestInTenantSaysWhatTheMemberIsWhenTheRoleOrTheNameAreOthers(t *testing.T) {
@@ -112,7 +112,7 @@ func TestInSlugAppliesTheSameRule(t *testing.T) {
 
 	found, err := scene.finder.InSlug(context.Background(), scene.world.Tenant.Slug(), asked(t, "alice@acme.test", "Alice", uservo.RoleViewer))
 	require.NoError(t, err)
-	assert.Equal(t, pending.ID(), found.UserID)
+	assert.Equal(t, pending.UserID, found.UserID)
 
 	_, err = scene.finder.InSlug(context.Background(), scene.world.Tenant.Slug(), asked(t, "alice@acme.test", "Alicia", uservo.RoleViewer))
 	require.ErrorIs(t, err, unfinishedmember.ErrMemberWithoutPassword)

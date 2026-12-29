@@ -1,14 +1,17 @@
 package sourcecode_test
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/domain/services"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode"
 )
 
@@ -26,7 +29,9 @@ func executableLinesOf(t *testing.T, name, source string, changed []int) []int {
 	path := filepath.Join(workspace, name)
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, os.WriteFile(path, []byte(strings.TrimPrefix(source, "\n")), 0o644))
-	return sourcecode.NewReader().ExecutableLines(workspace, name, changed)
+	got, err := sourcecode.NewReader().ExecutableLines(workspace, name, changed)
+	require.NoError(t, err)
+	return got
 }
 
 func TestExecutableLinesOfGo(t *testing.T) {
@@ -256,8 +261,11 @@ pub enum Reason {
 	}
 }
 
-func TestAFileThatWasDeletedHasNoExecutableLines(t *testing.T) {
-	assert.Empty(t, sourcecode.NewReader().ExecutableLines(t.TempDir(), "gone.go", []int{1, 2}))
+func TestAFileThatWasDeletedIsNotThereAndHasNoExecutableLines(t *testing.T) {
+	got, err := sourcecode.NewReader().ExecutableLines(t.TempDir(), "gone.go", []int{1, 2})
+
+	require.ErrorIs(t, err, services.ErrSourceNotThere)
+	assert.Empty(t, got)
 }
 
 func TestALanguageWithoutAnApproximationCountsItsNonBlankLines(t *testing.T) {
@@ -303,17 +311,58 @@ func writeSource(t *testing.T, name, source string) string {
 func TestEveryExecutableLineOfAFileIsListedWithoutKnowingTheLines(t *testing.T) {
 	workspace := writeSource(t, "core/refund/refund.go", "package refund\n\nfunc F() int {\n\tx := 1\n\treturn x\n}\n")
 
-	assert.Equal(t, []int{4, 5}, sourcecode.NewReader().ExecutableLinesOf(workspace, "core/refund/refund.go"))
+	got, err := sourcecode.NewReader().ExecutableLinesOf(workspace, "core/refund/refund.go")
+
+	require.NoError(t, err)
+	assert.Equal(t, []int{4, 5}, got)
 }
 
 func TestAFileOfOnlyDeclarationsListsNoExecutableLine(t *testing.T) {
 	workspace := writeSource(t, "core/refund/errors.go", "package refund\n\nconst Max = 3\n\ntype Reason string\n")
 
-	assert.Empty(t, sourcecode.NewReader().ExecutableLinesOf(workspace, "core/refund/errors.go"))
+	got, err := sourcecode.NewReader().ExecutableLinesOf(workspace, "core/refund/errors.go")
+
+	require.NoError(t, err)
+	assert.Empty(t, got)
 }
 
-func TestAFileThatIsNotThereListsNoExecutableLine(t *testing.T) {
-	assert.Empty(t, sourcecode.NewReader().ExecutableLinesOf(t.TempDir(), "gone.go"))
+func TestAFileThatIsNotThereIsSaidToBeNotThere(t *testing.T) {
+	got, err := sourcecode.NewReader().ExecutableLinesOf(t.TempDir(), "gone.go")
+
+	require.ErrorIs(t, err, services.ErrSourceNotThere)
+	assert.Empty(t, got)
+}
+
+func TestAFileThatCannotBeReadIsAnErrorAndNotAFileWithoutCode(t *testing.T) {
+	workspace := writeSource(t, "core/refund/refund.go", "package refund\n\nfunc F() int {\n\treturn 1\n}\n")
+	path := filepath.Join(workspace, "core/refund/refund.go")
+	require.NoError(t, os.Chmod(path, 0o000))
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(path, 0o644)) })
+	if _, err := os.ReadFile(path); err == nil {
+		t.Skip("the file is readable whatever its mode, as it is for root")
+	}
+	reader := sourcecode.NewReader()
+
+	lines, linesErr := reader.ExecutableLinesOf(workspace, "core/refund/refund.go")
+	changed, changedErr := reader.ExecutableLines(workspace, "core/refund/refund.go", []int{4})
+	_, generatedErr := reader.DeclaresItselfGenerated(workspace, "core/refund/refund.go")
+
+	for _, err := range []error{linesErr, changedErr, generatedErr} {
+		require.Error(t, err)
+		require.NotErrorIs(t, err, services.ErrSourceNotThere)
+		require.ErrorIs(t, err, fs.ErrPermission)
+	}
+	assert.Empty(t, lines)
+	assert.Empty(t, changed)
+}
+
+func TestADirectoryIsNotASourceFileThere(t *testing.T) {
+	workspace := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "core", "refund.go"), 0o755))
+
+	_, err := sourcecode.NewReader().ExecutableLinesOf(workspace, "core/refund.go")
+
+	require.ErrorIs(t, err, services.ErrSourceNotThere)
 }
 
 func TestAGoFileThatSaysItIsGeneratedDeclaresItself(t *testing.T) {
@@ -334,13 +383,19 @@ func TestAGoFileThatSaysItIsGeneratedDeclaresItself(t *testing.T) {
 		t.Run(tcase.name, func(t *testing.T) {
 			workspace := writeSource(t, tcase.file, tcase.source)
 
-			assert.Equal(t, tcase.generated, sourcecode.NewReader().DeclaresItselfGenerated(workspace, tcase.file))
+			generated, err := sourcecode.NewReader().DeclaresItselfGenerated(workspace, tcase.file)
+
+			require.NoError(t, err)
+			assert.Equal(t, tcase.generated, generated)
 		})
 	}
 }
 
-func TestAFileThatCannotBeReadDoesNotDeclareItselfGenerated(t *testing.T) {
-	assert.False(t, sourcecode.NewReader().DeclaresItselfGenerated(t.TempDir(), "gone.go"))
+func TestAFileThatIsNotThereDoesNotDeclareItselfGenerated(t *testing.T) {
+	generated, err := sourcecode.NewReader().DeclaresItselfGenerated(t.TempDir(), "gone.go")
+
+	require.ErrorIs(t, err, services.ErrSourceNotThere)
+	assert.False(t, generated)
 }
 
 func allExecutableLinesOf(t *testing.T, name, source string) []int {
@@ -349,7 +404,9 @@ func allExecutableLinesOf(t *testing.T, name, source string) []int {
 	path := filepath.Join(workspace, name)
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, os.WriteFile(path, []byte(strings.TrimPrefix(source, "\n")), 0o644))
-	return sourcecode.NewReader().ExecutableLinesOf(workspace, name)
+	got, err := sourcecode.NewReader().ExecutableLinesOf(workspace, name)
+	require.NoError(t, err)
+	return got
 }
 
 func TestExecutableLinesOfATypeScriptFileThatOnlyDeclaresTypesHasNone(t *testing.T) {
@@ -404,4 +461,78 @@ func TestAJavaFileOfOnlyFieldsStillHasNoExecutableLines(t *testing.T) {
 	got := allExecutableLinesOf(t, "src/B.java", "class B {\n    int limit = 3;\n}\n")
 
 	assert.Empty(t, got)
+}
+
+func TestHoldsFileSaysWhetherTheWorkspaceHasAFileThatIsNotAFolder(t *testing.T) {
+	workspace := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "apps/web/src"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "apps/web/src/main.ts"), []byte("x\n"), 0o644))
+	reader := sourcecode.NewReader()
+
+	assert.True(t, reader.HoldsFile(workspace, "apps/web/src/main.ts"))
+	assert.False(t, reader.HoldsFile(workspace, "apps/web/src/other.ts"))
+	assert.False(t, reader.HoldsFile(workspace, "apps/web/src"))
+	assert.False(t, reader.HoldsFile("", "apps/web/src/main.ts"))
+}
+
+func TestAnImportOfSeveralLinesAndATypeAliasAreNotCodeWithoutCoverage(t *testing.T) {
+	cases := map[string]struct {
+		name   string
+		source string
+		want   []int
+	}{
+		"typescript import of several lines":             {"a/apply.ts", "import {\n  Policy,\n  Reason,\n} from \"./policy\"\nexport function apply(amount: number): number {\n  return amount\n}\n", lines(5, 6)},
+		"typescript type alias":                          {"a/apply.ts", "export type Amount = number | string\nexport function apply(amount: Amount): number {\n  return 1\n}\n", lines(2, 3)},
+		"typescript type alias of several lines is code": {"a/apply.ts", "type Mode =\n  | \"a\"\n  | \"b\"\nexport function apply(mode: Mode): number {\n  return 1\n}\n", lines(1, 5)},
+		"python import of several lines":                 {"a/apply.py", "from typing import (\n    List,\n    Optional,\n)\n\n\ndef apply(amount):\n    return amount\n", lines(7, 8)},
+		"rust use of several lines":                      {"a/apply.rs", "use std::collections::{\n    HashMap,\n    HashSet,\n};\n\nfn apply(amount: i32) -> i32 {\n    amount\n}\n", lines(6, 7)},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := executableLinesOf(t, scenario.name, scenario.source, lines(1, 12))
+
+			assert.Equal(t, scenario.want, got)
+		})
+	}
+}
+
+func TestWhatIsNotWhollyAnImportIsCodeAndTheCodeAfterItCounts(t *testing.T) {
+	cases := map[string]struct {
+		name   string
+		source string
+		after  []int
+	}{
+		"a comment with a bracket after a typescript import":  {"a/apply.ts", "import x from \"./x\" // (\nexport function apply(): number {\n  return x()\n}\n", []int{2, 3}},
+		"a comment with a bracket after a python import":      {"a/apply.py", "import os  # (\n\n\ndef apply():\n    return os.getcwd()\n", []int{4, 5}},
+		"a comment with a bracket after a rust use":           {"a/apply.rs", "use std::fmt; // (\n\nfn apply() -> i32 {\n    1\n}\n", []int{3, 4}},
+		"a quote with a bracket in a type alias":              {"a/apply.ts", "type A = \")\" | {\n  x: number\n}\nexport function apply(): number {\n  return 1\n}\n", []int{4, 5}},
+		"a dynamic import":                                    {"a/load.ts", "function load() {\n  import(\"./x\").then(run)\n}\n", []int{1, 2}},
+		"import.meta":                                         {"a/env.ts", "function env() {\n  import.meta.hot?.accept()\n}\n", []int{1, 2}},
+		"a comment inside the braces of an import":            {"a/apply.ts", "import { /* c */ a } from \"./x\"\nexport function apply(): number {\n  return a\n}\n", []int{2, 3}},
+		"a type alias without a semicolon before a statement": {"a/apply.ts", "function f(a: boolean, b: boolean) {\n  type A = B\n  return a || b\n}\n", []int{1, 3}},
+		"an interface with a brace in a string":               {"a/apply.ts", "interface A {\n  sep: \"{\"\n}\nexport function apply(): number {\n  return 1\n}\n", []int{4, 5}},
+		"a typescript import that never closes":               {"a/apply.ts", "import {\nexport function apply(): number {\n  return 1\n}\n", []int{2, 3}},
+		"a python import that never closes":                   {"a/apply.py", "from x import (\n\n\ndef apply():\n    return 1\n", []int{4, 5}},
+		"a rust use that never closes":                        {"a/apply.rs", "use a::{\nfn apply() -> i32 {\n    1\n}\n", []int{2, 3}},
+		"a rust use that closes with a statement":             {"a/apply.rs", "use a::{\n    return;\nfn f() {\n}\n", []int{2}},
+		"a closing brace in a later comment":                  {"a/apply.ts", "import {\n// }\nexport function apply(): number {\n  return 1\n}\n", []int{3, 4}},
+		"a type block with a bracket in a string":             {"a/apply.ts", "interface A {\n  x: \"}\"\n}\nexport function apply(): number {\n  return 1\n}\n", []int{4, 5}},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := executableLinesOf(t, scenario.name, scenario.source, lines(1, 12))
+
+			assert.Subset(t, got, scenario.after)
+		})
+	}
+}
+
+func TestAFileOfManyOpenImportsIsReadInLinearTime(t *testing.T) {
+	source := strings.Repeat("import {\n", 20000) + "function f() {\n  return 1\n}\n"
+	started := time.Now()
+
+	got := executableLinesOf(t, "a/many.ts", source, lines(20001, 20002))
+
+	assert.Equal(t, lines(20001, 20002), got)
+	assert.Less(t, time.Since(started), time.Second)
 }

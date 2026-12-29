@@ -1,4 +1,4 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "v1",
@@ -27,5 +27,14 @@ go_library(
         "//core/project/userinterface/api",
         "//core/search/userinterface/api",
         "@com_github_go_chi_chi_v5//:chi",
+    ],
+)
+
+go_test(
+    name = "api_test",
+    srcs = ["router_test.go"],
+    deps = [
+        ":v1",
+        "@com_github_stretchr_testify//assert",
     ],
 )

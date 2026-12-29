@@ -3,7 +3,6 @@ package sources
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -37,8 +36,9 @@ func (s *FindingSource) Find(ctx context.Context, tenantID tenant.TenantID, text
 		results = append(results, find.SearchResult{
 			Type:       find.KindFinding,
 			ID:         match.ID,
-			Title:      match.RuleID,
-			Subtitle:   match.FilePath + ":" + strconv.Itoa(match.Line),
+			RuleID:     match.RuleID,
+			FilePath:   match.FilePath,
+			Line:       match.Line,
 			ProjectKey: match.ProjectKey,
 			CaseFileID: match.CaseFileID,
 		})

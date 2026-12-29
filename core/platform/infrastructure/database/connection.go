@@ -74,8 +74,8 @@ func Open(ctx context.Context, dsn string) (*DB, error) {
 	return NewDB(sqlDB, "postgres"), nil
 }
 
-func Migrate(ctx context.Context, database *DB) error {
-	provider, err := migrationProvider(database.DB)
+func Migrate(ctx context.Context, database *DB, logger *slog.Logger) error {
+	provider, err := migrationProvider(database.DB, logger)
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,7 @@ func Migrate(ctx context.Context, database *DB) error {
 	return nil
 }
 
-func migrationProvider(sqlDB *sql.DB) (*goose.Provider, error) {
+func migrationProvider(sqlDB *sql.DB, logger *slog.Logger) (*goose.Provider, error) {
 	migrations, err := fs.Sub(migrationsFS, migrationsDir)
 	if err != nil {
 		return nil, fmt.Errorf("locate migrations: %w", err)
@@ -99,7 +99,7 @@ func migrationProvider(sqlDB *sql.DB) (*goose.Provider, error) {
 		sqlDB,
 		migrations,
 		goose.WithSessionLocker(locker),
-		goose.WithLogger(gooseLogger{}),
+		goose.WithLogger(gooseLogger{logger: logger}),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create migration provider: %w", err)
@@ -107,12 +107,12 @@ func migrationProvider(sqlDB *sql.DB) (*goose.Provider, error) {
 	return provider, nil
 }
 
-type gooseLogger struct{}
+type gooseLogger struct{ logger *slog.Logger }
 
-func (gooseLogger) Printf(format string, v ...any) {
-	slog.Info(strings.TrimSpace(fmt.Sprintf(format, v...)))
+func (g gooseLogger) Printf(format string, v ...any) {
+	g.logger.Info("migration", "detail", strings.TrimSpace(fmt.Sprintf(format, v...)))
 }
 
-func (gooseLogger) Fatalf(format string, v ...any) {
-	slog.Error(strings.TrimSpace(fmt.Sprintf(format, v...)))
+func (g gooseLogger) Fatalf(format string, v ...any) {
+	g.logger.Error("migration failed", "detail", strings.TrimSpace(fmt.Sprintf(format, v...)))
 }

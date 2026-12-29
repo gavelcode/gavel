@@ -1,16 +1,11 @@
-import { useState } from "react";
-import { screen } from "@testing-library/react";
-import { AuthContext, type AuthState } from "@/entities/user/use-auth";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/msw-server";
-import { Routes, Route } from "react-router-dom";
-import { LoginPage } from "./login";
 import { ProfilePage } from "./profile";
 import { adminPermissions } from "@/test/permissions";
 
-const settled = { id: 1, email: "admin@local", displayName: "Admin", role: "admin", mustChangePassword: false, permissions: adminPermissions };
 
 describe("Profile — Change Password", () => {
   it("should show current user info (email, name, role)", () => {
@@ -44,40 +39,18 @@ describe("Profile — Change Password", () => {
     expect(screen.getByText("New password must be at least 8 characters")).toBeInTheDocument();
   });
 
-  it("should end the session and go to the login that says the password changed", async () => {
+  it("should end the session saying the password changed, without asking the server to end it again", async () => {
     const sessionEnded = vi.fn();
     const logout = vi.fn(async () => {});
     const user = userEvent.setup();
-    function Providing() {
-      const [who, setWho] = useState<typeof settled | null>(settled);
-      const value: AuthState = {
-        user: who,
-        loading: false,
-        login: async () => {},
-        logout,
-        sessionEnded: () => {
-          sessionEnded();
-          setWho(null);
-        },
-      };
-      return (
-        <AuthContext.Provider value={value}>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/profile" element={<ProfilePage />} />
-          </Routes>
-        </AuthContext.Provider>
-      );
-    }
-    renderApp(<Providing />, { route: "/profile" });
+    renderApp(<ProfilePage />, { auth: { sessionEnded, logout } });
 
     await user.type(screen.getByLabelText("Current password"), "oldpass12");
     await user.type(screen.getByLabelText("New password"), "newpass123");
     await user.type(screen.getByLabelText("Confirm new password"), "newpass123");
     await user.click(screen.getByRole("button", { name: /change password/i }));
 
-    expect(await screen.findByText("Password changed. Sign in with the new one.")).toBeInTheDocument();
-    expect(sessionEnded).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(sessionEnded).toHaveBeenCalledWith("password-changed"));
     expect(logout).not.toHaveBeenCalled();
   });
 
@@ -172,28 +145,6 @@ describe("Profile — who must change the password", () => {
   it("should say the password must be changed first", () => {
     renderApp(<ProfilePage />, { auth: { user: mustChange } });
     expect(screen.getByText(/you must change your password before you can continue/i)).toBeInTheDocument();
-  });
-
-  it("should go to the login after the password is changed, without asking the server to end a session it already ended", async () => {
-    const logout = vi.fn(async () => {});
-    const sessionEnded = vi.fn();
-    const user = userEvent.setup();
-    renderApp(
-      <Routes>
-        <Route path="/login" element={<div>Login page</div>} />
-        <Route path="/profile" element={<ProfilePage />} />
-      </Routes>,
-      { auth: { user: mustChange, logout, sessionEnded }, route: "/profile" },
-    );
-
-    await user.type(screen.getByLabelText("Current password"), "temporary1");
-    await user.type(screen.getByLabelText("New password"), "newpass123");
-    await user.type(screen.getByLabelText("Confirm new password"), "newpass123");
-    await user.click(screen.getByRole("button", { name: /change password/i }));
-
-    expect(await screen.findByText("Login page")).toBeInTheDocument();
-    expect(sessionEnded).toHaveBeenCalledTimes(1);
-    expect(logout).not.toHaveBeenCalled();
   });
 
   it("should stay on the form when the change fails", async () => {

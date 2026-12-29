@@ -2,7 +2,9 @@ package collectevidence
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
@@ -12,6 +14,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/targetscope"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
+
+const DefaultTestSizeFilters = "small,medium"
 
 type Handler struct {
 	findings       FindingsCollector
@@ -108,7 +112,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 	buildWarning, unanalyzedTools := found.buildWarning, found.unreported
 
-	bridged := h.collectBridges(ctx, cmd, targets)
+	bridged, err := h.collectBridges(ctx, cmd, targets)
+	if err != nil {
+		return Result{}, err
+	}
 	catalogSARIF := found.rawFiles
 	findingsEvidences := append(found.evidences, bridged.Evidences...)
 	rawSARIF := append(append([]RawFile(nil), found.rawFiles...), bridged.RawFiles...)
@@ -127,9 +134,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if len(cmd.ScopedTargets()) == 0 {
-		evidences = appendUnanalyzedTools(evidences, unanalyzedTools)
-	}
 
 	var coverage coverageOutcome
 	var architecture architectureOutcome
@@ -147,57 +151,79 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, err
 	}
 	unanalyzedTools = append(unanalyzedTools, architecture.unreported...)
-	if len(cmd.ScopedTargets()) == 0 {
-		evidences = appendUnanalyzedTools(evidences, architecture.unreported)
-	}
 
 	if buildWarning == "" {
 		buildWarning = architecture.buildWarning
 	}
+	if buildWarning == "" {
+		buildWarning = coverage.buildWarning
+	}
 	if buildWarning != "" {
+		unanalyzedTools = nil
 		evidences = append(evidences, failedBuildEvidence())
+	} else if len(cmd.ScopedTargets()) == 0 {
+		evidences = appendUnanalyzedTools(evidences, unanalyzedTools)
 	}
 
-	newCode, err := h.collectNewCode(ctx, cmd, scope, rawLCOV, &evidences)
+	newCode, err := h.collectNewCode(ctx, cmd, scope, coverage.lines, &evidences)
 	if err != nil {
 		return Result{}, err
 	}
 
 	return Result{
-		Evidences:         evidences,
-		FindingsCount:     findingsCount,
-		ViolationsCount:   len(architecture.violations),
-		CovPercent:        coverage.percent,
-		NCCPercent:        newCode.percent,
-		NewCodeUnmeasured: newCode.unmeasured,
-		CoverageByFile:    coverage.byFile,
-		RawSARIF:          rawSARIF,
-		RawLCOV:           rawLCOV,
-		SARIFDocs:         sarifDocs,
-		Findings:          allFindings,
-		Violations:        architecture.violations,
-		BuildWarning:      buildWarning,
-		CoverageWarning:   coverage.warning,
-		CoverageReason:    coverage.reason,
-		NoCoverageData:    !cmd.Quick() && rawLCOV == nil,
-		Tests:             coverage.tests,
-		UnanalyzedTools:   unanalyzedTools,
+		Evidences:            evidences,
+		FindingsCount:        findingsCount,
+		ViolationsCount:      len(architecture.violations),
+		CovPercent:           coverage.percent,
+		NCCPercent:           newCode.percent,
+		NewCodeUnmeasured:    newCode.unmeasured,
+		NewCodeReason:        newCode.reason,
+		NewCodeBranchMissing: newCode.branchMissing,
+		CoverageByFile:       coverage.byFile,
+		RawSARIF:             rawSARIF,
+		RawLCOV:              rawLCOV,
+		SARIFDocs:            sarifDocs,
+		Findings:             allFindings,
+		Violations:           architecture.violations,
+		BuildWarning:         buildWarning,
+		CoverageWarning:      coverage.warning,
+		CoverageReason:       coverage.reason,
+		NoCoverageData:       !cmd.Quick() && rawLCOV == nil,
+		CoverageEmpty:        coverage.empty,
+		NewCodeMeasured:      newCode.measured,
+		Tests:                coverage.tests,
+		FailedTests:          coverage.failedTests,
+		UnanalyzedTools:      unanalyzedTools,
+		ReportedTools:        reportedTools(found, bridged),
 	}, nil
 }
 
 type newCodeOutcome struct {
-	percent    float64
-	unmeasured bool
+	percent       float64
+	unmeasured    bool
+	measured      bool
+	reason        string
+	branchMissing bool
 }
 
-func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targetscope.Scope, rawLCOV []byte, evidences *[]evidencedto.Evidence) (newCodeOutcome, error) {
-	if cmd.Quick() || rawLCOV == nil || h.measureNewCode == nil || h.changedLines == nil {
+type branchNotFound interface {
+	error
+	BranchNotFound() bool
+}
+
+func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targetscope.Scope, lines map[string]map[int]int, evidences *[]evidencedto.Evidence) (newCodeOutcome, error) {
+	if cmd.Quick() || lines == nil || h.measureNewCode == nil || h.changedLines == nil {
 		return newCodeOutcome{}, nil
 	}
-	changed, known := h.knownChangedLines(ctx, cmd)
-	if !known {
-		return newCodeOutcome{unmeasured: true}, nil
+	answer, err := h.knownChangedLines(ctx, cmd)
+	if err != nil {
+		return newCodeOutcome{}, err
 	}
+	if answer.unknown != nil {
+		var missing branchNotFound
+		return newCodeOutcome{unmeasured: true, reason: answer.unknown.Error(), branchMissing: errors.As(answer.unknown, &missing) && missing.BranchNotFound()}, nil
+	}
+	changed := answer.lines
 	if len(changed) == 0 {
 		*evidences = append(*evidences, evidencedto.Evidence{
 			Subtype:         evidence.SubtypeNewCodeCoverage.String(),
@@ -207,7 +233,7 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targets
 		})
 		return newCodeOutcome{}, nil
 	}
-	nccCmd, err := measurenewcode.NewQuery(rawLCOV, changed, scope, cmd.Workspace(), cmd.Languages())
+	nccCmd, err := measurenewcode.NewQuery(lines, changed, scope, cmd.Workspace(), cmd.Languages())
 	if err != nil {
 		return newCodeOutcome{}, fmt.Errorf("new code coverage: %w", err)
 	}
@@ -216,11 +242,21 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targets
 		return newCodeOutcome{}, fmt.Errorf("new code coverage: %w", err)
 	}
 	*evidences = append(*evidences, nccRes.Evidence)
-	return newCodeOutcome{percent: nccRes.Percent}, nil
+	return newCodeOutcome{percent: nccRes.Percent, measured: nccRes.Measured}, nil
+}
+
+func noTestsReason(options CoverageOptions) string {
+	if options.TestTagFilters == "" {
+		return fmt.Sprintf("no test of the sizes %q was found; change them with coverage_options.test_size_filters in gavel.yaml", options.TestSizeFilters)
+	}
+	return fmt.Sprintf("no test of the sizes %q with the tags %q was found; change them with coverage_options.test_size_filters and coverage_options.test_tag_filters in gavel.yaml", options.TestSizeFilters, options.TestTagFilters)
 }
 
 func coverageOptionsOf(cmd Command, scope targetscope.Scope) CoverageOptions {
 	options := cmd.CoverageOptions()
+	if options.TestSizeFilters == "" {
+		options.TestSizeFilters = DefaultTestSizeFilters
+	}
 	options.InstrumentationFilter = scope.InstrumentationFilter()
 	return options
 }
@@ -242,12 +278,20 @@ func newCodeScope(cmd Command) (targetscope.Scope, error) {
 	return targetscope.Of(patterns, excludes, opts...), nil
 }
 
-func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (map[string][]int, bool) {
+type changedLinesAnswer struct {
+	lines   map[string][]int
+	unknown error
+}
+
+func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (changedLinesAnswer, error) {
 	changed, err := h.changedLines.ChangedLines(ctx, cmd.Workspace(), cmd.DefaultBranch())
 	if err != nil {
-		return nil, false
+		if interrupted := interruptedBy(ctx, "looking for the lines changed since "+cmd.DefaultBranch(), err); interrupted != nil {
+			return changedLinesAnswer{}, interrupted
+		}
+		return changedLinesAnswer{unknown: err}, nil
 	}
-	return changed, true
+	return changedLinesAnswer{lines: changed}, nil
 }
 
 func (h *Handler) appendToolExecutionEvidence(evidences []evidencedto.Evidence, rawSARIF []RawFile) ([]evidencedto.Evidence, error) {
@@ -277,20 +321,29 @@ type coverageOutcome struct {
 	percent float64
 	byFile  []evidencedto.FileCoverage
 	raw     []byte
+	lines   map[string]map[int]int
 	warning CoverageWarning
 	reason  string
 	tests   TestOutcome
+	empty   bool
+
+	failedTests  []string
+	buildWarning string
 }
 
 func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope targetscope.Scope, targets []string, evidences *[]evidencedto.Evidence) (coverageOutcome, error) {
 	if h.coverage == nil {
 		return coverageOutcome{}, nil
 	}
-	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.BazelConfigs(), coverageOptionsOf(cmd, scope))
+	options := coverageOptionsOf(cmd, scope)
+	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.BazelConfigs(), options)
 	if err != nil {
 		return coverageOutcome{}, fmt.Errorf("coverage: %w", err)
 	}
-	outcome := coverageOutcome{warning: collected.Warning, reason: collected.Reason, tests: collected.Tests}
+	outcome := coverageOutcome{warning: collected.Warning, reason: collected.Reason, tests: collected.Tests, failedTests: collected.FailedTests, buildWarning: collected.BuildWarning}
+	if outcome.warning == CoverageWarningNoTests && outcome.reason == "" {
+		outcome.reason = noTestsReason(options)
+	}
 	data := collected.Data
 	if data == nil {
 		return outcome, nil
@@ -307,9 +360,21 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope target
 
 	*evidences = append(*evidences, covRes.Evidence)
 	outcome.percent = covRes.Percent
+	outcome.empty = !covRes.Measured
 	outcome.byFile = covRes.Evidence.Coverage.ByFile
 	outcome.raw = data
+	outcome.lines = covRes.Lines
 	return outcome, nil
+}
+
+func reportedTools(found collectedFindings, bridged BridgeResult) []string {
+	reported := slices.Clone(found.reported)
+	for _, raw := range bridged.RawFiles {
+		if !slices.Contains(reported, raw.Source) {
+			reported = append(reported, raw.Source)
+		}
+	}
+	return reported
 }
 
 func appendUnanalyzedTools(evidences []evidencedto.Evidence, tools []string) []evidencedto.Evidence {
@@ -342,7 +407,7 @@ func failedBuildEvidence() evidencedto.Evidence {
 		CollectedAt: time.Now(),
 		ToolExecution: &evidencedto.ToolExecution{Failures: []evidencedto.ToolFailure{{
 			Tool:       "bazel",
-			Reason:     "some targets failed to build, so they were not analyzed",
+			Reason:     "the build failed, so what did not build was not analysed",
 			Provenance: evidence.ProvenanceCatalog.String(),
 		}}},
 	}

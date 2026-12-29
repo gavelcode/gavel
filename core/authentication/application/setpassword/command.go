@@ -9,13 +9,14 @@ import (
 )
 
 type Command struct {
-	tenantSlug string
-	email      string
-	temporary  password.Password
-	occurredAt time.Time
+	tenantSlug   string
+	email        string
+	temporary    password.Password
+	revokeTokens bool
+	occurredAt   time.Time
 }
 
-func NewCommand(tenantSlug, email, temporaryPassword string, occurredAt time.Time) (Command, error) {
+func NewCommand(tenantSlug, email, temporaryPassword string, revokeTokens bool, occurredAt time.Time) (Command, error) {
 	chosen, err := password.NewPassword(temporaryPassword)
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: password: %w", ErrInvalidCommand, err)
@@ -29,10 +30,11 @@ func NewCommand(tenantSlug, email, temporaryPassword string, occurredAt time.Tim
 	if occurredAt.IsZero() {
 		return Command{}, fmt.Errorf("%w: occurredAt must not be zero", ErrInvalidCommand)
 	}
-	return Command{tenantSlug: tenantSlug, email: email, temporary: chosen, occurredAt: occurredAt}, nil
+	return Command{tenantSlug: tenantSlug, email: email, temporary: chosen, revokeTokens: revokeTokens, occurredAt: occurredAt}, nil
 }
 
 func (c Command) TenantSlug() string           { return c.tenantSlug }
 func (c Command) Email() string                { return c.email }
 func (c Command) Temporary() password.Password { return c.temporary }
+func (c Command) RevokeTokens() bool           { return c.revokeTokens }
 func (c Command) OccurredAt() time.Time        { return c.occurredAt }

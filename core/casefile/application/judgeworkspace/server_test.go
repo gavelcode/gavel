@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -145,14 +146,7 @@ func (noSources) ReadSource(_, _ string) ([]byte, error) {
 
 type observed struct {
 	bytes.Buffer
-	withoutBranch []string
-	differences   []judgeworkspace.DefaultBranchDifference
-}
-
-func (o *observed) PullRequestWithoutServer(context.Context) {}
-
-func (o *observed) PullRequestWithoutBranch(_ context.Context, project string, number int) {
-	o.withoutBranch = append(o.withoutBranch, fmt.Sprintf("%s#%d", project, number))
+	differences []judgeworkspace.DefaultBranchDifference
 }
 
 func (o *observed) DefaultBranchDiffers(_ context.Context, _ string, difference judgeworkspace.DefaultBranchDifference) {
@@ -257,7 +251,7 @@ func TestRunServer_APassingServerVerdictPassesEvenWhenTheLocalGateWouldFail(t *t
 	deps, projectRepo, _, _ := serverDeps(t, server)
 	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(failingGate(t), time.Now())
+	projecttest.EnforceGate(t, &project, failingGate(t), time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	fingerprint := "fp-1"
 	collected := collectevidence.Result{
@@ -376,15 +370,37 @@ func TestRunServer_DoesNotFileAPleadingWithoutAPullRequest(t *testing.T) {
 	assert.Empty(t, server.filings)
 }
 
-func TestRunServer_FilePleadingWarning(t *testing.T) {
+func TestRunServer_AServerThatRefusesThePullRequestLeavesTheRunJudgedAndSaysItWasNotFiled(t *testing.T) {
 	server := newRecordingServer()
-	server.failAt["pleading"] = errServerDown
+	server.failAt["pleading"] = fmt.Errorf("file pleading: %w", refusalOfTheServerError{status: 403, reason: "this token may not file pull requests: it has only the read scope"})
 
-	result, logs, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{PRNumber: 42})
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{PRNumber: 42})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
-	assert.Contains(t, logs.String(), `level=WARN msg="failed to file pleading" project=backend error="server down"`)
+	assert.Contains(t, codes(result.Notes()), judgeworkspace.NoteNotFiled)
+	filed := texts(result.Notes())
+	require.Contains(t, filed, "The pull request was not filed: the server refused it (status 403): this token may not file pull requests: it has only the read scope.")
+}
+
+type refusalOfTheServerError struct {
+	status int
+	reason string
+}
+
+func (e refusalOfTheServerError) Error() string {
+	return fmt.Sprintf("status %d: %s", e.status, e.reason)
+}
+func (e refusalOfTheServerError) Status() int    { return e.status }
+func (e refusalOfTheServerError) Reason() string { return e.reason }
+
+func TestRunServer_ACheckoutWithoutABranchSaysThePullRequestWasNotFiled(t *testing.T) {
+	server := newRecordingServer()
+
+	result, _, err := runServerOnBranch(t, server, "HEAD", judgeworkspace.Options{PRNumber: 42, PRTitle: "fix"})
+
+	require.NoError(t, err)
+	assert.Contains(t, codes(result.Notes()), judgeworkspace.NoteNotFiled)
 }
 
 func TestRunServer_RunLocalError(t *testing.T) {
@@ -545,12 +561,60 @@ func TestRunServer_SendsTheGateOfTheConfigurationToAProjectWithout(t *testing.T)
 	assert.Equal(t, []sendtoserver.Gate{gate}, server.adopted)
 }
 
+func TestRunProject_ALintAgainstAServerSavesNoBaselineToDiskSoItDoesNotSayItDid(t *testing.T) {
+	server := newRecordingServer()
+	deps, projectRepo, _, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+
+	result, err := judgeworkspace.RunProject(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "main",
+		analysisStart, withKey(judgeworkspace.Options{Quick: true}),
+	)
+
+	require.NoError(t, err)
+	assert.False(t, result.FirstRun, "the baseline of a run with a server is the server's: nothing is written on this disk")
+}
+
 type gateless struct{ *recordingServer }
 
 func (g *gateless) FindProject(ctx context.Context, key string) (sendtoserver.ProjectInfo, error) {
 	project, err := g.recordingServer.FindProject(ctx, key)
 	project.HasGate = false
 	return project, err
+}
+
+func TestRunServer_TheRulingOfTheServerSaysItFailedForWhatIsNewWhenItSaysSo(t *testing.T) {
+	yes, no := true, false
+	server := newRecordingServer()
+	server.judgement = sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{
+		{Subtype: "code_quality", Passed: false, FailedForWhatIsNew: &no},
+		{Subtype: "code_quality", Passed: false, FailedForWhatIsNew: &yes},
+		{Subtype: "made_up", Passed: false, FailedForWhatIsNew: &yes},
+	}}}
+
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{})
+
+	require.NoError(t, err)
+	require.Len(t, result.Rulings, 3)
+	assert.False(t, result.Rulings[0].FailedForWhatIsNew, "the server said it failed for what was already there")
+	assert.True(t, result.Rulings[1].FailedForWhatIsNew)
+	assert.True(t, result.Rulings[2].FailedForWhatIsNew, "what the server says is not worked out again")
+}
+
+func TestRunServer_TheRulingsOfAServerThatDoesNotSayItAreWorkedOutFromTheirSubtype(t *testing.T) {
+	server := newRecordingServer()
+	server.judgement = sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{
+		{Subtype: "license", Passed: false}, {Subtype: "code_quality", Passed: false}, {Subtype: "made_up", Passed: false},
+	}}}
+
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{})
+
+	require.NoError(t, err)
+	require.Len(t, result.Rulings, 3)
+	assert.False(t, result.Rulings[0].FailedForWhatIsNew, "license")
+	assert.True(t, result.Rulings[1].FailedForWhatIsNew, "code_quality")
+	assert.False(t, result.Rulings[2].FailedForWhatIsNew, "a subtype that is not one the gate accepts counts nothing")
 }
 
 func TestRunServer_AsksTheServerForTheKeyOfTheProjectNotForItsName(t *testing.T) {
@@ -701,7 +765,24 @@ func TestRunServer_ACheckoutWithoutABranchFilesNothingAndSaysToPassPRBranch(t *t
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
 	assert.Empty(t, server.filings, "a request that is known to fail is not sent")
-	assert.Equal(t, []string{"backend#42"}, logs.withoutBranch)
+	assert.Equal(t, "the checkout has no branch, so the source branch of the pull request is unknown: pass --pr-branch", result.PullRequestNotFiled)
+	assert.Empty(t, logs.String())
+}
+
+func TestRunProject_AServerThatWasNotUsedForTheRunSaysThePullRequestWasNotFiledAndWhy(t *testing.T) {
+	server := newRecordingServer()
+	deps, projectRepo, _, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+
+	result, err := judgeworkspace.RunProject(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "feature",
+		analysisStart, withKey(judgeworkspace.Options{NoBaselineUpdate: true, PRNumber: 42, PRTitle: "fix"}),
+	)
+
+	require.NoError(t, err)
+	assert.Empty(t, server.filings)
+	assert.Contains(t, result.PullRequestNotFiled, "the run was not sent to the server")
 }
 
 func TestRunServer_ACheckoutWithoutABranchFilesThePullRequestWhenTheSourceIsGiven(t *testing.T) {
@@ -714,3 +795,58 @@ func TestRunServer_ACheckoutWithoutABranchFilesThePullRequestWhenTheSourceIsGive
 	assert.Equal(t, "feat/fix", server.filings[0].SourceBranch)
 	assert.Equal(t, "HEAD", server.filings[0].RunBranch)
 }
+
+type serverDownFromTheSecondProject struct {
+	*recordingServer
+	*scriptedServer
+	found int
+}
+
+func (s *serverDownFromTheSecondProject) FindProject(ctx context.Context, key string) (sendtoserver.ProjectInfo, error) {
+	s.found++
+	if s.found > 1 {
+		return sendtoserver.ProjectInfo{}, errServerDown
+	}
+	return s.recordingServer.FindProject(ctx, key)
+}
+
+func TestExecute_AServerThatFailsOnTheSecondProjectLeavesTheFirstJudgedAndNamesTheOtherNotJudged(t *testing.T) {
+	setup := newFixture(t)
+	setup.deps.Collect = collectevidence.NewHandler(failsForTarget{target: "//nowhere/...", err: errors.New("unused")}, nil, nil, parsefind.NewHandler(map[string]parsefind.Parser{"sarif": noFindings{}}), nil, nil)
+	setup.declare(t, theProject("a"))
+	second := theProject("b")
+	second.ID = setup.registrar.view.Projects[0].ID
+	setup.registrar.view.Projects = append(setup.registrar.view.Projects, second)
+	setup.registrar.view.ServerURL = sendingServer
+	remote := &serverDownFromTheSecondProject{recordingServer: newRecordingServer(), scriptedServer: &scriptedServer{}}
+	setup.deps.Connector = func(string, string, string) (judgeworkspace.RemoteServer, error) { return remote, nil }
+
+	result, err := setup.execute(t, t.TempDir())
+
+	require.NoError(t, err)
+	require.Len(t, result.Projects, 2)
+	assert.Equal(t, "pass", result.Projects[0].Verdict)
+	assert.Equal(t, judgeworkspace.JudgedByServer, result.Projects[0].JudgedBy)
+	assert.Equal(t, "fail", result.Projects[1].Verdict)
+	assert.Contains(t, result.Projects[1].NotJudged, sendingServer)
+	assert.Contains(t, result.Projects[1].NotJudged, "server down")
+	assert.True(t, result.Unapproved())
+}
+
+func TestRunServer_AnAbsoluteRunFailsForNothingThatIsNewWhateverTheServerSaysOrNot(t *testing.T) {
+	yes := true
+	server := newRecordingServer()
+	server.judgement = sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{
+		{Subtype: "code_quality", Passed: false},
+		{Subtype: "code_quality", Passed: false, FailedForWhatIsNew: &yes},
+	}}}
+
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{Absolute: true})
+
+	require.NoError(t, err)
+	require.Len(t, result.Rulings, 2)
+	assert.False(t, result.Rulings[0].FailedForWhatIsNew)
+	assert.False(t, result.Rulings[1].FailedForWhatIsNew)
+}
+
+const sendingServer = "https://gavel.example.com"

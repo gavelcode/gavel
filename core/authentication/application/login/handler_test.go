@@ -17,11 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var (
@@ -29,57 +25,30 @@ var (
 )
 
 type setup struct {
-	tenants     *memorg.TenantRepository
-	users       *memorg.UserRepository
+	world       authenticationtest.World
+	person      authenticationtest.Person
 	credentials *memauth.PasswordCredentialRepository
 	sessions    *memauth.SessionRepository
 	hasher      *memauth.FakeHasher
 	secrets     *memauth.FakeSecretGenerator
-	tenant      tenant.Tenant
-	user        user.User
 	handler     *login.Handler
 }
 
 func newSetup(t *testing.T) *setup {
 	t.Helper()
-	tenants := memorg.NewTenantRepository()
-	users := memorg.NewUserRepository()
-	credentials := memauth.NewPasswordCredentialRepository()
+	world := authenticationtest.NewWorld(t, testTime)
+	person := world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
 	sessions := memauth.NewSessionRepository()
-	hasher := memauth.NewFakeHasher()
 	secrets := memauth.NewFakeSecretGenerator()
 
-	slug := organizationtest.TenantSlug(t, "acme")
-	foundTenant, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme"), testTime)
-	require.NoError(t, err)
-	foundTenant.ClearEvents()
-	require.NoError(t, tenants.Save(context.Background(), foundTenant))
-
-	email := organizationtest.UserEmail(t, "alice@example.com")
-	foundUser, err := user.NewUser(foundTenant.ID(), email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, testTime)
-	require.NoError(t, err)
-	foundUser.ClearEvents()
-	require.NoError(t, users.Save(context.Background(), foundUser))
-	foundUser, err = users.ByID(context.Background(), foundUser.ID())
-	require.NoError(t, err)
-	initial, err := password.NewPassword("hunter22")
-	require.NoError(t, err)
-	hash, err := hasher.Hash(context.Background(), initial)
-	require.NoError(t, err)
-	credential, err := passwordcredential.NewPasswordCredential(foundUser.ID(), hash, false, testTime)
-	require.NoError(t, err)
-	require.NoError(t, credentials.Save(context.Background(), credential))
-
 	return &setup{
-		tenants:     tenants,
-		users:       users,
-		credentials: credentials,
+		world:       world,
+		person:      person,
+		credentials: world.Credentials,
 		sessions:    sessions,
-		hasher:      hasher,
+		hasher:      world.Hasher,
 		secrets:     secrets,
-		tenant:      foundTenant,
-		user:        foundUser,
-		handler:     login.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, testClock.Now),
+		handler:     login.NewHandler(context.Background(), world.Members, world.Credentials, sessions, world.Hasher, secrets, testClock.Now),
 	}
 }
 
@@ -90,8 +59,8 @@ func TestExecuteLoginSuccess(t *testing.T) {
 
 	result, err := setup.handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
-	assert.Equal(t, setup.user.ID().String(), result.UserID)
-	assert.Equal(t, setup.tenant.ID().String(), result.TenantID)
+	assert.Equal(t, setup.person.ID().String(), result.UserID)
+	assert.Equal(t, setup.world.Tenant.ID().String(), result.TenantID)
 	assert.NotEmpty(t, result.SessionToken)
 	assert.Equal(t, testTime.Add(24*time.Hour), result.SessionExpiresAt)
 	require.Len(t, result.Events, 1)
@@ -101,11 +70,8 @@ func TestExecuteLoginSuccess(t *testing.T) {
 	hash := sessionvo.HashToken(tok)
 	session, err := setup.sessions.ByTokenHash(context.Background(), hash)
 	require.NoError(t, err)
-	assert.True(t, setup.user.ID().Equal(session.UserID()))
+	assert.True(t, setup.person.ID().Equal(session.UserID()))
 
-	got, err := setup.users.ByID(context.Background(), setup.user.ID())
-	require.NoError(t, err)
-	assert.Equal(t, setup.user.Version(), got.Version(), "logging in must not write the user")
 	assert.False(t, result.MustChangePassword)
 }
 
@@ -123,7 +89,7 @@ func TestExecuteSaysWhatTheRoleOfWhoSignedInMayDo(t *testing.T) {
 
 func TestExecuteReportsThatThePasswordMustBeChanged(t *testing.T) {
 	setup := newSetup(t)
-	credential, err := setup.credentials.ByUserID(context.Background(), setup.user.ID())
+	credential, err := setup.credentials.ByUserID(context.Background(), setup.person.ID())
 	require.NoError(t, err)
 	hash, err := setup.hasher.Hash(context.Background(), mustPassword(t, "temporary-pass"))
 	require.NoError(t, err)
@@ -166,9 +132,7 @@ func TestExecuteRejectsUnknownTenant(t *testing.T) {
 
 func TestExecuteRejectsSuspendedTenant(t *testing.T) {
 	setup := newSetup(t)
-	require.NoError(t, setup.tenant.Suspend(testTime.Add(time.Minute)))
-	setup.tenant.ClearEvents()
-	require.NoError(t, setup.tenants.Save(context.Background(), setup.tenant))
+	setup.world.Suspend(t)
 
 	cmd, err := login.NewCommand("acme", "alice@example.com", "hunter22", testTime, time.Hour)
 	require.NoError(t, err)
@@ -179,9 +143,7 @@ func TestExecuteRejectsSuspendedTenant(t *testing.T) {
 
 func TestExecuteRejectsInactiveUser(t *testing.T) {
 	setup := newSetup(t)
-	require.NoError(t, setup.user.Deactivate(organizationtest.OtherAdministrators(t, 1), testTime.Add(time.Minute)))
-	setup.user.ClearEvents()
-	require.NoError(t, setup.users.Save(context.Background(), setup.user))
+	setup.world.Deactivate(t, setup.person)
 
 	cmd, err := login.NewCommand("acme", "alice@example.com", "hunter22", testTime, time.Hour)
 	require.NoError(t, err)
@@ -252,7 +214,7 @@ func (h *countingHasher) Verify(ctx context.Context, attempt string, hash passwo
 }
 
 func (s *setup) handlerWith(hasher *countingHasher) *login.Handler {
-	return login.NewHandler(context.Background(), authenticationtest.Members(s.tenants, s.users), s.credentials, s.sessions, hasher, s.secrets, testClock.Now)
+	return login.NewHandler(context.Background(), s.world.Members, s.credentials, s.sessions, hasher, s.secrets, testClock.Now)
 }
 
 type settableClock struct {
@@ -294,13 +256,13 @@ func failedAttemptsOf(t *testing.T, s *setup) int {
 
 func storedCredential(t *testing.T, s *setup) passwordcredential.PasswordCredential {
 	t.Helper()
-	credential, err := s.credentials.ByUserID(context.Background(), s.user.ID())
+	credential, err := s.credentials.ByUserID(context.Background(), s.person.ID())
 	require.NoError(t, err)
 	return credential
 }
 
 func TestTheAnswerNamesBothReasonsBecauseItIsTheSameForBoth(t *testing.T) {
-	assert.EqualError(t, login.ErrInvalidCredentials, "invalid credentials, or too many attempts: try again in 15 minutes")
+	assert.EqualError(t, login.ErrInvalidCredentials, "invalid credentials, or too many attempts: "+passwordcredential.LockAdvice)
 }
 
 func TestEveryRefusalDoesTheSameHashingWorkAsAWrongPassword(t *testing.T) {
@@ -324,19 +286,12 @@ func TestEveryRefusalDoesTheSameHashingWorkAsAWrongPassword(t *testing.T) {
 		{name: "member deactivated", tenant: "acme", email: "alice@example.com", plain: "hunter22",
 			prepare: func(t *testing.T, world *setup) {
 				t.Helper()
-				u, err := world.users.ByID(context.Background(), world.user.ID())
-				require.NoError(t, err)
-				require.NoError(t, u.Deactivate(organizationtest.OtherAdministrators(t, 1), testTime))
-				u.ClearEvents()
-				require.NoError(t, world.users.Save(context.Background(), u))
+				world.world.Deactivate(t, world.person)
 			}},
 		{name: "tenant suspended", tenant: "acme", email: "alice@example.com", plain: "hunter22",
 			prepare: func(t *testing.T, world *setup) {
 				t.Helper()
-				found := world.tenant
-				require.NoError(t, found.Suspend(testTime))
-				found.ClearEvents()
-				require.NoError(t, world.tenants.Save(context.Background(), found))
+				world.world.Suspend(t)
 			}},
 		{name: "locked while the password is verified", tenant: "acme", email: "alice@example.com", plain: "hunter22",
 			during: func(t *testing.T, world *setup) {

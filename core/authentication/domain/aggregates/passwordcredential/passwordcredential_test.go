@@ -29,16 +29,27 @@ func hash(t *testing.T, encoded string) password.PasswordHash {
 
 func newCredential(t *testing.T, mustChange bool) passwordcredential.PasswordCredential {
 	t.Helper()
-	credential, err := passwordcredential.NewPasswordCredential(uservo.NewUserID(uuid.New()), hash(t, firstHash), mustChange, testTime)
+	build := passwordcredential.NewChosenPasswordCredential
+	if mustChange {
+		build = passwordcredential.NewTemporaryPasswordCredential
+	}
+	credential, err := build(uservo.NewUserID(uuid.New()), hash(t, firstHash), testTime)
 	require.NoError(t, err)
 	credential.ClearEvents()
 	return credential
 }
 
-func TestNewPasswordCredentialStartsWithoutAttemptsOrVersion(t *testing.T) {
+func TestNewChosenPasswordCredentialIsSettled(t *testing.T) {
+	credential, err := passwordcredential.NewChosenPasswordCredential(uservo.NewUserID(uuid.New()), hash(t, firstHash), testTime)
+
+	require.NoError(t, err)
+	assert.False(t, credential.MustChange())
+}
+
+func TestNewTemporaryPasswordCredentialMustBeChanged(t *testing.T) {
 	userID := uservo.NewUserID(uuid.New())
 
-	credential, err := passwordcredential.NewPasswordCredential(userID, hash(t, firstHash), true, testTime)
+	credential, err := passwordcredential.NewTemporaryPasswordCredential(userID, hash(t, firstHash), testTime)
 
 	require.NoError(t, err)
 	assert.True(t, userID.Equal(credential.UserID()))
@@ -64,7 +75,9 @@ func TestNewPasswordCredentialRefusesWhatIsMissing(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := passwordcredential.NewPasswordCredential(tc.userID, tc.hash, false, tc.at)
+			_, err := passwordcredential.NewTemporaryPasswordCredential(tc.userID, tc.hash, tc.at)
+			require.ErrorIs(t, err, password.ErrInvalid)
+			_, err = passwordcredential.NewChosenPasswordCredential(tc.userID, tc.hash, tc.at)
 			require.ErrorIs(t, err, password.ErrInvalid)
 		})
 	}
@@ -138,7 +151,7 @@ func TestReconstitutePasswordCredentialKeepsWhatWasStored(t *testing.T) {
 	userID := uservo.NewUserID(uuid.New())
 	last := testTime.Add(time.Hour)
 
-	credential, err := passwordcredential.ReconstitutePasswordCredential(userID, hash(t, firstHash), true, testTime, 4, last, 7)
+	credential, err := passwordcredential.ReconstitutePasswordCredential(userID, hash(t, firstHash), password.TemporaryOrigin(), testTime, 4, last, 7)
 
 	require.NoError(t, err)
 	assert.True(t, userID.Equal(credential.UserID()))
@@ -147,6 +160,13 @@ func TestReconstitutePasswordCredentialKeepsWhatWasStored(t *testing.T) {
 	assert.Equal(t, last, credential.LastFailureAt())
 	assert.Equal(t, 7, credential.Version())
 	assert.Empty(t, credential.Events())
+}
+
+func TestReconstitutePasswordCredentialRefusesAnUnknownOrigin(t *testing.T) {
+	_, err := passwordcredential.ReconstitutePasswordCredential(
+		uservo.NewUserID(uuid.New()), hash(t, firstHash), password.Origin{}, testTime, 0, time.Time{}, 1)
+
+	require.ErrorIs(t, err, password.ErrInvalid)
 }
 
 func TestReconstitutePasswordCredentialRefusesWhatCannotBeStored(t *testing.T) {
@@ -167,7 +187,7 @@ func TestReconstitutePasswordCredentialRefusesWhatCannotBeStored(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := passwordcredential.ReconstitutePasswordCredential(tc.userID, tc.hash, false, tc.changed, tc.attempts, time.Time{}, tc.version)
+			_, err := passwordcredential.ReconstitutePasswordCredential(tc.userID, tc.hash, password.ChosenOrigin(), tc.changed, tc.attempts, time.Time{}, tc.version)
 			require.ErrorIs(t, err, password.ErrInvalid)
 		})
 	}
@@ -227,7 +247,7 @@ func TestAnAttemptAfterTheLockEndedStartsTheCountOver(t *testing.T) {
 func TestNewPasswordCredentialRecordsThatAPasswordWasSet(t *testing.T) {
 	userID := uservo.NewUserID(uuid.New())
 
-	credential, err := passwordcredential.NewPasswordCredential(userID, hash(t, firstHash), true, testTime)
+	credential, err := passwordcredential.NewTemporaryPasswordCredential(userID, hash(t, firstHash), testTime)
 
 	require.NoError(t, err)
 	events := credential.Events()
@@ -241,8 +261,21 @@ func TestNewPasswordCredentialRecordsThatAPasswordWasSet(t *testing.T) {
 
 func TestReconstitutePasswordCredentialRecordsNothing(t *testing.T) {
 	credential, err := passwordcredential.ReconstitutePasswordCredential(
-		uservo.NewUserID(uuid.New()), hash(t, firstHash), false, testTime, 0, time.Time{}, 1)
+		uservo.NewUserID(uuid.New()), hash(t, firstHash), password.ChosenOrigin(), testTime, 0, time.Time{}, 1)
 
 	require.NoError(t, err)
 	assert.Empty(t, credential.Events())
+}
+
+func TestLockAdviceSaysHowLongTheLockLasts(t *testing.T) {
+	assert.Equal(t, "try again in 15 minutes", passwordcredential.LockAdvice)
+}
+
+func TestReconstitutePasswordCredentialRefusesFailuresWithoutTheTimeOfTheLastOne(t *testing.T) {
+	for _, attempts := range []int{1, passwordcredential.MaxFailedAttempts} {
+		_, err := passwordcredential.ReconstitutePasswordCredential(
+			uservo.NewUserID(uuid.New()), hash(t, firstHash), password.ChosenOrigin(), testTime, attempts, time.Time{}, 1)
+
+		require.ErrorIs(t, err, password.ErrInvalid, "%d failures", attempts)
+	}
 }

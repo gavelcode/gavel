@@ -10,7 +10,6 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/organization/domain/aggregates/tenant",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/organization/domain/aggregates/user",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/event",
         "//core/platform/domain/failure",
@@ -21,15 +20,12 @@ go_library(
 go_test(
     name = "tenant_test",
     srcs = [
-        "tenant_admits_test.go",
         "tenant_empty_vo_test.go",
         "tenant_test.go",
     ],
     deps = [
         ":tenant",
-        "//core/organization/domain/aggregates/user",
         "//core/organization/domain/valueobjects/tenant",
-        "//core/organization/domain/valueobjects/user",
         "//core/organization/organizationtest",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

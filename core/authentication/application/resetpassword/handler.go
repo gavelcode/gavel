@@ -17,12 +17,12 @@ type Handler struct {
 
 func NewHandler(
 	organization members.Members, credentials repositories.PasswordCredentialRepository,
-	sessions repositories.SessionRepository, hasher services.PasswordHasher,
+	hasher services.PasswordHasher,
 ) *Handler {
 	if organization == nil {
 		panic("authentication/resetpassword: members must not be nil")
 	}
-	return &Handler{members: organization, giver: temporarypassword.NewGiver(organization, credentials, sessions, hasher)}
+	return &Handler{members: organization, giver: temporarypassword.NewGiver(organization, credentials, hasher)}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -36,9 +36,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if !member.TenantID.Equal(cmd.TenantID()) {
 		return Result{}, fmt.Errorf("%w: %s is not of this organization", members.ErrMemberNotFound, cmd.UserID())
 	}
-	events, err := h.giver.Give(ctx, member, cmd.Temporary(), true, cmd.OccurredAt())
+	given, err := h.giver.Give(ctx, member, cmd.Temporary(), cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("give the temporary password: %w", err)
 	}
-	return Result{UserID: member.UserID.String(), Events: events}, nil
+	return Result{UserID: member.UserID.String(), Events: given.Events}, nil
 }

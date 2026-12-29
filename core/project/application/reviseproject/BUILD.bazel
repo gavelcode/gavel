@@ -2,7 +2,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "reviseproject",
-    srcs = ["reviser.go"],
+    srcs = [
+        "reviser.go",
+        "target.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/project/application/reviseproject",
     visibility = ["//visibility:public"],
     deps = [

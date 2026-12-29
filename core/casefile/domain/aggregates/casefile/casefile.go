@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/dossier"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/offer"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
@@ -31,7 +32,6 @@ type CaseFile struct {
 	startedAt    time.Time
 	commitSeenAt time.Time
 	evidences    []Evidence
-	stored       int
 	verdict      *verdict.Result
 	changes      *changes.Changes
 	absolute     bool
@@ -134,7 +134,6 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		startedAt:    startedAt,
 		commitSeenAt: commitSeenAt,
 		evidences:    copyEvidences(evidences),
-		stored:       len(evidences),
 		verdict:      verdict,
 		changes:      copyChanges(found),
 		absolute:     absolute,
@@ -148,13 +147,13 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 
 func validateCaseFileFields(commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt time.Time) error {
 	if commitSHA.IsZero() {
-		return fmt.Errorf("%w: commitSHA must not be empty", casefilevo.ErrInvalidCaseFile)
+		return fmt.Errorf("%w: commit_sha must not be empty", casefilevo.ErrInvalidCaseFile)
 	}
 	if branch.IsZero() {
 		return fmt.Errorf("%w: branch must not be empty", casefilevo.ErrInvalidCaseFile)
 	}
 	if startedAt.IsZero() {
-		return fmt.Errorf("%w: startedAt must not be zero", casefilevo.ErrInvalidCaseFile)
+		return fmt.Errorf("%w: started_at must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
 	return nil
 }
@@ -275,6 +274,19 @@ func (cf *CaseFile) Observed() (standing.Standing, error) {
 	return observed, nil
 }
 
+func (cf *CaseFile) Coverage() (coverage.Content, bool, error) {
+	held, err := cf.dossier()
+	if err != nil {
+		return coverage.Content{}, false, fmt.Errorf("group evidence: %w", err)
+	}
+	content, found := held.Content(evidence.SubtypeCoverage)
+	counted, isCoverage := content.(coverage.Content)
+	if !found || !isCoverage || !counted.Measured() {
+		return coverage.Content{}, false, nil
+	}
+	return counted, true, nil
+}
+
 func (cf *CaseFile) Findings() ([]finding.Finding, error) {
 	held, err := cf.dossier()
 	if err != nil {
@@ -313,15 +325,15 @@ func (cf *CaseFile) OfferToTheBaseline(files []standing.FileCoverage) (offer.Off
 	if err != nil {
 		return offer.Offer{}, false, fmt.Errorf("observe case file: %w", err)
 	}
-	percent, measured := observed.Coverage().Percent()
+	_, measured := observed.Coverage().Percent()
 	if cf.coverageWithheld || !measured {
-		return offer.Of(judged, observed.WithCoverage(standing.Unmeasured()), cf.commitSeenAt), true, nil
+		return offer.Of(judged, observed.WithCoverage(standing.Unmeasured()), cf.commitSeenAt).StartedAt(cf.startedAt), true, nil
 	}
-	covered, err := standing.NewCoverage(percent, files)
+	covered, err := observed.Coverage().WithFiles(files)
 	if err != nil {
 		return offer.Offer{}, false, fmt.Errorf("coverage of the case file: %w", err)
 	}
-	return offer.Of(judged, observed.WithCoverage(covered), cf.commitSeenAt), true, nil
+	return offer.Of(judged, observed.WithCoverage(covered), cf.commitSeenAt).StartedAt(cf.startedAt), true, nil
 }
 
 func (cf *CaseFile) WhatWasSeenMayBecomeTheBaseline() bool { return !cf.seenWithheld }
@@ -334,6 +346,12 @@ func (cf *CaseFile) CommitSHA() casefilevo.CommitSHA { return cf.commitSHA }
 func (cf *CaseFile) Branch() casefilevo.Branch       { return cf.branch }
 func (cf *CaseFile) StartedAt() time.Time            { return cf.startedAt }
 func (cf *CaseFile) CommitSeenAt() time.Time         { return cf.commitSeenAt }
+
+func (cf *CaseFile) TakeSightingOfItsCommit(seenAt time.Time) {
+	if !seenAt.IsZero() && seenAt.Before(cf.commitSeenAt) {
+		cf.commitSeenAt = seenAt
+	}
+}
 
 func (cf *CaseFile) dossier() (dossier.Dossier, error) {
 	held := make([]dossier.Submission, 0, len(cf.evidences))
@@ -349,10 +367,6 @@ func (cf *CaseFile) dossier() (dossier.Dossier, error) {
 
 func (cf *CaseFile) Scope() (projectvo.Scope, bool) {
 	return cf.scope, !cf.scope.Pattern().IsZero()
-}
-
-func (cf *CaseFile) UnsavedEvidences() []Evidence {
-	return copyEvidences(cf.evidences[cf.stored:])
 }
 
 func (cf *CaseFile) Evidences() []Evidence {
@@ -376,6 +390,10 @@ func (cf *CaseFile) Changes() (changes.Changes, bool) {
 func (cf *CaseFile) Version() int { return cf.version }
 
 func (cf *CaseFile) IsAbsolute() bool { return cf.absolute }
+
+func (cf *CaseFile) FailedForWhatIsNew(ruling verdict.Ruling) bool {
+	return verdict.RunOf(cf.absolute).FailedForWhatIsNew(ruling.FailedForWhatIsNew())
+}
 
 func (cf *CaseFile) Events() []event.DomainEvent {
 	copied := make([]event.DomainEvent, len(cf.events))

@@ -60,11 +60,10 @@ func gavelspaceHandler(t *testing.T, owners fakeOwners) (*casefile.Handler, *cou
 	caseFiles := &countingSaves{CaseFileRepository: memcf.NewCaseFileRepository()}
 	projects := memproject.NewProjectRepository()
 	project := seedProject(t, projects)
+	check := checkgavelspace.NewHandler(owners, namedProject{key: "core"})
 	handler := casefile.New(casefile.Deps{
-		CreateCaseFile:  createcasefile.NewHandler(caseFiles, judgingPolicies(projects)),
-		GetBaseline:     getbaseline.NewHandler(judgingPolicies(projects), casefilebaseline.New(memcf.NewBaselineRepository())),
-		GavelspaceCheck: checkgavelspace.NewHandler(owners, namedProject{key: "core"}),
-		ProjectIDs:      &fakeProjectIDs{id: project.ID().String()},
+		CreateCaseFile: createcasefile.NewHandler(caseFiles, judgingPolicies(projects), check),
+		GetBaseline:    getbaseline.NewHandler(judgingPolicies(projects), casefilebaseline.New(memcf.NewBaselineRepository()), &fakeProjectIDs{id: project.ID().String()}, check),
 	})
 	return handler, caseFiles, project.ID().String()
 }
@@ -143,10 +142,12 @@ func TestGetProjectBaseline_WithoutAGavelspaceOrOfTheSameOneItIsRead(t *testing.
 	}
 }
 
-func TestNamingAGavelspaceWithoutACheckIsAnErrorNotAnApproval(t *testing.T) {
-	handler := casefile.New(casefile.Deps{})
+func TestCreateCaseFile_ABlankGavelspaceIsABadRequestAndNothingIsStored(t *testing.T) {
+	handler, caseFiles, projectID := gavelspaceHandler(t, fakeOwners{})
 
-	_, err := handler.CreateCaseFile(authContext(), opening("33333333-3333-3333-3333-333333333333", "shop"))
+	resp, err := handler.CreateCaseFile(authContext(), opening(projectID, "   "))
 
-	require.Error(t, err)
+	require.NoError(t, err)
+	assert.IsType(t, gen.CreateCaseFile400JSONResponse{}, resp)
+	assert.Equal(t, 0, caseFiles.saved)
 }

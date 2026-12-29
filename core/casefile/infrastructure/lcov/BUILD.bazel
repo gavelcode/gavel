@@ -5,7 +5,6 @@ go_library(
     srcs = [
         "errors.go",
         "parser.go",
-        "perline.go",
         "tally.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/lcov",
@@ -13,19 +12,24 @@ go_library(
     deps = [
         "//core/casefile/application/parsecoverage",
         "//core/platform/domain/failure",
+        "//core/platform/infrastructure/bazel/buildoutput",
     ],
 )
 
 go_test(
     name = "lcov_test",
     srcs = [
+        "copied_source_newcode_test.go",
+        "lines_read_test.go",
         "parser_test.go",
-        "perline_test.go",
     ],
-    data = glob(["testdata/**"]),
     deps = [
         ":lcov",
+        "//core/casefile/application/measurenewcode",
         "//core/casefile/application/parsecoverage",
+        "//core/casefile/application/targetscope",
+        "//core/casefile/infrastructure/sourcecode",
+        "//core/project/projecttest",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

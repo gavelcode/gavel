@@ -19,7 +19,7 @@ type preparation struct {
 	Log       *slog.Logger
 }
 
-type gateSources map[string]string
+type gateSources map[string]preparegate.ProjectGate
 
 func (p preparation) PrepareBaselines(ctx context.Context, tenantID string, projects []declaredworkspace.Project, serverURL string, onlyTheComparedBranch bool) (preparebaseline.Result, error) {
 	inputs := make([]preparebaseline.ProjectInput, 0, len(projects))
@@ -69,7 +69,7 @@ func (p preparation) PrepareGates(ctx context.Context, view declaredworkspace.Wo
 	}
 	from := make(gateSources, len(result.Gates))
 	for _, gate := range result.Gates {
-		from[gate.ProjectName] = gate.From
+		from[gate.ProjectName] = gate
 	}
 	return from, nil
 }
@@ -103,19 +103,25 @@ func (p preparation) DeclareGavelspace(ctx context.Context, view declaredworkspa
 	}
 }
 
-func markWhereTheGateCameFrom(results []ProjectResult, drafts gateSources, serverURL string) {
+func markWhereTheGateCameFrom(results []ProjectResult, drafts gateSources, declared map[string]int, serverURL string) {
 	for index := range results {
 		result := &results[index]
+		if !result.Judged() {
+			continue
+		}
 		switch {
 		case result.JudgedBy == JudgedByServer && result.GateAdopted:
 			result.GateFrom = preparegate.FromGavelYaml
 		case result.JudgedBy == JudgedByServer:
 			result.GateFrom = preparegate.FromServer
-		case drafts[result.Name] != "":
-			result.GateFrom = drafts[result.Name]
+		case drafts[result.Name].From != "":
+			result.GateFrom = drafts[result.Name].From
 			result.ServerURL = serverURL
 		default:
 			result.GateFrom = preparegate.FromGavelYaml
+		}
+		if gateRulesOf(*result, drafts, declared) == 0 {
+			result.GateFrom = preparegate.FromNone
 		}
 	}
 }
@@ -140,3 +146,28 @@ func (e GateOnServerUnreadableError) Error() string {
 }
 
 func (e GateOnServerUnreadableError) Unwrap() error { return e.Cause }
+
+func gateRulesOf(result ProjectResult, drafts gateSources, declared map[string]int) int {
+	switch {
+	case result.JudgedBy == JudgedByServer && !result.GateAdopted:
+		return gateRulesRuledBy(result)
+	case drafts[result.Name].From == preparegate.FromServer:
+		return drafts[result.Name].Rules
+	}
+	return declared[result.Name]
+}
+
+func gateRulesRuledBy(result ProjectResult) int {
+	if result.WithoutQualityGate() {
+		return 0
+	}
+	return 1
+}
+
+func declaredGateRules(projects []declaredworkspace.Project) map[string]int {
+	rules := make(map[string]int, len(projects))
+	for _, project := range projects {
+		rules[project.Name] = len(project.GateRules)
+	}
+	return rules
+}

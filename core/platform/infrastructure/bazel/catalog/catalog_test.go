@@ -157,7 +157,7 @@ func TestSelectedAspects_OrdersLanguagesDeterministically(t *testing.T) {
 func TestSelectedAspects_ErrorsOnUnknownTool(t *testing.T) {
 	_, err := catalog.SelectedAspects(map[string][]string{"go": {"clang-tidy"}}, nil)
 
-	assert.ErrorContains(t, err, "clang-tidy")
+	require.ErrorContains(t, err, "clang-tidy")
 	assert.ErrorContains(t, err, "go")
 }
 
@@ -289,7 +289,7 @@ func TestParseCatalog_RejectsVariantMissingRequiredField(t *testing.T) {
 
 			_, err := catalog.ParseCatalog([]byte(yaml))
 
-			assert.ErrorContains(t, err, "variant")
+			require.ErrorContains(t, err, "variant")
 			assert.ErrorContains(t, err, missing)
 		})
 	}
@@ -435,7 +435,7 @@ func TestParseCatalog_RejectsALanguageNamedCommon(t *testing.T) {
 
 	_, err := catalog.ParseCatalog([]byte(yaml))
 
-	assert.ErrorContains(t, err, "common")
+	require.ErrorContains(t, err, "common")
 	assert.ErrorContains(t, err, "reserved")
 }
 
@@ -444,7 +444,7 @@ func TestParseCatalog_RejectsCommonToolWithVariants(t *testing.T) {
 
 	_, err := catalog.ParseCatalog([]byte(yaml))
 
-	assert.ErrorContains(t, err, "nocomments")
+	require.ErrorContains(t, err, "nocomments")
 	assert.ErrorContains(t, err, "variants")
 }
 
@@ -496,4 +496,40 @@ func TestLanguagesAreTheOnesOfTheCatalogWithoutCommonSorted(t *testing.T) {
 	assert.Equal(t, []string{"go", "java"}, languages[:2])
 	assert.NotContains(t, languages, catalog.CommonTooling)
 	assert.IsIncreasing(t, languages)
+}
+
+func TestTheArchitectureToolIsTheOneNamedArchtestWhateverItsAspectIsCalled(t *testing.T) {
+	custom, err := catalog.ParseCatalog([]byte(`version: 1
+aspects_bzl: //lint/aspects:defs.bzl
+languages:
+  go:
+    - name: archtest
+      aspect: go_layers_gate
+      sarif_suffix: .archtest.sarif
+    - name: other
+      aspect: go_other_archtest_submission_aspect
+      sarif_suffix: .other.sarif
+      variants:
+        - when_bazel_dep: rules_x
+          module: gavel_tools_x
+          aspect: go_other_variant
+`))
+	require.NoError(t, err)
+	catalog.SetCatalog(custom)
+	t.Cleanup(func() { catalog.SetCatalog(nil) })
+
+	assert.True(t, catalog.IsArchtestAspect("go_layers_gate"))
+	assert.False(t, catalog.IsArchtestAspect("go_other_archtest_submission_aspect"))
+	assert.False(t, catalog.IsArchtestAspect("go_other_variant"))
+	assert.False(t, catalog.IsArchtestAspect("unknown_archtest_submission_aspect"))
+	archtests := catalog.ArchtestAspectsForLanguages([]string{"go"}, nil)
+	require.Len(t, archtests, 1)
+	assert.Equal(t, "go_layers_gate", archtests[0].Name)
+	lint := catalog.LintAspectsForLanguages([]string{"go"}, nil)
+	require.Len(t, lint, 1)
+	assert.Equal(t, "go_other_archtest_submission_aspect", lint[0].Name)
+}
+
+func TestArchitectureToolIsNamedArchtest(t *testing.T) {
+	assert.Equal(t, "archtest", catalog.ArchitectureTool)
 }

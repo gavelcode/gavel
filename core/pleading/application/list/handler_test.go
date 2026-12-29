@@ -53,14 +53,17 @@ func TestNewQuery(t *testing.T) {
 }
 
 func newHandler(fake *fakePleadingLister, gavelspaces *fakeGavelspaces, verdicts *fakeVerdicts) *list.Handler {
-	return list.NewHandler(fake, gavelspaces, verdicts, &fakeKeys{byProject: map[string]string{projectOne: "one", projectTwo: "two", projectNil: "nil"}})
+	return list.NewHandler(fake, gavelspaces, verdicts, &fakeKeys{byProject: map[string]string{projectOne: "one", projectTwo: "two", projectNil: "nil"}}, &fakeProjects{})
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { list.NewHandler(nil, &fakeGavelspaces{}, &fakeVerdicts{}, &fakeKeys{}) })
-	assert.Panics(t, func() { list.NewHandler(&fakePleadingLister{}, nil, &fakeVerdicts{}, &fakeKeys{}) })
-	assert.Panics(t, func() { list.NewHandler(&fakePleadingLister{}, &fakeGavelspaces{}, nil, &fakeKeys{}) })
-	assert.Panics(t, func() { list.NewHandler(&fakePleadingLister{}, &fakeGavelspaces{}, &fakeVerdicts{}, nil) })
+	assert.Panics(t, func() { list.NewHandler(nil, &fakeGavelspaces{}, &fakeVerdicts{}, &fakeKeys{}, &fakeProjects{}) })
+	assert.Panics(t, func() { list.NewHandler(&fakePleadingLister{}, nil, &fakeVerdicts{}, &fakeKeys{}, &fakeProjects{}) })
+	assert.Panics(t, func() { list.NewHandler(&fakePleadingLister{}, &fakeGavelspaces{}, nil, &fakeKeys{}, &fakeProjects{}) })
+	assert.Panics(t, func() {
+		list.NewHandler(&fakePleadingLister{}, &fakeGavelspaces{}, &fakeVerdicts{}, nil, &fakeProjects{})
+	})
+	assert.Panics(t, func() { list.NewHandler(&fakePleadingLister{}, &fakeGavelspaces{}, &fakeVerdicts{}, &fakeKeys{}, nil) })
 }
 
 func TestExecuteAttachesTheVerdictOfTheRunOfEachPleadingAndTheCaseFileItCameFrom(t *testing.T) {
@@ -105,7 +108,7 @@ func TestExecuteSaysTheKeyOfTheProjectOfEachPleadingWithOneQuestion(t *testing.T
 		{ID: "pr-1", ProjectID: projectOne}, {ID: "pr-2", ProjectID: projectTwo}, {ID: "pr-3", ProjectID: projectOne},
 	}, total: 3}
 	keys := &fakeKeys{byProject: map[string]string{projectOne: "one", projectTwo: "two"}}
-	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeVerdicts{}, keys)
+	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeVerdicts{}, keys, &fakeProjects{})
 	query, err := list.NewQuery(testTenant, "", "", 10, 0)
 	require.NoError(t, err)
 
@@ -120,7 +123,7 @@ func TestExecuteSaysTheKeyOfTheProjectOfEachPleadingWithOneQuestion(t *testing.T
 func TestExecuteDoesNotAskForVerdictsNorKeysOfAnEmptyPage(t *testing.T) {
 	verdicts := &fakeVerdicts{}
 	keys := &fakeKeys{}
-	h := list.NewHandler(&fakePleadingLister{}, &fakeGavelspaces{}, verdicts, keys)
+	h := list.NewHandler(&fakePleadingLister{}, &fakeGavelspaces{}, verdicts, keys, &fakeProjects{})
 	query, err := list.NewQuery(testTenant, "", "", 10, 0)
 	require.NoError(t, err)
 
@@ -185,11 +188,11 @@ func TestExecuteSaysWhatFailedWhenSomethingItAsksIsDown(t *testing.T) {
 	_, err = newHandler(&fakePleadingLister{}, &fakeGavelspaces{err: cause}, &fakeVerdicts{}).Execute(context.Background(), query)
 	require.ErrorIs(t, err, cause)
 
-	_, err = list.NewHandler(&fakePleadingLister{items: items, total: 1}, gavelspaces, &fakeVerdicts{err: cause}, &fakeKeys{byProject: keys}).Execute(context.Background(), query)
+	_, err = list.NewHandler(&fakePleadingLister{items: items, total: 1}, gavelspaces, &fakeVerdicts{err: cause}, &fakeKeys{byProject: keys}, &fakeProjects{}).Execute(context.Background(), query)
 	require.ErrorIs(t, err, cause)
 	assert.Contains(t, err.Error(), "verdicts")
 
-	_, err = list.NewHandler(&fakePleadingLister{items: items, total: 1}, gavelspaces, &fakeVerdicts{}, &fakeKeys{err: cause}).Execute(context.Background(), query)
+	_, err = list.NewHandler(&fakePleadingLister{items: items, total: 1}, gavelspaces, &fakeVerdicts{}, &fakeKeys{err: cause}, &fakeProjects{}).Execute(context.Background(), query)
 	require.ErrorIs(t, err, cause)
 	assert.Contains(t, err.Error(), "keys")
 }
@@ -199,7 +202,7 @@ func TestExecuteDoesNotInventAKeyForAProjectThatHasNone(t *testing.T) {
 	require.NoError(t, err)
 	fake := &fakePleadingLister{items: []list.PleadingSummary{{ID: "pr-1", ProjectID: projectOne}}, total: 1}
 
-	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeVerdicts{}, &fakeKeys{byProject: map[string]string{}}).Execute(context.Background(), query)
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeVerdicts{}, &fakeKeys{byProject: map[string]string{}}, &fakeProjects{}).Execute(context.Background(), query)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "has no key")
@@ -217,4 +220,67 @@ func projectIDStrings(ids []projectvo.ProjectID) []string {
 		out = append(out, id.String())
 	}
 	return out
+}
+
+func TestNewQueryByKeyRefusesWhatCannotBeAKeyAsAProjectThatDoesNotExist(t *testing.T) {
+	_, err := list.NewQueryByKey(testTenant, "Not A Key", 10, 0)
+
+	require.ErrorIs(t, err, list.ErrUnknownProject)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestNewQueryByKeyRefusesAnEmptyKey(t *testing.T) {
+	_, err := list.NewQueryByKey(testTenant, " ", 10, 0)
+
+	require.ErrorIs(t, err, list.ErrInvalidQuery)
+}
+
+func TestNewQueryByKeyKeepsTheLimits(t *testing.T) {
+	_, err := list.NewQueryByKey(testTenant, "core", 0, 0)
+	require.ErrorIs(t, err, list.ErrInvalidQuery)
+
+	_, err = list.NewQueryByKey("", "core", 10, 0)
+	require.ErrorIs(t, err, list.ErrInvalidQuery)
+}
+
+func TestExecuteListsTheProjectOfTheKeyGiven(t *testing.T) {
+	fake := &fakePleadingLister{items: []list.PleadingSummary{{ID: "pr-1", ProjectID: projectOne}}, total: 1}
+	projects := &fakeProjects{id: projectvo.NewProjectID(uuid.MustParse(projectOne))}
+	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeVerdicts{}, &fakeKeys{byProject: map[string]string{projectOne: "core"}}, projects)
+	query, err := list.NewQueryByKey(testTenant, "core", 10, 0)
+	require.NoError(t, err)
+
+	result, err := h.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "core", projects.asked)
+	assert.Equal(t, projectOne, fake.project.String())
+	assert.Len(t, result.Items, 1)
+}
+
+func TestExecuteOfAProjectIDThatDoesNotExistSaysThatTheProjectWasNotFound(t *testing.T) {
+	fake := &fakePleadingLister{}
+	h := newHandler(fake, &fakeGavelspaces{}, &fakeVerdicts{})
+	query, err := list.NewQuery(testTenant, "99999999-9999-9999-9999-999999999999", "", 10, 0)
+	require.NoError(t, err)
+
+	_, err = h.Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, list.ErrUnknownProject)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+	assert.Zero(t, fake.calls)
+}
+
+func TestExecuteOfAKeyThatDoesNotExistSaysThatTheProjectWasNotFound(t *testing.T) {
+	fake := &fakePleadingLister{}
+	projects := &fakeProjects{err: failure.New("project not found", failure.NotFound)}
+	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeVerdicts{}, &fakeKeys{}, projects)
+	query, err := list.NewQueryByKey(testTenant, "core", 10, 0)
+	require.NoError(t, err)
+
+	_, err = h.Execute(context.Background(), query)
+
+	require.Error(t, err)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+	assert.Zero(t, fake.calls)
 }

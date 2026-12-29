@@ -47,7 +47,7 @@ func TestNewCommand_RequiresProject(t *testing.T) {
 
 	err := cmd.Execute()
 
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "project")
 }
 
@@ -57,7 +57,7 @@ func TestNewCommand_RequiresServer(t *testing.T) {
 
 	err := cmd.Execute()
 
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "server")
 }
 
@@ -74,6 +74,8 @@ type caseFileItem struct {
 	ProjectID        string
 	ExistingFindings int
 	StartedAt        string
+	NobodyLooked     bool
+	JudgedByGate     bool
 }
 
 type fakeFinder struct {
@@ -104,10 +106,15 @@ func connectorFor(t *testing.T, items []caseFileItem) (trends.RunsConnector, *fa
 	for _, item := range items {
 		createdAt, err := time.Parse(time.RFC3339, item.CreatedAt)
 		require.NoError(t, err)
+		var found *int
+		if !item.NobodyLooked {
+			count := item.TotalFindings
+			found = &count
+		}
 		runs = append(runs, listserverruns.RunView{
 			CommitSHA: item.CommitSHA, Branch: item.Branch, CoveragePercent: item.CoveragePercent,
-			TotalFindings: item.TotalFindings, NewFindings: item.NewFindings, ResolvedFindings: item.ResolvedFindings,
-			VerdictOutcome: item.VerdictOutcome, CreatedAt: createdAt,
+			TotalFindings: found, NewFindings: item.NewFindings, ResolvedFindings: item.ResolvedFindings,
+			VerdictOutcome: item.VerdictOutcome, JudgedByGate: item.JudgedByGate, CreatedAt: createdAt,
 		})
 	}
 	finder := &fakeFinder{runs: runs, defaultBranch: "main"}
@@ -156,7 +163,7 @@ func sampleItems() []caseFileItem {
 			ID: "11111111-1111-1111-1111-111111111111", ProjectID: "22222222-2222-2222-2222-222222222222",
 			CommitSHA: "abc1234567890", Branch: "main", CoveragePercent: &cov1,
 			TotalFindings: 5, NewFindings: 1, ResolvedFindings: 2, ExistingFindings: 2,
-			VerdictOutcome: "pass", CreatedAt: now.Add(-2 * time.Hour).Format(time.RFC3339),
+			VerdictOutcome: "pass", JudgedByGate: true, CreatedAt: now.Add(-2 * time.Hour).Format(time.RFC3339),
 			StartedAt: now.Add(-2 * time.Hour).Format(time.RFC3339),
 		},
 		{
@@ -188,7 +195,7 @@ func TestTrends_ServerUnreachableGivesActionableError(t *testing.T) {
 }
 
 func TestTrends_AForbiddenAnswerSaysTheTokenNeedsTheReadScope(t *testing.T) {
-	connect := connectorOver(&fakeFinder{defaultBranch: "main", err: fmt.Errorf("list project casefiles: status 403: %w", listserverruns.ErrForbidden)})
+	connect := connectorOver(&fakeFinder{defaultBranch: "main", err: fmt.Errorf("list project casefiles: %w", refusedWithError{reason: "this token may not read the casefiles of a project: it has no read scope", missing: true})})
 	cmd := trends.NewCommand(echoServers{}, connect)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
@@ -197,7 +204,22 @@ func TestTrends_AForbiddenAnswerSaysTheTokenNeedsTheReadScope(t *testing.T) {
 	err := cmd.Execute()
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "the token needs the read scope")
+	assert.Contains(t, err.Error(), "create a token with the read scope")
+	assert.ErrorIs(t, err, listserverruns.ErrForbidden)
+}
+
+func TestTrends_ARefusalThatIsNotAMissingScopeSaysWhatTheServerSaidAndNotTheScope(t *testing.T) {
+	connect := connectorOver(&fakeFinder{defaultBranch: "main", err: fmt.Errorf("list project casefiles: %w", refusedWithError{reason: "the password must be changed before anything else"})})
+	cmd := trends.NewCommand(echoServers{}, connect)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the password must be changed before anything else")
+	assert.NotContains(t, err.Error(), "read scope")
 	assert.ErrorIs(t, err, listserverruns.ErrForbidden)
 }
 
@@ -237,10 +259,62 @@ func TestTrends_JSONOutput(t *testing.T) {
 	err := cmd.Execute()
 
 	require.NoError(t, err)
-	var entries []map[string]interface{}
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &entries))
+	var answer struct {
+		Runs    []map[string]interface{} `json:"runs"`
+		Summary map[string]interface{}   `json:"summary"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &answer))
+	entries := answer.Runs
 	assert.Len(t, entries, 2)
+	assert.InDelta(t, 2, answer.Summary["runs"], 0)
+	assert.InDelta(t, 1, answer.Summary["passed"], 0)
+	assert.Contains(t, answer.Summary, "findings")
 	assert.Equal(t, "abc1234567890", entries[0]["commit_sha"])
+	approved := 0
+	for _, each := range entries {
+		if each["approved"] == true {
+			approved++
+		}
+	}
+	assert.Equal(t, 1, approved, "the JSON says which runs were approved")
+}
+
+func TestTrends_TheJSONCarriesTheSummaryTheTableTells(t *testing.T) {
+	now := time.Now()
+	newest, oldest := 95.0, 85.0
+	connect, _ := connectorFor(t, []caseFileItem{
+		{ID: "11111111-1111-1111-1111-111111111111", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "newer", Branch: "main", CoveragePercent: &newest, TotalFindings: 3, VerdictOutcome: "pass", CreatedAt: now.Format(time.RFC3339), StartedAt: now.Format(time.RFC3339)},
+		{ID: "33333333-3333-3333-3333-333333333333", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "older", Branch: "main", CoveragePercent: &oldest, TotalFindings: 8, VerdictOutcome: "fail", CreatedAt: now.Add(-time.Hour).Format(time.RFC3339), StartedAt: now.Add(-time.Hour).Format(time.RFC3339)},
+	})
+
+	output, err := runTrends(t, connect, "--json")
+
+	require.NoError(t, err)
+	var answer struct {
+		Summary struct {
+			Runs     int `json:"runs"`
+			Passed   int `json:"passed"`
+			Coverage struct {
+				Latest    float64 `json:"latest"`
+				Change    float64 `json:"change"`
+				Direction string  `json:"direction"`
+			} `json:"coverage"`
+			Findings struct {
+				Latest    int    `json:"latest"`
+				Change    int    `json:"change"`
+				Direction string `json:"direction"`
+			} `json:"findings"`
+		} `json:"summary"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(output), &answer))
+	assert.Equal(t, 2, answer.Summary.Runs)
+	assert.Equal(t, 1, answer.Summary.Passed)
+	assert.InDelta(t, 95.0, answer.Summary.Coverage.Latest, 0.001)
+	assert.InDelta(t, 10.0, answer.Summary.Coverage.Change, 0.001)
+	assert.Equal(t, "improving", answer.Summary.Coverage.Direction)
+	assert.Equal(t, 3, answer.Summary.Findings.Latest)
+	assert.Equal(t, -5, answer.Summary.Findings.Change)
+	assert.Equal(t, "improving", answer.Summary.Findings.Direction)
 }
 
 func TestTrends_EmptyHistory(t *testing.T) {
@@ -365,8 +439,11 @@ func TestTrends_JSONKeepsItsShapeWhateverTheBranchChoice(t *testing.T) {
 		output, err := runTrends(t, connect, args...)
 
 		require.NoError(t, err)
-		var entries []map[string]any
-		require.NoError(t, json.Unmarshal([]byte(output), &entries))
+		var answer struct {
+			Runs []map[string]any `json:"runs"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(output), &answer))
+		entries := answer.Runs
 		require.Len(t, entries, 2)
 		assert.Equal(t, "main", entries[0]["branch"])
 		assert.Contains(t, entries[0], "commit_sha")
@@ -636,6 +713,22 @@ func TestTrends_CustomLimit(t *testing.T) {
 	assert.Equal(t, "core", finder.project)
 }
 
+func TestTrends_ALimitThatAsksForNothingIsRefusedBeforeAskingTheServer(t *testing.T) {
+	for _, limit := range []string{"0", "-3"} {
+		connect, finder := connectorFor(t, nil)
+		cmd := trends.NewCommand(echoServers{}, connect)
+		var buf bytes.Buffer
+		cmd.SetOut(&buf)
+		cmd.SetErr(&buf)
+		cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok", "--limit=" + limit})
+
+		err := cmd.Execute()
+
+		require.ErrorContains(t, err, "limit must be at least 1")
+		assert.Empty(t, finder.project)
+	}
+}
+
 type failWriter struct{}
 
 func (failWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
@@ -695,7 +788,8 @@ func TestTrendsDownwardArrow(t *testing.T) {
 	err := cmd.Execute()
 
 	require.NoError(t, err)
-	assert.Contains(t, buf.String(), "▼")
+	assert.Contains(t, buf.String(), "Coverage: 80.0% (↓ -10.0% over 2 runs, worsening)")
+	assert.Contains(t, buf.String(), "Findings: 10 (↑ +7 over 2 runs, worsening)")
 }
 
 func TestTrendsTimeAgoMinutes(t *testing.T) {
@@ -799,4 +893,163 @@ func TestEnvOrDefaultUsesEnvVar(t *testing.T) {
 	f := cmd.Flags().Lookup("server")
 	require.NotNil(t, f)
 	assert.Equal(t, "http://env.example.com", f.DefValue)
+}
+
+func TestTrendsAnArrowOfNoChangeNeverSitsNextToALoss(t *testing.T) {
+	covNew, covOld := 80.0, 80.004
+	now := time.Now()
+	items := []caseFileItem{
+		{ID: "11111111-1111-1111-1111-111111111111", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "newer", Branch: "main", CoveragePercent: &covNew, TotalFindings: 3, VerdictOutcome: "pass", CreatedAt: now.Format(time.RFC3339), StartedAt: now.Format(time.RFC3339)},
+		{ID: "33333333-3333-3333-3333-333333333333", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "older", Branch: "main", CoveragePercent: &covOld, TotalFindings: 3, VerdictOutcome: "pass", CreatedAt: now.Add(-24 * time.Hour).Format(time.RFC3339), StartedAt: now.Add(-24 * time.Hour).Format(time.RFC3339)},
+	}
+	connect, _ := connectorFor(t, items)
+	cmd := trends.NewCommand(echoServers{}, connect)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
+
+	require.NoError(t, cmd.Execute())
+
+	assert.Contains(t, buf.String(), "↓ -0.1%")
+	assert.NotContains(t, buf.String(), "= -")
+}
+
+type refusedWithError struct {
+	reason  string
+	missing bool
+}
+
+func (e refusedWithError) Error() string           { return "status 403: " + e.reason }
+func (e refusedWithError) Is(target error) bool    { return target == listserverruns.ErrForbidden }
+func (e refusedWithError) Reason() string          { return e.reason }
+func (e refusedWithError) MissingPermission() bool { return e.missing }
+
+func TestNewCommand_AnOptionGivenEmptyIsRefusedNotReadAsTheDefault(t *testing.T) {
+	cases := map[string][]string{
+		"--branch":  {"--project", "core", "--branch", ""},
+		"--project": {"--project", ""},
+	}
+	for _, flag := range []string{"--server", "--token"} {
+		cases[flag] = []string{"--project", "core", flag, ""}
+	}
+	for flag, args := range cases {
+		t.Run(flag, func(t *testing.T) {
+			cmd := trends.NewCommand(echoServers{}, unusedConnector)
+			given := append([]string{"--server", "http://localhost:8080", "--token", "tok"}, args...)
+			if flag == "--server" || flag == "--token" {
+				given = args
+			}
+			cmd.SetArgs(given)
+
+			err := cmd.Execute()
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), flag+" was given empty")
+		})
+	}
+}
+
+func TestTrendsSaysNobodyLookedInsteadOfZeroFindings(t *testing.T) {
+	now := time.Now()
+	items := []caseFileItem{
+		{CommitSHA: "newer", Branch: "main", NobodyLooked: true, VerdictOutcome: "pass", CreatedAt: now.Format(time.RFC3339)},
+		{CommitSHA: "older", Branch: "main", TotalFindings: 4, VerdictOutcome: "pass", CreatedAt: now.Add(-time.Hour).Format(time.RFC3339)},
+	}
+	connect, _ := connectorFor(t, items)
+
+	cmd := trends.NewCommand(echoServers{}, connect)
+	var table bytes.Buffer
+	cmd.SetOut(&table)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
+	require.NoError(t, cmd.Execute())
+
+	assert.Contains(t, table.String(), "—")
+	assert.Contains(t, table.String(), "Findings: 4 (= +0 over 2 runs, steady)")
+
+	cmd = trends.NewCommand(echoServers{}, connect)
+	var asJSON bytes.Buffer
+	cmd.SetOut(&asJSON)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok", "--json"})
+	require.NoError(t, cmd.Execute())
+	var answer struct {
+		Runs []struct {
+			TotalFindings *int `json:"total_findings"`
+		} `json:"runs"`
+	}
+	require.NoError(t, json.Unmarshal(asJSON.Bytes(), &answer))
+	require.Len(t, answer.Runs, 2)
+	assert.Nil(t, answer.Runs[0].TotalFindings)
+	require.NotNil(t, answer.Runs[1].TotalFindings)
+}
+
+func TestTrendsWithoutAnyMeasuredRunHasNoFindingsFigure(t *testing.T) {
+	now := time.Now()
+	items := []caseFileItem{
+		{CommitSHA: "a", Branch: "main", NobodyLooked: true, VerdictOutcome: "pass", CreatedAt: now.Format(time.RFC3339)},
+		{CommitSHA: "b", Branch: "main", NobodyLooked: true, VerdictOutcome: "pass", CreatedAt: now.Add(-time.Hour).Format(time.RFC3339)},
+	}
+	connect, _ := connectorFor(t, items)
+	cmd := trends.NewCommand(echoServers{}, connect)
+	var table bytes.Buffer
+	cmd.SetOut(&table)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
+
+	require.NoError(t, cmd.Execute())
+
+	assert.Contains(t, table.String(), "Findings: not measured")
+	assert.NotContains(t, table.String(), "improving")
+}
+
+const noGateNote = "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality."
+
+func outputOf(t *testing.T, items []caseFileItem, args ...string) string {
+	t.Helper()
+	connect, _ := connectorFor(t, items)
+	output, err := runTrends(t, connect, args...)
+	require.NoError(t, err)
+	return output
+}
+
+func TestTrends_ATableOfRunsNoGateJudgedSaysPassSaysNothingOfTheirQuality(t *testing.T) {
+	items := sampleItems()
+	items[0].JudgedByGate = false
+
+	assert.Contains(t, outputOf(t, items), noGateNote)
+}
+
+func TestTrends_ATableOfRunsAGateJudgedHasNoSuchNote(t *testing.T) {
+	assert.NotContains(t, outputOf(t, sampleItems()), "No quality gate")
+}
+
+func TestTrends_ARunNoGateJudgedThatFailedNeedsNoNote(t *testing.T) {
+	items := sampleItems()
+	items[0].JudgedByGate = false
+	items[0].VerdictOutcome = "fail"
+
+	assert.NotContains(t, outputOf(t, items), "No quality gate")
+}
+
+func TestTrends_TheJSONSaysWhichRunsAGateJudged(t *testing.T) {
+	items := sampleItems()
+	items[1].JudgedByGate = false
+	var answer struct {
+		Runs []map[string]any `json:"runs"`
+	}
+
+	require.NoError(t, json.Unmarshal([]byte(outputOf(t, items, "--json")), &answer))
+
+	assert.Equal(t, true, answer.Runs[0]["judged_by_gate"])
+	assert.Equal(t, false, answer.Runs[1]["judged_by_gate"])
+}
+
+func TestTrends_TheJSONCarriesTheNoteTheTableTells(t *testing.T) {
+	items := sampleItems()
+	items[0].JudgedByGate = false
+	var answer struct {
+		Notes []string `json:"notes"`
+	}
+
+	require.NoError(t, json.Unmarshal([]byte(outputOf(t, items, "--json")), &answer))
+
+	assert.Equal(t, []string{noGateNote}, answer.Notes)
 }

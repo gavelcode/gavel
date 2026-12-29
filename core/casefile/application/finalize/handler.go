@@ -83,9 +83,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 	var result Result
 	if stored, judged := run.caseFile.Verdict(); judged {
-		result, err = h.answerAgain(ctx, run, stored)
+		result, err = h.answerAgain(ctx, run, stored, cmd)
 	} else {
-		result, err = h.judge(ctx, run, cmd)
+		result, err = h.judge(ctx, &run, cmd)
 	}
 	if err != nil {
 		return Result{}, err
@@ -93,10 +93,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if cmd.recordsBaseline() {
 		result = h.recordBaseline(ctx, cmd, result)
 	}
+	h.replaceEarlierRuns(ctx, run.caseFile)
 	return result, nil
 }
 
-func (h *Handler) judge(ctx context.Context, run finalization, cmd Command) (Result, error) {
+func (h *Handler) judge(ctx context.Context, run *finalization, cmd Command) (Result, error) {
 	observed, err := run.caseFile.Observed()
 	if err != nil {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
@@ -112,7 +113,7 @@ func (h *Handler) judge(ctx context.Context, run finalization, cmd Command) (Res
 		circumstance = circumstance.ComparedWith(reference)
 	}
 
-	decided, err := h.decide(ctx, &run, circumstance)
+	decided, err := h.decide(ctx, run, circumstance)
 	if err != nil {
 		return Result{}, err
 	}
@@ -121,33 +122,31 @@ func (h *Handler) judge(ctx context.Context, run finalization, cmd Command) (Res
 	if decided.compared != nil {
 		delta = deltaOf(*decided.compared, reference)
 	}
-	percent, _ := observed.Coverage().Percent()
+	percent, measured := observed.Coverage().Percent()
 	found, compared := run.caseFile.Changes()
-	counters := buildCounters(percent, len(observed.Fingerprints()), found, compared)
+	counters := buildCounters(percent, measured, observed, found, compared)
 
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
-		Verdict:    toVerdictView(decided.verdict),
+		Verdict:    toVerdictView(decided.verdict, &run.caseFile),
 		Counters:   counters,
 		Delta:      delta,
 		Events:     decided.events,
 	}, nil
 }
 
-func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verdict.Result) (Result, error) {
+func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verdict.Result, cmd Command) (Result, error) {
 	observed, err := run.caseFile.Observed()
 	if err != nil {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
 	}
-	h.replaceEarlierRuns(ctx, run.caseFile)
-
-	percent, _ := observed.Coverage().Percent()
+	percent, measured := observed.Coverage().Percent()
 	found, compared := run.caseFile.Changes()
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
-		Verdict:    toVerdictView(stored),
-		Counters:   buildCounters(percent, len(observed.Fingerprints()), found, compared),
-		Delta:      deltaFromChanges(found, compared),
+		Verdict:    toVerdictView(stored, &run.caseFile),
+		Counters:   buildCounters(percent, measured, observed, found, compared),
+		Delta:      deltaFromChanges(found, compared, comparison.DoubtOf(!stored.AnalysisCompleted(), cmd.circumstances().PartOfTheProject()).Why()),
 	}, nil
 }
 
@@ -169,7 +168,7 @@ func (h *Handler) recordBaseline(ctx context.Context, cmd Command, result Result
 	case errors.Is(err, casefileagg.ErrCaseFileNotFound):
 		h.log.InfoContext(ctx, "case file replaced by a later run before its baseline was recorded; that run records it", "caseFileID", result.CaseFileID)
 	default:
-		result.BaselineFailure = fmt.Errorf("record the baseline of case file %s: %w", result.CaseFileID, err)
+		result.BaselineFailure = fmt.Errorf("%w: record the baseline of case file %s: %w", ErrBaselineNotRecorded, result.CaseFileID, err)
 		h.log.WarnContext(ctx, "baseline not recorded", "caseFileID", result.CaseFileID, "error", err)
 	}
 	return result
@@ -192,10 +191,10 @@ func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
 	return finalization{caseFile: caseFile, policy: policy}, nil
 }
 
-func buildCounters(coveragePercent float64, findingsCount int, found changes.Changes, compared bool) Counters {
-	out := Counters{
-		FindingsCount:   findingsCount,
-		CoveragePercent: coveragePercent,
+func buildCounters(coveragePercent float64, measured bool, observed standing.Standing, found changes.Changes, compared bool) Counters {
+	out := Counters{FindingsCount: len(observed.Fingerprints()), ViolationsCount: len(observed.ViolationIDs())}
+	if measured {
+		out.CoveragePercent = &coveragePercent
 	}
 	if compared {
 		out.HasTracking = true

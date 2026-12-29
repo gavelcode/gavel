@@ -6,9 +6,7 @@ interface ShortcutEntry {
 }
 
 const SHORTCUTS: ShortcutEntry[] = [
-  { keys: "j / k", description: "Navigate list items" },
-  { keys: "Enter", description: "Open selected item" },
-  { keys: "Escape", description: "Close panel / go back" },
+  { keys: "Escape", description: "Close a panel" },
   { keys: "⌘K", description: "Search" },
   { keys: "?", description: "Show keyboard shortcuts" },
 ];

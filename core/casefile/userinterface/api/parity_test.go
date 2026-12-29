@@ -67,11 +67,11 @@ func judgeLocally(t *testing.T, gate gatepolicy.Policy, evidences []evidencedto.
 	baselines := casefiletest.NewBaselines()
 	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(gate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, gate, time.Now().UTC())
 	require.NoError(t, projects.Save(context.Background(), project))
 	policies := judgingPolicies(projects)
 	submitter := submit.NewHandler(
-		createcasefile.NewHandler(cfRepo, policies),
+		createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		finalize.NewHandler(cfRepo, policies, baselines, recordbaseline.NewHandler(cfRepo, policies, baselines)),
 	)
@@ -101,7 +101,7 @@ func saveProjectWithGate(t *testing.T, projects *memproject.ProjectRepository, g
 	require.NoError(t, err)
 	project, err := aggregates.NewProject(tenantID, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(gate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, gate, time.Now().UTC())
 	require.NoError(t, projects.Save(context.Background(), project))
 	return project
 }
@@ -140,19 +140,15 @@ func runOnTheServer(t *testing.T, handler *casefilev1.Handler, projectID, commit
 	return summary
 }
 
-type neverParsed struct{}
-
-func (neverParsed) ParsePerLine([]byte) (map[string]map[int]int, error) {
-	return map[string]map[int]int{"core/known/known.go": {1: 1, 2: 1}}, nil
-}
-
 type everyLineExecutable struct{}
 
-func (everyLineExecutable) PackageOf(_, file string) (string, bool)        { return path.Dir(file), true }
-func (everyLineExecutable) ExecutableLines(_, _ string, lines []int) []int { return lines }
+func (everyLineExecutable) PackageOf(_, file string) (string, bool) { return path.Dir(file), true }
+func (everyLineExecutable) ExecutableLines(_, _ string, lines []int) ([]int, error) {
+	return lines, nil
+}
 
 func TestANewFileNobodyMeasuredFailsTheSameLocallyAndOnTheServer(t *testing.T) {
-	measured, err := measurenewcode.NewHandler(neverParsed{}, everyLineExecutable{}).Execute(context.Background(), mustQuery(t,
+	measured, err := measurenewcode.NewHandler(everyLineExecutable{}).Execute(context.Background(), mustQuery(t,
 		map[string][]int{"core/refund/refund.go": {1, 2, 3, 4, 5, 6, 7, 8}},
 	))
 	require.NoError(t, err)
@@ -168,7 +164,7 @@ func TestANewFileNobodyMeasuredFailsTheSameLocallyAndOnTheServer(t *testing.T) {
 
 func mustQuery(t *testing.T, changed map[string][]int) measurenewcode.Query {
 	t.Helper()
-	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), changed, targetscope.New(projecttest.TargetPattern(t, "//core/..."), nil), "/ws", nil)
+	query, err := measurenewcode.NewQuery(map[string]map[int]int{"core/known/known.go": {1: 1, 2: 1}}, changed, targetscope.New(projecttest.TargetPattern(t, "//core/..."), nil), "/ws", nil)
 	require.NoError(t, err)
 	return query
 }
@@ -248,11 +244,10 @@ func TestACoverageThatFellBelowTheBaselineOfTheServerFailsTheSameInALocalRun(t *
 	serverBaselines := memcf.NewBaselineRepository()
 	policies := judgingPolicies(projects)
 	server := casefilev1.New(casefilev1.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
-		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
-		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	first := runOnTheServer(t, server, project.ID().String(), "c1", []evidencedto.Evidence{coverageEvidence(80, 100)}, gen.Passed)
@@ -265,7 +260,7 @@ func TestACoverageThatFellBelowTheBaselineOfTheServerFailsTheSameInALocalRun(t *
 	require.NoError(t, err)
 	localCaseFiles := memcf.NewCaseFileRepository()
 	submitter := submit.NewHandler(
-		createcasefile.NewHandler(localCaseFiles, policies),
+		createcasefile.NewHandler(localCaseFiles, policies, memcf.LocalRegistry{}),
 		ingestevidence.NewHandler(localCaseFiles, ingestevidence.DiscardedFileCoverage{}),
 		finalize.NewHandler(localCaseFiles, policies, localBaselines, recordbaseline.NewHandler(localCaseFiles, policies, localBaselines)),
 	)
@@ -293,11 +288,10 @@ func TestALocalRunComparesWithTheDefaultBranchOfTheServerWhateverGavelYamlSays(t
 	serverBaselines := memcf.NewBaselineRepository()
 	policies := judgingPolicies(projects)
 	server := casefilev1.New(casefilev1.Deps{
-		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies, memcf.LocalRegistry{}),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
-		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
-		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines), &fakeProjectIDs{id: project.ID().String()}, memcf.LocalRegistry{}),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	onMain := finalizeOnBranch(t, server, project.ID().String(), "main", "c1", coverageEvidence(60, 100), findingsOn("fp-main"))

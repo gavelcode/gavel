@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/domain/failure"
 	"github.com/usegavel/gavel/core/pleading/application/get"
 	"github.com/usegavel/gavel/core/pleading/application/list"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/casefileverdicts"
@@ -99,26 +100,28 @@ func TestVerdictsOfRejectsAnIncompleteCommit(t *testing.T) {
 	_, err := newResolver(&fakeFinder{}).VerdictsOf(context.Background(), testTenant, []list.ProjectCommit{{ProjectID: projectZero, Branch: "feature"}})
 
 	require.ErrorIs(t, err, latestverdicts.ErrInvalidQuery)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+	assert.ErrorContains(t, err, "cannot be read")
 }
 
-func TestVerdictOfTranslatesTheNumbersOfEachRulingIntoOneConditionEach(t *testing.T) {
+func TestVerdictOfGivesTheFactsOfEachConditionOfEachRuling(t *testing.T) {
 	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
 	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
 		commit: {Outcome: "fail", Rulings: []latestverdicts.Ruling{
 			{Subtype: "coverage", State: "failed", Detail: "88.0% coverage (min 90.0%); coverage delta -1.0% (min 0.0%)", Conditions: []latestverdicts.Condition{
-				{Name: "coverage", Operator: "at_least", Measured: 88, Limit: 90, Unit: "percent", Passed: false},
-				{Name: "coverage change", Operator: "at_least", Measured: -1, Limit: 0, Unit: "percent", Passed: false},
+				{Name: "coverage", Operator: "at_least", Measured: 88, MeasuredText: "88.0%", Limit: 90, LimitText: "90.0%", Unit: "percent", Passed: false},
+				{Name: "coverage change", Operator: "at_least", Measured: -1, MeasuredText: "-1.0%", Limit: 0, LimitText: "0.0%", Unit: "percent", Passed: false},
 			}},
 			{Subtype: "code_quality", State: "passed", Conditions: []latestverdicts.Condition{
-				{Name: "errors", Operator: "at_most", Measured: 0, Limit: 0, Unit: "count", Passed: true},
-				{Name: "warnings", Operator: "at_most", Measured: 2, Limit: 5, Unit: "count", Passed: true},
+				{Name: "errors", Operator: "at_most", Measured: 0, MeasuredText: "0", Limit: 0, LimitText: "0", Unit: "count", Passed: true},
+				{Name: "warnings", Operator: "at_most", Measured: 2, MeasuredText: "2", Limit: 5, LimitText: "5", Unit: "count", Passed: true},
 			}},
 			{Subtype: "architecture", State: "passed", Conditions: []latestverdicts.Condition{
-				{Name: "violations", Operator: "at_most", Measured: 2, Limit: 5, Unit: "count", Passed: true},
-				{Name: "resolved", Operator: "at_least", Measured: 3, Limit: 1, Unit: "count", Passed: true},
+				{Name: "violations", Operator: "at_most", Measured: 2, MeasuredText: "2", Limit: 5, LimitText: "5", Unit: "count", Passed: true},
+				{Name: "resolved", Operator: "at_least", Measured: 3, MeasuredText: "3", Limit: 1, LimitText: "1", Unit: "count", Passed: true},
 			}},
 			{Subtype: "new_code_coverage", State: "passed", Conditions: []latestverdicts.Condition{
-				{Name: "new code coverage", Operator: "at_least", Measured: 85.3, Limit: 80, Unit: "percent", Passed: true},
+				{Name: "new code coverage", Operator: "at_least", Measured: 85.3, MeasuredText: "85.3%", Limit: 80, LimitText: "80.0%", Unit: "percent", Passed: true},
 			}},
 		}},
 	}}
@@ -129,13 +132,13 @@ func TestVerdictOfTranslatesTheNumbersOfEachRulingIntoOneConditionEach(t *testin
 	require.NotNil(t, gate)
 	assert.False(t, gate.Passed)
 	assert.Equal(t, []get.GateCondition{
-		{Label: "Coverage", Operator: ">=", Value: "88.0%", Threshold: "90.0%", State: "failed"},
-		{Label: "Coverage change", Operator: ">=", Value: "-1.0%", Threshold: "0.0%", State: "failed"},
-		{Label: "Code quality errors", Operator: "<=", Value: "0", Threshold: "0", State: "passed"},
-		{Label: "Code quality warnings", Operator: "<=", Value: "2", Threshold: "5", State: "passed"},
-		{Label: "Architecture violations", Operator: "<=", Value: "2", Threshold: "5", State: "passed"},
-		{Label: "Architecture resolved", Operator: ">=", Value: "3", Threshold: "1", State: "passed"},
-		{Label: "New code coverage", Operator: ">=", Value: "85.3%", Threshold: "80.0%", State: "passed"},
+		{Subject: "coverage", Name: "coverage", Operator: "at_least", MeasuredText: "88.0%", LimitText: "90.0%", State: "failed"},
+		{Subject: "coverage", Name: "coverage change", Operator: "at_least", MeasuredText: "-1.0%", LimitText: "0.0%", State: "failed"},
+		{Subject: "code_quality", Name: "errors", Operator: "at_most", MeasuredText: "0", LimitText: "0", State: "passed"},
+		{Subject: "code_quality", Name: "warnings", Operator: "at_most", MeasuredText: "2", LimitText: "5", State: "passed"},
+		{Subject: "architecture", Name: "violations", Operator: "at_most", MeasuredText: "2", LimitText: "5", State: "passed"},
+		{Subject: "architecture", Name: "resolved", Operator: "at_least", MeasuredText: "3", LimitText: "1", State: "passed"},
+		{Subject: "new_code_coverage", Name: "new code coverage", Operator: "at_least", MeasuredText: "85.3%", LimitText: "80.0%", State: "passed"},
 	}, gate.Conditions)
 	assert.True(t, finder.withRulings)
 	assert.Equal(t, []latestverdicts.ProjectCommit{commit}, finder.commits)
@@ -155,9 +158,9 @@ func TestVerdictOfGivesARulingWithoutNumbersOneRowWithItsDetail(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []get.GateCondition{
-		{Label: "Tests", Value: "tests failed", State: "failed"},
-		{Label: "License", Value: "forbidden licenses: dep (GPL-3.0)", State: "failed"},
-		{Label: "Code quality", State: "passed"},
+		{Subject: "tests", Detail: "tests failed", State: "failed"},
+		{Subject: "license", Detail: "forbidden licenses: dep (GPL-3.0)", State: "failed"},
+		{Subject: "code_quality", State: "passed"},
 	}, gate.Conditions)
 }
 
@@ -194,7 +197,7 @@ func TestVerdictOfReportsAFailure(t *testing.T) {
 	require.ErrorIs(t, err, cause)
 }
 
-func TestVerdictOfDoesNotShowAsMetARulingThatWasNotEvaluatedOrReadPartOfTheFiles(t *testing.T) {
+func TestVerdictOfDoesNotShowAsMetARulingThatWasNotEvaluatedOrIncompleteButShowsAsMetTheConditionMeasuredAndMet(t *testing.T) {
 	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
 	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
 		commit: {CaseFileID: "run-9", Outcome: "pass", Rulings: []latestverdicts.Ruling{
@@ -202,7 +205,7 @@ func TestVerdictOfDoesNotShowAsMetARulingThatWasNotEvaluatedOrReadPartOfTheFiles
 			{Subtype: "tool_execution", State: "incomplete", Detail: "incomplete analysis: 1 of 3 files"},
 			{Subtype: "tests", State: "passed", Detail: "ok"},
 			{Subtype: "new_code_coverage", State: "incomplete", Conditions: []latestverdicts.Condition{
-				{Name: "new code coverage", Operator: "at_least", Measured: 90, Limit: 80, Unit: "percent", Passed: true},
+				{Name: "new code coverage", Operator: "at_least", Measured: 90, MeasuredText: "90.0%", Limit: 80, LimitText: "80.0%", Unit: "percent", Passed: true},
 			}},
 		}},
 	}}
@@ -215,7 +218,7 @@ func TestVerdictOfDoesNotShowAsMetARulingThatWasNotEvaluatedOrReadPartOfTheFiles
 	for _, condition := range gate.Conditions {
 		states = append(states, condition.State)
 	}
-	assert.Equal(t, []string{"not_evaluated", "incomplete", "passed", "incomplete"}, states)
+	assert.Equal(t, []string{"not_evaluated", "incomplete", "passed", "passed"}, states)
 }
 
 func TestVerdictsOfSaysWhichCaseFileEachVerdictCameFrom(t *testing.T) {
@@ -226,4 +229,46 @@ func TestVerdictsOfSaysWhichCaseFileEachVerdictCameFrom(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, list.GateResult{Passed: true, CaseFileID: "run-9"}, gates[list.ProjectCommit{ProjectID: projectOne, CommitSHA: "sha", Branch: "feature"}])
+}
+
+func TestVerdictOfGivesTheFiguresAsCaseFileWroteThem(t *testing.T) {
+	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
+	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
+		commit: {Outcome: "fail", Rulings: []latestverdicts.Ruling{
+			{Subtype: "coverage", State: "failed", Conditions: []latestverdicts.Condition{
+				{Name: "coverage", Operator: "at_least", Measured: 79.96, MeasuredText: "79.9%", Limit: 80, LimitText: "80.0%", Unit: "percent", Passed: false},
+			}},
+		}},
+	}}
+
+	gate, err := newResolver(finder).VerdictOf(context.Background(), testTenant, projectOne, "sha", "feature")
+
+	require.NoError(t, err)
+	require.Len(t, gate.Conditions, 1)
+	assert.Equal(t, "79.9%", gate.Conditions[0].MeasuredText)
+	assert.Equal(t, "80.0%", gate.Conditions[0].LimitText)
+}
+
+func TestTheGateResultSaysWhetherAGateJudgedTheRun(t *testing.T) {
+	gated := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
+	ungated := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectTwo), CommitSHA: "sha", Branch: branchOf(t, "feature")}
+	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
+		gated:   {Outcome: "pass", JudgedByGate: true},
+		ungated: {Outcome: "pass"},
+	}}
+	resolver := newResolver(finder)
+
+	gates, err := resolver.VerdictsOf(context.Background(), testTenant, []list.ProjectCommit{
+		{ProjectID: projectOne, CommitSHA: "sha", Branch: "feature"}, {ProjectID: projectTwo, CommitSHA: "sha", Branch: "feature"},
+	})
+	require.NoError(t, err)
+	assert.True(t, gates[list.ProjectCommit{ProjectID: projectOne, CommitSHA: "sha", Branch: "feature"}].JudgedByGate)
+	assert.False(t, gates[list.ProjectCommit{ProjectID: projectTwo, CommitSHA: "sha", Branch: "feature"}].JudgedByGate)
+
+	gate, err := resolver.VerdictOf(context.Background(), testTenant, projectOne, "sha", "feature")
+	require.NoError(t, err)
+	assert.True(t, gate.JudgedByGate)
+	gate, err = resolver.VerdictOf(context.Background(), testTenant, projectTwo, "sha", "feature")
+	require.NoError(t, err)
+	assert.False(t, gate.JudgedByGate)
 }

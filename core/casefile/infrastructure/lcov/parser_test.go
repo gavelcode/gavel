@@ -2,8 +2,6 @@ package lcov_test
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,11 +10,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 )
-
-func parseFixture(t *testing.T, name string) map[string]parsecoverage.File {
-	t.Helper()
-	return parseData(t, readFixture(t, name))
-}
 
 func parseData(t *testing.T, data []byte) map[string]parsecoverage.File {
 	t.Helper()
@@ -30,7 +23,7 @@ func parseData(t *testing.T, data []byte) map[string]parsecoverage.File {
 }
 
 func TestParseReadsTheLinesOfEachFile(t *testing.T) {
-	files := parseFixture(t, "single_lang.lcov")
+	files := parseData(t, []byte(singleLanguage))
 
 	require.Len(t, files, 2)
 	assert.Equal(t, map[int]int{1: 1, 2: 0, 3: 1}, files["src/foo.go"].Lines)
@@ -38,7 +31,7 @@ func TestParseReadsTheLinesOfEachFile(t *testing.T) {
 }
 
 func TestParseKeepsTheSummaryOfAFileThatCameWithoutLines(t *testing.T) {
-	files := parseFixture(t, "multi_lang.lcov")
+	files := parseData(t, []byte(severalLanguages))
 
 	require.Len(t, files, 3)
 	assert.Empty(t, files["src/main.go"].Lines)
@@ -61,7 +54,7 @@ func TestParseReportsAFileWithNothingAtAllWithoutLinesNorTotals(t *testing.T) {
 }
 
 func TestParseMalformedCountRejected(t *testing.T) {
-	_, err := lcov.NewParser().Parse(context.Background(), readFixture(t, "malformed_count.lcov"))
+	_, err := lcov.NewParser().Parse(context.Background(), []byte(malformedCount))
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, lcov.ErrInvalidLine)
@@ -103,7 +96,7 @@ func TestParseEmptyDataHasNoFiles(t *testing.T) {
 }
 
 func TestParseWithoutSFRecordsCountsTheSummaryAsAFileWithoutAPath(t *testing.T) {
-	files := parseFixture(t, "no_sf_records.lcov")
+	files := parseData(t, []byte(withoutSourceFile))
 
 	require.Len(t, files, 1)
 	assert.Equal(t, 10, files[""].TotalLines)
@@ -148,9 +141,45 @@ func TestParseListsTheFilesInPathOrder(t *testing.T) {
 	assert.Equal(t, "b.go", parsed.Files[1].Path)
 }
 
-func readFixture(t *testing.T, name string) []byte {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", name))
-	require.NoError(t, err)
-	return data
+const (
+	singleLanguage = "TN:\nSF:src/foo.go\nDA:1,1\nDA:2,0\nDA:3,1\nLF:3\nLH:2\nend_of_record\n" +
+		"SF:src/bar.go\nDA:1,1\nLF:1\nLH:1\nend_of_record\n"
+	severalLanguages = "TN:\nSF:src/main.go\nLF:10\nLH:8\nend_of_record\n" +
+		"SF:src/App.java\nLF:20\nLH:15\nend_of_record\n" +
+		"SF:src/index.ts\nLF:5\nLH:5\nend_of_record\n"
+	malformedCount    = "TN:\nSF:src/foo.go\nLF:not-a-number\nLH:1\nend_of_record\n"
+	withoutSourceFile = "TN:\nDA:1,1\nLF:10\nLH:5\nend_of_record\n"
+)
+
+func TestParseNamesAFileByItsPathInTheWorkspaceWhereverTheBuildRan(t *testing.T) {
+	files := parseData(t, []byte("SF:/home/ci/.cache/bazel/abc/sandbox/linux-sandbox/6/execroot/_main/core/a.go\nDA:1,1\nend_of_record\n"))
+
+	require.Len(t, files, 1)
+	assert.Equal(t, map[int]int{1: 1}, files["core/a.go"].Lines)
+}
+
+func TestParseNamesWhatTheBuildOutputHoldsByItsNameInTheWorkspaceAndSaysSo(t *testing.T) {
+	const copied = "/home/ci/.cache/bazel/abc/execroot/_main/bazel-out/k8-fastbuild/bin/apps/web/src/main.ts"
+	files := parseData(t, []byte("SF:"+copied+"\nDA:1,1\nend_of_record\n"))
+
+	require.Len(t, files, 1)
+	assert.Equal(t, map[int]int{1: 1}, files["apps/web/src/main.ts"].Lines)
+	assert.True(t, files["apps/web/src/main.ts"].FromBuildOutput)
+}
+
+func TestParseMergesTheRecordsOfACopiedSourceWithTheDirectOnesAndIsNoLongerFromTheBuildOutput(t *testing.T) {
+	data := "SF:bazel-out/k8-fastbuild/bin/apps/web/src/main.ts\nDA:1,1\nDA:2,0\nend_of_record\n" +
+		"SF:apps/web/src/main.ts\nDA:2,3\nDA:3,1\nend_of_record\n"
+
+	files := parseData(t, []byte(data))
+
+	require.Len(t, files, 1)
+	assert.Equal(t, map[int]int{1: 1, 2: 3, 3: 1}, files["apps/web/src/main.ts"].Lines)
+	assert.False(t, files["apps/web/src/main.ts"].FromBuildOutput)
+}
+
+func TestParseOfAFileOnlyDirectIsNotFromTheBuildOutput(t *testing.T) {
+	files := parseData(t, []byte("SF:core/a.go\nDA:1,1\nend_of_record\n"))
+
+	assert.False(t, files["core/a.go"].FromBuildOutput)
 }

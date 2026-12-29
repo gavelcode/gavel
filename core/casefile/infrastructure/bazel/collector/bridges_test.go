@@ -40,7 +40,7 @@ func spec(name string) collectevidence.BridgeSpec {
 func files(docs ...string) *runner.BridgeResult {
 	result := &runner.BridgeResult{}
 	for index, doc := range docs {
-		result.Files = append(result.Files, runner.SARIFFile{Name: fmt.Sprintf("pkg%d/x.sarif", index), Data: []byte(doc)})
+		result.Files = append(result.Files, runner.SARIFFile{Name: fmt.Sprintf("app/x%d.sarif", index), Data: []byte(doc)})
 	}
 	return result
 }
@@ -63,10 +63,10 @@ func TestBridgeCollectorReturnsTheFilesTheBridgeWrote(t *testing.T) {
 	bridgeRunner := &fakeBridgeRunner{results: map[string]*runner.BridgeResult{"//tools:todo.bzl%todo": files(validBridgeDoc, "{}")}}
 	c := collector.NewBazelBridgeCollector(bridgeRunner)
 
-	got, err := c.CollectBridge(context.Background(), "/ws", []string{"//app/..."}, spec("todo"), nil)
+	run, err := c.CollectBridge(context.Background(), "/ws", []string{"//app/..."}, spec("todo"), nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, []collectevidence.BridgeFile{{Name: "pkg0/x.sarif", Data: []byte(validBridgeDoc)}, {Name: "pkg1/x.sarif", Data: []byte("{}")}}, got)
+	assert.Equal(t, []collectevidence.BridgeFile{{Name: "app/x0.sarif", Data: []byte(validBridgeDoc)}, {Name: "app/x1.sarif", Data: []byte("{}")}}, run.Files)
 }
 
 func TestBridgeCollectorReturnsTheBuildErrorAsItIs(t *testing.T) {
@@ -77,4 +77,65 @@ func TestBridgeCollectorReturnsTheBuildErrorAsItIs(t *testing.T) {
 
 	require.ErrorIs(t, err, boom)
 	assert.Equal(t, boom.Error(), err.Error(), "the reason of the failed bridge is what the runner said")
+}
+
+func TestBridgeCollectorLeavesOutTheFilesOfWhatTheProjectExcludes(t *testing.T) {
+	workspace := packagesWithBuildFiles(t, "payments/app", "payments/gen")
+	built := &runner.BridgeResult{Files: []runner.SARIFFile{
+		{Name: "payments/app/app.todo.sarif", Data: []byte(validBridgeDoc)},
+		{Name: "payments/gen/gen.todo.sarif", Data: []byte("{}")},
+	}}
+	c := collector.NewBazelBridgeCollector(&fakeBridgeRunner{results: map[string]*runner.BridgeResult{"//tools:todo.bzl%todo": built}})
+
+	run, err := c.CollectBridge(context.Background(), workspace, []string{"//payments/...", "-//payments/gen/..."}, spec("todo"), nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, []collectevidence.BridgeFile{{Name: "payments/app/app.todo.sarif", Data: []byte(validBridgeDoc)}}, run.Files)
+}
+
+func TestBridgeCollectorGivesTheSameFilesWhenTheBridgeIsBuiltWithTheCatalog(t *testing.T) {
+	workspace := packagesWithBuildFiles(t, "payments/app", "payments/gen")
+	every := []runner.SARIFFile{
+		{Name: "payments/app/app.todo.sarif", Data: []byte(validBridgeDoc)},
+		{Name: "payments/gen/gen.todo.sarif", Data: []byte("{}")},
+	}
+	targets := []string{"//payments/...", "-//payments/gen/..."}
+	plan := collectevidence.CollectionPlan{Workspace: workspace, Targets: targets, Bridges: []collectevidence.BridgeSpec{spec("todo")}}
+	inner := &scriptedRunner{
+		analysisResult: []*runner.AnalysisResult{{SARIFFiles: map[string][]runner.SARIFFile{"bridge:" + spec("todo").Aspect: every}}},
+		bridgeResult:   &runner.BridgeResult{Files: every},
+	}
+	together := collector.NewBatchRunner(inner)
+	defer together.Begin(plan)()
+
+	fromTogether, err := collector.NewBazelBridgeCollector(together).CollectBridge(context.Background(), workspace, targets, spec("todo"), nil)
+	require.NoError(t, err)
+	fromAlone, err := collector.NewBazelBridgeCollector(&scriptedRunner{bridgeResult: &runner.BridgeResult{Files: every}}).CollectBridge(context.Background(), workspace, targets, spec("todo"), nil)
+	require.NoError(t, err)
+
+	assert.Equal(t, fromAlone, fromTogether)
+	assert.Len(t, fromTogether.Files, 1)
+}
+
+func TestBridgeCollectorAnswersNothingHereWhenTheBuildProducedNoSubmissions(t *testing.T) {
+	c := collector.NewBazelBridgeCollector(&fakeBridgeRunner{errs: map[string]error{"//tools:todo.bzl%todo": fmt.Errorf("bridge: %w", runner.NoBridgeSubmissionsError(".todo.sarif"))}})
+
+	run, err := c.CollectBridge(context.Background(), "/ws", []string{"//app:a"}, spec("todo"), nil)
+
+	require.NoError(t, err)
+	assert.Empty(t, run.Files)
+	assert.Contains(t, run.NothingHere, `no SARIF files ending in ".todo.sarif"`)
+}
+
+func TestBridgeCollectorAnswersNothingHereWhenAllItsFilesAreOutOfTheScope(t *testing.T) {
+	workspace := packagesWithBuildFiles(t, "payments/app", "payments/gen")
+	built := &runner.BridgeResult{Files: []runner.SARIFFile{{Name: "payments/gen/gen.todo.sarif", Data: []byte(validBridgeDoc)}}}
+	c := collector.NewBazelBridgeCollector(&fakeBridgeRunner{results: map[string]*runner.BridgeResult{"//tools:todo.bzl%todo": built}})
+
+	run, err := c.CollectBridge(context.Background(), workspace, []string{"//payments/...", "-//payments/gen/..."}, spec("todo"), nil)
+
+	require.NoError(t, err)
+	assert.Empty(t, run.Files)
+	assert.Contains(t, run.NothingHere, "outside the project")
+	assert.Contains(t, run.NothingHere, "analysed nothing")
 }

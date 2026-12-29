@@ -33,18 +33,19 @@ func creatingOverPostgres(t *testing.T) (create func(email, plain string) error,
 	database := setupDB(t)
 	tenant := seedTenant(t, database, "acme")
 	tenants, users := pgorg.NewTenantRepo(database), pgorg.NewUserRepo(database)
+	lookup := pgorg.NewMemberLookup(database)
 	organization := organizationmembers.New(
-		adduser.NewHandler(tenants, users), memberbyemail.NewHandler(tenants, users), memberbyid.NewHandler(tenants, users),
-		memberbyslug.NewHandler(tenants, users), provision.NewHandler(pgorg.NewTenantProvisioner(database)),
-		admituser.NewHandler(users), population.NewHandler(tenants, users),
+		adduser.NewHandler(tenants, users), memberbyemail.NewHandler(lookup), memberbyid.NewHandler(lookup),
+		memberbyslug.NewHandler(lookup), provision.NewHandler(pgorg.NewTenantProvisioner(database)),
+		admituser.NewHandler(users), population.NewHandler(lookup),
 	)
 	hasher := memauth.NewFakeHasher()
 	credentials, sessions := pgauth.NewPasswordCredentialRepo(database), pgauth.NewSessionRepo(database)
-	giver := temporarypassword.NewGiver(organization, credentials, sessions, hasher)
+	giver := temporarypassword.NewGiver(organization, credentials, hasher)
 	creator := createuser.NewHandler(organization, unfinishedmember.NewFinder(organization), giver)
 	signer := login.NewHandler(context.Background(), organization, credentials, sessions, hasher, memauth.NewFakeSecretGenerator(), time.Now)
 	create = func(email, plain string) error {
-		cmd, err := createuser.NewCommand(tenant.ID().String(), email, "Alice", "viewer", plain, false, testTime)
+		cmd, err := createuser.NewCommand(tenant.ID().String(), email, "Alice", "viewer", plain, testTime)
 		require.NoError(t, err)
 		_, err = creator.Execute(context.Background(), cmd)
 		if err != nil {

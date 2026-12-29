@@ -122,10 +122,10 @@ func TestPolicyRefusesAParameterThatWasNotGiven(t *testing.T) {
 			input: gateinput.StrategyInput{Type: gateinput.StrategyTypeMaxViolations, MaxViolations: &gateinput.MaxViolations{}}, named: `"max" is required`},
 		{name: "count by severity without max error", subtype: "code_quality",
 			input: gateinput.StrategyInput{Type: gateinput.StrategyTypeCountBySeverity,
-				CountBySeverity: &gateinput.CountBySeverity{MaxWarning: whole(0), MaxNote: whole(0)}}, named: `"maxError" is required`},
+				CountBySeverity: &gateinput.CountBySeverity{MaxWarning: whole(0), MaxNote: whole(0)}}, named: `"max_error" is required`},
 		{name: "count by severity without max note", subtype: "code_quality",
 			input: gateinput.StrategyInput{Type: gateinput.StrategyTypeCountBySeverity,
-				CountBySeverity: &gateinput.CountBySeverity{MaxError: whole(0), MaxWarning: whole(0)}}, named: `"maxNote" is required`},
+				CountBySeverity: &gateinput.CountBySeverity{MaxError: whole(0), MaxWarning: whole(0)}}, named: `"max_note" is required`},
 	}
 
 	for _, testCase := range tests {
@@ -186,4 +186,19 @@ func TestPolicyRefusesTheParametersOfAnotherStrategy(t *testing.T) {
 			assert.Contains(t, err.Error(), "does not belong")
 		})
 	}
+}
+
+func TestCountOfNamesTheLimitAndSaysWhatTheGateRefuses(t *testing.T) {
+	tests := map[string]float64{"a fraction": 1.5, "a negative": -1, "more than the server holds": 2147483648}
+	for name, value := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := gateinput.CountOf("maxError", value)
+
+			require.ErrorIs(t, err, gatepolicy.ErrInvalidRule)
+			assert.EqualError(t, err, `limit max_error: invalid gate policy rule: threshold "max_error" must be a whole number between 0 and 2147483647`)
+		})
+	}
+	whole, err := gateinput.CountOf("max_warning", 7)
+	require.NoError(t, err)
+	assert.Equal(t, 7, whole)
 }

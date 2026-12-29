@@ -1,14 +1,16 @@
 package app
 
 import (
+	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	gavelmcp "github.com/usegavel/gavel/apps/cli/mcp"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
-	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
@@ -25,6 +27,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/config"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/initgavel"
@@ -50,7 +53,7 @@ type Deps struct {
 	Languages          initgavel.Offer
 	WorkspaceRegistrar declaredworkspace.Registrar
 	Baselines          preparebaseline.BaselineRepository
-	GetBaselineHandler *getbaseline.Handler
+	ShowProjects       *showprojects.Handler
 	SourceContext      judgeworkspace.SourceContext
 
 	Verifier judgeworkspace.StructureVerifier
@@ -61,7 +64,7 @@ type Deps struct {
 	SourceReader        sendtoserver.SourceReader
 	RunsConnector       trends.RunsConnector
 	RunsServers         listserverruns.Servers
-	ChecksPublisher     report.PublisherFactory
+	ReportsConnector    report.ReportsConnector
 	Verdicts            storedverdicts.Verdicts
 	WorkspaceFiles      judgeworkspace.WorkspaceFiles
 }
@@ -77,7 +80,7 @@ func NewRootCommand(deps Deps) *cobra.Command {
 aspects, collects coverage via bazel coverage, enforces architecture constraints,
 and evaluates a configurable quality gate to produce a pass/fail verdict.
 
-Gavel supports Go, Java, Kotlin, Python, TypeScript, and Rust. All analysis runs
+Gavel supports the languages gavel.yaml names: ` + strings.Join(deps.Languages.Languages(), ", ") + `. All analysis runs
 through Bazel's action cache for fast incremental builds.
 
 Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
@@ -111,10 +114,37 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(initgavel.NewCommand(deps.WorkspaceResolver, deps.InitWorkspace, initgavel.NewPrompts(deps.Languages)))
 	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.ValidateWorkspace))
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
-	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.OpenWorkspace, NewBaselineSummary(deps.GetBaselineHandler)))
-	root.AddCommand(report.NewCommand(deps.Verdicts, deps.WorkspaceResolver, deps.ChecksPublisher))
+	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.ShowProjects))
+	root.AddCommand(report.NewCommand(deps.WorkspaceResolver, deps.ReportsConnector))
 	root.AddCommand(trends.NewCommand(deps.RunsServers, deps.RunsConnector))
 	root.AddCommand(gavelmcp.NewCommand(deps.Version))
 
+	refuseUnknownWords(root)
 	return root
+}
+
+func refuseUnknownWords(command *cobra.Command) {
+	for _, child := range command.Commands() {
+		refuseUnknownWords(child)
+	}
+	if command.HasSubCommands() || command.Args != nil {
+		return
+	}
+	command.Args = func(command *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return nil
+		}
+		message := fmt.Sprintf("%s takes no arguments, and %q is not a flag", command.CommandPath(), args[0])
+		var hints []string
+		if command.Flags().Lookup("target-file") != nil {
+			hints = append(hints, "--target-file for a file")
+		}
+		if command.Flags().Lookup("project") != nil {
+			hints = append(hints, "--project for a project")
+		}
+		if len(hints) > 0 {
+			message += "; use " + strings.Join(hints, ", ")
+		}
+		return errors.New(message)
+	}
 }

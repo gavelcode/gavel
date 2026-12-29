@@ -92,6 +92,7 @@ func (b *BatchRunner) RunAnalysis(ctx context.Context, config runner.AnalysisCon
 		served.CoverageData = coverage.CoverageData
 		served.CoverageWarning = coverage.CoverageWarning
 		served.Tests = coverage.Tests
+		served.FailedTests = coverage.FailedTests
 	}
 	return served, nil
 }
@@ -110,7 +111,7 @@ func (b *BatchRunner) RunBridge(ctx context.Context, config runner.BridgeConfig)
 		return b.runBridgeAlone(ctx, config)
 	}
 	lint, err := b.lintRun(ctx, entry)
-	if entry.soloBridges || (err == nil && lint.BuildWarning != nil) {
+	if entry.soloBridges {
 		return b.runBridgeAlone(ctx, config)
 	}
 	if err != nil {
@@ -151,7 +152,12 @@ func (b *BatchRunner) coverageRun(ctx context.Context, entry *batchPlan) (*runne
 
 func (b *BatchRunner) runLint(ctx context.Context, entry *batchPlan) {
 	plan := entry.plan
-	selected, err := catalog.SelectedAspects(plan.ToolSelection, moduledeps.Detect(plan.Workspace))
+	deps, err := moduledeps.Detect(plan.Workspace)
+	if err != nil {
+		entry.lintErr = fmt.Errorf("select aspects: %w", err)
+		return
+	}
+	selected, err := catalog.SelectedAspects(plan.ToolSelection, deps)
 	if err != nil {
 		entry.lintErr = err
 		return
@@ -167,7 +173,7 @@ func (b *BatchRunner) runLint(ctx context.Context, entry *batchPlan) {
 	}
 
 	entry.lint, entry.lintErr = b.inner.RunAnalysis(ctx, lintConfig(plan, all))
-	if entry.lintErr == nil || len(plan.Bridges) == 0 {
+	if len(plan.Bridges) == 0 || (entry.lintErr == nil && entry.lint.BuildWarning == nil) {
 		return
 	}
 	entry.lint, entry.lintErr = b.inner.RunAnalysis(ctx, lintConfig(plan, selected))

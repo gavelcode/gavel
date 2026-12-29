@@ -65,7 +65,7 @@ func TestPasswordCredentialRepoSavingTheSameNewCredentialTwiceIsAConflict(t *tes
 	authenticationtest.Credential(t, repo, hasher, member.ID(), "hunter22", false, testTime)
 	hash, err := hasher.Hash(context.Background(), authenticationtest.Password(t, "another-pass"))
 	require.NoError(t, err)
-	again, err := passwordcredential.NewPasswordCredential(member.ID(), hash, false, testTime)
+	again, err := passwordcredential.NewChosenPasswordCredential(member.ID(), hash, testTime)
 	require.NoError(t, err)
 
 	err = repo.Save(context.Background(), again)

@@ -14,6 +14,7 @@ import (
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
@@ -130,6 +131,32 @@ func TestFindingFinderAnswersNothingForAProjectNeverAnalysedOnItsBranch(t *testi
 	assert.Empty(t, items)
 }
 
+func TestFindingFinderShowsTheFormerBranchUntilTheNewOneHasARun(t *testing.T) {
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	saveRunOn(t, database, project.ID(), "master", "old-master", branchEpoch, true, newFindingsEvidence(t))
+	renamed := followed(t, project.ID(), "main")
+	renamed.Former = []casefilevo.Branch{branchNamed(t, "master")}
+	finder := casefilepostgres.NewFindingFinder(database)
+
+	before, _, err := finder.List(context.Background(), testTenantID, findinglist.Filters{Followed: []findinglist.ProjectBranch{renamed}}, 100, 0)
+	require.NoError(t, err)
+	saveRunOn(t, database, project.ID(), "main", "new-main", branchEpoch.Add(time.Hour), true, newFindingsEvidence(t))
+	after, _, err := finder.List(context.Background(), testTenantID, findinglist.Filters{Followed: []findinglist.ProjectBranch{renamed}}, 100, 0)
+	require.NoError(t, err)
+
+	require.NotEmpty(t, before)
+	for _, item := range before {
+		assert.Equal(t, "old-master", item.CommitSHA)
+		assert.Equal(t, "master", item.Branch, "the answer says which branch it comes from")
+	}
+	require.NotEmpty(t, after)
+	for _, item := range after {
+		assert.Equal(t, "new-main", item.CommitSHA)
+		assert.Equal(t, "main", item.Branch)
+	}
+}
+
 func TestFindingFinderAnswersNothingWithoutAnyFollowedBranch(t *testing.T) {
 	database := setupDB(t)
 	project := insertTestProject(t, database)
@@ -184,7 +211,7 @@ func TestCaseFilesCanBeListedByBranchThroughTheHandler(t *testing.T) {
 	project := insertProjectKeyed(t, database, "service")
 	saveRunOn(t, database, project.ID(), "main", "on-main", branchEpoch, true)
 	saveRunOn(t, database, project.ID(), "feature/x", "on-feature", branchEpoch.Add(time.Hour), true)
-	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database))))
+	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database))), memory.LocalRegistry{}, projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database))))
 
 	query, err := casefilelist.NewQuery(testTenantID.String(), casefilelist.Criteria{ProjectID: project.ID().String(), Branch: "feature/x"}, 10, 0)
 	require.NoError(t, err)

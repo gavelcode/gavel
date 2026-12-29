@@ -6,7 +6,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
@@ -14,16 +13,7 @@ import (
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
-	"github.com/usegavel/gavel/core/organization/application/adduser"
-	"github.com/usegavel/gavel/core/organization/application/admituser"
-	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
-	"github.com/usegavel/gavel/core/organization/application/memberbyid"
-	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
-	"github.com/usegavel/gavel/core/organization/application/population"
-	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 )
 
 func APITokenName(tb testing.TB, value string) apitokenvo.Name {
@@ -54,18 +44,6 @@ func NewSession(tb testing.TB, raw string, userID uservo.UserID, createdAt, expi
 	return created
 }
 
-func Members(tenants *memorg.TenantRepository, users *memorg.UserRepository) members.Members {
-	return organizationmembers.New(
-		adduser.NewHandler(tenants, users),
-		memberbyemail.NewHandler(tenants, users),
-		memberbyid.NewHandler(tenants, users),
-		memberbyslug.NewHandler(tenants, users),
-		provision.NewHandler(memorg.NewProvisioner(tenants, users)),
-		admituser.NewHandler(users),
-		population.NewHandler(tenants, users),
-	)
-}
-
 func Password(tb testing.TB, raw string) password.Password {
 	tb.Helper()
 	chosen, err := password.NewPassword(raw)
@@ -75,12 +53,16 @@ func Password(tb testing.TB, raw string) password.Password {
 
 func Credential(
 	tb testing.TB, credentials authrepos.PasswordCredentialRepository, hasher services.PasswordHasher,
-	userID uservo.UserID, plain string, mustChange bool, at time.Time,
+	userID uservo.UserID, plain string, mustChange bool, since time.Time,
 ) passwordcredential.PasswordCredential {
 	tb.Helper()
 	hash, err := hasher.Hash(tb.Context(), Password(tb, plain))
 	require.NoError(tb, err)
-	credential, err := passwordcredential.NewPasswordCredential(userID, hash, mustChange, at)
+	build := passwordcredential.NewChosenPasswordCredential
+	if mustChange {
+		build = passwordcredential.NewTemporaryPasswordCredential
+	}
+	credential, err := build(userID, hash, since)
 	require.NoError(tb, err)
 	require.NoError(tb, credentials.Save(tb.Context(), credential))
 	saved, err := credentials.ByUserID(tb.Context(), userID)

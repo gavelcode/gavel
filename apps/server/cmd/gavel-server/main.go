@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -19,13 +20,14 @@ import (
 	"github.com/usegavel/gavel/apps/server/internal/platform/firstadmin"
 	"github.com/usegavel/gavel/apps/server/internal/platform/frontend"
 	"github.com/usegavel/gavel/apps/server/internal/platform/spa"
+	authadmit "github.com/usegavel/gavel/core/authentication/application/admit"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	"github.com/usegavel/gavel/core/authentication/application/firstadministrator"
 	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
-	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	"github.com/usegavel/gavel/core/authentication/application/removeexpiredsessions"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
@@ -125,6 +127,20 @@ func main() {
 	}
 }
 
+func groupArgs(cmd *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())
+	}
+	return nil
+}
+
+func showHelp(cmd *cobra.Command, _ []string) error {
+	if err := cmd.Help(); err != nil {
+		return fmt.Errorf("print the help of %s: %w", cmd.CommandPath(), err)
+	}
+	return nil
+}
+
 func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "gavel-server",
@@ -140,27 +156,29 @@ func newRootCmd() *cobra.Command {
 func serveCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "serve",
+		Args:  cobra.NoArgs,
 		Short: "Start the HTTP server",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.SilenceUsage = true
 			cfg, err := config.Load()
 			if err != nil {
-				return err
+				return fmt.Errorf("load the server configuration: %w", err)
 			}
 
 			logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-			dbConn, err := openAndMigrateDB(cmd.Context(), cfg)
+			dbConn, err := openAndMigrateDB(cmd.Context(), cfg, logger)
 			if err != nil {
 				return err
 			}
-			defer func() { _ = dbConn.Close() }()
+			defer closeDatabase(logger, dbConn)
 
 			if err := seedFirstAdmin(cmd.Context(), dbConn, cfg, logger); err != nil {
 				return err
 			}
 
-			server, authMw, sessions := buildAPIServer(dbConn, cfg, logger)
+			server, authMw, expiredSessions := buildAPIServer(dbConn, cfg, logger)
 			router := apiv1.NewRouter(server, authMw, logger, frontendHandler(logger))
-			return serveHTTP(cmd.Context(), cfg, router, sessions, logger)
+			return serveHTTP(cmd.Context(), cfg, router, expiredSessions, logger)
 		},
 	}
 }
@@ -168,32 +186,44 @@ func serveCmd() *cobra.Command {
 func migrateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "migrate",
+		Args:  cobra.NoArgs,
 		Short: "Apply pending migrations",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.SilenceUsage = true
 			cfg, err := config.Load()
 			if err != nil {
-				return err
+				return fmt.Errorf("load the server configuration: %w", err)
 			}
-			dbConn, err := openAndMigrateDB(cmd.Context(), cfg)
+			logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+			dbConn, err := openAndMigrateDB(cmd.Context(), cfg, logger)
 			if err != nil {
 				return err
 			}
-			defer func() { _ = dbConn.Close() }()
+			closeDatabase(logger, dbConn)
 			return nil
 		},
 	}
 }
 
-func openAndMigrateDB(ctx context.Context, cfg *config.Config) (*database.DB, error) {
+func openAndMigrateDB(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*database.DB, error) {
 	dbConn, err := database.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("connect to the database of GAVEL_DATABASE_URL: %w", err)
 	}
-	if err := database.Migrate(ctx, dbConn); err != nil {
-		_ = dbConn.Close()
-		return nil, err
+	if err := database.Migrate(ctx, dbConn, logger); err != nil {
+		migrateErr := fmt.Errorf("migrate the database: %w", err)
+		if closeErr := dbConn.Close(); closeErr != nil {
+			return nil, errors.Join(migrateErr, fmt.Errorf("close the database: %w", closeErr))
+		}
+		return nil, migrateErr
 	}
 	return dbConn, nil
+}
+
+func closeDatabase(logger *slog.Logger, dbConn *database.DB) {
+	if err := dbConn.Close(); err != nil {
+		logger.Warn("close the database", "error", err)
+	}
 }
 
 func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config, logger *slog.Logger) error {
@@ -201,11 +231,15 @@ func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config
 	if err != nil {
 		return err
 	}
-	defer release()
+	defer func() {
+		if releaseErr := release(); releaseErr != nil {
+			logger.Warn("release the seed lock", "error", releaseErr)
+		}
+	}()
 
 	password, generated, err := firstadmin.ResolvePassword(cfg.AdminPassword, rand.Reader)
 	if err != nil {
-		return err
+		return fmt.Errorf("resolve the password of the first administrator: %w", err)
 	}
 	cmd, err := firstadministrator.NewCommand(
 		bootstrap.DefaultTenantSlug, bootstrap.DefaultTenantDisplayName, bootstrap.DefaultAdminEmail,
@@ -223,18 +257,28 @@ func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config
 	return nil
 }
 
-func acquireSeedLock(ctx context.Context, dbConn *database.DB) (func(), error) {
+func acquireSeedLock(ctx context.Context, dbConn *database.DB) (func() error, error) {
 	seedConn, err := dbConn.Conn(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("acquire seed conn: %w", err)
 	}
 	if _, err := seedConn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", seedAdvisoryLock); err != nil {
-		_ = seedConn.Close()
-		return nil, fmt.Errorf("acquire seed lock: %w", err)
+		lockErr := fmt.Errorf("acquire seed lock: %w", err)
+		if closeErr := seedConn.Close(); closeErr != nil {
+			return nil, errors.Join(lockErr, fmt.Errorf("close the seed conn: %w", closeErr))
+		}
+		return nil, lockErr
 	}
-	return func() {
-		_, _ = seedConn.ExecContext(context.Background(), "SELECT pg_advisory_unlock($1)", seedAdvisoryLock)
-		_ = seedConn.Close()
+	unlockCtx := context.WithoutCancel(ctx)
+	return func() error {
+		var unlockErr error
+		if _, err := seedConn.ExecContext(unlockCtx, "SELECT pg_advisory_unlock($1)", seedAdvisoryLock); err != nil {
+			unlockErr = fmt.Errorf("unlock the seed lock: %w", err)
+		}
+		if err := seedConn.Close(); err != nil {
+			return errors.Join(unlockErr, fmt.Errorf("close the seed conn: %w", err))
+		}
+		return unlockErr
 	}, nil
 }
 
@@ -245,7 +289,7 @@ func logGeneratedPassword(logger *slog.Logger, generated bool, password string) 
 	}
 }
 
-func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger) (*apiv1.Server, *auth.Middleware, *pgauth.SessionRepo) {
+func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger) (*apiv1.Server, *auth.Middleware, *removeexpiredsessions.Handler) {
 	members := newMembers(dbConn)
 	sessionRepo := pgauth.NewSessionRepo(dbConn)
 	credentialRepo := pgauth.NewPasswordCredentialRepo(dbConn)
@@ -255,15 +299,15 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 
 	loginH := authlogin.NewHandler(context.Background(), members, credentialRepo, sessionRepo, hasher, secrets, time.Now)
 	logoutH := authlogout.NewHandler(sessionRepo)
-	changePwH := authchangepw.NewHandler(credentialRepo, sessionRepo, hasher, time.Now)
+	changePwH := authchangepw.NewHandler(credentialRepo, hasher, time.Now)
 	createUserH := newCreateUser(dbConn)
 	issueTokenH := authissuetoken.NewHandler(members, credentialRepo, tokenRepo, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokenRepo)
 	listTokensH := authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentialRepo, sessionRepo, tokenRepo, logger))
-	people := newPeopleUseCases(dbConn, members, credentialRepo, sessionRepo, tokenRepo, hasher, listTokensH)
+	resolveH := authenticationv1.NewPrincipalResolver(authadmit.NewHandler(members, credentialRepo, sessionRepo, tokenRepo, logger))
+	people := newPeopleUseCases(dbConn, members, credentialRepo, tokenRepo, hasher, listTokensH)
 
-	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies, TTL: cfg.SessionTTL}
+	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies}
 	authMw := auth.NewMiddleware(resolveH, cookie, time.Now, logger, authenticationv1.PasswordChangeGate{})
 
 	coreProjectRepo := projectpostgres.NewRepository(dbConn)
@@ -276,7 +320,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	sqlCaseFileQuery := casefilepostgres.NewCaseFileFinder(dbConn)
 	sqlFindingQuery := casefilepostgres.NewFindingFinder(dbConn)
 	sqlProjectQuery := projectpostgres.NewProjectFinder(dbConn)
-	sqlLatestAnalysisQuery := projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn)))
+	sqlLatestAnalysisQuery := projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn), followedbranches.New(projectgetfollowedbranches.NewHandler(sqlProjectQuery))))
 	sqlProjectSearch := projectpostgres.NewProjectSearchFinder(dbConn)
 	sqlCaseFileSearch := casefilepostgres.NewCaseFileSearchFinder(dbConn)
 	sqlFindingSearch := casefilepostgres.NewFindingSearchFinder(dbConn)
@@ -284,8 +328,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	sqlGavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
 
 	baselineRepo := casefilepostgres.NewBaselineRepository(dbConn)
-	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(coreProjectRepo))
-	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies, createcasefile.WithLogger(logger))
+	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectpostgres.NewPolicyFinder(dbConn)))
 	ingestEvH := ingestevidence.NewHandler(caseFileRepo, fileCoverageStore)
 	recordBaselineH := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineH, finalize.WithLogger(logger))
@@ -301,12 +344,17 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	gsDeleteH := gsdelete.NewHandler(gavelspaceRepo)
 	gsRemoveH := gsremoveproject.NewHandler(gavelspaceRepo)
 	latestVerdictH := latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(dbConn))
-	pleadingFileH := pleadingfile.NewHandler(pleadingRepo, pleadingjudgedruns.New(latestVerdictH))
+	pleadingProjects := pleadingprojectids.New(projectgetid.NewHandler(sqlProjectQuery))
+	pleadingFileH := pleadingfile.NewHandler(pleadingRepo, pleadingjudgedruns.New(latestVerdictH), pleadingProjects)
 
 	gavelspaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery))
 	projectKeys := projectkeys.New(projectgetkeys.NewHandler(sqlProjectQuery))
-	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery, gavelspaceProjects)
-	caseFileGetH := casefileget.NewHandler(sqlCaseFileQuery)
+	projectIDH := projectgetid.NewHandler(sqlProjectQuery)
+	projectIDs := casefileprojectids.New(projectIDH)
+	gavelspaceCheck := checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(sqlGavelspaceQuery)), projectKeys)
+	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies, gavelspaceCheck, createcasefile.WithLogger(logger))
+	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery, gavelspaceProjects, projectIDs, projectKeys)
+	caseFileGetH := casefileget.NewHandler(sqlCaseFileQuery, projectKeys)
 	followedBranches := followedbranches.New(projectgetfollowedbranches.NewHandler(sqlProjectQuery))
 	findingListH := findinglist.NewHandler(sqlFindingQuery, gavelspaceProjects, projectKeys, followedBranches)
 	findingsHistoryH := findingshistory.NewHandler(casefilepostgres.NewFindingsHistoryFinder(dbConn), gavelspaceProjects, followedBranches, time.Now)
@@ -317,10 +365,9 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	)
 	projectListH := projectlist.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
 	projectGetH := projectgetbykey.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
-	projectIDH := projectgetid.NewHandler(sqlProjectQuery)
 	pleadingVerdicts := pleadingverdicts.New(latestVerdictH)
 	pleadingKeys := pleadingprojectkeys.New(projectgetkeys.NewHandler(sqlProjectQuery))
-	plListH := pleadinglist.NewHandler(sqlPleadingQuery, pleadinggavelspaces.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery)), pleadingVerdicts, pleadingKeys)
+	plListH := pleadinglist.NewHandler(sqlPleadingQuery, pleadinggavelspaces.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery)), pleadingVerdicts, pleadingKeys, pleadingProjects)
 	plGetH := pleadingget.NewHandler(sqlPleadingQuery, pleadingVerdicts, pleadingKeys)
 	gsListH := gslist.NewHandler(sqlGavelspaceQuery)
 	gsGetH := gsget.NewHandler(sqlGavelspaceQuery, projectrefs.New(projectgetsummaries.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)))
@@ -331,13 +378,11 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			GetCaseFile:      caseFileGetH,
 			ListFindings:     findingListH,
 			FindingsHistory:  findingsHistoryH,
-			GetBaseline:      getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),
+			GetBaseline:      getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo), projectIDs, gavelspaceCheck),
 			CreateCaseFile:   createCFH,
 			IngestEvidence:   ingestEvH,
 			FinalizeCaseFile: finalizeH,
-			GavelspaceCheck:  checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(sqlGavelspaceQuery)), projectKeys),
 			Logger:           logger,
-			ProjectIDs:       casefileprojectids.New(projectIDH),
 			Now:              time.Now,
 		}),
 		GavelspaceHandler: gavelspacev1.New(gavelspacev1.Deps{
@@ -361,6 +406,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			ListUserTokens:   people.listTokens,
 			RevokeUserTokens: people.revokeTokens,
 			Cookie:           cookie,
+			SessionTTL:       cfg.SessionTTL,
 			DefaultTenant:    bootstrap.DefaultTenantSlug,
 			Now:              time.Now,
 		}),
@@ -370,13 +416,11 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			ListPleadings: plListH,
 			GetPleading:   plGetH,
 			FilePleading:  pleadingFileH,
-			ProjectIDs:    pleadingprojectids.New(projectIDH),
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{
 			ListProjects:               projectListH,
 			CreateProject:              createProjectH,
 			GetProject:                 projectGetH,
-			GetProjectID:               projectIDH,
 			UpdateProjectLanguages:     updateLangsH,
 			UpdateProjectQualityGate:   updateQGH,
 			AdoptProjectQualityGate:    adoptGateH,
@@ -388,7 +432,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			SaveSource: savesource.NewHandler(sourceStore),
 		}),
 	}
-	return server, authMw, sessionRepo
+	return server, authMw, removeexpiredsessions.NewHandler(sessionRepo)
 }
 
 func frontendHandler(logger *slog.Logger) http.Handler {
@@ -397,10 +441,10 @@ func frontendHandler(logger *slog.Logger) http.Handler {
 		logger.Warn("frontend assets not found, serving API only", "err", err)
 		return nil
 	}
-	return spa.Handler(frontendFS)
+	return spa.Handler(frontendFS, logger)
 }
 
-func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, sessions *pgauth.SessionRepo, logger *slog.Logger) error {
+func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, expiredSessions *removeexpiredsessions.Handler, logger *slog.Logger) error {
 	httpSrv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           router,
@@ -411,12 +455,17 @@ func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, ses
 
 	cleanupCtx, cleanupCancel := context.WithCancel(ctx)
 	defer cleanupCancel()
-	go runSessionCleanup(cleanupCtx, sessions, logger)
+	go runSessionCleanup(cleanupCtx, expiredSessions, logger)
+
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Addr)
+	if err != nil {
+		return fmt.Errorf("listen on GAVEL_ADDR %q: %w", cfg.Addr, err)
+	}
+	logger.InfoContext(ctx, "gavel listening", "addr", listener.Addr().String())
 
 	serverErr := make(chan error, 1)
 	go func() {
-		logger.Info("gavel listening", "addr", cfg.Addr)
-		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := httpSrv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErr <- err
 		}
 	}()
@@ -432,20 +481,28 @@ func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, ses
 	cleanupCancel()
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
-	return httpSrv.Shutdown(shutdownCtx)
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shut the HTTP server down: %w", err)
+	}
+	return nil
 }
 
-func runSessionCleanup(ctx context.Context, sessions *pgauth.SessionRepo, logger *slog.Logger) {
+func runSessionCleanup(ctx context.Context, expiredSessions *removeexpiredsessions.Handler, logger *slog.Logger) {
 	ticker := time.NewTicker(cleanupInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
-			n, err := sessions.DeleteExpired(ctx, time.Now())
+			cmd, err := removeexpiredsessions.NewCommand(time.Now())
 			if err != nil {
-				logger.Error("session cleanup failed", "err", err)
-			} else if n > 0 {
-				logger.Info("expired sessions cleaned", "count", n)
+				logger.ErrorContext(ctx, "session cleanup failed", "err", err)
+				continue
+			}
+			result, err := expiredSessions.Execute(ctx, cmd)
+			if err != nil {
+				logger.ErrorContext(ctx, "session cleanup failed", "err", err)
+			} else if result.Removed > 0 {
+				logger.InfoContext(ctx, "expired sessions cleaned", "count", result.Removed)
 			}
 		case <-ctx.Done():
 			return

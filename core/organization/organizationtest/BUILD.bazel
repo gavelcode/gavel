@@ -2,13 +2,18 @@ load("@rules_go//go:def.bzl", "go_library")
 
 go_library(
     name = "organizationtest",
-    srcs = ["organizationtest.go"],
+    srcs = [
+        "organizationtest.go",
+        "user_repository_contract.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/organization/organizationtest",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/organization/domain/aggregates/user",
         "//core/organization/domain/repositories",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
+        "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],
 )

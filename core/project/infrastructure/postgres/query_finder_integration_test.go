@@ -103,7 +103,7 @@ func TestProjectQueryListReturnsErrorOnCancelledContext(t *testing.T) {
 	cancel()
 
 	_, _, err := query.List(ctx, testTenantID, 10, 0)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "begin read of the project list")
 }
 
@@ -162,7 +162,7 @@ func TestProjectQueryGetByKeyWithQualityGateRules(t *testing.T) {
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "qg-key"), projecttest.Name(t, "QG Key Project"), projecttest.TargetPattern(t, "//qg/..."), projecttest.Moment)
 	require.NoError(t, err)
 	projecttest.AdoptLanguages(t, &project, []language.Language{java}, time.Now().UTC())
-	project.EnforceGate(qualityGate, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, qualityGate, time.Now().UTC())
 	require.NoError(t, projRepo.Save(ctx, project))
 
 	detail, err := query.GetByKey(ctx, testTenantID, "qg-key")
@@ -195,7 +195,7 @@ func TestProjectQueryGetByKeyPublishesEveryRuleWithItsThresholdsAndConditions(t 
 
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "full-rules"), projecttest.Name(t, "Full Rules"), projecttest.TargetPattern(t, "//full/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.EnforceGate(policy, time.Now().UTC())
+	projecttest.EnforceGate(t, &project, policy, time.Now().UTC())
 	require.NoError(t, projRepo.Save(ctx, project))
 
 	detail, err := query.GetByKey(ctx, testTenantID, "full-rules")
@@ -230,7 +230,7 @@ func TestProjectQueryGetByKeyReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = query.GetByKey(ctx, testTenantID, "bad-date-key")
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "created_at")
 }
 
@@ -250,7 +250,7 @@ func TestProjectQueryListReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 	require.NoError(t, err)
 
 	_, _, err = query.List(ctx, testTenantID, 10, 0)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "created_at")
 }
 
@@ -341,7 +341,7 @@ func TestProjectFinderKeysOfReturnsErrorOnCancelledContext(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestProjectFinderSummariesOfReturnsTheAskedProjectsOrderedByName(t *testing.T) {
+func TestProjectFinderSummariesOrderedByNameReturnsTheAskedProjectsOrderedByName(t *testing.T) {
 	database := setupDB(t)
 	projRepo := projectpostgres.NewRepository(database)
 	ctx := context.Background()
@@ -355,7 +355,7 @@ func TestProjectFinderSummariesOfReturnsTheAskedProjectsOrderedByName(t *testing
 		require.NoError(t, projRepo.Save(ctx, project))
 	}
 
-	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOf(ctx, testTenantID, []valueobjects.ProjectID{zeta.ID(), alpha.ID(), mustGenerateProjectID(t)})
+	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOrderedByName(ctx, testTenantID, []valueobjects.ProjectID{zeta.ID(), alpha.ID(), mustGenerateProjectID(t)})
 
 	require.NoError(t, err)
 	require.Len(t, summaries, 2)
@@ -366,25 +366,25 @@ func TestProjectFinderSummariesOfReturnsTheAskedProjectsOrderedByName(t *testing
 	assert.Equal(t, zeta.ID().String(), summaries[1].ID)
 }
 
-func TestProjectFinderSummariesOfIgnoresTheProjectsOfAnotherTenant(t *testing.T) {
+func TestProjectFinderSummariesOrderedByNameIgnoresTheProjectsOfAnotherTenant(t *testing.T) {
 	database := setupDB(t)
 	ctx := context.Background()
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "alpha"), projecttest.Name(t, "Alpha"), projecttest.TargetPattern(t, "//alpha/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectpostgres.NewRepository(database).Save(ctx, project))
 
-	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOf(ctx, tenant.NewTenantID(uuid.New()), []valueobjects.ProjectID{project.ID()})
+	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOrderedByName(ctx, tenant.NewTenantID(uuid.New()), []valueobjects.ProjectID{project.ID()})
 
 	require.NoError(t, err)
 	assert.Empty(t, summaries)
 }
 
-func TestProjectFinderSummariesOfReturnsErrorOnCancelledContext(t *testing.T) {
+func TestProjectFinderSummariesOrderedByNameReturnsErrorOnCancelledContext(t *testing.T) {
 	db := setupDB(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := projectpostgres.NewProjectFinder(db).SummariesOf(ctx, testTenantID, []valueobjects.ProjectID{mustGenerateProjectID(t)})
+	_, err := projectpostgres.NewProjectFinder(db).SummariesOrderedByName(ctx, testTenantID, []valueobjects.ProjectID{mustGenerateProjectID(t)})
 
 	require.Error(t, err)
 }
@@ -436,7 +436,7 @@ func TestProjectQueryGetByKeySaysWhetherTheGateWasDecided(t *testing.T) {
 	require.NoError(t, err)
 	emptied, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "gate-emptied"), projecttest.Name(t, "Gate Emptied"), projecttest.TargetPattern(t, "//e/..."), projecttest.Moment)
 	require.NoError(t, err)
-	emptied.EnforceGate(gatepolicy.Policy{}, time.Now().UTC())
+	projecttest.EnforceGate(t, &emptied, gatepolicy.Policy{}, time.Now().UTC())
 	require.NoError(t, projRepo.Save(ctx, fresh))
 	require.NoError(t, projRepo.Save(ctx, emptied))
 
@@ -448,4 +448,23 @@ func TestProjectQueryGetByKeySaysWhetherTheGateWasDecided(t *testing.T) {
 	assert.False(t, freshDetail.QualityGateDecided)
 	assert.True(t, emptiedDetail.QualityGateDecided)
 	assert.Empty(t, emptiedDetail.QualityGateRules)
+}
+
+func TestProjectQueryGetByKeyCallsTheGateDecidedWhenItHasRulesWhateverTheColumnSays(t *testing.T) {
+	store := setupDB(t)
+	projRepo := projectpostgres.NewRepository(store)
+	query := projectpostgres.NewProjectFinder(store)
+	ctx := context.Background()
+	ruled, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "gate-ruled"), projecttest.Name(t, "Gate Ruled"), projecttest.TargetPattern(t, "//r/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, ruled.AdoptInitialGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC()))
+	require.NoError(t, projRepo.Save(ctx, ruled))
+	_, err = store.ExecContext(ctx, `UPDATE projects SET quality_gate_decided = false WHERE key = 'gate-ruled'`)
+	require.NoError(t, err)
+
+	detail, err := query.GetByKey(ctx, testTenantID, "gate-ruled")
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, detail.QualityGateRules)
+	assert.True(t, detail.QualityGateDecided)
 }

@@ -202,3 +202,43 @@ func strictGateInput() gateinput.Input {
 		},
 	}
 }
+
+func TestHandlerExecuteByTheKeyOfTheProject(t *testing.T) {
+	projects := newFakeProjectRepo()
+	project := mustProject(t)
+	projects.seed(project)
+	cmd, err := updatequalitygate.NewCommandByKey(testTenant.String(), "svc", strictGateInput())
+	require.NoError(t, err)
+
+	_, err = updatequalitygate.NewHandler(projects).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	persisted, err := projects.FindByID(context.Background(), testTenant, project.ID())
+	require.NoError(t, err)
+	assert.Len(t, persisted.GatePolicy().Rules(), 1)
+}
+
+func TestHandlerExecuteByAKeyThatDoesNotExistIsNotFound(t *testing.T) {
+	projects := newFakeProjectRepo()
+	projects.seed(mustProject(t))
+	cmd, err := updatequalitygate.NewCommandByKey(testTenant.String(), "other", strictGateInput())
+	require.NoError(t, err)
+
+	_, err = updatequalitygate.NewHandler(projects).Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestNewCommandByKeyRefusesWhatCannotBeAKeyAsAProjectThatDoesNotExist(t *testing.T) {
+	_, err := updatequalitygate.NewCommandByKey(testTenant.String(), "Not A Key", strictGateInput())
+
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestNewCommandByKeyRefusesABlankKey(t *testing.T) {
+	_, err := updatequalitygate.NewCommandByKey(testTenant.String(), " ", strictGateInput())
+
+	require.ErrorIs(t, err, updatequalitygate.ErrInvalidCommand)
+}

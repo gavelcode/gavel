@@ -27,13 +27,12 @@ go_test(
     name = "submit_test",
     srcs = [
         "command_test.go",
-        "conversion_test.go",
         "fakes_test.go",
         "handler_test.go",
         "ids_test.go",
     ],
-    embed = [":submit"],
     deps = [
+        ":submit",
         "//core/casefile/application/createcasefile",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
@@ -42,6 +41,7 @@ go_test(
         "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/infrastructure/memory",
         "//core/casefile/infrastructure/projectpolicy",
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getpolicy",

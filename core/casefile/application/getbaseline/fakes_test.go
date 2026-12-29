@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/checkgavelspace"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
@@ -40,4 +41,27 @@ func (f *fakePolicies) ForProject(_ context.Context, _ tenant.TenantID, _ projec
 	policy, err := judgingpolicy.New(casefiletest.Branch(f.t, f.defaultBranch), gate, judgingpolicy.WithFormerDefaultBranches(former))
 	require.NoError(f.t, err)
 	return policy, nil
+}
+
+type fakeProjects struct {
+	id    projectvo.ProjectID
+	err   error
+	asked []string
+}
+
+func (f *fakeProjects) IDOf(_ context.Context, _ tenant.TenantID, key projectvo.Key) (projectvo.ProjectID, error) {
+	f.asked = append(f.asked, key.String())
+	return f.id, f.err
+}
+
+type fakeCheck struct {
+	err     error
+	asked   []string
+	project string
+}
+
+func (f *fakeCheck) Execute(_ context.Context, query checkgavelspace.Query) error {
+	f.asked = append(f.asked, query.Gavelspace())
+	f.project = query.ProjectID().String()
+	return f.err
 }

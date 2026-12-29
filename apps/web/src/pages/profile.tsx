@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as tokenApi from "@/entities/token/api";
 import { useAuth } from "@/entities/user/use-auth";
 import * as userApi from "@/entities/user/api";
-import { ApiErrorResponse } from "@/shared/api/client";
+import { reasonOf } from "@/shared/api/client";
 import { TopBar } from "@/shared/ui/top-bar";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -20,7 +20,6 @@ const DENSITY_OPTIONS: { value: Density; label: string; description: string }[] 
 
 export function ProfilePage() {
   const { user, sessionEnded } = useAuth();
-  const navigate = useNavigate();
   const mustChange = user?.mustChangePassword ?? false;
   const { density, setDensity } = useDensity();
   const [currentPassword, setCurrentPassword] = useState("");
@@ -50,15 +49,10 @@ export function ProfilePage() {
     setSubmitting(true);
     try {
       await userApi.changePassword(currentPassword, newPassword);
-      sessionEnded();
-      void navigate("/login", { state: { passwordChanged: true } });
+      sessionEnded("password-changed");
       return;
     } catch (err) {
-      if (err instanceof ApiErrorResponse) {
-        setError(err.message);
-      } else {
-        setError("Connection error");
-      }
+      setError(reasonOf(err));
     } finally {
       setSubmitting(false);
     }

@@ -63,7 +63,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if cmd.Completing() {
 		give = h.giver.Give
 	}
-	events, err := give(ctx, member, cmd.Password(), cmd.MustChangePassword(), cmd.OccurredAt())
+	given, err := give(ctx, member, cmd.Password(), cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("give the password to the new member: %w", err)
 	}
@@ -71,8 +71,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		UserID:      member.UserID.String(),
 		TenantID:    member.TenantID.String(),
 		Email:       member.Email.String(),
-		DisplayName: member.DisplayName,
+		DisplayName: member.DisplayName.String(),
 		Role:        member.Role.String(),
-		Events:      append(added.Events, events...),
+		Events:      append(added.Events, given.Events...),
 	}, nil
 }

@@ -111,6 +111,9 @@ export function PersonActionPanel({ action, onDone, onCancel }: PersonActionPane
               They have {tokenCount(count)} that still {count === 1 ? "works" : "work"}.
             </p>
           )}
+          {action.kind === "deactivate" && working.isError && (
+            <p role="status">Could not count the tokens of {name}, so they may have some that stop working too.</p>
+          )}
         </>
       )}
       {action.kind === "activate" && (

@@ -1,4 +1,4 @@
-package v1integration
+package v1integration_test
 
 import (
 	"context"
@@ -65,6 +65,29 @@ func TestCreateUser_DuplicateEmail(t *testing.T) {
 		"role":         "viewer",
 	}, cookie)
 	require.Equal(t, http.StatusConflict, res.Code)
+}
+
+func TestARefusalHasTheTextOfTheApplicationInEveryInterface(t *testing.T) {
+	fixture := newTestFixture(t)
+	admin := fixture.asAdmin(t)
+	stranger := "/admin/users/" + uuid.NewString()
+
+	duplicate := fixture.mounted(t, http.MethodPost, "/admin/users", map[string]string{
+		"email": viewerEmail, "display_name": "dup", "password": "passpass!", "role": "viewer",
+	}, admin)
+	changed := fixture.mounted(t, http.MethodPatch, stranger, map[string]any{"role": "viewer"}, admin)
+	password := fixture.mounted(t, http.MethodPost, stranger+"/password", map[string]any{"password": "temporary-pass-9"}, admin)
+	tokens := fixture.mounted(t, http.MethodGet, stranger+"/tokens", nil, admin)
+	revoked := fixture.mounted(t, http.MethodDelete, stranger+"/tokens", nil, admin)
+
+	require.Equal(t, http.StatusConflict, duplicate.Code, duplicate.Body.String())
+	assert.Equal(t, "email already in use", titleOf(t, duplicate))
+	require.Equal(t, http.StatusNotFound, changed.Code, changed.Body.String())
+	assert.Equal(t, "user not found", titleOf(t, changed))
+	for name, res := range map[string]*httptest.ResponseRecorder{"password": password, "tokens": tokens, "revoke them": revoked} {
+		require.Equal(t, http.StatusNotFound, res.Code, name+": "+res.Body.String())
+		assert.Equal(t, "member not found", titleOf(t, res), name)
+	}
 }
 
 func TestCreateUser_Unauthenticated(t *testing.T) {
@@ -372,6 +395,7 @@ func TestAnAdministratorGivesATemporaryPasswordThatEndsTheSessionsAndMustBeChang
 	viewer := fixture.loginCookie(t, viewerEmail, viewerPassword)
 	asViewer := func(req *http.Request) { req.AddCookie(viewer) }
 	path := "/admin/users/" + fixture.viewer.ID().String() + "/password"
+	fixture.clock.advance(time.Minute)
 
 	res := fixture.mounted(t, http.MethodPost, path, map[string]string{"password": "Temporary-pass-9"}, admin)
 
@@ -477,7 +501,7 @@ func (f *testFixture) otherOrganization(t *testing.T) user.User {
 	require.NoError(t, err)
 	home.ClearEvents()
 	require.NoError(t, f.tenants.Save(ctx, home))
-	made := seedUser(ctx, t, f.users, f.credentials, f.hasher, home, "stranger@elsewhere.test", "Stranger", uservo.RoleAdmin, "stranger-password!")
+	made := seedUser(t, f.users, f.credentials, f.hasher, home, "stranger@elsewhere.test", "Stranger", uservo.RoleAdmin, "stranger-password!")
 	return made
 }
 

@@ -15,8 +15,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PleadingList'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
     post:
@@ -56,6 +60,8 @@ paths:
                 $ref: '#/components/schemas/FiledPleading'
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "413":
+          $ref: '../shared/common.yaml#/components/responses/PayloadTooLarge'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
@@ -98,10 +104,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PleadingList'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
-          description: The gavelspace does not exist.
+          description: The project or the gavelspace does not exist.
           content:
             application/json:
               schema:
@@ -121,8 +131,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Pleading'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
 
@@ -192,10 +206,16 @@ components:
 
     GateResult:
       type: object
-      required: [passed]
+      required: [passed, judged_by_gate]
       properties:
         passed:
           type: boolean
+        judged_by_gate:
+          type: boolean
+          description: >-
+            True when the run has a ruling that comes from the quality gate of
+            the project. False when no gate judged it: `passed` is then true only
+            because nothing was demanded.
         conditions:
           type: array
           items:

@@ -1,12 +1,30 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "services",
-    srcs = ["provisioner.go"],
+    srcs = [
+        "admittance.go",
+        "provisioner.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/organization/domain/services",
     visibility = ["//visibility:public"],
     deps = [
         "//core/organization/domain/aggregates/tenant",
         "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/valueobjects/admittance",
+    ],
+)
+
+go_test(
+    name = "services_test",
+    srcs = ["admittance_test.go"],
+    deps = [
+        ":services",
+        "//core/organization/domain/aggregates/tenant",
+        "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/valueobjects/user",
+        "//core/organization/organizationtest",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
     ],
 )

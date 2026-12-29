@@ -12,8 +12,8 @@ export function NotFoundPage() {
       <p className="mt-2 text-sm text-muted-foreground">
         The page you're looking for doesn't exist or has been moved.
       </p>
-      <Link to="/" className="mt-6">
-        <Button variant="outline">Back to Projects</Button>
+      <Link to="/gavelspaces" className="mt-6">
+        <Button variant="outline">Back to gavelspaces</Button>
       </Link>
       </div>
     </div>

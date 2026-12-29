@@ -32,12 +32,6 @@ func TestPhaseItemShowsStatusFail(t *testing.T) {
 	assert.Contains(t, got, "FAILED")
 }
 
-func TestExistingConfigShowsPath(t *testing.T) {
-	got := ui.ExistingConfig(".gavel/gavel.yaml")
-	assert.Contains(t, got, ".gavel/gavel.yaml")
-	assert.Contains(t, got, "--force")
-}
-
 func TestVerdictShowsConfigPath(t *testing.T) {
 	got := ui.Verdict(".gavel/gavel.yaml")
 	assert.Contains(t, got, ".gavel/gavel.yaml")

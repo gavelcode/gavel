@@ -41,6 +41,25 @@ func TestSave_CreatesVerdictFile(t *testing.T) {
 	assert.Equal(t, 85.0, got["coverage_percent"])
 }
 
+func TestForget_RemovesTheStoredVerdictOfTheNamedProjectsOnly(t *testing.T) {
+	workspace := t.TempDir()
+	store := verdictfile.Store{}
+	require.NoError(t, store.Save(context.Background(), workspace, []storedverdicts.Verdict{
+		{Name: "core", Outcome: "pass"}, {Name: "web", Outcome: "fail"},
+	}))
+
+	require.NoError(t, store.Forget(context.Background(), workspace, []string{"core", "never-judged"}))
+
+	loaded, err := store.Load(context.Background(), workspace)
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.Equal(t, "web", loaded.Verdicts[0].Name)
+}
+
+func TestForget_ALeftoverOfNoVerdictIsNotAnError(t *testing.T) {
+	require.NoError(t, verdictfile.Store{}.Forget(context.Background(), t.TempDir(), []string{"core"}))
+}
+
 func TestSave_WritesOnlyWhatAReportNeeds(t *testing.T) {
 	workspace := t.TempDir()
 	verdicts := []storedverdicts.Verdict{{
@@ -69,6 +88,21 @@ func TestSave_WritesOnlyWhatAReportNeeds(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"has_previous": true, "new_count": float64(1), "fixed_count": float64(2), "existing_count": float64(3),
 	}, got["delta"])
+}
+
+func TestTheReasonWhatWasFixedIsNotKnownSurvivesTheFile(t *testing.T) {
+	workspace := t.TempDir()
+	store := verdictfile.Store{}
+	require.NoError(t, store.Save(context.Background(), workspace, []storedverdicts.Verdict{{
+		Name: "core", Outcome: "pass", Delta: &storedverdicts.Delta{HasPrevious: true, NewCount: 1, WhyFixedUnknown: "the analysis is incomplete"},
+	}}))
+
+	loaded, err := store.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	require.NotNil(t, loaded.Verdicts[0].Delta)
+	assert.Equal(t, "the analysis is incomplete", loaded.Verdicts[0].Delta.WhyFixedUnknown)
 }
 
 func TestSave_WritesMultipleProjects(t *testing.T) {
@@ -188,6 +222,33 @@ func TestLoadSkipsUnparseableFilesAndReportsThem(t *testing.T) {
 	assert.Equal(t, "core", loaded.Verdicts[0].Name)
 	require.Len(t, loaded.Unreadable, 1)
 	assert.Contains(t, loaded.Unreadable[0].Location, "web")
+}
+
+func TestLoadAFileThatIsNotAVerdictIsUnreadable(t *testing.T) {
+	cases := map[string]string{
+		"empty object":    `{}`,
+		"null":            `null`,
+		"no name":         `{"verdict":"pass"}`,
+		"blank name":      `{"name":"  ","verdict":"pass"}`,
+		"no outcome":      `{"name":"core"}`,
+		"unknown outcome": `{"name":"core","verdict":"warning"}`,
+		"another case":    `{"name":"core","verdict":"PASS"}`,
+	}
+	for name, content := range cases {
+		t.Run(name, func(t *testing.T) {
+			workspace := t.TempDir()
+			writeVerdictFixture(t, workspace, "core", content)
+			writeVerdictFixture(t, workspace, "web", `{"name":"web","verdict":"pass"}`)
+
+			loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+			require.NoError(t, err)
+			require.Len(t, loaded.Verdicts, 1)
+			assert.Equal(t, "web", loaded.Verdicts[0].Name)
+			require.Len(t, loaded.Unreadable, 1)
+			assert.Equal(t, "core", loaded.Unreadable[0].Project)
+		})
+	}
 }
 
 func TestLoadReadsTheVerdictOfAProjectWhoseNameHasASlash(t *testing.T) {
@@ -322,9 +383,91 @@ func TestLoad_ReadsAVerdictFileWrittenByThePreviousVersion(t *testing.T) {
 	assert.InDelta(t, 80.5, *got.CoveragePercent, 0.001)
 }
 
+func TestAStoredVerdictWhoseStartDateCannotBeReadIsUnreadable(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"pass","started_at":"yesterday"}`)
+	writeVerdictFixture(t, workspace, "web", `{"name":"web","verdict":"pass","started_at":"2025-06-20T10:00:00Z"}`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.Equal(t, "web", loaded.Verdicts[0].Name)
+	require.Len(t, loaded.Unreadable, 1)
+	assert.Equal(t, "core", loaded.Unreadable[0].Project)
+}
+
+func TestAStoredVerdictWithoutAStartDateIsStillRead(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"pass"}`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.True(t, loaded.Verdicts[0].StartedAt.IsZero())
+	assert.Empty(t, loaded.Unreadable)
+}
+
+func TestAnAbsoluteRunAndTheToolsThatDidNotRunInFullSurviveTheFile(t *testing.T) {
+	workspace := t.TempDir()
+	saved := storedverdicts.Verdict{
+		Name: "core", Outcome: "pass", Absolute: true,
+		ToolFailures: []storedverdicts.ToolFailure{{Tool: "revive", Reason: "timed out", Degraded: true}}, AnalysisIncomplete: true,
+	}
+	require.NoError(t, verdictfile.Store{}.Save(context.Background(), workspace, []storedverdicts.Verdict{saved}))
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.True(t, loaded.Verdicts[0].Absolute)
+	assert.Equal(t, saved.ToolFailures, loaded.Verdicts[0].ToolFailures)
+	assert.True(t, loaded.Verdicts[0].AnalysisIncomplete)
+}
+
+func TestTheNotesOfARunSurviveTheFile(t *testing.T) {
+	workspace := t.TempDir()
+	saved := storedverdicts.Verdict{
+		Name: "core", Outcome: "pass",
+		Notes: []storedverdicts.Note{{Code: "no_baseline", Text: "No baseline to compare with: every finding counts as new."}},
+	}
+	require.NoError(t, verdictfile.Store{}.Save(context.Background(), workspace, []storedverdicts.Verdict{saved}))
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.Equal(t, saved.Notes, loaded.Verdicts[0].Notes)
+}
+
+func TestAVerdictFileWithoutTheseFieldsReadsAsAnOrdinaryCompleteRun(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"pass"}`)
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	assert.False(t, loaded.Verdicts[0].Absolute)
+	assert.Empty(t, loaded.Verdicts[0].ToolFailures)
+	assert.Empty(t, loaded.Verdicts[0].Notes, "a file written before the notes has none")
+}
+
 func writeVerdictFixture(t *testing.T, workspace, project, body string) {
 	t.Helper()
 	dir := filepath.Join(workspace, ".gavel", "results", project)
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "verdict.json"), []byte(body), 0o644))
+}
+
+func TestWhetherTheRunWasComparedSurvivesTheFile(t *testing.T) {
+	workspace := t.TempDir()
+	saved := storedverdicts.Verdict{Name: "core", Outcome: "pass", Compared: true, Delta: &storedverdicts.Delta{HasPrevious: true}}
+	require.NoError(t, verdictfile.Store{}.Save(context.Background(), workspace, []storedverdicts.Verdict{saved}))
+
+	loaded, err := verdictfile.Store{}.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	assert.True(t, loaded.Verdicts[0].Compared)
 }

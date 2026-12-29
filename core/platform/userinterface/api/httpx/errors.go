@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 
 	"github.com/usegavel/gavel/core/platform/application/apperr"
 )
@@ -24,7 +25,7 @@ func StatusOf(err error) (int, string, bool) {
 	}
 	switch kind {
 	case apperr.Validation:
-		return http.StatusBadRequest, reason, true
+		return http.StatusBadRequest, inTheWordsOfThePerson(whatIsWrong(err, reason)), true
 	case apperr.NotFound:
 		return http.StatusNotFound, reason, true
 	case apperr.Conflict:
@@ -37,6 +38,65 @@ func StatusOf(err error) (int, string, bool) {
 	return 0, "", false
 }
 
+func whatIsWrong(err error, kindText string) string {
+	if at := strings.Index(err.Error(), kindText); at >= 0 {
+		return err.Error()[at:]
+	}
+	return kindText
+}
+
+func Reason(err error) string {
+	kind, reason, ok := apperr.ReasonOf(err)
+	if !ok {
+		return err.Error()
+	}
+	if kind == apperr.Validation {
+		return inTheWordsOfThePerson(err.Error())
+	}
+	if at := strings.Index(err.Error(), reason); at >= 0 {
+		return err.Error()[at:]
+	}
+	return reason
+}
+
+func inTheWordsOfThePerson(text string) string {
+	segments := strings.Split(text, ": ")
+	kept := make([]string, 0, len(segments))
+	for at, segment := range segments {
+		if namesTheRequest(segment) {
+			continue
+		}
+		if at < len(segments)-1 {
+			segment = strings.TrimPrefix(segment, "invalid ")
+		}
+		kept = append(kept, segment)
+	}
+	if len(kept) == 0 {
+		return text
+	}
+	return strings.Join(withoutRepeats(kept), ": ")
+}
+
+func withoutRepeats(segments []string) []string {
+	distinct := make([]string, 0, len(segments))
+	for at, segment := range segments {
+		if at < len(segments)-1 && endsWithWords(segment, segments[at+1]) {
+			continue
+		}
+		distinct = append(distinct, segment)
+	}
+	return distinct
+}
+
+func endsWithWords(segment, tail string) bool {
+	return segment == tail || strings.HasSuffix(segment, " "+tail)
+}
+
+func namesTheRequest(segment string) bool {
+	return strings.HasPrefix(segment, "invalid ") &&
+		(strings.HasSuffix(segment, " command") || strings.HasSuffix(segment, " query"))
+}
+
 func ResponseErrorHandler(logger *slog.Logger, isUnstorableText func(error) bool) func(http.ResponseWriter, *http.Request, error) {
 	requireLogger(logger)
 	if isUnstorableText == nil {
@@ -45,12 +105,16 @@ func ResponseErrorHandler(logger *slog.Logger, isUnstorableText func(error) bool
 	return func(writer http.ResponseWriter, req *http.Request, err error) {
 		if status, detail, ok := StatusOf(err); ok {
 			logger.Warn("request refused", "status", status, "method", req.Method, "path", req.URL.Path, "err", err)
-			WriteProblem(writer, status, detail)
+			if writeErr := WriteProblem(writer, status, detail); writeErr != nil {
+				LogUndelivered(logger, req, writeErr)
+			}
 			return
 		}
 		if isUnstorableText(err) {
 			logger.Warn("request refused", "status", http.StatusBadRequest, "method", req.Method, "path", req.URL.Path, "err", err)
-			WriteProblem(writer, http.StatusBadRequest, unstorableTextDetail)
+			if writeErr := WriteProblem(writer, http.StatusBadRequest, unstorableTextDetail); writeErr != nil {
+				LogUndelivered(logger, req, writeErr)
+			}
 			return
 		}
 		WriteInternal(logger, writer, req, err)
@@ -61,12 +125,16 @@ func WriteInternal(logger *slog.Logger, writer http.ResponseWriter, req *http.Re
 	requireLogger(logger)
 	if errors.Is(err, context.Canceled) && req.Context().Err() != nil {
 		logger.Debug("request cancelled", "method", req.Method, "path", req.URL.Path)
-		WriteProblem(writer, statusClientClosedRequest, "request cancelled")
+		if writeErr := WriteProblem(writer, statusClientClosedRequest, "request cancelled"); writeErr != nil {
+			LogUndelivered(logger, req, writeErr)
+		}
 		return
 	}
 	reference := newReference()
 	logger.Error("internal error", "reference", reference, "method", req.Method, "path", req.URL.Path, "err", err)
-	writeInternal(writer, reference)
+	if writeErr := writeInternal(writer, reference); writeErr != nil {
+		LogUndelivered(logger, req, writeErr)
+	}
 }
 
 func Recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
@@ -84,15 +152,17 @@ func Recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 				reference := newReference()
 				logger.Error("panic in handler", "reference", reference, "method", req.Method, "path", req.URL.Path,
 					"panic", recovered, "stack", string(debug.Stack()))
-				writeInternal(writer, reference)
+				if writeErr := writeInternal(writer, reference); writeErr != nil {
+					LogUndelivered(logger, req, writeErr)
+				}
 			}()
 			next.ServeHTTP(writer, req)
 		})
 	}
 }
 
-func writeInternal(writer http.ResponseWriter, reference string) {
-	WriteProblem(writer, http.StatusInternalServerError, "internal error, reference "+reference)
+func writeInternal(writer http.ResponseWriter, reference string) error {
+	return WriteProblem(writer, http.StatusInternalServerError, "internal error, reference "+reference)
 }
 
 func requireLogger(logger *slog.Logger) {

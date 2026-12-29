@@ -10,7 +10,7 @@ import (
 )
 
 func bazelOutputPathWith(ctx context.Context, cmd CommandRunner, workspace string) (string, error) {
-	stdout, stderr, err := cmd.Run(ctx, workspace, "bazel", "info", "output_path")
+	stdout, stderr, err := cmd.Run(ctx, workspace, "bazel", withPlainText("info", "output_path")...)
 	if err != nil {
 		return "", fmt.Errorf("bazel info output_path: %w\n%s", err, string(stderr))
 	}

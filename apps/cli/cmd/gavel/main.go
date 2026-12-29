@@ -25,6 +25,8 @@ import (
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
@@ -47,10 +49,12 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/openworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/application/resolveserver"
+	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectbaselines"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/workspacefolders"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel"
@@ -82,6 +86,16 @@ func connectRuns(keys listserverruns.ProjectKeys, logger *slog.Logger) func(serv
 	}
 }
 
+func connectReports(verdicts storedverdicts.Verdicts) func(token, repo string) (*reportchecks.Handler, error) {
+	return func(token, repo string) (*reportchecks.Handler, error) {
+		publisher, err := github.NewChecksPublisherAt(token, repo, os.Getenv("GITHUB_API_URL"))
+		if err != nil {
+			return nil, fmt.Errorf("connect to GitHub checks: %w", err)
+		}
+		return reportchecks.NewHandler(verdicts, publisher), nil
+	}
+}
+
 func main() {
 	root := newRootCommand(os.Stderr)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -94,7 +108,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	workspace, wsErr := bazel.WorkspaceDir()
 
 	projectRepo := projectmemory.NewProjectRepository()
-	projectPolicies := getpolicy.NewHandler(projectRepo)
+	projectPolicies := getpolicy.NewHandler(projectmemory.NewPolicyFinder(projectRepo))
 	var baselineRepo preparebaseline.BaselineRepository
 	if wsErr == nil {
 		baselineRepo = baselinefile.NewRepository(workspace, projectPolicies)
@@ -119,13 +133,14 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: logLevel}))
 
 	judgingPolicies := projectpolicy.NewTranslator(projectPolicies)
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies, casefilememory.LocalRegistry{})
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	recordBaselineHandler := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineHandler, finalize.WithLogger(logger))
-	nccHandler := measurenewcode.NewHandler(lcovParser, sourceReader)
+	nccHandler := measurenewcode.NewHandler(sourceReader)
 
-	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner(logger))
+	bazelRun := runner.NewBazel(runner.NewExecRunner(logger), logger)
+	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner(bazelRun))
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner)
 	bazelCoverage := collector.NewBazelCoverageCollector(bazelRunner)
 	archCollector := collector.NewBazelArchitectureCollector(bazelRunner)
@@ -160,8 +175,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		Installer:    inst,
 		Catalog:      inst,
 	})
-	execRunner := runner.NewExecRunner()
-	targetResolver := runner.NewBazelTargetResolver(execRunner)
+	showProjectsHandler := showprojects.NewHandler(openWorkspaceHandler, projectbaselines.New(getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo), casefilememory.LocalRegistry{}, casefilememory.LocalRegistry{})))
 
 	deps := app.Deps{
 		Version:             version,
@@ -173,22 +187,22 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		SubmitHandler:       submitHandler,
 		CollectEvHandler:    collectEvHandler,
 		LoadWsHandler:       loadWsHandler,
-		ValidateWorkspace:   validateworkspace.NewHandler(inst, loadWsHandler),
+		ValidateWorkspace:   validateworkspace.NewHandler(inst, loadWsHandler, showProjectsHandler, projectbaselines.NewFolders(baselinefile.BaselinesOfNobody)),
 		InitWorkspace:       initWorkspaceHandler,
 		OpenWorkspace:       openWorkspaceHandler,
 		Languages:           inst,
 		WorkspaceRegistrar:  gavelspaceworkspace.New(openWorkspaceHandler),
 		Baselines:           baselineRepo,
-		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),
+		ShowProjects:        showProjectsHandler,
 		SourceContext:       sourceContext,
 		Verifier:            inst.WithoutTooling(),
-		JudgeTargetResolver: targetResolver,
+		JudgeTargetResolver: bazelRun,
 		ServerConnector:     connectServer,
 		ProjectGates:        projectgate.New(updatequalitygate.NewHandler(projectRepo)),
 		SourceReader:        sourcefiles.NewReader(),
 		RunsServers:         gavelspaceworkspace.NewRunsServers(resolveserver.NewHandler(gavelconfig.NewWorkspaceFinder()), bazel.WorkspaceDir),
 		RunsConnector:       connectRuns(gavelspaceworkspace.NewProjectKeys(loadWsHandler, bazel.WorkspaceDir), logger),
-		ChecksPublisher:     github.NewChecksPublisher,
+		ReportsConnector:    connectReports(verdictfile.Store{}),
 		Verdicts:            verdictfile.Store{},
 		WorkspaceFiles:      workspacefiles.Disk{},
 	}

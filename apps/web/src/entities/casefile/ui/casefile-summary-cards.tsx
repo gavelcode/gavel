@@ -5,7 +5,11 @@ interface CaseFileSummaryCardsProps {
   caseFile: CaseFile;
 }
 
+const NOT_MEASURED = "—";
+
 export function CaseFileSummaryCards({ caseFile }: CaseFileSummaryCardsProps) {
+  const compared = caseFile.totalFindings !== null && !caseFile.absolute && (caseFile.verdictOutcome === "pass" || caseFile.verdictOutcome === "fail");
+  const counted = (value: number) => (compared ? value : NOT_MEASURED);
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
       <Card elevated>
@@ -13,7 +17,7 @@ export function CaseFileSummaryCards({ caseFile }: CaseFileSummaryCardsProps) {
           <CardTitle className="text-sm text-muted-foreground">Total</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-2xl font-bold">{caseFile.totalFindings}</p>
+          <p className="text-2xl font-bold">{caseFile.totalFindings ?? "—"}</p>
         </CardContent>
       </Card>
       <Card elevated>
@@ -21,7 +25,7 @@ export function CaseFileSummaryCards({ caseFile }: CaseFileSummaryCardsProps) {
           <CardTitle className="text-sm text-muted-foreground">New</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-2xl font-bold text-danger">{caseFile.newFindings}</p>
+          <p className="text-2xl font-bold text-danger">{counted(caseFile.newFindings)}</p>
         </CardContent>
       </Card>
       <Card elevated>
@@ -29,7 +33,7 @@ export function CaseFileSummaryCards({ caseFile }: CaseFileSummaryCardsProps) {
           <CardTitle className="text-sm text-muted-foreground">Existing</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-2xl font-bold">{caseFile.existingFindings}</p>
+          <p className="text-2xl font-bold">{counted(caseFile.existingFindings)}</p>
         </CardContent>
       </Card>
       <Card elevated>
@@ -37,7 +41,7 @@ export function CaseFileSummaryCards({ caseFile }: CaseFileSummaryCardsProps) {
           <CardTitle className="text-sm text-muted-foreground">Resolved</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-2xl font-bold text-success">{caseFile.resolvedFindings}</p>
+          <p className="text-2xl font-bold text-success">{counted(caseFile.resolvedFindings)}</p>
         </CardContent>
       </Card>
     </div>

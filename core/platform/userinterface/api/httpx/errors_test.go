@@ -207,3 +207,72 @@ func TestRecovererLetsTheServerAbortAHandler(t *testing.T) {
 func TestRecovererRequiresALogger(t *testing.T) {
 	assert.Panics(t, func() { httpx.Recoverer(nil) })
 }
+
+func TestReasonOfAConflictIsWhatFollowsTheKindNotThePathToIt(t *testing.T) {
+	err := fmt.Errorf("judge: save case file: %w: send the run again", failure.New("case file was changed", failure.Conflict))
+
+	assert.Equal(t, "case file was changed: send the run again", httpx.Reason(err))
+}
+
+func TestReasonOfAValidationKeepsTheFieldAndTheLastReasonOnly(t *testing.T) {
+	err := fmt.Errorf("run branch: %w: has a control character", failure.New("invalid pleading", failure.Validation))
+
+	assert.Equal(t, "run branch: pleading: has a control character", httpx.Reason(err))
+}
+
+func TestReasonOfAValidationDropsTheNameOfTheCommand(t *testing.T) {
+	inner := fmt.Errorf("%w: must be member or admin", failure.New("invalid role", failure.Validation))
+	err := fmt.Errorf("%w: %w", failure.New("invalid change member command", failure.Validation), inner)
+
+	assert.Equal(t, "role: must be member or admin", httpx.Reason(err))
+}
+
+func TestReasonOfAnErrorWithoutKindIsItsText(t *testing.T) {
+	assert.Equal(t, "plain", httpx.Reason(errors.New("plain")))
+}
+
+func TestStatusOfAValidationSaysItInTheWordsOfThePerson(t *testing.T) {
+	err := fmt.Errorf("build the query: %w: gavelspace name: must not be a dot", failure.New("invalid query", failure.Validation))
+
+	status, detail, ok := httpx.StatusOf(err)
+
+	assert.True(t, ok)
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Equal(t, "gavelspace name: must not be a dot", detail)
+}
+
+func TestReasonOfAValidationKeepsTheMeaningOfTheRefusal(t *testing.T) {
+	cases := map[string]struct{ text, want string }{
+		"command":            {"invalid change member command: invalid role: must be member or admin", "role: must be member or admin"},
+		"query":              {"invalid list query: gavelspace name: must not be a dot", "gavelspace name: must not be a dot"},
+		"only the field":     {"invalid role", "invalid role"},
+		"only the query":     {"invalid x query", "invalid x query"},
+		"only the command":   {"invalid x command", "invalid x command"},
+		"field and reason":   {"invalid pleading: has a control character", "pleading: has a control character"},
+		"a quoted value":     {`invalid role: "invalid x query" is not a role`, `role: "invalid x query" is not a role`},
+		"query then a field": {"invalid x query: invalid role: unknown", "role: unknown"},
+		"same field twice":   {"email: email: domain must contain a dot", "email: domain must contain a dot"},
+		"field then reason":  {"password: password: password must not be blank", "password: password must not be blank"},
+		"words before field": {"new user: user: display name has more than 100 characters", "user: display name has more than 100 characters"},
+		"project":            {"new project: project: key must be 1-64 characters", "project: key must be 1-64 characters"},
+		"invalid new user":   {"invalid new user: invalid user: display name is blank", "user: display name is blank"},
+		"alike ending only":  {"superuser: user: must exist", "superuser: user: must exist"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, httpx.Reason(failure.New(failure.Message(tc.text), failure.Validation)))
+		})
+	}
+}
+
+func TestResponseErrorHandlerLogsAResponseThatNobodyReceived(t *testing.T) {
+	logger, logs := newLogger()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil)
+
+	httpx.ResponseErrorHandler(logger, neverRefused)(&goneClient{header: http.Header{}}, req, failure.New("nothing here", failure.NotFound))
+
+	assert.Contains(t, logs.String(), "level=DEBUG")
+	assert.Contains(t, logs.String(), "the response was not delivered")
+	assert.Contains(t, logs.String(), "path=/x")
+	assert.Contains(t, logs.String(), "broken pipe")
+}

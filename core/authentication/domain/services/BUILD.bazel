@@ -10,7 +10,6 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/authentication/domain/services",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/authentication/domain/aggregates/apitoken",
         "//core/authentication/domain/aggregates/passwordcredential",
         "//core/authentication/domain/aggregates/session",
         "//core/authentication/domain/valueobjects/apitoken",

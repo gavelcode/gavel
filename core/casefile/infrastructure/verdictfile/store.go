@@ -3,13 +3,17 @@ package verdictfile
 import (
 	"context"
 	encjson "encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
+	verdictvo "github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 const (
@@ -44,28 +48,55 @@ type violationFile struct {
 }
 
 type deltaFile struct {
-	HasPrevious   bool `json:"has_previous"`
-	NewCount      int  `json:"new_count"`
-	FixedCount    int  `json:"fixed_count"`
-	ExistingCount int  `json:"existing_count"`
+	HasPrevious     bool   `json:"has_previous"`
+	NewCount        int    `json:"new_count"`
+	FixedCount      int    `json:"fixed_count"`
+	WhyFixedUnknown string `json:"fixed_unknown_because,omitempty"`
+	ExistingCount   int    `json:"existing_count"`
+}
+
+type toolFailureFile struct {
+	Tool     string `json:"tool"`
+	Reason   string `json:"reason"`
+	Degraded bool   `json:"degraded,omitempty"`
+}
+
+type noteFile struct {
+	Code string `json:"code"`
+	Text string `json:"text"`
 }
 
 type verdictContent struct {
-	Name            string          `json:"name"`
-	Verdict         string          `json:"verdict"`
-	CommitSHA       string          `json:"commit_sha,omitempty"`
-	Branch          string          `json:"branch,omitempty"`
-	StartedAt       string          `json:"started_at,omitempty"`
-	CoveragePercent *float64        `json:"coverage_percent,omitempty"`
-	Findings        []findingFile   `json:"findings"`
-	Violations      []violationFile `json:"violations,omitempty"`
-	Delta           *deltaFile      `json:"delta,omitempty"`
+	Name               string            `json:"name"`
+	Verdict            string            `json:"verdict"`
+	CommitSHA          string            `json:"commit_sha,omitempty"`
+	Branch             string            `json:"branch,omitempty"`
+	StartedAt          string            `json:"started_at,omitempty"`
+	CoveragePercent    *float64          `json:"coverage_percent,omitempty"`
+	Findings           []findingFile     `json:"findings"`
+	Violations         []violationFile   `json:"violations,omitempty"`
+	Delta              *deltaFile        `json:"delta,omitempty"`
+	Absolute           bool              `json:"absolute,omitempty"`
+	Compared           bool              `json:"compared,omitempty"`
+	ToolFailures       []toolFailureFile `json:"tool_failures,omitempty"`
+	AnalysisIncomplete bool              `json:"analysis_incomplete,omitempty"`
+	Notes              []noteFile        `json:"notes,omitempty"`
 }
 
 func (Store) Save(_ context.Context, workspace string, verdicts []storedverdicts.Verdict) error {
 	for _, verdict := range verdicts {
 		if err := save(workspace, verdict); err != nil {
 			return fmt.Errorf("cache %s: %w", verdict.Name, err)
+		}
+	}
+	return nil
+}
+
+func (Store) Forget(_ context.Context, workspace string, projects []string) error {
+	for _, project := range projects {
+		path := filepath.Join(workspace, gavelDir, resultsDir, project, verdictFile)
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+			return fmt.Errorf("forget the stored verdict of %s: %w", project, err)
 		}
 	}
 	return nil
@@ -88,12 +119,21 @@ func save(workspace string, verdict storedverdicts.Verdict) error {
 
 func contentOf(verdict storedverdicts.Verdict) verdictContent {
 	content := verdictContent{
-		Name:            verdict.Name,
-		Verdict:         verdict.Outcome,
-		CommitSHA:       verdict.CommitSHA,
-		Branch:          verdict.Branch,
-		CoveragePercent: verdict.CoveragePercent,
-		Findings:        make([]findingFile, 0, len(verdict.Findings)),
+		Name:               verdict.Name,
+		Verdict:            verdict.Outcome,
+		CommitSHA:          verdict.CommitSHA,
+		Branch:             verdict.Branch,
+		CoveragePercent:    verdict.CoveragePercent,
+		Absolute:           verdict.Absolute,
+		Compared:           verdict.Compared,
+		AnalysisIncomplete: verdict.AnalysisIncomplete,
+		Findings:           make([]findingFile, 0, len(verdict.Findings)),
+	}
+	for _, failed := range verdict.ToolFailures {
+		content.ToolFailures = append(content.ToolFailures, toolFailureFile(failed))
+	}
+	for _, note := range verdict.Notes {
+		content.Notes = append(content.Notes, noteFile(note))
 	}
 	if !verdict.StartedAt.IsZero() {
 		content.StartedAt = verdict.StartedAt.UTC().Format(time.RFC3339)
@@ -145,7 +185,12 @@ func (Store) Load(_ context.Context, workspace string) (storedverdicts.Loaded, e
 			loaded.Unreadable = append(loaded.Unreadable, storedverdicts.Unreadable{Project: projectOf(dir, path), Location: path})
 			continue
 		}
-		loaded.Verdicts = append(loaded.Verdicts, verdictOf(content))
+		verdict, err := verdictOf(content)
+		if err != nil {
+			loaded.Unreadable = append(loaded.Unreadable, storedverdicts.Unreadable{Project: projectOf(dir, path), Location: path})
+			continue
+		}
+		loaded.Verdicts = append(loaded.Verdicts, verdict)
 	}
 	if len(loaded.Verdicts) == 0 {
 		return loaded, storedverdicts.ErrNoResults
@@ -161,26 +206,47 @@ func projectOf(results, verdictPath string) string {
 	return filepath.ToSlash(name)
 }
 
-func verdictOf(content verdictContent) storedverdicts.Verdict {
-	verdict := storedverdicts.Verdict{
-		Name:            content.Name,
-		Outcome:         content.Verdict,
-		CommitSHA:       content.CommitSHA,
-		Branch:          content.Branch,
-		CoveragePercent: content.CoveragePercent,
+var errNotAVerdict = errors.New("the file is not a verdict")
+
+func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
+	if strings.TrimSpace(content.Name) == "" {
+		return storedverdicts.Verdict{}, fmt.Errorf("%w: it names no project", errNotAVerdict)
 	}
-	if startedAt, err := time.Parse(time.RFC3339, content.StartedAt); err == nil {
-		verdict.StartedAt = startedAt
+	if _, err := verdictvo.NewOutcome(content.Verdict); err != nil {
+		return storedverdicts.Verdict{}, fmt.Errorf("read the outcome of %s: %w", content.Name, err)
+	}
+	stored := storedverdicts.Verdict{
+		Name:               content.Name,
+		Outcome:            content.Verdict,
+		CommitSHA:          content.CommitSHA,
+		Branch:             content.Branch,
+		CoveragePercent:    content.CoveragePercent,
+		Absolute:           content.Absolute,
+		Compared:           content.Compared,
+		AnalysisIncomplete: content.AnalysisIncomplete,
+	}
+	for _, failed := range content.ToolFailures {
+		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure(failed))
+	}
+	for _, note := range content.Notes {
+		stored.Notes = append(stored.Notes, storedverdicts.Note(note))
+	}
+	if content.StartedAt != "" {
+		startedAt, err := time.Parse(time.RFC3339, content.StartedAt)
+		if err != nil {
+			return storedverdicts.Verdict{}, fmt.Errorf("started_at of %s: %w", content.Name, err)
+		}
+		stored.StartedAt = startedAt
 	}
 	for _, finding := range content.Findings {
-		verdict.Findings = append(verdict.Findings, storedverdicts.Finding(finding))
+		stored.Findings = append(stored.Findings, storedverdicts.Finding(finding))
 	}
 	for _, violation := range content.Violations {
-		verdict.Violations = append(verdict.Violations, storedverdicts.Violation(violation))
+		stored.Violations = append(stored.Violations, storedverdicts.Violation(violation))
 	}
 	if content.Delta != nil {
 		delta := storedverdicts.Delta(*content.Delta)
-		verdict.Delta = &delta
+		stored.Delta = &delta
 	}
-	return verdict
+	return stored, nil
 }

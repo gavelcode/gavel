@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Routes, Route, MemoryRouter } from "react-router-dom";
 import { http, HttpResponse } from "msw";
@@ -198,5 +198,18 @@ describe("a failed load in the diff shows no numbers", () => {
     expect(screen.queryByText("Only in the compare run")).not.toBeInTheDocument();
     await retry();
     expect(await screen.findByText("Only in the compare run")).toBeInTheDocument();
+  });
+});
+
+describe("a list that comes from memory says so", () => {
+  it("gavelspaces after a refresh that failed", async () => {
+    const { queryClient } = renderApp(<GavelspacesPage />);
+    expect(await screen.findByText("acme-corp")).toBeInTheDocument();
+    server.use(fail("/api/v1/gavelspaces"));
+
+    await act(() => queryClient.invalidateQueries({ queryKey: ["gavelspaces"] }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be refreshed");
+    expect(screen.getByText("acme-corp")).toBeInTheDocument();
   });
 });

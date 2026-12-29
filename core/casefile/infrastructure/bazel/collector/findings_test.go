@@ -107,3 +107,21 @@ func TestBazelFindingsCollector_ConsumerWithoutRulesRs_RunsTheBaseAspect(t *test
 	require.Len(t, runner.config.Aspects, 1)
 	assert.Equal(t, "gavel_tools_rust", runner.config.Aspects[0].Module)
 }
+
+func workspaceWithAnUnreadableModule(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "MODULE.bazel"), 0o755))
+	return root
+}
+
+func TestBazelFindingsCollector_AModuleFileThatCannotBeReadStopsTheRunInsteadOfLookingUndeclared(t *testing.T) {
+	runner := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{}}
+	c := collector.NewBazelFindingsCollector(runner)
+
+	_, err := c.CollectFindings(context.Background(), workspaceWithAnUnreadableModule(t), []string{"//pkg:lib"}, map[string][]string{"go": {"golangci-lint"}}, nil)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "module file")
+	assert.Empty(t, runner.config.Workspace)
+}

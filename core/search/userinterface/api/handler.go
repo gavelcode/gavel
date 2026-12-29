@@ -11,7 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/search/application/find"
 )
 
-const defaultLimit = 10
+const DefaultLimit = 10
 
 type Deps struct {
 	Search *find.Handler
@@ -37,7 +37,7 @@ func (h *Handler) Search(ctx context.Context, req gen.SearchRequestObject) (gen.
 	if strings.TrimSpace(query) == "" {
 		return gen.Search200JSONResponse{Results: []gen.SearchResult{}}, nil
 	}
-	limit := httpx.PageLimit(req.Params.Limit, defaultLimit)
+	limit := httpx.PageLimit(req.Params.Limit, DefaultLimit)
 	searchRequest, err := find.NewQuery(principal.TenantID, query, limit)
 	if err != nil {
 		return nil, fmt.Errorf("build the search query: %w", err)

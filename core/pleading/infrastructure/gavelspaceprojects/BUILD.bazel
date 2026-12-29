@@ -8,6 +8,7 @@ go_library(
     deps = [
         "//core/gavelspace/application/getprojectids",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/infrastructure/database",
         "//core/pleading/application/list",
         "//core/project/domain/valueobjects",
     ],
@@ -20,6 +21,7 @@ go_test(
         ":gavelspaceprojects",
         "//core/gavelspace/application/getprojectids",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

@@ -12,9 +12,24 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/showprojects"
 	"github.com/usegavel/gavel/core/gavelspace/application/validateworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/validate"
 )
+
+type noProjects struct{}
+
+func (noProjects) Execute(context.Context, showprojects.Query) (showprojects.Result, error) {
+	return showprojects.Result{}, nil
+}
+
+type noFolders struct{}
+
+func (noFolders) OfNobody(string, []string) ([]string, error) { return nil, nil }
+
+type strayFolders struct{ names []string }
+
+func (s strayFolders) OfNobody(string, []string) ([]string, error) { return s.names, nil }
 
 func stubWorkspaceResolver() (string, error) { return "/repo", nil }
 
@@ -22,10 +37,15 @@ func failingWorkspaceResolver() (string, error) { return "", errors.New("no work
 
 type stubVerifier struct {
 	issues []string
+	byHand []string
 	err    error
 }
 
-func (s stubVerifier) VerifyStructure(string, []string) ([]string, error) { return s.issues, s.err }
+func (s stubVerifier) VerifyStructure(string, map[string][]string) ([]string, error) {
+	return s.issues, s.err
+}
+
+func (s stubVerifier) VerifyByHand(string) ([]string, error) { return s.byHand, s.err }
 
 func (s stubVerifier) VerifyStructureWithoutTooling(string) ([]string, error) {
 	return s.issues, s.err
@@ -65,7 +85,7 @@ func architectureLoader() *stubLoader {
 
 func execute(t *testing.T, verifier stubVerifier, loader *stubLoader, args ...string) (string, error) {
 	t.Helper()
-	cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(verifier, loader))
+	cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(verifier, loader, noProjects{}, noFolders{}))
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs(args)
@@ -134,6 +154,17 @@ func TestValidateDoesNotMentionLibrariesWhenThereAreIssues(t *testing.T) {
 	assert.NotContains(t, out, "matches no folder")
 }
 
+func TestValidateOfAMissingDeclarationThatWasAskedForAdvisesInitForThatFile(t *testing.T) {
+	path := "/repo/ci/gavel.yaml"
+	read := &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+	loader := &stubLoader{err: fmt.Errorf("load workspace: %w", loadgavelspace.NewDeclarationError(path, read))}
+
+	out, err := execute(t, stubVerifier{}, loader, "--config", "ci/gavel.yaml")
+
+	require.Error(t, err)
+	assert.Contains(t, out, "Run gavel init --config=ci/gavel.yaml to create it.")
+}
+
 func TestValidateOfAMissingDeclarationAdvisesInit(t *testing.T) {
 	out, err := execute(t, stubVerifier{}, missingLoader())
 
@@ -192,7 +223,7 @@ func TestValidateReturnsVerifierError(t *testing.T) {
 }
 
 func TestValidateReturnsWorkspaceResolverError(t *testing.T) {
-	cmd := validate.NewCommand(failingWorkspaceResolver, validateworkspace.NewHandler(stubVerifier{}, goodLoader()))
+	cmd := validate.NewCommand(failingWorkspaceResolver, validateworkspace.NewHandler(stubVerifier{}, goodLoader(), noProjects{}, noFolders{}))
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetArgs([]string{})
 
@@ -215,7 +246,7 @@ func TestValidateReturnsWriteErrors(t *testing.T) {
 	}
 	for name, scenario := range cases {
 		t.Run(name, func(t *testing.T) {
-			cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(scenario.verifier, scenario.loader))
+			cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(scenario.verifier, scenario.loader, noProjects{}, noFolders{}))
 			cmd.SetOut(scenario.writer)
 			cmd.SetArgs([]string{})
 
@@ -239,4 +270,55 @@ func TestValidateAdvisesWritingAnArchitectureFileThatDoesNotExist(t *testing.T) 
 	require.Error(t, err)
 	assert.Contains(t, out, "Write .gavel/architecture.yml, or run gavel init --from=.gavel/gavel.yaml to propose one from the folders it knows")
 	assert.NotContains(t, out, "Correct it by hand")
+}
+
+func TestValidateAdvisesReapplyingTheFileItReadsIntoTheSameFile(t *testing.T) {
+	for _, declared := range []string{"ci/gavel.yaml", "gavel.yaml"} {
+		loader := &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/" + declared}}
+
+		out, err := execute(t, stubVerifier{issues: []string{"gavel.bazelrc not found"}}, loader)
+
+		require.Error(t, err)
+		assert.Contains(t, out, "Run gavel init --from="+declared+" --config="+declared+" to install the Bazel files again.", declared)
+	}
+}
+
+func TestValidateAdvisesProposingTheArchitectureWithoutMovingTheDeclaration(t *testing.T) {
+	loader := &stubLoader{result: loadgavelspace.Result{ConfigPath: "/repo/gavel.yaml", View: loadgavelspace.WorkspaceView{ArchPolicyError: "it does not exist", ArchPolicyMissing: true}}}
+
+	out, err := execute(t, stubVerifier{}, loader)
+
+	require.Error(t, err)
+	assert.Contains(t, out, "or run gavel init --from=gavel.yaml --config=gavel.yaml to propose one")
+}
+
+func TestValidateDoesNotAdviseInitForWhatInitDoesNotRepair(t *testing.T) {
+	out, err := execute(t, stubVerifier{byHand: []string{"declared twice: take out line 4 of MODULE.bazel"}}, goodLoader())
+
+	require.Error(t, err)
+	assert.Contains(t, out, "take out line 4 of MODULE.bazel")
+	assert.NotContains(t, out, "Run gavel init")
+	assert.Contains(t, out, "by hand")
+}
+
+func TestRun_AnEmptyConfigIsRefusedInsteadOfLookingForTheDefaultFile(t *testing.T) {
+	loader := goodLoader()
+
+	_, err := execute(t, stubVerifier{}, loader, "--config", "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "config path was given empty")
+}
+
+func TestRun_ABaselineFolderOfNoProjectIsToldAndTheWorkspaceIsStillValid(t *testing.T) {
+	cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(stubVerifier{}, goodLoader(), noProjects{}, strayFolders{names: []string{"old-name"}}))
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs(nil)
+
+	err := cmd.Execute()
+
+	require.NoError(t, err)
+	assert.Contains(t, buf.String(), "VALID")
+	assert.Contains(t, buf.String(), ".gavel/baseline/old-name")
 }

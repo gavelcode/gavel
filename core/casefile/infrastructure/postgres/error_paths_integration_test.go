@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
@@ -56,8 +56,8 @@ func TestFileCoverageSaveErrorOnCancelledContext(t *testing.T) {
 	require.NoError(t, cfRepo.Save(context.Background(), caseFile))
 
 	store := casefilepostgres.NewFileCoverageStore(testDB)
-	entries := []evidencedto.FileCoverage{
-		{FilePath: "src/main.go", Covered: []int{1, 3, 5}, Uncovered: []int{2, 4}},
+	entries := []ingestevidence.CoveredFile{
+		{Path: sourcePath(t, "src/main.go"), Lines: fileLines(t, []int{1, 3, 5}, []int{2, 4})},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -81,12 +81,13 @@ func TestRepoSaveReturnsErrorOnFindingsInsertFailure(t *testing.T) {
 		"ALTER TABLE findings ADD COLUMN extra TEXT NOT NULL")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE findings DROP COLUMN extra")
+		require.NoError(t, err)
 	})
 
 	err = repo.Save(ctx, caseFile)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save evidence")
 }
 
@@ -104,12 +105,13 @@ func TestRepoSaveReturnsErrorOnCoverageInsertFailure(t *testing.T) {
 		"ALTER TABLE coverage_data ADD COLUMN extra TEXT NOT NULL")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE coverage_data DROP COLUMN extra")
+		require.NoError(t, err)
 	})
 
 	err = repo.Save(ctx, caseFile)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save evidence")
 }
 
@@ -127,12 +129,13 @@ func TestRepoSaveReturnsErrorOnArchViolationsInsertFailure(t *testing.T) {
 		"ALTER TABLE architecture_violations ADD COLUMN extra TEXT NOT NULL")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE architecture_violations DROP COLUMN extra")
+		require.NoError(t, err)
 	})
 
 	err = repo.Save(ctx, caseFile)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save evidence")
 }
 
@@ -151,12 +154,13 @@ func TestRepoSaveReturnsErrorOnRulingsInsertFailure(t *testing.T) {
 		"ALTER TABLE rulings ADD COLUMN extra TEXT NOT NULL")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE rulings DROP COLUMN extra")
+		require.NoError(t, err)
 	})
 
 	err = repo.Save(ctx, caseFile)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save rulings")
 }
 
@@ -253,8 +257,9 @@ func TestRepoFindByIDReturnsErrorOnEvidenceQueryFailure(t *testing.T) {
 		"ALTER TABLE evidences RENAME TO evidences_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE evidences_corrupted RENAME TO evidences")
+		require.NoError(t, err)
 	})
 
 	_, err = repo.FindByID(ctx, testTenantID, caseFile.ID())
@@ -279,7 +284,7 @@ func TestRepoFindByIDReturnsErrorOnCorruptedVerdictTime(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = repo.FindByID(ctx, testTenantID, caseFile.ID())
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "verdict")
 }
 
@@ -299,8 +304,9 @@ func TestRepoFindByIDReturnsErrorOnRulingsQueryFailure(t *testing.T) {
 		"ALTER TABLE rulings RENAME TO rulings_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE rulings_corrupted RENAME TO rulings")
+		require.NoError(t, err)
 	})
 
 	_, err = repo.FindByID(ctx, testTenantID, caseFile.ID())
@@ -310,21 +316,21 @@ func TestRepoFindByIDReturnsErrorOnRulingsQueryFailure(t *testing.T) {
 func TestFindingFinderListReturnsErrorOnDataQueryFailure(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
-	cfRepo := casefilepostgres.NewRepository(testDB)
 	finder := casefilepostgres.NewFindingFinder(testDB)
 	ctx := context.Background()
 
 	caseFile := newTestCaseFile(t, project.ID(), "query-fail", "main")
 	ev := newFindingsEvidence(t)
 	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
+	saveJudgedRun(t, testDB, caseFile)
 
 	_, err := testDB.ExecContext(ctx,
 		"ALTER TABLE findings RENAME COLUMN severity TO severity_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE findings RENAME COLUMN severity_corrupted TO severity")
+		require.NoError(t, err)
 	})
 
 	filters := findinglist.Filters{ProjectID: project.ID(), Followed: onMain(t, project.ID())}
@@ -346,8 +352,9 @@ func TestCaseFileFinderListByProjectReturnsErrorOnQueryFailure(t *testing.T) {
 		"ALTER TABLE casefiles RENAME COLUMN commit_sha TO commit_sha_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE casefiles RENAME COLUMN commit_sha_corrupted TO commit_sha")
+		require.NoError(t, err)
 	})
 
 	_, _, err = finder.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
@@ -370,8 +377,9 @@ func TestCaseFileFinderGetByIDReturnsErrorOnEvidenceQueryFailure(t *testing.T) {
 		"ALTER TABLE evidences RENAME COLUMN subtype TO subtype_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE evidences RENAME COLUMN subtype_corrupted TO subtype")
+		require.NoError(t, err)
 	})
 
 	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID())
@@ -403,12 +411,13 @@ func TestRepoSaveReturnsErrorOnEvidenceInsertFailure(t *testing.T) {
 		"ALTER TABLE evidences ADD COLUMN extra TEXT NOT NULL")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE evidences DROP COLUMN extra")
+		require.NoError(t, err)
 	})
 
 	err = repo.Save(ctx, caseFile)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save evidence")
 }
 
@@ -427,8 +436,9 @@ func TestRepoFindByIDReturnsErrorOnFindingsQueryFailure(t *testing.T) {
 		"ALTER TABLE findings RENAME TO findings_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE findings_corrupted RENAME TO findings")
+		require.NoError(t, err)
 	})
 
 	_, err = repo.FindByID(ctx, testTenantID, caseFile.ID())
@@ -450,8 +460,9 @@ func TestRepoFindByIDReturnsErrorOnCoverageQueryFailure(t *testing.T) {
 		"ALTER TABLE coverage_by_language RENAME TO coverage_by_language_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE coverage_by_language_corrupted RENAME TO coverage_by_language")
+		require.NoError(t, err)
 	})
 
 	_, err = repo.FindByID(ctx, testTenantID, caseFile.ID())
@@ -473,8 +484,9 @@ func TestRepoFindByIDReturnsErrorOnArchViolationsQueryFailure(t *testing.T) {
 		"ALTER TABLE architecture_violations RENAME TO architecture_violations_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE architecture_violations_corrupted RENAME TO architecture_violations")
+		require.NoError(t, err)
 	})
 
 	_, err = repo.FindByID(ctx, testTenantID, caseFile.ID())
@@ -496,8 +508,9 @@ func TestRepoFindByIDReturnsErrorOnNewCodeCoverageQueryFailure(t *testing.T) {
 		"ALTER TABLE new_code_coverage_data RENAME TO new_code_coverage_data_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE new_code_coverage_data_corrupted RENAME TO new_code_coverage_data")
+		require.NoError(t, err)
 	})
 
 	_, err = repo.FindByID(ctx, testTenantID, caseFile.ID())
@@ -612,8 +625,9 @@ func TestCaseFileFinderGetByIDReturnsErrorOnRulingsQueryFailure(t *testing.T) {
 		"ALTER TABLE rulings RENAME TO rulings_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE rulings_corrupted RENAME TO rulings")
+		require.NoError(t, err)
 	})
 
 	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID())
@@ -655,15 +669,16 @@ func TestFileCoverageSaveReturnsErrorOnInsertFailure(t *testing.T) {
 		"ALTER TABLE casefile_file_coverage ADD COLUMN extra TEXT NOT NULL")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE casefile_file_coverage DROP COLUMN extra")
+		require.NoError(t, err)
 	})
 
-	entries := []evidencedto.FileCoverage{
-		{FilePath: "src/main.go", Covered: []int{1, 2, 3}, Uncovered: []int{4, 5}},
+	entries := []ingestevidence.CoveredFile{
+		{Path: sourcePath(t, "src/main.go"), Lines: fileLines(t, []int{1, 2, 3}, []int{4, 5})},
 	}
 	err = store.Save(ctx, caseFile.ID(), entries)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "upsert file coverage")
 }
 
@@ -692,8 +707,9 @@ func TestCaseFileFinderGetByIDReturnsErrorOnEvidenceSourceCorruption(t *testing.
 		"ALTER TABLE evidences RENAME COLUMN source TO source_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE evidences RENAME COLUMN source_corrupted TO source")
+		require.NoError(t, err)
 	})
 
 	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID())
@@ -717,8 +733,9 @@ func TestCaseFileFinderGetByIDReturnsErrorOnRulingsScanCorruption(t *testing.T) 
 		"ALTER TABLE rulings RENAME COLUMN detail TO detail_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE rulings RENAME COLUMN detail_corrupted TO detail")
+		require.NoError(t, err)
 	})
 
 	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID())
@@ -739,8 +756,9 @@ func TestCaseFileFinderListByProjectReturnsErrorOnScanCorruption(t *testing.T) {
 		"ALTER TABLE casefiles RENAME COLUMN verdict_outcome TO verdict_outcome_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE casefiles RENAME COLUMN verdict_outcome_corrupted TO verdict_outcome")
+		require.NoError(t, err)
 	})
 
 	_, _, err = finder.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
@@ -781,11 +799,12 @@ func TestRepoSaveReturnsErrorOnUpsertCaseFileFailure(t *testing.T) {
 		"ALTER TABLE casefiles RENAME COLUMN commit_sha TO commit_sha_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
+		_, err := testDB.ExecContext(context.Background(),
 			"ALTER TABLE casefiles RENAME COLUMN commit_sha_corrupted TO commit_sha")
+		require.NoError(t, err)
 	})
 
 	err = repo.Save(ctx, caseFile)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "upsert casefile")
 }

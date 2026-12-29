@@ -141,6 +141,20 @@ func TestSubtypeIsFindingBased(t *testing.T) {
 	}
 }
 
+func TestSubtypeCountsWhatIsNewOnlyWhenItsRuleCountsNewFindingsOrNewViolations(t *testing.T) {
+	counting := []evidence.Subtype{evidence.SubtypeCodeQuality, evidence.SubtypeComplexity, evidence.SubtypeSAST, evidence.SubtypeSecrets, evidence.SubtypeMalware, evidence.SubtypeDAST, evidence.SubtypeSCA, evidence.SubtypeArchitecture}
+	notCounting := []evidence.Subtype{evidence.SubtypeLicense, evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage, evidence.SubtypeToolExecution, evidence.SubtypeTests}
+	for _, subtype := range counting {
+		assert.True(t, subtype.CountsWhatIsNew(), subtype.String())
+	}
+	for _, subtype := range notCounting {
+		assert.False(t, subtype.CountsWhatIsNew(), subtype.String())
+	}
+	assert.Len(t, counting, 8)
+	assert.Len(t, notCounting, 5, "the 13 subtypes the gate accepts")
+	assert.False(t, evidence.Subtype{}.CountsWhatIsNew(), "a subtype that is not one of them counts nothing")
+}
+
 func TestOnlyCoverageSubtypesNeedTheTests(t *testing.T) {
 	for _, subtype := range []evidence.Subtype{evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage} {
 		assert.True(t, subtype.NeedsTests(), subtype.String())

@@ -10,6 +10,7 @@ export function toCaseFile(dto: CaseFileDTO): CaseFile {
   return {
     id: dto.id,
     projectId: dto.project_id,
+    projectKey: dto.project_key,
     commitSha: dto.commit_sha,
     branch: dto.branch,
     startedAt: dto.started_at,
@@ -20,6 +21,8 @@ export function toCaseFile(dto: CaseFileDTO): CaseFile {
     resolvedFindings: dto.resolved_findings,
     coveragePercent: dto.coverage_percent ?? null,
     absolute: dto.absolute,
+    incomplete: dto.incomplete,
+    judgedByGate: dto.judged_by_gate,
     createdAt: dto.created_at,
     scope: toRunScope(dto.scope),
   };

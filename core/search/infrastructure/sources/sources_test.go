@@ -54,7 +54,7 @@ type projectFinder struct {
 	limit    int
 }
 
-func (f *projectFinder) Find(_ context.Context, tenantID tenant.TenantID, text string, limit int) ([]searchprojects.Match, error) {
+func (f *projectFinder) FindOrderedByName(_ context.Context, tenantID tenant.TenantID, text string, limit int) ([]searchprojects.Match, error) {
 	f.tenantID, f.text, f.limit = tenantID, text, limit
 	return f.matches, f.err
 }
@@ -99,14 +99,14 @@ func TestProjectSourceShowsTheNameWithTheKeyOfTheProject(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []find.SearchResult{
-		{Type: find.KindProject, ID: "p-1", Title: "Payments Service", Subtitle: "payments", ProjectKey: "payments"},
+		{Type: find.KindProject, ID: "p-1", ProjectName: "Payments Service", ProjectKey: "payments"},
 	}, results)
 	assert.Equal(t, testTenant, finder.tenantID)
 	assert.Equal(t, "Pay", finder.text)
 	assert.Equal(t, 4, finder.limit)
 }
 
-func TestCaseFileSourceShowsTheShortCommitWithTheBranchAndTheOutcome(t *testing.T) {
+func TestCaseFileSourceGivesTheCommitTheBranchAndTheOutcomeWithoutWritingThem(t *testing.T) {
 	finder := &caseFileFinder{matches: []searchcasefiles.Match{
 		{ID: "c-1", CommitSHA: "abc123def456", Branch: "main", Outcome: "pass", ProjectID: testProject},
 		{ID: "c-2", CommitSHA: "abc", Branch: "dev", Outcome: "", ProjectID: testProject},
@@ -117,14 +117,14 @@ func TestCaseFileSourceShowsTheShortCommitWithTheBranchAndTheOutcome(t *testing.
 
 	require.NoError(t, err)
 	assert.Equal(t, []find.SearchResult{
-		{Type: find.KindCaseFile, ID: "c-1", Title: "abc123d", Subtitle: "main · pass", ProjectKey: "payments", CaseFileID: "c-1"},
-		{Type: find.KindCaseFile, ID: "c-2", Title: "abc", Subtitle: "dev · pending", ProjectKey: "payments", CaseFileID: "c-2"},
+		{Type: find.KindCaseFile, ID: "c-1", CommitSHA: "abc123def456", Branch: "main", Outcome: "pass", Judged: true, ProjectKey: "payments", CaseFileID: "c-1"},
+		{Type: find.KindCaseFile, ID: "c-2", CommitSHA: "abc", Branch: "dev", ProjectKey: "payments", CaseFileID: "c-2"},
 	}, results)
 	assert.Equal(t, testTenant, finder.tenantID)
 	assert.Equal(t, 4, finder.limit)
 }
 
-func TestFindingSourceShowsTheRuleWithTheLocationAndNamesTheCaseFileAndTheProject(t *testing.T) {
+func TestFindingSourceGivesTheRuleAndTheLocationAndNamesTheCaseFileAndTheProject(t *testing.T) {
 	finder := &findingFinder{matches: []searchfindings.Match{{ID: "7", RuleID: "NP_NULL_DEREF", FilePath: "src/Bar.java", Line: 25, CaseFileID: "c-1", ProjectID: testProject}}}
 	source := sources.NewFindingSource(searchfindings.NewHandler(finder, followedMain{}, projectKeys{}))
 
@@ -132,7 +132,7 @@ func TestFindingSourceShowsTheRuleWithTheLocationAndNamesTheCaseFileAndTheProjec
 
 	require.NoError(t, err)
 	assert.Equal(t, []find.SearchResult{
-		{Type: find.KindFinding, ID: "7", Title: "NP_NULL_DEREF", Subtitle: "src/Bar.java:25", ProjectKey: "payments", CaseFileID: "c-1"},
+		{Type: find.KindFinding, ID: "7", RuleID: "NP_NULL_DEREF", FilePath: "src/Bar.java", Line: 25, ProjectKey: "payments", CaseFileID: "c-1"},
 	}, results)
 	assert.Equal(t, testTenant, finder.tenantID)
 }

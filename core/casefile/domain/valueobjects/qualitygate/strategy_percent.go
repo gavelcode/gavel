@@ -33,7 +33,7 @@ func (m MinPercentage) Evaluate(content evidence.Content) Outcome {
 	}
 	detail := condition.MeasuredText() + " coverage (min " + condition.LimitText() + ")"
 	if untested := measured.UntestedFiles(); len(untested) > 0 {
-		detail += "; not run by any test: " + namedFiles(untested)
+		detail += "; no coverage was recorded for: " + namedFiles(untested)
 	}
 	return NewOutcome(false, detail, condition)
 }

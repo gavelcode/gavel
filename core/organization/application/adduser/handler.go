@@ -6,6 +6,7 @@ import (
 
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	"github.com/usegavel/gavel/core/organization/domain/repositories"
+	"github.com/usegavel/gavel/core/organization/domain/services"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/application/event"
 )
@@ -54,12 +55,19 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err := h.users.Save(ctx, newUser); err != nil {
 		return Result{}, fmt.Errorf("save user: %w", err)
 	}
+	admitted := services.AdmittanceOf(foundTenant, newUser)
 	return Result{
-		UserID:      newUser.ID().String(),
-		TenantID:    newUser.TenantID().String(),
-		Email:       newUser.Email().String(),
-		DisplayName: newUser.DisplayName(),
-		Role:        newUser.Role().String(),
-		Events:      event.EventsFromDomain(events),
+		UserID:             newUser.ID().String(),
+		TenantID:           newUser.TenantID().String(),
+		Email:              newUser.Email().String(),
+		DisplayName:        newUser.DisplayName(),
+		Role:               newUser.Role().String(),
+		Admitted:           admitted.Admits(),
+		PersonActive:       newUser.IsActive(),
+		OrganizationActive: foundTenant.Status().IsActive(),
+		OrganizationName:   foundTenant.DisplayName(),
+		Pending:            newUser.IsPending(),
+		ActiveSince:        admitted.Since(),
+		Events:             event.EventsFromDomain(events),
 	}, nil
 }

@@ -42,6 +42,10 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 		opts = append(opts, createcasefile.WithScope(req.Body.Scope.Pattern, excludes))
 	}
 
+	if req.Body.Gavelspace != nil {
+		opts = append(opts, createcasefile.WithGavelspace(*req.Body.Gavelspace))
+	}
+
 	cmd, err := createcasefile.NewCommand(
 		principal.TenantID,
 		req.Body.ProjectId.String(),
@@ -51,11 +55,7 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 		opts...,
 	)
 	if err != nil {
-		return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
-	}
-
-	if response, refused, err := h.refuseGavelspace(ctx, principal.TenantID, req.Body); refused || err != nil {
-		return response, err
+		return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 
 	res, err := h.deps.CreateCaseFile.Execute(ctx, cmd)
@@ -63,10 +63,13 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 		switch apperr.Of(err) {
 		case apperr.NotFound:
 			return gen.CreateCaseFile404JSONResponse(httpx.NewProblem(http.StatusNotFound, "project not found")), nil
+		case apperr.Conflict:
+			reason, _ := conflictOf(err)
+			return gen.CreateCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
 		case apperr.Validation:
-			return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("create the case file: %w", err)
 		}
 	}
 	return gen.CreateCaseFile201JSONResponse{CaseFileId: httpx.ParseUUIDOrZero(res.CaseFileID)}, nil
@@ -83,12 +86,12 @@ func (h *Handler) IngestCaseFileEvidence(ctx context.Context, req gen.IngestCase
 
 	dto, err := wireEvidenceToDTO(*req.Body)
 	if err != nil {
-		return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 
 	cmd, err := ingestevidence.NewCommand(principal.TenantID, req.Id.String(), []evidencedto.Evidence{dto})
 	if err != nil {
-		return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	res, err := h.deps.IngestEvidence.Execute(ctx, cmd)
 	if err != nil {
@@ -96,11 +99,11 @@ func (h *Handler) IngestCaseFileEvidence(ctx context.Context, req gen.IngestCase
 		case apperr.NotFound:
 			return gen.IngestCaseFileEvidence404JSONResponse{NotFoundJSONResponse: httpx.NotFound("case file not found")}, nil
 		case apperr.Validation:
-			return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+			return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		case apperr.Conflict:
-			return gen.IngestCaseFileEvidence409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+			return gen.IngestCaseFileEvidence409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("ingest evidence into case file %s: %w", req.Id, err)
 		}
 	}
 	if len(res.EvidenceIDs) == 0 {
@@ -115,7 +118,7 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	if !ok {
 		return gen.FinalizeCaseFile401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	if req.Body == nil || !validTests(string(req.Body.Tests)) {
+	if req.Body == nil {
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(outdatedClientMessage)}, nil
 	}
 
@@ -123,12 +126,18 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	if req.Body.CoverageGap != nil {
 		reported.CoverageGap = string(*req.Body.CoverageGap)
 	}
+	if req.Body.FailedTests != nil {
+		reported.FailedTests = *req.Body.FailedTests
+	}
 	if req.Body.NewCodeGap != nil {
 		reported.NewCodeGap = *req.Body.NewCodeGap
 	}
 	cmd, err := finalize.NewCommand(principal.TenantID, req.Id.String(), reported)
+	if errors.Is(err, finalize.ErrUnknownTests) {
+		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(outdatedClientMessage)}, nil
+	}
 	if err != nil {
-		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 
 	res, err := h.deps.FinalizeCaseFile.Execute(ctx, cmd)
@@ -141,7 +150,8 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 
 	rulings := make([]gen.Ruling, 0, len(res.Verdict.Rulings))
 	for _, r := range res.Verdict.Rulings {
-		rulings = append(rulings, gen.Ruling{Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail, State: stateOf(r.State)})
+		failedForWhatIsNew := r.FailedForWhatIsNew
+		rulings = append(rulings, gen.Ruling{Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail, State: stateOf(r.State), FailedForWhatIsNew: &failedForWhatIsNew})
 	}
 	return gen.FinalizeCaseFile200JSONResponse{
 		CaseFileId: httpx.ParseUUIDOrZero(res.CaseFileID),
@@ -163,23 +173,14 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 
 const outdatedClientMessage = "this server judges the run itself: send tests (passed, failed, incomplete or not_run) and update the gavel CLI"
 
-func validTests(tests string) bool {
-	switch tests {
-	case "passed", "failed", "incomplete", "not_run":
-		return true
-	default:
-		return false
-	}
-}
-
 func mapFinalizeError(err error) (gen.FinalizeCaseFileResponseObject, error) {
 	switch apperr.Of(err) {
 	case apperr.NotFound:
 		return gen.FinalizeCaseFile404JSONResponse{NotFoundJSONResponse: httpx.NotFound("case file not found")}, nil
 	case apperr.Conflict:
-		return gen.FinalizeCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+		return gen.FinalizeCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, httpx.Reason(err))), nil
 	case apperr.Validation:
-		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	default:
 		return nil, err
 	}
@@ -213,44 +214,36 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		}
 	}
 	if input.Coverage != nil {
-		dto.Coverage = &evidencedto.Coverage{
-			TotalLines:   int(input.Coverage.TotalLines),
-			CoveredLines: int(input.Coverage.CoveredLines),
+		stated, err := coverageToDTO(input.Coverage)
+		if err != nil {
+			return evidencedto.Evidence{}, err
 		}
-		if input.Coverage.ByLanguage != nil {
-			dto.Coverage.ByLanguage = make([]evidencedto.LanguageStats, 0, len(*input.Coverage.ByLanguage))
-			for _, l := range *input.Coverage.ByLanguage {
-				dto.Coverage.ByLanguage = append(dto.Coverage.ByLanguage, evidencedto.LanguageStats{
-					Language:     l.Language,
-					TotalLines:   int(l.TotalLines),
-					CoveredLines: int(l.CoveredLines),
-				})
-			}
-		}
-		if input.Coverage.UntestedFiles != nil {
-			dto.Coverage.UntestedFiles = *input.Coverage.UntestedFiles
-		}
-		if input.Coverage.ByFile != nil {
-			dto.Coverage.ByFile = make([]evidencedto.FileCoverage, 0, len(*input.Coverage.ByFile))
-			for _, fc := range *input.Coverage.ByFile {
-				dto.Coverage.ByFile = append(dto.Coverage.ByFile, evidencedto.FileCoverage{
-					FilePath:  fc.FilePath,
-					Covered:   toIntSlice(fc.CoveredLines),
-					Uncovered: toIntSlice(fc.UncoveredLines),
-				})
-			}
-		}
+		dto.Coverage = stated
 	}
 	if input.NewCodeCoverage != nil {
+		coveredLines, sent := input.NewCodeCoverage.CoveredLines.Get()
+		if !sent {
+			return evidencedto.Evidence{}, errMissing("new_code_coverage.covered_lines")
+		}
+		coverableLines, sent := input.NewCodeCoverage.CoverableLines.Get()
+		if !sent {
+			return evidencedto.Evidence{}, errMissing("new_code_coverage.coverable_lines")
+		}
 		dto.NewCodeCoverage = &evidencedto.NewCodeCoverage{
-			CoveredLines:   int(input.NewCodeCoverage.CoveredLines),
-			CoverableLines: int(input.NewCodeCoverage.CoverableLines),
+			CoveredLines:   int(coveredLines),
+			CoverableLines: int(coverableLines),
 		}
 		if input.NewCodeCoverage.UnmeasuredFiles != nil {
 			dto.NewCodeCoverage.UnmeasuredFiles = *input.NewCodeCoverage.UnmeasuredFiles
 		}
+		if input.NewCodeCoverage.UncoveredFiles != nil {
+			dto.NewCodeCoverage.UncoveredFiles = *input.NewCodeCoverage.UncoveredFiles
+		}
 	}
 	if input.License != nil {
+		if input.License.Dependencies == nil {
+			return evidencedto.Evidence{}, errMissing("license.dependencies")
+		}
 		deps := make([]evidencedto.Dependency, 0, len(input.License.Dependencies))
 		for _, d := range input.License.Dependencies {
 			deps = append(deps, evidencedto.Dependency{
@@ -262,6 +255,9 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		dto.License = &evidencedto.License{Dependencies: deps}
 	}
 	if input.Architecture != nil {
+		if input.Architecture.Violations == nil {
+			return evidencedto.Evidence{}, errMissing("architecture.violations")
+		}
 		violations := make([]evidencedto.Violation, 0, len(input.Architecture.Violations))
 		for _, stated := range input.Architecture.Violations {
 			violations = append(violations, evidencedto.Violation{
@@ -277,6 +273,9 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 	}
 
 	if input.ToolExecution != nil {
+		if input.ToolExecution.Failures == nil {
+			return evidencedto.Evidence{}, errMissing("tool_execution.failures")
+		}
 		failures := make([]evidencedto.ToolFailure, 0, len(input.ToolExecution.Failures))
 		for _, failed := range input.ToolExecution.Failures {
 			failure := evidencedto.ToolFailure{Tool: failed.Tool, Reason: failed.Reason, Degraded: failed.Degraded}
@@ -288,10 +287,11 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		dto.ToolExecution = &evidencedto.ToolExecution{Failures: failures}
 	}
 
-	if dto.Findings == nil && dto.Coverage == nil && dto.NewCodeCoverage == nil && dto.License == nil && dto.Architecture == nil && dto.ToolExecution == nil {
-		return evidencedto.Evidence{}, fmt.Errorf("evidence content missing: populate one of findings, coverage, new_code_coverage, license, architecture, tool_execution")
-	}
 	return dto, nil
+}
+
+func errMissing(field string) error {
+	return fmt.Errorf("%s is required: send it, an empty list or a zero is a valid value", field)
 }
 
 func toIntSlice(input []int32) []int {
@@ -309,19 +309,41 @@ func stringOrEmpty(text *string) string {
 	return *text
 }
 
-func (h *Handler) refuseGavelspace(ctx context.Context, tenantID string, body *gen.CreateCaseFileRequest) (gen.CreateCaseFileResponseObject, bool, error) {
-	if body.Gavelspace == nil {
-		return nil, false, nil
+func coverageToDTO(coverage *gen.IngestCoverage) (*evidencedto.Coverage, error) {
+	totalLines, sent := coverage.TotalLines.Get()
+	if !sent {
+		return nil, errMissing("coverage.total_lines")
 	}
-	err := h.checkGavelspace(ctx, tenantID, body.ProjectId.String(), *body.Gavelspace)
-	if err == nil {
-		return nil, false, nil
+	coveredLines, sent := coverage.CoveredLines.Get()
+	if !sent {
+		return nil, errMissing("coverage.covered_lines")
 	}
-	if reason, conflict := conflictOf(err); conflict {
-		return gen.CreateCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), true, nil
+	stated := &evidencedto.Coverage{
+		TotalLines:   int(totalLines),
+		CoveredLines: int(coveredLines),
 	}
-	if apperr.Of(err) == apperr.Validation {
-		return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, true, nil
+	if coverage.ByLanguage != nil {
+		stated.ByLanguage = make([]evidencedto.LanguageStats, 0, len(*coverage.ByLanguage))
+		for _, l := range *coverage.ByLanguage {
+			stated.ByLanguage = append(stated.ByLanguage, evidencedto.LanguageStats{
+				Language:     l.Language,
+				TotalLines:   int(l.TotalLines),
+				CoveredLines: int(l.CoveredLines),
+			})
+		}
 	}
-	return nil, false, fmt.Errorf("open a case file: %w", err)
+	if coverage.UntestedFiles != nil {
+		stated.UntestedFiles = *coverage.UntestedFiles
+	}
+	if coverage.ByFile != nil {
+		stated.ByFile = make([]evidencedto.FileCoverage, 0, len(*coverage.ByFile))
+		for _, fc := range *coverage.ByFile {
+			stated.ByFile = append(stated.ByFile, evidencedto.FileCoverage{
+				FilePath:  fc.FilePath,
+				Covered:   toIntSlice(fc.CoveredLines),
+				Uncovered: toIntSlice(fc.UncoveredLines),
+			})
+		}
+	}
+	return stated, nil
 }

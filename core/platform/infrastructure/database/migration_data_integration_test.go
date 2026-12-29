@@ -44,7 +44,7 @@ const (
 	whatARunLookedAtDatabase        = "test_what_a_run_looked_at_migration"
 )
 
-func migratingDatabase(t *testing.T, name string) (*database.DB, *goose.Provider) {
+func migratingDatabase(t *testing.T, purpose string) (*database.DB, *goose.Provider) {
 	t.Helper()
 	ctx := context.Background()
 	dsn := testkit.TestDSN(t)
@@ -52,8 +52,7 @@ func migratingDatabase(t *testing.T, name string) (*database.DB, *goose.Provider
 	admin, err := database.Open(ctx, dsn)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, admin.Close()) })
-	_, err = admin.DB.ExecContext(ctx, "DROP DATABASE IF EXISTS "+name)
-	require.NoError(t, err)
+	name := testkit.OwnDatabaseName(purpose)
 	_, err = admin.DB.ExecContext(ctx, "CREATE DATABASE "+name)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -193,7 +192,7 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	assert.False(t, second.percent.Valid)
 	assert.False(t, second.byFile.Valid)
 
-	_, err = provider.UpTo(ctx, 23)
+	_, err = provider.Up(ctx)
 	require.NoError(t, err)
 
 	repo := casefilepostgres.NewBaselineRepository(migrated)
@@ -558,4 +557,72 @@ func TestProjectsFromBeforeTheyRememberedTheirFormerBranchesHaveNone(t *testing.
 	require.NoError(t, err)
 	assert.Equal(t, "trunk", loaded.DefaultBranch().String())
 	assert.Empty(t, loaded.FormerDefaultBranches())
+}
+
+func TestFindingsOfRunsStoredBeforeTheyWereComparedOneByOneAreNotCompared(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, "findings_stored_as_new")
+	_, err := provider.UpTo(ctx, 40)
+	require.NoError(t, err)
+	tenantID := uuid.MustParse("eeeeeeee-0000-0000-0000-000000000002")
+	projectID := uuid.MustParse("eeeeeeee-0000-0000-0000-0000000000e2")
+	insertTenantWithProject(t, migrated.DB, tenantID, projectID, "e2")
+	runs := map[string]struct {
+		id       uuid.UUID
+		total    int
+		newOnes  int
+		existing int
+		statuses []string
+		want     []string
+	}{
+		"everything new":        {uuid.MustParse("eeeeeeee-0000-0000-0000-00000000bbb1"), 2, 2, 0, []string{"new", "new"}, []string{"new", "new"}},
+		"counters say existing": {uuid.MustParse("eeeeeeee-0000-0000-0000-00000000bbb2"), 2, 0, 2, []string{"new", "new"}, []string{"not_compared", "not_compared"}},
+		"counters say a mix":    {uuid.MustParse("eeeeeeee-0000-0000-0000-00000000bbb3"), 2, 1, 1, []string{"new", "new"}, []string{"not_compared", "not_compared"}},
+		"stored one by one":     {uuid.MustParse("eeeeeeee-0000-0000-0000-00000000bbb4"), 2, 1, 1, []string{"new", "existing"}, []string{"new", "existing"}},
+	}
+	for name, run := range runs {
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at, verdict_outcome, verdict_evaluated_at, is_fresh_evaluation, compared, total_findings, new_findings, existing_findings)
+			 VALUES ($1, $2, $3, $4, 'main', '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z', 'pass', '2026-01-01T10:05:00Z', false, true, $5, $6, $7)`,
+			run.id, projectID, tenantID, name, run.total, run.newOnes, run.existing)
+		require.NoError(t, err)
+		evidenceID := uuid.New()
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO evidences (id, casefile_id, subtype, source, collected_at) VALUES ($1, $2, 'code_quality', 'pmd', '2026-01-01T10:00:00Z')`, evidenceID, run.id)
+		require.NoError(t, err)
+		for index, status := range run.statuses {
+			_, err = migrated.DB.ExecContext(ctx,
+				`INSERT INTO findings (evidence_id, casefile_id, project_id, tool, rule_id, severity, file_path, fingerprint, status)
+				 VALUES ($1, $2, $3, 'pmd', 'r', 'error', 'a.go', $4, $5)`, evidenceID, run.id, projectID, fmt.Sprintf("fp-%d", index), status)
+			require.NoError(t, err)
+		}
+	}
+
+	_, err = provider.UpTo(ctx, 41)
+	require.NoError(t, err)
+
+	caseFiles := casefilepostgres.NewRepository(migrated)
+	for name, run := range runs {
+		assert.Equal(t, run.want, statusesOf(ctx, t, migrated.DB, run.id), name)
+		held, readErr := caseFiles.FindByID(ctx, tenant.NewTenantID(tenantID), casefilevo.NewCaseFileID(run.id))
+		require.NoError(t, readErr, name)
+		_, compared := held.Changes()
+		assert.Equal(t, run.want[0] != "not_compared", compared, name)
+		require.NoError(t, caseFiles.Save(ctx, held), name)
+	}
+}
+
+func statusesOf(ctx context.Context, t *testing.T, db *sql.DB, id uuid.UUID) []string {
+	t.Helper()
+	rows, err := db.QueryContext(ctx, `SELECT status FROM findings WHERE casefile_id = $1 ORDER BY fingerprint`, id)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, rows.Close()) }()
+	var got []string
+	for rows.Next() {
+		var status string
+		require.NoError(t, rows.Scan(&status))
+		got = append(got, status)
+	}
+	require.NoError(t, rows.Err())
+	return got
 }

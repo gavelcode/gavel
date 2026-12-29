@@ -6,6 +6,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -34,12 +35,12 @@ func (r *Resolver) JudgedRunOf(ctx context.Context, tenantID tenant.TenantID, pr
 		return pleadingvo.JudgedRun{}, false, fmt.Errorf("latest verdict of the commit: %w", err)
 	}
 	verdict, found := result.Of(projectID, commit.String(), branch.String())
-	if !found || verdict.Outcome == "" {
+	if !found || !verdict.Judged() {
 		return pleadingvo.JudgedRun{}, false, nil
 	}
 	run, err := pleadingvo.NewJudgedRun(commit, branch, verdict.CommitSeenAt, verdict.StartedAt)
 	if err != nil {
-		return pleadingvo.JudgedRun{}, false, fmt.Errorf("judged run of commit %s: %w", commit, err)
+		return pleadingvo.JudgedRun{}, false, database.Unreadable("judged run of commit "+commit.String(), err)
 	}
 	return run, true, nil
 }

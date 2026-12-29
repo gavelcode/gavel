@@ -15,7 +15,6 @@ import (
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
-	"github.com/usegavel/gavel/core/project/application/getid"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
@@ -31,12 +30,13 @@ import (
 func newTestHandler(listFinder *fakeListFinder, getByKeyFinder *fakeGetByKeyFinder) *project.Handler {
 	repo := memproject.NewProjectRepository()
 	return project.New(project.Deps{
-		ListProjects:             projectlist.NewHandler(listFinder, uniformAnalyses{}),
-		GetProject:               projectgetbykey.NewHandler(getByKeyFinder, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(getByKeyFinder),
-		CreateProject:            projectcreate.NewHandler(repo),
-		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
-		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
+		ListProjects:               projectlist.NewHandler(listFinder, uniformAnalyses{}),
+		GetProject:                 projectgetbykey.NewHandler(getByKeyFinder, uniformAnalyses{}),
+		CreateProject:              projectcreate.NewHandler(repo),
+		UpdateProjectLanguages:     updatelanguages.NewHandler(repo),
+		UpdateProjectQualityGate:   updatequalitygate.NewHandler(repo),
+		AdoptProjectQualityGate:    adoptinitialgate.NewHandler(repo),
+		UpdateProjectDefaultBranch: updatedefaultbranch.NewHandler(repo),
 	})
 }
 
@@ -55,7 +55,32 @@ func TestListProjects_ReturnsItems(t *testing.T) {
 	assert.Equal(t, "Core Module", jsonResp.Items[0].Name)
 	assert.Equal(t, "main", jsonResp.Items[0].DefaultBranch)
 	assert.Equal(t, "pass", jsonResp.Items[0].LatestVerdict)
-	assert.Equal(t, int32(42), jsonResp.Items[0].TotalFindings)
+	require.NotNil(t, jsonResp.Items[0].TotalFindings)
+	assert.Equal(t, int32(42), *jsonResp.Items[0].TotalFindings)
+}
+
+func TestListProjects_SaysWhichBranchTheAnalysisIsOfWhenItIsAFormerOne(t *testing.T) {
+	listFinder := &fakeListFinder{items: []projectlist.ProjectSummary{testProjectSummary()}, total: 1}
+	handler := project.New(project.Deps{ListProjects: projectlist.NewHandler(listFinder, formerBranchAnalyses{})})
+
+	resp, err := handler.ListProjects(authContext(), gen.ListProjectsRequestObject{})
+
+	require.NoError(t, err)
+	jsonResp, ok := resp.(gen.ListProjects200JSONResponse)
+	require.True(t, ok, "expected 200 JSON response, got %T", resp)
+	require.NotNil(t, jsonResp.Items[0].AnalysedBranch)
+	assert.Equal(t, "master", *jsonResp.Items[0].AnalysedBranch)
+}
+
+func TestListProjects_SaysNothingOfTheBranchWhenTheAnalysisIsOfTheFollowedOne(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{items: []projectlist.ProjectSummary{testProjectSummary()}, total: 1}, &fakeGetByKeyFinder{})
+
+	resp, err := handler.ListProjects(authContext(), gen.ListProjectsRequestObject{})
+
+	require.NoError(t, err)
+	jsonResp, ok := resp.(gen.ListProjects200JSONResponse)
+	require.True(t, ok, "expected 200 JSON response, got %T", resp)
+	assert.Nil(t, jsonResp.Items[0].AnalysedBranch)
 }
 
 func TestListProjects_EmptyList(t *testing.T) {
@@ -105,12 +130,13 @@ func TestGetProject_ReturnsDetail(t *testing.T) {
 	assert.Equal(t, "Core Module", jsonResp.Name)
 	assert.Equal(t, "main", jsonResp.DefaultBranch)
 	assert.Equal(t, "pass", jsonResp.LatestVerdict)
-	assert.Equal(t, int32(42), jsonResp.TotalFindings)
+	require.NotNil(t, jsonResp.TotalFindings)
+	assert.Equal(t, int32(42), *jsonResp.TotalFindings)
 	assert.Equal(t, "//core/...", jsonResp.TargetPattern)
 	assert.Equal(t, []string{"go"}, jsonResp.Languages)
 	require.Len(t, jsonResp.QualityGateRules, 1)
 	assert.Equal(t, "code_quality", jsonResp.QualityGateRules[0].Subtype)
-	assert.Equal(t, int32(10), jsonResp.SeverityCounts["error"])
+	assert.Equal(t, int32(10), (*jsonResp.SeverityCounts)["error"])
 }
 
 func TestGetProject_NotFound(t *testing.T) {
@@ -128,7 +154,6 @@ func TestCreateProject_Success(t *testing.T) {
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -174,7 +199,6 @@ func TestCreateProject_ConflictOnDuplicate(t *testing.T) {
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -242,7 +266,6 @@ func TestUpdateProjectQualityGate_Success(t *testing.T) {
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(finder, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(finder),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -345,7 +368,6 @@ func TestUpdateProjectLanguages_Success(t *testing.T) {
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(finder, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(finder),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -381,7 +403,6 @@ func newHandlerOverStaleRepo(t *testing.T) *project.Handler {
 	return project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -428,7 +449,6 @@ func TestCreateProject_WithoutTargetPatternCoversTheWholeRepository(t *testing.T
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, uniformAnalyses{}),
-		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -472,7 +492,6 @@ func handlerOver(repo *memproject.ProjectRepository, detail *projectgetbykey.Pro
 	return project.New(project.Deps{
 		ListProjects:               projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:                 projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detail}, uniformAnalyses{}),
-		GetProjectID:               getid.NewHandler(&fakeGetByKeyFinder{detail: detail}),
 		CreateProject:              projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:     updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate:   updatequalitygate.NewHandler(repo),
@@ -740,7 +759,7 @@ func TestAGateRuleThatLacksItsParametersIsRefusedAndNamed(t *testing.T) {
 		{name: "max violations without max", subtype: "architecture",
 			strategy: gen.QualityGateStrategy{Type: "max_violations", MaxViolations: &gen.MaxViolationsStrategy{}}, named: `"max" is required`},
 		{name: "count by severity with only max error", subtype: "code_quality",
-			strategy: gen.QualityGateStrategy{Type: "count_by_severity", CountBySeverity: &gen.CountBySeverityStrategy{MaxError: wire.Of(int32(3))}}, named: `"maxWarning" is required`},
+			strategy: gen.QualityGateStrategy{Type: "count_by_severity", CountBySeverity: &gen.CountBySeverityStrategy{MaxError: wire.Of(int32(3))}}, named: `"max_warning" is required`},
 		{name: "parameters of another strategy", subtype: "code_quality",
 			strategy: gen.QualityGateStrategy{Type: "zero_tolerance", MinPercentage: &gen.MinPercentageStrategy{Min: wire.Of(50.0)}}, named: "min_percentage does not belong"},
 	}
@@ -782,4 +801,39 @@ func TestTheBodyOfARequestKeepsWhichParametersItCarried(t *testing.T) {
 	value, sent := body.Rules[1].Strategy.MaxViolations.Max.Get()
 	assert.True(t, sent)
 	assert.Zero(t, value)
+}
+
+func TestAKeyThatCannotExistIsAProjectNotFoundOnEveryUpdate(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetByKeyFinder{})
+	gate := zeroToleranceGate()
+	branch := gen.UpdateDefaultBranchRequest{DefaultBranch: "master"}
+	languages := gen.UpdateLanguagesRequest{Languages: []string{"go"}}
+
+	quality, err := handler.UpdateProjectQualityGate(authContext(), gen.UpdateProjectQualityGateRequestObject{Key: "Not A Key", Body: &gate})
+	require.NoError(t, err)
+	assert.IsType(t, gen.UpdateProjectQualityGate404JSONResponse{}, quality)
+
+	adopt, err := handler.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "Not A Key", Body: &gate})
+	require.NoError(t, err)
+	assert.IsType(t, gen.AdoptProjectQualityGate404JSONResponse{}, adopt)
+
+	follow, err := handler.UpdateProjectDefaultBranch(authContext(), gen.UpdateProjectDefaultBranchRequestObject{Key: "Not A Key", Body: &branch})
+	require.NoError(t, err)
+	assert.IsType(t, gen.UpdateProjectDefaultBranch404JSONResponse{}, follow)
+
+	adopted, err := handler.UpdateProjectLanguages(authContext(), gen.UpdateProjectLanguagesRequestObject{Key: "Not A Key", Body: &languages})
+	require.NoError(t, err)
+	assert.IsType(t, gen.UpdateProjectLanguages404JSONResponse{}, adopted)
+}
+
+func TestTheProjectsSayWhetherAGateJudgedTheirLatestRun(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{items: []projectlist.ProjectSummary{testProjectSummary()}, total: 1}, &fakeGetByKeyFinder{detail: testProjectDetail()})
+
+	listed, err := handler.ListProjects(authContext(), gen.ListProjectsRequestObject{})
+	require.NoError(t, err)
+	assert.True(t, listed.(gen.ListProjects200JSONResponse).Items[0].JudgedByGate)
+
+	got, err := handler.GetProject(authContext(), gen.GetProjectRequestObject{Key: "core"})
+	require.NoError(t, err)
+	assert.True(t, got.(gen.GetProject200JSONResponse).JudgedByGate)
 }

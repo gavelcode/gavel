@@ -77,7 +77,7 @@ func (h *Handler) working(ctx context.Context, cmd Command) ([]listmytokens.Toke
 			return nil, fmt.Errorf("list the tokens of the person: %w", err)
 		}
 		for _, token := range page.Tokens {
-			if !token.IsRevoked && !token.IsExpired {
+			if !token.HasEnded {
 				working = append(working, token)
 			}
 		}

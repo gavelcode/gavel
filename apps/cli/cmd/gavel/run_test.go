@@ -54,10 +54,11 @@ func writeFile(t *testing.T, path, content string) {
 func workspaceWith(t *testing.T, gavelYAML string) string {
 	t.Helper()
 	workspace := t.TempDir()
-	writeFile(t, filepath.Join(workspace, "MODULE.bazel"), "module(name = \"small\")\nbazel_dep(name = \"gavel_tools\", version = \"0.9.0\")\ninclude(\"//:.gavel/gavel.MODULE.bazel\")\n")
+	writeFile(t, filepath.Join(workspace, "MODULE.bazel"), "module(name = \"small\")\nbazel_dep(name = \"gavel_tools\", version = \"0.10.0\")\ninclude(\"//:.gavel/gavel.MODULE.bazel\")\n")
 	writeFile(t, filepath.Join(workspace, ".bazelrc"), "common --registry=https://bcr.bazel.build\ncommon --registry=https://raw.githubusercontent.com/gavelcode/registry/main/\ntry-import %workspace%/.gavel/gavel.bazelrc\n")
 	writeFile(t, filepath.Join(workspace, ".gavel", "gavel.bazelrc"), "")
-	writeFile(t, filepath.Join(workspace, ".gavel", "gavel.MODULE.bazel"), "bazel_dep(name = \"gavel_tools_go\", version = \"0.9.0\")\n")
+	writeFile(t, filepath.Join(workspace, ".gavel", "gavel.MODULE.bazel"), "bazel_dep(name = \"gavel_tools_go\", version = \"0.10.0\")\nbazel_dep(name = \"gavel_tools_rust\", version = \"0.10.0\")\nbazel_dep(name = \"gavel_tools_typescript\", version = \"0.10.0\")\n")
+	writeFile(t, filepath.Join(workspace, "BUILD.bazel"), "filegroup(name = \"gavel_lint_config\")\n")
 	writeFile(t, filepath.Join(workspace, ".gavel", "gavel.yaml"), gavelYAML)
 	t.Setenv("BUILD_WORKSPACE_DIRECTORY", workspace)
 	t.Chdir(workspace)
@@ -208,7 +209,7 @@ func TestAFileOfTheProjectThatNoTestRunsFailsTheGateAndExitsWithOneWithoutAnErro
 
 	assert.Equal(t, 1, got.code)
 	assert.Empty(t, got.stderr, "a failed verdict is an exit code, not an error message")
-	assert.Contains(t, got.stdout, "50.0% coverage (min 90.0%); not run by any test: app/main.go")
+	assert.Contains(t, got.stdout, "50.0% coverage (min 90.0%); no coverage was recorded for: app/main.go")
 	log, err := os.ReadFile(logPath)
 	require.NoError(t, err)
 	assert.Contains(t, string(log), "--instrumentation_filter=^//app[/:]")
@@ -224,7 +225,7 @@ func TestAFileOfTheProjectWhoseEveryLineIsAtZeroHitsIsNamedLikeOneWithoutLines(t
 	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
 
 	assert.Equal(t, 1, got.code)
-	assert.Contains(t, got.stdout, "50.0% coverage (min 90.0%); not run by any test: app/main.go")
+	assert.Contains(t, got.stdout, "50.0% coverage (min 90.0%); no coverage was recorded for: app/main.go")
 }
 
 func TestAProjectWhoseEveryFileIsTestedPassesWithExitCodeZero(t *testing.T) {
@@ -236,7 +237,7 @@ func TestAProjectWhoseEveryFileIsTestedPassesWithExitCodeZero(t *testing.T) {
 	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
 
 	assert.Equal(t, 0, got.code, got.stdout+got.stderr)
-	assert.NotContains(t, got.stdout, "not run by any test")
+	assert.NotContains(t, got.stdout, "no coverage was recorded for")
 }
 
 func TestAProjectThatDeclaresItsOwnInstrumentationFilterKeepsIt(t *testing.T) {
@@ -326,7 +327,7 @@ func TestATypeScriptFileThatNoTestRunsCountsAsNotCoveredNextToAMeasuredRustCrate
 	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
 
 	assert.Equal(t, 1, got.code, got.stdout+got.stderr)
-	assert.Contains(t, got.stdout, "not run by any test: frontend/src/checkout.ts")
+	assert.Contains(t, got.stdout, "no coverage was recorded for: frontend/src/checkout.ts")
 }
 
 func TestNewTypeScriptThatNoTestRunsFailsTheNewCodeCoverageOfAProjectThatDeclaresItEvenIfOnlyRustWasMeasured(t *testing.T) {
@@ -510,4 +511,11 @@ func TestTrendsAGivenTokenNeverReachesTheServerOfTheFileWhenAnotherServerIsGiven
 
 	assert.Empty(t, declared.headers())
 	assert.Equal(t, []string{"Bearer env-token", "Bearer flag-token"}, other.headers())
+}
+
+func TestConnectingToGitHubWithoutATokenOrARepositoryIsAnError(t *testing.T) {
+	handler, err := connectReports(nil)("", "")
+
+	require.ErrorContains(t, err, "connect to GitHub checks")
+	assert.Nil(t, handler)
 }

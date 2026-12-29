@@ -6,18 +6,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"time"
+	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/console"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -81,6 +77,9 @@ Exit code 0 means all projects passed. Exit code 1 means one or more failed.`,
 }
 
 func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
+	if opts.Timeout <= 0 {
+		return fmt.Errorf("--timeout must be longer than zero, got %s", opts.Timeout)
+	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), opts.Timeout)
 	defer cancel()
 	writer := cmd.OutOrStdout()
@@ -91,26 +90,24 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	}
 	runner.log.Debug("resolved workspace", "path", workspace)
 
-	command, err := commandOf(workspace, opts)
+	command, err := commandOf(workspace, opts, cmd.Flags().Changed)
 	if err != nil {
 		return err
 	}
-	progress := terminal{log: runner.log, writer: writer, stderr: cmd.ErrOrStderr(), opts: opts.Options, interactive: !opts.JSONOutput && ui.IsTerminal(writer)}
+	mode := console.Mode{JSON: opts.JSONOutput, Absolute: opts.Absolute, Summary: opts.Summary, SARIFPath: opts.OutputSARIF, LCOVPath: opts.OutputLCOV}
+	progress := console.NewProgress(runner.log, writer, cmd.ErrOrStderr(), mode, !opts.JSONOutput && ui.IsTerminal(writer))
 	result, err := runner.handler.Execute(ctx, command, progress)
 	if err != nil {
+		if opts.JSONOutput {
+			if written := writeFileAnswer(writer, err); written != nil {
+				return written
+			}
+		}
 		return explained(err)
 	}
 
-	if err := emitSARIF(writer, result.Projects, opts.Options); err != nil {
-		return err
-	}
-	if err := emitLCOV(writer, result.Projects, opts.Options); err != nil {
-		return err
-	}
-	if !opts.JSONOutput && len(result.Projects) > 1 {
-		if _, err := fmt.Fprint(writer, render.SummaryTable(summariesOf(result.Projects), time.Since(result.StartedAt))); err != nil {
-			return err
-		}
+	if err := console.Closing(writer, result.Projects, mode, result.StartedAt); err != nil {
+		return fmt.Errorf("write the closing of the run: %w", err)
 	}
 	if result.Unapproved() {
 		return ErrVerdictFail
@@ -118,22 +115,37 @@ func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
 	return nil
 }
 
-func commandOf(workspace string, opts RunOptions) (judgeworkspace.Command, error) {
+type flagValue struct{ flag, value string }
+
+func refusedWhenEmpty(changed func(string) bool, given []flagValue) error {
+	for _, each := range given {
+		if changed(each.flag) && strings.TrimSpace(each.value) == "" {
+			return fmt.Errorf("--%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", each.flag)
+		}
+	}
+	return nil
+}
+
+func commandOf(workspace string, opts RunOptions, changed func(string) bool) (judgeworkspace.Command, error) {
+	if err := refusedWhenEmpty(changed, []flagValue{
+		{"output-sarif", opts.OutputSARIF}, {"output-lcov", opts.OutputLCOV},
+		{"pr-title", opts.PRTitle}, {"pr-author", opts.PRAuthor}, {"pr-branch", opts.PRBranch}, {"pr-target", opts.PRTarget},
+	}); err != nil {
+		return judgeworkspace.Command{}, err
+	}
+	if changed("pr-number") && opts.PRNumber == 0 {
+		return judgeworkspace.Command{}, errors.New("--pr-number must be a positive number")
+	}
 	options := []judgeworkspace.CommandOption{
-		judgeworkspace.WithConfig(opts.Config),
-		judgeworkspace.WithProject(opts.Project),
-		judgeworkspace.WithTargetFile(opts.TargetFile),
-		judgeworkspace.WithServer(opts.ServerURL, opts.ServerToken),
-		judgeworkspace.WithCommit(opts.CommitSHA),
-		judgeworkspace.WithBranch(opts.Branch),
 		judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{
-			Number: max(opts.PRNumber, 0),
+			Number: opts.PRNumber,
 			Title:  opts.PRTitle,
 			Author: opts.PRAuthor,
 			Branch: opts.PRBranch,
 			Target: opts.PRTarget,
 		}),
 	}
+	options = append(options, givenOptions(opts, changed)...)
 	if opts.Absolute {
 		options = append(options, judgeworkspace.Absolute())
 	}
@@ -143,207 +155,91 @@ func commandOf(workspace string, opts RunOptions) (judgeworkspace.Command, error
 	if opts.NoBaselineUpdate {
 		options = append(options, judgeworkspace.WithoutBaselineUpdate())
 	}
+	if opts.DryRun {
+		options = append(options, judgeworkspace.DryRun())
+	}
 	command, err := judgeworkspace.NewCommand(workspace, options...)
+	var empty judgeworkspace.EmptyOptionError
+	if errors.As(err, &empty) {
+		return judgeworkspace.Command{}, fmt.Errorf("--%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", empty.Option)
+	}
+	var invalid judgeworkspace.PullRequestError
+	if errors.As(err, &invalid) {
+		return judgeworkspace.Command{}, errors.New(pullRequestFlagMessage(invalid))
+	}
 	if err != nil {
 		return judgeworkspace.Command{}, fmt.Errorf("build the judge command: %w", err)
 	}
 	return command, nil
 }
 
-func summariesOf(results []judgeworkspace.ProjectResult) []render.ProjectSummary {
-	summaries := make([]render.ProjectSummary, 0, len(results))
-	for _, projResult := range results {
-		summaries = append(summaries, render.ProjectSummary{
-			Name:        projResult.Name,
-			Verdict:     projResult.Verdict,
-			Findings:    projResult.FindingsCount,
-			NewFindings: projResult.Delta.NewCount,
-			Coverage:    projResult.CoveragePercent,
-			Violations:  projResult.ViolationsCount,
-
-			CoverageDisplay: coverageDisplay(projResult),
-		})
+func givenOptions(opts RunOptions, changed func(string) bool) []judgeworkspace.CommandOption {
+	var given []judgeworkspace.CommandOption
+	if changed("server") || opts.ServerURL != "" {
+		given = append(given, judgeworkspace.WithServerAddress(opts.ServerURL))
 	}
-	return summaries
+	if changed("token") || opts.ServerToken != "" {
+		given = append(given, judgeworkspace.WithServerToken(opts.ServerToken))
+	}
+	if changed("config") || opts.Config != "" {
+		given = append(given, judgeworkspace.WithConfig(opts.Config))
+	}
+	if changed("project") || opts.Project != "" {
+		given = append(given, judgeworkspace.WithProject(opts.Project))
+	}
+	if changed("target-file") || opts.TargetFile != "" {
+		given = append(given, judgeworkspace.WithTargetFile(opts.TargetFile))
+	}
+	if changed("commit") || opts.CommitSHA != "" {
+		given = append(given, judgeworkspace.WithCommit(opts.CommitSHA))
+	}
+	if changed("branch") || opts.Branch != "" {
+		given = append(given, judgeworkspace.WithBranch(opts.Branch))
+	}
+	return given
 }
 
-func warnGateAdopted(stderr io.Writer, results []judgeworkspace.ProjectResult) error {
-	for _, projResult := range results {
-		if !projResult.GateAdopted {
-			continue
-		}
-		if _, err := fmt.Fprintln(stderr, "warning: "+render.GateAdoptedText(projResult.Name)); err != nil {
-			return fmt.Errorf("write warning: %w", err)
-		}
+func pullRequestFlagMessage(invalid judgeworkspace.PullRequestError) string {
+	flag := "--pr-" + string(invalid.Field)
+	switch invalid.Problem {
+	case judgeworkspace.NumberNotPositive:
+		return flag + " must be a positive number"
+	case judgeworkspace.NumberTooLarge:
+		return flag + " must be a number from 1 to 2147483647"
+	case judgeworkspace.NeedsTheTitle:
+		return flag + " is required with --pr-number: a pull request is filed with a title"
 	}
-	return nil
-}
-
-func emitResults(writer io.Writer, results []judgeworkspace.ProjectResult, opts Options, startedAt time.Time) error {
-	if opts.JSONOutput {
-		return outputjson.Write(writer, results)
-	}
-	elapsed := time.Since(startedAt)
-	for _, projResult := range results {
-		if !opts.Summary {
-			if _, err := fmt.Fprint(writer, render.Findings(projResult)); err != nil {
-				return err
-			}
-			if _, err := fmt.Fprint(writer, render.CoverageSummary(projResult)); err != nil {
-				return err
-			}
-		}
-		if _, err := fmt.Fprint(writer, render.JudgeVerdict(projResult.Verdict, projResult.Name, projResult.FindingsCount, projResult.ViolationsCount, projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
-			return err
-		}
-		if _, err := fmt.Fprint(writer, render.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPrevious, projResult.Delta.NewViolationsCount, projResult.Delta.FixedViolationsCount, projResult.Delta.ExistingViolationsCount, projResult.Delta.HasArchPrevious)); err != nil {
-			return err
-		}
-		for i, rl := range projResult.Rulings {
-			last := i == len(projResult.Rulings)-1
-			if _, err := fmt.Fprint(writer, rulingLine(rl, last)); err != nil {
-				return err
-			}
-		}
-		if _, err := fmt.Fprint(writer, judgedLine(projResult)); err != nil {
-			return err
-		}
-		if projResult.GateAdopted {
-			if _, err := fmt.Fprint(writer, render.GateAdopted(projResult.Name)); err != nil {
-				return err
-			}
-		}
-		if projResult.FirstRun {
-			if _, err := fmt.Fprint(writer, render.FirstRunHint()); err != nil {
-				return err
-			}
-		}
-		if projResult.BuildWarning != "" {
-			if _, err := fmt.Fprint(writer, render.BuildWarning()); err != nil {
-				return err
-			}
-		}
-		if warning := render.CoverageNotes(projResult.CoverageNotes); warning != "" {
-			if _, err := fmt.Fprint(writer, render.CoverageWarning(warning)); err != nil {
-				return err
-			}
-		}
-		if unsaid := toolsNotYetSaid(projResult.UnanalyzedTools, projResult.ToolFailures); len(unsaid) > 0 {
-			if _, err := fmt.Fprint(writer, render.MissingTargetsWarning(projResult.Name, unsaid)); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func judgedLine(result judgeworkspace.ProjectResult) string {
-	if result.JudgedBy == judgeworkspace.JudgedByServer {
-		return render.JudgedByServer(result.ServerURL)
-	}
-	return render.JudgedWithGate(result.Name, result.GateFrom, result.ServerURL)
-}
-
-func toolsNotYetSaid(unanalyzed []string, failures []evidencedto.ToolFailure) []string {
-	said := make(map[string]bool, len(failures))
-	for _, failed := range failures {
-		said[failed.Tool] = true
-	}
-	var unsaid []string
-	for _, tool := range unanalyzed {
-		if !said[tool] {
-			unsaid = append(unsaid, tool)
-		}
-	}
-	return unsaid
-}
-
-func coverageDisplay(result judgeworkspace.ProjectResult) render.CoverageDisplay {
-	switch {
-	case result.CoverageSkipped:
-		return render.CoverageOmitted
-	case result.NoCoverageData:
-		return render.CoverageMissing
-	}
-	return render.CoverageShown
-}
-
-func emitSARIF(writer io.Writer, results []judgeworkspace.ProjectResult, opts Options) error {
-	if opts.OutputSARIF == "" {
-		return nil
-	}
-	docs := make([][]byte, 0)
-	for _, r := range results {
-		docs = append(docs, r.RawSARIFDocs...)
-	}
-	if err := sarif.Write(opts.OutputSARIF, docs); err != nil {
-		return fmt.Errorf("write SARIF output: %w", err)
-	}
-	if !opts.JSONOutput {
-		if _, err := fmt.Fprintf(writer, "\n  SARIF report written to %s\n", opts.OutputSARIF); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-const (
-	lcovDirPermission  = 0o755
-	lcovFilePermission = 0o644
-)
-
-func emitLCOV(writer io.Writer, results []judgeworkspace.ProjectResult, opts Options) error {
-	if opts.OutputLCOV == "" {
-		return nil
-	}
-	var merged []byte
-	for _, r := range results {
-		if len(r.RawLCOV) == 0 {
-			continue
-		}
-		merged = append(merged, r.RawLCOV...)
-		if merged[len(merged)-1] != '\n' {
-			merged = append(merged, '\n')
-		}
-	}
-	if len(merged) == 0 {
-		return nil
-	}
-	if err := writeLCOV(opts.OutputLCOV, merged); err != nil {
-		return fmt.Errorf("write LCOV output: %w", err)
-	}
-	if !opts.JSONOutput {
-		if _, err := fmt.Fprintf(writer, "\n  LCOV report written to %s\n", opts.OutputLCOV); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func writeLCOV(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), lcovDirPermission); err != nil {
-		return fmt.Errorf("create lcov directory: %w", err)
-	}
-	return os.WriteFile(path, data, lcovFilePermission)
-}
-
-func rulingLine(ruling finalize.RulingView, last bool) string {
-	if ruling.WasNotEvaluated() {
-		return render.RulingNotEvaluatedLine(ruling.Subtype, last)
-	}
-	return render.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)
+	return flag + " needs --pr-number: it only means something with the number of the pull request"
 }
 
 func explained(err error) error {
 	var baseline judgeworkspace.BaselineOnServerUnreadableError
 	var gate judgeworkspace.GateOnServerUnreadableError
 	switch {
+	case errors.Is(err, sendtoserver.ErrNotAuthenticated):
+		return err
 	case errors.Is(err, judgeworkspace.ErrStructureInvalid):
-		return errors.New("gavel structure invalid — run `gavel init` first")
+		return errors.New("gavel structure invalid — run `gavel validate` to see what is missing and the command that repairs it")
 	case errors.As(err, &baseline):
 		return fmt.Errorf("%w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run compares against .gavel/baseline", err)
 	case errors.As(err, &gate):
 		return fmt.Errorf("%w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml", err)
 	}
 	return err
+}
+
+func writeFileAnswer(writer io.Writer, err error) error {
+	var unbuilt judgeworkspace.NoTargetBuildsFileError
+	if errors.As(err, &unbuilt) {
+		if written := outputjson.WriteNoTargetBuilds(writer, unbuilt.File, err.Error()); written != nil {
+			return fmt.Errorf("write the answer for %s: %w", unbuilt.File, written)
+		}
+	}
+	var nobody judgeworkspace.NobodyAnalysesFileError
+	if errors.As(err, &nobody) {
+		if written := outputjson.WriteNobodyAnalyses(writer, nobody.File, err.Error()); written != nil {
+			return fmt.Errorf("write the answer for %s: %w", nobody.File, written)
+		}
+	}
+	return nil
 }

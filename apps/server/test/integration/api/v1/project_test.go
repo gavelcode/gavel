@@ -1,4 +1,4 @@
-package v1integration
+package v1integration_test
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func seedProject(f *testFixture, key, name string) string {
@@ -161,7 +162,7 @@ func TestGetProjectBaseline_Success(t *testing.T) {
 
 	tenantID, err := tenant.ParseTenantID(fixture.defTenantID)
 	require.NoError(t, err)
-	p, err := fixture.projRepo.FindByKey(context.Background(), tenantID, "core")
+	p, err := fixture.projRepo.FindByKey(context.Background(), tenantID, projecttest.Key(t, "core"))
 	require.NoError(t, err)
 	casefiletest.SeedBaseline(t, fixture.baselines, tenantID, p.ID(), "main", casefiletest.Standing([]string{"fp1"}, []string{"a1"}))
 
@@ -205,7 +206,7 @@ func storedProject(t *testing.T, fixture *testFixture) aggregates.Project {
 	t.Helper()
 	tenantID, err := tenant.ParseTenantID(fixture.defTenantID)
 	require.NoError(t, err)
-	stored, err := fixture.projRepo.FindByKey(context.Background(), tenantID, "core")
+	stored, err := fixture.projRepo.FindByKey(context.Background(), tenantID, projecttest.Key(t, "core"))
 	require.NoError(t, err)
 	return stored
 }
@@ -260,6 +261,21 @@ func TestAdoptProjectQualityGate_RejectsAnInvalidGateAndAnUnknownProject(t *test
 
 	require.Equal(t, http.StatusBadRequest, bad.Code, bad.Body.String())
 	require.Equal(t, http.StatusNotFound, missing.Code, missing.Body.String())
+}
+
+func TestAdoptProjectQualityGate_WithoutRulesSaysAnInitialGateNeedsOne(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, fixture, cookie, nil)
+
+	adopting := fixture.do(t, http.MethodPost, "/projects/core/quality-gate", map[string]any{}, cookie)
+	replacing := fixture.do(t, http.MethodPut, "/projects/core/quality-gate", map[string]any{}, cookie)
+
+	require.Equal(t, http.StatusBadRequest, adopting.Code, adopting.Body.String())
+	require.Contains(t, adopting.Body.String(), "an initial gate needs at least one rule")
+	require.NotContains(t, adopting.Body.String(), "send []")
+	require.Equal(t, http.StatusBadRequest, replacing.Code, replacing.Body.String())
+	require.Contains(t, replacing.Body.String(), "send [] to remove the gate")
 }
 
 func TestAdoptProjectQualityGate_NeedsAuthenticationAndTheProjectSyncScopeOrAdminRole(t *testing.T) {

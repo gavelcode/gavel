@@ -156,6 +156,20 @@ func TestLoadPolicyOfAFolderThatCannotBeReadSaysSo(t *testing.T) {
 	assert.Contains(t, err.Error(), `read folder "b"`)
 }
 
+func TestLoadPolicyOfAFolderThatCannotBeReadDoesNotTurnALayerIntoALibrary(t *testing.T) {
+	content := "layers:\n  domain: [\"d/...\"]\n  sql: [\"database/sql/...\"]\nrules:\n  - name: r\n    source: domain\n    deny: [sql]\n"
+	workspace := writePolicy(t, content)
+	blocked := filepath.Join(workspace, "a")
+	require.NoError(t, os.MkdirAll(blocked, 0o755))
+	require.NoError(t, os.Chmod(blocked, 0o000))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(blocked, 0o755)) })
+
+	_, err := archconfig.NewPolicyLoader().LoadPolicy(workspace)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `read folder "a"`)
+}
+
 func TestPolicyLoaderWritesThePolicyOfTheWorkspaceItLoads(t *testing.T) {
 	workspace := t.TempDir()
 	writeSource(t, workspace, "internal/domain/a.go")

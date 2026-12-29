@@ -1,6 +1,8 @@
+import { projectPath } from "@/entities/project/path";
 import { useState, useMemo } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, useLocation, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { backLinkOf } from "@/entities/casefile/back";
 import * as casefileApi from "@/entities/casefile/api";
 import { useCaseFileFindings } from "@/entities/finding/use-casefile-findings";
 import { CaseFileSummaryCards } from "@/entities/casefile/ui/casefile-summary-cards";
@@ -12,6 +14,9 @@ import { Card, CardContent } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { LoadMore } from "@/shared/ui/load-more";
 import { LoadError } from "@/shared/ui/load-error";
+import { LoadGate } from "@/shared/ui/load-gate";
+import { Spinner } from "@/shared/ui/spinner";
+import { ApiErrorResponse } from "@/shared/api/client";
 import { useVisibleRows } from "@/shared/lib/use-visible-rows";
 import { TopBar } from "@/shared/ui/top-bar";
 import { ArrowLeft, GitCommit, GitBranch, Calendar, Target } from "lucide-react";
@@ -20,22 +25,29 @@ import type { Severity as SeverityType } from "@/entities/finding/model";
 
 const SEVERITY_OPTIONS: SeverityType[] = ["error", "warning", "note"];
 
+function runIsGoneError(error: unknown): boolean {
+  return error instanceof ApiErrorResponse && error.status === 404;
+}
+
 export function CaseFileDetailPage() {
   const { id } = useParams<{ id: string }>();
   const casefileId = id!;
+  const openedFrom = (useLocation().state as { from?: string } | null)?.from;
 
   const [severityFilter, setSeverityFilter] = useState("");
   const [toolFilter, setToolFilter] = useState("");
   const [fileFilter, setFileFilter] = useState("");
 
-  const { data: caseFile } = useQuery({
+  const { data: caseFile, isLoading: caseFileLoading, error: caseFileError, refetch: refetchCaseFile } = useQuery({
     queryKey: ["casefile", casefileId],
     queryFn: () => casefileApi.getCaseFile(casefileId),
   });
 
-  const { data, isLoading, isError, refetch } = useCaseFileFindings(casefileId);
+  const { data, isLoading, isError, error: findingsError, refetch } = useCaseFileFindings(casefileId);
+  const caseFileFailed = !!caseFileError && !runIsGoneError(caseFileError);
 
   const findings = useMemo(() => data ?? [], [data]);
+  const runIsGone = [caseFileError, findingsError].some(runIsGoneError);
 
   const tools = useMemo(
     () => [...new Set(findings.map((f) => f.tool))].sort(),
@@ -50,25 +62,50 @@ export function CaseFileDetailPage() {
     return result;
   }, [findings, severityFilter, toolFilter, fileFilter]);
 
+  const backLink = backLinkOf(openedFrom, caseFile?.projectKey);
+
   const rows = useVisibleRows(
     filteredFindings,
     `${severityFilter}|${toolFilter}|${fileFilter}`,
   );
+
+  if (runIsGone) {
+    return (
+      <div className="flex flex-col">
+        <TopBar crumbs={["Case Files", `#${id?.slice(0, 8)}`]} />
+        <div className="flex flex-col gap-3 p-d-page">
+          <p className="text-sm text-muted-foreground">This run is no longer there.</p>
+          <Link to={backLink.to} className="text-sm underline">{backLink.label}</Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col">
       <TopBar crumbs={["Case Files", `#${id?.slice(0, 8)}`]} />
       <div className="flex flex-col gap-d-gap overflow-auto p-d-page">
       <div className="flex items-center gap-3">
-        <Link to="/casefiles" className="text-muted-foreground hover:text-foreground">
+        <Link to={backLink.to} aria-label={backLink.label} className="text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-5 w-5" />
         </Link>
-        {caseFile && <VerdictBadge outcome={caseFile.verdictOutcome} />}
+        {caseFile && <VerdictBadge outcome={caseFile.verdictOutcome} judgedByGate={caseFile.judgedByGate} incomplete={caseFile.rulings.some((ruling) => ruling.state === "incomplete")} />}
         {caseFile && <AbsoluteBadge absolute={caseFile.absolute} />}
       </div>
 
+      {caseFileFailed && !caseFile && (
+        <LoadError what="case file" error={caseFileError} onRetry={() => void refetchCaseFile()} />
+      )}
+      {caseFileLoading && <Spinner />}
+
       {caseFile && (
         <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+          <Link
+            to={projectPath(caseFile.projectKey)}
+            className="inline-flex items-center gap-1.5 text-primary underline-offset-4 hover:underline"
+          >
+            {caseFile.projectKey}
+          </Link>
           <span className="inline-flex items-center gap-1.5">
             <GitCommit className="h-4 w-4" />
             <code className="text-xs">{caseFile.commitSha.slice(0, 8)}</code>
@@ -130,7 +167,7 @@ export function CaseFileDetailPage() {
           aria-label="Filter by file path"
         />
 
-        {!isError && (
+        {!isError && !isLoading && caseFile?.totalFindings !== null && (
           <span className="text-sm text-muted-foreground">
             {filteredFindings.length} finding(s)
           </span>
@@ -139,11 +176,14 @@ export function CaseFileDetailPage() {
 
       <Card>
         <CardContent className="p-0">
-          {isError ? (
-            <LoadError what="findings" onRetry={() => void refetch()} />
-          ) : (
-            <FindingsTable findings={rows.visible} isLoading={isLoading} />
-          )}
+          <LoadGate
+            what="findings"
+            loading={isLoading}
+            error={isError ? findingsError : undefined}
+            onRetry={() => void refetch()}
+          >
+            <FindingsTable findings={rows.visible} notMeasured={caseFile?.totalFindings === null} filtered={!!(severityFilter || toolFilter || fileFilter)} />
+          </LoadGate>
           <LoadMore
             shown={rows.visible.length}
             hasMore={rows.hasMore}

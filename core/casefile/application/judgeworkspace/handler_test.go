@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -38,24 +36,36 @@ type fakeSource struct {
 	commit, branch       string
 	commitErr, branchErr error
 	asked                []string
+	workspaces           []string
 }
 
-func (f *fakeSource) CommitSHA(context.Context) (string, error) {
+func (f *fakeSource) CommitSHA(_ context.Context, workspace string) (string, error) {
 	f.asked = append(f.asked, "commit")
+	f.workspaces = append(f.workspaces, workspace)
 	return f.commit, f.commitErr
 }
 
-func (f *fakeSource) Branch(context.Context) (string, error) {
+func (f *fakeSource) Branch(_ context.Context, workspace string) (string, error) {
 	f.asked = append(f.asked, "branch")
+	f.workspaces = append(f.workspaces, workspace)
 	return f.branch, f.branchErr
 }
 
 type fakeVerifier struct {
-	issues []string
-	err    error
+	issues  []string
+	err     error
+	tooling []string
+	asked   *map[string][]string
 }
 
 func (f fakeVerifier) VerifyStructure(string) ([]string, error) { return f.issues, f.err }
+
+func (f fakeVerifier) VerifyTooling(_ string, selection map[string][]string) ([]string, error) {
+	if f.asked != nil {
+		*f.asked = selection
+	}
+	return f.tooling, f.err
+}
 
 type fakeRegistrar struct {
 	view declaredworkspace.Workspace
@@ -69,8 +79,14 @@ func (f *fakeRegistrar) Register(_ context.Context, request declaredworkspace.Re
 }
 
 type fakeVerdicts struct {
-	saved [][]storedverdicts.Verdict
-	err   error
+	saved     [][]storedverdicts.Verdict
+	forgotten [][]string
+	err       error
+}
+
+func (f *fakeVerdicts) Forget(_ context.Context, _ string, projects []string) error {
+	f.forgotten = append(f.forgotten, projects)
+	return nil
 }
 
 func (f *fakeVerdicts) Save(_ context.Context, _ string, verdicts []storedverdicts.Verdict) error {
@@ -94,6 +110,10 @@ func (nobodyOwns) FindOwnerTarget(context.Context, string, string) (string, erro
 	return "//core:core", nil
 }
 
+func (nobodyOwns) ReadsFile(context.Context, string, string, string, map[string][]string, bool) (bool, error) {
+	return true, nil
+}
+
 type nobodySources struct{}
 
 func (nobodySources) ReadSource(string, string) ([]byte, error) { return nil, nil }
@@ -103,6 +123,12 @@ type recordingProgress struct {
 	issues    []string
 	failAt    string
 	judgedFor []string
+	skipped   []string
+}
+
+func (r *recordingProgress) ProjectSkipped(name, reason string) error {
+	r.skipped = append(r.skipped, name+": "+reason)
+	return nil
 }
 
 func (r *recordingProgress) record(call string) error {
@@ -133,15 +159,9 @@ func (r *recordingProgress) Working(judgeworkspace.Step) func() {
 	return func() {}
 }
 
-func (r *recordingProgress) CheckoutWithoutBranch() error {
-	return r.record("checkout without branch")
+func (r *recordingProgress) CheckoutWithoutBranch(forThePullRequest bool) error {
+	return r.record(fmt.Sprintf("checkout without branch, pull request filed: %t", forThePullRequest))
 }
-
-func (r *recordingProgress) PullRequestWithoutServer(context.Context) {
-	r.calls = append(r.calls, "pull request without server")
-}
-
-func (r *recordingProgress) PullRequestWithoutBranch(context.Context, string, int) {}
 
 func (r *recordingProgress) DefaultBranchDiffers(context.Context, string, judgeworkspace.DefaultBranchDifference) {
 }
@@ -159,6 +179,7 @@ type fixture struct {
 	registrar *fakeRegistrar
 	verdicts  *fakeVerdicts
 	progress  *recordingProgress
+	projects  *projectmemory.ProjectRepository
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -166,9 +187,9 @@ func newFixture(t *testing.T) *fixture {
 	projects := projectmemory.NewProjectRepository()
 	caseFiles := casefilememory.NewCaseFileRepository()
 	baselines := casefiletest.NewBaselines()
-	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectmemory.NewPolicyFinder(projects)))
 	submitHandler := submit.NewHandler(
-		createcasefile.NewHandler(caseFiles, policies),
+		createcasefile.NewHandler(caseFiles, policies, casefilememory.LocalRegistry{}),
 		ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{}),
 		finalize.NewHandler(caseFiles, policies, baselines, recordbaseline.NewHandler(caseFiles, policies, baselines)),
 	)
@@ -195,6 +216,7 @@ func newFixture(t *testing.T) *fixture {
 		registrar: registrar,
 		verdicts:  verdicts,
 		progress:  &recordingProgress{},
+		projects:  projects,
 	}
 }
 
@@ -254,6 +276,22 @@ func TestExecute_AWorkspaceWithStructureIssuesTellsEachOneAndStops(t *testing.T)
 	assert.Empty(t, setup.registrar.got.Workspace, "the config is not read when the structure is invalid")
 }
 
+func TestExecute_AToolWhoseModuleIsMissingStopsTheRunBeforeBazelSeesIt(t *testing.T) {
+	setup := newFixture(t)
+	var asked map[string][]string
+	setup.deps.Verifier = fakeVerifier{tooling: []string{"bazel_dep(name = \"gavel_tools_java\") is declared neither in MODULE.bazel nor in .gavel/gavel.MODULE.bazel, and the tooling needs it"}, asked: &asked}
+	setup.registrar.view = declaredworkspace.Workspace{TenantID: localTenantID, Projects: []declaredworkspace.Project{
+		{Name: "a", ToolSelection: map[string][]string{"go": {"golangci-lint"}}},
+		{Name: "b", ToolSelection: map[string][]string{"java": {"pmd"}, "go": {"archtest"}}},
+	}}
+
+	_, err := setup.execute(t, "/ws")
+
+	require.ErrorIs(t, err, judgeworkspace.ErrStructureInvalid)
+	assert.Contains(t, setup.progress.issues[0], "gavel_tools_java")
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint", "archtest"}, "java": {"pmd"}}, asked)
+}
+
 func TestExecute_AVerifierThatFailsStopsTheRun(t *testing.T) {
 	setup := newFixture(t)
 	setup.deps.Verifier = fakeVerifier{err: errBoom}
@@ -303,6 +341,15 @@ func TestExecute_ASourceThatCannotSayTheCommitOrTheBranchStopsTheRun(t *testing.
 	}
 }
 
+func TestExecute_TheCommitAndTheBranchAreThoseOfTheWorkspaceThatIsJudged(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.execute(t, "/ws")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/ws", "/ws"}, setup.source.workspaces)
+}
+
 func TestExecute_WhatWasGivenByHandIsNotAskedOfTheSource(t *testing.T) {
 	setup := newFixture(t)
 
@@ -333,16 +380,6 @@ func TestExecute_ATargetFileOutsideTheWorkspaceStopsTheRunBeforeAnyProject(t *te
 	assert.NotContains(t, setup.progress.calls, "project started")
 }
 
-func TestExecute_ABlankTargetFileIsRefused(t *testing.T) {
-	setup := newFixture(t)
-	workspace := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a\n"), 0o600))
-
-	_, err := setup.execute(t, workspace, judgeworkspace.WithTargetFile("  "))
-
-	require.EqualError(t, err, "execute: target file must not be empty")
-}
-
 func TestExecute_TheProgressIsToldInOrderAndTheVerdictIsStored(t *testing.T) {
 	setup := newFixture(t)
 
@@ -359,6 +396,15 @@ func TestExecute_AFindingsOnlyRunStoresNoVerdict(t *testing.T) {
 	setup := newFixture(t)
 
 	_, err := setup.execute(t, "/ws", judgeworkspace.FindingsOnly())
+
+	require.NoError(t, err)
+	assert.Empty(t, setup.verdicts.saved)
+}
+
+func TestExecute_ADryRunStoresNoVerdict(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.execute(t, "/ws", judgeworkspace.DryRun())
 
 	require.NoError(t, err)
 	assert.Empty(t, setup.verdicts.saved)
@@ -387,22 +433,4 @@ func TestExecute_ProgressThatFailsStopsTheRunWhereItFails(t *testing.T) {
 			assert.Empty(t, setup.verdicts.saved, "a verdict that could not be shown is not stored")
 		})
 	}
-}
-
-func TestExecute_APullRequestWithoutAServerIsToldAndFilesNothing(t *testing.T) {
-	setup := newFixture(t)
-
-	_, err := setup.execute(t, "/ws", judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{Number: 7}))
-
-	require.NoError(t, err)
-	assert.Contains(t, setup.progress.calls, "pull request without server")
-}
-
-func TestExecute_ARunWithoutAPullRequestSaysNothingAboutIt(t *testing.T) {
-	setup := newFixture(t)
-
-	_, err := setup.execute(t, "/ws")
-
-	require.NoError(t, err)
-	assert.NotContains(t, setup.progress.calls, "pull request without server")
 }

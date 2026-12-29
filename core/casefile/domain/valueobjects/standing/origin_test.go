@@ -242,3 +242,21 @@ func TestAnOriginWithoutItsPlaceKeepsItsSource(t *testing.T) {
 	assert.Equal(t, "eslint", source.String())
 	assert.False(t, knownPlace)
 }
+
+func TestAViolationWithoutAPlaceIsAnsweredOnlyByARunOverTheScopeTheBaselineKnows(t *testing.T) {
+	archtest := []evidence.Source{casefiletest.Source(t, "archtest")}
+	baselineOver := func(scope projectvo.Scope) standing.Standing {
+		origins := map[string]standing.Origin{"detect_cycles": originOf(t, "archtest", "")}
+		return standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"detect_cycles"}).WithOrigins(origins), casefiletest.Measured(t, 50).MeasuredOver(scope))
+	}
+	runOver := func(scope projectvo.Scope) standing.Standing {
+		return standing.New(standing.UnknownFindings(), standing.KnownViolations(nil).SubmittedBy(archtest), standing.Unmeasured()).LookingAt(scope)
+	}
+	wide, narrow := scopeOf(t, "//internal/..."), scopeOf(t, "//internal/domain/order/...")
+
+	assert.Equal(t, []string{"detect_cycles"}, baselineOver(wide).RatchetedBy(runOver(narrow)).ViolationIDs(), "a narrower run does not look at the whole, where a cycle is found")
+	assert.Equal(t, []string{"detect_cycles"}, runOver(narrow).KeepingUnknownOf(baselineOver(wide)).ViolationIDs())
+	assert.Empty(t, baselineOver(wide).RatchetedBy(runOver(wide)).ViolationIDs(), "the same scope looked at the whole and did not find it")
+	assert.Empty(t, runOver(wide).KeepingUnknownOf(baselineOver(wide)).ViolationIDs())
+	assert.Empty(t, baselineOver(projectvo.Scope{}).RatchetedBy(runOver(narrow)).ViolationIDs(), "a baseline that knows no scope is answered as before")
+}

@@ -7,5 +7,5 @@ import (
 )
 
 type Finder interface {
-	Find(ctx context.Context, tenantID tenant.TenantID, text string, limit int) ([]Match, error)
+	FindOrderedByName(ctx context.Context, tenantID tenant.TenantID, text string, limit int) ([]Match, error)
 }

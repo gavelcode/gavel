@@ -55,3 +55,17 @@ func (r *fakeProjectRepo) Save(_ context.Context, project aggregates.Project) er
 	r.store[project.ID().String()] = project
 	return nil
 }
+
+func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, key valueobjects.Key) (aggregates.Project, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.findErr != nil {
+		return aggregates.Project{}, r.findErr
+	}
+	for _, project := range r.store {
+		if project.Key().Equal(key) {
+			return project, nil
+		}
+	}
+	return aggregates.Project{}, errNotFound
+}

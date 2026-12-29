@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "e2ebazel",
+    srcs = ["e2ebazel.go"],
+    importpath = "github.com/usegavel/gavel/apps/internal/e2ebazel",
+    visibility = ["//apps:__subpackages__"],
+)
+
+go_test(
+    name = "e2ebazel_test",
+    srcs = ["e2ebazel_test.go"],
+    deps = [
+        ":e2ebazel",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

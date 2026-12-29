@@ -14,6 +14,8 @@ type Ruling struct {
 	Passed  bool
 	Detail  string
 	State   string
+
+	FailedForWhatIsNew *bool
 }
 
 type Verdict struct {
@@ -24,7 +26,7 @@ type Verdict struct {
 
 type Counters struct {
 	FindingsCount   int
-	CoveragePercent float64
+	CoveragePercent *float64
 	HasTracking     bool
 	NewCount        int
 	ExistingCount   int
@@ -120,13 +122,13 @@ func NewCommand(project, commitSHA, branch string, startedAt time.Time, evidence
 		return Command{}, fmt.Errorf("%w: project must not be empty", ErrInvalidCommand)
 	}
 	if strings.TrimSpace(commitSHA) == "" {
-		return Command{}, fmt.Errorf("%w: commitSHA must not be empty", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: commit_sha must not be empty", ErrInvalidCommand)
 	}
 	if strings.TrimSpace(branch) == "" {
 		return Command{}, fmt.Errorf("%w: branch must not be empty", ErrInvalidCommand)
 	}
 	if startedAt.IsZero() {
-		return Command{}, fmt.Errorf("%w: startedAt must not be zero", ErrInvalidCommand)
+		return Command{}, fmt.Errorf("%w: started_at must not be zero", ErrInvalidCommand)
 	}
 	if strings.TrimSpace(report.Tests) == "" {
 		return Command{}, fmt.Errorf("%w: tests must not be empty", ErrInvalidCommand)

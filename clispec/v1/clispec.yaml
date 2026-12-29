@@ -31,10 +31,10 @@ x-analysis-flags: &analysis_flags
   commit:
     type: string
     field: CommitSHA
-    description: Commit SHA. Auto-detected from git if not provided.
+    description: Commit SHA. Auto-detected from git if not provided. Given empty it is an error, not a request to detect it.
   branch:
     type: string
-    description: Branch name. Auto-detected from git if not provided.
+    description: Branch name. Auto-detected from git if not provided. Given empty it is an error, not a request to detect it.
   json:
     type: bool
     field: JSONOutput
@@ -46,7 +46,7 @@ x-analysis-flags: &analysis_flags
     description: Maximum time for the entire judge run.
   project:
     type: string
-    description: Analyze only the named project. Error if not found in config.
+    description: Analyze only the named project. Error if not found in config, and error if given empty (a variable that is not set expands to nothing).
   summary:
     type: bool
     default: false
@@ -103,6 +103,8 @@ commands:
         description: Write merged LCOV coverage report
       - command: gavel judge --json
         description: Output results as JSON
+      - command: gavel judge --dry-run
+        description: Judge without writing the baseline or the verdict, and without sending anything to a server
 
     flags:
       <<: *analysis_flags
@@ -110,16 +112,20 @@ commands:
         type: string
         field: OutputLCOV
         description: Write the merged LCOV coverage report to the specified file path.
+      dry-run:
+        type: bool
+        default: false
+        description: Judge and write nothing and send nothing to a server — neither the baseline, nor .gavel/results/<project>/verdict.json that gavel report publishes. Implies no-baseline-update. For readers of the verdict that must leave the workspace as it was (the MCP tools).
       require-submit:
         type: bool
         default: false
         description: Accepted for compatibility and no longer changes anything. A server that cannot judge the run always fails the command.
       pr-number:
         type: int
-        description: Pull request number. Creates or updates PR record on server.
+        description: Pull request number, a positive number. Creates or updates PR record on server, and needs pr-title, server and token (without them the run is judged here and the pull request is not filed). When the server refuses or cannot be reached for that step the run stays judged and a note (pull_request_not_filed) says the pull request was not filed and why.
       pr-title:
         type: string
-        description: Pull request title.
+        description: Pull request title. Required with pr-number.
       pr-author:
         type: string
         description: Pull request author.
@@ -140,13 +146,14 @@ commands:
       - type: group
         name: pr-metadata
         flags: [pr-title, pr-author, pr-branch, pr-target]
-        description: PR metadata flags; only meaningful when pr-number is set.
+        description: PR metadata flags; only meaningful when pr-number is set, and refused without it.
 
     exit_codes: &judge_exit_codes
       0: All projects passed quality gate
       1: >
-        Verdict fail (one or more projects failed quality gate — no error
-        message printed to stderr) or runtime error (config, git detection,
+        Verdict fail (one or more projects failed quality gate, or could not
+        be judged and carry the note not_judged — no error message printed to
+        stderr) or runtime error (config, git detection,
         timeout — message printed to stderr).
 
     output: &judge_output
@@ -160,6 +167,32 @@ commands:
           schema:
             type: object
             properties:
+              no_target_builds:
+                type: object
+                description: Present, with no projects, when gavel lint --target-file names a file that no Bazel target builds. The command exits with the failure it exits with without --json.
+                properties:
+                  file:
+                    type: string
+                  message:
+                    type: string
+              nobody_analyses:
+                type: object
+                description: Present, with no projects, when gavel lint --target-file names a file that a Bazel target builds but that no analyzer of any project looks at, so nothing was checked in it and it is not a clean file. The command exits with the failure it exits with without --json.
+                properties:
+                  file:
+                    type: string
+                  message:
+                    type: string
+              skipped:
+                type: array
+                description: Present when gavel lint left projects out because they have no analyzer to run (gavel judge judges them by their tests). They are not in projects, so an answer with no findings does not cover them; when every project is skipped, projects is empty and nothing was looked at.
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    reason:
+                      type: string
               projects:
                 type: array
                 items:
@@ -171,19 +204,55 @@ commands:
                     verdict:
                       type: string
                       enum: [pass, fail]
+                    not_judged:
+                      type: string
+                      description: Present, with the reason, when the project could not be judged (no target matches its pattern, or nothing was collected); its verdict is fail. Absent when it was judged. The fields that state what a judgment found (judged_by, gate_from, findings_count, violations_count, coverage_percent, newness, delta) are then absent, not zero.
+                    judged_by:
+                      type: string
+                      enum: [local, server]
+                      description: Where the verdict was reached. Absent when the project was not judged.
+                    gate_from:
+                      type: string
+                      enum: [server, gavel.yaml, none]
+                      description: Where the quality gate that judged the project came from; absent when the project was not judged. none when the project has no quality gate (none in gavel.yaml and none on the server, or an emptied one); the verdict then demanded nothing and a pass says nothing of the quality, which the note no_quality_gate says.
+                    server_url:
+                      type: string
+                      description: Present when the baseline or the gate came from a server.
                     findings_count:
                       type: int
+                      description: Absent when the project was not judged.
                     violations_count:
                       type: int
+                      description: Absent when the project was not judged. Every architecture violation found, new and accepted by the baseline alike, each counted once however many files break it (newness.new_violations and newness.accepted_violations split it).
                     coverage_percent:
                       type: float
                       nullable: true
-                      description: Omitted when coverage was skipped (gavel lint) or the run produced no coverage data.
+                      description: Omitted when coverage was skipped (gavel lint), the run produced no coverage data, or the report had no line to count (what was not measured is not 0 %).
                     coverage_warning:
                       type: string
-                      description: Present when the coverage run had failed tests, found no tests, or had partial failures.
+                      description: Present when the coverage run had failed tests, found no tests, or had partial failures, or when coverage was not measured; the sentence of the notes about coverage.
+                    notes:
+                      type: array
+                      description: What a reader must know before trusting this project's answer, in the order that stops trust first, the same list every interface prints. Empty when there is nothing to say; a result that has notes is not a clean answer whatever the findings count says.
+                      items:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run, no_quality_gate, pull_request_not_filed, not_judged. Stable; read it and not the text.
+                          text:
+                            type: string
+                            description: The sentence to show, word for word.
+                    coverage_incomplete:
+                      type: bool
+                      description: True when the coverage figures do not cover the whole project (tests failed, also when they left no coverage at all, or did not run, the coverage run was partial, or the build had failures). A tool that failed to report does not make it true.
+                    analysis_incomplete:
+                      type: bool
+                      description: True when an analyzer failed to report or analysed only part of the project, so the absence of findings does not mean the code is clean. The application says it once; read this field and not the codes of the notes.
                     new_code_coverage_percent:
                       type: float
+                      nullable: true
+                      description: Omitted when the coverage of the new code was not measured (gavel lint, no coverage data, or no executable line was changed).
                     rulings:
                       type: array
                       items:
@@ -203,6 +272,9 @@ commands:
                             description: False when the run did not collect the evidence the rule needs (gavel lint does not run tests or coverage). A ruling that was not evaluated neither passes nor fails and does not take part in the verdict.
                           detail:
                             type: string
+                          failed_for_what_is_new:
+                            type: bool
+                            description: True when the rule failed because of what is new, that is, a count of new findings or new architecture violations is over its limit, so fixing what is new moves it toward passing. False when it passed, always in an --absolute run (it judges every finding, so nothing is new), when it failed for something else (a minimum of resolved findings, no evidence, coverage, tests, tool execution, license) and for any rule the gate does not know. When the quality gate is the server's, the server says it for each ruling; an answer from a server that predates it is read as true for a failed rule of a kind that counts what is new.
                     findings:
                       type: array
                       items:
@@ -232,10 +304,13 @@ commands:
                     violations:
                       type: array
                       nullable: true
-                      description: Architecture violations. Omitted when no architecture violations were collected.
+                      description: Every architecture violation found, new and accepted alike, as findings are. Omitted when none was collected. Its length is not violations_count when several files break one violation (they share the id).
                       items:
                         type: object
                         properties:
+                          id:
+                            type: string
+                            description: Identity of the violation. Violations of different files that share it are one violation; their messages name the files.
                           rule:
                             type: string
                           source_pkg:
@@ -256,18 +331,27 @@ commands:
                       properties:
                         has_previous:
                           type: bool
+                        baseline_has_coverage_by_file:
+                          type: bool
+                          description: True when the baseline holds the coverage of each file, so that coverage_by_file can say what moved. False when it does not, whatever this run measured.
                         new_count:
                           type: int
                           description: Findings not present in previous baseline.
                         fixed_count:
                           type: int
-                          description: Findings present in previous baseline but now gone.
+                          nullable: true
+                          description: Findings present in previous baseline but now gone. Omitted when what was fixed is not known (see fixed_unknown_because).
+                        fixed_unknown_because:
+                          type: string
+                          nullable: true
+                          description: Why what was fixed is not known (the analysis is incomplete, or the run is over part of the project). Omitted when it is known.
                         existing_count:
                           type: int
                           description: Findings present in both current and previous.
                         findings_delta:
                           type: int
-                          description: Net change in total findings (positive = regression).
+                          nullable: true
+                          description: Net change in total findings (positive = regression). Omitted when what was fixed is not known.
                         coverage_delta:
                           type: float
                           nullable: true
@@ -276,7 +360,8 @@ commands:
                             Omitted when there was nothing to compare with.
                         violations_delta:
                           type: int
-                          description: Net change in architecture violations.
+                          nullable: true
+                          description: Net change in architecture violations. Omitted when what was fixed is not known.
                         new_violations_count:
                           type: int
                           nullable: true
@@ -286,6 +371,36 @@ commands:
                         existing_violations_count:
                           type: int
                           nullable: true
+                    reported_tools:
+                      type: array
+                      items:
+                        type: string
+                      description: The analyzers that reported on what was analysed. Empty when none did (for a run with --target-file, no analyzer of the project looks at that file, and no finding is not a clean file).
+                    nobody_looked:
+                      type: bool
+                      description: True when reported_tools is empty, with or without --target-file. No finding is then not a clean project. Read this field and not the length of reported_tools.
+                    newness:
+                      type: object
+                      description: How many findings and architecture violations are new and how many are accepted by the baseline, as the quality gate counts them (a violation is one identity, however many files it names). Without a baseline to compare with, everything is new; in an absolute run (--absolute) nothing is compared, so nothing is new and nothing is accepted.
+                      properties:
+                        findings_comparison:
+                          type: string
+                          description: One of compared, no_baseline (the baseline knows no finding) or absolute (the run was not compared on purpose).
+                        violations_comparison:
+                          type: string
+                          description: One of compared, no_baseline (the baseline knows no architecture violation), absolute (the run was not compared on purpose) or not_collected (the run collected no architecture, so there were no violations to compare, whatever the baseline holds).
+                        findings_compared:
+                          type: bool
+                        new_findings:
+                          type: int
+                        accepted_findings:
+                          type: int
+                        violations_compared:
+                          type: bool
+                        new_violations:
+                          type: int
+                        accepted_violations:
+                          type: int
         sarif:
           flag: output-sarif
           description: >
@@ -333,7 +448,7 @@ commands:
       target-file:
         type: string
         field: TargetFile
-        description: File path relative to workspace root. Resolves the owning Bazel package and analyzes only that target.
+        description: File path relative to workspace root. Resolves the owning Bazel package and analyzes only that target. Given empty it is an error. The answer is "no findings" only when the file is in the srcs of a target and an analyzer of the project reads its language; otherwise the file is not a clean one.
 
     exit_codes: *judge_exit_codes
 
@@ -412,8 +527,10 @@ commands:
       formats:
         text:
           description: >
-            Human-readable delivery summary: sink, check run conclusion, and
-            annotation count.
+            One line: the number of projects reported, the sink, the URL of the
+            check run and whether the check passed or failed, as in
+            "Reported 2 project(s) to github-checks: <url> (the check failed)".
+            A verdict file that cannot be read is named in a warning before it.
 
   init:
     package: core/gavelspace/userinterface/cli/initgavel
@@ -625,7 +742,7 @@ commands:
         table:
           description: Markdown-style table with trend summary.
         json:
-          description: JSON array of trend entries.
+          description: A JSON object, runs (the runs, newest first) and summary (runs, passed, coverage and findings with their latest value, their change over the runs and their direction improving, worsening or steady). summary is absent when there are no runs; coverage is absent when it was not measured at both ends.
 
   validate:
     package: core/gavelspace/userinterface/cli/validate

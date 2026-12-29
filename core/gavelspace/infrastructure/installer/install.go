@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
@@ -18,13 +19,11 @@ const (
 )
 
 var (
-	selfModuleRe      = regexp.MustCompile(`module\s*\(\s*name\s*=\s*"gavel(_tools)?"`)
-	bazelDepCallRe    = regexp.MustCompile(`(?m)^[ \t]*bazel_dep\s*\([^)]*\)`)
-	gavelToolsNameRe  = regexp.MustCompile(`\bname\s*=\s*"gavel_tools"`)
-	depVersionValueRe = regexp.MustCompile(`(\bversion\s*=\s*")[^"]*(")`)
+	selfModuleRe      = regexp.MustCompile(`module\s*\(\s*name\s*=\s*["']gavel(_tools)?["']`)
+	depVersionValueRe = regexp.MustCompile(`(\bversion\s*=\s*["'])[^"']*(["'])`)
 )
 
-func (i *Installer) Install(workspace string, tooling []string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
+func (i *Installer) Install(workspace string, selection map[string][]string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	declared := distinctBridges(bridges)
 
 	modified := make(map[string]bool)
@@ -33,9 +32,16 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		return nil, fmt.Errorf("create %s directory: %w", gavelDir, err)
 	}
 
-	deps := moduledeps.Detect(workspace)
+	declarations, err := moduledeps.Declarations(workspace)
+	if err != nil {
+		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+	}
+	deps := make(catalog.Deps, len(declarations))
+	for module := range declarations {
+		deps[module] = true
+	}
 
-	bazelrcMod, err := i.installBazelrc(workspace, tooling, declared, deps)
+	bazelrcMod, err := i.installBazelrc(workspace, selection, declared, deps)
 	if err != nil {
 		return nil, fmt.Errorf("install bazelrc: %w", err)
 	}
@@ -43,7 +49,7 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		modified[k] = v
 	}
 
-	moduleMod, err := i.installModule(workspace, tooling, deps)
+	moduleMod, err := i.installModule(workspace, selection, declarations)
 	if err != nil {
 		return nil, fmt.Errorf("install module: %w", err)
 	}
@@ -56,14 +62,14 @@ func (i *Installer) Install(workspace string, tooling []string, bridges ...loadg
 		return nil, fmt.Errorf("install lint config filegroup: %w", err)
 	}
 	if buildChanged {
-		modified["BUILD.bazel"] = true
+		modified[filepath.Base(rootBuildFile(workspace))] = true
 	}
 
 	return modified, nil
 }
 
-func (i *Installer) installBazelrc(root string, tooling []string, bridges []loadgavelspace.BridgeView, deps catalog.Deps) (map[string]bool, error) {
-	block, err := renderTemplate(bazelrcTmpl, toBazelrcData(tooling, bridges, deps))
+func (i *Installer) installBazelrc(root string, selection map[string][]string, bridges []loadgavelspace.BridgeView, deps catalog.Deps) (map[string]bool, error) {
+	block, err := renderTemplate(bazelrcTmpl, toBazelrcData(selection, bridges, deps))
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +83,7 @@ func (i *Installer) installBazelrc(root string, tooling []string, bridges []load
 		return nil, err
 	}
 
-	includeChanged, err := ensureIncludeLine(root, ".bazelrc", bazelrcInclude)
+	includeChanged, err := ensureIncludeLine(root, ".bazelrc", bazelrcInclude, importsGavelBazelrc)
 	if err != nil {
 		return nil, err
 	}
@@ -88,8 +94,9 @@ func (i *Installer) installBazelrc(root string, tooling []string, bridges []load
 	}, nil
 }
 
-func (i *Installer) installModule(root string, tooling []string, deps catalog.Deps) (map[string]bool, error) {
-	block, err := renderTemplate(moduleTmpl, toModuleData(tooling, deps))
+func (i *Installer) installModule(root string, selection map[string][]string, declarations map[string][]string) (map[string]bool, error) {
+	data := moduleData{Version: gavelToolsVersion, Modules: modulesToWrite(selection, declarations)}
+	block, err := renderTemplate(moduleTmpl, data)
 	if err != nil {
 		return nil, err
 	}
@@ -99,15 +106,15 @@ func (i *Installer) installModule(root string, tooling []string, deps catalog.De
 	}
 
 	moduleChanged := false
-	if !isSelfModule(root) {
-		changed, err := ensureGavelToolsDep(root)
+	if !isSelfModule(root) && !declaredOutside(declarations, "gavel_tools", GavelModule, "MODULE.bazel") {
+		changed, err := ensureGavelToolsDep(root, slices.Contains(declarations["gavel_tools"], "MODULE.bazel"))
 		if err != nil {
 			return nil, err
 		}
 		moduleChanged = changed
 	}
 
-	changed, err := ensureIncludeLine(root, "MODULE.bazel", moduleInclude)
+	changed, err := ensureIncludeLine(root, "MODULE.bazel", moduleInclude, includesLine(moduleInclude))
 	if err != nil {
 		return nil, err
 	}
@@ -117,6 +124,21 @@ func (i *Installer) installModule(root string, tooling []string, deps catalog.De
 		GavelModule:    true,
 		"MODULE.bazel": moduleChanged,
 	}, nil
+}
+
+func modulesToWrite(selection map[string][]string, declarations map[string][]string) []string {
+	deps := make(catalog.Deps, len(declarations))
+	for module := range declarations {
+		deps[module] = true
+	}
+	modules := toModuleData(selection, deps).Modules
+	return slices.DeleteFunc(modules, func(module string) bool {
+		return declaredOutside(declarations, module, GavelModule)
+	})
+}
+
+func declaredOutside(declarations map[string][]string, module string, files ...string) bool {
+	return slices.ContainsFunc(declarations[module], func(file string) bool { return !slices.Contains(files, file) })
 }
 
 func isSelfModule(root string) bool {
@@ -165,7 +187,11 @@ func installLintConfigFilegroup(root string) (bool, error) {
 		return false, fmt.Errorf("read %s: %w", filepath.Base(path), err)
 	}
 
-	if strings.Contains(string(existing), "gavel_lint_config") {
+	declared, err := lintConfigDeclared(root)
+	if err != nil {
+		return false, err
+	}
+	if declared {
 		return false, nil
 	}
 
@@ -199,10 +225,18 @@ func ensureRegistryLines(root string) (bool, error) {
 	content := string(existing)
 
 	missing := make([]string, 0, registryLineCount)
-	if !registryDeclared(root, bcrRegistryURL) {
+	bcrDeclared, err := registryDeclared(root, bcrRegistryURL)
+	if err != nil {
+		return false, fmt.Errorf("find out if the registry of bazel central is set: %w", err)
+	}
+	if !bcrDeclared {
 		missing = append(missing, bcrRegistryLine)
 	}
-	if !registryDeclared(root, gavelRegistryURL) {
+	gavelDeclared, err := registryDeclared(root, gavelRegistryURL)
+	if err != nil {
+		return false, fmt.Errorf("find out if the registry of gavel is set: %w", err)
+	}
+	if !gavelDeclared {
 		missing = append(missing, gavelRegistryLine)
 	}
 	if len(missing) == 0 {
@@ -225,35 +259,42 @@ func ensureRegistryLines(root string) (bool, error) {
 	return true, nil
 }
 
-func ensureGavelToolsDep(root string) (bool, error) {
+func ensureGavelToolsDep(root string, declared bool) (bool, error) {
+	if !declared {
+		return ensureIncludeLine(root, "MODULE.bazel", gavelDepLine, includesLine(gavelDepLine))
+	}
 	path := filepath.Join(root, "MODULE.bazel")
 	existing, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
+	if err != nil {
 		return false, fmt.Errorf("read MODULE.bazel: %w", err)
 	}
 
-	declared := false
-	updated := bazelDepCallRe.ReplaceAllStringFunc(string(existing), func(call string) string {
-		if !gavelToolsNameRe.MatchString(call) {
-			return call
+	source := string(existing)
+	var updated strings.Builder
+	copied := 0
+	for _, dep := range moduledeps.Locate(source) {
+		if dep.Name != "gavel_tools" {
+			continue
 		}
-		declared = true
-		return depVersionValueRe.ReplaceAllString(call, "${1}"+gavelToolsVersion+"${2}")
-	})
-
-	if !declared {
-		return ensureIncludeLine(root, "MODULE.bazel", gavelDepLine)
+		span := depVersionValueRe.FindStringSubmatchIndex(dep.Code)
+		if span == nil {
+			continue
+		}
+		updated.WriteString(source[copied : dep.Start+span[3]])
+		updated.WriteString(gavelToolsVersion)
+		copied = dep.Start + span[4]
 	}
-	if updated == string(existing) {
+	updated.WriteString(source[copied:])
+	if updated.String() == source {
 		return false, nil
 	}
-	if err := os.WriteFile(path, []byte(updated), filePermission); err != nil {
+	if err := os.WriteFile(path, []byte(updated.String()), filePermission); err != nil {
 		return false, fmt.Errorf("write MODULE.bazel: %w", err)
 	}
 	return true, nil
 }
 
-func ensureIncludeLine(root, filename, line string) (bool, error) {
+func ensureIncludeLine(root, filename, line string, present func(string) bool) (bool, error) {
 	path := filepath.Join(root, filename)
 	existing, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -261,7 +302,7 @@ func ensureIncludeLine(root, filename, line string) (bool, error) {
 	}
 
 	content := string(existing)
-	if hasLine(content, line) {
+	if present(content) {
 		return false, nil
 	}
 

@@ -68,6 +68,13 @@ func (p Project) Languages() []string     { return slices.Clone(p.languages) }
 func (p Project) Gate() []GateRule        { return slices.Clone(p.gate) }
 func (p Project) Plan() analysisplan.Plan { return p.plan }
 
+func (p Project) KeyProblem() error {
+	if strings.TrimSpace(p.name) != "" && p.Key() == "" {
+		return ErrNameWithoutKey
+	}
+	return nil
+}
+
 func (p Project) Key() string {
 	slug := strings.ToLower(strings.TrimSpace(p.name))
 	slug = strings.ReplaceAll(slug, " ", "-")

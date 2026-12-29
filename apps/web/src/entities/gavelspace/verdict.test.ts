@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { failingProjects, gavelspaceVerdict, pendingNote } from "./verdict";
+import { failingProjects, gavelspaceVerdict, passingWithoutGate, pendingNote } from "./verdict";
 import type { ProjectRef } from "./model";
 
-const project = (latestVerdict: string, id = latestVerdict): ProjectRef => ({
+const project = (latestVerdict: string, id = latestVerdict, judgedByGate = true): ProjectRef => ({
   id,
   key: id,
   name: id,
   latestVerdict,
+  judgedByGate,
 });
 
 describe("gavelspaceVerdict", () => {
@@ -70,5 +71,15 @@ describe("failingProjects", () => {
   it("keeps only the projects whose latest verdict is fail", () => {
     const projects = [project("pass", "a"), project("fail", "b"), project("", "c")];
     expect(failingProjects(projects).map((p) => p.id)).toEqual(["b"]);
+  });
+});
+
+describe("passingWithoutGate", () => {
+  it("counts the projects that pass because no gate demanded anything", () => {
+    expect(passingWithoutGate([project("pass", "a"), project("pass", "b", false), project("fail", "c", false), project("", "d", false)])).toBe(1);
+  });
+
+  it("is zero when a gate judged every passing project", () => {
+    expect(passingWithoutGate([project("pass", "a"), project("pass", "b")])).toBe(0);
   });
 });

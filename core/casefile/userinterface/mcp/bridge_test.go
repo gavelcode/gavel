@@ -1,11 +1,12 @@
-package mcp
+package mcp_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/userinterface/mcp"
 )
 
 const bridgeFindingsJSON = `{"projects":[{"name":"payments","findings":[
@@ -14,7 +15,7 @@ const bridgeFindingsJSON = `{"projects":[{"name":"payments","findings":[
 ]}]}`
 
 func TestRunFindings_MarksBridgeFindingsAsNotGuaranteed(t *testing.T) {
-	result, err := runFindings(context.Background(), fakeCLI(t, bridgeFindingsJSON), FindingsInput{})
+	result, err := runFindings(t, fakeCLI(t, bridgeFindingsJSON), mcp.FindingsInput{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "a.sh:2 [warning] quote it (shellcheck:SC2086) [bridge — not guaranteed by gavel]")
@@ -22,23 +23,21 @@ func TestRunFindings_MarksBridgeFindingsAsNotGuaranteed(t *testing.T) {
 }
 
 func TestRunLintFile_MarksBridgeFindingsAsNotGuaranteed(t *testing.T) {
-	result, err := runLintFile(context.Background(), fakeCLI(t, bridgeFindingsJSON), LintFileInput{File: "a.sh"})
+	result, err := runLintFile(t, fakeCLI(t, bridgeFindingsJSON), mcp.LintFileInput{File: "a.sh"})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "(shellcheck:SC2086) [bridge — not guaranteed by gavel]")
 }
 
-func TestRunJudge_ListsToolFailuresAndMarksBridgeOnes(t *testing.T) {
+func TestRunJudge_ThePrintedNotesOfAToolFailureCarryTheBridgeMarkAsTheJSONSaidIt(t *testing.T) {
 	judgeJSON := `{"projects":[{"name":"payments","verdict":"fail","findings_count":0,"violations_count":0,"rulings":[],
-		"tool_failures":[
-			{"tool":"shellcheck","reason":"the build produced no SARIF files","degraded":false,"provenance":"bridge"},
-			{"tool":"ErrorProne","reason":"partial","degraded":true,"provenance":"catalog"}]}]}`
+		"notes":[
+			{"code":"tool_failed","text":"Analysis incomplete — shellcheck [bridge — not guaranteed by gavel] did not report: the build produced no SARIF files; this is not a pass, and an absence of findings does not mean the code is clean."},
+			{"code":"tool_incomplete","text":"Analysis incomplete — ErrorProne analysed only part of the project: partial; this is not a pass, and an absence of findings does not mean the code is clean."}]}]}`
 
-	result, err := runJudge(context.Background(), fakeCLIWithExitCode(t, judgeJSON, 1), JudgeInput{})
+	result, err := runJudge(t, fakeCLIWithExitCode(t, judgeJSON, 1), mcp.JudgeInput{})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "Tool failures:")
-	assert.Contains(t, result, "shellcheck [bridge — not guaranteed by gavel]: the build produced no SARIF files")
-	assert.Contains(t, result, "ErrorProne (incomplete): partial")
-	assert.NotContains(t, result, "ErrorProne [bridge")
+	assert.Contains(t, result, "  - Analysis incomplete — shellcheck [bridge — not guaranteed by gavel] did not report: the build produced no SARIF files; this is not a pass, and an absence of findings does not mean the code is clean.\n")
+	assert.Contains(t, result, "  - Analysis incomplete — ErrorProne analysed only part of the project: partial; this is not a pass")
 }

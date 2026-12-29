@@ -19,6 +19,42 @@ function wireProjects(count: number) {
   }));
 }
 
+describe("ProjectsTab — the branch that stands in", () => {
+  function renderTab(items: object[]) {
+    server.use(
+      http.get("/api/v1/gavelspaces/:name", ({ params }) =>
+        HttpResponse.json({
+          name: params.name,
+          projects: [{ id: "proj-0", key: "//svc/p0/...", name: "Project 0", latest_verdict: "pass" }],
+          created_at: "2025-01-15T10:00:00Z",
+        }),
+      ),
+      pagedHandler("/api/v1/projects", items),
+    );
+    renderApp(
+      <Routes>
+        <Route path="/gavelspaces/:name" element={<GavelspaceDetailPage />}>
+          <Route path="projects" element={<ProjectsTab />} />
+        </Route>
+      </Routes>,
+      { route: "/gavelspaces/acme-corp/projects" },
+    );
+  }
+
+  it("says which former branch the figure is of until the followed one has a run", async () => {
+    renderTab([{ ...wireProjects(1)[0], analysed_branch: "master" }]);
+
+    expect(await screen.findByText("from master: main has no run yet")).toBeInTheDocument();
+  });
+
+  it("says nothing when the figure is of the followed branch", async () => {
+    renderTab(wireProjects(1));
+
+    await screen.findByRole("link", { name: "Project 0" });
+    expect(screen.queryByText(/has no run yet/)).not.toBeInTheDocument();
+  });
+});
+
 describe("ProjectsTab", () => {
   it("lists a project of the gavelspace that is beyond the first 200 of the server", async () => {
     server.use(

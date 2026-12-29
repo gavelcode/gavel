@@ -46,11 +46,19 @@ func (db *DB) Rebind(query string) string {
 }
 
 func (db *DB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	return db.DB.ExecContext(ctx, db.Rebind(query), args...)
+	result, err := db.DB.ExecContext(ctx, db.Rebind(query), args...)
+	if err != nil {
+		return nil, fmt.Errorf("execute the statement: %w", err)
+	}
+	return result, nil
 }
 
 func (db *DB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return db.DB.QueryContext(ctx, db.Rebind(query), args...)
+	rows, err := db.DB.QueryContext(ctx, db.Rebind(query), args...)
+	if err != nil {
+		return nil, fmt.Errorf("run the query: %w", err)
+	}
+	return rows, nil
 }
 
 func (db *DB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
@@ -60,7 +68,7 @@ func (db *DB) QueryRowContext(ctx context.Context, query string, args ...any) *s
 func (db *DB) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) {
 	tx, err := db.DB.BeginTx(ctx, opts)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("begin the transaction: %w", err)
 	}
 	return &Tx{Tx: tx, driverName: db.DriverName}, nil
 }

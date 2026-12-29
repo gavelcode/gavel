@@ -60,3 +60,19 @@ func TestReconstituteRulingRestoresWhatWasStored(t *testing.T) {
 		assert.Equal(t, text != "not_evaluated", ruling.Evaluated())
 	}
 }
+
+func TestTheStateOfAConditionThatWasMeasuredAndMetIsPassedWhateverTheStateOfItsRuling(t *testing.T) {
+	assert.Equal(t, verdict.StatePassed, verdict.StateFailed.ForCondition(true))
+	assert.Equal(t, verdict.StatePassed, verdict.StateIncomplete.ForCondition(true))
+	assert.Equal(t, verdict.StatePassed, verdict.StatePassed.ForCondition(true))
+}
+
+func TestTheStateOfAConditionThatWasNotMetIsTheFailureOfItsRuling(t *testing.T) {
+	assert.Equal(t, verdict.StateFailed, verdict.StateFailed.ForCondition(false))
+	assert.Equal(t, verdict.StateIncomplete, verdict.StateIncomplete.ForCondition(false))
+}
+
+func TestTheStateOfAConditionOfARulingThatWasNotEvaluatedIsThatOfTheRuling(t *testing.T) {
+	assert.Equal(t, verdict.StateNotEvaluated, verdict.StateNotEvaluated.ForCondition(true))
+	assert.Equal(t, verdict.StateNotEvaluated, verdict.StateNotEvaluated.ForCondition(false))
+}

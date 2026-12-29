@@ -17,7 +17,7 @@ func NewProjectID(value uuid.UUID) ProjectID {
 func ParseProjectID(s string) (ProjectID, error) {
 	parsedUUID, err := uuid.Parse(s)
 	if err != nil {
-		return ProjectID{}, fmt.Errorf("%w: %v", ErrInvalidProject, err)
+		return ProjectID{}, fmt.Errorf("%w: %w", ErrInvalidProject, err)
 	}
 	if parsedUUID == uuid.Nil {
 		return ProjectID{}, fmt.Errorf("%w: id must not be nil uuid", ErrInvalidProject)

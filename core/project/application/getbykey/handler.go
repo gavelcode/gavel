@@ -28,16 +28,26 @@ func (h *Handler) Execute(ctx context.Context, query Query) (*ProjectDetail, err
 		return nil, fmt.Errorf("find project: %w", err)
 	}
 	detail := *found
-	detail.SeverityCounts = map[string]int{}
 	analyses, err := h.analyses.OfProjects(ctx, query.TenantID(), []latestanalysis.Followed{{ProjectID: detail.ID, Branch: detail.DefaultBranch}})
 	if err != nil {
 		return nil, fmt.Errorf("latest analysis: %w", err)
 	}
-	analysis := analyses[detail.ID]
+	analysis, analysed := analyses[detail.ID]
 	detail.LatestVerdict = analysis.Verdict
+	detail.AnalysedBranch = analysis.OtherBranch()
+	detail.JudgedByGate = analysis.JudgedByGate
 	detail.TotalFindings = analysis.TotalFindings
-	for severity, count := range analysis.SeverityCounts {
-		detail.SeverityCounts[severity] = count
+	if !analysed {
+		none := 0
+		detail.TotalFindings = &none
+		detail.SeverityCounts = map[string]int{}
+		return &detail, nil
+	}
+	if analysis.TotalFindings != nil {
+		detail.SeverityCounts = map[string]int{}
+		for severity, count := range analysis.SeverityCounts {
+			detail.SeverityCounts[severity] = count
+		}
 	}
 	return &detail, nil
 }

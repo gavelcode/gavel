@@ -85,24 +85,6 @@ func TestSessionRepoRoundTrip(t *testing.T) {
 	assert.ErrorIs(t, err, session.ErrNotFound)
 }
 
-func TestSessionRepoDeleteAllForUser(t *testing.T) {
-	database := setupDB(t)
-	repo := pgauth.NewSessionRepo(database)
-	tenant := seedTenant(t, database, "acme")
-	user := seedUser(t, database, tenant.ID(), "alice@example.com")
-
-	tok, err := sessionvo.NewToken(validSession)
-	require.NoError(t, err)
-	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(time.Hour), testTime)
-	require.NoError(t, err)
-	sess.ClearEvents()
-	require.NoError(t, repo.Save(context.Background(), sess))
-
-	require.NoError(t, repo.DeleteAllForUser(context.Background(), user.ID()))
-	_, err = repo.ByTokenHash(context.Background(), sess.TokenHash())
-	require.Error(t, err)
-}
-
 func TestSessionRepoDeleteExpired(t *testing.T) {
 	database := setupDB(t)
 	repo := pgauth.NewSessionRepo(database)
@@ -281,46 +263,6 @@ func TestSessionRepoDeleteExpiredIncludesRevoked(t *testing.T) {
 	assert.Equal(t, int64(1), n, "revoked sessions should be cleaned up regardless of expiry")
 }
 
-func TestSessionRepoDeleteAllForUserMultipleSessions(t *testing.T) {
-	database := setupDB(t)
-	repo := pgauth.NewSessionRepo(database)
-	tenant := seedTenant(t, database, "acme")
-	user := seedUser(t, database, tenant.ID(), "alice@example.com")
-	other := seedUser(t, database, tenant.ID(), "bob@example.com")
-
-	tok1, err := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	require.NoError(t, err)
-	sess1, err := session.NewSession(tok1, user.ID(), testTime, testTime.Add(time.Hour), testTime)
-	require.NoError(t, err)
-	sess1.ClearEvents()
-	require.NoError(t, repo.Save(context.Background(), sess1))
-
-	tok2, err := sessionvo.NewToken("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
-	require.NoError(t, err)
-	sess2, err := session.NewSession(tok2, user.ID(), testTime, testTime.Add(time.Hour), testTime)
-	require.NoError(t, err)
-	sess2.ClearEvents()
-	require.NoError(t, repo.Save(context.Background(), sess2))
-
-	tok3, err := sessionvo.NewToken("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC")
-	require.NoError(t, err)
-	sess3, err := session.NewSession(tok3, other.ID(), testTime, testTime.Add(time.Hour), testTime)
-	require.NoError(t, err)
-	sess3.ClearEvents()
-	require.NoError(t, repo.Save(context.Background(), sess3))
-
-	require.NoError(t, repo.DeleteAllForUser(context.Background(), user.ID()))
-
-	_, err = repo.ByTokenHash(context.Background(), sess1.TokenHash())
-	require.ErrorIs(t, err, session.ErrNotFound)
-	_, err = repo.ByTokenHash(context.Background(), sess2.TokenHash())
-	require.ErrorIs(t, err, session.ErrNotFound)
-
-	got, err := repo.ByTokenHash(context.Background(), sess3.TokenHash())
-	require.NoError(t, err)
-	assert.True(t, other.ID().Equal(got.UserID()))
-}
-
 func TestSessionSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	database := setupDB(t)
 	tok, err := sessionvo.NewToken(validSession)
@@ -347,16 +289,6 @@ func TestSessionByTokenHashReturnsErrorOnCancelledContext(t *testing.T) {
 	_, err = pgauth.NewSessionRepo(database).ByTokenHash(ctx, hash)
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, session.ErrNotFound)
-}
-
-func TestSessionDeleteAllForUserReturnsErrorOnCancelledContext(t *testing.T) {
-	database := setupDB(t)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	err := pgauth.NewSessionRepo(database).DeleteAllForUser(ctx, uservo.NewUserID(uuid.New()))
-	assert.Error(t, err)
 }
 
 func TestSessionDeleteExpiredReturnsErrorOnCancelledContext(t *testing.T) {

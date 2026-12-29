@@ -95,6 +95,15 @@ func TestBazelCoverageCollector_CarriesTheTestOutcome(t *testing.T) {
 	}
 }
 
+func TestBazelCoverageCollector_CarriesTheTestsThatFailed(t *testing.T) {
+	c := collector.NewBazelCoverageCollector(&fakeAnalysisRunner{tests: runner.TestsFailed, failedTests: []string{"//pkg:a_test", "//pkg:b_test"}})
+
+	res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"//pkg:a_test", "//pkg:b_test"}, res.FailedTests)
+}
+
 func TestBazelCoverageCollector_HandsTheOptionsToTheRunner(t *testing.T) {
 	analysisRunner := &fakeAnalysisRunner{}
 	c := collector.NewBazelCoverageCollector(analysisRunner)
@@ -118,4 +127,24 @@ func TestBazelCoverageCollector_WithoutOptionsLeavesTheRunnerOnItsDefaults(t *te
 	assert.Empty(t, analysisRunner.config.TestSizeFilters)
 	assert.Empty(t, analysisRunner.config.TestTagFilters)
 	assert.Empty(t, analysisRunner.config.InstrumentationFilter)
+}
+
+func TestBazelCoverageCollector_WhenNoTestWasFoundItSaysTheKindAndLeavesTheReasonToTheApplication(t *testing.T) {
+	c := collector.NewBazelCoverageCollector(&fakeAnalysisRunner{coverageWarn: fmt.Errorf("x: %w", runner.ErrCoverageNoTests)})
+
+	res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, collectevidence.CoverageOptions{TestSizeFilters: "small,medium"})
+
+	require.NoError(t, err)
+	assert.Equal(t, collectevidence.CoverageWarningNoTests, res.Warning)
+	assert.Empty(t, res.Reason)
+}
+
+func TestBazelCoverageCollector_CarriesTheBuildWarningOfTheRun(t *testing.T) {
+	r := &fakeAnalysisRunner{buildWarning: fmt.Errorf("the build failed: //pkg:lib: pkg/lib.go:3:14: syntax error")}
+	c := collector.NewBazelCoverageCollector(r)
+
+	res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, "the build failed: //pkg:lib: pkg/lib.go:3:14: syntax error", res.BuildWarning)
 }

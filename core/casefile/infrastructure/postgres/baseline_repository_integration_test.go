@@ -23,6 +23,7 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func branchOf(t *testing.T, name string) casefilevo.Branch {
@@ -295,7 +296,7 @@ func TestSavingABaselineKeepsTheGatePolicyChangedMeanwhile(t *testing.T) {
 	require.NoError(t, err)
 	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	editor.EnforceGate(policy, time.Now())
+	projecttest.EnforceGate(t, &editor, policy, time.Now())
 	require.NoError(t, projects.Save(ctx, editor))
 
 	seedBaseline(t, repo, project, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()))
@@ -553,4 +554,35 @@ func TestBaselineRepositoryStoresUnknownFindingsAsAnEmptyObjectAndFilesBySubtype
 	assert.JSONEq(t, `{}`, stored("main"))
 	assert.JSONEq(t, `{"code_quality":[],"sast":["s1"]}`, stored("dev"))
 	assert.False(t, loadBaseline(t, repo, project, "main").Standing().Findings().IsKnown())
+}
+
+func TestBaselineRepositoryKeepsTheScopeTheCoverageWasMeasuredOver(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewBaselineRepository(testDB)
+	pattern, err := projectvo.NewTargetPattern("//core/...")
+	require.NoError(t, err)
+	exclude, err := projectvo.NewTargetPattern("//core/gen/...")
+	require.NoError(t, err)
+	scope, err := projectvo.NewScope(pattern, []projectvo.TargetPattern{exclude})
+	require.NoError(t, err)
+
+	seedBaseline(t, repo, project, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), coverageOf(t, 50).MeasuredOver(scope)))
+	found := loadBaseline(t, repo, project, "main")
+
+	read, known := found.Standing().Coverage().Scope()
+	require.True(t, known)
+	assert.True(t, scope.Equal(read))
+}
+
+func TestBaselineRepositoryReadsACoverageStoredWithoutScope(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewBaselineRepository(testDB)
+
+	seedBaseline(t, repo, project, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), coverageOf(t, 50)))
+	found := loadBaseline(t, repo, project, "main")
+
+	_, known := found.Standing().Coverage().Scope()
+	assert.False(t, known)
 }

@@ -90,7 +90,7 @@ func (r *Repository) FindByBranch(ctx context.Context, tenantID tenant.TenantID,
 	}
 	if onDefaultBranch {
 		if err := r.hydrate(ctx, tenantID, projectID, branch, projectName); err != nil {
-			return baseline.Baseline{}, fmt.Errorf("load baseline files: %w", err)
+			return baseline.Baseline{}, saying("load baseline files", err)
 		}
 	}
 	found, err := r.process.FindByBranch(ctx, tenantID, projectID, branch)
@@ -122,7 +122,7 @@ func (r *Repository) hydrate(ctx context.Context, tenantID tenant.TenantID, proj
 	}
 	stored, found, err := readFiles(r.workspace, projectName)
 	if err != nil {
-		return fmt.Errorf("read baseline files of %s: %w", projectName, err)
+		return saying("read baseline files of "+projectName, err)
 	}
 	if !found {
 		return nil
@@ -135,4 +135,11 @@ func (r *Repository) hydrate(ctx context.Context, tenantID tenant.TenantID, proj
 		return fmt.Errorf("save baseline: %w", err)
 	}
 	return nil
+}
+
+func saying(doing string, err error) error {
+	if errors.Is(err, baseline.ErrBaselineUnreadable) {
+		return err
+	}
+	return fmt.Errorf("%s: %w", doing, err)
 }

@@ -310,22 +310,7 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		dto.ToolExecution = &evidencedto.ToolExecution{Failures: failures}
 	}
 
-	if dto.Findings == nil && dto.Coverage == nil && dto.NewCodeCoverage == nil && dto.License == nil && dto.Architecture == nil && dto.ToolExecution == nil {
-		if field, known := contentOf[dto.Subtype]; known {
-			return evidencedto.Evidence{}, fmt.Errorf("%s is required for the subtype %s", field, dto.Subtype)
-		}
-		return evidencedto.Evidence{}, fmt.Errorf("evidence content missing: populate one of findings, coverage, new_code_coverage, license, architecture, tool_execution")
-	}
 	return dto, nil
-}
-
-var contentOf = map[string]string{
-	"code_quality":      "findings",
-	"coverage":          "coverage",
-	"new_code_coverage": "new_code_coverage",
-	"license":           "license",
-	"architecture":      "architecture",
-	"tool_execution":    "tool_execution",
 }
 
 func errMissing(field string) error {

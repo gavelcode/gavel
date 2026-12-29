@@ -85,3 +85,31 @@ func TestIngestCaseFileEvidenceAcceptsTheEmptyContentThatIsSent(t *testing.T) {
 		})
 	}
 }
+
+func TestIngestCaseFileEvidenceRefusesMoreThanTheContentOfItsSubtype(t *testing.T) {
+	tests := []struct {
+		name    string
+		subtype string
+		content string
+		want    string
+	}{
+		{"two contents", "coverage", `,"coverage":{"total_lines":1,"covered_lines":1},"findings":[]`, "exactly one"},
+		{"the content of another subtype", "code_quality", `,"architecture":{"violations":[]}`, "requires findings"},
+		{"empty list of another subtype beside its own", "architecture", `,"architecture":{"violations":[]},"license":{"dependencies":[]}`, "exactly one"},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			handler, _, projRepo := newMutationHandler(t)
+			cfID := createCaseFileViaHandler(t, handler, seedProject(t, projRepo).ID().String())
+			var body gen.IngestEvidenceRequest
+			require.NoError(t, json.Unmarshal([]byte(sentEvidence(testCase.subtype, testCase.content)), &body))
+
+			resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{Id: httpx.ParseUUIDOrZero(cfID), Body: &body})
+
+			require.NoError(t, err)
+			refused, ok := resp.(gen.IngestCaseFileEvidence400JSONResponse)
+			require.True(t, ok, "expected 400, got %T", resp)
+			assert.Contains(t, refused.Title, testCase.want)
+		})
+	}
+}

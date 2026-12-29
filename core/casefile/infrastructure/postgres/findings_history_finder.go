@@ -35,7 +35,7 @@ func (f *FindingsHistoryFinder) TotalsByDay(ctx context.Context, tenantID tenant
 	dayRows := make([]string, 0, len(days))
 	for position, day := range days {
 		dayRows = append(dayRows, "(CAST(? AS INTEGER), CAST(? AS TEXT))")
-		args = append(args, position, day.AddDate(0, 0, 1).UTC().Format(time.RFC3339))
+		args = append(args, position, storedMoment(day.AddDate(0, 0, 1)))
 	}
 	scopeRows := make([]string, 0, len(followed))
 	for _, pair := range followed {

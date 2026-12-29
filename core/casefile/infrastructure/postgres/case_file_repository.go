@@ -148,7 +148,7 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 		                       baseline_takes_what_was_seen, baseline_takes_coverage, covered_lines, total_lines, version)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
-		caseFile.StartedAt().UTC().Format(time.RFC3339), caseFile.CommitSeenAt().UTC().Format(time.RFC3339),
+		storedMoment(caseFile.StartedAt()), storedMoment(caseFile.CommitSeenAt()),
 		verdictOutcome, verdictEvaluatedAt,
 		total, counts.new, counts.existing, counts.resolved, counts.compared,
 		caseFile.IsAbsolute(), pattern, excludes,
@@ -322,15 +322,13 @@ func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.
 	})
 }
 
-const storedTimeLayout = "2006-01-02T15:04:05Z"
-
 func (r *Repository) DeleteAbandonedRuns(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, deadline casefilevo.AbandonmentDeadline) error {
 	_, err := r.db.ExecContext(ctx, `
 		DELETE FROM casefiles
 		WHERE tenant_id = ? AND project_id = ?
 		  AND verdict_outcome IS NULL
 		  AND created_at <= ?
-	`, tenantID.UUID(), projectID.UUID(), deadline.OpenedUntil().UTC().Format(storedTimeLayout))
+	`, tenantID.UUID(), projectID.UUID(), storedMoment(deadline.OpenedUntil()))
 	if err != nil {
 		return fmt.Errorf("delete the abandoned runs: %w", err)
 	}

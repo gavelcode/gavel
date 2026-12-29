@@ -21,12 +21,15 @@ type CaseFileRepository struct {
 	mu     sync.RWMutex
 	byID   map[string]casefileagg.CaseFile
 	opened map[string]time.Time
+	order  map[string]int
+	count  int
 }
 
 func NewCaseFileRepository() *CaseFileRepository {
 	return &CaseFileRepository{
 		byID:   make(map[string]casefileagg.CaseFile),
 		opened: make(map[string]time.Time),
+		order:  make(map[string]int),
 	}
 }
 
@@ -51,6 +54,8 @@ func (r *CaseFileRepository) Save(_ context.Context, toSave casefileagg.CaseFile
 	}
 	if toSave.Version() == 0 {
 		r.opened[key] = time.Now().UTC()
+		r.count++
+		r.order[key] = r.count
 	}
 	r.byID[key] = next
 	return nil
@@ -96,6 +101,7 @@ func (r *CaseFileRepository) ReplaceEarlierRuns(_ context.Context, judged casefi
 		}
 		delete(r.byID, storedID)
 		delete(r.opened, storedID)
+		delete(r.order, storedID)
 	}
 	return nil
 }
@@ -105,10 +111,7 @@ func (r *CaseFileRepository) startedAfter(candidateID string, candidate casefile
 	if !candidate.StartedAt().Equal(holder.StartedAt()) {
 		return candidate.StartedAt().After(holder.StartedAt())
 	}
-	if !r.opened[candidateID].Equal(r.opened[holderID]) {
-		return r.opened[candidateID].After(r.opened[holderID])
-	}
-	return candidateID > holderID
+	return r.order[candidateID] > r.order[holderID]
 }
 
 func (r *CaseFileRepository) DeleteAbandonedRuns(_ context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, deadline casefilevo.AbandonmentDeadline) error {
@@ -124,6 +127,7 @@ func (r *CaseFileRepository) DeleteAbandonedRuns(_ context.Context, tenantID ten
 		}
 		delete(r.byID, storedID)
 		delete(r.opened, storedID)
+		delete(r.order, storedID)
 	}
 	return nil
 }

@@ -9,6 +9,7 @@ import { CaseFileSummaryCards } from "@/entities/casefile/ui/casefile-summary-ca
 import { RulingsCard } from "@/entities/casefile/ui/rulings-card";
 import { AbsoluteBadge } from "@/entities/casefile/ui/absolute-badge";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
+import { NOBODY_LOOKED } from "@/entities/finding/not-looked";
 import { FindingsTable } from "@/entities/finding/ui/findings-table";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
@@ -169,7 +170,7 @@ export function CaseFileDetailPage() {
 
         {!isError && !isLoading && (
           <span className="text-sm text-muted-foreground">
-            {filteredFindings.length} finding(s)
+            {caseFile?.totalFindings === null ? NOBODY_LOOKED : `${filteredFindings.length} finding(s)`}
           </span>
         )}
       </div>
@@ -182,7 +183,7 @@ export function CaseFileDetailPage() {
             error={isError ? findingsError : undefined}
             onRetry={() => void refetch()}
           >
-            <FindingsTable findings={rows.visible} filtered={!!(severityFilter || toolFilter || fileFilter)} />
+            <FindingsTable findings={rows.visible} notMeasured={caseFile?.totalFindings === null} filtered={!!(severityFilter || toolFilter || fileFilter)} />
           </LoadGate>
           <LoadMore
             shown={rows.visible.length}

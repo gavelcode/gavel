@@ -35,7 +35,7 @@ export function ExpandedProjectCard({ projectName, latest, previous, failedRulin
           branch <span className="text-foreground">{latest.branch}</span>
         </div>
         <div>
-          {latest.absolute ? (
+          {latest.absolute || latest.totalFindings === null ? (
             <span>new findings —</span>
           ) : latest.newFindings === 0 && failedRulings.length > 0 ? null : (
             <span className={latest.newFindings > 0 ? "font-medium text-danger" : undefined}>

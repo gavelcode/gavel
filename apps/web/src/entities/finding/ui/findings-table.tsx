@@ -7,6 +7,8 @@ import {
 import type { Finding } from "../model";
 import { FindingBadge } from "./finding-badge";
 import { Spinner } from "@/shared/ui/spinner";
+import { NOBODY_LOOKED } from "../not-looked";
+import { placeOf } from "../place";
 import { EmptyState } from "@/shared/ui/empty-state";
 
 const features = tableFeatures({});
@@ -28,12 +30,7 @@ const columns = columnHelper.columns([
     header: "File",
     cell: (info) => {
       const row = info.row.original;
-      const line = row.line ? `:${row.line}` : "";
-      return (
-        <code className="text-xs">
-          {info.getValue()}{line}
-        </code>
-      );
+      return <code className="text-xs">{placeOf(info.getValue(), row.line)}</code>;
     },
   }),
   columnHelper.accessor("message", {
@@ -48,9 +45,10 @@ interface FindingsTableProps {
   findings: Finding[];
   isLoading?: boolean;
   filtered?: boolean;
+  notMeasured?: boolean;
 }
 
-export function FindingsTable({ findings, isLoading, filtered }: FindingsTableProps) {
+export function FindingsTable({ findings, isLoading, filtered, notMeasured }: FindingsTableProps) {
   const table = useTable({
     features,
     data: findings,
@@ -63,6 +61,10 @@ export function FindingsTable({ findings, isLoading, filtered }: FindingsTablePr
 
   if (findings.length === 0 && filtered) {
     return <EmptyState title="No finding matches this filter" />;
+  }
+
+  if (findings.length === 0 && notMeasured) {
+    return <EmptyState title={NOBODY_LOOKED} />;
   }
 
   if (findings.length === 0) {

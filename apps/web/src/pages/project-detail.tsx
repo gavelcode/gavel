@@ -2,6 +2,8 @@ import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as projectApi from "@/entities/project/api";
 import * as casefileApi from "@/entities/casefile/api";
+import { findingsTextOf } from "@/entities/project/findings-text";
+import { NOBODY_LOOKED } from "@/entities/finding/not-looked";
 import { placeOf } from "@/entities/finding/place";
 import * as findingApi from "@/entities/finding/api";
 import { findingStatusText } from "@/entities/finding/status-text";
@@ -144,7 +146,6 @@ export function ProjectDetailPage() {
     }));
 
   const never = project.latestVerdict === "";
-  const findingsText = project.totalFindings === null ? "Findings not measured" : `${project.totalFindings} findings`;
   const noGate = !never && project.qualityGateRules.length === 0;
   const severityCounts = project.severityCounts ?? {};
   const chartData = [
@@ -182,7 +183,7 @@ export function ProjectDetailPage() {
             {project.key} &middot; Created {timeAgo(project.createdAt)}
           </p>
           <p className="mt-1 max-w-xl text-label text-muted-foreground">
-            {never ? "Not analysed yet" : findingsText}
+            {findingsTextOf(project)}
           </p>
         </div>
 
@@ -209,7 +210,7 @@ export function ProjectDetailPage() {
               </BarChart>
             </ResponsiveContainer>
             <div className="mt-3.5 flex justify-between border-t border-border pt-3.5 text-xs text-muted-foreground">
-              <span>{never ? "—" : findingsText}</span>
+              <span>{never ? "—" : findingsTextOf(project)}</span>
             </div>
           </Card>
 
@@ -319,7 +320,7 @@ export function ProjectDetailPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-xs text-muted-foreground">
-                      {cf.totalFindings ?? "—"} findings
+                      {cf.totalFindings === null ? NOBODY_LOOKED : `${cf.totalFindings} findings`}
                     </span>
                     <VerdictBadge outcome={cf.verdictOutcome} incomplete={cf.incomplete} />
                     <AbsoluteBadge absolute={cf.absolute} />
@@ -341,7 +342,7 @@ export function ProjectDetailPage() {
             stale={findingsStale}
             onRetry={reloadFindings}
             isEmpty={findings.length === 0}
-            empty={<p className="text-xs text-muted-foreground">No findings</p>}
+            empty={<p className="text-xs text-muted-foreground">{project.totalFindings === null ? NOBODY_LOOKED : "No findings"}</p>}
           >
             <div className="divide-y divide-border">
               {findings.map((f) => (

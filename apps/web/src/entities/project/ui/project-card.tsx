@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Card } from "@/shared/ui/card";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { timeAgo } from "@/shared/lib/format";
+import { findingsTextOf } from "../findings-text";
 import type { ProjectSummary } from "../model";
 
 interface ProjectCardProps {
@@ -28,7 +29,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
         </div>
 
         <div className="mt-4 text-sm text-muted-foreground">
-          {project.totalFindings ?? "—"} findings
+          {findingsTextOf(project)}
         </div>
       </Card>
     </Link>

@@ -8,7 +8,7 @@ interface CaseFileSummaryCardsProps {
 const NOT_MEASURED = "—";
 
 export function CaseFileSummaryCards({ caseFile }: CaseFileSummaryCardsProps) {
-  const compared = !caseFile.absolute && (caseFile.verdictOutcome === "pass" || caseFile.verdictOutcome === "fail");
+  const compared = caseFile.totalFindings !== null && !caseFile.absolute && (caseFile.verdictOutcome === "pass" || caseFile.verdictOutcome === "fail");
   const counted = (value: number) => (compared ? value : NOT_MEASURED);
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">

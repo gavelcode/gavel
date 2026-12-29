@@ -18,14 +18,14 @@ func NewQuery(workspace string, opts ...QueryOption) (Query, error) {
 	if strings.TrimSpace(workspace) == "" {
 		return Query{}, fmt.Errorf("%w: workspace must not be empty", ErrInvalidQuery)
 	}
-	q := Query{workspace: workspace}
+	query := Query{workspace: workspace}
 	for _, opt := range opts {
-		opt(&q)
+		opt(&query)
 	}
-	if q.configGiven && strings.TrimSpace(q.configPath) == "" {
+	if query.configGiven && strings.TrimSpace(query.configPath) == "" {
 		return Query{}, fmt.Errorf("%w: the config path was given empty: give the path of the gavel.yaml, or leave --config out", ErrInvalidQuery)
 	}
-	return q, nil
+	return query, nil
 }
 
 type QueryOption func(*Query)

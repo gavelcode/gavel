@@ -496,7 +496,7 @@
   11.1). Another scheme, or none, is still no credential.
 
 - **An empty `role` or `tenant` that was sent is refused, not replaced by the
-  default.** `POST /users` with `"role": ""` and `POST /sessions` with
+  default.** `POST /admin/users` with `"role": ""` and `POST /sessions` with
   `"tenant": ""` are 400s that name the field; the default is for what was not
   sent.
 

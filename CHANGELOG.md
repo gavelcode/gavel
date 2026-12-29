@@ -472,6 +472,20 @@
 
 ### Server
 
+- **A request that cannot be read is told in the words of the contract.**
+  A body or a parameter of the wrong kind says the field and what was
+  expected (`key must be text`, `limit must be a whole number`, `email is not
+  a valid email`), not a Go type. The contract declares the 413 of a body over
+  1 MiB (10 MiB for casefiles, evidence, sources and pleadings of a project)
+  and the 409 of a project that belongs to another gavelspace; that text no
+  longer tells to rename the project in `gavel.yaml`.
+
+- **A name is one readable line.** The name of a project has at most 200
+  characters, and neither it nor the name of a person may hold the
+  characters that change the direction of the text. Names already stored
+  still load. `gavel-server serve` and `migrate` print the error of a wrong
+  setting, not their usage.
+
 - **The dashboard no longer answers a write or a missing file with the page.**
   Only `GET` and `HEAD` of a page fall back to `index.html`; another method is
   405 with `Allow`, a path under `/api` that no route takes is 404 with the

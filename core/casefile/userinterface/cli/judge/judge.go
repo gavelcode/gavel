@@ -129,7 +129,6 @@ func commandOf(workspace string, opts RunOptions, changed func(string) bool) (ju
 		return judgeworkspace.Command{}, errors.New("--pr-number must be a positive number")
 	}
 	options := []judgeworkspace.CommandOption{
-		judgeworkspace.WithConfig(opts.Config),
 		judgeworkspace.WithServer(opts.ServerURL, opts.ServerToken),
 		judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{
 			Number: opts.PRNumber,
@@ -169,6 +168,9 @@ func commandOf(workspace string, opts RunOptions, changed func(string) bool) (ju
 
 func givenOptions(opts RunOptions, changed func(string) bool) []judgeworkspace.CommandOption {
 	var given []judgeworkspace.CommandOption
+	if changed("config") || opts.Config != "" {
+		given = append(given, judgeworkspace.WithConfig(opts.Config))
+	}
 	if changed("project") || opts.Project != "" {
 		given = append(given, judgeworkspace.WithProject(opts.Project))
 	}

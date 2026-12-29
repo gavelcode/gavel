@@ -103,7 +103,7 @@ func (c *Command) keep(option, value string, into *string) {
 type CommandOption func(*Command)
 
 func WithConfig(path string) CommandOption {
-	return func(c *Command) { c.config = path }
+	return func(c *Command) { c.keep("config", path, &c.config) }
 }
 
 func WithProject(name string) CommandOption {

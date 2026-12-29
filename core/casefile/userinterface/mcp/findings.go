@@ -24,6 +24,7 @@ type FindingsInput struct {
 	Limit      int    `json:"limit,omitempty"      jsonschema:"Maximum findings to list in detail; the by-rule summary always counts all matches (default 100)"`
 
 	IncludeAccepted bool `json:"include_accepted,omitempty" jsonschema:"Also list the findings that are already accepted by the baseline (default: only what is new, plus how many are accepted)"`
+	given           given
 }
 
 func RegisterFindings(server *mcp.Server, cli *executor.CLI) {
@@ -37,6 +38,9 @@ func RegisterFindings(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (string, error) {
+	if err := input.given.refuse(); err != nil {
+		return "", err
+	}
 	input.Severity = strings.TrimSpace(input.Severity)
 	if input.Severity != "" {
 		if err := evidencedto.CheckSeverity(input.Severity); err != nil {

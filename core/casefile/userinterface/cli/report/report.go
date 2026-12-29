@@ -32,7 +32,7 @@ same-repo pull requests need no extra setup.`,
 		Example: `  gavel report
   gavel report --project=payments`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return run(cmd.Context(), cmd.OutOrStdout(), opts, resolveWorkspace, connect)
+			return run(cmd.Context(), cmd.OutOrStdout(), opts, cmd.Flags().Changed, resolveWorkspace, connect)
 		},
 	}
 	RegisterFlags(cmd, &opts)
@@ -46,7 +46,7 @@ func (w skippedWarning) Skipped(location string) error {
 	return err
 }
 
-func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace WorkspaceResolver, connect ReportsConnector) error {
+func run(ctx context.Context, writer io.Writer, opts Options, changed func(string) bool, resolveWorkspace WorkspaceResolver, connect ReportsConnector) error {
 	if opts.To != sinkGitHubChecks {
 		return fmt.Errorf("unsupported sink %q (only %q is supported)", opts.To, sinkGitHubChecks)
 	}
@@ -61,7 +61,11 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 		return err
 	}
 
-	cmd, err := reportchecks.NewCommand(workspace, commandOptions(opts)...)
+	cmd, err := reportchecks.NewCommand(workspace, commandOptions(opts, changed)...)
+	var empty reportchecks.EmptyOptionError
+	if errors.As(err, &empty) {
+		return fmt.Errorf("--%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", empty.Option)
+	}
 	if err != nil {
 		return err
 	}
@@ -84,12 +88,16 @@ func passedOrFailed(passed bool) string {
 	return "failed"
 }
 
-func commandOptions(opts Options) []reportchecks.CommandOption {
+func commandOptions(opts Options, changed func(string) bool) []reportchecks.CommandOption {
 	chosen := []reportchecks.CommandOption{
-		reportchecks.WithProject(opts.Project),
-		reportchecks.WithCommit(opts.Commit),
 		reportchecks.WithCheckName(opts.CheckName),
 		reportchecks.WithPullRequest(max(opts.PR, 0)),
+	}
+	if changed("project") || opts.Project != "" {
+		chosen = append(chosen, reportchecks.WithProject(opts.Project))
+	}
+	if changed("commit") || opts.Commit != "" {
+		chosen = append(chosen, reportchecks.WithCommit(opts.Commit))
 	}
 	if opts.NewOnly {
 		chosen = append(chosen, reportchecks.OnlyNew())

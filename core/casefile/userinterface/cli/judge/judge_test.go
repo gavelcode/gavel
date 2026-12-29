@@ -2466,6 +2466,16 @@ func TestRun_APullRequestNumberWithoutAServerIsANoteThatItWasNotFiledAndNoWarnin
 	assert.Empty(t, logged.String())
 }
 
+func TestRun_AConfigGivenEmptyIsRefusedNotReadAsTheDefault(t *testing.T) {
+	proj := newProject(t, "web", "//apps/web/...")
+	var logged bytes.Buffer
+
+	err := runLocalLogging(t, proj, &logged, "--config", "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--config was given empty")
+}
+
 func TestRun_AnIncompletePullRequestIsRefusedBeforeJudgingAndNamesTheFlag(t *testing.T) {
 	cases := map[string]struct {
 		args []string

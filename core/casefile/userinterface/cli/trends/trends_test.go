@@ -916,3 +916,21 @@ func (e refusedWithError) Error() string           { return "status 403: " + e.r
 func (e refusedWithError) Is(target error) bool    { return target == listserverruns.ErrForbidden }
 func (e refusedWithError) Reason() string          { return e.reason }
 func (e refusedWithError) MissingPermission() bool { return e.missing }
+
+func TestNewCommand_AnOptionGivenEmptyIsRefusedNotReadAsTheDefault(t *testing.T) {
+	cases := map[string][]string{
+		"--branch":  {"--project", "core", "--branch", ""},
+		"--project": {"--project", ""},
+	}
+	for flag, args := range cases {
+		t.Run(flag, func(t *testing.T) {
+			cmd := trends.NewCommand(echoServers{}, unusedConnector)
+			cmd.SetArgs(append(args, "--server", "http://localhost:8080", "--token", "tok"))
+
+			err := cmd.Execute()
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), flag+" was given empty")
+		})
+	}
+}

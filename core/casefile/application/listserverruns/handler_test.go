@@ -306,3 +306,12 @@ func (e refusedWithError) Is(target error) bool    { return target == listserver
 func (e refusedWithError) Status() int             { return 403 }
 func (e refusedWithError) Reason() string          { return e.reason }
 func (e refusedWithError) MissingPermission() bool { return e.missing }
+
+func TestNewQuery_ABranchGivenEmptyIsRefusedAndNamed(t *testing.T) {
+	_, err := listserverruns.NewQuery("core", 10, listserverruns.WithBranch(" "))
+
+	var empty listserverruns.EmptyOptionError
+	require.True(t, errors.As(err, &empty))
+	assert.Equal(t, "branch", empty.Option)
+	assert.ErrorIs(t, err, listserverruns.ErrInvalidQuery)
+}

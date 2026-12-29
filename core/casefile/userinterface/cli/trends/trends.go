@@ -106,8 +106,15 @@ file. Put the token in GAVEL_TOKEN: do not write it in a file that is committed.
 }
 
 func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, connect RunsConnector) error {
+	changed := cmd.Flags().Changed
+	if changed("project") && strings.TrimSpace(opts.Project) == "" {
+		return emptyOption("project")
+	}
 	if opts.Project == "" {
 		return fmt.Errorf("--project is required")
+	}
+	if changed("branch") && strings.TrimSpace(opts.Branch) == "" {
+		return emptyOption("branch")
 	}
 	if opts.Branch != "" && opts.AllBranches {
 		return fmt.Errorf("--branch and --all-branches cannot be used together")
@@ -316,4 +323,8 @@ func timeAgo(t time.Time) string {
 	default:
 		return fmt.Sprintf("%dd ago", int(dur.Hours()/hoursPerDay))
 	}
+}
+
+func emptyOption(name string) error {
+	return fmt.Errorf("--%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", name)
 }

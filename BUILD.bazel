@@ -6,6 +6,7 @@ load("@gazelle//:def.bzl", "gazelle")
 gazelle(name = "gazelle")
 
 exports_files([
+    ".gavel/architecture.yml",
     ".gavel/gavel.yaml",
     "MODULE.bazel",
     "go.mod",

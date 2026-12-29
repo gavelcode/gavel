@@ -15,6 +15,8 @@ type profile struct {
 	function     *regexp.Regexp
 	signature    *regexp.Regexp
 	starComment  bool
+
+	apostropheIsCharacter bool
 }
 
 var (
@@ -37,8 +39,8 @@ var (
 	scriptProfile = profile{
 		lineComment:  []string{"//"},
 		blockComment: true,
-		skipped:      regexp.MustCompile(`^import\b|^[|&]\s|^((export|declare)\s+)*type\s+\w+(<.*>)?\s*=|^export\s+(\*|\{[^}]*\})\s+from\b|^((export|default|declare|abstract)\s+)*class\b`),
-		statement:    regexp.MustCompile(`^import\b|^((export|declare)\s+)*type\s+\w+(<.*>)?\s*=|^export\s+(\*|\{[^}]*\})\s+from\b`),
+		skipped:      regexp.MustCompile(`^import\s+["'{*\w$]|^[|&]\s|^((export|declare)\s+)*type\s+\w+(<.*>)?\s*=|^export\s+(\*|\{[^}]*\})\s+from\b|^((export|default|declare|abstract)\s+)*class\b`),
+		statement:    regexp.MustCompile(`^import\s+["'{*\w$]|^((export|declare)\s+)*type\s+\w+(<.*>)?\s*=|^export\s+(\*|\{[^}]*\})\s+from\b`),
 		typeBlock:    regexp.MustCompile(`^((export|declare)\s+)*(interface|enum|type\s+\w+\s*=\s*\{)`),
 		function:     regexp.MustCompile(`\bfunction\b|=>|^(async\s+|static\s+|public\s+|private\s+|protected\s+)*\w+\s*\([^)]*\)\s*(:\s*[\w<>\[\]|. ]+)?\s*\{$`),
 		signature:    regexp.MustCompile(`^(async\s+|static\s+|public\s+|private\s+|protected\s+)*\w+\s*\([^)]*\)\s*(:\s*[\w<>\[\]|. ]+)?\s*$`),
@@ -51,21 +53,45 @@ var (
 		statement:    regexp.MustCompile(`^(pub(\([^)]*\))?\s+)?(use|type)\b|^extern\s+crate\b`),
 		typeBlock:    regexp.MustCompile(`^(pub(\([^)]*\))?\s+)?(struct|enum|trait|union)\b`),
 		function:     regexp.MustCompile(`\bfn\s`),
+
+		apostropheIsCharacter: true,
 	}
 )
 
 func approximateExecutableLines(rules profile, content []byte) map[int]bool {
 	source := strings.Split(string(content), "\n")
+	notSkipped := make(map[int]bool)
+	for {
+		candidates, unclosed := scanSource(rules, source, notSkipped)
+		if unclosed < 0 {
+			return candidates
+		}
+		notSkipped[unclosed] = true
+	}
+}
+
+func scanSource(rules profile, source []string, notSkipped map[int]bool) (map[int]bool, int) {
 	candidates := make(map[int]bool)
 	definesFunction := false
 	inBlockComment := false
 	inTripleQuote := ""
-	skipDepth := 0
+	typeDepth, statementDepth := 0, 0
+	openAt := -1
 	previous := ""
 	for index, raw := range source {
 		line := strings.TrimSpace(raw)
-		if skipDepth > 0 {
-			skipDepth += openBrackets(line)
+		if typeDepth > 0 {
+			typeDepth += bracketsOpenedBy(rules, line, true)
+			if typeDepth <= 0 {
+				typeDepth, openAt = 0, -1
+			}
+			continue
+		}
+		if statementDepth > 0 {
+			statementDepth += bracketsOpenedBy(rules, line, false)
+			if statementDepth <= 0 {
+				statementDepth, openAt = 0, -1
+			}
 			continue
 		}
 		if inBlockComment {
@@ -93,16 +119,22 @@ func approximateExecutableLines(rules profile, content []byte) map[int]bool {
 				continue
 			}
 		}
-		if rules.typeBlock != nil && rules.typeBlock.MatchString(line) {
-			skipDepth = strings.Count(line, "{") - strings.Count(line, "}")
+		if rules.typeBlock != nil && rules.typeBlock.MatchString(line) && !notSkipped[index] {
+			typeDepth = max(bracketsOpenedBy(rules, line, true), 0)
+			if typeDepth > 0 {
+				openAt = index
+			}
 			continue
 		}
 		if line == "{" && rules.signature != nil && rules.signature.MatchString(previous) {
 			definesFunction = true
 		}
-		if rules.skipped.MatchString(line) {
+		if rules.skipped.MatchString(line) && !notSkipped[index] {
 			if rules.statement != nil && rules.statement.MatchString(line) {
-				skipDepth = max(openBrackets(line), 0)
+				statementDepth = max(bracketsOpenedBy(rules, line, false), 0)
+				if statementDepth > 0 {
+					openAt = index
+				}
 			}
 			continue
 		}
@@ -115,10 +147,13 @@ func approximateExecutableLines(rules profile, content []byte) map[int]bool {
 		previous = line
 		candidates[index+1] = true
 	}
-	if !definesFunction {
-		return nil
+	if openAt >= 0 {
+		return nil, openAt
 	}
-	return candidates
+	if !definesFunction {
+		return nil, -1
+	}
+	return candidates, -1
 }
 
 func startsComment(rules profile, line string) bool {
@@ -143,7 +178,59 @@ func isOnlyPunctuation(line string) bool {
 	return strings.Trim(line, "{}()[];,") == ""
 }
 
-func openBrackets(line string) int {
-	return strings.Count(line, "{") + strings.Count(line, "(") + strings.Count(line, "[") -
-		strings.Count(line, "}") - strings.Count(line, ")") - strings.Count(line, "]")
+func bracketsOpenedBy(rules profile, line string, bracesOnly bool) int {
+	opened := 0
+	text := []rune(line)
+	for index := 0; index < len(text); index++ {
+		switch char := text[index]; {
+		case char == '"' || char == '`' || (char == '\'' && !rules.apostropheIsCharacter):
+			index = endOfString(text, index)
+		case char == '\'':
+			index = endOfCharacter(text, index)
+		case startsCommentAt(rules, text, index):
+			return opened
+		case char == '{':
+			opened++
+		case char == '}':
+			opened--
+		case !bracesOnly && (char == '(' || char == '['):
+			opened++
+		case !bracesOnly && (char == ')' || char == ']'):
+			opened--
+		}
+	}
+	return opened
+}
+
+func endOfString(text []rune, start int) int {
+	quote := text[start]
+	for index := start + 1; index < len(text); index++ {
+		switch text[index] {
+		case '\\':
+			index++
+		case quote:
+			return index
+		}
+	}
+	return len(text)
+}
+
+func endOfCharacter(text []rune, start int) int {
+	if start+2 < len(text) && text[start+1] != '\\' && text[start+2] == '\'' {
+		return start + 2
+	}
+	if start+3 < len(text) && text[start+1] == '\\' && text[start+3] == '\'' {
+		return start + 3
+	}
+	return start
+}
+
+func startsCommentAt(rules profile, text []rune, index int) bool {
+	rest := string(text[index:])
+	for _, prefix := range rules.lineComment {
+		if strings.HasPrefix(rest, prefix) {
+			return true
+		}
+	}
+	return rules.blockComment && strings.HasPrefix(rest, "/*")
 }

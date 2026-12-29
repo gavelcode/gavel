@@ -440,3 +440,32 @@ func TestAnImportOfSeveralLinesAndATypeAliasAreNotCodeWithoutCoverage(t *testing
 		})
 	}
 }
+
+func TestWhatIsSkippedAsAnImportOrAliasNeverHidesCode(t *testing.T) {
+	cases := map[string]struct {
+		name   string
+		source string
+		want   []int
+	}{
+		"a bracket in a comment after a typescript import":     {"a/apply.ts", "import x from \"./x\" // (\nexport function apply(): number {\n  return x()\n}\n", []int{2, 3}},
+		"a bracket in a comment after a python import":         {"a/apply.py", "import os  # (\n\n\ndef apply():\n    return os.getcwd()\n", []int{4, 5}},
+		"a bracket in a comment after a rust use":              {"a/apply.rs", "use std::fmt; // (\n\nfn apply() -> i32 {\n    1\n}\n", []int{3, 4}},
+		"a bracket in a string of a type alias":                {"a/apply.ts", "type A = \")\" | {\n  x: number\n}\nexport function apply(): number {\n  return 1\n}\n", []int{4, 5}},
+		"a closing bracket in a string of a python alias":      {"a/apply.py", "type A = \")\"\n\n\ndef apply():\n    return 1\n", []int{4, 5}},
+		"a dynamic import is code":                             {"a/load.ts", "function load() {\n  import(\"./x\").then(run)\n}\n", []int{1, 2}},
+		"import.meta is code":                                  {"a/env.ts", "function env() {\n  import.meta.hot?.accept()\n}\n", []int{1, 2}},
+		"an import that never closes skips nothing":            {"a/apply.ts", "import {\nexport function apply(): number {\n  return 1\n}\n", []int{1, 2, 3}},
+		"a python import that never closes skips nothing":      {"a/apply.py", "from x import (\n\n\ndef apply():\n    return 1\n", []int{1, 4, 5}},
+		"a rust use that never closes skips nothing":           {"a/apply.rs", "use a::{\nfn apply() -> i32 {\n    1\n}\n", []int{1, 2, 3}},
+		"a type block counts braces only":                      {"a/apply.ts", "interface A {\n  f(x: (number): void\n}\nexport function apply(): number {\n  return 1\n}\n", []int{4, 5}},
+		"a bracket in a string inside a type block is ignored": {"a/apply.ts", "interface A {\n  x: \"}\"\n}\nexport function apply(): number {\n  return 1\n}\n", []int{4, 5}},
+		"a char of a rust use line is not a bracket":           {"a/apply.rs", "use a::b; // '('\nfn apply() -> char {\n    '('\n}\n", []int{2, 3}},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := executableLinesOf(t, scenario.name, scenario.source, lines(1, 12))
+
+			assert.Equal(t, scenario.want, got)
+		})
+	}
+}

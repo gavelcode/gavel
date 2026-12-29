@@ -124,7 +124,8 @@ func newTestFixtureBuilt(
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
 		CreateUser:     createuser.NewHandler(authenticationtest.Members(tenantRepo, userRepo), unfinishedmember.NewFinder(authenticationtest.Members(tenantRepo, userRepo)), temporarypassword.NewGiver(authenticationtest.Members(tenantRepo, userRepo), givenCredentialsOf(credentials), sessionRepo, hasher)),
-		Cookie:         auth.SessionCookie{Name: "session", TTL: 24 * time.Hour},
+		Cookie:         auth.SessionCookie{Name: "session"},
+		SessionTTL:     24 * time.Hour,
 		DefaultTenant:  testTenantSlug,
 		Now:            nowFunc,
 	})
@@ -665,6 +666,24 @@ func TestCreateSession_VisitSetsCookie(t *testing.T) {
 		}
 	}
 	assert.True(t, found, "expected session cookie to be set")
+}
+
+func TestCreateSession_CookieEndsWhenTheSessionEnds(t *testing.T) {
+	fix := newTestFixture(t)
+
+	resp, err := fix.handler.CreateSession(context.Background(), gen.CreateSessionRequestObject{
+		Body: &gen.LoginRequest{
+			Email:    openapi_types.Email("test@example.com"),
+			Password: "password123",
+		},
+	})
+	require.NoError(t, err)
+
+	rec := httptest.NewRecorder()
+	require.NoError(t, resp.VisitCreateSessionResponse(rec))
+	cookies := rec.Result().Cookies()
+	require.Len(t, cookies, 1)
+	assert.True(t, fixedNow.Add(24*time.Hour).Equal(cookies[0].Expires), "cookie expires at %s", cookies[0].Expires)
 }
 
 func TestDeleteCurrentSession_VisitClearsCookie(t *testing.T) {

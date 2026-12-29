@@ -264,7 +264,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentialRepo, sessionRepo, tokenRepo, logger))
 	people := newPeopleUseCases(dbConn, members, credentialRepo, sessionRepo, tokenRepo, hasher, listTokensH)
 
-	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies, TTL: cfg.SessionTTL}
+	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies}
 	authMw := auth.NewMiddleware(resolveH, cookie, time.Now, logger, authenticationv1.PasswordChangeGate{})
 
 	coreProjectRepo := projectpostgres.NewRepository(dbConn)
@@ -363,6 +363,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			ListUserTokens:   people.listTokens,
 			RevokeUserTokens: people.revokeTokens,
 			Cookie:           cookie,
+			SessionTTL:       cfg.SessionTTL,
 			DefaultTenant:    bootstrap.DefaultTenantSlug,
 			Now:              time.Now,
 		}),

@@ -34,6 +34,7 @@ type Deps struct {
 	ListUserTokens   *listtokens.Handler
 	RevokeUserTokens *revokealltokens.Handler
 	Cookie           auth.SessionCookie
+	SessionTTL       time.Duration
 	DefaultTenant    string
 	Now              func() time.Time
 }
@@ -64,7 +65,7 @@ func (h *Handler) CreateSession(ctx context.Context, req gen.CreateSessionReques
 		string(req.Body.Email),
 		req.Body.Password,
 		now,
-		h.deps.Cookie.TTL,
+		h.deps.SessionTTL,
 	)
 	if err != nil {
 		return gen.CreateSession400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
@@ -79,9 +80,10 @@ func (h *Handler) CreateSession(ctx context.Context, req gen.CreateSessionReques
 	}
 
 	return sessionCreated{
-		me:     meFromLogin(res),
-		cookie: h.deps.Cookie,
-		token:  res.SessionToken,
+		me:      meFromLogin(res),
+		cookie:  h.deps.Cookie,
+		token:   res.SessionToken,
+		expires: res.SessionExpiresAt,
 	}, nil
 }
 

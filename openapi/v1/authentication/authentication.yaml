@@ -33,6 +33,12 @@ paths:
           description: Session deleted. Clears the `gavel_session` cookie.
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          description: The caller holds an API token, which has no session. Revoke the token with `DELETE /me/tokens/{id}`.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
 
   /me:
     get:

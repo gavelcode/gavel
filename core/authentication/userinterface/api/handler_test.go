@@ -244,6 +244,19 @@ func TestDeleteCurrentSession_Returns204(t *testing.T) {
 	assert.NotNil(t, resp)
 }
 
+func TestDeleteCurrentSessionRefusesAnAPITokenAndSaysHowToRevokeIt(t *testing.T) {
+	fix := newTestFixture(t)
+	ctx := auth.WithPrincipal(context.Background(), &auth.Principal{UserID: fix.userID, TenantID: fix.tenantID, ViaAPIToken: true})
+
+	resp, err := fix.handler.DeleteCurrentSession(ctx, gen.DeleteCurrentSessionRequestObject{})
+
+	require.NoError(t, err)
+	refused, ok := resp.(gen.DeleteCurrentSession403JSONResponse)
+	require.True(t, ok, "expected 403, got %T", resp)
+	assert.Contains(t, refused.Title, "has no session")
+	assert.Contains(t, refused.Title, "DELETE /me/tokens/{id}")
+}
+
 func TestChangeMyPassword_NoPrincipalReturns401(t *testing.T) {
 	fix := newTestFixture(t)
 

@@ -6374,6 +6374,20 @@ func (response DeleteCurrentSession401JSONResponse) VisitDeleteCurrentSessionRes
 	return err
 }
 
+type DeleteCurrentSession403JSONResponse Problem
+
+func (response DeleteCurrentSession403JSONResponse) VisitDeleteCurrentSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type StrictServerInterface interface {
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
 	CreateUser(ctx context.Context, request CreateUserRequestObject) (CreateUserResponseObject, error)

@@ -116,6 +116,9 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 	var found sortedFindings
 	var violations packageViolations
 	for _, project := range resp.Projects {
+		if !project.judged() {
+			continue
+		}
 		target := project.TargetFile
 		if target == "" {
 			target = path.Clean(filepath.ToSlash(input.File))

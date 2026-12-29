@@ -162,7 +162,14 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 	anythingNew := false
 	incomplete := false
 	var failedRules []failedRule
+	var notJudged []string
 	for _, proj := range resp.Projects {
+		if !proj.judged() {
+			fmt.Fprintf(&builder, "## %s — %s\n\n", proj.Name, verdictNotJudged)
+			writeNotes(&builder, proj.Name, proj.Notes)
+			notJudged = append(notJudged, proj.Name)
+			continue
+		}
 		icon := verdictPass
 		if !finalize.Approves(proj.Verdict) {
 			icon = verdictFail
@@ -215,7 +222,10 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 		builder.WriteString("\n")
 	}
 
-	failed := anyUnapproved(resp.Projects)
+	if len(notJudged) > 0 {
+		fmt.Fprintf(&builder, "%s %s not judged: solve that first (the notes above say why); until then there is no verdict on %s and the work is not finished.\n", strings.Join(notJudged, ", "), wasOrWere(len(notJudged)), pronounFor(len(notJudged)))
+	}
+	failed := anyUnapproved(judgedOnly(resp.Projects))
 	if failed {
 		builder.WriteString(failedGateAdvice(anythingNew, failedRules, len(resp.Projects) > 1))
 	}
@@ -226,15 +236,36 @@ func formatJudgeOutput(outcome executor.Outcome) (string, error) {
 	return builder.String(), nil
 }
 
+func wasOrWere(count int) string {
+	if count > 1 {
+		return "were"
+	}
+	return "was"
+}
+
+func pronounFor(count int) string {
+	if count > 1 {
+		return "them"
+	}
+	return "it"
+}
+
+func judgedOnly(projects []judgeProject) []judgeProject {
+	return slices.DeleteFunc(slices.Clone(projects), func(proj judgeProject) bool { return !proj.judged() })
+}
+
 func anyUnapproved(projects []judgeProject) bool {
 	return slices.ContainsFunc(projects, func(proj judgeProject) bool { return !finalize.Approves(proj.Verdict) })
 }
 
 type judgement struct {
+	NotJudged string `json:"not_judged,omitempty"`
 	JudgedBy  string `json:"judged_by,omitempty"`
 	GateFrom  string `json:"gate_from,omitempty"`
 	ServerURL string `json:"server_url,omitempty"`
 }
+
+func (proj judgement) judged() bool { return proj.NotJudged == "" }
 
 func judgedAgainst(proj judgement) string {
 	switch {

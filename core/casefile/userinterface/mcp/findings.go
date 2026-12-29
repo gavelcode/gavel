@@ -76,6 +76,12 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		if len(unlooked) == len(resp.Projects) && hasNotes {
 			return notes, nil
 		}
+		if judged := judgedNames(resp); len(judged) < len(resp.Projects) {
+			if len(judged) == 0 {
+				return notes, nil
+			}
+			return notes + "No findings in " + strings.Join(judged, ", ") + ".\n", nil
+		}
 		return notes + "No findings.", nil
 	}
 	if len(found.fresh) == 0 && !input.IncludeAccepted {
@@ -99,6 +105,16 @@ func projectsNobodyLooked(resp lintResponse) []string {
 	var names []string
 	for _, project := range resp.Projects {
 		if project.nobodyLooked() {
+			names = append(names, project.Name)
+		}
+	}
+	return names
+}
+
+func judgedNames(resp lintResponse) []string {
+	var names []string
+	for _, project := range resp.Projects {
+		if project.judged() {
 			names = append(names, project.Name)
 		}
 	}

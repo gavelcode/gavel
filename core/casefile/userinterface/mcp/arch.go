@@ -74,7 +74,12 @@ func formatArchOutput(output []byte, includeAccepted bool) (string, error) {
 	totalNew, totalAccepted := 0, 0
 	var skipped strings.Builder
 	var evaluated []string
+	notJudged := false
 	for _, proj := range resp.Projects {
+		if !proj.judged() {
+			notJudged = true
+			continue
+		}
 		totalNew += proj.Newness.NewViolations
 		totalAccepted += proj.Newness.AcceptedViolations
 		if unanswered, skippedProject := architectureUnanswered(proj); skippedProject {
@@ -96,15 +101,16 @@ func formatArchOutput(output []byte, includeAccepted bool) (string, error) {
 			clean = fmt.Sprintf("No new architecture violations (%d already accepted).", totalAccepted)
 			reported = "No new architecture violation was reported by "
 		}
+		left := skipped.Len() > 0 || notJudged
 		switch {
-		case skipped.Len() == 0 && incomplete:
-			return notice + reported + "the part of the analysis that ran.\n", nil
-		case skipped.Len() == 0 && includeAccepted && totalAccepted > 0:
-			return notice + strings.TrimSuffix(clean, ".") + ":\n\n" + acceptedViolationsBlock(resp), nil
-		case skipped.Len() == 0:
-			return notice + clean, nil
 		case len(evaluated) == 0:
 			return notice, nil
+		case !left && incomplete:
+			return notice + reported + "the part of the analysis that ran.\n", nil
+		case !left && includeAccepted && totalAccepted > 0:
+			return notice + strings.TrimSuffix(clean, ".") + ":\n\n" + acceptedViolationsBlock(resp), nil
+		case !left:
+			return notice + clean, nil
 		}
 		return notice + reported + strings.Join(evaluated, ", ") + ".\n", nil
 	}

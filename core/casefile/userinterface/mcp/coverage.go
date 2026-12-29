@@ -19,6 +19,7 @@ import (
 const (
 	verdictPass         = "PASS"
 	verdictNotEvaluated = "NOT EVALUATED"
+	verdictNotJudged    = "NOT JUDGED"
 	verdictFail         = "FAIL"
 	statusNew           = "new"
 	statusNewLabel      = "NEW"
@@ -107,6 +108,10 @@ func formatCoverageDiff(resp judgeResponse, files []string) string {
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
 		writeNotes(&builder, proj.Name, proj.Notes)
+		if !proj.judged() {
+			builder.WriteString("\n")
+			continue
+		}
 		if line := judgedAgainst(proj.judgement); line != "" {
 			builder.WriteString(line + "\n")
 		}
@@ -215,6 +220,10 @@ func formatCoverage(resp judgeResponse, files []string) string {
 	for _, proj := range resp.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
 		writeNotes(&builder, proj.Name, proj.Notes)
+		if !proj.judged() {
+			builder.WriteString("\n")
+			continue
+		}
 		builder.WriteString(coverageLine(proj))
 		for _, ruling := range proj.Rulings {
 			if strings.Contains(ruling.Subtype, "coverage") {

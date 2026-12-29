@@ -59,11 +59,11 @@ func verifyFiles(workspacePath string) []string {
 		}
 	}
 
-	if err := verifyIncludeLine(workspacePath, ".bazelrc", bazelrcInclude); err != nil {
+	if err := verifyIncludeLine(workspacePath, ".bazelrc", bazelrcInclude, importsGavelBazelrc); err != nil {
 		issues = append(issues, err.Error())
 	}
 
-	if err := verifyIncludeLine(workspacePath, "MODULE.bazel", moduleInclude); err != nil {
+	if err := verifyIncludeLine(workspacePath, "MODULE.bazel", moduleInclude, includesLine(moduleInclude)); err != nil {
 		issues = append(issues, err.Error())
 	}
 
@@ -242,7 +242,7 @@ func filesOf(files []string) string {
 	return strings.Join(distinct[:len(distinct)-1], ", ") + " and " + distinct[len(distinct)-1]
 }
 
-func verifyIncludeLine(root, filename, line string) error {
+func verifyIncludeLine(root, filename, line string, present func(string) bool) error {
 	path := filepath.Join(root, filename)
 	existing, err := os.ReadFile(path)
 	if err != nil {
@@ -252,7 +252,7 @@ func verifyIncludeLine(root, filename, line string) error {
 		return fmt.Errorf("read %s: %w", filename, err)
 	}
 
-	if !hasLine(string(existing), line) {
+	if !present(string(existing)) {
 		return fmt.Errorf("%s missing: %s", filename, line)
 	}
 	return nil

@@ -26,34 +26,18 @@ func registryIn(root, path, url string, visited map[string]bool) bool {
 	if err != nil {
 		return false
 	}
-	for _, line := range strings.Split(joinContinuedLines(string(data)), "\n") {
-		fields := strings.Fields(line)
-		if comment := indexOfComment(fields); comment >= 0 {
-			fields = fields[:comment]
-		}
-		if len(fields) < 2 {
-			continue
-		}
-		switch {
-		case fields[0] == "import" || fields[0] == "try-import":
-			imported := strings.ReplaceAll(fields[1], "%workspace%", root)
-			if registryIn(root, imported, url, visited) {
+	for _, fields := range bazelrcCommands(string(data)) {
+		if imported, found := importedFile(fields); found {
+			if registryIn(root, strings.ReplaceAll(imported, "%workspace%", root), url, visited) {
 				return true
 			}
-		case isRegistryCommand(fields[0]) && registryFlagIn(fields[1:], url):
+			continue
+		}
+		if len(fields) >= 2 && isRegistryCommand(fields[0]) && registryFlagIn(fields[1:], url) {
 			return true
 		}
 	}
 	return false
-}
-
-func indexOfComment(fields []string) int {
-	for index, field := range fields {
-		if strings.HasPrefix(field, "#") {
-			return index
-		}
-	}
-	return -1
 }
 
 func isRegistryCommand(command string) bool {

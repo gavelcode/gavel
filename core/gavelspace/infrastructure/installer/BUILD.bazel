@@ -5,6 +5,7 @@ package(default_visibility = ["//visibility:public"])
 go_library(
     name = "installer",
     srcs = [
+        "bazelrc.go",
         "install.go",
         "installer.go",
         "lines.go",

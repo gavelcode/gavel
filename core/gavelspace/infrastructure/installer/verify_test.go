@@ -409,3 +409,38 @@ func TestModulesAtAnotherVersion_AndVerifyByHandAgreeOnWhatIsAtAnotherVersion(t 
 	require.Len(t, issues, 1)
 	assert.Contains(t, issues[0], "gavel_tools is at 0.8.0")
 }
+
+var bazelrcSpellings = []string{
+	"try-import %workspace%/.gavel/gavel.bazelrc",
+	"import %workspace%/.gavel/gavel.bazelrc",
+	"try-import   %workspace%/.gavel/gavel.bazelrc",
+	"import\t%workspace%/.gavel/gavel.bazelrc",
+	"  import %workspace%/.gavel/gavel.bazelrc  # gavel",
+}
+
+func bazelrcWithRegistries(importLine string) string {
+	return "common --registry=https://bcr.bazel.build\ncommon --registry=https://raw.githubusercontent.com/gavelcode/registry/main/\n" + importLine + "\n"
+}
+
+func TestVerifyStructure_AnImportOrATryImportOfTheGavelBazelrcWithAnySpacesIsThere(t *testing.T) {
+	for _, spelling := range bazelrcSpellings {
+		root := installedWorkspace(t, consumerModule, "go")
+		write(t, root, ".bazelrc", bazelrcWithRegistries(spelling))
+
+		assert.Empty(t, verify(t, root, allOf("go")), spelling)
+	}
+}
+
+func TestInstall_AnImportOrATryImportOfTheGavelBazelrcWithAnySpacesIsNotAddedAgain(t *testing.T) {
+	for _, spelling := range bazelrcSpellings {
+		root := installedWorkspace(t, consumerModule, "go")
+		original := bazelrcWithRegistries(spelling)
+		write(t, root, ".bazelrc", original)
+
+		modified, err := installer.NewInstaller().Install(root, allOf("go"))
+
+		require.NoError(t, err)
+		assert.Equal(t, original, readRaw(t, filepath.Join(root, ".bazelrc")), spelling)
+		assert.False(t, modified[".bazelrc"], spelling)
+	}
+}

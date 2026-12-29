@@ -142,8 +142,12 @@ func run(cmd *cobra.Command, opts Options, servers listserverruns.Servers, conne
 		if errors.As(err, &urlErr) {
 			return fmt.Errorf("could not reach Gavel server at %s (is it running?): %w", server.Address, err)
 		}
-		if errors.Is(err, listserverruns.ErrForbidden) {
-			return fmt.Errorf("the token needs the read scope to fetch trends: create a token with the read scope (an administrator token also reads) and set it in GAVEL_TOKEN: %w", err)
+		var refused listserverruns.RefusedError
+		if errors.As(err, &refused) {
+			if refused.LacksPermission() {
+				return fmt.Errorf("the server refused to give the trends (%s): create a token with the read scope (an administrator token also reads) and set it in GAVEL_TOKEN: %w", refused.Reason(), err)
+			}
+			return fmt.Errorf("the server refused to give the trends: %s: %w", refused.Reason(), err)
 		}
 		var noBranch listserverruns.NoDefaultBranchError
 		if errors.As(err, &noBranch) {

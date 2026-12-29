@@ -188,7 +188,7 @@ func TestTrends_ServerUnreachableGivesActionableError(t *testing.T) {
 }
 
 func TestTrends_AForbiddenAnswerSaysTheTokenNeedsTheReadScope(t *testing.T) {
-	connect := connectorOver(&fakeFinder{defaultBranch: "main", err: fmt.Errorf("list project casefiles: status 403: %w", listserverruns.ErrForbidden)})
+	connect := connectorOver(&fakeFinder{defaultBranch: "main", err: fmt.Errorf("list project casefiles: status 403: Forbidden: this token may not read the casefiles of a project: it has no read scope: %w", listserverruns.ErrForbidden)})
 	cmd := trends.NewCommand(echoServers{}, connect)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
@@ -197,7 +197,22 @@ func TestTrends_AForbiddenAnswerSaysTheTokenNeedsTheReadScope(t *testing.T) {
 	err := cmd.Execute()
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "the token needs the read scope")
+	assert.Contains(t, err.Error(), "create a token with the read scope")
+	assert.ErrorIs(t, err, listserverruns.ErrForbidden)
+}
+
+func TestTrends_ARefusalThatIsNotAMissingScopeSaysWhatTheServerSaidAndNotTheScope(t *testing.T) {
+	connect := connectorOver(&fakeFinder{defaultBranch: "main", err: fmt.Errorf("list project casefiles: status 403: Forbidden: the password must be changed before anything else: %w", listserverruns.ErrForbidden)})
+	cmd := trends.NewCommand(echoServers{}, connect)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the password must be changed before anything else")
+	assert.NotContains(t, err.Error(), "read scope")
 	assert.ErrorIs(t, err, listserverruns.ErrForbidden)
 }
 

@@ -39,7 +39,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	if branch == "" && !query.AllBranches() {
 		defaultBranch, err := h.finder.DefaultBranch(ctx, project)
 		if err != nil {
-			return Result{}, fmt.Errorf("find the default branch of project %s: %w", project, err)
+			return Result{}, fmt.Errorf("find the default branch of project %s: %w", project, refusedBy(err))
 		}
 		if defaultBranch == "" {
 			return Result{}, NoDefaultBranchError{Project: project}
@@ -48,7 +48,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 	runs, err := h.finder.ListRuns(ctx, project, branch, query.Limit())
 	if err != nil {
-		return Result{}, fmt.Errorf("list runs: %w", err)
+		return Result{}, fmt.Errorf("list runs: %w", refusedBy(err))
 	}
 	return Result{Branch: branch, AllBranches: query.AllBranches(), Runs: runs, Trend: trendOf(runs)}, nil
 }

@@ -127,7 +127,7 @@ func (h *Handler) judge(ctx context.Context, run finalization, cmd Command) (Res
 
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
-		Verdict:    toVerdictView(decided.verdict),
+		Verdict:    toVerdictView(decided.verdict, run.caseFile.IsAbsolute()),
 		Counters:   counters,
 		Delta:      delta,
 		Events:     decided.events,
@@ -145,7 +145,7 @@ func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verd
 	found, compared := run.caseFile.Changes()
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
-		Verdict:    toVerdictView(stored),
+		Verdict:    toVerdictView(stored, run.caseFile.IsAbsolute()),
 		Counters:   buildCounters(percent, measured, len(observed.Fingerprints()), found, compared),
 		Delta:      deltaFromChanges(found, compared),
 	}, nil

@@ -264,7 +264,7 @@ commands:
                             type: string
                           failed_for_what_is_new:
                             type: bool
-                            description: True when the rule failed because of what is new, that is, a count of new findings or new architecture violations is over its limit, so fixing what is new moves it toward passing. False when it passed, when it failed for something else (a minimum of resolved findings, no evidence, coverage, tests, tool execution, license) and for any rule the gate does not know. When the quality gate is the server's, the server says it for each ruling; an answer from a server that predates it is read as true for a failed rule of a kind that counts what is new.
+                            description: True when the rule failed because of what is new, that is, a count of new findings or new architecture violations is over its limit, so fixing what is new moves it toward passing. False when it passed, always in an --absolute run (it judges every finding, so nothing is new), when it failed for something else (a minimum of resolved findings, no evidence, coverage, tests, tool execution, license) and for any rule the gate does not know. When the quality gate is the server's, the server says it for each ruling; an answer from a server that predates it is read as true for a failed rule of a kind that counts what is new.
                     findings:
                       type: array
                       items:

@@ -75,7 +75,7 @@ func judgedByServer(compared ProjectResult, judgement sendtoserver.Judgement, op
 	compared.Verdict = judgement.Verdict.Outcome
 	compared.Rulings = make([]finalize.RulingView, 0, len(judgement.Verdict.Rulings))
 	for _, ruling := range judgement.Verdict.Rulings {
-		compared.Rulings = append(compared.Rulings, finalize.RulingView{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: ruling.State, FailedForWhatIsNew: failedForWhatIsNew(ruling)})
+		compared.Rulings = append(compared.Rulings, finalize.RulingView{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: ruling.State, FailedForWhatIsNew: !opts.Absolute && failedForWhatIsNew(ruling)})
 	}
 	compared.FirstRun = false
 	compared.JudgedBy = JudgedByServer

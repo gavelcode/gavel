@@ -205,3 +205,19 @@ func TestExecuteAnswersTheVerdictAndSaysWhenTheEarlierRunsCannotBeReplaced(t *te
 	assert.Contains(t, logged.String(), "earlier runs of the commit were not replaced")
 	assert.Contains(t, logged.String(), "deadlock")
 }
+
+func TestExecuteAnAbsoluteRunFailsForNothingThatIsNew(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := gatedProject(t, env)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"}, casefileagg.Absolute())
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+
+	result, err := executeOn(t, cfRepo, env, caseF.ID().String())
+
+	require.NoError(t, err)
+	require.Equal(t, "fail", result.Verdict.Outcome)
+	for _, ruling := range result.Verdict.Rulings {
+		assert.False(t, ruling.FailedForWhatIsNew, ruling.Subtype)
+	}
+}

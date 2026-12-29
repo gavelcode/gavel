@@ -832,3 +832,19 @@ func TestExecute_AServerThatFailsOnTheSecondProjectLeavesTheFirstJudgedAndNamesT
 	assert.Contains(t, result.Projects[1].NotJudged, "server down")
 	assert.True(t, result.Unapproved())
 }
+
+func TestRunServer_AnAbsoluteRunFailsForNothingThatIsNewWhateverTheServerSaysOrNot(t *testing.T) {
+	yes := true
+	server := newRecordingServer()
+	server.judgement = sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{
+		{Subtype: "code_quality", Passed: false},
+		{Subtype: "code_quality", Passed: false, FailedForWhatIsNew: &yes},
+	}}}
+
+	result, _, err := runServer(t, server, withMinimalEvidence(), judgeworkspace.Options{Absolute: true})
+
+	require.NoError(t, err)
+	require.Len(t, result.Rulings, 2)
+	assert.False(t, result.Rulings[0].FailedForWhatIsNew)
+	assert.False(t, result.Rulings[1].FailedForWhatIsNew)
+}

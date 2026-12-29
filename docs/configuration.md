@@ -332,7 +332,9 @@ estimate of its lines otherwise. A report with no
 measured line at all is `coverage was not measured`, as before.
 
 **`new_code_coverage`** — minimum coverage percentage of the lines changed
-since the merge base with the project's default branch, in the working tree:
+since the merge base with the project's default branch (the local branch or
+`origin/<branch>`, whichever is nearer to `HEAD`, so a local branch that is behind
+does not make the work of others new code), in the working tree:
 committed or not, and every line of a new text file that git does not ignore.
 The `min` field is
 required when this rule is present. A change with no executable lines passes.

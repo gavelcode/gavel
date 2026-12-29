@@ -398,3 +398,34 @@ func TestChangedLinesIgnoresTheRenameSettingOfTheConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
+
+func TestChangedLinesDoNotCountWhatTheRemoteBranchBroughtWhenTheLocalOneIsBehind(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	runGit(t, dir, "checkout", "main")
+	runGit(t, dir, "checkout", "-b", "ahead")
+	writeFile(t, dir, "others.go", "theirs\n")
+	commitAll(t, dir, "the work of others")
+	runGit(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+	runGit(t, dir, "checkout", "-b", "mine")
+	writeFile(t, dir, "mine.go", "mine\n")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"mine.go": {1}}, got)
+}
+
+func TestChangedLinesAreTakenFromTheLocalBranchWhenItIsTheNearer(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	runGit(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+	runGit(t, dir, "checkout", "main")
+	writeFile(t, dir, "local.go", "local\n")
+	commitAll(t, dir, "local main moved on")
+	runGit(t, dir, "checkout", "-b", "mine")
+	writeFile(t, dir, "mine.go", "mine\n")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"mine.go": {1}}, got)
+}

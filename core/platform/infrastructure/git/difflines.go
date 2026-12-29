@@ -124,16 +124,40 @@ func linesOfTextFile(path string) (lines []int, err error) {
 
 func resolveMergeBase(ctx context.Context, workspace, baseRef string) (string, error) {
 	candidates := []string{"refs/heads/" + baseRef, "refs/remotes/origin/" + baseRef}
+	nearest, nearestDistance := "", -1
 	for _, ref := range candidates {
 		if err := exec.CommandContext(ctx, "git", "-C", workspace, "show-ref", "--verify", "--quiet", ref).Run(); err != nil {
 			continue
 		}
 		out, err := exec.CommandContext(ctx, "git", "-C", workspace, "merge-base", "--end-of-options", ref, "HEAD").Output()
-		if err == nil {
-			return strings.TrimSpace(string(out)), nil
+		if err != nil {
+			continue
+		}
+		base := strings.TrimSpace(string(out))
+		distance, err := commitsBetween(ctx, workspace, base)
+		if err != nil {
+			return "", err
+		}
+		if nearestDistance < 0 || distance < nearestDistance {
+			nearest, nearestDistance = base, distance
 		}
 	}
-	return "", fmt.Errorf("git merge-base: no common history between HEAD and %q or %q", candidates[0], candidates[1])
+	if nearest == "" {
+		return "", fmt.Errorf("git merge-base: no common history between HEAD and %q or %q", candidates[0], candidates[1])
+	}
+	return nearest, nil
+}
+
+func commitsBetween(ctx context.Context, workspace, base string) (int, error) {
+	out, err := exec.CommandContext(ctx, "git", "-C", workspace, "rev-list", "--count", base+"..HEAD").Output()
+	if err != nil {
+		return 0, fmt.Errorf("git rev-list: count the commits since the merge base %s: %w", base, err)
+	}
+	count, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		return 0, fmt.Errorf("git rev-list: %q is not a count of commits: %w", strings.TrimSpace(string(out)), err)
+	}
+	return count, nil
 }
 
 func parseDiffOutput(output string) (map[string][]int, error) {

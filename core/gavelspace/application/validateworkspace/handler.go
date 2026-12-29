@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
@@ -28,7 +27,7 @@ type Projects interface {
 }
 
 type BaselineFolders interface {
-	Names(workspace string) ([]string, error)
+	OfNobody(workspace string, declared []string) ([]string, error)
 }
 
 type Handler struct {
@@ -120,14 +119,12 @@ func (h *Handler) checkBaselines(ctx context.Context, query Query, result *Resul
 			result.Issues = append(result.Issues, Issue{Kind: Baseline, Text: "the baseline of project " + project.Project.Name + " cannot be read: " + project.Baseline.Unreadable})
 		}
 	}
-	folders, err := h.folders.Names(query.Workspace())
+	folders, err := h.folders.OfNobody(query.Workspace(), declared)
 	if err != nil {
 		return fmt.Errorf("list the baselines of the workspace: %w", err)
 	}
 	for _, folder := range folders {
-		if !slices.Contains(declared, folder) {
-			result.Notes = append(result.Notes, fmt.Sprintf(".gavel/baseline/%s is of no declared project, so no run reads it (the declared projects are: %s): rename it to the project it is of, or delete it", folder, strings.Join(declared, ", ")))
-		}
+		result.Notes = append(result.Notes, fmt.Sprintf(".gavel/baseline/%s is of no declared project, so no run reads it (the declared projects are: %s): rename it to the project it is of, or delete it", folder, strings.Join(declared, ", ")))
 	}
 	return nil
 }

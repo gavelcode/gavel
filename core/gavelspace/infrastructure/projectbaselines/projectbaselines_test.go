@@ -113,9 +113,11 @@ func TestProjectBaselinesReportsAnInvalidQuery(t *testing.T) {
 }
 
 func TestFoldersGiveTheNamesTheListingGives(t *testing.T) {
-	folders := projectbaselines.NewFolders(func(workspace string) ([]string, error) { return []string{workspace, "b"}, nil })
+	folders := projectbaselines.NewFolders(func(workspace string, declared []string) ([]string, error) {
+		return append([]string{workspace}, declared...), nil
+	})
 
-	names, err := folders.Names("/repo")
+	names, err := folders.OfNobody("/repo", []string{"b"})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"/repo", "b"}, names)
@@ -123,9 +125,9 @@ func TestFoldersGiveTheNamesTheListingGives(t *testing.T) {
 }
 
 func TestFoldersSayWhatWasBeingListedWhenItFails(t *testing.T) {
-	folders := projectbaselines.NewFolders(func(string) ([]string, error) { return nil, errors.New("disk") })
+	folders := projectbaselines.NewFolders(func(string, []string) ([]string, error) { return nil, errors.New("disk") })
 
-	_, err := folders.Names("/repo")
+	_, err := folders.OfNobody("/repo", nil)
 
 	require.ErrorContains(t, err, "list the project baselines")
 	require.ErrorContains(t, err, "disk")

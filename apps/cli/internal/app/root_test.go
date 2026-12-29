@@ -123,7 +123,7 @@ func minimalDeps() app.Deps {
 		Logger:              slog.Default(),
 		LogLevel:            logLevel,
 		Verifier:            stubVerifier{},
-		ValidateWorkspace:   validateworkspace.NewHandler(stubWorkspaceVerifier{}, stubLoader{}, showProjects, projectbaselines.NewFolders(func(string) ([]string, error) { return nil, nil })),
+		ValidateWorkspace:   validateworkspace.NewHandler(stubWorkspaceVerifier{}, stubLoader{}, showProjects, projectbaselines.NewFolders(func(string, []string) ([]string, error) { return nil, nil })),
 		InitWorkspace:       initworkspace.NewHandler(stubInitDependencies()),
 		ServerConnector:     func(string, string, string) (judgeworkspace.RemoteServer, error) { return nil, errors.New("no server") },
 		SourceReader:        stubSources{},

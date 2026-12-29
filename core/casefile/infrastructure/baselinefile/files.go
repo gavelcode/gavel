@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -465,8 +466,12 @@ func isConflictMarker(line string) bool {
 		strings.HasPrefix(line, "||||||| ")
 }
 
-func ProjectsWithBaseline(workspace string) ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(workspace, ".gavel", "baseline"))
+func BaselinesOfNobody(workspace string, declared []string) ([]string, error) {
+	return ofNobodyUnder(filepath.Join(workspace, ".gavel", "baseline"), "", declared)
+}
+
+func ofNobodyUnder(dir, prefix string, declared []string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -475,9 +480,20 @@ func ProjectsWithBaseline(workspace string) ([]string, error) {
 	}
 	var names []string
 	for _, entry := range entries {
-		if entry.IsDir() {
-			names = append(names, entry.Name())
+		if !entry.IsDir() {
+			continue
 		}
+		name := prefix + entry.Name()
+		holds := slices.ContainsFunc(declared, func(project string) bool { return strings.HasPrefix(project, name+"/") })
+		if !holds && !slices.Contains(declared, name) {
+			names = append(names, name)
+			continue
+		}
+		inside, err := ofNobodyUnder(filepath.Join(dir, entry.Name()), name+"/", declared)
+		if err != nil {
+			return nil, err
+		}
+		names = append(names, inside...)
 	}
 	return names, nil
 }

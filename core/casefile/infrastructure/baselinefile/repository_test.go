@@ -802,20 +802,26 @@ func TestAFindingsFileThatHadFindingsIsNeverEmptiedBeforeTheNewOnesAreWritten(t 
 	assert.Empty(t, env.read(t, "findings"))
 }
 
-func TestProjectsWithBaselineListsTheFoldersOfTheBaselineDirectory(t *testing.T) {
+func TestBaselinesOfNobodyAreTheFoldersNoDeclaredProjectWrites(t *testing.T) {
 	workspace := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel", "baseline", "core"), 0o755))
-	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel", "baseline", "web"), 0o755))
+	for _, folder := range []string{"core", "team/app", "team/old", "web/sub", "gone"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel", "baseline", filepath.FromSlash(folder)), 0o755))
+	}
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "baseline", "stray.txt"), []byte("x"), 0o644))
 
-	names, err := baselinefile.ProjectsWithBaseline(workspace)
+	of := func(declared ...string) []string {
+		names, err := baselinefile.BaselinesOfNobody(workspace, declared)
+		require.NoError(t, err)
+		return names
+	}
 
-	require.NoError(t, err)
-	assert.Equal(t, []string{"core", "web"}, names)
+	assert.Equal(t, []string{"gone", "team/old", "web/sub"}, of("core", "team/app", "web"), "a project named team/app writes team/app, and team is only the folder that holds it")
+	assert.Equal(t, []string{"core", "gone", "team", "web"}, of())
+	assert.Equal(t, []string{"gone", "team/app", "team/old", "web"}, of("core", "team"), "the folder of team is team, and what is inside it is of whoever writes it")
 }
 
-func TestProjectsWithBaselineIsEmptyWhenThereIsNoBaselineDirectory(t *testing.T) {
-	names, err := baselinefile.ProjectsWithBaseline(t.TempDir())
+func TestBaselinesOfNobodyIsEmptyWhenThereIsNoBaselineDirectory(t *testing.T) {
+	names, err := baselinefile.BaselinesOfNobody(t.TempDir(), []string{"core"})
 
 	require.NoError(t, err)
 	assert.Empty(t, names)

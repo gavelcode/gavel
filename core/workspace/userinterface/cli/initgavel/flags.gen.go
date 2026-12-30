@@ -9,10 +9,12 @@ type Options struct {
 	Config string
 	Force bool
 	From string
+	KeepDeclaration bool
 }
 
 func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().StringVar(&opts.Config, "config", "", "Path to gavel.yaml. Defaults to .gavel/gavel.yaml.")
 	cmd.Flags().BoolVar(&opts.Force, "force", false, "Overwrite existing configuration files.")
 	cmd.Flags().StringVar(&opts.From, "from", "", "Path to existing gavel.yaml to re-apply. Implies --force.")
+	cmd.Flags().BoolVar(&opts.KeepDeclaration, "keep-declaration", false, "Install Gavel for the declaration that the workspace has and never change one. The file given in --from must have exactly the content of the declaration (.gavel/gavel.yaml, or gavel.yaml at the root), --config can only name that declaration, and nothing is written to it. Without a declaration it installs the first one, in .gavel/gavel.yaml or gavel.yaml. Every file written must be inside the workspace. Needs --from.")
 }

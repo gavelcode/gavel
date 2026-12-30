@@ -41,9 +41,12 @@ project definitions, registers analysis aspects in .bazelrc, and installs tool
 dependencies in MODULE.bazel.
 
 Interactive by default: prompts for the project name and project definitions.
-Use --from to re-apply an existing gavel.yaml non-interactively (CI, scripting).`,
+Use --from to re-apply an existing gavel.yaml non-interactively (CI, scripting).
+Use --keep-declaration with --from to install for the declaration of the workspace
+without ever changing it: any difference is refused.`,
 		Example: `  gavel init
   gavel init --from=gavel.yaml
+  gavel init --from=gavel.yaml --keep-declaration
   gavel init --force`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return run(cmd, opts, resolveWorkspace, handler, questions)
@@ -59,6 +62,9 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	}
 	if cmd.Flags().Changed("config") && strings.TrimSpace(opts.Config) == "" {
 		return errors.New("the config path was given empty: give the path of the gavel.yaml, or leave --config out")
+	}
+	if opts.KeepDeclaration && opts.From == "" {
+		return errors.New("--keep-declaration needs --from=<the gavel.yaml of the workspace>: it installs for a declaration that already exists and changes none")
 	}
 	writer := cmd.OutOrStdout()
 	if err := write(writer, ui.Header("INIT")); err != nil {
@@ -107,6 +113,9 @@ func reapplying(workspace string, opts Options, configGiven bool) (initworkspace
 	var options []initworkspace.Option
 	if configGiven {
 		options = append(options, initworkspace.WithGivenConfigPath(opts.Config))
+	}
+	if opts.KeepDeclaration {
+		options = append(options, initworkspace.KeepingDeclaration())
 	}
 	command, err := initworkspace.NewReapplyCommand(workspace, opts.From, options...)
 	if err != nil {

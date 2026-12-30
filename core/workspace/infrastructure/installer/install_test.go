@@ -1029,3 +1029,13 @@ func TestCatalog_ListsOnlyTheAspectsOfTheSelectedTools(t *testing.T) {
 	require.Len(t, names, 1)
 	assert.Contains(t, names[0], "archtest")
 }
+
+func TestWrites_ListsEveryFileInstallMayWriteAndTheBuildFileThatItWouldUse(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+
+	assert.Equal(t, []string{".gavel", ".gavel/gavel.bazelrc", ".gavel/gavel.MODULE.bazel", ".bazelrc", "MODULE.bazel", "BUILD.bazel"}, installer.NewInstaller().Writes(root))
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, "BUILD"), []byte("# root\n"), 0o644))
+	assert.Contains(t, installer.NewInstaller().Writes(root), "BUILD")
+	assert.NotContains(t, installer.NewInstaller().Writes(root), "BUILD.bazel")
+}

@@ -7,7 +7,9 @@ go_library(
         "collaborators.go",
         "command.go",
         "errors.go",
+        "guard.go",
         "handler.go",
+        "keep.go",
         "paths.go",
         "proposal.go",
         "result.go",
@@ -31,7 +33,10 @@ go_library(
 
 go_test(
     name = "initworkspace_test",
-    srcs = ["handler_test.go"],
+    srcs = [
+        "handler_test.go",
+        "keepdeclaration_test.go",
+    ],
     deps = [
         ":initworkspace",
         "//core/organization/domain/valueobjects/tenant",

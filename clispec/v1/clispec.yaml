@@ -546,6 +546,8 @@ commands:
         description: Re-apply from existing config
       - command: gavel init --force
         description: Overwrite existing configuration
+      - command: gavel init --from .gavel/gavel.yaml --keep-declaration
+        description: Install what the declaration needs, refusing any change to the declaration
 
     flags:
       config:
@@ -559,6 +561,16 @@ commands:
         type: bool
         default: false
         description: Overwrite existing configuration files.
+      keep-declaration:
+        type: bool
+        default: false
+        description: >
+          Install Gavel for the declaration that the workspace has and never change one.
+          The file given in --from must have exactly the content of the declaration
+          (.gavel/gavel.yaml, or gavel.yaml at the root), --config can only name that
+          declaration, and nothing is written to it. Without a declaration it installs
+          the first one, in .gavel/gavel.yaml or gavel.yaml. Every file written must be
+          inside the workspace. Needs --from.
 
     constraints:
       - type: implies

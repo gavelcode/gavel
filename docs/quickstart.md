@@ -82,6 +82,14 @@ A `gavel_tools_*` module that you declared yourself in `MODULE.bazel` is yours:
 `init` does not touch it, says which ones are at another version, and
 `gavel validate` reports them until you put them at the same version.
 
+`gavel init` never replaces a file that is not a declaration (`README.md`,
+`MODULE.bazel`, `.gavel/architecture.yml`, a file of the baseline): `--config`
+must name a `gavel.yaml`, an empty file, or a file that reads as a declaration.
+For a script that must install without ever changing the declaration,
+`gavel init --from <file> --keep-declaration` refuses any difference with the
+declaration of the workspace, writes no declaration and no file outside the
+workspace; `gavel_init` of the [MCP server](mcp.md) always works that way.
+
 ## 3. Verify
 
 ```bash

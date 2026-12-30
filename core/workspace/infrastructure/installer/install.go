@@ -68,6 +68,10 @@ func (i *Installer) Install(workspace string, selection map[string][]string, bri
 	return modified, nil
 }
 
+func (i *Installer) Writes(workspace string) []string {
+	return []string{gavelDir, GavelBazelrc, GavelModule, ".bazelrc", "MODULE.bazel", filepath.Base(rootBuildFile(workspace))}
+}
+
 func (i *Installer) installBazelrc(root string, selection map[string][]string, bridges []loaddeclaration.BridgeView, deps catalog.Deps) (map[string]bool, error) {
 	block, err := renderTemplate(bazelrcTmpl, toBazelrcData(selection, bridges, deps))
 	if err != nil {

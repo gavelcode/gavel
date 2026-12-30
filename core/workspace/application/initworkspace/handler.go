@@ -61,6 +61,9 @@ func (h *Handler) start(command Command) (Result, error) {
 		return Result{AlreadyDeclared: true, ConfigPath: placement.DeclaredAt, WrittenWithForce: placement.WrittenTo, Name: command.name.String()}, nil
 	}
 	path := h.target(command.workspace, command.configPath)
+	if err := h.refuseToReplaceWhatIsNotADeclaration(command.workspace, path); err != nil {
+		return Result{}, err
+	}
 
 	languages := answeredLanguages(command.projects)
 	plan, err := h.architectureFor(command.workspace, h.languagesWithArchitectureTools(languages))
@@ -87,15 +90,27 @@ func (h *Handler) start(command Command) (Result, error) {
 }
 
 func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) {
-	loaded, err := h.load(ctx, command)
+	if command.keeping {
+		return h.reapplyKeeping(ctx, command)
+	}
+	loaded, err := h.load(ctx, command.workspace, command.source, command.source)
 	if err != nil {
 		return Result{}, err
 	}
-	declared := loaded.Declaration
 	path := h.target(command.workspace, command.configPath)
+	if err := h.refuseToReplaceWhatIsNotADeclaration(command.workspace, path); err != nil {
+		return Result{}, err
+	}
+	return h.installFor(command.workspace, loaded, path, func() error {
+		return h.deps.Files.Copy(command.source, path)
+	})
+}
+
+func (h *Handler) installFor(workspace string, loaded loaddeclaration.Result, path string, writeDeclaration func() error) (Result, error) {
+	declared := loaded.Declaration
 
 	need := declared.NeedingArchitecture()
-	plan, err := h.architectureFor(command.workspace, need.Languages())
+	plan, err := h.architectureFor(workspace, need.Languages())
 	if err != nil {
 		return Result{}, err
 	}
@@ -104,27 +119,27 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 	}
 
 	selection := declared.Selection()
-	modified, modules, byHand, err := h.install(command.workspace, selection, bridgesOf(loaded.View))
+	modified, modules, byHand, err := h.install(workspace, selection, bridgesOf(loaded.View))
 	if err != nil {
 		return Result{}, err
 	}
-	if err := h.writeStarter(command.workspace, plan); err != nil {
+	if err := h.writeStarter(workspace, plan); err != nil {
 		return Result{}, err
 	}
-	if err := h.deps.Files.Copy(command.source, path); err != nil {
-		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, shown(command.workspace, path), err)
+	if err := writeDeclaration(); err != nil {
+		return Result{}, fmt.Errorf("%w: %s: %w", ErrWriteDeclaration, shown(workspace, path), err)
 	}
-	return h.report(command.workspace, path, loaded.View.DeclarationName, summariesOf(loaded.View), selection, modified, modules, byHand, plan, false), nil
+	return h.report(workspace, path, loaded.View.DeclarationName, summariesOf(loaded.View), selection, modified, modules, byHand, plan, false), nil
 }
 
-func (h *Handler) load(ctx context.Context, command Command) (loaddeclaration.Result, error) {
-	query, err := loaddeclaration.NewQuery(command.workspace, loaddeclaration.WithConfigPath(command.source))
+func (h *Handler) load(ctx context.Context, workspace, from, named string) (loaddeclaration.Result, error) {
+	query, err := loaddeclaration.NewQuery(workspace, loaddeclaration.WithConfigPath(from))
 	if err != nil {
 		return loaddeclaration.Result{}, fmt.Errorf("%w: %w", ErrInvalidCommand, err)
 	}
 	loaded, err := h.deps.Loader.Execute(ctx, query)
 	if err != nil {
-		return loaddeclaration.Result{}, fmt.Errorf("%w: %s: %w", ErrUnreadableSource, command.source, err)
+		return loaddeclaration.Result{}, fmt.Errorf("%w: %s: %w", ErrUnreadableSource, named, err)
 	}
 	return loaded, nil
 }

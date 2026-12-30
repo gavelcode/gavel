@@ -12,11 +12,11 @@ import (
 
 type InitInput struct {
 	Gavelspace string  `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
-	From       string  `json:"from"                 jsonschema:"Path to an existing gavel.yaml to use as input"`
-	Config     *string `json:"config,omitempty"     jsonschema:"The declaration to write when it is not .gavel/gavel.yaml: give the same path as from to re-apply a declaration in place, for one at the root"`
+	From       string  `json:"from"                 jsonschema:"Path to the gavel.yaml to install. When the workspace already has a declaration, this must be the same file as the declaration (the same content, byte for byte): any difference is refused and nothing is changed"`
+	Config     *string `json:"config,omitempty"     jsonschema:"Where to write the first declaration: .gavel/gavel.yaml or gavel.yaml at the root of the workspace, no other place. When the workspace has a declaration it can only name that declaration, and nothing is written there. It is no way to change a declaration: that is refused too"`
 }
 
-const initDescription = "Initialize Gavel in the workspace from an existing gavel.yaml. It replaces .gavel/gavel.yaml, or the file named by config, with the one given in from; installs Bazel aspects, registers tool dependencies in .gavel/gavel.MODULE.bazel, sets up the .bazelrc and MODULE.bazel includes, and adds the gavel_lint_config filegroup to the root BUILD.bazel (or BUILD) file; and creates .gavel/architecture.yml, proposed from the folders of the repository, when the declaration selects archtest or dddcheck and there is none. A workspace declared by the root gavel.yaml is re-applied in place with from and config both set to that file. A file that cannot be used, or that selects archtest or dddcheck with no architecture.yml to propose, changes nothing."
+const initDescription = "Install Gavel in the workspace for the gavel.yaml given in from. Gavel never changes a declaration that the workspace already has: when .gavel/gavel.yaml (or gavel.yaml at the root) exists, the file in from must have exactly the same content, and config can only name that declaration; any difference is refused and nothing is changed, because the declaration holds the quality gate that judges the work, the server that receives the token and what is analyzed: a person changes it, by editing the file or with the command gavel init --from. When it is the same, nothing is written to the declaration, and Gavel is installed for the declaration that is there. A workspace without a declaration gets the one in from, written to .gavel/gavel.yaml or gavel.yaml at the root, as read and validated once, and no other place. The call installs Bazel aspects, registers tool dependencies in .gavel/gavel.MODULE.bazel, sets up the .bazelrc and MODULE.bazel includes, and adds the gavel_lint_config filegroup to the root BUILD.bazel (or BUILD) file; and creates .gavel/architecture.yml, proposed from the folders of the repository, when the declaration selects archtest or dddcheck and there is none. Every file it writes must be inside the workspace once the links are followed, or the call changes nothing. A file that cannot be used, or that selects archtest or dddcheck with no architecture.yml to propose, changes nothing."
 
 func RegisterInit(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
@@ -32,6 +32,7 @@ func runInit(ctx context.Context, cli *executor.CLI, input InitInput) (string, e
 	if input.Config != nil {
 		args = append(args, "--config", *input.Config)
 	}
+	args = append(args, "--keep-declaration")
 
 	outcome, err := cli.RunIn(ctx, input.Gavelspace, args...)
 	if err != nil {

@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,14 +90,14 @@ func TestInit_ReappliesTheFileAskedForInPlaceWhenItIsNotTheDefaultOne(t *testing
 	text, isError := call(t, echoingCLI(t), "gavel_init", map[string]any{"from": "gavel.yaml", "config": "gavel.yaml"})
 
 	require.False(t, isError, text)
-	assert.Equal(t, "init --from gavel.yaml --force --config gavel.yaml", text)
+	assert.Equal(t, "init --from gavel.yaml --force --config gavel.yaml --keep-declaration", text)
 }
 
 func TestInit_WithoutAConfigWritesTheDefaultFile(t *testing.T) {
 	text, isError := call(t, echoingCLI(t), "gavel_init", map[string]any{"from": "ci/gavel.yaml"})
 
 	require.False(t, isError, text)
-	assert.Equal(t, "init --from ci/gavel.yaml --force", text)
+	assert.Equal(t, "init --from ci/gavel.yaml --force --keep-declaration", text)
 }
 
 func TestInitDescription_SaysWhichFileItReplacesAndWhatElseItMayCreate(t *testing.T) {
@@ -110,7 +111,7 @@ func TestInitDescription_SaysWhichFileItReplacesAndWhatElseItMayCreate(t *testin
 		}
 	}
 
-	assert.Contains(t, description, "replaces .gavel/gavel.yaml")
+	assert.Contains(t, description, "written to .gavel/gavel.yaml")
 	assert.Contains(t, description, "config")
 	assert.Contains(t, description, ".gavel/architecture.yml")
 }
@@ -134,13 +135,13 @@ func argumentsGiven(t *testing.T, arguments map[string]any) []string {
 func TestInit_AConfigGivenEmptyReachesTheCLIAsGivenSoItIsRefused(t *testing.T) {
 	given := argumentsGiven(t, map[string]any{"from": "gavel.yaml", "config": ""})
 
-	assert.Equal(t, []string{"[init]", "[--from]", "[gavel.yaml]", "[--force]", "[--config]", "[]"}, given)
+	assert.Equal(t, []string{"[init]", "[--from]", "[gavel.yaml]", "[--force]", "[--config]", "[]", "[--keep-declaration]"}, given)
 }
 
 func TestInit_WithoutConfigNoConfigFlagIsPassed(t *testing.T) {
 	given := argumentsGiven(t, map[string]any{"from": "gavel.yaml"})
 
-	assert.Equal(t, []string{"[init]", "[--from]", "[gavel.yaml]", "[--force]"}, given)
+	assert.Equal(t, []string{"[init]", "[--from]", "[gavel.yaml]", "[--force]", "[--keep-declaration]"}, given)
 }
 
 func TestInit_ARelativeFromIsReadInTheWorkspaceBazelRunWasStartedFrom(t *testing.T) {
@@ -157,4 +158,41 @@ func TestInit_ARelativeFromIsReadInTheWorkspaceBazelRunWasStartedFrom(t *testing
 
 	require.False(t, isError, text)
 	assert.Equal(t, "name: here", text)
+}
+
+func TestInit_AlwaysKeepsTheDeclarationWhateverTheInputs(t *testing.T) {
+	for name, arguments := range map[string]map[string]any{
+		"only from":         {"from": "gavel.yaml"},
+		"a config":          {"from": "gavel.yaml", "config": "ci/gavel.yaml"},
+		"a gavelspace":      {"from": "gavel.yaml", "gavelspace": t.TempDir()},
+		"a config outside":  {"from": "gavel.yaml", "config": "../outside.yaml"},
+		"an empty config":   {"from": "gavel.yaml", "config": ""},
+		"a root config too": {"from": "gavel.yaml", "config": "gavel.yaml"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Contains(t, argumentsGiven(t, arguments), "[--keep-declaration]")
+		})
+	}
+}
+
+func TestInitDescription_SaysThatADeclarationThatExistsIsNeverChanged(t *testing.T) {
+	tools, err := sessionOver(t, fakeCLI(t, "")).ListTools(context.Background(), nil)
+	require.NoError(t, err)
+
+	for _, tool := range tools.Tools {
+		if tool.Name != "gavel_init" {
+			continue
+		}
+		assert.Contains(t, tool.Description, "never changes a declaration that the workspace already has")
+		assert.Contains(t, tool.Description, "exactly the same content")
+		assert.Contains(t, tool.Description, "a person changes it")
+		assert.Contains(t, tool.Description, "inside the workspace")
+		assert.NotContains(t, tool.Description, "It replaces .gavel/gavel.yaml, or the file named by config, with the one given in from")
+		encoded, marshalErr := json.Marshal(tool.InputSchema)
+		require.NoError(t, marshalErr)
+		assert.Contains(t, string(encoded), "must be the same file as the declaration")
+		assert.Contains(t, string(encoded), "no other place")
+		return
+	}
+	t.Fatal("gavel_init is not registered")
 }

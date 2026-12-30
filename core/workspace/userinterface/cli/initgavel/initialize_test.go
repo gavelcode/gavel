@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"iter"
 	"regexp"
 	"slices"
@@ -28,7 +29,10 @@ import (
 	"github.com/usegavel/gavel/core/workspace/userinterface/cli/initgavel"
 )
 
-const fixedWorkspace = "/repo"
+const (
+	fixedWorkspace  = "/repo"
+	defaultLocation = "/repo/.gavel/gavel.yaml"
+)
 
 type world struct {
 	exists       bool
@@ -44,6 +48,7 @@ type world struct {
 	selection    map[string][]string
 	askErr       error
 	byHand       []string
+	differs      bool
 }
 
 func newWorld() *world {
@@ -57,8 +62,19 @@ func (w *world) Locate(_, explicit string) (string, bool) {
 	if w.locatedAt != "" {
 		return w.locatedAt, w.exists
 	}
-	return "/repo/.gavel/gavel.yaml", w.exists
+	return defaultLocation, w.exists
 }
+func (w *world) Landing(path string) (string, bool) { return path, false }
+func (w *world) Present(path string) bool           { return w.exists && path == defaultLocation }
+func (w *world) Read(path string) ([]byte, fs.FileMode, error) {
+	if w.differs && path == defaultLocation {
+		return []byte("name: declared\n"), 0o644, nil
+	}
+	return []byte("name: given\n"), 0o644, nil
+}
+func (w *world) Stage([]byte) (string, func(), error)        { return "/staged/gavel.yaml", func() {}, nil }
+func (w *world) Put(string, []byte, fs.FileMode) error       { w.declared = true; return nil }
+func (w *world) Reads(string) bool                           { return false }
 func (w *world) Write(string, declaration.Declaration) error { w.declared = true; return nil }
 func (w *world) Copy(string, string) error                   { w.declared = true; return nil }
 func (w *world) Execute(context.Context, loaddeclaration.Query) (loaddeclaration.Result, error) {
@@ -135,6 +151,8 @@ func (i installer) Install(string, map[string][]string, ...loaddeclaration.Bridg
 	}
 	return modified, i.installErr
 }
+
+func (i installer) Writes(string) []string { return nil }
 
 func (i installer) ModulesAtAnotherVersion(string) ([]string, error) {
 	return i.byHand, nil
@@ -549,4 +567,53 @@ func TestRun_AnEmptyConfigIsRefusedAndNothingIsWritten(t *testing.T) {
 	assert.Contains(t, err.Error(), "config path was given empty")
 	assert.False(t, env.declared)
 	assert.Zero(t, env.installCalls)
+}
+
+func TestRun_KeepDeclarationRefusesADeclarationThatDiffersAndWritesNothing(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.differs = true
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml", "--keep-declaration")
+
+	require.ErrorIs(t, err, initworkspace.ErrDeclarationKept)
+	assert.Contains(t, err.Error(), "a person changes it")
+	assert.False(t, env.declared)
+	assert.Zero(t, env.installCalls)
+}
+
+func TestRun_KeepDeclarationInstallsTheDeclarationThatIsAlreadyThere(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.folders = goFolders
+
+	output, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml", "--keep-declaration")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "SO ORDERED")
+	assert.False(t, env.declared, "the declaration that is there is not written again")
+	assert.Positive(t, env.installCalls)
+}
+
+func TestRun_WithoutKeepDeclarationAPersonStillChangesTheDeclaration(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.differs = true
+	env.folders = goFolders
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)), "--from", "/src/gavel.yaml")
+
+	require.NoError(t, err)
+	assert.True(t, env.declared)
+}
+
+func TestRun_KeepDeclarationWithoutFromIsRefusedBeforeAnyQuestion(t *testing.T) {
+	env := newWorld()
+
+	_, err := execute(t, env.command(resolver(fixedWorkspace)), "--keep-declaration")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--keep-declaration needs --from")
+	assert.Empty(t, env.asked)
+	assert.False(t, env.declared)
 }

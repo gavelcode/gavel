@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"iter"
 	"log/slog"
 	"testing"
@@ -202,6 +203,12 @@ type stubFiles struct{}
 func (stubFiles) Locate(string, string) (string, bool)        { return "", false }
 func (stubFiles) Write(string, declaration.Declaration) error { return nil }
 func (stubFiles) Copy(string, string) error                   { return nil }
+func (stubFiles) Landing(path string) (string, bool)          { return path, false }
+func (stubFiles) Present(string) bool                         { return false }
+func (stubFiles) Read(string) ([]byte, fs.FileMode, error)    { return nil, 0, nil }
+func (stubFiles) Stage([]byte) (string, func(), error)        { return "", func() {}, nil }
+func (stubFiles) Put(string, []byte, fs.FileMode) error       { return nil }
+func (stubFiles) Reads(string) bool                           { return false }
 
 type stubRules struct{}
 
@@ -232,6 +239,7 @@ func (stubInstaller) Install(string, map[string][]string, ...loaddeclaration.Bri
 }
 
 func (stubInstaller) ModulesAtAnotherVersion(string) ([]string, error) { return nil, nil }
+func (stubInstaller) Writes(string) []string                           { return nil }
 
 func (stubInstaller) ModulesFor(string, map[string][]string) ([]string, error) { return nil, nil }
 

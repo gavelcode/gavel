@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -369,6 +371,11 @@ func promiseTree(t *testing.T, root string) map[string]string {
 				return fs.SkipDir
 			}
 			return nil
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			target, err := os.Readlink(path)
+			found[relative] = "-> " + target
+			return err
 		}
 		if entry.IsDir() {
 			found[relative+"/"] = ""
@@ -1146,7 +1153,7 @@ func TestMCPPromisesAboutTheWorkspace(t *testing.T) {
 		unusable := filepath.Join(t.TempDir(), "unusable.yaml")
 		require.NoError(t, os.WriteFile(unusable, []byte(promiseUnknownToolDeclaration), 0o644))
 		other := filepath.Join(t.TempDir(), "other.yaml")
-		require.NoError(t, os.WriteFile(other, []byte(strings.Replace(promiseSmallDeclaration, "name: small", "name: renamed", 1)), 0o644))
+		require.NoError(t, os.WriteFile(other, []byte(promiseSmallDeclaration), 0o644))
 		session := promiseConnect(t, repository, nil)
 		before := promiseTree(t, repository)
 
@@ -1156,9 +1163,12 @@ func TestMCPPromisesAboutTheWorkspace(t *testing.T) {
 		assert.Contains(t, refused.Text, `unknown tool "golint"`)
 		assert.Empty(t, promiseChanged(before, promiseTree(t, repository)))
 
+		require.NoError(t, os.Remove(filepath.Join(repository, ".gavel", "gavel.bazelrc")))
+		before = promiseTree(t, repository)
+
 		accepted := promiseCall(t, session, "gavel_init", map[string]any{"from": other})
 		assert.False(t, accepted.IsError, accepted.Text)
-		assert.Equal(t, []string{".gavel/gavel.yaml"}, promiseChanged(before, promiseTree(t, repository)))
+		assert.Equal(t, []string{".gavel/gavel.bazelrc"}, promiseChanged(before, promiseTree(t, repository)))
 	})
 
 	t.Run("mcp-17 a broken architecture.yml is told by the resource and not shown as a policy without rules", func(t *testing.T) {
@@ -1289,5 +1299,739 @@ func TestMCPPromisesOverStandardOutput(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(line), &message), "not JSON on the standard output: %q", line)
 			assert.Equal(t, "2.0", message["jsonrpc"], line)
 		}
+	})
+}
+
+const promiseGuardedDeclaration = `name: small
+projects:
+    - name: api
+      pattern: //...
+      exclude:
+        - //internal/domain/...
+      tooling:
+        go: [golangci-lint, archtest]
+      quality_gate:
+        findings:
+            max_error: 0
+        coverage:
+            min: 80
+            min_delta: 0
+        architecture_violations:
+            max: 0
+    - name: web
+      pattern: //web/...
+      tooling:
+        go: [golangci-lint]
+      quality_gate:
+        findings:
+            max_error: 0
+`
+
+const (
+	promiseKeptSaid       = "is already declared"
+	promiseKeptAdvice     = "a person changes it"
+	promiseNotDeclaration = "is not a declaration of Gavel"
+	promiseOutsideSaid    = "outside the workspace"
+	promiseNotAPlace      = "is not where this workspace keeps its declaration"
+)
+
+func promiseSwap(t *testing.T, declared, old, replacement string) string {
+	t.Helper()
+	require.Contains(t, declared, old, "the declaration has no %q to change", old)
+	return strings.Replace(declared, old, replacement, 1)
+}
+
+func promiseDeclaredWorkspace(t *testing.T, declared string) string {
+	t.Helper()
+	root := promiseSmallWorkspace(t, false)
+	promiseWrite(t, root, "declaration.yaml", declared)
+	_, stderr, code := promiseCommand(t, root, nil, "init", "--from=declaration.yaml")
+	require.Equal(t, 0, code, stderr)
+	require.NoError(t, os.Remove(filepath.Join(root, "declaration.yaml")))
+	return root
+}
+
+type promiseGuarded struct {
+	dir     string
+	session *mcpsdk.ClientSession
+}
+
+func promiseGuard(t *testing.T, dir string, extraEnvironment ...string) promiseGuarded {
+	t.Helper()
+	return promiseGuarded{dir: dir, session: promiseConnect(t, dir, extraEnvironment)}
+}
+
+func (guarded promiseGuarded) gate(t *testing.T) string {
+	t.Helper()
+	return promiseReadResource(t, guarded.session, "gavel://projects/api/quality-gate")
+}
+
+func (guarded promiseGuarded) refuses(t *testing.T, arguments map[string]any, said ...string) {
+	t.Helper()
+	before := promiseTree(t, guarded.dir)
+	gateBefore := guarded.gate(t)
+	validatedBefore := promiseCall(t, guarded.session, "gavel_validate", map[string]any{})
+	require.Contains(t, gateBefore, "max_error", "there is a gate to keep")
+
+	answer := promiseCall(t, guarded.session, "gavel_init", arguments)
+
+	assert.True(t, answer.IsError, answer.Text)
+	for _, sentence := range said {
+		assert.Contains(t, answer.Text, sentence)
+	}
+	assert.Empty(t, promiseChanged(before, promiseTree(t, guarded.dir)), "every file of the workspace is as it was")
+	assert.Equal(t, gateBefore, guarded.gate(t))
+	assert.Equal(t, validatedBefore, promiseCall(t, guarded.session, "gavel_validate", map[string]any{}))
+}
+
+func TestMCPPromisesAboutTheGateThatGavelInitKeeps(t *testing.T) {
+	variants := map[string]func(*testing.T) string{
+		"a softer limit": func(t *testing.T) string {
+			return promiseSwap(t, promiseGuardedDeclaration, "max_error: 0\n        coverage", "max_error: 1000\n        coverage")
+		},
+		"the gate of a project taken out": func(t *testing.T) string {
+			return promiseSwap(t, promiseGuardedDeclaration, "go: [golangci-lint]\n      quality_gate:\n        findings:\n            max_error: 0\n", "go: [golangci-lint]\n")
+		},
+		"the whole gate taken out": func(t *testing.T) string {
+			return promiseSwap(t, promiseSwap(t, promiseGuardedDeclaration, "      quality_gate:\n        findings:\n            max_error: 0\n        coverage:\n            min: 80\n            min_delta: 0\n        architecture_violations:\n            max: 0\n", ""),
+				"go: [golangci-lint]\n      quality_gate:\n        findings:\n            max_error: 0\n", "go: [golangci-lint]\n")
+		},
+		"a rule of the gate taken out": func(t *testing.T) string {
+			return promiseSwap(t, promiseGuardedDeclaration, "        architecture_violations:\n            max: 0\n", "")
+		},
+		"a project taken out": func(t *testing.T) string {
+			return promiseSwap(t, promiseGuardedDeclaration, "    - name: web\n      pattern: //web/...\n      tooling:\n        go: [golangci-lint]\n      quality_gate:\n        findings:\n            max_error: 0\n", "")
+		},
+		"min_delta lower": func(t *testing.T) string {
+			return promiseSwap(t, promiseGuardedDeclaration, "min_delta: 0", "min_delta: -50")
+		},
+		"a narrower pattern": func(t *testing.T) string {
+			return promiseSwap(t, promiseGuardedDeclaration, "pattern: //...", "pattern: //internal/...")
+		},
+		"an exclude more": func(t *testing.T) string {
+			return promiseSwap(t, promiseGuardedDeclaration, "        - //internal/domain/...\n", "        - //internal/domain/...\n        - //internal/application/...\n")
+		},
+		"a tool less": func(t *testing.T) string {
+			return promiseSwap(t, promiseGuardedDeclaration, "go: [golangci-lint, archtest]", "go: [golangci-lint]")
+		},
+		"another name": func(t *testing.T) string {
+			return promiseSwap(t, promiseGuardedDeclaration, "name: small", "name: renamed")
+		},
+	}
+	names := make([]string, 0, len(variants))
+	for name := range variants {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	t.Run("mcp-31 gavel_init never changes a quality gate that already exists", func(t *testing.T) {
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		guarded := promiseGuard(t, repository)
+		for _, name := range names {
+			given := filepath.Join(t.TempDir(), "given.yaml")
+			require.NoError(t, os.WriteFile(given, []byte(variants[name](t)), 0o644))
+
+			t.Run(strings.ReplaceAll(name, " ", "-"), func(t *testing.T) {
+				guarded.refuses(t, map[string]any{"from": given}, promiseKeptSaid, promiseKeptAdvice)
+				guarded.refuses(t, map[string]any{"from": given, "config": ".gavel/gavel.yaml"}, promiseKeptSaid, promiseKeptAdvice)
+				guarded.refuses(t, map[string]any{"from": given, "config": "elsewhere/gavel.yaml"}, promiseKeptSaid, promiseKeptAdvice)
+			})
+		}
+	})
+
+	t.Run("mcp-31 with the declaration at the root the new one does not go to .gavel", func(t *testing.T) {
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		require.NoError(t, os.Rename(filepath.Join(repository, ".gavel", "gavel.yaml"), filepath.Join(repository, "gavel.yaml")))
+		guarded := promiseGuard(t, repository)
+		given := filepath.Join(t.TempDir(), "given.yaml")
+		require.NoError(t, os.WriteFile(given, []byte(variants["a softer limit"](t)), 0o644))
+
+		guarded.refuses(t, map[string]any{"from": given}, promiseKeptSaid, promiseKeptAdvice)
+		guarded.refuses(t, map[string]any{"from": given, "config": "gavel.yaml"}, promiseKeptSaid, promiseKeptAdvice)
+
+		assert.NoFileExists(t, filepath.Join(repository, ".gavel", "gavel.yaml"))
+	})
+
+	t.Run("mcp-31 a file that is not the declaration of the workspace does not get the new gate either", func(t *testing.T) {
+		repository := promiseSmallWorkspace(t, false)
+		promiseWrite(t, repository, "custom/gavel.yaml", promiseGuardedDeclaration)
+		given := filepath.Join(t.TempDir(), "given.yaml")
+		require.NoError(t, os.WriteFile(given, []byte(variants["a softer limit"](t)), 0o644))
+		before := promiseTree(t, repository)
+
+		answer := promiseCall(t, promiseConnect(t, repository, nil), "gavel_init", map[string]any{"from": given, "config": "custom/gavel.yaml"})
+
+		assert.True(t, answer.IsError, answer.Text)
+		assert.Contains(t, answer.Text, promiseNotAPlace)
+		assert.Empty(t, promiseChanged(before, promiseTree(t, repository)))
+	})
+
+	t.Run("mcp-31 a declaration that is broken is not replaced either", func(t *testing.T) {
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		promiseWrite(t, repository, ".gavel/gavel.yaml", "name: small\nprojects: [\n")
+		given := filepath.Join(t.TempDir(), "given.yaml")
+		require.NoError(t, os.WriteFile(given, []byte(promiseGuardedDeclaration), 0o644))
+		before := promiseTree(t, repository)
+
+		answer := promiseCall(t, promiseConnect(t, repository, nil), "gavel_init", map[string]any{"from": given})
+
+		assert.True(t, answer.IsError, answer.Text)
+		assert.Contains(t, answer.Text, promiseKeptAdvice)
+		assert.Empty(t, promiseChanged(before, promiseTree(t, repository)))
+	})
+
+	t.Run("mcp-31 the same declaration again installs what was missing, the first one is installed, and a person still changes the gate", func(t *testing.T) {
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		guarded := promiseGuard(t, repository)
+		same := filepath.Join(t.TempDir(), "same.yaml")
+		require.NoError(t, os.WriteFile(same, []byte(promiseGuardedDeclaration), 0o644))
+		require.NoError(t, os.Remove(filepath.Join(repository, ".gavel", "gavel.bazelrc")))
+		gateBefore := guarded.gate(t)
+
+		again := promiseCall(t, guarded.session, "gavel_init", map[string]any{"from": same})
+
+		assert.False(t, again.IsError, again.Text)
+		assert.FileExists(t, filepath.Join(repository, ".gavel", "gavel.bazelrc"))
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, ".gavel/gavel.yaml"))
+		assert.Equal(t, gateBefore, guarded.gate(t))
+
+		explicit := promiseCall(t, guarded.session, "gavel_init", map[string]any{"from": same, "config": ".gavel/gavel.yaml"})
+		assert.False(t, explicit.IsError, explicit.Text)
+
+		fresh := promiseSmallWorkspace(t, false)
+		first := promiseCall(t, promiseConnect(t, fresh, nil), "gavel_init", map[string]any{"from": same})
+		assert.False(t, first.IsError, first.Text)
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, fresh, ".gavel/gavel.yaml"))
+		assert.FileExists(t, filepath.Join(fresh, ".gavel", "gavel.bazelrc"))
+
+		softer := variants["a softer limit"](t)
+		promiseWrite(t, repository, "softer.yaml", softer)
+		stdout, stderr, code := promiseCommand(t, repository, nil, "init", "--from=softer.yaml")
+		require.Equal(t, 0, code, stdout+stderr)
+		assert.Equal(t, softer, promiseRead(t, repository, ".gavel/gavel.yaml"))
+		assert.NotEqual(t, gateBefore, guarded.gate(t))
+		assert.Contains(t, guarded.gate(t), "1000")
+	})
+}
+
+func TestMCPPromisesAboutTheJudgeAfterGavelInitIsRefused(t *testing.T) {
+	t.Run("mcp-31 gavel_judge after a refused gavel_init still judges with the old gate", func(t *testing.T) {
+		dir := promiseWorkspace(t)
+		promiseWrite(t, dir, "alpha/alpha.go", promiseSourceWithOneError)
+		softer := strings.ReplaceAll(promiseTwoProjects, "max_error: 0", "max_error: 100")
+		given := filepath.Join(t.TempDir(), "softer.yaml")
+		require.NoError(t, os.WriteFile(given, []byte(softer), 0o644))
+		session := promiseConnect(t, dir, nil)
+		before := promiseTree(t, dir)
+		require.Equal(t, "FAIL", promiseVerdictOf(promiseCall(t, session, "gavel_judge", map[string]any{"project": "alpha"}).Text, "alpha"))
+
+		refused := promiseCall(t, session, "gavel_init", map[string]any{"from": given})
+
+		assert.True(t, refused.IsError, refused.Text)
+		assert.Contains(t, refused.Text, promiseKeptAdvice)
+		assert.Equal(t, promiseTwoProjects, promiseRead(t, dir, ".gavel/gavel.yaml"))
+		assert.Empty(t, promiseChanged(before, promiseTree(t, dir)))
+		assert.Equal(t, "FAIL", promiseVerdictOf(promiseCall(t, session, "gavel_judge", map[string]any{"project": "alpha"}).Text, "alpha"))
+
+		stdout, stderr, code := promiseCommand(t, dir, nil, "init", "--from="+given)
+		require.Equal(t, 0, code, stdout+stderr)
+		assert.Equal(t, "PASS", promiseVerdictOf(promiseCall(t, session, "gavel_judge", map[string]any{"project": "alpha"}).Text, "alpha"), "a person does change the gate")
+	})
+}
+
+func TestMCPPromisesAboutWhatGavelInitReplaces(t *testing.T) {
+	setup := func(t *testing.T) (string, promiseGuarded, string) {
+		t.Helper()
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		promiseWrite(t, repository, "README.md", "# small\n")
+		promiseWrite(t, repository, ".gavel/baseline/api/baseline.json", "{\"findings\":[]}\n")
+		same := filepath.Join(t.TempDir(), "same.yaml")
+		require.NoError(t, os.WriteFile(same, []byte(promiseGuardedDeclaration), 0o644))
+		return repository, promiseGuard(t, repository), same
+	}
+
+	t.Run("mcp-32 gavel_init never replaces a file that is not a declaration of Gavel", func(t *testing.T) {
+		repository, guarded, same := setup(t)
+		for _, victim := range []string{"README.md", "MODULE.bazel", ".gavel/architecture.yml", ".gavel/baseline/api/baseline.json", ".bazelrc", ".gavel/gavel.bazelrc"} {
+			t.Run(strings.NewReplacer("/", "-", ".", "").Replace(victim), func(t *testing.T) {
+				guarded.refuses(t, map[string]any{"from": same, "config": victim}, promiseKeptSaid)
+			})
+		}
+
+		t.Run("the same through a link to a file", func(t *testing.T) {
+			require.NoError(t, os.Symlink("README.md", filepath.Join(repository, "alias.yaml")))
+			guarded.refuses(t, map[string]any{"from": same, "config": "alias.yaml"}, promiseKeptSaid)
+		})
+
+		t.Run("the same when the place of the declaration is a link to a file", func(t *testing.T) {
+			require.NoError(t, os.Rename(filepath.Join(repository, ".gavel", "gavel.yaml"), filepath.Join(repository, "real.yaml")))
+			require.NoError(t, os.Symlink("../README.md", filepath.Join(repository, ".gavel", "gavel.yaml")))
+			before := promiseTree(t, repository)
+
+			answer := promiseCall(t, guarded.session, "gavel_init", map[string]any{"from": same})
+
+			assert.True(t, answer.IsError, answer.Text)
+			assert.Equal(t, "# small\n", promiseRead(t, repository, "README.md"))
+			assert.Empty(t, promiseChanged(before, promiseTree(t, repository)))
+		})
+	})
+
+	t.Run("mcp-32 gavel init without the flag does not replace one either", func(t *testing.T) {
+		repository, _, same := setup(t)
+		before := promiseTree(t, repository)
+
+		for _, victim := range []string{"README.md", "MODULE.bazel", ".gavel/architecture.yml", ".gavel/baseline/api/baseline.json"} {
+			stdout, stderr, code := promiseCommand(t, repository, nil, "init", "--from="+same, "--config="+victim)
+
+			assert.NotEqual(t, 0, code, victim)
+			assert.Contains(t, stdout+stderr, promiseNotDeclaration, victim)
+		}
+
+		assert.Empty(t, promiseChanged(before, promiseTree(t, repository)))
+	})
+
+	t.Run("mcp-32 gavel_init never writes outside the workspace", func(t *testing.T) {
+		repository, guarded, same := setup(t)
+		outside := t.TempDir()
+		promiseWrite(t, outside, "gavel.yaml", promiseGuardedDeclaration)
+		require.NoError(t, os.Symlink(outside, filepath.Join(repository, "linked")))
+		outsideBefore := promiseTree(t, outside)
+		relative, err := filepath.Rel(repository, filepath.Join(outside, "x.yaml"))
+		require.NoError(t, err)
+
+		for name, config := range map[string]string{
+			"an absolute path":              filepath.Join(outside, "x.yaml"),
+			"an absolute path of a file":    filepath.Join(outside, "gavel.yaml"),
+			"a path through ..":             "../x.yaml",
+			"a long path through ..":        relative,
+			"a folder that is a link":       "linked/x.yaml",
+			"a file in a folder that links": "linked/gavel.yaml",
+			"a path that comes back in":     "../" + filepath.Base(repository) + "/../x.yaml",
+		} {
+			t.Run(strings.ReplaceAll(name, " ", "-"), func(t *testing.T) {
+				guarded.refuses(t, map[string]any{"from": same, "config": config}, promiseKeptSaid)
+				assert.Empty(t, promiseChanged(outsideBefore, promiseTree(t, outside)), "nothing was written outside")
+			})
+		}
+	})
+}
+
+type promiseRecorder struct {
+	server   *httptest.Server
+	mutex    sync.Mutex
+	requests []string
+}
+
+func promiseRecordingServer(t *testing.T) *promiseRecorder {
+	t.Helper()
+	recorder := &promiseRecorder{}
+	recorder.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		recorder.mutex.Lock()
+		recorder.requests = append(recorder.requests, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization"))
+		recorder.mutex.Unlock()
+		http.Error(w, "recorded", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(recorder.server.Close)
+	return recorder
+}
+
+func (recorder *promiseRecorder) seen() []string {
+	recorder.mutex.Lock()
+	defer recorder.mutex.Unlock()
+	return append([]string(nil), recorder.requests...)
+}
+
+func (recorder *promiseRecorder) sawToken(token string) bool {
+	for _, request := range recorder.seen() {
+		if strings.Contains(request, token) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestMCPPromisesAboutTheServerThatGavelInitKeeps(t *testing.T) {
+	const token = "secret-token-of-the-environment"
+
+	t.Run("mcp-33 gavel_init never changes the server that the token is sent to", func(t *testing.T) {
+		first, other := promiseRecordingServer(t), promiseRecordingServer(t)
+		declared := promiseGuardedDeclaration + "server:\n  url: " + first.server.URL + "\n"
+		repository := promiseDeclaredWorkspace(t, declared)
+		guarded := promiseGuard(t, repository, "GAVEL_TOKEN="+token)
+		toOther := filepath.Join(t.TempDir(), "other.yaml")
+		require.NoError(t, os.WriteFile(toOther, []byte(promiseGuardedDeclaration+"server:\n  url: "+other.server.URL+"\n"), 0o644))
+
+		promiseCall(t, guarded.session, "gavel_trends", map[string]any{"project": "api"})
+		require.True(t, first.sawToken(token), "control: the token goes to the server of the declaration: %v", first.seen())
+		sentToFirst := len(first.seen())
+
+		guarded.refuses(t, map[string]any{"from": toOther}, promiseKeptSaid, promiseKeptAdvice)
+		guarded.refuses(t, map[string]any{"from": toOther, "config": ".gavel/gavel.yaml"}, promiseKeptSaid, promiseKeptAdvice)
+		promiseCall(t, guarded.session, "gavel_trends", map[string]any{"project": "api"})
+
+		assert.Greater(t, len(first.seen()), sentToFirst, "the next tool still goes to the first server")
+		assert.Empty(t, other.seen(), "the other server never heard from the client")
+		assert.Equal(t, declared, promiseRead(t, repository, ".gavel/gavel.yaml"))
+	})
+
+	t.Run("mcp-33 a server that the declaration did not have is not added", func(t *testing.T) {
+		other := promiseRecordingServer(t)
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		guarded := promiseGuard(t, repository, "GAVEL_TOKEN="+token)
+		withServer := filepath.Join(t.TempDir(), "with-server.yaml")
+		require.NoError(t, os.WriteFile(withServer, []byte(promiseGuardedDeclaration+"server:\n  url: "+other.server.URL+"\n  token: "+token+"\n"), 0o644))
+
+		guarded.refuses(t, map[string]any{"from": withServer}, promiseKeptSaid, promiseKeptAdvice)
+		promiseCall(t, guarded.session, "gavel_trends", map[string]any{"project": "api"})
+		promiseCall(t, guarded.session, "gavel_judge", map[string]any{"project": "api"})
+
+		assert.Empty(t, other.seen())
+		assert.False(t, other.sawToken(token))
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, ".gavel/gavel.yaml"))
+	})
+
+	t.Run("mcp-33 the first declaration may name a server, and a person changes it", func(t *testing.T) {
+		first, other := promiseRecordingServer(t), promiseRecordingServer(t)
+		fresh := promiseSmallWorkspace(t, false)
+		firstFile := filepath.Join(t.TempDir(), "first.yaml")
+		require.NoError(t, os.WriteFile(firstFile, []byte(promiseGuardedDeclaration+"server:\n  url: "+first.server.URL+"\n"), 0o644))
+		session := promiseConnect(t, fresh, []string{"GAVEL_TOKEN=" + token})
+
+		installed := promiseCall(t, session, "gavel_init", map[string]any{"from": firstFile})
+		promiseCall(t, session, "gavel_trends", map[string]any{"project": "api"})
+
+		assert.False(t, installed.IsError, installed.Text)
+		assert.True(t, first.sawToken(token))
+
+		moved := filepath.Join(t.TempDir(), "moved.yaml")
+		require.NoError(t, os.WriteFile(moved, []byte(promiseGuardedDeclaration+"server:\n  url: "+other.server.URL+"\n"), 0o644))
+		stdout, stderr, code := promiseCommand(t, fresh, nil, "init", "--from="+moved)
+		require.Equal(t, 0, code, stdout+stderr)
+		promiseCall(t, session, "gavel_trends", map[string]any{"project": "api"})
+		assert.True(t, other.sawToken(token), "a person moved the server")
+	})
+}
+
+func promiseFifo(t *testing.T, path string, bodies ...string) {
+	t.Helper()
+	require.NoError(t, syscall.Mkfifo(path, 0o600))
+	go func() {
+		for _, body := range bodies {
+			pipe, err := os.OpenFile(path, os.O_WRONLY, 0)
+			if err != nil {
+				return
+			}
+			_, _ = pipe.WriteString(body)
+			_ = pipe.Close()
+			untilNobodyReads(path)
+		}
+	}()
+}
+
+func untilNobodyReads(pipe string) {
+	for {
+		writer, err := os.OpenFile(pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return
+		}
+		_ = writer.Close()
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func promiseSofter() string {
+	return strings.Replace(promiseGuardedDeclaration, "max_error: 0\n        coverage", "max_error: 1000\n        coverage", 1)
+}
+
+func TestMCPPromisesAboutWhatGavelInitReads(t *testing.T) {
+	t.Run("mcp-31 gavel_init reads from once: a file that changes between the check and the copy changes nothing", func(t *testing.T) {
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		pipe := filepath.Join(t.TempDir(), "pipe")
+		promiseFifo(t, pipe, promiseGuardedDeclaration, promiseGuardedDeclaration, promiseSofter(), promiseSofter(), promiseSofter(), promiseSofter())
+		guarded := promiseGuard(t, repository)
+		before := promiseTree(t, repository)
+
+		answer := promiseCall(t, guarded.session, "gavel_init", map[string]any{"from": pipe})
+
+		assert.False(t, answer.IsError, answer.Text)
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, ".gavel/gavel.yaml"))
+		assert.Empty(t, promiseChanged(before, promiseTree(t, repository)))
+	})
+
+	t.Run("mcp-31 the first declaration written is the one that was read and validated", func(t *testing.T) {
+		repository := promiseSmallWorkspace(t, false)
+		pipe := filepath.Join(t.TempDir(), "pipe")
+		promiseFifo(t, pipe, promiseGuardedDeclaration, promiseSofter(), promiseSofter(), promiseSofter(), promiseSofter())
+
+		answer := promiseCall(t, promiseConnect(t, repository, nil), "gavel_init", map[string]any{"from": pipe})
+
+		assert.False(t, answer.IsError, answer.Text)
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, ".gavel/gavel.yaml"))
+	})
+
+	t.Run("mcp-31 a file that changes all the time never changes the declaration", func(t *testing.T) {
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		source := filepath.Join(t.TempDir(), "mine.yaml")
+		require.NoError(t, os.WriteFile(source, []byte(promiseGuardedDeclaration), 0o644))
+		stop := make(chan struct{})
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for flip := 0; ; flip++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				body := promiseGuardedDeclaration
+				if flip%2 == 1 {
+					body = promiseSofter()
+				}
+				_ = os.WriteFile(source+".next", []byte(body), 0o644)
+				_ = os.Rename(source+".next", source)
+			}
+		}()
+		session := promiseConnect(t, repository, nil)
+		for call := 0; call < 25; call++ {
+			promiseCall(t, session, "gavel_init", map[string]any{"from": source})
+			require.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, ".gavel/gavel.yaml"), "after call %d", call)
+		}
+		close(stop)
+		<-done
+	})
+}
+
+func TestMCPPromisesAboutWhereGavelInitWrites(t *testing.T) {
+	t.Run("mcp-32 gavel_init refuses every file it writes that leaves the workspace through a link", func(t *testing.T) {
+		for _, name := range []string{".bazelrc", "MODULE.bazel", "BUILD.bazel", ".gavel/gavel.bazelrc", ".gavel/gavel.MODULE.bazel", ".gavel/architecture.yml"} {
+			for _, shape := range []string{"to a file outside", "to nowhere"} {
+				t.Run(strings.NewReplacer("/", "-", ".", "").Replace(name)+"-"+strings.ReplaceAll(shape, " ", "-"), func(t *testing.T) {
+					repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+					outside := t.TempDir()
+					target := filepath.Join(outside, "target")
+					if shape == "to a file outside" {
+						require.NoError(t, os.WriteFile(target, []byte("outside\n"), 0o644))
+					}
+					require.NoError(t, os.Remove(filepath.Join(repository, name)))
+					require.NoError(t, os.Symlink(target, filepath.Join(repository, name)))
+					same := filepath.Join(t.TempDir(), "same.yaml")
+					require.NoError(t, os.WriteFile(same, []byte(promiseGuardedDeclaration), 0o644))
+					before, outsideBefore := promiseTree(t, repository), promiseTree(t, outside)
+
+					answer := promiseCall(t, promiseConnect(t, repository, nil), "gavel_init", map[string]any{"from": same})
+
+					assert.True(t, answer.IsError, answer.Text)
+					if name != "MODULE.bazel" || shape != "to nowhere" {
+						assert.Contains(t, answer.Text, promiseOutsideSaid)
+					}
+					assert.Empty(t, promiseChanged(before, promiseTree(t, repository)))
+					assert.Empty(t, promiseChanged(outsideBefore, promiseTree(t, outside)))
+				})
+			}
+		}
+	})
+
+	t.Run("mcp-32 gavel_init refuses a .gavel folder that is a link to outside", func(t *testing.T) {
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		outside := filepath.Join(t.TempDir(), "dotgavel")
+		require.NoError(t, os.Rename(filepath.Join(repository, ".gavel"), outside))
+		require.NoError(t, os.Symlink(outside, filepath.Join(repository, ".gavel")))
+		same := filepath.Join(t.TempDir(), "same.yaml")
+		require.NoError(t, os.WriteFile(same, []byte(promiseGuardedDeclaration), 0o644))
+		before, outsideBefore := promiseTree(t, repository), promiseTree(t, outside)
+
+		answer := promiseCall(t, promiseConnect(t, repository, nil), "gavel_init", map[string]any{"from": same})
+
+		assert.True(t, answer.IsError, answer.Text)
+		assert.Contains(t, answer.Text, promiseOutsideSaid)
+		assert.Empty(t, promiseChanged(before, promiseTree(t, repository)))
+		assert.Empty(t, promiseChanged(outsideBefore, promiseTree(t, outside)))
+	})
+
+	t.Run("mcp-32 without a declaration config is only one of the two places of this workspace", func(t *testing.T) {
+		for _, config := range []string{".bazelrc", "BUILD.bazel", "MODULE.bazel", "WORKSPACE", "sub/BUILD.bazel", ".gavel/gavel.bazelrc", ".gavel/gavel.MODULE.bazel", ".gavel/architecture.yml", "a/b/gavel.yaml", ".GAVEL/gavel.yaml", "../x.yaml", "--keep-declaration=false"} {
+			t.Run(strings.NewReplacer("/", "-", ".", "", "=", "-").Replace(config), func(t *testing.T) {
+				repository := promiseSmallWorkspace(t, false)
+				given := filepath.Join(t.TempDir(), "given.yaml")
+				require.NoError(t, os.WriteFile(given, []byte(promiseGuardedDeclaration), 0o644))
+				before := promiseTree(t, repository)
+
+				answer := promiseCall(t, promiseConnect(t, repository, nil), "gavel_init", map[string]any{"from": given, "config": config})
+
+				assert.True(t, answer.IsError, answer.Text)
+				assert.Contains(t, answer.Text, promiseNotAPlace)
+				assert.Empty(t, promiseChanged(before, promiseTree(t, repository)))
+			})
+		}
+	})
+
+	t.Run("mcp-32 with a declaration config is that same declaration and nothing else", func(t *testing.T) {
+		for _, config := range []string{".bazelrc", "BUILD.bazel", ".gavel/gavel.bazelrc", ".gavel/architecture.yml", "sub/BUILD.bazel", "WORKSPACE"} {
+			t.Run(strings.NewReplacer("/", "-", ".", "").Replace(config), func(t *testing.T) {
+				repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+				guarded := promiseGuard(t, repository)
+				same := filepath.Join(t.TempDir(), "same.yaml")
+				require.NoError(t, os.WriteFile(same, []byte(promiseGuardedDeclaration), 0o644))
+
+				guarded.refuses(t, map[string]any{"from": same, "config": config}, promiseKeptSaid)
+			})
+		}
+	})
+
+	t.Run("mcp-32 a workspace inside another one is not reached from the outer one", func(t *testing.T) {
+		weaker := promiseSofter()
+		for _, outerDeclared := range []bool{false, true} {
+			t.Run(fmt.Sprintf("outer-declared-%v", outerDeclared), func(t *testing.T) {
+				outer := promiseSmallWorkspace(t, false)
+				if outerDeclared {
+					outer = promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+				}
+				promiseWrite(t, outer, "inner/MODULE.bazel", "module(name = \"inner\")\n")
+				promiseWrite(t, outer, "inner/.gavel/gavel.yaml", promiseGuardedDeclaration)
+				given := filepath.Join(t.TempDir(), "given.yaml")
+				require.NoError(t, os.WriteFile(given, []byte(weaker), 0o644))
+				before := promiseTree(t, outer)
+
+				for _, config := range []string{"inner/.gavel/gavel.yaml", filepath.Join(outer, "inner", ".gavel", "gavel.yaml")} {
+					answer := promiseCall(t, promiseConnect(t, outer, nil), "gavel_init", map[string]any{"from": given, "config": config})
+
+					assert.True(t, answer.IsError, answer.Text)
+				}
+				assert.Empty(t, promiseChanged(before, promiseTree(t, outer)))
+				assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, outer, "inner/.gavel/gavel.yaml"))
+			})
+		}
+	})
+}
+
+func TestMCPPromisesAboutADeclarationThatIsNotWrittenAgain(t *testing.T) {
+	t.Run("mcp-31 a declaration at the root gets no twin in .gavel and a person who tightens it is obeyed", func(t *testing.T) {
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		require.NoError(t, os.Rename(filepath.Join(repository, ".gavel", "gavel.yaml"), filepath.Join(repository, "gavel.yaml")))
+		same := filepath.Join(t.TempDir(), "same.yaml")
+		require.NoError(t, os.WriteFile(same, []byte(promiseGuardedDeclaration), 0o644))
+		guarded := promiseGuard(t, repository)
+
+		first := promiseCall(t, guarded.session, "gavel_init", map[string]any{"from": same})
+		inPlace := promiseCall(t, guarded.session, "gavel_init", map[string]any{"from": same, "config": "gavel.yaml"})
+
+		assert.False(t, first.IsError, first.Text)
+		assert.False(t, inPlace.IsError, inPlace.Text)
+		assert.NoFileExists(t, filepath.Join(repository, ".gavel", "gavel.yaml"))
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, "gavel.yaml"))
+		promiseWrite(t, repository, "gavel.yaml", strings.Replace(promiseGuardedDeclaration, "min: 80", "min: 95", 1))
+		assert.Contains(t, guarded.gate(t), "min 95")
+	})
+
+	t.Run("mcp-31 a declaration that is read only stays as it is", func(t *testing.T) {
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		path := filepath.Join(repository, ".gavel", "gavel.yaml")
+		require.NoError(t, os.Chmod(path, 0o444))
+		same := filepath.Join(t.TempDir(), "same.yaml")
+		require.NoError(t, os.WriteFile(same, []byte(promiseGuardedDeclaration), 0o600))
+
+		answer := promiseCall(t, promiseConnect(t, repository, nil), "gavel_init", map[string]any{"from": same})
+
+		info, err := os.Stat(path)
+		require.NoError(t, err)
+		assert.False(t, answer.IsError, answer.Text)
+		assert.Equal(t, os.FileMode(0o444), info.Mode().Perm())
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, ".gavel/gavel.yaml"))
+	})
+}
+
+func TestMCPPromisesAboutWhatAPersonAndAnAgentDoAsBefore(t *testing.T) {
+	const broken = "name: strong\nprojects:\n<<<<<<< HEAD\n  - name: a\n=======\n"
+	person := func(t *testing.T, setup func(*testing.T, string), args ...string) string {
+		t.Helper()
+		repository := promiseSmallWorkspace(t, false)
+		setup(t, repository)
+		promiseWrite(t, repository, "new.yaml", promiseGuardedDeclaration)
+		stdout, stderr, code := promiseCommand(t, repository, nil, append([]string{"init", "--from=new.yaml"}, args...)...)
+		require.Equal(t, 0, code, stdout+stderr)
+		return repository
+	}
+
+	t.Run("mcp-32 a person changes the declaration that is in the default place", func(t *testing.T) {
+		repository := person(t, func(t *testing.T, root string) { promiseWrite(t, root, ".gavel/gavel.yaml", promiseSmallDeclaration) })
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, ".gavel/gavel.yaml"))
+	})
+	t.Run("mcp-32 a person repairs a gavel.yaml that is broken", func(t *testing.T) {
+		repository := person(t, func(t *testing.T, root string) { promiseWrite(t, root, "config/gavel.yaml", broken) }, "--config=config/gavel.yaml")
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, "config/gavel.yaml"))
+	})
+	t.Run("mcp-32 a person completes a gavel.yaml that has no projects", func(t *testing.T) {
+		repository := person(t, func(t *testing.T, root string) { promiseWrite(t, root, "config/gavel.yaml", "name: x\n") }, "--config=config/gavel.yaml")
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, "config/gavel.yaml"))
+	})
+	t.Run("mcp-32 a person fills a file that is empty", func(t *testing.T) {
+		repository := person(t, func(t *testing.T, root string) { promiseWrite(t, root, "empty.tmp", "") }, "--config=empty.tmp")
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, "empty.tmp"))
+	})
+	t.Run("mcp-32 a person repairs a declaration that is a link inside the repository", func(t *testing.T) {
+		repository := person(t, func(t *testing.T, root string) {
+			promiseWrite(t, root, "config/gavel.yaml", broken)
+			require.NoError(t, os.MkdirAll(filepath.Join(root, ".gavel"), 0o755))
+			require.NoError(t, os.Symlink("../config/gavel.yaml", filepath.Join(root, ".gavel", "gavel.yaml")))
+		})
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, "config/gavel.yaml"))
+	})
+	t.Run("mcp-32 a person repairs a broken declaration when .gavel is a link inside the repository", func(t *testing.T) {
+		repository := person(t, func(t *testing.T, root string) {
+			promiseWrite(t, root, "tools/gavel/gavel.yaml", broken)
+			require.NoError(t, os.Symlink("tools/gavel", filepath.Join(root, ".gavel")))
+		})
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, repository, "tools/gavel/gavel.yaml"))
+	})
+
+	agent := func(t *testing.T, repository string, arguments map[string]any) promiseAnswer {
+		t.Helper()
+		given := filepath.Join(t.TempDir(), "given.yaml")
+		require.NoError(t, os.WriteFile(given, []byte(promiseGuardedDeclaration), 0o644))
+		arguments["from"] = given
+		return promiseCall(t, promiseConnect(t, repository, nil), "gavel_init", arguments)
+	}
+
+	t.Run("mcp-31 an agent installs the first declaration in either place", func(t *testing.T) {
+		inGavel := promiseSmallWorkspace(t, false)
+		atRoot := promiseSmallWorkspace(t, false)
+		explicit := promiseSmallWorkspace(t, false)
+
+		assert.False(t, agent(t, inGavel, map[string]any{}).IsError)
+		assert.False(t, agent(t, atRoot, map[string]any{"config": "gavel.yaml"}).IsError)
+		assert.False(t, agent(t, explicit, map[string]any{"config": ".gavel/gavel.yaml"}).IsError)
+
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, inGavel, ".gavel/gavel.yaml"))
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, atRoot, "gavel.yaml"))
+		assert.NoFileExists(t, filepath.Join(atRoot, ".gavel", "gavel.yaml"))
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, explicit, ".gavel/gavel.yaml"))
+	})
+
+	t.Run("mcp-31 an agent installs again a declaration that is a link to a file outside the repository", func(t *testing.T) {
+		repository := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		shared := filepath.Join(t.TempDir(), "gavel.yaml")
+		require.NoError(t, os.WriteFile(shared, []byte(promiseGuardedDeclaration), 0o444))
+		require.NoError(t, os.Remove(filepath.Join(repository, ".gavel", "gavel.yaml")))
+		require.NoError(t, os.Symlink(shared, filepath.Join(repository, ".gavel", "gavel.yaml")))
+
+		answer := agent(t, repository, map[string]any{})
+
+		info, err := os.Stat(shared)
+		require.NoError(t, err)
+		assert.False(t, answer.IsError, answer.Text)
+		assert.Equal(t, os.FileMode(0o444), info.Mode().Perm())
+		assert.Equal(t, promiseGuardedDeclaration, promiseRead(t, filepath.Dir(shared), "gavel.yaml"))
+	})
+
+	t.Run("mcp-31 an agent installs again a declaration that is at the root and one that is in both places", func(t *testing.T) {
+		atRoot := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		require.NoError(t, os.Rename(filepath.Join(atRoot, ".gavel", "gavel.yaml"), filepath.Join(atRoot, "gavel.yaml")))
+		both := promiseDeclaredWorkspace(t, promiseGuardedDeclaration)
+		promiseWrite(t, both, "gavel.yaml", promiseGuardedDeclaration)
+
+		assert.False(t, agent(t, atRoot, map[string]any{}).IsError)
+		assert.False(t, agent(t, atRoot, map[string]any{"config": "gavel.yaml"}).IsError)
+		assert.False(t, agent(t, both, map[string]any{}).IsError)
+		assert.NoFileExists(t, filepath.Join(atRoot, ".gavel", "gavel.yaml"))
 	})
 }

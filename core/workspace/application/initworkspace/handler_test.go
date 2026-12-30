@@ -3,6 +3,7 @@ package initworkspace_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"iter"
 	"path/filepath"
 	"slices"
@@ -59,6 +60,17 @@ type world struct {
 	installBridge []loaddeclaration.BridgeView
 	modified      map[string]bool
 	tools         map[string][]string
+	files         map[string]string
+	links         map[string]string
+	declares      map[string]bool
+	loads         []string
+	reads         map[string]int
+	dangling      map[string]bool
+	staged        []byte
+	putTo         string
+	putData       []byte
+	putPerm       fs.FileMode
+	writes        []string
 }
 
 func newWorld() *world {
@@ -78,7 +90,7 @@ func (w *world) log(event string) { w.events = append(w.events, event) }
 func (w *world) wrote() bool {
 	for _, event := range w.events {
 		switch event {
-		case "write declaration", "copy declaration", "write architecture", "install":
+		case "write declaration", "copy declaration", "put declaration", "write architecture", "install":
 			return true
 		}
 	}
@@ -110,6 +122,7 @@ func (w *world) Copy(source, path string) error {
 
 func (w *world) Execute(_ context.Context, query loaddeclaration.Query) (loaddeclaration.Result, error) {
 	w.loadedWith = query
+	w.loads = append(w.loads, query.ConfigPath())
 	return w.loadResult, w.loadErr
 }
 
@@ -163,6 +176,8 @@ func (i installer) ModulesFor(_ string, selection map[string][]string) ([]string
 func (i installer) ModulesAtAnotherVersion(string) ([]string, error) {
 	return i.byHand, nil
 }
+
+func (i installer) Writes(string) []string { return i.writes }
 
 type catalog struct{ *world }
 

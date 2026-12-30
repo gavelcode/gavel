@@ -967,6 +967,55 @@ func TestMCPPromisesWithSixtyNewFindings(t *testing.T) {
 	})
 }
 
+func TestMCPPromisesWithAnAnalysisThatDidNotSeeEverything(t *testing.T) {
+	t.Run("mcp-05 a build that fails is said, with its reason, before any count or list", func(t *testing.T) {
+		dir := promiseWorkspace(t)
+		promiseWrite(t, dir, "alpha/alpha.go", promiseSourceWithOneError)
+		calls := promiseCallsOver(promiseConnect(t, dir, nil))
+		asked := map[string]map[string]any{
+			"gavel_findings":  {"project": "alpha"},
+			"gavel_lint_file": {"file": "alpha/alpha.go"},
+			"gavel_arch":      {},
+		}
+		for tool, arguments := range asked {
+			require.NotContains(t, calls.call(t, tool, arguments).Text, "Analysis incomplete", "%s of a project that builds", tool)
+		}
+
+		promiseWrite(t, dir, "alpha/other.go", "package alpha\n\nfunc broken( {\n")
+		promiseWrite(t, dir, "alpha/BUILD.bazel", strings.Replace(promiseRead(t, dir, "alpha/BUILD.bazel"), `"alpha.go"`, `"alpha.go", "other.go"`, 1))
+
+		for tool, arguments := range asked {
+			answer := promiseCallsOver(promiseConnect(t, dir, nil)).call(t, tool, arguments).Text
+			said := strings.Index(answer, "Analysis incomplete")
+			require.GreaterOrEqual(t, said, 0, "%s: %s", tool, answer)
+			assert.Contains(t, answer[said:], "alpha/other.go", "%s gives the reason: %s", tool, answer)
+			counted := regexp.MustCompile(`(?m)\d+ (new|already|accepted|finding|violation)|No (new )?(findings|architecture)|alpha/alpha\.go:\d+`).FindStringIndex(answer)
+			if counted != nil {
+				assert.Less(t, said, counted[0], "%s says it before any count: %s", tool, answer)
+			}
+		}
+	})
+
+	t.Run("mcp-05 a new problem after more than fifty accepted ones is not left out", func(t *testing.T) {
+		dir := promiseWorkspace(t)
+		withoutLimits := promiseRead(t, dir, ".golangci.yml")
+		promiseWrite(t, dir, ".golangci.yml", withoutLimits[:strings.Index(withoutLimits, "\nissues:")]+"\n")
+		promiseWrite(t, dir, "alpha/many/BUILD.bazel", promiseLibraryBuild("many"))
+		promiseWrite(t, dir, "alpha/many/many.go", promiseManySource(60))
+		stdout, stderr, _ := promiseCommand(t, dir, nil, "judge", "--project=alpha", "--branch=main", "--commit=c1")
+		require.Contains(t, stdout, "baseline saved", stderr)
+		calls := promiseCallsOver(promiseConnect(t, dir, nil))
+		accepted := calls.call(t, "gavel_lint_file", map[string]any{"file": "alpha/many/many.go"}).Text
+		require.Contains(t, accepted, "No new findings in alpha/many/many.go (60 already accepted)", accepted)
+
+		promiseWrite(t, dir, "alpha/many/many.go", promiseManySource(61))
+
+		calls = promiseCallsOver(promiseConnect(t, dir, nil))
+		assert.Regexp(t, `Line 124: .*exported function F61`, calls.call(t, "gavel_lint_file", map[string]any{"file": "alpha/many/many.go"}).Text)
+		assert.Regexp(t, `alpha/many/many\.go:124\b.*exported function F61`, calls.call(t, "gavel_judge", map[string]any{"project": "alpha"}).Text)
+	})
+}
+
 func TestMCPPromisesWithAFileHalfTested(t *testing.T) {
 	dir := promiseWorkspace(t)
 	promiseWrite(t, dir, "alpha/alpha.go", promisePartiallyTested)

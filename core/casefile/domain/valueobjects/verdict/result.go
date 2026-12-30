@@ -75,6 +75,23 @@ func (v Result) AcceptsWhatWasSeen() bool {
 	return true
 }
 
+func (v Result) AcceptsFindings() bool {
+	return v.AcceptsWhatWasSeen() && v.passedARuleOf(func(subtype evidence.Subtype) bool { return subtype.IsFindingBased() })
+}
+
+func (v Result) AcceptsViolations() bool {
+	return v.AcceptsWhatWasSeen() && v.passedARuleOf(func(subtype evidence.Subtype) bool { return subtype.Equal(evidence.SubtypeArchitecture) })
+}
+
+func (v Result) passedARuleOf(kind func(evidence.Subtype) bool) bool {
+	for _, ruling := range v.rulings {
+		if kind(ruling.Subtype()) && ruling.Evaluated() && ruling.Passed() {
+			return true
+		}
+	}
+	return false
+}
+
 func (v Result) AnalysisCompleted() bool {
 	for _, ruling := range v.rulings {
 		if ruling.Subtype() == evidence.SubtypeToolExecution && !ruling.Passed() {

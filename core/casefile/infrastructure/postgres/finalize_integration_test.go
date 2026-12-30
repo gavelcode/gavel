@@ -20,11 +20,30 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var finalizeEpoch = time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+
+func insertProjectAcceptingFindings(t *testing.T, testDB *dbpkg.DB, key string) projectagg.Project {
+	t.Helper()
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//"+key+"/..."), projecttest.Moment)
+	require.NoError(t, err)
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 1000000),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 1000000),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 1000000))
+	require.NoError(t, err)
+	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
+	projecttest.EnforceGate(t, &project, policy, time.Now())
+	require.NoError(t, projectpostgres.NewRepository(testDB).Save(context.Background(), project))
+	return project
+}
 
 func finalizerOver(testDB *dbpkg.DB) *finalize.Handler {
 	caseFiles := casefilepostgres.NewRepository(testDB)
@@ -100,7 +119,7 @@ func TestTheBaselineOfACommitOverPostgresIsThatOfTheCompleteRunThatStartedLast(t
 	for name, scenario := range cases {
 		t.Run(name, func(t *testing.T) {
 			testDB := setupDB(t)
-			project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+			project := insertProjectAcceptingFindings(t, testDB, "alpha")
 			caseFiles := casefilepostgres.NewRepository(testDB)
 			finalizing := finalizerOver(testDB)
 			earlier := openRunOfTheCommit(t, caseFiles, project.ID(), finalizeEpoch, "earlier")

@@ -22,6 +22,7 @@ go_library(
 go_test(
     name = "baseline_test",
     srcs = [
+        "acceptance_test.go",
         "baseline_test.go",
         "errors_test.go",
         "first_run_test.go",

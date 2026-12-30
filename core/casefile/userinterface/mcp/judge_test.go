@@ -116,6 +116,16 @@ func TestFormatJudgeOutput_ARulingNotEvaluatedIsNeverCalledPassed(t *testing.T) 
 	assert.Contains(t, result, "findings: PASS")
 }
 
+func TestFormatJudgeOutput_TheTestsOfARunThatRanNoneAreNotEvaluated(t *testing.T) {
+	input := []byte(`{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"tests","passed":true,"state":"not_evaluated","detail":""}]}]}`)
+
+	result, err := formatJudgeOutput(t, judged(input, 0))
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "tests: NOT EVALUATED")
+	assert.NotContains(t, result, "tests: PASS")
+}
+
 const judgedWithServerGate = `"judged_by":"local","gate_from":"server","server_url":"https://gavel.example"`
 
 func judgeJSON(project string) []byte {

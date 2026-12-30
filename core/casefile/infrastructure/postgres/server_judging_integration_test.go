@@ -36,7 +36,7 @@ type serverJudging struct {
 	recorder  *recordbaseline.Handler
 }
 
-func newServerJudging(t *testing.T, defaultBranch string, rule gatepolicy.Rule) serverJudging {
+func newServerJudging(t *testing.T, defaultBranch string, rules ...gatepolicy.Rule) serverJudging {
 	t.Helper()
 	testDB := setupDB(t)
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "judged"), projecttest.Name(t, "Judged"), projecttest.TargetPattern(t, "//judged/..."), projecttest.Moment)
@@ -45,7 +45,7 @@ func newServerJudging(t *testing.T, defaultBranch string, rule gatepolicy.Rule) 
 	require.NoError(t, err)
 	_, err = project.FollowDefaultBranch(projectBranch, time.Now())
 	require.NoError(t, err)
-	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	policy, err := gatepolicy.NewPolicy(rules)
 	require.NoError(t, err)
 	projecttest.EnforceGate(t, &project, policy, time.Now())
 	projects := projectpostgres.NewRepository(testDB)
@@ -191,7 +191,9 @@ func TestServerJudgingAgainstPostgresKeepsWhatADegradedAnalysisDidNotSee(t *test
 }
 
 func TestServerJudgingAgainstPostgresLeavesNothingNewAfterADegradedRunOverAFormerName(t *testing.T) {
-	judging := newServerJudging(t, "main", minResolvedRule(t, 0))
+	architecture, err := gatepolicy.NewRule("architecture", gatepolicy.StrategyMaxViolations, gatepolicy.WithThreshold(gatepolicy.ThresholdMax, 100))
+	require.NoError(t, err)
+	judging := newServerJudging(t, "main", minResolvedRule(t, 0), architecture)
 	judging.judge(t, "main", findingsOf(t, "fp-a"), violationsOf(t, violationBetween(t, "ui", "infra")))
 	judging.judge(t, "main", findingsOf(t, "fp-a"), degradedFailureOf(t, "archtest", "analysed part"),
 		violationsOf(t, violationBetween(t, "ui/a", "infra/x", "ui", "infra")))

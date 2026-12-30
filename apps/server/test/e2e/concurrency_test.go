@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"fmt"
+	"net/http"
 	"sync"
 	"testing"
 
@@ -46,6 +47,14 @@ func projectOf(t *testing.T, serverURL, readToken, key string) storedProject {
 	return project
 }
 
+const acceptsAnyFindings = `{"rules":[{"subtype":"code_quality","strategy":{"type":"count_by_severity","count_by_severity":{"max_error":1000000,"max_warning":1000000,"max_note":1000000}}}]}`
+
+func gatedToAcceptFindings(t *testing.T, serverURL string, session *http.Cookie, key string) {
+	t.Helper()
+	status, body := sendJSON(t, http.MethodPut, serverURL+"/api/v1/projects/"+key+"/quality-gate", acceptsAnyFindings, session, "")
+	require.Equal(t, http.StatusNoContent, status, string(body))
+}
+
 func baselineOf(t *testing.T, serverURL, readToken, key string) []string {
 	t.Helper()
 	var baseline struct {
@@ -61,6 +70,7 @@ func TestServer_SixtyRunsSentAtOnceAreAllStored(t *testing.T) {
 	token := createToken(t, srv.URL, session, `["ingest","project_sync"]`)
 	readToken := createToken(t, srv.URL, session, `["read"]`)
 	project := createProject(t, srv.URL, session, "busy")
+	gatedToAcceptFindings(t, srv.URL, session, "busy")
 	submit := sender{api: srv.URL + "/api/v1", token: token}
 
 	const runs = 60
@@ -98,6 +108,7 @@ func TestServer_RunsOfOneCommitLeaveTheLastOneThatStartedWhateverTheOrderTheyEnd
 	token := createToken(t, srv.URL, session, `["ingest","project_sync"]`)
 	readToken := createToken(t, srv.URL, session, `["read"]`)
 	project := createProject(t, srv.URL, session, "again")
+	gatedToAcceptFindings(t, srv.URL, session, "again")
 	submit := sender{api: srv.URL + "/api/v1", token: token}
 
 	const runs = 6

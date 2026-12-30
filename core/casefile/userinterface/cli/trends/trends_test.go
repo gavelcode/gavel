@@ -1000,7 +1000,7 @@ func TestTrendsWithoutAnyMeasuredRunHasNoFindingsFigure(t *testing.T) {
 	assert.NotContains(t, table.String(), "improving")
 }
 
-const noGateNote = "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality."
+const noGateNote = "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality, and no new finding is accepted."
 
 func outputOf(t *testing.T, items []caseFileItem, args ...string) string {
 	t.Helper()

@@ -57,7 +57,11 @@ var evaluatedAt = time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC)
 
 func outcome(t *testing.T, value string) verdict.Result {
 	t.Helper()
-	result, err := verdict.ReconstituteResult(value, nil, evaluatedAt)
+	var rulings []verdict.Ruling
+	if value == "pass" {
+		rulings = []verdict.Ruling{verdict.NewRuling(evidence.SubtypeCodeQuality, true, ""), verdict.NewRuling(evidence.SubtypeArchitecture, true, "")}
+	}
+	result, err := verdict.ReconstituteResult(value, rulings, evaluatedAt)
 	require.NoError(t, err)
 	return result
 }

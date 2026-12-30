@@ -226,7 +226,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		for _, ruling := range judged.Rulings() {
 			states[ruling.Subtype().String()] = ruling.State().String()
 		}
-		assert.Equal(t, map[string]string{"code_quality": "failed", "coverage": "not_evaluated", "tool_execution": "incomplete"}, states)
+		assert.Equal(t, map[string]string{"code_quality": "failed", "coverage": "not_evaluated", "tests": "not_evaluated", "tool_execution": "incomplete"}, states)
 	})
 
 	t.Run("a judged case file reads back what may become the baseline", func(t *testing.T) {

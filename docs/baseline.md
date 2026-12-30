@@ -69,13 +69,16 @@ The update behavior depends on the verdict:
 
 | Verdict | Behavior | Effect |
 |---------|----------|--------|
-| **pass**, every rule evaluated | Full update | Baseline is replaced with the current state (findings, violations, coverage) |
-| **pass**, a rule not evaluated | Ratchet | Only resolved items are removed. A rule is not evaluated when its evidence was not collected, as in `gavel lint` (no tests, so no coverage rules) |
+| **pass**, every rule evaluated | Update | Coverage is recorded. The new findings are accepted if a `findings` rule judged them, and the new violations if an `architecture_violations` rule did; what no rule limited stays new. Resolved items are removed |
+| **pass**, a rule not evaluated | Ratchet | Only resolved items are removed. A rule is not evaluated when its evidence was not collected: `gavel lint` runs no tests, so it says `tests: NOT EVALUATED`, and so do its coverage rules |
 | **fail** | Ratchet | Only resolved items are removed. New items are NOT added. Coverage is preserved from the previous baseline |
 
 The ratchet ensures the baseline can only **shrink** on failure, and on a
 passing run that left a rule unevaluated: a passing `gavel lint` never adds
-anything to it. It never grows. If you introduce 10 new findings and the verdict fails,
+anything to it. A project with no quality gate, or whose gate has no `findings`
+rule, accepts no new finding either (and without an `architecture_violations`
+rule, no new violation): it reports them as new on every run until a rule
+limits them. The first run still saves what it saw. It never grows. If you introduce 10 new findings and the verdict fails,
 those 10 findings stay outside the baseline and will be reported as
 "new" on every subsequent run until you fix them or the verdict passes.
 

@@ -2,6 +2,13 @@
 
 ### Breaking
 
+- **A run accepts into the baseline only what a rule of the gate looked at.**
+  Once there is a baseline, a project with no quality gate, or whose gate has
+  no `findings` rule, accepts no new finding, and without an
+  `architecture_violations` rule it accepts no new violation: they are new on
+  every run until a rule limits them. What was fixed still leaves, and the
+  first run still saves what it saw. A project without a gate still passes, and
+  its note says that the new findings are not accepted.
 - **`gavel_tools` 0.11.0: a tool that could not look says so, and `dddcheck` has
   six more rules.** A file that does not parse, a compiler that dies or output
   that was cut make the analysis failed or incomplete, where some tools wrote a
@@ -236,6 +243,12 @@
 
 ### CLI
 
+- **Fixed: a `gavel lint` that passes never adds a finding to the baseline.**
+  It runs no test, and it now says so with a `tests` ruling that is `NOT
+  EVALUATED` (in the text, the JSON, the MCP tools and the draft
+  that a server judges), so it accepts nothing new even when the gate has no
+  `coverage` rule. It still takes out what was fixed. The verdict does not
+  change.
 - **Fixed: a project name stays inside `.gavel/`, and a Gavel token is only in
   `server.token`.** The name of a project is the folder of its baseline and of
   its stored verdict, so `gavel` refuses a name with an empty, `.` or `..` part

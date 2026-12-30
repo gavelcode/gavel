@@ -92,6 +92,60 @@ func TestServer_ProjectPagePromises(t *testing.T) {
 		}
 	})
 
+	t.Run("baseline-31 a run accepts only what a rule of the gate looked at, and what was fixed leaves", func(t *testing.T) {
+		violating := func(pkg string) string {
+			return fmt.Sprintf(`{"subtype":"architecture","source":"archtest","collected_at":"2026-01-01T00:00:00Z","architecture":{"violations":[{"rule":"no-infra","source_pkg":%q,"target_pkg":"infra","message":"m"}]}}`, pkg)
+		}
+		evidenceOf := func(finding, violation string) []string {
+			return []string{gprFindings("warning", finding), violating(violation), coverageEvidence(90, 100)}
+		}
+		architectureRule := `{"subtype":"architecture","strategy":{"type":"max_violations","max_violations":{"max":5}}}`
+		scenes := map[string]struct {
+			rules             []string
+			acceptsFindings   bool
+			acceptsViolations bool
+		}{
+			"no gate":                                   {nil, false, false},
+			"a gate with only coverage":                 {[]string{gprCoverageRule(0)}, false, false},
+			"a gate with only findings":                 {[]string{gprSeverityRule(5, 5, 5)}, true, false},
+			"a gate with only the rule of architecture": {[]string{architectureRule}, false, true},
+			"a gate with both rules":                    {[]string{gprSeverityRule(5, 5, 5), architectureRule}, true, true},
+		}
+		for name, scene := range scenes {
+			key := "baseline31-" + strings.ReplaceAll(name, " ", "-")
+			id := ppProject(t, s, key, scene.rules...)
+			baseline := func() (findings, violations int) {
+				held := gprRead(t, administrator, "/projects/"+key+"/baseline")
+				return len(held["fingerprints"].([]any)), len(held["architecture_ids"].([]any))
+			}
+
+			_, first := gprRecord(t, administrator, id, gprRunRequest{commit: "m1", evidence: evidenceOf("f-old", "v-old")})
+			findingsAfterFirst, violationsAfterFirst := baseline()
+			_, second := gprRecord(t, administrator, id, gprRunRequest{commit: "m2", evidence: evidenceOf("f-new", "v-new")})
+			findingsAfterSecond, violationsAfterSecond := baseline()
+			_, third := gprRecord(t, administrator, id, gprRunRequest{commit: "m3", evidence: evidenceOf("f-new", "v-new")})
+
+			assert.Equal(t, "pass", gprOutcome(first), name)
+			assert.Equal(t, 1, findingsAfterFirst, "%s: the first run saves what it saw", name)
+			assert.Equal(t, 1, violationsAfterFirst, "%s: the first run saves what it saw", name)
+			assert.Equal(t, "pass", gprOutcome(second), name)
+			newInSecond, _ := ppCounters(second)
+			assert.EqualValues(t, 1, newInSecond, "%s: the finding of the second run is new", name)
+			acceptedFindings, acceptedViolations := 0, 0
+			if scene.acceptsFindings {
+				acceptedFindings = 1
+			}
+			if scene.acceptsViolations {
+				acceptedViolations = 1
+			}
+			assert.Equal(t, acceptedFindings, findingsAfterSecond, "%s: what was fixed left, the new finding stays in only when a rule looked at the findings", name)
+			assert.Equal(t, acceptedViolations, violationsAfterSecond, "%s: what was fixed left, the new violation stays in only when a rule looked at architecture", name)
+			newInThird, existingInThird := ppCounters(third)
+			assert.EqualValues(t, 1-acceptedFindings, newInThird, "%s: the next run says if it is still new", name)
+			assert.EqualValues(t, acceptedFindings, existingInThird, name)
+		}
+	})
+
 	t.Run("project-page-04", func(t *testing.T) {
 		coverageOnly := ppProject(t, s, "pp04-cov", gprCoverageRule(80))
 		measured := ppProject(t, s, "pp04-find", gprCoverageRule(80))

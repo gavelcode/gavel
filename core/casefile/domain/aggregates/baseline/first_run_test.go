@@ -124,7 +124,11 @@ func TestAFirstRunNeedsATenantAProjectAndBothBranches(t *testing.T) {
 
 func outcomeOf(t *testing.T, name string) verdict.Result {
 	t.Helper()
-	result, err := verdict.ReconstituteResult(name, nil, firstRunPlace)
+	var rulings []verdict.Ruling
+	if name == "pass" {
+		rulings = []verdict.Ruling{verdict.NewRuling(evidence.SubtypeCodeQuality, true, ""), verdict.NewRuling(evidence.SubtypeArchitecture, true, "")}
+	}
+	result, err := verdict.ReconstituteResult(name, rulings, firstRunPlace)
 	require.NoError(t, err)
 	return result
 }

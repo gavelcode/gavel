@@ -188,7 +188,9 @@ func TestServer_ADatabaseOfTheReleaseV040IsServedByTheServerOfToday(t *testing.T
 		ID string `json:"id"`
 	}
 	answerOf(t, api+"/projects/shop", person, "", &project)
-	status, body := sendJSON(t, http.MethodPost, api+"/casefiles",
+	status, body := sendJSON(t, http.MethodPut, api+"/projects/shop/quality-gate", acceptsAnyFindings, person, "")
+	require.Equal(t, http.StatusNoContent, status, string(body))
+	status, body = sendJSON(t, http.MethodPost, api+"/casefiles",
 		fmt.Sprintf(`{"project_id":"%s","commit_sha":"ccc333","branch":"main"}`, project.ID), nil, oldToken)
 	require.Equal(t, http.StatusCreated, status, "the token of the old database opens a run: %s", body)
 	var opened struct {

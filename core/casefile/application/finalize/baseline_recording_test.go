@@ -19,6 +19,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates/project"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 type openRun struct {
@@ -33,10 +35,20 @@ func openRunWithFindings(t *testing.T, fingerprints ...string) openRun {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
 	project := mustProject(t, "test", "test", "//test/...")
+	projecttest.EnforceGate(t, &project, acceptingAnyFindings(t), time.Now())
 	env.seed(t, project)
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", fingerprints)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 	return openRun{cfRepo: cfRepo, env: env, project: project, caseF: caseF}
+}
+
+func acceptingAnyFindings(t *testing.T) gatepolicy.Policy {
+	t.Helper()
+	const lenient = 1000000
+	return gateOf(t, ruleOf(t, "code_quality", gatepolicy.StrategyCountBySeverity,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, lenient),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, lenient),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, lenient)))
 }
 
 func (run openRun) finalize(t *testing.T, opts ...finalize.Option) (finalize.Result, error) {

@@ -46,3 +46,45 @@ func TestAPassingVerdictOfADegradedAnalysisStillAcceptsWhatTheRunSaw(t *testing.
 
 	assert.True(t, result.AcceptsWhatWasSeen())
 }
+
+func TestAPassingVerdictAcceptsTheFindingsOnlyWhenARuleOfFindingsLookedAtThem(t *testing.T) {
+	looked := composed(t, passRuling(t, evidence.SubtypeCodeQuality))
+	onlyCoverage := composed(t, passRuling(t, evidence.SubtypeCoverage))
+	noRule := composed(t)
+	unevaluated := composed(t, verdict.NotEvaluated(evidence.SubtypeCodeQuality))
+	failed := composed(t, failRuling(t, evidence.SubtypeCodeQuality, "5 errors (max 0)"))
+
+	assert.True(t, looked.AcceptsFindings())
+	assert.False(t, onlyCoverage.AcceptsFindings())
+	assert.False(t, noRule.AcceptsFindings())
+	assert.False(t, unevaluated.AcceptsFindings())
+	assert.False(t, failed.AcceptsFindings())
+}
+
+func TestEveryKindOfFindingIsAFindingForWhatAVerdictAccepts(t *testing.T) {
+	for _, subtype := range []evidence.Subtype{evidence.SubtypeSAST, evidence.SubtypeSecrets, evidence.SubtypeComplexity, evidence.SubtypeSCA} {
+		assert.True(t, composed(t, passRuling(t, subtype)).AcceptsFindings(), subtype.String())
+	}
+	for _, subtype := range []evidence.Subtype{evidence.SubtypeCoverage, evidence.SubtypeArchitecture, evidence.SubtypeLicense, evidence.SubtypeToolExecution} {
+		assert.False(t, composed(t, passRuling(t, subtype)).AcceptsFindings(), subtype.String())
+	}
+}
+
+func TestAPassingVerdictAcceptsTheViolationsOnlyWhenARuleOfArchitectureLookedAtThem(t *testing.T) {
+	looked := composed(t, passRuling(t, evidence.SubtypeArchitecture))
+	onlyFindings := composed(t, passRuling(t, evidence.SubtypeCodeQuality))
+	noRule := composed(t)
+	unevaluated := composed(t, verdict.NotEvaluated(evidence.SubtypeArchitecture))
+
+	assert.True(t, looked.AcceptsViolations())
+	assert.False(t, onlyFindings.AcceptsViolations())
+	assert.False(t, noRule.AcceptsViolations())
+	assert.False(t, unevaluated.AcceptsViolations())
+}
+
+func TestAVerdictThatDoesNotAcceptWhatWasSeenAcceptsNeitherFindingsNorViolations(t *testing.T) {
+	result := composed(t, passRuling(t, evidence.SubtypeCodeQuality), passRuling(t, evidence.SubtypeArchitecture), verdict.NotEvaluated(evidence.SubtypeTests))
+
+	assert.False(t, result.AcceptsFindings())
+	assert.False(t, result.AcceptsViolations())
+}

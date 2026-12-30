@@ -2,6 +2,7 @@ package qualitygate_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -432,4 +433,44 @@ func TestEvaluateLeavesTheCoverageChangeIncompleteWhenTheBaselineMeasuredAnother
 	assert.True(t, ruling.Passed())
 	assert.Equal(t, verdict.StateIncomplete, ruling.State())
 	assert.Contains(t, ruling.Detail(), "coverage change not compared: the baseline measured another scope")
+}
+
+func TestEvaluateSaysThatTheTestsWereNotEvaluatedWhenTheRunLeftThemOut(t *testing.T) {
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()))
+
+	rulings := gate.Evaluate(dossierOf(t, codeQualityEvidence(t, 0)), nil, circumstances.New().WithoutTests())
+
+	tests := rulingFor(t, rulings, evidence.SubtypeTests)
+	assert.False(t, tests.Evaluated())
+	assert.Equal(t, verdict.StateNotEvaluated, tests.State())
+	assert.True(t, tests.Passed(), "it does not change the verdict")
+	result, err := verdict.Compose(rulings, time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	assert.Equal(t, verdict.OutcomePass, result.Outcome())
+	assert.False(t, result.AcceptsWhatWasSeen())
+}
+
+func TestEvaluateSaysNothingOfTheTestsInARunThatDoesNotSayThatItLeftThemOut(t *testing.T) {
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()))
+
+	for name, circumstance := range map[string]circumstances.Circumstances{
+		"without the field of the tests": circumstances.New(),
+		"over part of the project":       circumstances.New().OverPartOfTheProject(),
+	} {
+		for _, ruling := range gate.Evaluate(dossierOf(t, codeQualityEvidence(t, 0)), nil, circumstance) {
+			assert.NotEqual(t, evidence.SubtypeTests, ruling.Subtype(), name)
+		}
+	}
+}
+
+func TestEvaluateKeepsTheOrderWhenTheTestsWereLeftOut(t *testing.T) {
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()))
+
+	rulings := gate.Evaluate(dossierOf(t, codeQualityEvidence(t, 0)), nil, circumstances.New().WithoutTests())
+
+	subtypes := make([]evidence.Subtype, 0, len(rulings))
+	for _, ruling := range rulings {
+		subtypes = append(subtypes, ruling.Subtype())
+	}
+	assert.Equal(t, []evidence.Subtype{evidence.SubtypeCodeQuality, evidence.SubtypeToolExecution, evidence.SubtypeTests}, subtypes)
 }

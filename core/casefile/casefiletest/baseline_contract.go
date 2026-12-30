@@ -199,7 +199,8 @@ func outcomeVerdict(t *testing.T, outcome string) verdict.Result {
 
 func PassingVerdict(t *testing.T) verdict.Result {
 	t.Helper()
-	result, err := verdict.ReconstituteResult("pass", nil, time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC))
+	rulings := []verdict.Ruling{verdict.NewRuling(evidence.SubtypeCodeQuality, true, ""), verdict.NewRuling(evidence.SubtypeArchitecture, true, "")}
+	result, err := verdict.ReconstituteResult("pass", rulings, time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 	return result
 }

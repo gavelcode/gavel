@@ -202,7 +202,7 @@ func (r ProjectResult) whyCoverageWasNotMeasured() string {
 }
 
 func NoQualityGateText(project string) string {
-	return fmt.Sprintf("No quality gate is set for %s: nothing was demanded, so PASS says nothing of its quality.", project)
+	return fmt.Sprintf("No quality gate is set for %s: nothing was demanded, so PASS says nothing of its quality, and no new finding is accepted.", project)
 }
 
 func (r ProjectResult) gateNotes() []Note {

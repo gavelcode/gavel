@@ -171,3 +171,9 @@ func TestWhatWasSeenMayBecomeTheBaselineUnlessTheRunWasOverPartOfTheProject(t *t
 	assert.True(t, circumstances.New().WithTests(casefilevo.TestsFailed).WhatWasSeenMayBecomeTheBaseline())
 	assert.False(t, circumstances.New().OverPartOfTheProject().WhatWasSeenMayBecomeTheBaseline())
 }
+
+func TestCircumstancesSayThatTheTestsWereLeftOutOnlyWhenTheRunSaidIt(t *testing.T) {
+	assert.False(t, circumstances.New().TestsWereLeftOut())
+	assert.False(t, circumstances.New().OverPartOfTheProject().TestsWereLeftOut())
+	assert.True(t, circumstances.New().WithoutTests().TestsWereLeftOut())
+}

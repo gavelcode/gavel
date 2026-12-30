@@ -71,7 +71,7 @@ func (baseline *Baseline) ApplyVerdict(given offer.Offer) {
 	}
 	baseline.standsFor = commitSeenAt
 	if result.AcceptsWhatWasSeen() {
-		baseline.standing = current.KeepingUnknownOf(baseline.standing)
+		baseline.standing = current.AcceptingOnly(baseline.standing, result.AcceptsFindings(), result.AcceptsViolations())
 		return
 	}
 	baseline.standing = baseline.standing.RatchetedBy(current)

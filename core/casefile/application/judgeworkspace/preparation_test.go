@@ -235,7 +235,7 @@ func TestMarkWhereTheGateCameFrom_NoneIsReadFromTheGateNotFromTheRulingsOfTheRun
 		assert.Equal(t, want[result.Name], result.GateFrom, result.Name)
 		if want[result.Name] == "none" {
 			assert.Contains(t, codes(result.Notes()), judgeworkspace.NoteNoQualityGate, result.Name)
-			assert.Contains(t, texts(result.Notes()), "No quality gate is set for "+result.Name+": nothing was demanded, so PASS says nothing of its quality.")
+			assert.Contains(t, texts(result.Notes()), "No quality gate is set for "+result.Name+": nothing was demanded, so PASS says nothing of its quality, and no new finding is accepted.")
 		} else {
 			assert.NotContains(t, codes(result.Notes()), judgeworkspace.NoteNoQualityGate, result.Name)
 		}

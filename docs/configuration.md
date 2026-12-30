@@ -197,7 +197,8 @@ Linters gavel does not ship, declared by the project. See [Bridges](#bridges).
 
 **`projects[].quality_gate`** (object, optional)
 Quality gate rules. When omitted, no quality gate is applied and the verdict is
-always pass. `quality_gate:` with no rule under it (nothing, or `{}`) is an
+always pass, and no new finding is accepted into the baseline (see
+[Baseline](baseline.md)). `quality_gate:` with no rule under it (nothing, or `{}`) is an
 error: remove it, or list the rules.
 
 ### Bridges

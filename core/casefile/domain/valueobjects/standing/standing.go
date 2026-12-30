@@ -132,6 +132,21 @@ func (standing Standing) KeepingUnknownOf(previous Standing) Standing {
 	return seen.KeepingCoverageOf(previous).completed()
 }
 
+func (standing Standing) AcceptingOnly(previous Standing, findings, violations bool) Standing {
+	accepted := standing.KeepingUnknownOf(previous)
+	if findings && violations {
+		return accepted
+	}
+	ratcheted := previous.RatchetedBy(standing)
+	if !findings {
+		accepted.findings = ratcheted.findings
+	}
+	if !violations {
+		accepted.violations = ratcheted.violations
+	}
+	return accepted
+}
+
 func (standing Standing) completed() Standing {
 	standing.incomplete = false
 	standing.scope = projectvo.Scope{}

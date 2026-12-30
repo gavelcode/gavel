@@ -1530,11 +1530,13 @@ func TestRun_PassingTestsShowAPassingTestsRuling(t *testing.T) {
 	assert.Contains(t, out, "tests: PASS")
 }
 
-func TestRun_QuickRunPrintsNothingAboutTests(t *testing.T) {
+func TestRun_QuickRunSaysThatTheTestsWereNotEvaluated(t *testing.T) {
 	out, err := runJudgeWithCoverage(t, newProject(t, "web", "//apps/web/..."), testsFailedCoverage{}, lintVerb)
 
 	require.NoError(t, err)
-	assert.NotContains(t, out, "tests:")
+	assert.Contains(t, out, "tests: NOT EVALUATED")
+	assert.NotContains(t, out, "tests: PASS")
+	assert.NotContains(t, out, "tests: FAIL")
 }
 
 func TestRun_AnIncompleteTestRunFailsTheVerdictWithPartialCoverageAndNoFindings(t *testing.T) {
@@ -2456,7 +2458,7 @@ func TestRun_AServerThatJudgedWithoutAnyRuleOfAGateIsSaidToHaveNoGate(t *testing
 	require.NoError(t, run.err)
 	project := run.projectJSON(t)
 	assert.Equal(t, "none", project["gate_from"])
-	assert.Contains(t, project["notes"], map[string]any{"code": "no_quality_gate", "text": "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality."})
+	assert.Contains(t, project["notes"], map[string]any{"code": "no_quality_gate", "text": "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality, and no new finding is accepted."})
 }
 
 func TestRun_WithoutAServerTheGateComesFromGavelYamlAndThereIsNoServerUrl(t *testing.T) {

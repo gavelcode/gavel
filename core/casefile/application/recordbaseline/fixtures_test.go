@@ -200,13 +200,37 @@ func (world *world) judged(t *testing.T, spec run) string {
 		require.NoError(t, caseFile.AddEvidence(collected, spec.startedAt))
 	}
 	if !spec.unjudged {
-		gate, err := qualitygate.NewGate(nil)
-		require.NoError(t, err)
-		_, _, err = caseFile.Judge(gate, circumstance, spec.startedAt)
+		_, _, err = caseFile.Judge(gateLookingAt(t, spec), circumstance, spec.startedAt)
 		require.NoError(t, err)
 	}
 	require.NoError(t, world.cases.Save(context.Background(), caseFile))
 	return caseFile.ID().String()
+}
+
+func gateLookingAt(t *testing.T, spec run) qualitygate.Gate {
+	t.Helper()
+	const lenient = 1000000
+	var rules []qualitygate.Rule
+	for subtype, looked := range map[evidence.Subtype]bool{evidence.SubtypeCodeQuality: spec.findings != nil, evidence.SubtypeSAST: spec.sast != nil} {
+		if !looked {
+			continue
+		}
+		strategy, err := qualitygate.NewCountBySeverity(lenient, lenient, lenient)
+		require.NoError(t, err)
+		rule, err := qualitygate.NewRule(subtype, strategy)
+		require.NoError(t, err)
+		rules = append(rules, rule)
+	}
+	if spec.violations != nil || spec.between != nil {
+		strategy, err := qualitygate.NewMaxViolations(lenient)
+		require.NoError(t, err)
+		rule, err := qualitygate.NewRule(evidence.SubtypeArchitecture, strategy)
+		require.NoError(t, err)
+		rules = append(rules, rule)
+	}
+	gate, err := qualitygate.NewGate(rules)
+	require.NoError(t, err)
+	return gate
 }
 
 func addFindings(t *testing.T, caseFile *casefileagg.CaseFile, subtype evidence.Subtype, fingerprints []string) {

@@ -435,7 +435,7 @@ func TestHandler_WhenNobodyLookedInAnyRunTheTrendOfFindingsIsUnknownAndNotImprov
 	assert.Equal(t, listserverruns.Steady, result.Trend.FindingsDirection)
 }
 
-const noGateNote = "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality."
+const noGateNote = "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality, and no new finding is accepted."
 
 func TestHandler_SaysPassSaysNothingWhenAPassingRunWasJudgedByNoGate(t *testing.T) {
 	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{

@@ -442,6 +442,122 @@ func TestLintPromises(t *testing.T) {
 		assert.Equal(t, accepted, baselineFilesOf(t, workspace, "lint03"))
 	})
 
+	t.Run("lint-04 a run that passes never adds a finding to the baseline", func(t *testing.T) {
+		t.Run("lint-04 with a coverage rule in the gate and without one", func(t *testing.T) {
+			gates := map[string]string{
+				"with":    warningsUpToFive + "        coverage:\n            min: 0\n",
+				"without": warningsUpToFive,
+			}
+			for name, gate := range gates {
+				workspace := usableWorkspace(t)
+				project := "lint04-" + name
+				config := baselineConfig(t, project, project, gate)
+				baselineSavedBy(t, workspace, config, project, cleanPackageSource)
+				before := baselineFilesOf(t, workspace, project)
+				changedFile(t, workspace, "clean/clean.go", sourceWithTwoWarnings)
+
+				answer, result := lintAnswer(t, workspace, config)
+				asText := lintWith(t, workspace, config)
+				afterLint := baselineFilesOf(t, workspace, project)
+				again, _ := lintAnswer(t, workspace, config)
+
+				assert.Equal(t, 0, result.ExitCode, "%s: %s", name, result.Stdout)
+				assert.Equal(t, "pass", onlyProject(t, answer).Verdict, name)
+				tests := onlyProject(t, answer).ruling("tests")
+				assert.Equal(t, "not_evaluated", tests.State, name)
+				assert.False(t, tests.Evaluated, name)
+				assert.Contains(t, asText.Stdout, "tests: NOT EVALUATED", name)
+				assert.Contains(t, asText.Stdout, "VERDICT: PASS", name)
+				assert.Equal(t, before, afterLint, name)
+				require.NotNil(t, onlyProject(t, again).Delta, name)
+				assert.Equal(t, 2, onlyProject(t, again).Delta.NewCount, "%s: the next run still says they are new", name)
+
+				judged, judgedRun := baselineJudgeAnswer(t, workspace, config)
+				assert.Equal(t, 0, judgedRun.ExitCode, "%s: %s", name, judgedRun.Stdout)
+				require.NotNil(t, judged.Delta, name)
+				assert.Equal(t, 2, judged.Delta.NewCount, name)
+				assert.Len(t, acceptedFindings(t, workspace, project), 2, "%s: control: a judge with the tests in green does accept them", name)
+			}
+		})
+
+		t.Run("lint-04 with no quality gate", func(t *testing.T) {
+			workspace := usableWorkspace(t)
+			config := declared(t, "lint04-nogate", declaration(judgeProject("lint04nogate", "//clean/...", goTools, "")))
+			changedFile(t, workspace, "clean/clean.go", cleanPackageSource)
+			seeding := baselineJudgeWith(t, workspace, config)
+			require.Equal(t, 0, seeding.ExitCode, "stdout: %s\nstderr: %s", seeding.Stdout, seeding.Stderr)
+			before := baselineFilesOf(t, workspace, "lint04nogate")
+			require.Contains(t, before, "findings")
+			changedFile(t, workspace, "clean/clean.go", sourceWithTwoWarnings)
+
+			result := lintWith(t, workspace, config)
+			again, _ := lintAnswer(t, workspace, config, "--no-baseline-update")
+
+			assert.Equal(t, 0, result.ExitCode, result.Stdout)
+			assert.Contains(t, result.Stdout, "VERDICT: PASS")
+			assert.Equal(t, before, baselineFilesOf(t, workspace, "lint04nogate"))
+			require.NotNil(t, onlyProject(t, again).Delta)
+			assert.Equal(t, 2, onlyProject(t, again).Delta.NewCount)
+		})
+
+		t.Run("lint-04 a new architecture violation within the limit", func(t *testing.T) {
+			workspace := usableWorkspace(t)
+			changedFile(t, workspace, ".gavel/architecture.yml", archLayers)
+			archPackage(t, workspace, "infra", "x", "")
+			archPackage(t, workspace, "infra", "y", "")
+			archPackage(t, workspace, "domain", "a", "x")
+			archPackage(t, workspace, "domain", "b", "")
+			config := declared(t, "lint04-arch", declaration(gatedProject("lint04arch", "//arch/...", goTools, violationsUpToFive)))
+			seeding := baselineJudgeWith(t, workspace, config)
+			require.Equal(t, 0, seeding.ExitCode, "stdout: %s\nstderr: %s", seeding.Stdout, seeding.Stderr)
+			before := baselineFilesOf(t, workspace, "lint04arch")
+			require.Len(t, strings.Split(strings.TrimSpace(before["architecture"]), "\n"), 1, "the baseline accepted the one violation: %v", before)
+			changedFile(t, workspace, "arch/domain/b/b.go", fmt.Sprintf(archPackageImporting, "b", "y"))
+			changedFile(t, workspace, "arch/domain/b/BUILD.bazel", fmt.Sprintf(archDomainBuild, "b", "domain", `"//arch/infra/y"`))
+
+			result := lintWith(t, workspace, config)
+			afterLint := baselineFilesOf(t, workspace, "lint04arch")
+			judged, _ := baselineJudgeAnswer(t, workspace, config, "--no-baseline-update")
+
+			assert.Equal(t, 0, result.ExitCode, result.Stdout)
+			assert.Equal(t, before, afterLint)
+			require.NotNil(t, judged.Newness)
+			assert.Equal(t, 1, judged.Newness.NewViolations, "the violation is still new for a judge")
+			assert.Equal(t, 1, judged.Newness.AcceptedViolations)
+		})
+
+		t.Run("lint-04 a judge that failed because of a test, a lint that passes, and a judge", func(t *testing.T) {
+			workspace := usableWorkspace(t)
+			config := baselineConfig(t, "lint04-sequence", "lint04seq", warningsUpToFive)
+			baselineSavedBy(t, workspace, config, "lint04seq", cleanPackageSource)
+			before := baselineFilesOf(t, workspace, "lint04seq")
+			changedFile(t, workspace, "clean/clean.go", sourceWithTwoWarnings)
+			changedFile(t, workspace, "clean/clean_test.go", testThatFails)
+
+			failed, failedRun := baselineJudgeAnswer(t, workspace, config)
+			afterFailed := baselineFilesOf(t, workspace, "lint04seq")
+			linted := lintWith(t, workspace, config)
+			afterLint := baselineFilesOf(t, workspace, "lint04seq")
+			stillNew, stillNewRun := baselineJudgeAnswer(t, workspace, config)
+
+			assert.Equal(t, 1, failedRun.ExitCode, failedRun.Stdout)
+			assert.Equal(t, "fail", failed.Verdict)
+			assert.Equal(t, before, afterFailed)
+			assert.Equal(t, 0, linted.ExitCode, linted.Stdout)
+			assert.Equal(t, before, afterLint, "the lint passed and accepted nothing of what the judge had refused")
+			assert.Equal(t, 1, stillNewRun.ExitCode)
+			require.NotNil(t, stillNew.Delta)
+			assert.Equal(t, 2, stillNew.Delta.NewCount)
+			assert.Equal(t, 2, stillNew.Newness.NewFindings)
+
+			changedFile(t, workspace, "clean/clean_test.go", cleanPackageTest)
+			control, controlRun := baselineJudgeAnswer(t, workspace, config)
+			assert.Equal(t, 0, controlRun.ExitCode, controlRun.Stdout)
+			assert.Equal(t, 2, control.Delta.NewCount)
+			assert.Len(t, acceptedFindings(t, workspace, "lint04seq"), 2, "control: with the test in green the judge accepts the two warnings")
+		})
+	})
+
 	t.Run("lint-05 the saved verdict that report publishes is never changed", func(t *testing.T) {
 		workspace := usableWorkspace(t)
 		config := declared(t, "lint05", declaration(gatedProject("lint05", "//clean/...", goTools, strictFindingsGate)))
@@ -694,7 +810,8 @@ func TestLintPromises(t *testing.T) {
 		project := onlyProject(t, answer)
 		assert.Equal(t, "pass", project.Verdict)
 		assert.Nil(t, project.CoveragePercent)
-		assert.Equal(t, lintPromiseRuling{}, project.ruling("tests"))
+		assert.Equal(t, "not_evaluated", project.ruling("tests").State, "lint-04: it says that it ran no test")
+		assert.False(t, project.ruling("tests").Evaluated)
 	})
 
 	t.Run("lint-24 a project with no analyzer is named as skipped", func(t *testing.T) {
@@ -791,6 +908,24 @@ func TestLintPromises(t *testing.T) {
 			assert.Equal(t, "fail", project.Verdict)
 			assert.Equal(t, "server", project.GateFrom)
 			assert.Contains(t, asText.Stdout, "1 error (max 0)")
+		})
+
+		t.Run("lint-04 the draft judged with the gate of the server says that the tests were not evaluated", func(t *testing.T) {
+			workspace := usableWorkspace(t)
+			config := declared(t, "lint04server", declaration(gatedProject("lint04server", "//clean/...", goTools, openFindingsGate)))
+			server.hasProject(t, "lint04server", serverGateRefusingErrs)
+			changedFile(t, workspace, "clean/clean.go", sourceWithTwoWarnings)
+
+			answer, result := lintAnswer(t, workspace, config, server.flags()...)
+			asText := lintWith(t, workspace, config, server.flags()...)
+
+			assert.Equal(t, 0, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+			project := onlyProject(t, answer)
+			assert.Equal(t, "server", project.GateFrom)
+			assert.Equal(t, "not_evaluated", project.ruling("tests").State)
+			assert.False(t, project.ruling("tests").Evaluated)
+			assert.Contains(t, asText.Stdout, "tests: NOT EVALUATED")
+			assert.Empty(t, baselineFilesOf(t, workspace, "lint04server"), "a lint with a server writes no baseline")
 		})
 
 		t.Run("lint-17 and lint-18 a server that cannot be read fails the run, and a server never lets lint write the baseline", func(t *testing.T) {

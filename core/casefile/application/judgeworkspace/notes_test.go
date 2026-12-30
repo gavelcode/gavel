@@ -325,5 +325,5 @@ func TestTheChangedLinesNoteNamesTheBranchThatWasLookedForAndWhereToChangeIt(t *
 }
 
 func TestTheTextOfTheNoteOfARunNoGateJudgedNamesTheProjectAndSaysPassSaysNothing(t *testing.T) {
-	assert.Equal(t, "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality.", judgeworkspace.NoQualityGateText("core"))
+	assert.Equal(t, "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality, and no new finding is accepted.", judgeworkspace.NoQualityGateText("core"))
 }

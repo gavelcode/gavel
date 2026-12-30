@@ -476,7 +476,7 @@ func TestBaselinePromises(t *testing.T) {
 		assert.Contains(t, result.Stdout, "K0")
 		assert.Equal(t, before, afterCoverage)
 		assert.Equal(t, 0, plain.ExitCode)
-		assert.Len(t, acceptedFindings(t, workspace, "baseline16"), 2, "without a coverage rule a passing lint does accept the warnings")
+		assert.Equal(t, before, baselineFilesOf(t, workspace, "baseline16"), "without a coverage rule a passing lint accepts nothing new either (lint-04)")
 	})
 
 	t.Run("baseline-17 gavel lint --target-file does not change the baseline", func(t *testing.T) {
@@ -576,6 +576,137 @@ func TestBaselinePromises(t *testing.T) {
 		require.NotNil(t, another.Newness)
 		assert.Equal(t, 1, another.Newness.NewViolations)
 		assert.Equal(t, 1, another.Newness.AcceptedViolations)
+	})
+
+	t.Run("baseline-31 once there is a baseline, a run accepts what a rule of the gate looked at and nothing else", func(t *testing.T) {
+		gates := map[string]string{
+			"no gate":                   "",
+			"a gate with only coverage": "        coverage:\n            min: 0\n",
+		}
+		for name, gate := range gates {
+			t.Run("baseline-31 "+name+" accepts no new finding, takes out what was fixed, and the first run saves", func(t *testing.T) {
+				workspace := usableWorkspace(t)
+				project := "baseline31-" + strings.ReplaceAll(name, " ", "")
+				config := declared(t, project, declaration(judgeProject(project, "//clean/...", goTools, gate)))
+				changedFile(t, workspace, "clean/clean.go", sourceWithOneError)
+
+				first := baselineJudgeWith(t, workspace, config)
+				saved := acceptedFindings(t, workspace, project)
+				changedFile(t, workspace, "clean/clean.go", sourceWithTwoWarnings)
+				second, secondRun := baselineJudgeAnswer(t, workspace, config)
+				afterSecond := baselineFilesOf(t, workspace, project)
+				third, thirdRun := baselineJudgeAnswer(t, workspace, config)
+
+				assert.Equal(t, 0, first.ExitCode, "stdout: %s\nstderr: %s", first.Stdout, first.Stderr)
+				assert.Len(t, saved, 1, "the first run saves what it saw")
+				assert.Equal(t, 0, secondRun.ExitCode, secondRun.Stdout)
+				assert.Equal(t, "pass", second.Verdict)
+				require.NotNil(t, second.Delta)
+				assert.Equal(t, 2, second.Delta.NewCount)
+				require.NotNil(t, second.Delta.FixedCount)
+				assert.Equal(t, 1, *second.Delta.FixedCount)
+				assert.Empty(t, fingerprintsIn(afterSecond["findings"]), "the error that was fixed left and the two warnings were not accepted")
+				assert.Equal(t, 0, thirdRun.ExitCode)
+				require.NotNil(t, third.Delta)
+				assert.Equal(t, 2, third.Delta.NewCount, "the next run still says that they are new")
+				assert.Equal(t, 0, third.Delta.ExistingCount)
+				assert.Equal(t, afterSecond, baselineFilesOf(t, workspace, project))
+			})
+		}
+
+		t.Run("baseline-31 with no gate the note says that the new ones are not accepted", func(t *testing.T) {
+			workspace := usableWorkspace(t)
+			config := declared(t, "baseline31-note", declaration(judgeProject("baseline31note", "//clean/...", goTools, "")))
+			changedFile(t, workspace, "clean/clean.go", cleanPackageSource)
+
+			project, result := baselineJudgeAnswer(t, workspace, config)
+			asText := baselineJudgeWith(t, workspace, config)
+
+			assert.Equal(t, 0, result.ExitCode, result.Stdout)
+			var text string
+			for _, note := range project.Notes {
+				if note.Code == "no_quality_gate" {
+					text = note.Text
+				}
+			}
+			assert.Contains(t, text, "No quality gate is set for base"+"line31note: nothing was demanded")
+			assert.Contains(t, text, "no new finding is accepted")
+			assert.Contains(t, asText.Stdout, "no new finding is accepted")
+		})
+
+		t.Run("baseline-31 a rule of findings and a rule of architecture each accept only their own", func(t *testing.T) {
+			scene := func(t *testing.T) string {
+				workspace := usableWorkspace(t)
+				changedFile(t, workspace, ".gavel/architecture.yml", archLayers)
+				archPackage(t, workspace, "infra", "x", "")
+				archPackage(t, workspace, "infra", "y", "")
+				archPackage(t, workspace, "domain", "a", "x")
+				archPackage(t, workspace, "domain", "b", "")
+				return workspace
+			}
+			changeToNewViolationAndTwoWarnings := func(t *testing.T, workspace string) {
+				changedFile(t, workspace, "arch/domain/b/b.go", fmt.Sprintf(archPackageImporting, "b", "y")+"\nconst K0 = 0\nconst K1 = 1\n")
+				changedFile(t, workspace, "arch/domain/b/BUILD.bazel", fmt.Sprintf(archDomainBuild, "b", "domain", `"//arch/infra/y"`))
+			}
+			violationLines := func(files map[string]string) int {
+				lines := 0
+				for _, line := range strings.Split(files["architecture"], "\n") {
+					if strings.TrimSpace(line) != "" {
+						lines++
+					}
+				}
+				return lines
+			}
+
+			t.Run("baseline-31 a gate with only architecture_violations accepts the violation and not the findings", func(t *testing.T) {
+				workspace := scene(t)
+				config := declared(t, "baseline31-arch", declaration(gatedProject("baseline31arch", "//arch/...", goTools, "        architecture_violations:\n            max: 5\n")))
+				seeding := baselineJudgeWith(t, workspace, config)
+				require.Equal(t, 0, seeding.ExitCode, "stdout: %s\nstderr: %s", seeding.Stdout, seeding.Stderr)
+				require.Equal(t, 1, violationLines(baselineFilesOf(t, workspace, "baseline31arch")))
+				changeToNewViolationAndTwoWarnings(t, workspace)
+
+				project, result := baselineJudgeAnswer(t, workspace, config)
+				after := baselineFilesOf(t, workspace, "baseline31arch")
+				again, _ := baselineJudgeAnswer(t, workspace, config, "--no-baseline-update")
+
+				assert.Equal(t, 0, result.ExitCode, result.Stdout)
+				assert.Equal(t, "pass", project.Verdict)
+				assert.Equal(t, 2, violationLines(after), "the new violation was limited by a rule and is accepted")
+				assert.Empty(t, fingerprintsIn(after["findings"]), "no rule looked at the findings")
+				require.NotNil(t, again.Delta)
+				assert.Equal(t, 2, again.Delta.NewCount)
+				require.NotNil(t, again.Newness)
+				assert.Zero(t, again.Newness.NewViolations)
+			})
+
+			t.Run("baseline-31 a gate with only findings accepts the findings and not the violation, and a fixed violation leaves", func(t *testing.T) {
+				workspace := scene(t)
+				config := declared(t, "baseline31-findings", declaration(gatedProject("baseline31findings", "//arch/...", goTools, warningsUpToFive)))
+				seeding := baselineJudgeWith(t, workspace, config)
+				require.Equal(t, 0, seeding.ExitCode, "stdout: %s\nstderr: %s", seeding.Stdout, seeding.Stderr)
+				require.Equal(t, 1, violationLines(baselineFilesOf(t, workspace, "baseline31findings")))
+				changeToNewViolationAndTwoWarnings(t, workspace)
+
+				project, result := baselineJudgeAnswer(t, workspace, config)
+				after := baselineFilesOf(t, workspace, "baseline31findings")
+				again, _ := baselineJudgeAnswer(t, workspace, config, "--no-baseline-update")
+
+				assert.Equal(t, 0, result.ExitCode, result.Stdout)
+				assert.Equal(t, "pass", project.Verdict)
+				assert.Len(t, fingerprintsIn(after["findings"]), 2, "the warnings within the limit are accepted")
+				assert.Equal(t, 1, violationLines(after), "no rule looked at the violations: the new one is not accepted")
+				require.NotNil(t, again.Newness)
+				assert.Equal(t, 1, again.Newness.NewViolations)
+				assert.Equal(t, 1, again.Newness.AcceptedViolations)
+
+				changedFile(t, workspace, "arch/domain/a/a.go", fmt.Sprintf(archPackageWithoutImports, "a"))
+				changedFile(t, workspace, "arch/domain/a/BUILD.bazel", fmt.Sprintf(archDomainBuild, "a", "domain", ""))
+				_, fixedRun := baselineJudgeAnswer(t, workspace, config)
+				assert.Equal(t, 0, fixedRun.ExitCode)
+				assert.Equal(t, 0, violationLines(baselineFilesOf(t, workspace, "baseline31findings")), "the violation that was fixed left the baseline")
+			})
+		})
 	})
 
 	t.Run("baseline-26 a finding that was fixed leaves the baseline also when the verdict is fail", func(t *testing.T) {

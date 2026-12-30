@@ -1,6 +1,5 @@
 - baseline-09
 - baseline-21
-- baseline-31
 - compare-runs-06
 - compare-runs-07
 - compare-runs-08
@@ -16,7 +15,6 @@
 - judge-31
 - judge-with-server-05
 - judge-with-server-06
-- lint-04
 - login-32
 - mcp-05
 - mcp-08

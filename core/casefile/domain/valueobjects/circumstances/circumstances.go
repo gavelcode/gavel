@@ -66,6 +66,8 @@ func (circumstances Circumstances) Excuses(subtype evidence.Subtype) bool {
 	return circumstances.withoutTests && subtype.NeedsTests()
 }
 
+func (circumstances Circumstances) TestsWereLeftOut() bool { return circumstances.withoutTests }
+
 func (circumstances Circumstances) PartOfTheProject() bool { return circumstances.partial }
 
 func (circumstances Circumstances) WhatWasSeenMayBecomeTheBaseline() bool {

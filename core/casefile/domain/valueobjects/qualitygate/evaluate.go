@@ -19,6 +19,9 @@ const maxNamedFailures = 3
 func (g Gate) Evaluate(held dossier.Dossier, compared *comparison.Comparison, circumstance circumstances.Circumstances) []verdict.Ruling {
 	rulings := g.evaluateRules(held, compared, circumstance)
 	rulings = append(rulings, toolExecutionRuling(held))
+	if circumstance.TestsWereLeftOut() {
+		return append(rulings, verdict.NotEvaluated(evidence.SubtypeTests))
+	}
 	if result, known := circumstance.Tests(); known {
 		rulings = append(rulings, testsRuling(result, circumstance.FailedTests()))
 	}

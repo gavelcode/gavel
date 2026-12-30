@@ -283,7 +283,10 @@ func TestACoverageThatFellBelowTheBaselineOfTheServerFailsTheSameInALocalRun(t *
 
 func TestALocalRunComparesWithTheDefaultBranchOfTheServerWhateverGavelYamlSays(t *testing.T) {
 	projects := memproject.NewProjectRepository()
-	project := saveProjectWithGate(t, projects, gateOf(t))
+	project := saveProjectWithGate(t, projects, gateOf(t, ruleOf(t, "code_quality", gatepolicy.StrategyCountBySeverity,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 1000000),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 1000000),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 1000000))))
 	cfRepo := memcf.NewCaseFileRepository()
 	serverBaselines := memcf.NewBaselineRepository()
 	policies := judgingPolicies(projects)

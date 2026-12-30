@@ -8,6 +8,7 @@ import {
   createPersonWithOwnPassword,
   createProject,
   get,
+  post,
   removeGavelspace,
   signIn,
   signInAsAdmin,
@@ -101,7 +102,7 @@ test("login-18 a form of another site does not carry the session", async ({ page
     const attempt = outsider.waitForResponse((response) => response.url().startsWith(`${target.origin}/api/v1/admin/users`));
     await outsider.goto(`${otherSite}/post`);
     const refused = await attempt;
-    expect(refused.status()).toBe(401);
+    expect(refused.status()).toBe(403);
     expect((await refused.request().allHeaders()).cookie).toBeUndefined();
 
     const people = (await get(page.request, "/admin/users?q=login-forged")) as { total: number };
@@ -109,6 +110,129 @@ test("login-18 a form of another site does not carry the session", async ({ page
     await outsider.close();
   } finally {
     forged.close();
+  }
+});
+
+function blankPage(): Promise<http.Server> {
+  const server = http.createServer((_request, response) => {
+    response.setHeader("Content-Type", "text/html");
+    response.end("<!doctype html><title>another port</title>");
+  });
+  return new Promise((resolve) => server.listen(0, () => resolve(server)));
+}
+
+test("login-31 a page of another port of the same host cannot give orders with the session of the administrator", async ({
+  page,
+  context,
+  playwright,
+  baseURL,
+}) => {
+  const target = new URL(baseURL!);
+  const forged = await blankPage();
+  const otherPort = `${target.protocol}//${target.hostname}:${(forged.address() as AddressInfo).port}`;
+  const space = unique("space-of-31");
+  const email = `${unique("login-31")}@gavel.local`;
+  const person = (name: string) => ({ email: `${name}-${email}`, display_name: "forged", password: "Forged-Pass-1!", role: "admin" });
+  const admin = await adminContext(playwright, baseURL);
+  const peopleNamed = async (name: string) => ((await get(admin, `/admin/users?q=${encodeURIComponent(person(name).email)}`)) as { total: number }).total;
+  try {
+    await signInAsAdmin(page);
+    expect(((await context.cookies()).find((cookie) => cookie.name === "gavel_session"))?.value, "the browser holds the session").toBeTruthy();
+    await post(admin, "/gavelspaces", { name: space }, [201]);
+    const spaceStatus = async () => (await admin.get(`/api/v1/gavelspaces/${space}`)).status();
+    expect(await spaceStatus()).toBe(200);
+
+    const outsider = await context.newPage();
+    await outsider.goto(`${otherPort}/`);
+    expect(outsider.url().startsWith(otherPort), "the page that gives the orders is of another port").toBe(true);
+
+    const formBody = person("form");
+    const formAttempt = outsider.waitForResponse((response) => response.url().startsWith(`${target.origin}/api/v1/admin/users`));
+    await outsider.evaluate(
+      ({ action, name, value }) => {
+        const form = document.createElement("form");
+        form.method = "post";
+        form.enctype = "text/plain";
+        form.action = action;
+        const field = document.createElement("input");
+        field.name = name;
+        field.value = value;
+        form.appendChild(field);
+        document.body.appendChild(form);
+        form.submit();
+      },
+      { action: `${target.origin}/api/v1/admin/users`, name: JSON.stringify(formBody).slice(0, -1) + ',"pad":"', value: '"}' },
+    );
+    const formAnswer = await formAttempt;
+    expect(formAnswer.status()).toBe(403);
+    expect((await formAnswer.request().allHeaders()).cookie, "the browser does carry the session of the same site").toBeTruthy();
+    expect(await formAnswer.json()).toMatchObject({ status: 403, detail: expect.stringContaining("another origin") });
+    expect(await peopleNamed("form"), "the form created nobody").toBe(0);
+
+    await outsider.goto(`${otherPort}/`);
+    const attempts = await outsider.evaluate(
+      async ({ origin, body, space }) => {
+        const send = async (method: string, path: string, init: RequestInit) => {
+          try {
+            const response = await fetch(`${origin}/api/v1${path}`, { method, credentials: "include", ...init });
+            return `status ${response.status}`;
+          } catch (error) {
+            return `blocked ${(error as Error).name}`;
+          }
+        };
+        return {
+          createPlain: await send("POST", "/admin/users", { mode: "no-cors", headers: { "Content-Type": "text/plain" }, body }),
+          createJson: await send("POST", "/admin/users", { mode: "cors", headers: { "Content-Type": "application/json" }, body }),
+          deleteSpace: await send("DELETE", `/gavelspaces/${space}`, { mode: "cors" }),
+          deletePlain: await send("DELETE", `/gavelspaces/${space}`, { mode: "no-cors" }),
+          signOut: await send("DELETE", "/sessions/current", { mode: "cors" }),
+          signOutPost: await send("POST", "/sessions/current", { mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: "{}" }),
+        };
+      },
+      { origin: target.origin, body: JSON.stringify(person("fetch")), space },
+    );
+    expect(attempts.createPlain, "an opaque answer: the request left the browser").toMatch(/^status 0$/);
+    expect(await peopleNamed("fetch"), "fetch created nobody").toBe(0);
+    expect(await spaceStatus(), "nothing was deleted").toBe(200);
+    expect(((await get(page.request, "/me")) as { email: string }).email, "the session was not closed").toBeTruthy();
+
+    const sentToTheServer: string[] = [];
+    outsider.on("request", (request) => {
+      if (request.url().startsWith(target.origin)) sentToTheServer.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    });
+    const answers: number[] = [];
+    outsider.on("response", (response) => {
+      if (response.url().startsWith(target.origin)) answers.push(response.status());
+    });
+    await outsider.evaluate(
+      async ({ origin, body }) => {
+        await fetch(`${origin}/api/v1/admin/users`, { method: "POST", mode: "no-cors", credentials: "include", headers: { "Content-Type": "text/plain" }, body }).catch(() => undefined);
+      },
+      { origin: target.origin, body: JSON.stringify(person("fetch2")) },
+    );
+    await expect.poll(() => answers.length).toBeGreaterThan(0);
+    expect(answers, "the server refused what left the browser").toEqual([403]);
+    expect(await peopleNamed("fetch2")).toBe(0);
+    await outsider.close();
+
+    await page.goto("/");
+    const ours = await page.evaluate(
+      async ({ body, space }) => {
+        const created = await fetch("/api/v1/admin/users", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+        const deleted = await fetch(`/api/v1/gavelspaces/${space}`, { method: "DELETE" });
+        return { created: created.status, deleted: deleted.status };
+      },
+      { body: JSON.stringify(person("own")), space },
+    );
+    expect(ours, "the same orders from the web of Gavel work").toEqual({ created: 201, deleted: 204 });
+    expect(await peopleNamed("own")).toBe(1);
+    expect(await spaceStatus()).toBe(404);
+    const signedOut = await page.evaluate(async () => (await fetch("/api/v1/sessions/current", { method: "DELETE" })).status);
+    expect(signedOut, "and so does signing out").toBe(204);
+    expect((await page.request.get("/api/v1/me")).status()).toBe(401);
+  } finally {
+    forged.close();
+    await admin.dispose();
   }
 });
 

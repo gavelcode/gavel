@@ -646,6 +646,12 @@
 
 ### Server
 
+- **A page of another origin cannot give orders with the session of a person.**
+  Any request that is not a read and that a browser says comes from another
+  origin, also another port of the same host, is refused with a 403 before the
+  session is looked at. The `gavel` command, scripts with a token and the web
+  of the server work as before. A proxy must pass `Host` unchanged
+  ([deployment](docs/deployment.md#reverse-proxy)).
 - **Fixed: what is stored is held to what can be created, and a refusal has
   one text.** A tenant, user, API token, session, password or project that was
   stored without what a new one needs (an id, an organization, a hash, an

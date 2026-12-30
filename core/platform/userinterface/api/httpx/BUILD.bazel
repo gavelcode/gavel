@@ -7,6 +7,7 @@ go_library(
     srcs = [
         "body.go",
         "clientip.go",
+        "crossorigin.go",
         "errors.go",
         "escapedpath.go",
         "nosniff.go",
@@ -30,6 +31,7 @@ go_test(
     srcs = [
         "body_test.go",
         "clientip_test.go",
+        "crossorigin_test.go",
         "errors_test.go",
         "escapedpath_test.go",
         "nosniff_test.go",

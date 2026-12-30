@@ -3,13 +3,16 @@
 package e2e_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -89,6 +92,31 @@ func (p acctPerson) closeAccount(t *testing.T) {
 	t.Helper()
 	p.wrongPasswords(t, 10)
 	require.Equal(t, http.StatusUnauthorized, p.enters(t), "ten wrong ones close the account")
+}
+
+func (s *acctServer) callWith(t *testing.T, cookie *http.Cookie, bearer string, headers http.Header, r acctRequest) acctReply {
+	t.Helper()
+	req, err := http.NewRequest(r.method, s.api+r.path, bytes.NewBufferString(r.body))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	for name, values := range headers {
+		for _, value := range values {
+			req.Header.Add(name, value)
+		}
+	}
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := acctClient.Do(req)
+	require.NoError(t, err, "%s %s", r.method, r.path)
+	defer resp.Body.Close()
+	var buf bytes.Buffer
+	_, err = buf.ReadFrom(resp.Body)
+	require.NoError(t, err)
+	return acctReply{status: resp.StatusCode, body: buf.Bytes(), header: resp.Header}
 }
 
 func (s *acctServer) rawSignIn(t *testing.T, body string) acctReply {
@@ -260,6 +288,67 @@ func TestServer_LoginPromises(t *testing.T) {
 			got := settled.send(t, operation.request(bodyOf(operation)))
 			assert.NotEqual(t, http.StatusForbidden, got.status, "with their own password %s is not refused: %s", operation, got.body)
 		}
+	})
+
+	t.Run("login-31", func(t *testing.T) {
+		operations := contractOperations(t)
+		other := "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(freePort(t)))
+		own := s.url
+		crossOrigin := map[string]http.Header{
+			"Sec-Fetch-Site same-site":  {"Sec-Fetch-Site": {"same-site"}},
+			"Sec-Fetch-Site cross-site": {"Sec-Fetch-Site": {"cross-site"}},
+			"Origin of another port":    {"Origin": {other}},
+			"Origin null":               {"Origin": {"null"}},
+		}
+		withoutBrowser := map[string]http.Header{
+			"no browser headers": {},
+			"same-origin":        {"Sec-Fetch-Site": {"same-origin"}, "Origin": {own}},
+			"typed address":      {"Sec-Fetch-Site": {"none"}},
+			"Origin of the host": {"Origin": {own}},
+		}
+		refusal := s.call(t, nil, "", me)
+		require.Equal(t, http.StatusUnauthorized, refusal.status)
+		var changing []contractOperation
+		for _, operation := range operations {
+			if operation.method != http.MethodGet {
+				changing = append(changing, operation)
+			}
+		}
+		require.Greater(t, len(changing), 20, "the operations that change something were found in the contract")
+
+		for _, operation := range changing {
+			person := org.member(t, "admin")
+			for name, headers := range crossOrigin {
+				reply := s.callWith(t, person.Cookie, "", headers, operation.request("{}"))
+				assert.Equal(t, http.StatusForbidden, reply.status, "%s with %s: %s", operation, name, reply.body)
+				assert.Equal(t, refusal.header.Get("Content-Type"), reply.header.Get("Content-Type"), "%s with %s", operation, name)
+				assert.Contains(t, reply.text(), "another origin", "%s with %s", operation, name)
+			}
+			for name, headers := range withoutBrowser {
+				reply := s.callWith(t, person.Cookie, "", headers, operation.request("{}"))
+				assert.NotEqual(t, http.StatusForbidden, reply.status, "%s with %s: %s", operation, name, reply.body)
+			}
+		}
+
+		person := org.member(t, "viewer")
+		reply := s.callWith(t, person.Cookie, "", http.Header{"Sec-Fetch-Site": {"cross-site"}}, me)
+		assert.Equal(t, http.StatusOK, reply.status, "reading from a link of another site still works: %s", reply.body)
+		bearer := admin.send(t, acctRequest{http.MethodPost, "/me/tokens", `{"name":"scripts","scopes":["admin"]}`})
+		require.Equal(t, http.StatusCreated, bearer.status, bearer.text())
+		viaToken := s.callWith(t, nil, bearer.str(t, "token"), http.Header{}, acctRequest{http.MethodPost, "/me/tokens", `{"name":"again","scopes":["admin"]}`})
+		assert.Equal(t, http.StatusCreated, viaToken.status, "a script with a token and no browser headers works: %s", viaToken.body)
+
+		before, _ := org.people(t, "")
+		forged := s.callWith(t, admin.Cookie, "", http.Header{"Sec-Fetch-Site": {"same-site"}, "Origin": {other}}, acctRequest{http.MethodPost, "/admin/users",
+			fmt.Sprintf(`{"email":"forged@%s.test","display_name":"forged","password":%q,"role":"admin"}`, org.slug, acctOwn)})
+		assert.Equal(t, http.StatusForbidden, forged.status, forged.text())
+		afterForged, _ := org.people(t, "")
+		assert.Equal(t, before, afterForged, "nobody was created")
+		same := s.callWith(t, admin.Cookie, "", http.Header{"Sec-Fetch-Site": {"same-origin"}}, acctRequest{http.MethodPost, "/admin/users",
+			fmt.Sprintf(`{"email":"made@%s.test","display_name":"made","password":%q,"role":"viewer"}`, org.slug, acctOwn)})
+		assert.Equal(t, http.StatusCreated, same.status, same.text())
+		afterSame, _ := org.people(t, "")
+		assert.Equal(t, before+1, afterSame)
 	})
 
 	t.Run("login-09", func(t *testing.T) {

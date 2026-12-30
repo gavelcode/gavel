@@ -44,7 +44,9 @@ components:
     Forbidden:
       description: |
         Caller is authenticated but lacks the required role or API token
-        scope, or still has a temporary password to change.
+        scope, or still has a temporary password to change. Every operation
+        that is not a read also answers 403 when the request comes from a page
+        of another origin.
       content:
         application/json:
           schema:

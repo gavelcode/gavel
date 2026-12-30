@@ -148,11 +148,13 @@ func TestExecute_AJudgmentThatStopsLeavesNoEarlierVerdictOfItsProjects(t *testin
 	setup := newFixture(t)
 	setup.deps.Collect = collectevidence.NewHandler(failsForTarget{target: "//...", err: workspaceProblemError{reason: "bazel was not found in the PATH"}}, nil, nil, parsefind.NewHandler(map[string]parsefind.Parser{"sarif": noFindings{}}), nil, nil)
 	setup.declare(t, theProject("api-gateway"))
+	setup.registrar.declared = []string{"api-gateway"}
 
 	_, err := setup.execute(t, plainWorkspace(t))
 
 	require.ErrorContains(t, err, "bazel was not found in the PATH")
 	assert.Equal(t, [][]string{{"api-gateway"}}, setup.verdicts.forgotten)
+	assert.Empty(t, setup.verdicts.finished, "the run did not finish")
 	assert.Empty(t, setup.verdicts.saved)
 }
 
@@ -169,6 +171,8 @@ func TestExecute_ARunThatStoresNothingForgetsNothing(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Empty(t, setup.verdicts.forgotten)
+			assert.Empty(t, setup.verdicts.left)
+			assert.Empty(t, setup.verdicts.finished)
 		})
 	}
 }
@@ -271,6 +275,16 @@ func TestExecute_WhatIsNotOfAProjectStillStopsEverythingBeforeAnythingIsStored(t
 type storedAsLoaded struct{ verdicts []storedverdicts.Verdict }
 
 func (s storedAsLoaded) Forget(context.Context, string, []string) error { return nil }
+
+func (s storedAsLoaded) Leave(context.Context, string, []storedverdicts.Unfinished) error { return nil }
+
+func (s storedAsLoaded) Finish(context.Context, string, []storedverdicts.Unfinished) error {
+	return nil
+}
+
+func (s storedAsLoaded) Unfinished(context.Context, string) ([]storedverdicts.Unfinished, error) {
+	return nil, nil
+}
 
 func (s storedAsLoaded) Save(context.Context, string, []storedverdicts.Verdict) error { return nil }
 

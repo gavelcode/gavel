@@ -64,6 +64,7 @@ go_test(
         "rundirect_staged_baseline_test.go",
         "server_test.go",
         "targetfile_test.go",
+        "unfinished_test.go",
     ],
     embed = [":judgeworkspace"],
     deps = [

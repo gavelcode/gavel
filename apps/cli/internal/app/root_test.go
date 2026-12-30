@@ -158,6 +158,10 @@ func (stubRegistrar) Register(context.Context, declaredworkspace.Request) (decla
 	return declaredworkspace.Workspace{}, nil
 }
 
+func (stubRegistrar) Declared(context.Context, declaredworkspace.Request) ([]string, error) {
+	return nil, nil
+}
+
 type stubServers struct{}
 
 func (stubServers) Resolve(context.Context, string, string) (listserverruns.Server, error) {

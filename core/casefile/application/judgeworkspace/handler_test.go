@@ -68,9 +68,17 @@ func (f fakeVerifier) VerifyTooling(_ string, selection map[string][]string) ([]
 }
 
 type fakeRegistrar struct {
-	view declaredworkspace.Workspace
-	err  error
-	got  declaredworkspace.Request
+	view          declaredworkspace.Workspace
+	err           error
+	got           declaredworkspace.Request
+	declared      []string
+	declaredErr   error
+	declaredAsked []declaredworkspace.Request
+}
+
+func (f *fakeRegistrar) Declared(_ context.Context, request declaredworkspace.Request) ([]string, error) {
+	f.declaredAsked = append(f.declaredAsked, request)
+	return f.declared, f.declaredErr
 }
 
 func (f *fakeRegistrar) Register(_ context.Context, request declaredworkspace.Request) (declaredworkspace.Workspace, error) {
@@ -81,10 +89,32 @@ func (f *fakeRegistrar) Register(_ context.Context, request declaredworkspace.Re
 type fakeVerdicts struct {
 	saved     [][]storedverdicts.Verdict
 	forgotten [][]string
+	events    []string
+	left      [][]storedverdicts.Unfinished
+	finished  [][]storedverdicts.Unfinished
+	leaveErr  error
+	marked    []storedverdicts.Unfinished
 	err       error
 }
 
+func (f *fakeVerdicts) Leave(_ context.Context, _ string, runs []storedverdicts.Unfinished) error {
+	f.events = append(f.events, "leave")
+	f.left = append(f.left, runs)
+	return f.leaveErr
+}
+
+func (f *fakeVerdicts) Finish(_ context.Context, _ string, runs []storedverdicts.Unfinished) error {
+	f.events = append(f.events, "finish")
+	f.finished = append(f.finished, runs)
+	return nil
+}
+
+func (f *fakeVerdicts) Unfinished(context.Context, string) ([]storedverdicts.Unfinished, error) {
+	return f.marked, nil
+}
+
 func (f *fakeVerdicts) Forget(_ context.Context, _ string, projects []string) error {
+	f.events = append(f.events, "forget")
 	f.forgotten = append(f.forgotten, projects)
 	return nil
 }

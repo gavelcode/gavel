@@ -231,3 +231,32 @@ func TestRegisterSaysAProjectNotDeclaredWithoutTheNamesOfTheQuery(t *testing.T) 
 	require.Error(t, err)
 	assert.Equal(t, `project "nope" is not declared; the declared projects are: backend`, err.Error())
 }
+
+func TestDeclaredNamesTheProjectsOfTheFileWithoutRegisteringThem(t *testing.T) {
+	registrar := realRegistrar()
+	request := declaredworkspace.Request{Workspace: t.TempDir(), ConfigPath: writeConfig(t, twoProjects)}
+
+	names, err := registrar.Declared(context.Background(), request)
+	require.NoError(t, err)
+	registered, registerErr := registrar.Register(context.Background(), request)
+
+	assert.Equal(t, []string{"backend", "web"}, names)
+	require.NoError(t, registerErr, "naming the projects leaves them free to be registered")
+	assert.Len(t, registered.Projects, 2)
+}
+
+func TestDeclaredNamesTheProjectsAlsoWhenTheArchitectureCannotBeUsed(t *testing.T) {
+	workspace := writeArchitecture(t, "layers:\n  domain: [\"d/...\"]\ndeny_rules: []\n")
+
+	names, err := registrarReadingArchitecture().Declared(context.Background(), declaredworkspace.Request{Workspace: workspace, ConfigPath: writeConfig(t, twoProjects)})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"backend", "web"}, names)
+}
+
+func TestDeclaredReportsAConfigThatCannotBeRead(t *testing.T) {
+	names, err := realRegistrar().Declared(context.Background(), declaredworkspace.Request{Workspace: t.TempDir(), ConfigPath: filepath.Join(t.TempDir(), "missing.yaml")})
+
+	require.Error(t, err)
+	assert.Empty(t, names)
+}

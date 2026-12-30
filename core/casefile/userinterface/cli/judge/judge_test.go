@@ -231,6 +231,10 @@ func (stubRegistrar) Register(context.Context, declaredworkspace.Request) (decla
 	return declaredworkspace.Workspace{}, nil
 }
 
+func (stubRegistrar) Declared(context.Context, declaredworkspace.Request) ([]string, error) {
+	return nil, nil
+}
+
 func TestNewRunner_PanicsOnNilWorkspaceResolver(t *testing.T) {
 	handler := handlerOf(newTestDeps())
 	assert.PanicsWithValue(t, "judge: WorkspaceResolver must not be nil", func() {
@@ -480,6 +484,10 @@ type failingRegistrar struct{ err error }
 
 func (f failingRegistrar) Register(context.Context, declaredworkspace.Request) (declaredworkspace.Workspace, error) {
 	return declaredworkspace.Workspace{}, f.err
+}
+
+func (f failingRegistrar) Declared(context.Context, declaredworkspace.Request) ([]string, error) {
+	return nil, f.err
 }
 
 func TestRun_ABrokenConfigIsReportedAfterLoadConfigInTheWordsOfTheFile(t *testing.T) {
@@ -1377,7 +1385,7 @@ func TestRun_WriteCacheError(t *testing.T) {
 
 	err := writeCmd.Execute()
 
-	require.ErrorContains(t, err, "write results cache")
+	require.ErrorContains(t, err, "mark the run as not finished")
 }
 
 func TestRun_JudgeHeaderWriteError(t *testing.T) {

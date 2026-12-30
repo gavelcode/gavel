@@ -178,3 +178,36 @@ func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	assert.Panics(t, func() { openworkspace.NewHandler(nil, &fakeRegistrar{}) })
 	assert.Panics(t, func() { openworkspace.NewHandler(&fakeLoader{}, nil) })
 }
+
+func TestDeclared_NamesTheProjectsOfTheDeclarationAndRegistersNone(t *testing.T) {
+	loader := &fakeLoader{result: loaded(t, "")}
+	registrar := &fakeRegistrar{}
+	handler := openworkspace.NewHandler(loader, registrar)
+
+	names, err := handler.Declared(context.Background(), queryOf(t, openworkspace.WithConfigPath("/repo/ci/gavel.yaml")))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"core"}, names)
+	assert.False(t, registrar.called)
+	assert.Equal(t, "/repo/ci/gavel.yaml", loader.query.ConfigPath())
+	assert.Empty(t, loader.query.ProjectFilter())
+}
+
+func TestDeclared_NamesTheProjectsAlsoWhenTheArchitectureCannotBeUsed(t *testing.T) {
+	handler := openworkspace.NewHandler(&fakeLoader{result: loaded(t, "rule x: unknown layer")}, &fakeRegistrar{})
+
+	names, err := handler.Declared(context.Background(), queryOf(t, openworkspace.ToJudge()))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"core"}, names)
+}
+
+func TestDeclared_ADeclarationThatCannotBeLoadedKeepsItsCause(t *testing.T) {
+	cause := errors.New("load workspace: boom")
+	handler := openworkspace.NewHandler(&fakeLoader{err: cause}, &fakeRegistrar{})
+
+	names, err := handler.Declared(context.Background(), queryOf(t))
+
+	require.ErrorIs(t, err, cause)
+	assert.Empty(t, names)
+}

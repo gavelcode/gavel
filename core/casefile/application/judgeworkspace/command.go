@@ -87,6 +87,7 @@ type Command struct {
 	dryRun                bool
 	pullRequest           PullRequest
 	emptyOptions          []string
+	unreadable            bool
 }
 
 type EmptyOptionError struct{ Option string }
@@ -159,6 +160,10 @@ func DryRun() CommandOption {
 		c.dryRun = true
 		c.withoutBaselineUpdate = true
 	}
+}
+
+func OfUnknownScope() CommandOption {
+	return func(c *Command) { c.unreadable = true }
 }
 
 func WithPullRequest(pullRequest PullRequest) CommandOption {

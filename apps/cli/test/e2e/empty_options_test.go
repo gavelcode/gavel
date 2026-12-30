@@ -114,9 +114,8 @@ func TestEveryFlagThatRefusesAnEmptyValueSaysSoAndChangesNothing(t *testing.T) {
 	}
 
 	t.Run("nothing was written", func(t *testing.T) {
-		for _, written := range []string{".gavel/baseline", ".gavel/results"} {
-			_, err := os.Stat(workspace + "/" + written)
-			assert.ErrorIs(t, err, os.ErrNotExist, written)
-		}
+		_, err := os.Stat(workspace + "/.gavel/baseline")
+		assert.ErrorIs(t, err, os.ErrNotExist, ".gavel/baseline")
+		assert.Empty(t, keysOf(storedVerdictsOf(t, workspace)), "a verdict in .gavel/results")
 	})
 }

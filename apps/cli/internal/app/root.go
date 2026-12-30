@@ -109,7 +109,8 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 		Verdicts:       deps.Verdicts,
 		Log:            deps.Logger,
 	}), deps.WorkspaceResolver, deps.Logger)
-	root.AddCommand(judge.NewCommand(runner))
+	judgeCommand := judge.NewCommand(runner)
+	root.AddCommand(judgeCommand)
 	root.AddCommand(lint.NewCommand(runner))
 	root.AddCommand(initgavel.NewCommand(deps.WorkspaceResolver, deps.InitWorkspace, initgavel.NewPrompts(deps.Languages)))
 	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.ValidateWorkspace))
@@ -120,6 +121,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(gavelmcp.NewCommand(deps.Version))
 
 	refuseUnknownWords(root)
+	runner.MarkWhenRefused(judgeCommand)
 	return root
 }
 

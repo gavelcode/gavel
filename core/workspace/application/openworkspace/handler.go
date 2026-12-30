@@ -59,3 +59,19 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 	return Result{View: registered.View}, nil
 }
+
+func (h *Handler) Declared(ctx context.Context, query Query) ([]string, error) {
+	loadQuery, err := loaddeclaration.NewQuery(query.Workspace(), loaddeclaration.WithConfigPath(query.ConfigPath()))
+	if err != nil {
+		return nil, asItIs(err)
+	}
+	loaded, err := h.loader.Execute(ctx, loadQuery)
+	if err != nil {
+		return nil, asItIs(err)
+	}
+	names := make([]string, 0, len(loaded.View.Projects))
+	for _, project := range loaded.View.Projects {
+		names = append(names, project.Name)
+	}
+	return names, nil
+}

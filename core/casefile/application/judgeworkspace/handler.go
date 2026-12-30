@@ -82,6 +82,10 @@ type run struct {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (Result, error) {
+	marks, err := h.leaveMarks(ctx, cmd)
+	if err != nil {
+		return Result{}, err
+	}
 	current := &run{command: cmd, targetFile: cmd.targetFile}
 	if err := h.begin(ctx, current, progress); err != nil {
 		return Result{}, err
@@ -91,9 +95,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 	}
 
 	current.startedAt = time.Now().UTC()
-	if err := h.forgetEarlierVerdicts(ctx, current); err != nil {
-		return Result{}, err
-	}
 	results, skipped, err := h.judgeProjects(ctx, current, progress)
 	if err != nil {
 		return Result{}, err
@@ -112,20 +113,79 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 		if err := h.deps.Verdicts.Save(ctx, cmd.workspace, storedOf(results)); err != nil {
 			return Result{}, fmt.Errorf("write results cache: %w", err)
 		}
+		if cmd.targetFile == "" {
+			if err := h.finish(ctx, cmd, marks, current.view.Projects); err != nil {
+				return Result{}, err
+			}
+		}
 	}
 	return outcome, nil
 }
 
-func (h *Handler) forgetEarlierVerdicts(ctx context.Context, current *run) error {
-	cmd := current.command
-	if !storesVerdict(cmd.findingsOnly, cmd.dryRun) || current.targetFile != "" {
-		return nil
+func (h *Handler) LeaveUnfinished(ctx context.Context, workspace string, opts ...CommandOption) error {
+	command := Command{workspace: workspace}
+	for _, opt := range opts {
+		opt(&command)
 	}
-	names := make([]string, 0, len(current.view.Projects))
-	for _, project := range current.view.Projects {
-		names = append(names, project.Name)
+	_, err := h.leaveMarks(ctx, command)
+	return err
+}
+
+func (h *Handler) leaveMarks(ctx context.Context, cmd Command) ([]storedverdicts.Unfinished, error) {
+	if !storesVerdict(cmd.findingsOnly, cmd.dryRun) || cmd.targetFile != "" {
+		return nil, nil
 	}
-	return h.forget(ctx, cmd.workspace, names)
+	started := time.Now().UTC()
+	full := cmd.project == ""
+	var declared []string
+	err := errors.New("what the run was asked to judge is not known")
+	if !cmd.unreadable {
+		declared, err = h.deps.Registrar.Declared(ctx, declaredworkspace.Request{Workspace: cmd.workspace, ConfigPath: cmd.config})
+	}
+	var judged []string
+	switch {
+	case err != nil, !full && !slices.Contains(declared, cmd.project):
+	case full:
+		judged = declared
+	default:
+		judged = []string{cmd.project}
+	}
+	marks := make([]storedverdicts.Unfinished, 0, len(judged)+1)
+	for _, name := range judged {
+		marks = append(marks, storedverdicts.Unfinished{Project: name, StartedAt: started})
+	}
+	if len(judged) == 0 && (err != nil || !full) {
+		marks = append(marks, storedverdicts.Unfinished{Full: full, StartedAt: started})
+	}
+	if err := h.deps.Verdicts.Leave(ctx, cmd.workspace, marks); err != nil {
+		return nil, fmt.Errorf("mark the run as not finished: %w", err)
+	}
+	if len(judged) > 0 {
+		if err := h.forget(ctx, cmd.workspace, judged); err != nil {
+			return nil, err
+		}
+	}
+	return marks, nil
+}
+
+func (h *Handler) finish(ctx context.Context, cmd Command, marks []storedverdicts.Unfinished, projects []declaredworkspace.Project) error {
+	finished := append([]storedverdicts.Unfinished{{}}, marks...)
+	if cmd.project == "" {
+		finished = append(finished, storedverdicts.Unfinished{Full: true})
+		left, err := h.deps.Verdicts.Unfinished(ctx, cmd.workspace)
+		if err != nil {
+			return fmt.Errorf("look for runs that did not finish: %w", err)
+		}
+		for _, run := range left {
+			if !run.NotKnown() && !slices.ContainsFunc(projects, func(project declaredworkspace.Project) bool { return project.Name == run.Project }) {
+				finished = append(finished, run)
+			}
+		}
+	}
+	if err := h.deps.Verdicts.Finish(ctx, cmd.workspace, finished); err != nil {
+		return fmt.Errorf("take away the mark of the run: %w", err)
+	}
+	return nil
 }
 
 func (h *Handler) forget(ctx context.Context, workspace string, names []string) error {

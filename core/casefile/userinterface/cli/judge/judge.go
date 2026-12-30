@@ -77,18 +77,20 @@ Exit code 0 means all projects passed. Exit code 1 means one or more failed.`,
 }
 
 func run(cmd *cobra.Command, opts RunOptions, runner Runner) error {
+	workspace, err := runner.resolveWorkspace()
+	if err != nil {
+		return err
+	}
+	runner.log.Debug("resolved workspace", "path", workspace)
+	if err := runner.handler.LeaveUnfinished(cmd.Context(), workspace, optionsOf(opts, cmd.Flags().Changed)...); err != nil {
+		return explained(err)
+	}
 	if opts.Timeout <= 0 {
 		return fmt.Errorf("--timeout must be longer than zero, got %s", opts.Timeout)
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), opts.Timeout)
 	defer cancel()
 	writer := cmd.OutOrStdout()
-
-	workspace, err := runner.resolveWorkspace()
-	if err != nil {
-		return err
-	}
-	runner.log.Debug("resolved workspace", "path", workspace)
 
 	command, err := commandOf(workspace, opts, cmd.Flags().Changed)
 	if err != nil {
@@ -136,6 +138,22 @@ func commandOf(workspace string, opts RunOptions, changed func(string) bool) (ju
 	if changed("pr-number") && opts.PRNumber == 0 {
 		return judgeworkspace.Command{}, errors.New("--pr-number must be a positive number")
 	}
+	command, err := judgeworkspace.NewCommand(workspace, optionsOf(opts, changed)...)
+	var empty judgeworkspace.EmptyOptionError
+	if errors.As(err, &empty) {
+		return judgeworkspace.Command{}, fmt.Errorf("--%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", empty.Option)
+	}
+	var invalid judgeworkspace.PullRequestError
+	if errors.As(err, &invalid) {
+		return judgeworkspace.Command{}, errors.New(pullRequestFlagMessage(invalid))
+	}
+	if err != nil {
+		return judgeworkspace.Command{}, fmt.Errorf("build the judge command: %w", err)
+	}
+	return command, nil
+}
+
+func optionsOf(opts RunOptions, changed func(string) bool) []judgeworkspace.CommandOption {
 	options := []judgeworkspace.CommandOption{
 		judgeworkspace.WithPullRequest(judgeworkspace.PullRequest{
 			Number: opts.PRNumber,
@@ -158,19 +176,7 @@ func commandOf(workspace string, opts RunOptions, changed func(string) bool) (ju
 	if opts.DryRun {
 		options = append(options, judgeworkspace.DryRun())
 	}
-	command, err := judgeworkspace.NewCommand(workspace, options...)
-	var empty judgeworkspace.EmptyOptionError
-	if errors.As(err, &empty) {
-		return judgeworkspace.Command{}, fmt.Errorf("--%s was given empty: name a value, or leave the flag out (a variable that is not set expands to nothing)", empty.Option)
-	}
-	var invalid judgeworkspace.PullRequestError
-	if errors.As(err, &invalid) {
-		return judgeworkspace.Command{}, errors.New(pullRequestFlagMessage(invalid))
-	}
-	if err != nil {
-		return judgeworkspace.Command{}, fmt.Errorf("build the judge command: %w", err)
-	}
-	return command, nil
+	return options
 }
 
 func givenOptions(opts RunOptions, changed func(string) bool) []judgeworkspace.CommandOption {

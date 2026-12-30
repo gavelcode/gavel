@@ -60,6 +60,101 @@ func TestForget_ALeftoverOfNoVerdictIsNotAnError(t *testing.T) {
 	require.NoError(t, verdictfile.Store{}.Forget(context.Background(), t.TempDir(), []string{"core"}))
 }
 
+func TestLeave_MarksEachProjectInItsOwnFolderAndFinishTakesTheMarkAway(t *testing.T) {
+	workspace := t.TempDir()
+	store := verdictfile.Store{}
+	started := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	require.NoError(t, store.Leave(context.Background(), workspace, []storedverdicts.Unfinished{
+		{Project: "core", StartedAt: started}, {Project: "team/app", StartedAt: started},
+	}))
+
+	assert.FileExists(t, filepath.Join(workspace, ".gavel", "results", "core", "unfinished"))
+	assert.FileExists(t, filepath.Join(workspace, ".gavel", "results", "team", "app", "unfinished"))
+	marked, err := store.Unfinished(context.Background(), workspace)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []storedverdicts.Unfinished{{Project: "core", StartedAt: started}, {Project: "team/app", StartedAt: started}}, marked)
+
+	require.NoError(t, store.Finish(context.Background(), workspace, []storedverdicts.Unfinished{{Project: "core"}}))
+
+	marked, err = store.Unfinished(context.Background(), workspace)
+	require.NoError(t, err)
+	assert.Equal(t, []storedverdicts.Unfinished{{Project: "team/app", StartedAt: started}}, marked)
+}
+
+func TestLeave_TheMarkOfARunThatDoesNotKnowItsProjectsKeepsWhetherItWasFull(t *testing.T) {
+	workspace := t.TempDir()
+	store := verdictfile.Store{}
+	started := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	require.NoError(t, store.Leave(context.Background(), workspace, []storedverdicts.Unfinished{
+		{Full: true, StartedAt: started}, {Full: false, StartedAt: started},
+	}))
+
+	marked, err := store.Unfinished(context.Background(), workspace)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []storedverdicts.Unfinished{{Full: true, StartedAt: started}, {StartedAt: started}}, marked)
+
+	require.NoError(t, store.Finish(context.Background(), workspace, []storedverdicts.Unfinished{{Full: false}}))
+	marked, err = store.Unfinished(context.Background(), workspace)
+	require.NoError(t, err)
+	assert.Equal(t, []storedverdicts.Unfinished{{Full: true, StartedAt: started}}, marked)
+
+	require.NoError(t, store.Finish(context.Background(), workspace, []storedverdicts.Unfinished{{Full: true}}))
+	marked, err = store.Unfinished(context.Background(), workspace)
+	require.NoError(t, err)
+	assert.Empty(t, marked)
+}
+
+func TestUnfinished_WhereNothingWasMarkedIsEmptyAndFinishingNothingIsNotAnError(t *testing.T) {
+	workspace := t.TempDir()
+	marked, err := verdictfile.Store{}.Unfinished(context.Background(), workspace)
+	require.NoError(t, err)
+	assert.Empty(t, marked)
+	require.NoError(t, verdictfile.Store{}.Finish(context.Background(), workspace, []storedverdicts.Unfinished{{Project: "core"}, {Full: true}}))
+}
+
+func TestAMarkDoesNotHideOrReplaceTheVerdictOfItsProject(t *testing.T) {
+	workspace := t.TempDir()
+	store := verdictfile.Store{}
+	require.NoError(t, store.Save(context.Background(), workspace, []storedverdicts.Verdict{{Name: "core", Outcome: "pass"}}))
+
+	require.NoError(t, store.Leave(context.Background(), workspace, []storedverdicts.Unfinished{{Project: "core"}}))
+
+	loaded, err := store.Load(context.Background(), workspace)
+	require.NoError(t, err)
+	require.Len(t, loaded.Verdicts, 1)
+	require.NoError(t, store.Forget(context.Background(), workspace, []string{"core"}))
+	assert.FileExists(t, filepath.Join(workspace, ".gavel", "results", "core", "unfinished"))
+}
+
+func TestAMarkInAFolderThatIsALinkToOutsideIsRefused(t *testing.T) {
+	workspace := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside")
+	require.NoError(t, os.MkdirAll(outside, 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel", "results"), 0o755))
+	link := filepath.Join(workspace, ".gavel", "results", "core")
+	require.NoError(t, os.Symlink(outside, link))
+
+	err := verdictfile.Store{}.Leave(context.Background(), workspace, []storedverdicts.Unfinished{{Project: "core"}})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), link)
+	assert.NoFileExists(t, filepath.Join(outside, "unfinished"))
+}
+
+func TestAMarkThatCannotBeWrittenSaysWhichOne(t *testing.T) {
+	workspace := t.TempDir()
+	results := filepath.Join(workspace, ".gavel", "results")
+	require.NoError(t, os.MkdirAll(results, 0o755))
+	require.NoError(t, os.Chmod(results, 0o555))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(results, 0o755)) })
+
+	err := verdictfile.Store{}.Leave(context.Background(), workspace, []storedverdicts.Unfinished{{Project: "core"}})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "core")
+}
+
 func TestSave_WritesOnlyWhatAReportNeeds(t *testing.T) {
 	workspace := t.TempDir()
 	verdicts := []storedverdicts.Verdict{{
@@ -531,4 +626,24 @@ func TestTheGavelFolderAndTheResultsFolderMayThemselvesBeLinks(t *testing.T) {
 		require.NoError(t, store.Forget(context.Background(), workspace, []string{"core"}), name)
 		assert.NoFileExists(t, filepath.Join(workspace, ".gavel", "results", "core", "verdict.json"), name)
 	}
+}
+
+func TestLoad_TwoRunsOfTheSameSecondKeepWhichStartedFirst(t *testing.T) {
+	workspace := t.TempDir()
+	store := verdictfile.Store{}
+	earlier := time.Date(2026, 1, 2, 3, 4, 5, 100, time.UTC)
+	later := earlier.Add(time.Millisecond)
+
+	require.NoError(t, store.Save(context.Background(), workspace, []storedverdicts.Verdict{
+		{Name: "one", Outcome: "pass", CommitSHA: "c1", StartedAt: earlier},
+		{Name: "two", Outcome: "pass", CommitSHA: "c2", StartedAt: later},
+	}))
+
+	loaded, err := store.Load(context.Background(), workspace)
+	require.NoError(t, err)
+	started := map[string]time.Time{}
+	for _, verdict := range loaded.Verdicts {
+		started[verdict.Name] = verdict.StartedAt
+	}
+	assert.Equal(t, map[string]time.Time{"one": earlier, "two": later}, started)
 }

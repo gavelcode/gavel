@@ -2,7 +2,9 @@ package reportchecks
 
 import (
 	"fmt"
+	"strings"
 
+	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
@@ -19,3 +21,37 @@ func (e NoVerdictForProjectError) Error() string {
 }
 
 func (NoVerdictForProjectError) Kind() failure.Kind { return failure.NotFound }
+
+type UnfinishedRunError struct{ Runs []storedverdicts.Unfinished }
+
+func (e UnfinishedRunError) Error() string {
+	described := make([]string, 0, len(e.Runs))
+	for _, run := range e.Runs {
+		described = append(described, describeRun(run))
+	}
+	return "a gavel judge did not finish (" + strings.Join(described, "; ") + "), so what is stored may not be what was judged: run `gavel judge` again"
+}
+
+func (UnfinishedRunError) Kind() failure.Kind { return failure.Conflict }
+
+func describeRun(run storedverdicts.Unfinished) string {
+	what := "project " + run.Project
+	if run.NotKnown() {
+		what = "a run that could not tell which projects it was asked to judge"
+	}
+	if run.StartedAt.IsZero() {
+		return what
+	}
+	return what + ", started " + run.StartedAt.Format("2006-01-02 15:04:05 MST")
+}
+
+func Blocking(runs []storedverdicts.Unfinished, project string) []storedverdicts.Unfinished {
+	var blocking []storedverdicts.Unfinished
+	for _, run := range runs {
+		switch {
+		case project == "", run.Project == project, run.NotKnown() && run.Full:
+			blocking = append(blocking, run)
+		}
+	}
+	return blocking
+}

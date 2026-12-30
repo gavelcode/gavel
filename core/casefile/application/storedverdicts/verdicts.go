@@ -90,8 +90,19 @@ type Loaded struct {
 	Unreadable []Unreadable
 }
 
+type Unfinished struct {
+	Project   string
+	Full      bool
+	StartedAt time.Time
+}
+
+func (u Unfinished) NotKnown() bool { return u.Project == "" }
+
 type Verdicts interface {
 	Forget(ctx context.Context, workspace string, projects []string) error
+	Leave(ctx context.Context, workspace string, runs []Unfinished) error
+	Finish(ctx context.Context, workspace string, runs []Unfinished) error
+	Unfinished(ctx context.Context, workspace string) ([]Unfinished, error)
 	Save(ctx context.Context, workspace string, verdicts []Verdict) error
 	Load(ctx context.Context, workspace string) (Loaded, error)
 }

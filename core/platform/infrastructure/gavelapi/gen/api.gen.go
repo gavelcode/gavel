@@ -216,6 +216,7 @@ func (e IngestToolFailureProvenance) Valid() bool {
 
 const (
 	AdministerProjects   MePermissions = "administer_projects"
+	MakeAdministrators   MePermissions = "make_administrators"
 	ManageOwnCredentials MePermissions = "manage_own_credentials"
 	ManagePeople         MePermissions = "manage_people"
 	ReadForJudging       MePermissions = "read_for_judging"
@@ -227,6 +228,8 @@ const (
 func (e MePermissions) Valid() bool {
 	switch e {
 	case AdministerProjects:
+		return true
+	case MakeAdministrators:
 		return true
 	case ManageOwnCredentials:
 		return true

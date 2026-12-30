@@ -74,7 +74,7 @@ func newSetup(t *testing.T) *setup {
 
 func (s *setup) command(t *testing.T, email, plain string) createuser.Command {
 	t.Helper()
-	cmd, err := createuser.NewCommand(s.tenantID.String(), email, "Alice", "admin", plain, testTime)
+	cmd, err := createuser.NewCommand(s.tenantID.String(), email, "Alice", "admin", plain, uservo.RoleAdmin.Permissions().Strings(), testTime)
 	require.NoError(t, err)
 	return cmd
 }
@@ -104,7 +104,7 @@ func TestExecuteCreatesTheMemberAndItsCredential(t *testing.T) {
 func TestExecuteRefusesAPasswordThatBreaksTheRuleBeforeWritingAnything(t *testing.T) {
 	world := newSetup(t)
 
-	_, err := createuser.NewCommand(world.tenantID.String(), "alice@example.com", "Alice", "admin", "short", testTime)
+	_, err := createuser.NewCommand(world.tenantID.String(), "alice@example.com", "Alice", "admin", "short", uservo.RoleAdmin.Permissions().Strings(), testTime)
 
 	require.ErrorIs(t, err, createuser.ErrInvalidCommand)
 	require.ErrorIs(t, err, password.ErrInvalid)
@@ -114,7 +114,7 @@ func TestExecuteRefusesAPasswordThatBreaksTheRuleBeforeWritingAnything(t *testin
 
 func TestExecuteRejectsMissingTenant(t *testing.T) {
 	world := newSetup(t)
-	cmd, err := createuser.NewCommand(uuid.NewString(), "alice@example.com", "Alice", "admin", "hunter22", testTime)
+	cmd, err := createuser.NewCommand(uuid.NewString(), "alice@example.com", "Alice", "admin", "hunter22", uservo.RoleAdmin.Permissions().Strings(), testTime)
 	require.NoError(t, err)
 
 	_, err = world.handler.Execute(context.Background(), cmd)
@@ -176,7 +176,7 @@ func (s *setup) population(t *testing.T) int {
 
 func (s *setup) commandAs(t *testing.T, email, name, role string) createuser.Command {
 	t.Helper()
-	cmd, err := createuser.NewCommand(s.tenantID.String(), email, name, role, "hunter22", testTime)
+	cmd, err := createuser.NewCommand(s.tenantID.String(), email, name, role, "hunter22", uservo.RoleAdmin.Permissions().Strings(), testTime)
 	require.NoError(t, err)
 	return cmd
 }
@@ -243,22 +243,22 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 		fn   func() (createuser.Command, error)
 	}{
 		{name: "empty tenant", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand("", "a@b.com", "A", "admin", "hunter22", testTime)
+			return createuser.NewCommand("", "a@b.com", "A", "admin", "hunter22", uservo.RoleAdmin.Permissions().Strings(), testTime)
 		}},
 		{name: "empty email", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand(uuid.NewString(), "", "A", "admin", "hunter22", testTime)
+			return createuser.NewCommand(uuid.NewString(), "", "A", "admin", "hunter22", uservo.RoleAdmin.Permissions().Strings(), testTime)
 		}},
 		{name: "empty name", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand(uuid.NewString(), "a@b.com", "", "admin", "hunter22", testTime)
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "", "admin", "hunter22", uservo.RoleAdmin.Permissions().Strings(), testTime)
 		}},
 		{name: "empty role", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "", "hunter22", testTime)
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "", "hunter22", uservo.RoleAdmin.Permissions().Strings(), testTime)
 		}},
 		{name: "short password", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "admin", "short", testTime)
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "admin", "short", uservo.RoleAdmin.Permissions().Strings(), testTime)
 		}},
 		{name: "zero time", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "admin", "hunter22", time.Time{})
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "admin", "hunter22", uservo.RoleAdmin.Permissions().Strings(), time.Time{})
 		}},
 	}
 	for _, tc := range tests {

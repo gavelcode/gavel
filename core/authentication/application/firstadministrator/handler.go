@@ -87,7 +87,7 @@ func (h *Handler) completeAdministrator(ctx context.Context, cmd Command, slug t
 
 func (h *Handler) createAdministrator(ctx context.Context, cmd Command, tenantID tenantvo.TenantID, displayName string) (Result, error) {
 	createCmd, err := createuser.NewCommand(
-		tenantID.String(), cmd.AdminEmail(), displayName, uservo.RoleAdmin.String(), cmd.AdminPassword(), cmd.OccurredAt())
+		tenantID.String(), cmd.AdminEmail(), displayName, uservo.RoleAdmin.String(), cmd.AdminPassword(), uservo.RoleAdmin.Permissions().Strings(), cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("create the first administrator: %w", err)
 	}

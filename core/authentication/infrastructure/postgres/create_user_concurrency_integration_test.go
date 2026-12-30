@@ -25,6 +25,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
 	"github.com/usegavel/gavel/core/organization/application/population"
 	provision "github.com/usegavel/gavel/core/organization/application/tenant/provision"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 )
 
@@ -45,7 +46,7 @@ func creatingOverPostgres(t *testing.T) (create func(email, plain string) error,
 	creator := createuser.NewHandler(organization, unfinishedmember.NewFinder(organization), giver)
 	signer := login.NewHandler(context.Background(), organization, credentials, sessions, hasher, memauth.NewFakeSecretGenerator(), time.Now)
 	create = func(email, plain string) error {
-		cmd, err := createuser.NewCommand(tenant.ID().String(), email, "Alice", "viewer", plain, testTime)
+		cmd, err := createuser.NewCommand(tenant.ID().String(), email, "Alice", "viewer", plain, uservo.RoleAdmin.Permissions().Strings(), testTime)
 		require.NoError(t, err)
 		_, err = creator.Execute(context.Background(), cmd)
 		if err != nil {

@@ -82,3 +82,14 @@ func TestWriteProblemReturnsTheErrorOfAClientThatLeft(t *testing.T) {
 
 	require.ErrorContains(t, err, "broken pipe")
 }
+
+func TestForbiddenSaysWhatIsRefusedAndThatAPermissionIsMissing(t *testing.T) {
+	prob := httpx.Forbidden("sign in to do it")
+
+	assert.Equal(t, int32(http.StatusForbidden), prob.Status)
+	assert.Equal(t, "Forbidden", prob.Title)
+	require.NotNil(t, prob.Detail)
+	assert.Equal(t, "sign in to do it", *prob.Detail)
+	require.NotNil(t, prob.MissingPermission)
+	assert.True(t, *prob.MissingPermission)
+}

@@ -157,11 +157,20 @@ func TestScopesSayWhyTheyDoNotAllowAPermission(t *testing.T) {
 		{name: "two scopes give it", scopes: apitoken.Scopes{apitoken.ScopeIngest}, permission: user.PermissionViewResults, want: "it needs the read or admin scope"},
 		{name: "a token with no scope at all", scopes: nil, permission: user.PermissionSyncProjects, want: "it needs the project_sync scope"},
 		{name: "the scope is there and the role of the owner does not reach", scopes: apitoken.Scopes{apitoken.ScopeAdmin}, permission: user.PermissionManagePeople, want: "the role of its owner does not allow it"},
+		{name: "no scope gives the permission to make administrators", scopes: apitoken.Scopes{apitoken.ScopeAdmin}, permission: user.PermissionMakeAdministrators, want: "no scope of a token gives it: sign in as an administrator to do it"},
+		{name: "a token with every scope still cannot make administrators", scopes: apitoken.Scopes{apitoken.ScopeRead, apitoken.ScopeIngest, apitoken.ScopeProjectSync, apitoken.ScopeAdmin}, permission: user.PermissionMakeAdministrators, want: "no scope of a token gives it: sign in as an administrator to do it"},
 		{name: "one of two scopes that give it is enough to blame the role", scopes: apitoken.Scopes{apitoken.ScopeRead, apitoken.ScopeAdmin}, permission: user.PermissionViewResults, want: "the role of its owner does not allow it"},
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
 			assert.Equal(t, tcase.want, tcase.scopes.WhyNot(tcase.permission))
 		})
+	}
+}
+
+func TestNoScopeGivesThePermissionToMakeAdministrators(t *testing.T) {
+	for _, scope := range []apitoken.Scope{apitoken.ScopeRead, apitoken.ScopeIngest, apitoken.ScopeProjectSync, apitoken.ScopeAdmin} {
+		assert.False(t, scope.Gives().Contains(user.PermissionMakeAdministrators), scope.String())
+		assert.False(t, apitoken.Scopes{scope}.Permit(user.RoleAdmin).Contains(user.PermissionMakeAdministrators), scope.String())
 	}
 }

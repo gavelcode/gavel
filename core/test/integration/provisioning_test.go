@@ -114,7 +114,7 @@ func TestFirstAdministratorDoesNotWriteACompleteAdministratorAgain(t *testing.T)
 func TestCreateUserSaysThatThePersonWasCreatedAndGotAPassword(t *testing.T) {
 	fixture := newAuthenticationFixture(t)
 	tenantID := mustCreateTenant(t, fixture)
-	cmd, err := createuser.NewCommand(tenantID, "alice@example.com", "Alice", "admin", "hunter22", testTime)
+	cmd, err := createuser.NewCommand(tenantID, "alice@example.com", "Alice", "admin", "hunter22", uservo.RoleAdmin.Permissions().Strings(), testTime)
 	require.NoError(t, err)
 
 	result, err := fixture.createUser.Execute(context.Background(), cmd)
@@ -130,7 +130,7 @@ func TestCreateUserSaysThatThePersonWasCreatedAndGotAPassword(t *testing.T) {
 func TestCreateUserRefusesAnEmailThatTheOrganizationAlreadyHolds(t *testing.T) {
 	fixture := newAuthenticationFixture(t)
 	tenantID := mustCreateTenant(t, fixture)
-	cmd, err := createuser.NewCommand(tenantID, "alice@example.com", "Alice", "admin", "hunter22", testTime)
+	cmd, err := createuser.NewCommand(tenantID, "alice@example.com", "Alice", "admin", "hunter22", uservo.RoleAdmin.Permissions().Strings(), testTime)
 	require.NoError(t, err)
 	_, err = fixture.createUser.Execute(context.Background(), cmd)
 	require.NoError(t, err)

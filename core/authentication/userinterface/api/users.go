@@ -29,13 +29,15 @@ func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObjec
 		role = string(*req.Body.Role)
 	}
 
-	cmd, err := createuser.NewCommand(principal.TenantID, string(req.Body.Email), req.Body.DisplayName, role, req.Body.Password, h.deps.Now())
+	cmd, err := createuser.NewCommand(principal.TenantID, string(req.Body.Email), req.Body.DisplayName, role, req.Body.Password, principal.Permissions, h.deps.Now())
 	if err != nil {
 		return gen.CreateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
 	res, err := h.deps.CreateUser.Execute(ctx, cmd)
 	if err != nil {
 		switch apperr.Of(err) {
+		case apperr.Forbidden:
+			return gen.CreateUser403JSONResponse{ForbiddenJSONResponse: httpx.Forbidden(httpx.Reason(err))}, nil
 		case apperr.Conflict:
 			if errors.Is(err, members.ErrEmailTaken) {
 				return gen.CreateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, members.ErrEmailTaken.Error())), nil
@@ -58,7 +60,7 @@ func (h *Handler) SetUserPassword(ctx context.Context, req gen.SetUserPasswordRe
 	if req.Body == nil {
 		return gen.SetUserPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
 	}
-	cmd, err := resetpassword.NewCommand(principal.TenantID, req.Id.String(), principal.UserID, req.Body.Password, h.deps.Now())
+	cmd, err := resetpassword.NewCommand(principal.TenantID, req.Id.String(), principal.UserID, req.Body.Password, principal.Permissions, h.deps.Now())
 	if err != nil {
 		return gen.SetUserPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
@@ -68,6 +70,8 @@ func (h *Handler) SetUserPassword(ctx context.Context, req gen.SetUserPasswordRe
 			return gen.SetUserPassword409JSONResponse(httpx.NewProblem(http.StatusConflict, resetpassword.ErrOwnPassword.Error())), nil
 		case errors.Is(err, members.ErrMemberNotFound):
 			return gen.SetUserPassword404JSONResponse{NotFoundJSONResponse: httpx.NotFound(members.ErrMemberNotFound.Error())}, nil
+		case apperr.Of(err) == apperr.Forbidden:
+			return gen.SetUserPassword403JSONResponse{ForbiddenJSONResponse: httpx.Forbidden(httpx.Reason(err))}, nil
 		case apperr.Of(err) == apperr.Validation:
 			return gen.SetUserPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 		default:

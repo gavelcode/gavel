@@ -51,7 +51,7 @@ func (o office) stored(t *testing.T, member user.User) *user.User {
 
 func (o office) change(t *testing.T, member user.User, role *string, active *bool, at time.Time) (changemember.Result, error) {
 	t.Helper()
-	cmd, err := changemember.NewCommand(o.tenantID.String(), member.ID().String(), role, active, at)
+	cmd, err := changemember.NewCommand(o.tenantID.String(), member.ID().String(), role, active, uservo.RoleAdmin.Permissions().Strings(), at)
 	require.NoError(t, err)
 	result, err := o.handler.Execute(context.Background(), cmd)
 	if err != nil {
@@ -192,7 +192,7 @@ func TestExecuteDoesNotFindWhoBelongsToAnotherOrganization(t *testing.T) {
 }
 
 func TestNewCommandTellsTheCallerToSendARoleAStateOrBoth(t *testing.T) {
-	_, err := changemember.NewCommand(uuid.NewString(), uuid.NewString(), nil, nil, testTime)
+	_, err := changemember.NewCommand(uuid.NewString(), uuid.NewString(), nil, nil, uservo.RoleAdmin.Permissions().Strings(), testTime)
 
 	require.ErrorIs(t, err, changemember.ErrInvalidCommand)
 	assert.Contains(t, err.Error(), "send a role, is_active or both")
@@ -202,42 +202,42 @@ func TestNewCommandRefusesWhatCannotBeDone(t *testing.T) {
 	tenantID, userID := uuid.NewString(), uuid.NewString()
 	for name, build := range map[string]func() error{
 		"nothing asked": func() error {
-			_, err := changemember.NewCommand(tenantID, userID, nil, nil, testTime)
+			_, err := changemember.NewCommand(tenantID, userID, nil, nil, uservo.RoleAdmin.Permissions().Strings(), testTime)
 			if err != nil {
 				return fmt.Errorf("build the command: %w", err)
 			}
 			return nil
 		},
 		"a role that does not exist": func() error {
-			_, err := changemember.NewCommand(tenantID, userID, text("owner"), nil, testTime)
+			_, err := changemember.NewCommand(tenantID, userID, text("owner"), nil, uservo.RoleAdmin.Permissions().Strings(), testTime)
 			if err != nil {
 				return fmt.Errorf("build the command: %w", err)
 			}
 			return nil
 		},
 		"an empty role": func() error {
-			_, err := changemember.NewCommand(tenantID, userID, text(" "), nil, testTime)
+			_, err := changemember.NewCommand(tenantID, userID, text(" "), nil, uservo.RoleAdmin.Permissions().Strings(), testTime)
 			if err != nil {
 				return fmt.Errorf("build the command: %w", err)
 			}
 			return nil
 		},
 		"not a tenant": func() error {
-			_, err := changemember.NewCommand("nope", userID, text("viewer"), nil, testTime)
+			_, err := changemember.NewCommand("nope", userID, text("viewer"), nil, uservo.RoleAdmin.Permissions().Strings(), testTime)
 			if err != nil {
 				return fmt.Errorf("build the command: %w", err)
 			}
 			return nil
 		},
 		"not a person": func() error {
-			_, err := changemember.NewCommand(tenantID, "nope", text("viewer"), nil, testTime)
+			_, err := changemember.NewCommand(tenantID, "nope", text("viewer"), nil, uservo.RoleAdmin.Permissions().Strings(), testTime)
 			if err != nil {
 				return fmt.Errorf("build the command: %w", err)
 			}
 			return nil
 		},
 		"no time": func() error {
-			_, err := changemember.NewCommand(tenantID, userID, text("viewer"), nil, time.Time{})
+			_, err := changemember.NewCommand(tenantID, userID, text("viewer"), nil, uservo.RoleAdmin.Permissions().Strings(), time.Time{})
 			if err != nil {
 				return fmt.Errorf("build the command: %w", err)
 			}
@@ -283,4 +283,150 @@ func TestExecuteDoesNotActivateWhoHasNoPasswordYet(t *testing.T) {
 
 	require.ErrorIs(t, err, user.ErrNoPasswordYet)
 	assert.False(t, office.stored(t, pending).IsActive())
+}
+
+func (o office) changeBy(t *testing.T, asker uservo.Permissions, member user.User, role *string, active *bool) error {
+	t.Helper()
+	cmd, err := changemember.NewCommand(o.tenantID.String(), member.ID().String(), role, active, asker.Strings(), testTime.Add(time.Hour))
+	require.NoError(t, err)
+	_, err = o.handler.Execute(context.Background(), cmd)
+	if err != nil {
+		return fmt.Errorf("change the member: %w", err)
+	}
+	return nil
+}
+
+var whoManagesPeople = uservo.NewPermissions(uservo.PermissionManagePeople)
+
+func TestExecuteDoesNotRaiseToAdministratorWhoMayNotMakeOne(t *testing.T) {
+	for _, asked := range []string{"admin", "Admin", " admin "} {
+		t.Run(asked, func(t *testing.T) {
+			office := newOffice(t)
+			viewer := office.member(t, "viewer@example.com", uservo.RoleViewer)
+			maintainer := office.member(t, "maintainer@example.com", uservo.RoleMaintainer)
+
+			viewerErr := office.changeBy(t, whoManagesPeople, viewer, text(asked), nil)
+			maintainerErr := office.changeBy(t, whoManagesPeople, maintainer, text(asked), nil)
+
+			require.ErrorIs(t, viewerErr, uservo.ErrNotAllowedToMakeAdministrators)
+			require.ErrorIs(t, maintainerErr, uservo.ErrNotAllowedToMakeAdministrators)
+			assert.Equal(t, apperr.Forbidden, apperr.Of(viewerErr))
+			assert.Equal(t, uservo.RoleViewer, office.stored(t, viewer).Role())
+			assert.Equal(t, uservo.RoleMaintainer, office.stored(t, maintainer).Role())
+		})
+	}
+}
+
+func TestExecuteDoesNotRaiseAndActivateInOneRequestWhoMayNotMakeAdministrators(t *testing.T) {
+	office := newOffice(t)
+	office.member(t, "keeps@example.com", uservo.RoleAdmin)
+	asleep := office.member(t, "asleep@example.com", uservo.RoleViewer)
+	require.NoError(t, office.changeBy(t, uservo.RoleAdmin.Permissions(), asleep, nil, flag(false)))
+
+	err := office.changeBy(t, whoManagesPeople, asleep, text("admin"), flag(true))
+
+	require.ErrorIs(t, err, uservo.ErrNotAllowedToMakeAdministrators)
+	stored := office.stored(t, asleep)
+	assert.Equal(t, uservo.RoleViewer, stored.Role())
+	assert.False(t, stored.IsActive())
+}
+
+func TestExecuteChangesToTheOtherRolesForWhoManagesPeopleAndToAdministratorForWhoMakesThem(t *testing.T) {
+	office := newOffice(t)
+	office.member(t, "keeps@example.com", uservo.RoleAdmin)
+	viewer := office.member(t, "viewer@example.com", uservo.RoleViewer)
+	maintainer := office.member(t, "maintainer@example.com", uservo.RoleMaintainer)
+
+	require.NoError(t, office.changeBy(t, whoManagesPeople, viewer, text("maintainer"), nil))
+	require.NoError(t, office.changeBy(t, whoManagesPeople, maintainer, text("viewer"), nil))
+	require.NoError(t, office.changeBy(t, uservo.RoleAdmin.Permissions(), viewer, text("admin"), nil))
+
+	assert.Equal(t, uservo.RoleAdmin, office.stored(t, viewer).Role())
+	assert.Equal(t, uservo.RoleViewer, office.stored(t, maintainer).Role())
+}
+
+func TestExecuteSaysTheMemberIsNotFoundBeforeSayingItMayNotMakeAdministrators(t *testing.T) {
+	office := newOffice(t)
+	stranger, err := user.NewUser(tenant.NewTenantID(uuid.New()), organizationtest.UserEmail(t, "stranger@example.com"), organizationtest.UserDisplayName(t, "Stranger"), uservo.RoleViewer, testTime)
+	require.NoError(t, err)
+
+	err = office.changeBy(t, whoManagesPeople, stranger, text("admin"), nil)
+
+	require.Error(t, err)
+	assert.Equal(t, apperr.NotFound, apperr.Of(err))
+}
+
+func (o office) pendingMember(t *testing.T, email string, role uservo.Role) user.User {
+	t.Helper()
+	created, err := user.NewPendingUser(o.tenantID, organizationtest.UserEmail(t, email), organizationtest.UserDisplayName(t, "Person"), role, testTime)
+	require.NoError(t, err)
+	created.ClearEvents()
+	require.NoError(t, o.users.Save(context.Background(), created))
+	return created
+}
+
+func (o office) deactivated(t *testing.T, email string, role uservo.Role) user.User {
+	t.Helper()
+	member := o.member(t, email, role)
+	require.NoError(t, o.changeBy(t, uservo.RoleAdmin.Permissions(), member, nil, flag(false)))
+	return member
+}
+
+func TestExecuteRefusesWhatLeavesAnAdministratorThatTheAskerMayNotMake(t *testing.T) {
+	tests := []struct {
+		name   string
+		member func(o office) user.User
+		role   *string
+		active *bool
+	}{
+		{name: "raise a viewer", member: func(o office) user.User { return o.member(t, "v@example.com", uservo.RoleViewer) }, role: text("admin")},
+		{name: "raise a maintainer", member: func(o office) user.User { return o.member(t, "m@example.com", uservo.RoleMaintainer) }, role: text("admin")},
+		{name: "raise and deactivate", member: func(o office) user.User { return o.member(t, "v@example.com", uservo.RoleViewer) }, role: text("admin"), active: flag(false)},
+		{name: "raise a deactivated one and activate", member: func(o office) user.User { return o.deactivated(t, "v@example.com", uservo.RoleViewer) }, role: text("admin"), active: flag(true)},
+		{name: "activate a deactivated administrator", member: func(o office) user.User { return o.deactivated(t, "a@example.com", uservo.RoleAdmin) }, active: flag(true)},
+		{name: "activate a deactivated administrator naming the role", member: func(o office) user.User { return o.deactivated(t, "a@example.com", uservo.RoleAdmin) }, role: text("admin"), active: flag(true)},
+		{name: "activate an unfinished administrator", member: func(o office) user.User { return o.pendingMember(t, "p@example.com", uservo.RoleAdmin) }, active: flag(true)},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			office := newOffice(t)
+			office.member(t, "keeps@example.com", uservo.RoleAdmin)
+			member := tcase.member(office)
+			before := *office.stored(t, member)
+
+			err := office.changeBy(t, whoManagesPeople, member, tcase.role, tcase.active)
+
+			require.ErrorIs(t, err, uservo.ErrNotAllowedToMakeAdministrators)
+			after := office.stored(t, member)
+			assert.Equal(t, before.Role(), after.Role())
+			assert.Equal(t, before.IsActive(), after.IsActive())
+			assert.Equal(t, before.Version(), after.Version())
+		})
+	}
+}
+
+func TestExecuteAllowsWhatLeavesNoNewAdministrator(t *testing.T) {
+	tests := []struct {
+		name   string
+		member func(o office) user.User
+		role   *string
+		active *bool
+	}{
+		{name: "the same role of an active administrator", member: func(o office) user.User { return o.member(t, "a@example.com", uservo.RoleAdmin) }, role: text("admin")},
+		{name: "the same role and active", member: func(o office) user.User { return o.member(t, "a@example.com", uservo.RoleAdmin) }, role: text("admin"), active: flag(true)},
+		{name: "the same role and deactivate", member: func(o office) user.User { return o.member(t, "a@example.com", uservo.RoleAdmin) }, role: text("admin"), active: flag(false)},
+		{name: "deactivate an administrator", member: func(o office) user.User { return o.member(t, "a@example.com", uservo.RoleAdmin) }, active: flag(false)},
+		{name: "lower an administrator", member: func(o office) user.User { return o.member(t, "a@example.com", uservo.RoleAdmin) }, role: text("viewer")},
+		{name: "activate a viewer", member: func(o office) user.User { return o.deactivated(t, "v@example.com", uservo.RoleViewer) }, active: flag(true)},
+		{name: "activate a maintainer", member: func(o office) user.User { return o.deactivated(t, "m@example.com", uservo.RoleMaintainer) }, active: flag(true)},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			office := newOffice(t)
+			office.member(t, "keeps@example.com", uservo.RoleAdmin)
+			member := tcase.member(office)
+
+			require.NoError(t, office.changeBy(t, whoManagesPeople, member, tcase.role, tcase.active))
+		})
+	}
 }

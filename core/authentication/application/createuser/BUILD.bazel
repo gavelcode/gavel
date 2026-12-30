@@ -25,6 +25,7 @@ go_library(
 go_test(
     name = "createuser_test",
     srcs = [
+        "administrators_test.go",
         "handler_test.go",
         "ids_test.go",
     ],
@@ -42,6 +43,7 @@ go_test(
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "//core/organization/organizationtest",
+        "//core/platform/application/apperr",
         "//core/platform/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

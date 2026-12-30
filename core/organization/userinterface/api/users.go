@@ -54,7 +54,7 @@ func (h *Handler) UpdateUser(ctx context.Context, req gen.UpdateUserRequestObjec
 		asked := string(*req.Body.Role)
 		role = &asked
 	}
-	command, err := changemember.NewCommand(principal.TenantID, req.Id.String(), role, req.Body.IsActive, h.deps.Now())
+	command, err := changemember.NewCommand(principal.TenantID, req.Id.String(), role, req.Body.IsActive, principal.Permissions, h.deps.Now())
 	if err != nil {
 		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(httpx.Reason(err))}, nil
 	}
@@ -77,7 +77,9 @@ func (h *Handler) refused(err error) (gen.UpdateUserResponseObject, error) {
 		return gen.UpdateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
 	case apperr.Validation:
 		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(reason)}, nil
-	case apperr.Internal, apperr.Forbidden:
+	case apperr.Forbidden:
+		return gen.UpdateUser403JSONResponse{ForbiddenJSONResponse: httpx.Forbidden(reason)}, nil
+	case apperr.Internal:
 		return nil, fmt.Errorf("change a person of the organization: %w", err)
 	}
 	return nil, fmt.Errorf("change a person of the organization: %w", err)

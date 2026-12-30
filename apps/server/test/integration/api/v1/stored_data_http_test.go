@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 const storedPersonEmail = "person@example.com"
@@ -60,7 +61,7 @@ func TestStoredDataThatCannotBeReadIsAnInternalErrorOverHTTP(t *testing.T) {
 	require.Equal(t, http.StatusCreated, filed.Code, filed.Body.String())
 	open := server.judgedRun(t, projectID, "def456")
 
-	command, err := authcreateuser.NewCommand(server.tenantID(t), storedPersonEmail, "Person", "viewer", "person-password-1", time.Now().UTC())
+	command, err := authcreateuser.NewCommand(server.tenantID(t), storedPersonEmail, "Person", "viewer", "person-password-1", uservo.RoleAdmin.Permissions().Strings(), time.Now().UTC())
 	require.NoError(t, err)
 	person, err := server.createUser.Execute(context.Background(), command)
 	require.NoError(t, err)
@@ -164,7 +165,7 @@ const brokenEmail = "ops@corp.com,"
 
 func TestAPersonWhoseStoredEmailIsNoLongerValidDoesNotTakeTheListDown(t *testing.T) {
 	server := serverOverPostgres(t)
-	command, err := authcreateuser.NewCommand(server.tenantID(t), storedPersonEmail, "Person", "viewer", "person-password-1", time.Now().UTC())
+	command, err := authcreateuser.NewCommand(server.tenantID(t), storedPersonEmail, "Person", "viewer", "person-password-1", uservo.RoleAdmin.Permissions().Strings(), time.Now().UTC())
 	require.NoError(t, err)
 	person, err := server.createUser.Execute(context.Background(), command)
 	require.NoError(t, err)

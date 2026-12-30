@@ -21,6 +21,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/authentication/application/logout"
 	"github.com/usegavel/gavel/core/authentication/application/members"
+	"github.com/usegavel/gavel/core/authentication/application/resetpassword"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
 	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
@@ -114,6 +115,7 @@ func newTestFixtureBuilt(
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
 		CreateUser:     createuser.NewHandler(fake, unfinishedmember.NewFinder(fake), temporarypassword.NewGiver(fake, givenCredentialsOf(credentials), hasher)),
+		ResetPassword:  resetpassword.NewHandler(fake, credentials, hasher),
 		Cookie:         auth.SessionCookie{Name: "session"},
 		SessionTTL:     24 * time.Hour,
 		DefaultTenant:  testTenantSlug,

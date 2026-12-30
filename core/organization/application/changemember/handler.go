@@ -24,6 +24,9 @@ func NewHandler(users repositories.UserRepository) *Handler {
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	var result Result
 	err := h.users.ChangeMember(ctx, cmd.TenantID(), cmd.UserID(), func(member *user.User, others uservo.OtherAdministrators) error {
+		if err := member.CheckMayChange(cmd.Asker(), cmd.RoleAsked(), cmd.ActiveAsked()); err != nil {
+			return fmt.Errorf("change the member: %w", err)
+		}
 		if err := apply(member, others, cmd); err != nil {
 			return err
 		}

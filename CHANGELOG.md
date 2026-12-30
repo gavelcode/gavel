@@ -652,6 +652,14 @@
   session is looked at. The `gavel` command, scripts with a token and the web
   of the server work as before. A proxy must pass `Host` unchanged
   ([deployment](docs/deployment.md#reverse-proxy)).
+- **An API token never makes an administrator.** Adding a person with the role
+  `admin`, giving the role `admin` to somebody, activating a deactivated
+  administrator and giving a password to an administrator are refused with
+  `403` for any token, whatever its scopes; an
+  administrator who has signed in does them, and so does `gavel-server`. A token
+  still adds, changes and gives passwords to the other roles. The new permission
+  `make_administrators` appears in `GET /me`.
+
 - **Fixed: what is stored is held to what can be created, and a refusal has
   one text.** A tenant, user, API token, session, password or project that was
   stored without what a new one needs (an id, an organization, a hash, an

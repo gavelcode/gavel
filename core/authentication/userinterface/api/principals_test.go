@@ -94,6 +94,7 @@ func TestPrincipalResolverKeepsWhatLimitsAnAPIToken(t *testing.T) {
 			"sync_projects":          "it needs the project_sync scope",
 			"administer_projects":    "it needs the admin scope",
 			"manage_people":          "it needs the admin scope",
+			"make_administrators":    "no scope of a token gives it: sign in as an administrator to do it",
 			"manage_own_credentials": "it needs the admin scope",
 		},
 	}, principal)

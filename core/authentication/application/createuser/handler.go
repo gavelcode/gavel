@@ -39,6 +39,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("role: %w", err)
 	}
+	if err := role.CheckGivenBy(cmd.Asker()); err != nil {
+		return Result{}, fmt.Errorf("give the role: %w", err)
+	}
 	displayName, err := uservo.NewDisplayName(cmd.DisplayName())
 	if err != nil {
 		return Result{}, fmt.Errorf("new user: %w", err)

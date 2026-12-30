@@ -53,3 +53,16 @@ func (role Role) Permissions() Permissions {
 }
 
 func (role Role) May(permission Permission) bool { return role.Permissions().Contains(permission) }
+
+func (role Role) CheckGivenBy(asker Permissions) error {
+	if role.IsAdmin() {
+		if !asker.Contains(PermissionMakeAdministrators) {
+			return ErrNotAllowedToMakeAdministrators
+		}
+		return nil
+	}
+	if !asker.Contains(PermissionManagePeople) {
+		return ErrNotAllowedToManagePeople
+	}
+	return nil
+}

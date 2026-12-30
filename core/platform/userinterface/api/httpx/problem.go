@@ -41,6 +41,14 @@ func NotFound(detail string) gen.NotFoundJSONResponse {
 	return gen.NotFoundJSONResponse(NewProblem(http.StatusNotFound, detail))
 }
 
+func Forbidden(detail string) gen.ForbiddenJSONResponse {
+	prob := NewProblem(http.StatusForbidden, http.StatusText(http.StatusForbidden))
+	missing := true
+	prob.MissingPermission = &missing
+	prob.Detail = &detail
+	return gen.ForbiddenJSONResponse(prob)
+}
+
 func WriteProblem(writer http.ResponseWriter, status int, detail string) error {
 	return writeProblem(writer, NewProblem(status, http.StatusText(status)), detail)
 }

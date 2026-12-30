@@ -37,6 +37,7 @@ go_library(
 go_test(
     name = "api_test",
     srcs = [
+        "administrators_test.go",
         "handler_test.go",
         "password_change_gate_test.go",
         "principals_test.go",
@@ -51,6 +52,7 @@ go_test(
         "//core/authentication/application/login",
         "//core/authentication/application/logout",
         "//core/authentication/application/members",
+        "//core/authentication/application/resetpassword",
         "//core/authentication/application/revoketoken",
         "//core/authentication/application/temporarypassword",
         "//core/authentication/application/unfinishedmember",

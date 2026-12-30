@@ -15,10 +15,11 @@ type Command struct {
 	userID     user.UserID
 	actorID    user.UserID
 	temporary  password.Password
+	asker      user.Permissions
 	occurredAt time.Time
 }
 
-func NewCommand(tenantID, userID, actorID, temporaryPassword string, occurredAt time.Time) (Command, error) {
+func NewCommand(tenantID, userID, actorID, temporaryPassword string, asker []string, occurredAt time.Time) (Command, error) {
 	chosen, err := password.NewPassword(temporaryPassword)
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: password: %w", ErrInvalidCommand, err)
@@ -47,11 +48,12 @@ func NewCommand(tenantID, userID, actorID, temporaryPassword string, occurredAt 
 	if occurredAt.IsZero() {
 		return Command{}, fmt.Errorf("%w: occurredAt must not be zero", ErrInvalidCommand)
 	}
-	return Command{tenantID: parsedTenant, userID: parsedUser, actorID: parsedActor, temporary: chosen, occurredAt: occurredAt}, nil
+	return Command{tenantID: parsedTenant, userID: parsedUser, actorID: parsedActor, temporary: chosen, asker: user.PermissionsNamed(asker), occurredAt: occurredAt}, nil
 }
 
 func (c Command) TenantID() tenant.TenantID    { return c.tenantID }
 func (c Command) UserID() user.UserID          { return c.userID }
 func (c Command) ActorID() user.UserID         { return c.actorID }
 func (c Command) Temporary() password.Password { return c.temporary }
+func (c Command) Asker() user.Permissions      { return c.asker }
 func (c Command) OccurredAt() time.Time        { return c.occurredAt }

@@ -32,6 +32,15 @@ projects:
         min: 90
 `
 
+const smallGavelYAMLWithoutTooling = `name: small
+projects:
+  - name: app
+    pattern: //app/...
+    quality_gate:
+      coverage:
+        min: 90
+`
+
 type outcome struct {
 	code   int
 	stdout string
@@ -229,7 +238,7 @@ func TestAFileOfTheProjectWhoseEveryLineIsAtZeroHitsIsNamedLikeOneWithoutLines(t
 }
 
 func TestAProjectWhoseEveryFileIsTestedPassesWithExitCodeZero(t *testing.T) {
-	workspace := workspaceWith(t, smallGavelYAML)
+	workspace := workspaceWith(t, smallGavelYAMLWithoutTooling)
 	writeFile(t, filepath.Join(workspace, "app", "app.go"), appSource)
 	commitWorkspace(t, workspace)
 	withFakeBazel(t, workspace, "TN:\nSF:app/app.go\nDA:4,1\nend_of_record\n")
@@ -241,7 +250,7 @@ func TestAProjectWhoseEveryFileIsTestedPassesWithExitCodeZero(t *testing.T) {
 }
 
 func TestAProjectThatDeclaresItsOwnInstrumentationFilterKeepsIt(t *testing.T) {
-	workspace := workspaceWith(t, smallGavelYAML+"    coverage_options:\n      instrumentation_filter: ^//app/only[/:]\n")
+	workspace := workspaceWith(t, smallGavelYAMLWithoutTooling+"    coverage_options:\n      instrumentation_filter: ^//app/only[/:]\n")
 	writeFile(t, filepath.Join(workspace, "app", "app.go"), appSource)
 	commitWorkspace(t, workspace)
 	logPath := withFakeBazel(t, workspace, "TN:\nSF:app/app.go\nDA:4,1\nend_of_record\n")

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, type PlaywrightWorkerArgs, type APIRequestContext, type APIResponse, type Page, type Route } from "@playwright/test";
 import { ADMIN_EMAIL, E2E_PASSWORD } from "./fixtures";
 
@@ -263,4 +264,14 @@ export function consoleErrors(page: Page): string[] {
     if (message.type() === "error") seen.push(`console ${message.text()} at ${message.location().url}`);
   });
   return seen;
+}
+
+export function storedBeforeAsIncomplete(run: string, detail: string): void {
+  const container = process.env.E2E_PG_CONTAINER ?? "gavel-e2e-postgres";
+  for (const statement of [
+    `UPDATE casefiles SET verdict_outcome = 'pass' WHERE id = '${run}'`,
+    `UPDATE rulings SET passed = 1, state = 'incomplete', detail = '${detail}' WHERE casefile_id = '${run}' AND subtype = 'tool_execution'`,
+  ]) {
+    execFileSync("podman", ["exec", container, "psql", "-U", "gavel", "-d", "gaveltest", "-v", "ON_ERROR_STOP=1", "-c", statement], { stdio: "pipe" });
+  }
 }

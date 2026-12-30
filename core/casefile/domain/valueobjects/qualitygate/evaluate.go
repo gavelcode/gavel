@@ -134,19 +134,9 @@ func combineDetails(absolute, delta string) string {
 }
 
 func toolExecutionRuling(held dossier.Dossier) verdict.Ruling {
-	var hard, degraded []toolexecution.Failure
-	for _, failed := range held.ToolFailures() {
-		if failed.Degraded() {
-			degraded = append(degraded, failed)
-		} else {
-			hard = append(hard, failed)
-		}
-	}
-	if len(hard) > 0 {
-		return verdict.NewRuling(evidence.SubtypeToolExecution, false, toolExecutionReasons(hard))
-	}
-	if len(degraded) > 0 {
-		return verdict.Incomplete(evidence.SubtypeToolExecution, "incomplete analysis — "+toolExecutionReasons(degraded))
+	failures := held.ToolFailures()
+	if len(failures) > 0 {
+		return verdict.NewRuling(evidence.SubtypeToolExecution, false, toolExecutionReasons(failures))
 	}
 	return verdict.NewRuling(evidence.SubtypeToolExecution, true, "")
 }

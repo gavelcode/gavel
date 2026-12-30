@@ -398,7 +398,7 @@ func appendUnanalyzedTools(evidences []evidencedto.Evidence, tools []string) []e
 	})
 }
 
-const unanalyzedToolReason = "analysed nothing in this project: check that its targets exist, or take it out of tooling"
+const unanalyzedToolReason = "analysed nothing in this project: take it out of tooling, or correct the pattern of the project"
 
 func failedBuildEvidence() evidencedto.Evidence {
 	return evidencedto.Evidence{

@@ -237,7 +237,7 @@ components:
           type: string
           description: >-
             One of passed, failed, not_evaluated, incomplete. not_evaluated: the run did not collect the evidence the rule needs.
-            incomplete: it passed over an analysis that did not cover everything.
+            incomplete: it passed without a comparison it needed, or it was stored before an analysis that did not complete failed the verdict.
 
     PleadingList:
       type: object

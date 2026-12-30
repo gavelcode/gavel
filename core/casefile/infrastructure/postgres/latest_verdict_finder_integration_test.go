@@ -279,7 +279,7 @@ func TestLatestVerdictFinderTellsAnUnevaluatedAndAnIncompleteRulingFromAMetOne(t
 	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
 	saveJudgedOn(t, testDB, project, "sha-1", "main", analysisEpoch,
 		verdict.NotEvaluated(evidence.SubtypeCoverage),
-		verdict.Incomplete(evidence.SubtypeToolExecution, "incomplete analysis: 1 of 3 files"),
+		verdict.ReconstituteRuling(evidence.SubtypeToolExecution, verdict.StateIncomplete, "incomplete analysis: 1 of 3 files"),
 		verdict.NewRuling(evidence.SubtypeTests, true, "ok"),
 		verdict.NewRuling(evidence.SubtypeCodeQuality, false, "1 error"))
 

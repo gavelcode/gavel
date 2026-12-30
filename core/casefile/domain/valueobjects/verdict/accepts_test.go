@@ -41,12 +41,6 @@ func TestAPassingVerdictWithARuleNobodyEvaluatedAcceptsNothing(t *testing.T) {
 	assert.False(t, result.AcceptsWhatWasSeen())
 }
 
-func TestAPassingVerdictOfADegradedAnalysisStillAcceptsWhatTheRunSaw(t *testing.T) {
-	result := composed(t, passRuling(t, evidence.SubtypeCodeQuality), verdict.Incomplete(evidence.SubtypeToolExecution, "eslint analysed part"))
-
-	assert.True(t, result.AcceptsWhatWasSeen())
-}
-
 func TestAPassingVerdictAcceptsTheFindingsOnlyWhenARuleOfFindingsLookedAtThem(t *testing.T) {
 	looked := composed(t, passRuling(t, evidence.SubtypeCodeQuality))
 	onlyCoverage := composed(t, passRuling(t, evidence.SubtypeCoverage))
@@ -87,4 +81,14 @@ func TestAVerdictThatDoesNotAcceptWhatWasSeenAcceptsNeitherFindingsNorViolations
 
 	assert.False(t, result.AcceptsFindings())
 	assert.False(t, result.AcceptsViolations())
+}
+
+func TestARunStoredAsIncompleteDidNotCompleteItsAnalysis(t *testing.T) {
+	stored := composed(t, verdict.ReconstituteRuling(evidence.SubtypeToolExecution, verdict.StateIncomplete, "eslint analysed part"))
+	complete := composed(t, passRuling(t, evidence.SubtypeToolExecution))
+	withoutComparison := composed(t, passRuling(t, evidence.SubtypeToolExecution), passRuling(t, evidence.SubtypeCoverage).LeftIncomplete("the baseline has no coverage"))
+
+	assert.False(t, stored.AnalysisCompleted())
+	assert.True(t, complete.AnalysisCompleted())
+	assert.True(t, withoutComparison.AnalysisCompleted())
 }

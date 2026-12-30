@@ -1098,7 +1098,7 @@ func TestBaselinePromisesOnPython(t *testing.T) {
 		assert.False(t, complete.AnalysisIncomplete, "stdout: %s", completeRun.Stdout)
 		require.NotNil(t, complete.Delta)
 		require.NotNil(t, complete.Delta.FixedCount)
-		assert.Equal(t, 3, *complete.Delta.FixedCount, "the fix of a.py and the two findings that the syntax error of b.py added")
+		assert.Equal(t, 1, *complete.Delta.FixedCount, "the fix of a.py; the findings of the syntax error of b.py never entered the baseline")
 		assert.Empty(t, fingerprintsIn(baselineFilesOf(t, workspace, "baseline08")["findings"]), "the same fix without the syntax error does take it out")
 	})
 }

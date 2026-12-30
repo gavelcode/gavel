@@ -16,6 +16,7 @@ import {
   recordRun,
   removeGavelspace,
   signInAsAdmin,
+  storedBeforeAsIncomplete,
   unique,
   type Body,
 } from "./support";
@@ -93,6 +94,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     coverage: coverageOf(95, 100),
     failures: [{ tool: "semgrep", reason: "timed out on 3 files", degraded: true }],
   });
+  storedBeforeAsIncomplete(runs.incomplete, "incomplete analysis — semgrep: timed out on 3 files");
   runs.normal = await recordRun(admin, id.absolute, { sha: hex(2007), findings: [finding(KEYS.absolute, 1, { severity: "warning" })], coverage: coverageOf(90, 100) });
   runs.absolute = await recordRun(admin, id.absolute, {
     sha: hex(2008),

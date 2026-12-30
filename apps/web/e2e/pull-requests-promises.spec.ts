@@ -20,6 +20,7 @@ import {
   recordRun,
   removeGavelspace,
   signInAsAdmin,
+  storedBeforeAsIncomplete,
   unique,
   RULES,
 } from "./support";
@@ -52,7 +53,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   runs.passing = await recordRun(admin, passing, { sha: SHARED_SHA, branch: "feat/one", at: hoursAgo(3), findings: [], coverage: coverageOf(90, 100) });
   runs.failing = await recordRun(admin, failing, { sha: SHARED_SHA, branch: "feat/one", at: hoursAgo(3), findings: [finding(FAILING, 1)], coverage: coverageOf(90, 100) });
   await recordRun(admin, ungated, { sha: SHARED_SHA, branch: "feat/one", at: hoursAgo(3), findings: [], coverage: coverageOf(90, 100) });
-  await recordRun(admin, incomplete, {
+  const incompleteRun = await recordRun(admin, incomplete, {
     sha: hex(51002),
     branch: "feat/inc",
     at: hoursAgo(3),
@@ -60,6 +61,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     coverage: coverageOf(95, 100),
     failures: [{ tool: "semgrep", reason: "exit status 2: out of memory", degraded: true }],
   });
+  storedBeforeAsIncomplete(incompleteRun, "incomplete analysis — semgrep: exit status 2: out of memory");
   await recordRun(admin, coverage, { sha: hex(51003), branch: "main", at: hoursAgo(5), findings: [], coverage: coverageOf(85, 100) });
   await recordRun(admin, coverage, { sha: hex(51004), branch: "feat/cov", at: hoursAgo(3), findings: [], coverage: coverageOf(88, 100) });
 

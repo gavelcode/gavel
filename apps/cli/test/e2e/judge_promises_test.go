@@ -560,7 +560,7 @@ func TestJudgePromises(t *testing.T) {
 		answer, run := judgeAnswer(t, workspace, withRuff, "--no-baseline-update")
 		asText := judgeWith(t, workspace, withRuff, "--no-baseline-update")
 
-		assert.Equal(t, 0, run.ExitCode, "stdout: %s\nstderr: %s", run.Stdout, run.Stderr)
+		assert.Equal(t, 1, run.ExitCode, "stdout: %s\nstderr: %s", run.Stdout, run.Stderr)
 		note, found := judgeOnly(t, answer).noteWith("tool_incomplete")
 		require.True(t, found, "notes: %+v", judgeOnly(t, answer).Notes)
 		assert.Contains(t, note.Text, "ruff analysed only part of the project: analysed nothing in this project")
@@ -891,4 +891,188 @@ func runNames(document judgePromiseSarif) []string {
 		names = append(names, run.Tool.Driver.Name)
 	}
 	return names
+}
+
+const judge31DegradedNotification = `\"executionSuccessful\":true,\"toolExecutionNotifications\":[{\"level\":\"warning\",\"message\":{\"text\":\"mark could not read a file\"}}]`
+
+type judge31Scene struct {
+	name      string
+	workspace string
+	tool      string
+	declare   func(t *testing.T, project string, gated bool) (complete, partial string)
+	spoil     func(t *testing.T)
+	mend      func(t *testing.T)
+}
+
+func judge31Run(t *testing.T, workspace, command, config string, flags ...string) gavelResult {
+	t.Helper()
+	args := append([]string{command, "--config=" + config, "--commit=c1", "--branch=main"}, flags...)
+	return runGavelInDir(t, workspace, args...)
+}
+
+func judge31Answer(t *testing.T, workspace, command, config string, flags ...string) (judgePromiseProject, gavelResult) {
+	t.Helper()
+	result := judge31Run(t, workspace, command, config, append(flags, "--json")...)
+	return judgeOnly(t, judgePromiseDecoded(t, result)), result
+}
+
+func (scene judge31Scene) keepsTheBaselineAndFails(t *testing.T) {
+	for _, gated := range []bool{true, false} {
+		for _, command := range []string{"judge", "lint"} {
+			gate := "gate"
+			if !gated {
+				gate = "nogate"
+			}
+			t.Run(fmt.Sprintf("judge-31 %s %s %s", scene.name, command, gate), func(t *testing.T) {
+				project := fmt.Sprintf("j31%s%s%s", scene.name, command, gate)
+				complete, partial := scene.declare(t, project, gated)
+				workspace := scene.workspace
+
+				seeding, seedingRun := judge31Answer(t, workspace, command, complete)
+				require.Equal(t, 0, seedingRun.ExitCode, "stdout: %s\nstderr: %s", seedingRun.Stdout, seedingRun.Stderr)
+				require.Equal(t, "pass", seeding.Verdict)
+				accepted := baselineFilesOf(t, workspace, project)
+
+				scene.spoil(t)
+				answer, run := judge31Answer(t, workspace, command, partial)
+				asText := judge31Run(t, workspace, command, partial)
+
+				assert.Equal(t, 1, run.ExitCode, "stdout: %s\nstderr: %s", run.Stdout, run.Stderr)
+				assert.Equal(t, "fail", answer.Verdict)
+				assert.True(t, answer.AnalysisIncomplete)
+				assert.Equal(t, "failed", answer.ruling("tool_execution").State)
+				assert.Contains(t, answer.ruling("tool_execution").Detail, scene.tool)
+				assert.Equal(t, 1, asText.ExitCode, "stdout: %s\nstderr: %s", asText.Stdout, asText.Stderr)
+				assert.Contains(t, asText.Stdout, "VERDICT: FAIL")
+				assert.NotContains(t, asText.Stdout, "VERDICT: PASS")
+				assert.Contains(t, asText.Stdout, scene.tool)
+				assert.Equal(t, accepted, baselineFilesOf(t, workspace, project), "what the baseline accepted is as it was, byte for byte")
+
+				writtenBaseline(t, workspace, project, nil)
+				first, firstRun := judge31Answer(t, workspace, command, partial)
+				assert.Equal(t, 1, firstRun.ExitCode, "stdout: %s\nstderr: %s", firstRun.Stdout, firstRun.Stderr)
+				assert.Equal(t, "fail", first.Verdict)
+				assert.Empty(t, baselineFilesOf(t, workspace, project), "a first run that did not complete creates no baseline")
+				judgeNothingIn(t, workspace, filepath.Join("baseline", project))
+
+				scene.mend(t)
+				control, controlRun := judge31Answer(t, workspace, command, complete)
+				assert.Equal(t, 0, controlRun.ExitCode, "the same project, complete, passes: %s", controlRun.Stdout)
+				assert.Equal(t, "pass", control.Verdict)
+				assert.False(t, control.AnalysisIncomplete)
+				assert.Equal(t, "passed", control.ruling("tool_execution").State)
+				if gated {
+					assert.NotEmpty(t, baselineFilesOf(t, workspace, project), "the complete run does create the first baseline")
+				}
+			})
+		}
+	}
+}
+
+func TestJudgePromisesOnAnAnalysisThatDidNotComplete(t *testing.T) {
+	t.Run("judge-31 a tool that analysed nothing in the project", func(t *testing.T) {
+		workspace := usableWorkspace(t)
+		judgeTouchedConfigs(t, workspace)
+		initialised := runGavelInDir(t, workspace, "init", "--from="+declared(t, "judge31-init", declaration(judgeProject("judge31", "//clean/...", goTools+"\n        python: [ruff]", openFindingsGate))))
+		require.Equal(t, 0, initialised.ExitCode, "stdout: %s\nstderr: %s", initialised.Stdout, initialised.Stderr)
+
+		judge31Scene{
+			name:      "nothing",
+			workspace: workspace,
+			tool:      "ruff",
+			declare: func(t *testing.T, project string, gated bool) (string, string) {
+				gate := ""
+				if gated {
+					gate = openFindingsGate
+				}
+				return declared(t, project+"-complete", declaration(judgeProject(project, "//clean/...", goTools, gate))),
+					declared(t, project+"-partial", declaration(judgeProject(project, "//clean/...", goTools+"\n        python: [ruff]", gate)))
+			},
+			spoil: func(t *testing.T) { changedFile(t, workspace, "clean/clean.go", sourceWithOneError) },
+			mend:  func(t *testing.T) { changedFile(t, workspace, "clean/clean.go", cleanPackageSource) },
+		}.keepsTheBaselineAndFails(t)
+	})
+
+	t.Run("judge-31 the reason of a tool that analysed nothing says what to do", func(t *testing.T) {
+		workspace := usableWorkspace(t)
+		judgeTouchedConfigs(t, workspace)
+		config := declared(t, "judge31-reason", declaration(judgeProject("judge31reason", "//clean/...", goTools+"\n        python: [ruff]", openFindingsGate)))
+		initialised := runGavelInDir(t, workspace, "init", "--from="+config)
+		require.Equal(t, 0, initialised.ExitCode, "stdout: %s\nstderr: %s", initialised.Stdout, initialised.Stderr)
+
+		answer, run := judge31Answer(t, workspace, "judge", config, "--no-baseline-update")
+
+		assert.Equal(t, 1, run.ExitCode, "stdout: %s\nstderr: %s", run.Stdout, run.Stderr)
+		assert.Equal(t, "ruff: analysed nothing in this project: take it out of tooling, or correct the pattern of the project", answer.ruling("tool_execution").Detail)
+	})
+
+	t.Run("judge-31 a run over one file does not fail for the tools of other languages", func(t *testing.T) {
+		workspace := usableWorkspace(t)
+		judgeTouchedConfigs(t, workspace)
+		config := declared(t, "judge31-file", declaration(judgeProject("judge31file", "//clean/...", goTools+"\n        python: [ruff]", openFindingsGate)))
+		initialised := runGavelInDir(t, workspace, "init", "--from="+config)
+		require.Equal(t, 0, initialised.ExitCode, "stdout: %s\nstderr: %s", initialised.Stdout, initialised.Stderr)
+
+		answer, run := judge31Answer(t, workspace, "lint", config, "--no-baseline-update", "--target-file=clean/clean.go")
+
+		assert.Equal(t, 0, run.ExitCode, "stdout: %s\nstderr: %s", run.Stdout, run.Stderr)
+		assert.Equal(t, "pass", answer.Verdict)
+		assert.Equal(t, "passed", answer.ruling("tool_execution").State)
+	})
+
+	t.Run("judge-31 a bridge that analysed only part of the project", func(t *testing.T) {
+		workspace := usableWorkspace(t)
+		gateBridgeScene(t, workspace)
+		changedFile(t, workspace, "clean/clean.go", gateMarkedSource("warning w1"))
+		judge31Scene{
+			name:      "bridge",
+			workspace: workspace,
+			tool:      "mark",
+			declare: func(t *testing.T, project string, gated bool) (string, string) {
+				gate := ""
+				if gated {
+					gate = openFindingsGate
+				}
+				config := declared(t, project, declaration(judgeProject(project, "//clean/...", goTools, gate, gateBridgeLines...)))
+				return config, config
+			},
+			spoil: func(t *testing.T) {
+				changedFile(t, workspace, "tools/lint/mark.sh", strings.Replace(gateBridgeScript, `\"executionSuccessful\":true`, judge31DegradedNotification, 1))
+				changedFile(t, workspace, "clean/clean.go", gateMarkedSource("warning w1", "warning w2"))
+			},
+			mend: func(t *testing.T) {
+				changedFile(t, workspace, "tools/lint/mark.sh", gateBridgeScript)
+				changedFile(t, workspace, "clean/clean.go", gateMarkedSource("warning w1"))
+			},
+		}.keepsTheBaselineAndFails(t)
+	})
+}
+
+func TestJudgePromisesOnAFileThatAToolCannotRead(t *testing.T) {
+	workspace := pythonWorkspaceOf(t)
+	write := func(t *testing.T, relative, content string) {
+		t.Helper()
+		path := filepath.Join(workspace, relative)
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	}
+	t.Run("judge-31 a tool that could not read a file of the project", func(t *testing.T) {
+		judge31Scene{
+			name:      "python",
+			workspace: workspace,
+			tool:      "ruff",
+			declare: func(t *testing.T, project string, gated bool) (string, string) {
+				body := "    - name: " + project + "\n" + strings.Replace(pythonRuffGate, "      quality_gate:\n        findings:\n            max_error: 100000\n            max_warning: 100000\n", "", 1)
+				if gated {
+					body = "    - name: " + project + "\n" + pythonRuffGate
+				}
+				dir := filepath.Join(workspace, ".gavel-e2e-configs")
+				require.NoError(t, os.MkdirAll(dir, 0o755))
+				config := filepath.Join(dir, project+".yaml")
+				require.NoError(t, os.WriteFile(config, []byte(declaration(body)), 0o644))
+				return config, config
+			},
+			spoil: func(t *testing.T) { write(t, "extra/b.py", pythonSyntaxError) },
+			mend:  func(t *testing.T) { write(t, "extra/b.py", pythonSecondFile) },
+		}.keepsTheBaselineAndFails(t)
+	})
 }

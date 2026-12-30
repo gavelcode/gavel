@@ -27,10 +27,6 @@ func NotEvaluated(subtype evidence.Subtype) Ruling {
 	return Ruling{subtype: subtype, passed: true, notEvaluated: true}
 }
 
-func Incomplete(subtype evidence.Subtype, detail string) Ruling {
-	return Ruling{subtype: subtype, passed: true, detail: detail, incomplete: true}
-}
-
 func (r Ruling) LeftIncomplete(detail string) Ruling {
 	if !r.passed {
 		return r

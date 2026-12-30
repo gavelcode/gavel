@@ -279,7 +279,7 @@ func TestExecute_AToolThatAnalysedNothingIsADegradedToolFailure(t *testing.T) {
 	assert.Equal(t, "eslint", failures[1].Tool)
 	for _, failed := range failures {
 		assert.True(t, failed.Degraded)
-		assert.Equal(t, "analysed nothing in this project: check that its targets exist, or take it out of tooling", failed.Reason)
+		assert.Equal(t, "analysed nothing in this project: take it out of tooling, or correct the pattern of the project", failed.Reason)
 	}
 	assert.Equal(t, []string{"golangci-lint", "eslint"}, result.UnanalyzedTools)
 }

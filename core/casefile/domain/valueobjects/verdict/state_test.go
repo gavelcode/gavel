@@ -20,7 +20,7 @@ func TestARulingAnswersItsState(t *testing.T) {
 		{"passing", verdict.NewRuling(evidence.SubtypeCoverage, true, "ok"), "passed", true},
 		{"failing", verdict.NewRuling(evidence.SubtypeCoverage, false, "low"), "failed", false},
 		{"not evaluated", verdict.NotEvaluated(evidence.SubtypeCoverage), "not_evaluated", true},
-		{"incomplete", verdict.Incomplete(evidence.SubtypeToolExecution, "semgrep: partial"), "incomplete", true},
+		{"incomplete", verdict.ReconstituteRuling(evidence.SubtypeToolExecution, verdict.StateIncomplete, "semgrep: partial"), "incomplete", true},
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
@@ -31,7 +31,7 @@ func TestARulingAnswersItsState(t *testing.T) {
 }
 
 func TestAnIncompleteRulingKeepsItsDetailAndIsEvaluated(t *testing.T) {
-	ruling := verdict.Incomplete(evidence.SubtypeToolExecution, "semgrep: partial")
+	ruling := verdict.ReconstituteRuling(evidence.SubtypeToolExecution, verdict.StateIncomplete, "semgrep: partial")
 
 	assert.Equal(t, "semgrep: partial", ruling.Detail())
 	assert.True(t, ruling.Evaluated())

@@ -375,7 +375,7 @@ func TestCaseFileJudgeToolExecutionRulingAlwaysPresent(t *testing.T) {
 	assert.True(t, ruling.Passed())
 }
 
-func TestCaseFileJudgeDoesNotFailOnDegradedToolExecution(t *testing.T) {
+func TestCaseFileJudgeFailsOnDegradedToolExecution(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))
 	degraded := mustDegradedFailure(t, "ErrorProne", "13 javac compilation error(s); results are incomplete")
@@ -386,11 +386,10 @@ func TestCaseFileJudgeDoesNotFailOnDegradedToolExecution(t *testing.T) {
 	result, _, err := caseF.Judge(qGate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
-	assert.Equal(t, "pass", result.Outcome().String(), "an incomplete analysis must not fail the verdict")
+	assert.Equal(t, "fail", result.Outcome().String(), "an analysis that did not complete never gives a pass")
 	ruling := findRuling(t, result, evidence.SubtypeToolExecution)
-	assert.True(t, ruling.Passed())
-	assert.Contains(t, ruling.Detail(), "incomplete analysis")
-	assert.Contains(t, ruling.Detail(), "ErrorProne")
+	assert.False(t, ruling.Passed())
+	assert.Contains(t, ruling.Detail(), "ErrorProne: 13 javac compilation error(s)")
 }
 
 func TestCaseFileJudgeFailsWhenHardFailureAccompaniesDegraded(t *testing.T) {
@@ -1753,8 +1752,8 @@ func TestCaseFileJudgeToolExecutionNamesTheFirstThreeDegradedRuns(t *testing.T) 
 
 	ruling := judgeToolExecution(t, failures)
 
-	assert.True(t, ruling.Passed())
-	assert.Equal(t, "incomplete analysis — a: r; b: r; c: r and 1 more", ruling.Detail())
+	assert.False(t, ruling.Passed())
+	assert.Equal(t, "a: r; b: r; c: r and 1 more", ruling.Detail())
 }
 
 func TestCaseFileJudgeToolExecutionCountsEqualReasonsOfOneToolOnce(t *testing.T) {

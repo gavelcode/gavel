@@ -51,7 +51,7 @@ func TestExecuteForgetsTheOldNameWhenNoViolationBetweenTheLayersRemains(t *testi
 	assert.Empty(t, world.stored(t, "main").ViolationIDs())
 }
 
-func TestExecuteADegradedRunThatPassesKeepsWhatItDidNotSee(t *testing.T) {
+func TestExecuteADegradedRunNeverPassesSoItAddsNothing(t *testing.T) {
 	world := newWorld()
 	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1", "fp-2"}), standing.KnownViolations([]string{"a:s:t", "b:s:t"}), standing.Unmeasured()))
 	id := world.judged(t, run{findings: []string{"fp-1", "fp-3"}, violations: []string{"a:s:t"}, degraded: true})
@@ -59,7 +59,7 @@ func TestExecuteADegradedRunThatPassesKeepsWhatItDidNotSee(t *testing.T) {
 	_, err := world.record(t, id)
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"fp-1", "fp-2", "fp-3"}, world.stored(t, "main").Fingerprints())
+	assert.Equal(t, []string{"fp-1", "fp-2"}, world.stored(t, "main").Fingerprints())
 	assert.Equal(t, []string{"a:s:t", "b:s:t"}, world.stored(t, "main").ViolationIDs())
 }
 

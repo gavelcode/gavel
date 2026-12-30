@@ -249,6 +249,17 @@
   that a server judges), so it accepts nothing new even when the gate has no
   `coverage` rule. It still takes out what was fixed. The verdict does not
   change.
+- **Fixed: an analysis that did not complete never gives a pass.** A tool that
+  could not read a file, a bridge that left no report, a check of circles that
+  could not be made and a tool that found nothing to analyse in the project now
+  fail the verdict, in `gavel judge`, in `gavel lint`, for a project without a
+  gate and on the server, and the `tool_execution` ruling names each tool. For
+  a tool that found nothing, the reason says to take it out of `tooling` or
+  correct the `pattern`. Such a run changes nothing in the baseline, and a
+  first one creates none. A run over one file (`--target-file`) is not failed
+  for the tools of other languages. A run stored before keeps its `incomplete`
+  state.
+
 - **Fixed: a project name stays inside `.gavel/`, and a Gavel token is only in
   `server.token`.** The name of a project is the folder of its baseline and of
   its stored verdict, so `gavel` refuses a name with an empty, `.` or `..` part

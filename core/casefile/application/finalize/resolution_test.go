@@ -216,17 +216,17 @@ func TestExecuteSaysNothingWasFixedWhenAToolOnlyAnalysedPartAndStillRecordsTheBa
 	assert.Equal(t, "fail", run.result.Verdict.Outcome)
 	for _, ruling := range run.result.Verdict.Rulings {
 		if ruling.Subtype == "tool_execution" {
-			assert.True(t, ruling.Passed)
+			assert.False(t, ruling.Passed)
 		}
 	}
 }
 
-func TestExecuteSaysAToolThatAnalysedOnlyPartLeftTheRulingIncomplete(t *testing.T) {
+func TestExecuteSaysAToolThatAnalysedOnlyPartFailedTheRuling(t *testing.T) {
 	run := runWithToolFailure(t, false, true, true, 0)
 
 	states := map[string]string{}
 	for _, ruling := range run.result.Verdict.Rulings {
 		states[ruling.Subtype] = ruling.State
 	}
-	assert.Equal(t, "incomplete", states[evidence.SubtypeToolExecution.String()])
+	assert.Equal(t, "failed", states[evidence.SubtypeToolExecution.String()])
 }

@@ -662,7 +662,7 @@ components:
           description: The key of the project the run belongs to.
         incomplete:
           type: boolean
-          description: True when a rule of the run passed over an analysis that did not cover everything.
+          description: True when a rule of the run passed without a comparison it needed (the baseline had no coverage, or no findings of its kind), or when the run was stored before an analysis that did not complete failed the verdict and passed over one.
         commit_sha:
           type: string
         branch:
@@ -757,8 +757,9 @@ components:
           description: >-
             One of passed, failed, not_evaluated, incomplete. not_evaluated: the run did not collect the
             evidence the rule needs, so it neither passes nor fails (passed stays
-            true for readers that predate state). incomplete: it passed over an
-            analysis that did not cover everything. Absent in an answer from a
+            true for readers that predate state). incomplete: it passed without a
+            comparison it needed, or it is a run stored before an analysis that did not
+            complete failed the verdict. Absent in an answer from a
             server that predates it; read passed then.
         failed_for_what_is_new:
           type: boolean
@@ -1264,7 +1265,7 @@ components:
           type: string
         degraded:
           type: boolean
-          description: A degraded failure leaves the rest of the analysis valid.
+          description: The tool analysed only part of the project, or nothing. It fails the run like any other failure; the flag only tells which kind it was.
         provenance:
           type: string
           enum: [catalog, bridge]

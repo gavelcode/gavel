@@ -262,10 +262,10 @@ func TestExecuteAToolThatAnalysedNothingResolvesNothingAndTheBaselineKeepsItsDeb
 
 	second := submitAgain(t, handler, project, "c2", []evidencedto.Evidence{
 		findingsOfTool("golangci-lint", "fp-go"),
-		degradedToolEvidence("eslint", "analysed nothing in this project: check that its targets exist, or take it out of tooling"),
+		degradedToolEvidence("eslint", "analysed nothing in this project: take it out of tooling, or correct the pattern of the project"),
 	})
 
-	assert.Equal(t, "pass", second.Verdict.Outcome)
+	assert.Equal(t, "fail", second.Verdict.Outcome)
 	assert.Zero(t, second.Counters.ResolvedCount)
 	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
 	assert.ElementsMatch(t, []string{"fp-debt", "fp-go"}, baseline.Standing().Fingerprints())

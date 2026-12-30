@@ -271,11 +271,39 @@ func TestEvaluateAlwaysRulesOnToolExecution(t *testing.T) {
 	assert.True(t, clean.Passed())
 	assert.False(t, hardRuling.Passed())
 	assert.Equal(t, "pmd: crashed", hardRuling.Detail())
-	assert.True(t, softRuling.Passed())
-	assert.Equal(t, "incomplete analysis — semgrep: partial", softRuling.Detail())
+	assert.False(t, softRuling.Passed())
+	assert.Equal(t, "semgrep: partial", softRuling.Detail())
 	assert.Equal(t, "passed", clean.State().String())
 	assert.Equal(t, "failed", hardRuling.State().String())
-	assert.Equal(t, "incomplete", softRuling.State().String())
+	assert.Equal(t, "failed", softRuling.State().String())
+}
+
+func TestEvaluateFailsOnToolExecutionWhateverKindOfFailureAndNamesEachTool(t *testing.T) {
+	gate := gateOf(t)
+	hard, err := toolexecution.NewFailure("pmd", "crashed")
+	require.NoError(t, err)
+	soft, err := toolexecution.NewDegradedFailure("semgrep", "partial")
+	require.NoError(t, err)
+	nothing, err := toolexecution.NewDegradedFailure("ruff", "analysed nothing in this project")
+	require.NoError(t, err)
+
+	for name, failures := range map[string][]toolexecution.Failure{
+		"only degraded":     {soft, nothing},
+		"hard and degraded": {hard, soft},
+		"one degraded":      {nothing},
+		"a mix of three":    {soft, hard, nothing},
+	} {
+		content, err := toolexecution.NewContent(failures)
+		require.NoError(t, err)
+
+		ruling := rulingFor(t, gate.Evaluate(dossierOf(t, evidenceOf(t, evidence.SubtypeToolExecution, content)), nil, circumstances.New()), evidence.SubtypeToolExecution)
+
+		assert.False(t, ruling.Passed(), name)
+		assert.Equal(t, verdict.StateFailed, ruling.State(), name)
+		for _, failed := range failures {
+			assert.Contains(t, ruling.Detail(), failed.Tool()+": "+failed.Reason(), name)
+		}
+	}
 }
 
 func TestEvaluateRulesOnTheTestsOnlyWhenTheirResultIsKnown(t *testing.T) {

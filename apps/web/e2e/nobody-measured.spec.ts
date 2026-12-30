@@ -13,6 +13,7 @@ import {
   hoursAgo,
   recordRun,
   signInAsAdmin,
+  storedBeforeAsIncomplete,
   unique,
 } from "./support";
 
@@ -54,6 +55,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     coverage: coverageOf(95, 100),
     failures: [{ tool: "semgrep", reason: "exit status 2: out of memory", degraded: true }],
   });
+  storedBeforeAsIncomplete(ids.partial, "incomplete analysis — semgrep: exit status 2: out of memory");
   ids.ungated = await recordRun(admin, ungated, {
     sha: hex(8005),
     branch: "feature/ledger",

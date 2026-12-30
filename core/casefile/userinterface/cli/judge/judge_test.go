@@ -1038,7 +1038,7 @@ func TestRun_AToolThatAnalysedNothingIsOneNoteAndNotTwo(t *testing.T) {
 	cmd.SetErr(&buf)
 	cmd.SetArgs(nil)
 
-	require.NoError(t, cmd.Execute())
+	require.ErrorContains(t, cmd.Execute(), "failed the quality gate")
 
 	assert.Equal(t, 1, strings.Count(buf.String(), "Analysis incomplete — golangci-lint"), buf.String())
 	assert.NotContains(t, buf.String(), "no analyzable targets were found", "the tool failed, and the note of its failure says it")

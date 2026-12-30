@@ -44,6 +44,15 @@ func rnInList(t *testing.T, c caller, projectID, id string) map[string]any {
 	return nil
 }
 
+func rnStoredBeforeAsIncomplete(t *testing.T, s *tokensServer, run, detail string) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := s.db.ExecContext(ctx, `UPDATE casefiles SET verdict_outcome = 'pass' WHERE id = $1`, run)
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(ctx, `UPDATE rulings SET passed = 1, state = 'incomplete', detail = $2 WHERE casefile_id = $1 AND subtype = 'tool_execution'`, run, detail)
+	require.NoError(t, err)
+}
+
 func TestServer_RunsPromises(t *testing.T) {
 	s := gprStart(t)
 	administrator := s.asSession(s.admin)
@@ -94,6 +103,7 @@ func TestServer_RunsPromises(t *testing.T) {
 		id := ppProject(t, s, "rn05")
 		partial, _ := gprRecord(t, administrator, id, gprRunRequest{commit: "m1", evidence: []string{gprFindings("note", "n05"), gprToolFailure("semgrep", "timed out on 3 files", true)}})
 		whole, _ := gprRecord(t, administrator, id, gprRunRequest{commit: "m2", evidence: []string{gprFindings("note", "n05"), gprToolsRan()}})
+		rnStoredBeforeAsIncomplete(t, s, partial, "incomplete analysis — semgrep: timed out on 3 files")
 
 		assert.Equal(t, true, rnRun(t, administrator, partial)["incomplete"])
 		assert.Equal(t, true, rnInList(t, administrator, id, partial)["incomplete"])

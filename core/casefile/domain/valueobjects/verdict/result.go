@@ -94,7 +94,7 @@ func (v Result) passedARuleOf(kind func(evidence.Subtype) bool) bool {
 
 func (v Result) AnalysisCompleted() bool {
 	for _, ruling := range v.rulings {
-		if ruling.Subtype() == evidence.SubtypeToolExecution && !ruling.Passed() {
+		if ruling.Subtype() == evidence.SubtypeToolExecution && !ruling.State().Equal(StatePassed) {
 			return false
 		}
 	}

@@ -164,6 +164,11 @@ runs, so its gate cannot pass a `findings` or `architecture_violations` rule
 looked for findings. `gavel lint` runs no tests, so it skips such a project and says so; it does
 not fail the run.
 
+A tool listed in `tooling` that finds nothing to analyse in the project fails
+the `tool_execution` ruling and names the tool: take it out of `tooling`, or
+correct the `pattern` so that it reaches code that the tool reads. A run over
+one file (`--target-file`) does not ask this of the tools of other languages.
+
 **`projects[].coverage_options`** (object, optional)
 Filters of the `bazel coverage` run that `gavel judge` makes (`gavel lint` runs no
 tests, so they do not apply to it). Each one is passed to Bazel as the flag of the
@@ -554,8 +559,8 @@ its layers, whose message gives one import per step of the circle. The check
 is made per project, so a circle whose layers are in different projects is not
 seen: put those layers in one project. It needs `gavel_tools` 0.9.0 or newer
 (the report must say which layers import which); with older reports the circles
-are not measured: the run reports the analysis as `incomplete`, with the reason,
-and an incomplete ruling does not fail the verdict. A run that could not look
+are not measured: the run fails its `tool_execution` ruling, with the reason,
+like any analysis that did not complete. A run that could not look
 (a `--target-file` run, a failed build or a missing report) neither approves nor
 resolves a circle. `generic.no_circular_deps` is an alias for this field.
 

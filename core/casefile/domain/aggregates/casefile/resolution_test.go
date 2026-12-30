@@ -136,7 +136,7 @@ func TestComparedWithCountsNothingResolvedWhenAToolOnlyAnalysedPart(t *testing.T
 	assert.Zero(t, compared.Fingerprints().ResolvedCount())
 }
 
-func TestJudgeFailsMinResolvedWhenAToolOnlyAnalysedPartButKeepsTheToolRulingPassing(t *testing.T) {
+func TestJudgeFailsMinResolvedWhenAToolOnlyAnalysedPartButFailsTheToolRuling(t *testing.T) {
 	caseF := wholeProjectWithNothingLeft(t)
 	require.NoError(t, caseF.AddEvidence(mustToolExecutionEvidence(t, "ErrorProne", testTime, []toolexecution.Failure{mustDegradedFailure(t, "ErrorProne", "analysed 3 of 5 targets")}), testTime))
 	reference := referenceWithOldFindingsAndViolations()
@@ -146,5 +146,5 @@ func TestJudgeFailsMinResolvedWhenAToolOnlyAnalysedPartButKeepsTheToolRulingPass
 
 	require.NoError(t, err)
 	assert.Equal(t, "resolved 0 (min 2)", rulingFor(verdictOf, evidence.SubtypeCodeQuality).Detail())
-	assert.True(t, rulingFor(verdictOf, evidence.SubtypeToolExecution).Passed())
+	assert.False(t, rulingFor(verdictOf, evidence.SubtypeToolExecution).Passed())
 }

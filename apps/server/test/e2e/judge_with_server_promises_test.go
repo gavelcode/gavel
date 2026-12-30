@@ -1289,4 +1289,43 @@ reporter = aspect(implementation = _impl, attr_aspects = [])
 		require.Equal(t, 0, added.exit, added.stderr)
 		assert.Equal(t, []string{"jws-30-a", "jws-30-b", "jws-30-c"}, keysOfSpace())
 	})
+	t.Run("judge-31 a run sent with a tool that analysed only part of the project fails and leaves the baseline of the server as it was", func(t *testing.T) {
+		s := sc.server
+		partialTools := func(extra ...string) []string {
+			return append([]string{gprToolFailure("semgrep", "timed out on 3 files", true)}, extra...)
+		}
+		whole := ppProject(t, s, "jws-31-whole", gprSeverityRule(1000, 1000, 1000))
+		seeded, seededRun := gprRecord(t, sc.admin, whole, gprRunRequest{commit: jwsFirstCommit, evidence: []string{gprFindings("note", "f1", "f2"), gprToolsRan()}})
+		require.Equal(t, "pass", gprOutcome(seededRun))
+		require.Equal(t, []string{"f1", "f2"}, jwsSorted(sc.baselineOf(t, "jws-31-whole")))
+		require.Equal(t, false, rnRun(t, sc.admin, seeded)["incomplete"])
+
+		degraded, degradedRun := gprRecord(t, sc.admin, whole, gprRunRequest{commit: jwsSecondCommit, evidence: partialTools(gprFindings("note", "f1", "f3"))})
+		fixedButPartial, fixedRun := gprRecord(t, sc.admin, whole, gprRunRequest{commit: jwsThirdCommit, evidence: partialTools(gprFindings("note", "f2"))})
+
+		assert.Equal(t, "fail", gprOutcome(degradedRun))
+		assert.Equal(t, "fail", rnRun(t, sc.admin, degraded)["verdict_outcome"])
+		for _, ruling := range rnRun(t, sc.admin, degraded)["rulings"].([]any) {
+			if ruling.(map[string]any)["subtype"] == "tool_execution" {
+				assert.Equal(t, "failed", ruling.(map[string]any)["state"])
+				assert.Equal(t, "semgrep: timed out on 3 files", ruling.(map[string]any)["detail"])
+			}
+		}
+		assert.Equal(t, "fail", gprOutcome(fixedRun))
+		assert.Equal(t, "fail", rnRun(t, sc.admin, fixedButPartial)["verdict_outcome"])
+		assert.Equal(t, []string{"f1", "f2"}, jwsSorted(sc.baselineOf(t, "jws-31-whole")), "neither the new finding enters nor the fixed one leaves")
+
+		recovered, recoveredRun := gprRecord(t, sc.admin, whole, gprRunRequest{commit: "4444444444444444444444444444444444444444", evidence: []string{gprFindings("note", "f1", "f3"), gprToolsRan()}})
+		assert.Equal(t, "pass", gprOutcome(recoveredRun), "the same findings from a complete analysis pass")
+		assert.Equal(t, "pass", rnRun(t, sc.admin, recovered)["verdict_outcome"])
+		assert.Equal(t, []string{"f1", "f3"}, jwsSorted(sc.baselineOf(t, "jws-31-whole")), "and now they do move the baseline")
+
+		first := ppProject(t, s, "jws-31-first", gprSeverityRule(1000, 1000, 1000))
+		_, firstRun := gprRecord(t, sc.admin, first, gprRunRequest{commit: jwsFirstCommit, evidence: partialTools(gprFindings("note", "f1"))})
+		assert.Equal(t, "fail", gprOutcome(firstRun))
+		assert.Empty(t, sc.baselineOf(t, "jws-31-first"), "a first run that did not complete creates no baseline")
+		_, completeRun := gprRecord(t, sc.admin, first, gprRunRequest{commit: jwsSecondCommit, evidence: []string{gprFindings("note", "f1"), gprToolsRan()}})
+		assert.Equal(t, "pass", gprOutcome(completeRun))
+		assert.Equal(t, []string{"f1"}, sc.baselineOf(t, "jws-31-first"), "the complete one creates it")
+	})
 }

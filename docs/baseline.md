@@ -94,13 +94,11 @@ neither that file nor the baseline and sends nothing to a server; the MCP tools
 that run `judge` use it.
 
 A run whose analysis did not complete never changes the baseline, whatever
-the verdict: a tool failed to run or some targets failed to build (a failed
-`tool_execution` ruling), so findings that were not analyzed would otherwise
-read as resolved. Failed tests do not count.
-
-A run in which a tool analysed only part of the project (a degraded tool) adds
-to the baseline what it saw and accepted, and removes nothing: what it did not
-see is unknown, not fixed. The next complete run is the one that removes.
+the verdict, and it never passes: a tool failed to run, a tool analysed only
+part of the project or nothing, or some targets failed to build (a failed
+`tool_execution` ruling). Findings that were not analyzed would otherwise read
+as resolved, and new ones would be accepted unseen. A first run that did not
+complete creates no baseline. Failed tests do not count.
 
 A baseline files each finding under its kind (`code_quality`, `sast`, …) and
 knows, kind by kind, whether it was analysed. A run speaks only about the kinds

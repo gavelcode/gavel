@@ -180,13 +180,13 @@ func (s serverJudging) violationsOn(t *testing.T, branch string) []string {
 	return found.Standing().ViolationIDs()
 }
 
-func TestServerJudgingAgainstPostgresKeepsWhatADegradedAnalysisDidNotSee(t *testing.T) {
+func TestServerJudgingAgainstPostgresFailsADegradedAnalysisAndLeavesTheBaselineAsItWas(t *testing.T) {
 	judging := newServerJudging(t, "main", minResolvedRule(t, 0))
 	judging.judge(t, "main", findingsOf(t, "fp-a", "fp-b"))
 
 	partial := judging.judge(t, "main", findingsOf(t, "fp-a"), degradedFailureOf(t, "pmd", "analysed part of the project"))
 
-	assert.Equal(t, "pass", partial.Verdict.Outcome)
+	assert.Equal(t, "fail", partial.Verdict.Outcome)
 	assert.Equal(t, []string{"fp-a", "fp-b"}, judging.fingerprintsOn(t, "main"))
 }
 
@@ -197,7 +197,7 @@ func TestServerJudgingAgainstPostgresLeavesNothingNewAfterADegradedRunOverAForme
 	judging.judge(t, "main", findingsOf(t, "fp-a"), violationsOf(t, violationBetween(t, "ui", "infra")))
 	judging.judge(t, "main", findingsOf(t, "fp-a"), degradedFailureOf(t, "archtest", "analysed part"),
 		violationsOf(t, violationBetween(t, "ui/a", "infra/x", "ui", "infra")))
-	assert.Equal(t, []string{"r:ui/a->infra/x", "r:ui:infra"}, judging.violationsOn(t, "main"))
+	assert.Equal(t, []string{"r:ui:infra"}, judging.violationsOn(t, "main"))
 
 	complete := judging.judge(t, "main", findingsOf(t, "fp-a"),
 		violationsOf(t, violationBetween(t, "ui/a", "infra/x", "ui", "infra"), violationBetween(t, "ui/b", "infra/y", "ui", "infra")))

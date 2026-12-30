@@ -203,3 +203,17 @@ func (*DeclarationFile) Write(path string, declared declaration.Declaration) err
 }
 
 func (*DeclarationFile) Copy(source, path string) error { return Copy(source, path) }
+
+func (*DeclarationFile) Landing(path string) (string, bool) { return Landing(path) }
+
+func (*DeclarationFile) Present(path string) bool { return Present(path) }
+
+func (*DeclarationFile) Read(path string) ([]byte, fs.FileMode, error) { return Read(path) }
+
+func (*DeclarationFile) Stage(data []byte) (string, func(), error) { return Stage(data) }
+
+func (*DeclarationFile) Put(path string, data []byte, perm fs.FileMode) error {
+	return Put(path, data, perm)
+}
+
+func (*DeclarationFile) Reads(path string) bool { return Reads(path) }

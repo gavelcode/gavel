@@ -2,6 +2,7 @@ package initworkspace
 
 import (
 	"context"
+	"io/fs"
 	"iter"
 
 	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
@@ -13,6 +14,12 @@ type DeclarationFile interface {
 	Locate(workspace, explicit string) (path string, exists bool)
 	Write(path string, declared declaration.Declaration) error
 	Copy(source, path string) error
+	Landing(path string) (real string, exists bool)
+	Reads(path string) bool
+	Present(path string) bool
+	Read(path string) (data []byte, perm fs.FileMode, err error)
+	Stage(data []byte) (path string, discard func(), err error)
+	Put(path string, data []byte, perm fs.FileMode) error
 }
 
 type Loader interface {
@@ -37,6 +44,7 @@ type BazelInstaller interface {
 	Install(workspace string, selection map[string][]string, bridges ...loaddeclaration.BridgeView) (modified map[string]bool, err error)
 	ModulesFor(workspace string, selection map[string][]string) ([]string, error)
 	ModulesAtAnotherVersion(workspace string) ([]string, error)
+	Writes(workspace string) []string
 }
 
 type ToolCatalog interface {

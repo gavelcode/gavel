@@ -18,6 +18,7 @@ type Command struct {
 	configPath  string
 	configGiven bool
 	overwriting bool
+	keeping     bool
 	source      string
 	name        gavelspacevo.GavelspaceID
 	projects    []ProjectAnswer
@@ -35,6 +36,10 @@ func WithGivenConfigPath(path string) Option {
 
 func Overwriting() Option {
 	return func(c *Command) { c.overwriting = true }
+}
+
+func KeepingDeclaration() Option {
+	return func(c *Command) { c.keeping = true }
 }
 
 func NewStartCommand(workspace, name string, projects []ProjectAnswer, opts ...Option) (Command, error) {
@@ -99,4 +104,5 @@ func (c Command) Workspace() string  { return c.workspace }
 func (c Command) ConfigPath() string { return c.configPath }
 func (c Command) Overwriting() bool  { return c.overwriting }
 func (c Command) Source() string     { return c.source }
+func (c Command) Keeping() bool      { return c.keeping }
 func (c Command) reapplies() bool    { return c.source != "" }

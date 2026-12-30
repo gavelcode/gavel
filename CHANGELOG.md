@@ -1269,6 +1269,22 @@
 
 ### MCP
 
+- **`gavel_init` never changes the declaration that judges the agent.** When
+  the workspace has a `gavel.yaml`, the file given in `from` must have exactly
+  its content and `config` can only name that declaration; anything else is
+  refused, nothing is written, and the answer says that a person changes it, by
+  editing the file or with `gavel init --from`. When it is the same, Gavel is
+  installed for the declaration that is there and no declaration is written. A
+  workspace with no declaration still gets its first one, in `.gavel/gavel.yaml`
+  or `gavel.yaml`, written as it was read and validated. Every file that `init`
+  writes must be inside the workspace once the links are followed. The tool
+  passes the new flag `gavel init --keep-declaration`, which you can use in a
+  script that must not change a declaration.
+- **`gavel init` never replaces a file that is not a declaration.** `--config`
+  naming `README.md`, `MODULE.bazel`, `.gavel/architecture.yml` or a file of the
+  baseline is refused; only the places of the declaration or a file that reads
+  as one are replaced.
+
 - **Fixed: `gavel_coverage` with `files` or `packages` no longer answers the
   whole project when one project was not measured**, it names what has no data;
   it takes `./path` and absolute paths, says whose gate the rulings are, and

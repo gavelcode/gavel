@@ -95,7 +95,7 @@ other input is refused, not read as "everything".
 | `gavel_validate` | Check that `gavel.yaml`, the Bazel files and `architecture.yml` can be used, with what to do for each problem |
 | `gavel_trends` | Show analysis history (coverage and findings over time); when the server refuses, the answer says why (a token without the `read` scope is one reason) |
 | `gavel_arch` | Report the new architecture (layer) violations for a project; `include_accepted: true` lists the accepted ones too |
-| `gavel_init` | Initialize Gavel from an existing `gavel.yaml`: replaces `.gavel/gavel.yaml` (or the file named by `config`) and may create `.gavel/architecture.yml`; `from` and `config` both set to the root `gavel.yaml` re-apply it in place |
+| `gavel_init` | Install Gavel for the `gavel.yaml` given in `from`, which must have exactly the content of the declaration that the workspace already has (the tool never changes one and writes none: a person changes it, by editing the file or with `gavel init --from`); a workspace without a declaration gets this one first, in `.gavel/gavel.yaml` or `gavel.yaml`, and `.gavel/architecture.yml` may be created; every file written must be inside the workspace |
 
 ## Exposed resources
 

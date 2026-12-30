@@ -2,6 +2,13 @@
 
 ### Breaking
 
+- **`gavel_tools` 0.12.0: golangci-lint gives its whole list.** It gave at most
+  50 issues for each linter and 3 for each text, and said nothing of the rest:
+  a new problem past the cut passed. A project over those limits sees now, as
+  new, the findings that they hid; the first run that passes accepts them, or
+  correct them. `error-prone` analyses a target with annotation processors
+  (Lombok, Dagger, AutoValue) or with sources in a srcjar, which it called
+  incomplete, and `eslint` says nothing of a file that the project ignores.
 - **A run accepts into the baseline only what a rule of the gate looked at.**
   Once there is a baseline, a project with no quality gate, or whose gate has
   no `findings` rule, accepts no new finding, and without an

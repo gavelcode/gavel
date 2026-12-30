@@ -51,5 +51,8 @@ func (s Scopes) WhyNot(permission user.Permission) string {
 			needed = append(needed, scope.String())
 		}
 	}
+	if len(needed) == 0 {
+		return "no scope of a token gives it: sign in as an administrator to do it"
+	}
 	return "it needs the " + strings.Join(needed, " or ") + " scope"
 }

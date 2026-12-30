@@ -28,7 +28,7 @@ func (downUsers) ChangeMember(context.Context, tenant.TenantID, uservo.UserID, f
 }
 
 func TestExecuteSaysWhatItWasDoingWhenTheStoreIsDown(t *testing.T) {
-	cmd, err := changemember.NewCommand(uuid.NewString(), uuid.NewString(), text("viewer"), nil, time.Now())
+	cmd, err := changemember.NewCommand(uuid.NewString(), uuid.NewString(), text("viewer"), nil, uservo.RoleAdmin.Permissions().Strings(), time.Now())
 	require.NoError(t, err)
 
 	_, err = changemember.NewHandler(downUsers{}).Execute(context.Background(), cmd)

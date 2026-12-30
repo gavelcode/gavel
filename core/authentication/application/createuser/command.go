@@ -7,6 +7,7 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 const DefaultRole = "viewer"
@@ -17,11 +18,12 @@ type Command struct {
 	displayName string
 	role        string
 	password    password.Password
+	asker       user.Permissions
 	occurredAt  time.Time
 	completing  bool
 }
 
-func NewCommand(tenantID, email, displayName, role, plainPassword string, occurredAt time.Time) (Command, error) {
+func NewCommand(tenantID, email, displayName, role, plainPassword string, asker []string, occurredAt time.Time) (Command, error) {
 	chosen, err := password.NewPassword(plainPassword)
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: password: %w", ErrInvalidCommand, err)
@@ -48,6 +50,7 @@ func NewCommand(tenantID, email, displayName, role, plainPassword string, occurr
 		displayName: displayName,
 		role:        role,
 		password:    chosen,
+		asker:       user.PermissionsNamed(asker),
 		occurredAt:  occurredAt,
 	}, nil
 }
@@ -64,4 +67,5 @@ func (c Command) Email() string               { return c.email }
 func (c Command) DisplayName() string         { return c.displayName }
 func (c Command) Role() string                { return c.role }
 func (c Command) Password() password.Password { return c.password }
+func (c Command) Asker() user.Permissions     { return c.asker }
 func (c Command) OccurredAt() time.Time       { return c.occurredAt }

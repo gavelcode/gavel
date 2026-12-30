@@ -602,7 +602,7 @@ export interface components {
             email: string;
             display_name: string;
             role: "admin" | "maintainer" | "viewer";
-            permissions: ("view_results" | "read_for_judging" | "submit_results" | "sync_projects" | "administer_projects" | "manage_people" | "manage_own_credentials")[];
+            permissions: ("view_results" | "read_for_judging" | "submit_results" | "sync_projects" | "administer_projects" | "manage_people" | "make_administrators" | "manage_own_credentials")[];
             tenant_id: string;
             must_change_password: boolean;
         };

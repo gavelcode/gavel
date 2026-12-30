@@ -83,7 +83,7 @@ func mustCreateTenant(t *testing.T, fixture authenticationFixture) string {
 
 func mustCreateUser(t *testing.T, f authenticationFixture, tenantID, email, password string) string {
 	t.Helper()
-	cmd, err := createuser.NewCommand(tenantID, email, "Test User", "admin", password, testTime)
+	cmd, err := createuser.NewCommand(tenantID, email, "Test User", "admin", password, uservo.RoleAdmin.Permissions().Strings(), testTime)
 	require.NoError(t, err)
 	result, err := f.createUser.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -207,7 +207,7 @@ func TestAuthenticationLifecycle_DeactivateUser(t *testing.T) {
 	_ = mustLogin(t, fixture, "acme", "dave@example.com", "password123")
 
 	inactive := false
-	deactivateCmd, err := changemember.NewCommand(tenantID, userID, nil, &inactive, testTime)
+	deactivateCmd, err := changemember.NewCommand(tenantID, userID, nil, &inactive, uservo.RoleAdmin.Permissions().Strings(), testTime)
 	require.NoError(t, err)
 
 	_, err = fixture.deactivate.Execute(ctx, deactivateCmd)

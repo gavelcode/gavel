@@ -36,6 +36,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if !member.TenantID.Equal(cmd.TenantID()) {
 		return Result{}, fmt.Errorf("%w: %s is not of this organization", members.ErrMemberNotFound, cmd.UserID())
 	}
+	if member.Role.IsAdmin() {
+		if err := member.Role.CheckGivenBy(cmd.Asker()); err != nil {
+			return Result{}, fmt.Errorf("give the password of an administrator: %w", err)
+		}
+	}
 	given, err := h.giver.Give(ctx, member, cmd.Temporary(), cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("give the temporary password: %w", err)

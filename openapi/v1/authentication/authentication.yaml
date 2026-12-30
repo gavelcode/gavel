@@ -192,6 +192,8 @@ paths:
         password is done with `POST /me/password`, which asks for the
         current one: this refuses with `409`. A person who is not of the
         organization is refused with `404` and the title `member not found`.
+        The password of an administrator is given only by an administrator
+        who has signed in: with an API token it is refused with `403`.
       operationId: setUserPassword
       tags: [users]
       parameters:
@@ -324,6 +326,7 @@ components:
               - sync_projects
               - administer_projects
               - manage_people
+              - make_administrators
               - manage_own_credentials
         tenant_id:
           type: string

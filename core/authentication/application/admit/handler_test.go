@@ -147,7 +147,7 @@ func TestExecuteGivesATokenOnlyWhatTheScopesTheOwnerRoleMayHoldGive(t *testing.T
 		role uservo.Role
 		want []string
 	}{
-		{role: uservo.RoleAdmin, want: uservo.RoleAdmin.Permissions().Strings()},
+		{role: uservo.RoleAdmin, want: []string{"view_results", "read_for_judging", "submit_results", "sync_projects", "administer_projects", "manage_people", "manage_own_credentials"}},
 		{role: uservo.RoleMaintainer, want: []string{"view_results", "read_for_judging", "submit_results"}},
 		{role: uservo.RoleViewer, want: []string{"view_results", "read_for_judging"}},
 	}

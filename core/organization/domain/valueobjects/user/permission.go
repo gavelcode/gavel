@@ -18,6 +18,7 @@ var (
 	PermissionSyncProjects         = Permission{value: "sync_projects", words: "keep projects in step with their configuration"}
 	PermissionAdministerProjects   = Permission{value: "administer_projects", words: "administer projects and gavelspaces"}
 	PermissionManagePeople         = Permission{value: "manage_people", words: "manage people"}
+	PermissionMakeAdministrators   = Permission{value: "make_administrators", words: "make somebody an administrator"}
 	PermissionManageOwnCredentials = Permission{value: "manage_own_credentials", words: "manage one's own credentials"}
 )
 
@@ -29,6 +30,7 @@ func AllPermissions() []Permission {
 		PermissionSyncProjects,
 		PermissionAdministerProjects,
 		PermissionManagePeople,
+		PermissionMakeAdministrators,
 		PermissionManageOwnCredentials,
 	}
 }
@@ -64,6 +66,16 @@ func NewPermissions(permissions ...Permission) Permissions {
 		}
 	}
 	return Permissions{listed: listed}
+}
+
+func PermissionsNamed(names []string) Permissions {
+	known := make([]Permission, 0, len(names))
+	for _, name := range names {
+		if permission, err := NewPermission(name); err == nil {
+			known = append(known, permission)
+		}
+	}
+	return NewPermissions(known...)
 }
 
 func (permissions Permissions) Contains(permission Permission) bool {

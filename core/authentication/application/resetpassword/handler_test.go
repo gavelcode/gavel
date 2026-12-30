@@ -21,6 +21,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
+	"github.com/usegavel/gavel/core/platform/application/apperr"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -53,7 +54,7 @@ func newOffice(t *testing.T) *office {
 
 func (o *office) command(t *testing.T, tenantID tenant.TenantID, target uservo.UserID, actor authenticationtest.Person, plain string) resetpassword.Command {
 	t.Helper()
-	cmd, err := resetpassword.NewCommand(tenantID.String(), target.String(), actor.ID().String(), plain, testTime.Add(time.Hour))
+	cmd, err := resetpassword.NewCommand(tenantID.String(), target.String(), actor.ID().String(), plain, uservo.RoleAdmin.Permissions().Strings(), testTime.Add(time.Hour))
 	require.NoError(t, err)
 	return cmd
 }
@@ -178,13 +179,13 @@ func TestTwoAdministratorsGivingAPasswordAtOnceLeaveOneUsablePassword(t *testing
 func TestNewCommandRefusesWhatCannotBePasswordOrIdentify(t *testing.T) {
 	tenantID, memberID, adminID := uuid.NewString(), uuid.NewString(), uuid.NewString()
 
-	_, err := resetpassword.NewCommand(tenantID, memberID, adminID, "short", testTime)
+	_, err := resetpassword.NewCommand(tenantID, memberID, adminID, "short", uservo.RoleAdmin.Permissions().Strings(), testTime)
 	require.ErrorIs(t, err, password.ErrInvalid)
 	for _, ids := range [][3]string{{"", memberID, adminID}, {"x", memberID, adminID}, {tenantID, "", adminID}, {tenantID, "x", adminID}, {tenantID, memberID, ""}, {tenantID, memberID, "x"}} {
-		_, err = resetpassword.NewCommand(ids[0], ids[1], ids[2], temporary, testTime)
+		_, err = resetpassword.NewCommand(ids[0], ids[1], ids[2], temporary, uservo.RoleAdmin.Permissions().Strings(), testTime)
 		require.ErrorIs(t, err, resetpassword.ErrInvalidCommand, ids)
 	}
-	_, err = resetpassword.NewCommand(tenantID, memberID, adminID, temporary, time.Time{})
+	_, err = resetpassword.NewCommand(tenantID, memberID, adminID, temporary, uservo.RoleAdmin.Permissions().Strings(), time.Time{})
 	require.ErrorIs(t, err, resetpassword.ErrInvalidCommand)
 }
 
@@ -193,4 +194,64 @@ func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	assert.Panics(t, func() { resetpassword.NewHandler(nil, office.world.Credentials, office.world.Hasher) })
 	assert.Panics(t, func() { resetpassword.NewHandler(office.world.Members, nil, office.world.Hasher) })
 	assert.Panics(t, func() { resetpassword.NewHandler(office.world.Members, office.world.Credentials, nil) })
+}
+
+func (o *office) commandBy(t *testing.T, asker uservo.Permissions, target uservo.UserID) resetpassword.Command {
+	t.Helper()
+	cmd, err := resetpassword.NewCommand(o.world.Tenant.ID().String(), target.String(), o.admin.ID().String(), temporary, asker.Strings(), testTime.Add(time.Hour))
+	require.NoError(t, err)
+	return cmd
+}
+
+func TestExecuteDoesNotGiveAPasswordToAnAdministratorForWhoMayNotMakeOne(t *testing.T) {
+	office := newOffice(t)
+	other := office.world.Member(t, "other@acme.com", uservo.RoleAdmin, false)
+	before, err := office.world.Credentials.ByUserID(context.Background(), other.ID())
+	require.NoError(t, err)
+	whoManagesPeople := uservo.NewPermissions(uservo.PermissionManagePeople)
+
+	_, err = office.handler.Execute(context.Background(), office.commandBy(t, whoManagesPeople, other.ID()))
+
+	require.ErrorIs(t, err, uservo.ErrNotAllowedToMakeAdministrators)
+	assert.Equal(t, apperr.Forbidden, apperr.Of(err))
+	after, err := office.world.Credentials.ByUserID(context.Background(), other.ID())
+	require.NoError(t, err)
+	assert.Equal(t, before.Hash(), after.Hash(), "the password of the administrator is the same")
+	assert.Equal(t, before.MustChange(), after.MustChange())
+}
+
+func TestExecuteGivesAPasswordToWhoIsNotAnAdministratorForWhoManagesPeople(t *testing.T) {
+	office := newOffice(t)
+	maintainer := office.world.Member(t, "maintainer@acme.com", uservo.RoleMaintainer, false)
+	whoManagesPeople := uservo.NewPermissions(uservo.PermissionManagePeople)
+
+	_, viewerErr := office.handler.Execute(context.Background(), office.commandBy(t, whoManagesPeople, office.member.ID()))
+	_, maintainerErr := office.handler.Execute(context.Background(), office.commandBy(t, whoManagesPeople, maintainer.ID()))
+
+	require.NoError(t, viewerErr)
+	require.NoError(t, maintainerErr)
+}
+
+func TestExecuteGivesAPasswordToAnAdministratorForWhoMakesAdministrators(t *testing.T) {
+	office := newOffice(t)
+	other := office.world.Member(t, "other@acme.com", uservo.RoleAdmin, false)
+
+	_, err := office.handler.Execute(context.Background(), office.commandBy(t, uservo.RoleAdmin.Permissions(), other.ID()))
+
+	require.NoError(t, err)
+}
+
+func TestExecuteDoesNotGiveAPasswordToADeactivatedAdministratorForWhoMayNotMakeOne(t *testing.T) {
+	office := newOffice(t)
+	other := office.world.Member(t, "other@acme.com", uservo.RoleAdmin, false)
+	office.world.Fake.Deactivate(t, other.ID(), testTime)
+	before, err := office.world.Credentials.ByUserID(context.Background(), other.ID())
+	require.NoError(t, err)
+
+	_, err = office.handler.Execute(context.Background(), office.commandBy(t, uservo.NewPermissions(uservo.PermissionManagePeople), other.ID()))
+
+	require.ErrorIs(t, err, uservo.ErrNotAllowedToMakeAdministrators)
+	after, err := office.world.Credentials.ByUserID(context.Background(), other.ID())
+	require.NoError(t, err)
+	assert.Equal(t, before.Hash(), after.Hash())
 }

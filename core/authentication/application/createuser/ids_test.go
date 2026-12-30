@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/createuser"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
 )
 
@@ -20,7 +21,7 @@ func TestNewRefusesAnIdThatIsNotAUUID(t *testing.T) {
 		build func(bad string) error
 	}{
 		{name: "tenant id", field: "tenant id", build: func(bad string) error {
-			_, err := createuser.NewCommand(bad, "a@b.com", "A", "admin", "hunter22", occurredAt)
+			_, err := createuser.NewCommand(bad, "a@b.com", "A", "admin", "hunter22", uservo.RoleAdmin.Permissions().Strings(), occurredAt)
 			if err != nil {
 				return fmt.Errorf("build the message: %w", err)
 			}

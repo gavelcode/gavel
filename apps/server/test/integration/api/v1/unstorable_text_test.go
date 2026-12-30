@@ -422,7 +422,7 @@ func tenantSlugOf(t *testing.T, raw string) tenantvo.Slug {
 
 func (a authenticationOverPostgres) addPerson(t *testing.T, email, role, plain string) string {
 	t.Helper()
-	command, err := authcreateuser.NewCommand(a.tenantID, email, "Person", role, plain, time.Now().UTC())
+	command, err := authcreateuser.NewCommand(a.tenantID, email, "Person", role, plain, uservo.RoleAdmin.Permissions().Strings(), time.Now().UTC())
 	require.NoError(t, err)
 	created, err := a.createUser.Execute(context.Background(), command)
 	require.NoError(t, err)
@@ -457,7 +457,7 @@ func TestActivatingAPersonAgainGivesBackTheirTokensButNotTheSessionsTheyHad(t *t
 	require.Equal(t, http.StatusOK, server.send(t, http.MethodGet, "/me", "", nil, issued.PlainSecret).Code)
 
 	inactive, active := false, true
-	off, err := changemember.NewCommand(server.tenantID, userID, nil, &inactive, time.Now().UTC())
+	off, err := changemember.NewCommand(server.tenantID, userID, nil, &inactive, uservo.RoleAdmin.Permissions().Strings(), time.Now().UTC())
 	require.NoError(t, err)
 	_, err = server.change.Execute(context.Background(), off)
 	require.NoError(t, err)
@@ -467,7 +467,7 @@ func TestActivatingAPersonAgainGivesBackTheirTokensButNotTheSessionsTheyHad(t *t
 	assert.Equal(t, http.StatusUnauthorized, server.signIn(t, "person@example.com", "person-password-1").Code)
 
 	time.Sleep(20 * time.Millisecond)
-	on, err := changemember.NewCommand(server.tenantID, userID, nil, &active, time.Now().UTC())
+	on, err := changemember.NewCommand(server.tenantID, userID, nil, &active, uservo.RoleAdmin.Permissions().Strings(), time.Now().UTC())
 	require.NoError(t, err)
 	_, err = server.change.Execute(context.Background(), on)
 	require.NoError(t, err)

@@ -790,6 +790,103 @@ func TestServer_TokensPromises(t *testing.T) {
 		assert.True(t, problem.MissingPermission)
 		assert.Contains(t, problem.Detail, "read")
 	})
+
+	t.Run("tokens-31", func(t *testing.T) {
+		s.makingAdministrators(t)
+		s.wakingAdministrators(t)
+	})
+}
+
+func (s *tokensServer) addRequest(role string) (apiRequest, string) {
+	email := fmt.Sprintf("made-%d@tokens.example", s.people.Add(1))
+	return apiRequest{http.MethodPost, "/admin/users", fmt.Sprintf(`{"email":%q,"display_name":"Made","password":"tokens-created-pass-1!","role":%q}`, email, role)}, email
+}
+
+func (s *tokensServer) leftHalfWay(t *testing.T, role string) (string, string) {
+	t.Helper()
+	ctx := context.Background()
+	for _, statement := range []string{
+		`CREATE FUNCTION tokens_refuse_credentials() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`,
+		`CREATE TRIGGER tokens_refuse BEFORE INSERT OR UPDATE ON authentication_password_credentials FOR EACH ROW EXECUTE FUNCTION tokens_refuse_credentials()`,
+	} {
+		_, err := s.db.ExecContext(ctx, statement)
+		require.NoError(t, err)
+	}
+	request, email := s.addRequest(role)
+	status, body := s.asSession(s.admin).send(t, request)
+	for _, statement := range []string{`DROP TRIGGER tokens_refuse ON authentication_password_credentials`, `DROP FUNCTION tokens_refuse_credentials()`} {
+		_, err := s.db.ExecContext(ctx, statement)
+		require.NoError(t, err)
+	}
+	require.NotEqual(t, http.StatusCreated, status, "the addition was meant to stop half way: %s", body)
+	var listed struct {
+		Items []struct {
+			ID      string `json:"id"`
+			Pending bool   `json:"pending"`
+		} `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(s.asSession(s.admin).expect(t, http.StatusOK, get("/admin/users?limit=200&q="+email)), &listed))
+	require.Len(t, listed.Items, 1)
+	require.True(t, listed.Items[0].Pending)
+	return listed.Items[0].ID, request.body
+}
+
+func (s *tokensServer) makingAdministrators(t *testing.T) {
+	administrator := s.asSession(s.admin)
+	watch := []string{"/admin/users?limit=200"}
+	victim := s.newPerson(t, "admin")
+	viewer := s.newPerson(t, "viewer")
+	maintainer := s.newPerson(t, "maintainer")
+	sleeper := s.newPerson(t, "viewer")
+	administrator.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + sleeper.ID, `{"is_active":false}`})
+	halfWayID, halfWayAdd := s.leftHalfWay(t, "admin")
+	replacement := "tokens-replaced-pass-1!"
+
+	refused := func() []apiRequest {
+		fresh := func(role string) apiRequest { r, _ := s.addRequest(role); return r }
+		return []apiRequest{
+			fresh("admin"), fresh("Admin"), fresh(" admin "),
+			{http.MethodPatch, "/admin/users/" + viewer.ID, `{"role":"admin"}`},
+			{http.MethodPatch, "/admin/users/" + maintainer.ID, `{"role":"admin"}`},
+			{http.MethodPatch, "/admin/users/" + sleeper.ID, `{"role":"admin","is_active":true}`},
+			{http.MethodPost, "/admin/users/" + victim.ID + "/password", fmt.Sprintf(`{"password":%q}`, replacement)},
+			{http.MethodPost, "/admin/users", halfWayAdd},
+			{http.MethodPost, "/admin/users/" + halfWayID + "/password", fmt.Sprintf(`{"password":%q}`, replacement)},
+		}
+	}
+
+	tokens := map[string]string{
+		"admin":      s.mint(t, administrator, []string{"admin"}, 0).Token,
+		"four scope": s.mint(t, administrator, []string{"read", "ingest", "project_sync", "admin"}, 0).Token,
+	}
+	for name, token := range tokens {
+		before := s.snapshot(t, administrator, watch...)
+
+		for _, request := range refused() {
+			status, body := s.asToken(token).send(t, request)
+			assert.Equal(t, http.StatusForbidden, status, "%s: %s %s %s", name, request.method, request.path, request.body)
+			assert.Contains(t, string(body), "sign in", "%s: the reason says that one must sign in: %s", name, body)
+			assert.Contains(t, string(body), "token", "%s: the reason says that a token cannot: %s", name, body)
+		}
+
+		assert.Equal(t, before, s.snapshot(t, administrator, watch...), name)
+		assert.Equal(t, http.StatusOK, s.loginStatus(t, victim.Email, newPassword), "%s: the old password of the administrator still enters", name)
+		assert.Equal(t, http.StatusUnauthorized, s.loginStatus(t, victim.Email, replacement), "%s: the new password does not", name)
+	}
+
+	byToken := s.asToken(tokens["admin"])
+	byToken.expect(t, http.StatusCreated, func() apiRequest { r, _ := s.addRequest("viewer"); return r }())
+	byToken.expect(t, http.StatusCreated, func() apiRequest { r, _ := s.addRequest("maintainer"); return r }())
+	byToken.expect(t, http.StatusNoContent, apiRequest{http.MethodPost, "/admin/users/" + viewer.ID + "/password", `{"password":"tokens-given-pass-1!"}`})
+	byToken.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + maintainer.ID, `{"role":"viewer"}`})
+	byToken.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + viewer.ID, `{"role":"maintainer"}`})
+
+	for _, request := range refused() {
+		status, body := administrator.send(t, request)
+		assert.Contains(t, []int{http.StatusOK, http.StatusCreated, http.StatusNoContent}, status, "the session of an administrator does it: %s %s: %s", request.method, request.path, body)
+	}
+	assert.Equal(t, http.StatusUnauthorized, s.loginStatus(t, victim.Email, newPassword), "the administrator replaced it")
+	assert.Equal(t, http.StatusOK, s.loginStatus(t, victim.Email, replacement))
 }
 
 func (s *tokensServer) listTokenIDs(t *testing.T, c caller) []string {
@@ -836,4 +933,60 @@ func (s *tokensServer) setPassword(t *testing.T, email string, extra ...string) 
 	cmd.Stderr = &output
 	require.NoError(t, cmd.Run(), output.String())
 	return output.String()
+}
+
+func (s *tokensServer) wakingAdministrators(t *testing.T) {
+	administrator := s.asSession(s.admin)
+	watch := []string{"/admin/users?limit=200"}
+	asleep := s.newPerson(t, "admin")
+	administrator.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + asleep.ID, `{"is_active":false}`})
+	sleepingViewer := s.newPerson(t, "viewer")
+	administrator.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + sleepingViewer.ID, `{"is_active":false}`})
+	sleepingMaintainer := s.newPerson(t, "maintainer")
+	administrator.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + sleepingMaintainer.ID, `{"is_active":false}`})
+	unfinishedID, _ := s.leftHalfWay(t, "admin")
+	awake := s.newPerson(t, "admin")
+	otherAwake := s.newPerson(t, "admin")
+	viewer := s.newPerson(t, "viewer")
+	administrator.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + viewer.ID, `{"is_active":false}`})
+	require.Equal(t, http.StatusUnauthorized, s.loginStatus(t, asleep.Email, newPassword))
+
+	refused := []apiRequest{
+		{http.MethodPatch, "/admin/users/" + asleep.ID, `{"is_active":true}`},
+		{http.MethodPatch, "/admin/users/" + asleep.ID, `{"role":"admin","is_active":true}`},
+		{http.MethodPatch, "/admin/users/" + unfinishedID, `{"is_active":true}`},
+		{http.MethodPatch, "/admin/users/" + sleepingViewer.ID, `{"role":"admin","is_active":false}`},
+		{http.MethodPatch, "/admin/users/" + sleepingMaintainer.ID, `{"role":"admin","is_active":true}`},
+		{http.MethodPost, "/admin/users/" + asleep.ID + "/password", `{"password":"tokens-replaced-pass-1!"}`},
+	}
+	for name, token := range map[string]string{
+		"admin":      s.mint(t, administrator, []string{"admin"}, 0).Token,
+		"four scope": s.mint(t, administrator, []string{"read", "ingest", "project_sync", "admin"}, 0).Token,
+	} {
+		before := s.snapshot(t, administrator, watch...)
+		for _, request := range refused {
+			status, body := s.asToken(token).send(t, request)
+			assert.Equal(t, http.StatusForbidden, status, "%s: %s %s %s: %s", name, request.method, request.path, request.body, body)
+		}
+		assert.Equal(t, before, s.snapshot(t, administrator, watch...), name)
+		assert.Equal(t, http.StatusUnauthorized, s.loginStatus(t, asleep.Email, newPassword), "%s: the sleeping administrator does not enter", name)
+		assert.Equal(t, http.StatusUnauthorized, s.loginStatus(t, asleep.Email, "tokens-replaced-pass-1!"), name)
+	}
+
+	byToken := s.asToken(tokens31Admin(t, s))
+	byToken.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + awake.ID, `{"role":"admin"}`})
+	byToken.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + awake.ID, `{"role":"admin","is_active":true}`})
+	byToken.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + awake.ID, `{"role":"admin","is_active":false}`})
+	byToken.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + otherAwake.ID, `{"is_active":false}`})
+	byToken.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + viewer.ID, `{"is_active":true}`})
+	byToken.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + sleepingMaintainer.ID, `{"is_active":true}`})
+	byToken.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + awake.ID, `{"role":"viewer"}`})
+
+	administrator.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + asleep.ID, `{"is_active":true}`})
+	assert.Equal(t, http.StatusOK, s.loginStatus(t, asleep.Email, newPassword), "the session of an administrator wakes them and the old password enters")
+}
+
+func tokens31Admin(t *testing.T, s *tokensServer) string {
+	t.Helper()
+	return s.mint(t, s.asSession(s.admin), []string{"admin"}, 0).Token
 }

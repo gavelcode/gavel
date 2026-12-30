@@ -222,6 +222,21 @@ func (u *User) Reactivate(occurredAt time.Time) error {
 	return nil
 }
 
+func (u *User) CheckMayChange(asker uservo.Permissions, role *uservo.Role, active *bool) error {
+	roleAfter, activeAfter := u.role, u.isActive
+	if role != nil {
+		roleAfter = *role
+	}
+	if active != nil {
+		activeAfter = *active
+	}
+	becomesAdministrator := !roleAfter.Equal(u.role) || (!u.isActive && activeAfter)
+	if roleAfter.IsAdmin() && becomesAdministrator && !asker.Contains(uservo.PermissionMakeAdministrators) {
+		return uservo.ErrNotAllowedToMakeAdministrators
+	}
+	return nil
+}
+
 func (u *User) isActiveAdministrator() bool { return u.isActive && u.role.IsAdmin() }
 
 func (u *User) Events() []event.DomainEvent {

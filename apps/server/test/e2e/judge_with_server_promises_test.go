@@ -954,6 +954,70 @@ reporter = aspect(implementation = _impl, attr_aspects = [])
 		assert.NotContains(t, help+helpErr, secret)
 	})
 
+	t.Run("judge-with-server-21 an answer that repeats the token it received never makes the token appear", func(t *testing.T) {
+		sc.declareProjects(t, "jws-21")
+		sc.seed(t, "jws-21")
+		token := sc.adminToken
+		echoing := func(status int, suffix, method string) func(r *http.Request, body []byte) (int, []byte, bool) {
+			return func(r *http.Request, _ []byte) (int, []byte, bool) {
+				if !strings.HasSuffix(r.URL.Path, suffix) || r.Method != method {
+					return 0, nil, false
+				}
+				said := r.Header.Get("Authorization")
+				return status, []byte(fmt.Sprintf(`{"title":"refused","status":%d,"detail":"I received %s","branch":"%s","commit_sha":"%s"}`, status, said, said, said)), true
+			}
+		}
+		operations := []struct{ name, suffix, method string }{
+			{"find the project", "/projects/jws-21", http.MethodGet},
+			{"fetch the baseline", "/baseline", http.MethodGet},
+			{"open the case file", "/casefiles", http.MethodPost},
+			{"send the evidence", "/evidence", http.MethodPost},
+			{"finalize", "/finalize", http.MethodPost},
+		}
+		spoke := false
+		for _, operation := range operations {
+			for _, status := range []int{http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusInternalServerError} {
+				proxy := jwsStartProxy(t, sc.server.url)
+				proxy.intercept = echoing(status, operation.suffix, operation.method)
+				inv := sc.invocation("jws-21", fmt.Sprintf("%040d", 100+status))
+				inv.server = proxy.URL
+				inv.extra = []string{"--verbose"}
+
+				out := sc.judge(t, inv)
+
+				label := fmt.Sprintf("%s answered %d", operation.name, status)
+				assert.NotContains(t, out.stdout+out.stderr, token, label)
+				stored, err := os.ReadFile(filepath.Join(sc.workspace, ".gavel", "results", "jws-21", "verdict.json"))
+				if err == nil {
+					assert.NotContains(t, string(stored), token, label)
+				}
+				spoke = spoke || strings.Contains(out.stdout+out.stderr, "I received")
+			}
+		}
+		assert.True(t, spoke, "the rest of what the server said must still be shown")
+
+		repeating := jwsStartProxy(t, sc.server.url)
+		repeating.rewrite = func(r *http.Request, _ int, body []byte) []byte {
+			text := string(body)
+			said := r.Header.Get("Authorization")
+			for _, field := range []string{"detail", "title", "branch", "commit_sha", "message", "default_branch"} {
+				text = strings.ReplaceAll(text, `"`+field+`":"`, `"`+field+`":"`+said+` `)
+			}
+			return []byte(text)
+		}
+		inv := sc.invocation("jws-21", fmt.Sprintf("%040d", 777))
+		inv.server = repeating.URL
+		inv.extra = []string{"--verbose"}
+		repeated := sc.judge(t, inv)
+		assert.NotContains(t, repeated.stdout+repeated.stderr, token)
+		stored, err := os.ReadFile(filepath.Join(sc.workspace, ".gavel", "results", "jws-21", "verdict.json"))
+		require.NoError(t, err)
+		assert.NotContains(t, string(stored), token)
+
+		trends, trendsErr, _ := runGavel(t, sc.workspace, "trends", "--project=jws-21", "--server="+repeating.URL, "--token="+token, "--verbose")
+		assert.NotContains(t, trends+trendsErr, token)
+	})
+
 	t.Run("judge-with-server-22", func(t *testing.T) {
 		sc.declareProjects(t, "jws-22")
 		sc.seed(t, "jws-22")

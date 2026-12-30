@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/usegavel/gavel/core/platform/domain/tokentext"
 )
 
 type ServerConfig struct {
@@ -54,6 +56,9 @@ func identityOf(address string) string {
 }
 
 func checkAddress(address string) error {
+	if tokentext.Text(address).Has() {
+		return fmt.Errorf("%w: a Gavel token is written in the address: the token goes in server.token, or better in GAVEL_TOKEN, and it must be revoked if it was committed or shared", ErrInvalidServer)
+	}
 	if strings.TrimSpace(address) != address {
 		return fmt.Errorf("%w: %s must not have blanks around it", ErrInvalidServer, describe(address))
 	}

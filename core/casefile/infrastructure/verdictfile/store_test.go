@@ -471,3 +471,64 @@ func TestWhetherTheRunWasComparedSurvivesTheFile(t *testing.T) {
 	require.Len(t, loaded.Verdicts, 1)
 	assert.True(t, loaded.Verdicts[0].Compared)
 }
+
+func TestAResultsFolderOfAProjectThatIsALinkToOutsideIsNeitherWrittenNorForgotten(t *testing.T) {
+	workspace := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside")
+	require.NoError(t, os.MkdirAll(outside, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "verdict.json"), []byte("mine\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel", "results"), 0o755))
+	link := filepath.Join(workspace, ".gavel", "results", "core")
+	require.NoError(t, os.Symlink(outside, link))
+	store := verdictfile.Store{}
+
+	saveErr := store.Save(context.Background(), workspace, []storedverdicts.Verdict{{Name: "core", Outcome: "pass"}})
+	forgetErr := store.Forget(context.Background(), workspace, []string{"core"})
+
+	require.Error(t, saveErr)
+	require.Error(t, forgetErr)
+	assert.Contains(t, saveErr.Error(), link)
+	assert.Contains(t, forgetErr.Error(), link)
+	kept, err := os.ReadFile(filepath.Join(outside, "verdict.json"))
+	require.NoError(t, err)
+	assert.Equal(t, "mine\n", string(kept))
+}
+
+func TestANameThatCrossesALinkToOutsideIsNeitherWrittenNorForgotten(t *testing.T) {
+	base := t.TempDir()
+	workspace := filepath.Join(base, "work")
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel", "results"), 0o755))
+	require.NoError(t, os.Symlink("../..", filepath.Join(workspace, ".gavel", "results", "up")))
+	store := verdictfile.Store{}
+
+	saveErr := store.Save(context.Background(), workspace, []storedverdicts.Verdict{{Name: "up/x", Outcome: "pass"}})
+
+	require.Error(t, saveErr)
+	assert.NoDirExists(t, filepath.Join(workspace, "x"))
+	assert.Error(t, store.Forget(context.Background(), workspace, []string{"up/x"}))
+}
+
+func TestTheGavelFolderAndTheResultsFolderMayThemselvesBeLinks(t *testing.T) {
+	for name, link := range map[string]func(t *testing.T, workspace, real string){
+		"the gavel folder": func(t *testing.T, workspace, real string) {
+			t.Helper()
+			require.NoError(t, os.MkdirAll(real, 0o755))
+			require.NoError(t, os.Symlink(real, filepath.Join(workspace, ".gavel")))
+		},
+		"the results folder": func(t *testing.T, workspace, real string) {
+			t.Helper()
+			require.NoError(t, os.MkdirAll(real, 0o755))
+			require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel"), 0o755))
+			require.NoError(t, os.Symlink(real, filepath.Join(workspace, ".gavel", "results")))
+		},
+	} {
+		workspace := t.TempDir()
+		link(t, workspace, filepath.Join(t.TempDir(), "kept-elsewhere"))
+		store := verdictfile.Store{}
+
+		require.NoError(t, store.Save(context.Background(), workspace, []storedverdicts.Verdict{{Name: "core", Outcome: "pass"}}), name)
+		assert.FileExists(t, filepath.Join(workspace, ".gavel", "results", "core", "verdict.json"), name)
+		require.NoError(t, store.Forget(context.Background(), workspace, []string{"core"}), name)
+		assert.NoFileExists(t, filepath.Join(workspace, ".gavel", "results", "core", "verdict.json"), name)
+	}
+}

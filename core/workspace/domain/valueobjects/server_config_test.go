@@ -219,3 +219,49 @@ func TestGivenByHand_DoesNotChangeWhatWasDeclared(t *testing.T) {
 	assert.Equal(t, "https://gavel.example.com", declared.URL())
 	assert.Equal(t, "file-token", declared.Token())
 }
+
+const writtenByMistake = "gav_Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3x"
+
+func TestNewServerConfig_RefusesATokenInTheAddressAndNeverShowsIt(t *testing.T) {
+	for _, address := range []string{
+		writtenByMistake,
+		"https://" + writtenByMistake,
+		"https://host.example/" + writtenByMistake,
+		"https://host.example/api/" + writtenByMistake + "/v1",
+		"https://" + writtenByMistake + ".example",
+		"*" + writtenByMistake,
+		" " + writtenByMistake,
+		"ftp://" + writtenByMistake,
+	} {
+		_, err := valueobjects.NewServerConfig(address, "")
+
+		require.ErrorIs(t, err, valueobjects.ErrInvalidServer, address)
+		assert.NotContains(t, err.Error(), "Ab3Ab3", address)
+		assert.Contains(t, err.Error(), "the token goes in server.token, or better in GAVEL_TOKEN", address)
+		assert.Contains(t, err.Error(), "revoked", address)
+	}
+}
+
+func TestGivenByHand_RefusesATokenInTheAddressAndNeverShowsIt(t *testing.T) {
+	declared := declaredServer(t, "https://gavel.example.com", "file-token")
+
+	_, err := declared.GivenByHand("https://host.example/"+writtenByMistake, "")
+
+	require.ErrorIs(t, err, valueobjects.ErrInvalidServer)
+	assert.NotContains(t, err.Error(), "Ab3Ab3")
+}
+
+func TestNewServerConfig_AnAddressWithWhatOnlyLooksLikeTheBeginningOfATokenIsGood(t *testing.T) {
+	for _, address := range []string{"https://gav_api.example", "https://host.example/my_gav_shop/api", "https://host.example/gav_"} {
+		_, err := valueobjects.NewServerConfig(address, "")
+
+		assert.NoError(t, err, address)
+	}
+}
+
+func TestNewServerConfig_StillQuotesAnAddressThatIsNotAToken(t *testing.T) {
+	_, err := valueobjects.NewServerConfig("localhost:8080", "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"localhost:8080"`)
+}

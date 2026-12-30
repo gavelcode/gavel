@@ -14,6 +14,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/storedverdicts"
 	verdictvo "github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+	"github.com/usegavel/gavel/core/platform/infrastructure/insidefolder"
 )
 
 const (
@@ -94,6 +95,9 @@ func (Store) Save(_ context.Context, workspace string, verdicts []storedverdicts
 
 func (Store) Forget(_ context.Context, workspace string, projects []string) error {
 	for _, project := range projects {
+		if err := insidefolder.Check(filepath.Join(workspace, gavelDir, resultsDir), filepath.Join(workspace, gavelDir, resultsDir, project)); err != nil {
+			return fmt.Errorf("forget the stored verdict of %s: %w", project, err)
+		}
 		path := filepath.Join(workspace, gavelDir, resultsDir, project, verdictFile)
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 			return fmt.Errorf("forget the stored verdict of %s: %w", project, err)
@@ -104,6 +108,9 @@ func (Store) Forget(_ context.Context, workspace string, projects []string) erro
 
 func save(workspace string, verdict storedverdicts.Verdict) error {
 	dir := filepath.Join(workspace, gavelDir, resultsDir, verdict.Name)
+	if err := insidefolder.Check(filepath.Join(workspace, gavelDir, resultsDir), dir); err != nil {
+		return fmt.Errorf("the stored verdict: %w", err)
+	}
 	if err := os.MkdirAll(dir, dirPermission); err != nil {
 		return fmt.Errorf("create results dir: %w", err)
 	}

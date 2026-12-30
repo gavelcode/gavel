@@ -34,6 +34,9 @@ func GateWritten() Option {
 }
 
 func New(name string, pattern projectvo.TargetPattern, languages []string, gate []GateRule, plan analysisplan.Plan, opts ...Option) (Project, error) {
+	if err := checkNameIsAPath(name); err != nil {
+		return Project{}, err
+	}
 	if pattern.IsZero() {
 		return Project{}, fmt.Errorf("%w: pattern must not be empty", ErrInvalidDeclaration)
 	}
@@ -86,4 +89,17 @@ func (p Project) Key() string {
 		}
 	}
 	return strings.Trim(builder.String(), "-")
+}
+
+func checkNameIsAPath(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return nil
+	}
+	for _, part := range strings.Split(name, "/") {
+		switch strings.TrimSpace(part) {
+		case "", ".", "..":
+			return fmt.Errorf("%w: project %q: the name is the folder of its baseline, so it must be a relative path of plain names between slashes, as in \"team/app\"; empty, \".\" and \"..\" parts are not allowed", ErrInvalidDeclaration, name)
+		}
+	}
+	return nil
 }

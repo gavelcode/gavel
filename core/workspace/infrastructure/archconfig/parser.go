@@ -21,6 +21,9 @@ func ParseFile(path string) (archpolicy.Policy, error) {
 }
 
 func Parse(data []byte) (archpolicy.Policy, error) {
+	if err := yamldocument.RefuseTokens(data); err != nil {
+		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, err)
+	}
 	var dto configDTO
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)

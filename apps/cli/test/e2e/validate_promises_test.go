@@ -166,6 +166,32 @@ func TestValidatePromises(t *testing.T) {
 		assert.Equal(t, 0, harmless.ExitCode, "text that is not a marker is read: "+setupSaid(harmless))
 	})
 
+	t.Run("validate-09 it never advises to delete the baseline folder of a declared project, also when its name has a slash", func(t *testing.T) {
+		root := setupBareRepository(t)
+		declared := strings.NewReplacer("name: api", "name: team/app").Replace(setupGoToolsDeclaration)
+		init := setupRun(t, root, "init", "--from="+setupDeclarationFile(t, declared))
+		require.Equal(t, 0, init.ExitCode, setupSaid(init))
+		setupWrite(t, root, ".gavel/baseline/team/app/findings", "first-fingerprint\n")
+
+		result := setupRun(t, root, "validate")
+
+		assert.Equal(t, 0, result.ExitCode, setupSaid(result))
+		assert.Contains(t, result.Stdout, validHeadline)
+		assert.NotContains(t, result.Stdout, "is of no declared project")
+		assert.NotContains(t, result.Stdout, "delete it")
+
+		setupWrite(t, root, ".gavel/baseline/team/old/findings", "first-fingerprint\n")
+		setupWrite(t, root, ".gavel/baseline/other/findings", "first-fingerprint\n")
+		noted := setupRun(t, root, "validate")
+
+		assert.Equal(t, 0, noted.ExitCode, setupSaid(noted))
+		assert.Contains(t, noted.Stdout, ".gavel/baseline/team/old is of no declared project, so no run reads it (the declared projects are: team/app)")
+		assert.Contains(t, noted.Stdout, ".gavel/baseline/other is of no declared project")
+		assert.NotContains(t, noted.Stdout, ".gavel/baseline/team is of no declared project")
+		assert.NotContains(t, noted.Stdout, ".gavel/baseline/team/app is of no declared project")
+		assert.FileExists(t, filepath.Join(root, ".gavel", "baseline", "team", "app", "findings"))
+	})
+
 	t.Run("validate-10 a layer that matches no folder is a problem that names the layer", func(t *testing.T) {
 		root := setupValidInitialized(t)
 		setupReplace(t, root, ".gavel/architecture.yml", "internal/domain/...", "internal/domian/...")

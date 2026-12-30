@@ -236,6 +236,18 @@
 
 ### CLI
 
+- **Fixed: a project name stays inside `.gavel/`, and a Gavel token is only in
+  `server.token`.** The name of a project is the folder of its baseline and of
+  its stored verdict, so `gavel` refuses a name with an empty, `.` or `..` part
+  between slashes (`team/app` is good; `/abs`, `team//app`, `a/../b`, `team/`
+  and `..` are not), and stops before it reads or writes a folder of a project
+  that a link leads out of `.gavel/baseline` or `.gavel/results`. A token
+  written anywhere else in `gavel.yaml`, in `architecture.yml`, or in the
+  address of the server stops the reading and is never printed; the error says
+  where it goes and that it must be revoked. An answer of the server never
+  shows the token that was sent to it. An alias that nothing defines is named,
+  with the advice to write the value between quotes.
+
 - **Fixed: `gavel validate` and `gavel init` read a workspace as it is.** A
   project named `team/app` keeps its baseline in `.gavel/baseline/team/app`,
   and `validate` no longer advises to delete `team`. A `.bazelrc` that is

@@ -5,10 +5,14 @@ go_library(
     srcs = [
         "describe.go",
         "single.go",
+        "tokens.go",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/yamldocument",
     visibility = ["//visibility:public"],
-    deps = ["@in_gopkg_yaml_v3//:yaml_v3"],
+    deps = [
+        "//core/platform/domain/tokentext",
+        "@in_gopkg_yaml_v3//:yaml_v3",
+    ],
 )
 
 go_test(
@@ -16,9 +20,11 @@ go_test(
     srcs = [
         "describe_test.go",
         "single_test.go",
+        "tokens_test.go",
     ],
     deps = [
         ":yamldocument",
+        "//core/platform/domain/tokentext",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
         "@in_gopkg_yaml_v3//:yaml_v3",

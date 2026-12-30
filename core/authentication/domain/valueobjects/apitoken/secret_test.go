@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/platform/domain/tokentext"
 )
 
 const (
@@ -114,4 +115,12 @@ func TestHashAPITokenSecret(t *testing.T) {
 	h2 := apitoken.HashSecret(s)
 	assert.True(t, h1.Equal(h2))
 	assert.Equal(t, 64, len(h1.String()))
+}
+
+func TestASecretIsHiddenByTheTextThatKnowsHowATokenLooks(t *testing.T) {
+	generated, err := apitoken.NewSecretFromRandom(validSecret[len(tokentext.Prefix):])
+
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(generated.Reveal(), tokentext.Prefix))
+	assert.Equal(t, "the token "+tokentext.Hidden+" is wrong", tokentext.Text("the token "+generated.Reveal()+" is wrong").Hide())
 }

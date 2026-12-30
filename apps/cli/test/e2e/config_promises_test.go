@@ -177,11 +177,172 @@ func configPromiseAccepted(t *testing.T, repo configPromiseRepo) configPromiseDo
 	return configPromiseDocumentOf(t, result)
 }
 
+const (
+	configPromiseMistakeBody = "Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3x"
+	configPromiseMistake     = "gav_" + configPromiseMistakeBody
+	configPromiseHowToName   = `as in "team/app"`
+	writtenThere             = "a Gavel token is written there"
+)
+
+type configPromiseReader struct {
+	name string
+	args []string
+}
+
+func (reader configPromiseReader) outputs() [][]string {
+	if reader.name == "judge" || reader.name == "lint" {
+		return [][]string{nil, {"--verbose"}, {"--json"}, {"--verbose", "--json"}}
+	}
+	return [][]string{nil, {"--verbose"}}
+}
+
+func configPromiseReaders() []configPromiseReader {
+	return []configPromiseReader{
+		{name: "config", args: []string{"config"}},
+		{name: "validate", args: []string{"validate"}},
+		{name: "projects", args: []string{"projects"}},
+		{name: "judge", args: []string{"judge", "--dry-run", "--commit=c1", "--branch=main"}},
+		{name: "lint", args: []string{"lint", "--no-baseline-update", "--commit=c1", "--branch=main", "--target-file=internal/domain/domain.go"}},
+	}
+}
+
+func configPromiseLinkedTree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	found := map[string]string{}
+	require.NoError(t, filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		switch {
+		case entry.Type()&os.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			found[relative] = "-> " + target
+			return err
+		case entry.IsDir():
+			found[relative+"/"] = "dir"
+		default:
+			data, err := os.ReadFile(path)
+			found[relative] = string(data)
+			return err
+		}
+		return nil
+	}))
+	return found
+}
+
+func configPromiseSaid(result gavelResult) string {
+	return result.Stdout + result.Stderr
+}
+
+func configPromiseQuoted(t *testing.T, name string) string {
+	t.Helper()
+	quoted, err := json.Marshal(name)
+	require.NoError(t, err)
+	return string(quoted)
+}
+
+func configPromiseDeclaring(t *testing.T, name string) string {
+	t.Helper()
+	return strings.Replace(configPromiseHeader, "- name: a\n", "- name: "+configPromiseQuoted(t, name)+"\n", 1)
+}
+
 func withGate(gate string) string {
 	return configPromiseHeader + "    quality_gate:\n" + gate
 }
 
 func TestConfigPromises(t *testing.T) {
+	t.Run("config-01 the server token is never printed, also when a broken file or a wrong argument quotes it", func(t *testing.T) {
+		withServer := func(lines string) string {
+			return strings.Replace(configPromiseHeader, "projects:", lines+"projects:", 1)
+		}
+		cases := map[string]struct {
+			yaml   string
+			args   []string
+			wanted string
+		}{
+			"written as a key":               {yaml: configPromiseHeader + "    " + configPromiseMistake + ": x\n", wanted: writtenThere},
+			"written as a key of the server": {yaml: withServer("server:\n  url: https://host.example\n  " + configPromiseMistake + ": x\n"), wanted: writtenThere},
+			"as the address in the file":     {yaml: withServer("server:\n  url: " + configPromiseMistake + "\n"), wanted: writtenThere},
+			"as --server":                    {yaml: configPromiseHeader, args: []string{"--server=" + configPromiseMistake}, wanted: "a Gavel token is written in the address"},
+			"as --server after a scheme":     {yaml: configPromiseHeader, args: []string{"--server=https://" + configPromiseMistake + "@host.example"}, wanted: "a Gavel token is written in the address"},
+			"as --server in a path":          {yaml: configPromiseHeader, args: []string{"--server=https://host.example/" + configPromiseMistake}, wanted: "a Gavel token is written in the address"},
+			"as a value of the wrong kind":   {yaml: strings.Replace(configPromiseHeader, "pattern: //app/...", "pattern: ["+configPromiseMistake+"]", 1), wanted: writtenThere},
+			"as the name of a tool":          {yaml: strings.Replace(configPromiseHeader, "golangci-lint", configPromiseMistake, 1), wanted: writtenThere},
+			"as an alias in a value":         {yaml: strings.Replace(configPromiseHeader, "name: demo", "name: *"+configPromiseMistake, 1), wanted: writtenThere},
+			"as an alias in the address":     {yaml: withServer("server:\n  url: *" + configPromiseMistake + "\n"), wanted: writtenThere},
+			"as an alias in a key":           {yaml: configPromiseHeader + "    *" + configPromiseMistake + ": x\n", wanted: writtenThere},
+			"as an alias in --server":        {yaml: configPromiseHeader, args: []string{"--server=*" + configPromiseMistake}, wanted: "a Gavel token is written in the address"},
+			"in a comment":                   {yaml: configPromiseHeader + "# " + configPromiseMistake + "\n", wanted: writtenThere},
+		}
+		for name, scenario := range cases {
+			repo := newConfigPromiseRepo(t, scenario.yaml)
+			for _, reader := range configPromiseReaders() {
+				if reader.name == "validate" && len(scenario.args) > 0 {
+					continue
+				}
+				for _, extra := range reader.outputs() {
+					args := append(append(append([]string{}, reader.args...), scenario.args...), extra...)
+					result := repo.run(t, nil, args...)
+
+					label := name + ": gavel " + strings.Join(args, " ")
+					assert.NotContains(t, result.Stdout, configPromiseMistakeBody, label+" (stdout)")
+					assert.NotContains(t, result.Stderr, configPromiseMistakeBody, label+" (stderr)")
+					assert.NotContains(t, result.Stdout, configPromiseMistake, label+" (stdout)")
+					assert.NotContains(t, result.Stderr, configPromiseMistake, label+" (stderr)")
+					if scenario.wanted != "" && reader.name != "judge" && reader.name != "lint" {
+						assert.Contains(t, configPromiseSaid(result), scenario.wanted, label)
+					}
+				}
+			}
+		}
+	})
+
+	t.Run("config-01 a token written in architecture.yml stops the reading and is never printed", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, configPromiseHeaderWithArchtest)
+		repo.write(t, ".gavel/architecture.yml", configPromiseArchitecture)
+		require.Empty(t, configPromiseAccepted(t, repo).ArchitectureError)
+
+		for name, architecture := range map[string]string{
+			"as a denied layer":      strings.Replace(configPromiseArchitecture, "deny: [infrastructure]", "deny: ["+configPromiseMistake+"]", 1),
+			"as the name of a rule":  strings.Replace(configPromiseArchitecture, "domain-imports-nothing", configPromiseMistake, 1),
+			"as the name of a layer": strings.ReplaceAll(configPromiseArchitecture, "infrastructure", configPromiseMistake),
+			"in a comment":           configPromiseArchitecture + "# " + configPromiseMistake + "\n",
+			"in what ddd reads":      configPromiseArchitecture + "ddd:\n  anything: " + configPromiseMistake + "\n",
+		} {
+			repo.write(t, ".gavel/architecture.yml", architecture)
+			assert.Contains(t, configPromiseAccepted(t, repo).ArchitectureError, writtenThere, name)
+			for _, reader := range configPromiseReaders() {
+				for _, extra := range reader.outputs() {
+					args := append(append([]string{}, reader.args...), extra...)
+					said := configPromiseSaid(repo.run(t, nil, args...))
+					assert.NotContains(t, said, configPromiseMistakeBody, name+": gavel "+strings.Join(args, " "))
+				}
+			}
+		}
+	})
+
+	t.Run("config-01 the key that is refused is still named when it is not a token, and a good file prints no token", func(t *testing.T) {
+		misspelled := newConfigPromiseRepo(t, configPromiseHeader+"    qualty_gate: {}\n")
+		configPromiseRefused(t, misspelled, `the key "qualty_gate" is not one this file knows`)
+
+		alias := newConfigPromiseRepo(t, strings.Replace(configPromiseHeader, "name: demo", "name: *nobody", 1))
+		configPromiseRefused(t, alias, "the alias *nobody is not defined anywhere", "a value that starts with * is an alias and must go between quotes")
+
+		project := newConfigPromiseRepo(t, strings.Replace(configPromiseHeader, "name: a\n", "name: gav_api\n", 1))
+		assert.Equal(t, "gav_api", configPromiseProjectNamed(t, configPromiseAccepted(t, project), "gav_api").Name)
+
+		good := newConfigPromiseRepo(t, strings.Replace(configPromiseHeader, "projects:", "server:\n  url: https://host.example\n  token: "+configPromiseMistake+"\nprojects:", 1))
+		for _, args := range [][]string{{"config"}, {"projects"}, {"config", "--verbose"}, {"config", "--token=" + configPromiseMistake}} {
+			result := good.run(t, []string{"GAVEL_TOKEN=" + configPromiseMistake}, args...)
+			assert.Equal(t, 0, result.ExitCode, strings.Join(args, " ")+"\n"+configPromiseSaid(result))
+			assert.NotContains(t, configPromiseSaid(result), configPromiseMistakeBody, strings.Join(args, " "))
+		}
+	})
+
 	t.Run("config-02 a misspelled key is refused and named", func(t *testing.T) {
 		good := newConfigPromiseRepo(t, withGate("      findings: {max_error: 1}\n"))
 		configPromiseAccepted(t, good)
@@ -331,6 +492,146 @@ projects:
 		distinct := strings.Replace(repo.read(t, ".gavel/gavel.yaml"), "name: my-app", "name: other-app", 1)
 		repo.write(t, ".gavel/gavel.yaml", distinct)
 		assert.Len(t, configPromiseAccepted(t, repo).Projects, 2)
+	})
+
+	t.Run("config-14 a project name never makes Gavel read or write outside .gavel", func(t *testing.T) {
+		refused := []string{"../../x", "/abs", "./team", "team//app", "a/../b", "team/", "..", "."}
+
+		for _, name := range refused {
+			for _, reader := range configPromiseReaders() {
+				root := setupInitialized(t)
+				setupReplace(t, root, ".gavel/gavel.yaml", "name: api\n", "name: "+configPromiseQuoted(t, name)+"\n")
+				setupWrite(t, root, "../keep", "outside\n")
+				outer := filepath.Dir(root)
+				before := setupTree(t, outer)
+
+				result := setupRun(t, root, reader.args...)
+
+				label := reader.name + " " + name
+				assert.Equal(t, 1, result.ExitCode, label+"\n"+configPromiseSaid(result))
+				assert.Contains(t, configPromiseSaid(result), `project "`+name+`"`, label)
+				assert.Contains(t, configPromiseSaid(result), configPromiseHowToName, label)
+				assert.Empty(t, setupChanged(before, setupTree(t, outer)), label)
+			}
+
+			declaration := filepath.Join(t.TempDir(), "declaration.yaml")
+			require.NoError(t, os.WriteFile(declaration, []byte(configPromiseDeclaring(t, name)), 0o644))
+			root := setupBareRepository(t)
+			before := setupTree(t, root)
+
+			result := setupRun(t, root, "init", "--from="+declaration)
+
+			assert.Equal(t, 1, result.ExitCode, "init --from "+name+"\n"+setupSaid(result))
+			assert.Contains(t, setupSaid(result), `project "`+name+`"`, name)
+			assert.Contains(t, setupSaid(result), configPromiseHowToName, name)
+			assert.Empty(t, setupChanged(before, setupTree(t, root)), name)
+		}
+
+		for _, name := range []string{"team/app", "a", "web app", "team/sub/app", "a.b/c..d"} {
+			repo := newConfigPromiseRepo(t, configPromiseDeclaring(t, name))
+			for _, reader := range configPromiseReaders()[:3] {
+				result := repo.run(t, nil, reader.args...)
+				assert.NotContains(t, configPromiseSaid(result), configPromiseHowToName, reader.name+" "+name)
+			}
+			assert.Equal(t, name, configPromiseProjectNamed(t, configPromiseAccepted(t, repo), name).Name)
+
+			declaration := filepath.Join(t.TempDir(), "declaration.yaml")
+			require.NoError(t, os.WriteFile(declaration, []byte(configPromiseDeclaring(t, name)), 0o644))
+			root := setupBareRepository(t)
+			result := setupRun(t, root, "init", "--from="+declaration)
+			assert.Equal(t, 0, result.ExitCode, name+"\n"+setupSaid(result))
+		}
+	})
+
+	t.Run("config-14 the name that init is answered goes through the same rule", func(t *testing.T) {
+		root := setupBareRepository(t)
+		before := setupTree(t, root)
+		terminal := setupStartTerminal(t, root, "init")
+		terminal.waitFor(t, "Identifies this workspace")
+		terminal.send(t, strings.Repeat("\x7f", len(filepath.Base(root)))+"my-shop\r")
+		terminal.waitFor(t, "A label for this project")
+		terminal.send(t, "../../x\r")
+		terminal.waitFor(t, "Bazel pattern")
+		terminal.send(t, "//...\r")
+		terminal.waitFor(t, "Languages for project 1")
+		terminal.send(t, " ")
+		terminal.send(t, "\r")
+		terminal.waitFor(t, "Add another project?")
+		terminal.send(t, "n")
+		terminal.send(t, "\r")
+
+		shown := terminal.endWithFailure(t)
+
+		assert.Contains(t, shown, `project "../../x"`)
+		assert.Contains(t, shown, configPromiseHowToName)
+		assert.Empty(t, setupChanged(before, setupTree(t, root)))
+	})
+
+	t.Run("config-14 a folder of a project that a link leads to outside is neither read nor written", func(t *testing.T) {
+		readers := [][]string{{"projects"}, {"validate"}, {"judge", "--dry-run", "--commit=c1", "--branch=main"}, {"lint", "--no-baseline-update", "--commit=c1", "--branch=main", "--target-file=internal/domain/domain.go"}}
+		scene := func(t *testing.T, name string) (root, outside string) {
+			root = setupInitialized(t)
+			if name != "api" {
+				setupReplace(t, root, ".gavel/gavel.yaml", "name: api\n", "name: "+name+"\n")
+			}
+			outside = filepath.Join(filepath.Dir(root), "outside")
+			require.NoError(t, os.MkdirAll(outside, 0o755))
+			setupWrite(t, root, "../outside/findings", "mine\n")
+			setupWrite(t, root, "../outside/precious", "keep\n")
+			return root, outside
+		}
+
+		for _, reader := range readers {
+			root, outside := scene(t, "api")
+			require.NoError(t, os.MkdirAll(filepath.Join(root, ".gavel", "baseline"), 0o755))
+			require.NoError(t, os.Symlink(outside, filepath.Join(root, ".gavel", "baseline", "api")))
+			before := configPromiseLinkedTree(t, filepath.Dir(root))
+
+			result := setupRun(t, root, reader...)
+
+			assert.NotEqual(t, 0, result.ExitCode, strings.Join(reader, " "))
+			assert.Contains(t, configPromiseSaid(result), filepath.Join(".gavel", "baseline", "api"), strings.Join(reader, " "))
+			assert.Contains(t, configPromiseSaid(result), "outside", strings.Join(reader, " "))
+			assert.Empty(t, setupChanged(before, configPromiseLinkedTree(t, filepath.Dir(root))), strings.Join(reader, " "))
+		}
+
+		for _, reader := range readers {
+			root, _ := scene(t, "up/x")
+			require.NoError(t, os.MkdirAll(filepath.Join(root, ".gavel", "baseline"), 0o755))
+			require.NoError(t, os.MkdirAll(filepath.Join(root, ".gavel", "results"), 0o755))
+			require.NoError(t, os.Symlink("../..", filepath.Join(root, ".gavel", "baseline", "up")))
+			require.NoError(t, os.Symlink("../..", filepath.Join(root, ".gavel", "results", "up")))
+			before := configPromiseLinkedTree(t, filepath.Dir(root))
+
+			result := setupRun(t, root, reader...)
+
+			assert.NotEqual(t, 0, result.ExitCode, strings.Join(reader, " "))
+			assert.Contains(t, configPromiseSaid(result), filepath.Join(".gavel", "baseline", "up"), strings.Join(reader, " "))
+			assert.Empty(t, setupChanged(before, configPromiseLinkedTree(t, filepath.Dir(root))), strings.Join(reader, " "))
+		}
+	})
+
+	t.Run("config-14 a gavel folder or a baseline folder that is a link itself still works", func(t *testing.T) {
+		for name, link := range map[string]func(t *testing.T, root, real string){
+			"the gavel folder": func(t *testing.T, root, real string) {
+				require.NoError(t, os.Rename(filepath.Join(root, ".gavel"), real))
+				require.NoError(t, os.Symlink(real, filepath.Join(root, ".gavel")))
+			},
+			"the baseline folder": func(t *testing.T, root, real string) {
+				require.NoError(t, os.MkdirAll(filepath.Join(real, "api"), 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(real, "api", "findings"), []byte("fp1\n"), 0o644))
+				require.NoError(t, os.MkdirAll(filepath.Join(root, ".gavel"), 0o755))
+				require.NoError(t, os.Symlink(real, filepath.Join(root, ".gavel", "baseline")))
+			},
+		} {
+			root := setupInitialized(t)
+			link(t, root, filepath.Join(t.TempDir(), "kept-elsewhere"))
+
+			projects := setupRun(t, root, "projects")
+
+			assert.Equal(t, 0, projects.ExitCode, name+"\n"+configPromiseSaid(projects))
+			assert.Equal(t, 0, setupRun(t, root, "validate").ExitCode, name)
+		}
 	})
 
 	t.Run("config-15 and config-16 a server address with a user or a password is refused and never printed", func(t *testing.T) {

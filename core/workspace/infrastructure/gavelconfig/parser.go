@@ -30,6 +30,9 @@ func ParseFile(path string) (declaration.Declaration, error) {
 }
 
 func Parse(data []byte) (declaration.Declaration, error) {
+	if err := yamldocument.RefuseTokens(data, "server.token"); err != nil {
+		return declaration.Declaration{}, fmt.Errorf("%w: %w", loaddeclaration.ErrInvalidDeclaration, err)
+	}
 	var dto configDTO
 	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
 	decoder.KnownFields(true)

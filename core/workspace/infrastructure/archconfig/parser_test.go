@@ -326,3 +326,20 @@ func TestParseAnEmptyFileIsAnEmptyFile(t *testing.T) {
 	require.ErrorIs(t, err, archconfig.ErrParseConfig)
 	assert.Contains(t, err.Error(), "the file is empty")
 }
+
+func TestParseRefusesATokenWrittenAnywhere(t *testing.T) {
+	const written = "gav_Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3x"
+	for name, text := range map[string]string{
+		"a layer":     "layers:\n  " + written + ": [\"a/...\"]\nrules: []\n",
+		"a rule name": "layers:\n  domain: [\"a/...\"]\nrules:\n  - name: " + written + "\n    source: domain\n    deny: [domain]\n",
+		"a denied":    "layers:\n  domain: [\"a/...\"]\nrules:\n  - name: r\n    source: domain\n    deny: [" + written + "]\n",
+		"a comment":   "# " + written + "\nlayers:\n  domain: [\"a/...\"]\n",
+	} {
+		_, err := archconfig.Parse([]byte(text))
+
+		require.Error(t, err, name)
+		require.ErrorIs(t, err, archconfig.ErrParseConfig, name)
+		assert.NotContains(t, err.Error(), "Ab3Ab3", name)
+		assert.Contains(t, err.Error(), "GAVEL_TOKEN", name)
+	}
+}

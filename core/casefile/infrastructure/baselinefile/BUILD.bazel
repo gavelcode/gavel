@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_test(
     name = "baselinefile_test",
     srcs = [
+        "links_test.go",
         "origins_test.go",
         "repository_test.go",
     ],
@@ -43,6 +44,7 @@ go_library(
         "//core/casefile/domain/valueobjects/standing",
         "//core/casefile/infrastructure/memory",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/platform/infrastructure/insidefolder",
         "//core/project/application/getpolicy",
         "//core/project/domain/valueobjects",
     ],

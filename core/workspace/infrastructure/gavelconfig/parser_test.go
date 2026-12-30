@@ -3,6 +3,7 @@ package gavelconfig_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/bazelbuild/rules_go/go/runfiles"
@@ -623,4 +624,33 @@ func TestParse_AProjectWithoutToolingIsDeclaredAndHasNoTools(t *testing.T) {
 	projects := declared.Projects().List()
 	require.Len(t, projects, 1)
 	assert.Empty(t, projects[0].Plan().Selection())
+}
+
+const writtenInTheFile = "gav_Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3x"
+
+func TestParseRefusesATokenWrittenAnywhereButInTheTokenOfTheServer(t *testing.T) {
+	declare := func(server, extra string) string {
+		return "name: shop\n" + server + "projects:\n  - name: api\n    pattern: //...\n    tooling:\n      go: [golangci-lint]\n" + extra
+	}
+	good := declare("server:\n  url: https://gavel.example\n  token: "+writtenInTheFile+"\n", "")
+	_, err := gavelconfig.Parse([]byte(good))
+	require.NoError(t, err)
+
+	for name, text := range map[string]string{
+		"a key":          declare("", "    "+writtenInTheFile+": x\n"),
+		"the address":    declare("server:\n  url: "+writtenInTheFile+"\n", ""),
+		"a branch":       "default_branch: " + writtenInTheFile + "\n" + declare("", ""),
+		"a pattern":      strings.Replace(declare("", ""), "//...", "//"+writtenInTheFile+"/...", 1),
+		"a bazel config": "bazel_config: [" + writtenInTheFile + "]\n" + declare("", ""),
+		"a tool":         strings.Replace(declare("", ""), "golangci-lint", writtenInTheFile, 1),
+		"an alias":       strings.Replace(declare("", ""), "name: shop", "name: *"+writtenInTheFile, 1),
+		"a comment":      declare("", "# "+writtenInTheFile+"\n"),
+	} {
+		_, err := gavelconfig.Parse([]byte(text))
+
+		require.Error(t, err, name)
+		require.ErrorIs(t, err, loaddeclaration.ErrInvalidDeclaration, name)
+		assert.NotContains(t, err.Error(), "Ab3Ab3", name)
+		assert.Contains(t, err.Error(), "server.token", name)
+	}
 }

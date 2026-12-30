@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+go_library(
+    name = "promises_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/usegavel/gavel/tools/promises/cmd/promises",
+    visibility = ["//visibility:private"],
+    deps = ["//tools/promises"],
+)
+
+go_binary(
+    name = "promises",
+    embed = [":promises_lib"],
+    visibility = ["//visibility:public"],
+)

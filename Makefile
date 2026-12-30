@@ -10,7 +10,7 @@ V1_BUNDLE := /tmp/gavel-openapi-bundled.yaml
 
 CATALOG_DST := core/platform/infrastructure/bazel/catalog/catalog.yaml
 
-.PHONY: openapi-bundle openapi-gen openapi-gen-ts openapi-check clispec-gen clispec-check catalog-sync catalog-check baseline-check context-map-gen context-map-check context-map-code e2e e2e-web e2e-server e2e-cli release
+.PHONY: openapi-bundle openapi-gen openapi-gen-ts openapi-check clispec-gen clispec-check catalog-sync catalog-check baseline-check context-map-gen context-map-check context-map-code promises-list promises-kept promises-proven e2e e2e-web e2e-server e2e-cli release
 
 openapi-bundle:
 	cd apps/web && npx redocly bundle ../../$(V1_SPEC) -o $(V1_BUNDLE)
@@ -60,6 +60,18 @@ context-map-check:
 
 context-map-code:
 	cd tools && go run ./contextmap/cmd/contextmap code ..
+
+BASE ?= origin/main
+RESULTS ?=
+
+promises-list:
+	cd tools && go run ./promises/cmd/promises list ..
+
+promises-kept:
+	cd tools && go run ./promises/cmd/promises kept .. $(BASE)
+
+promises-proven:
+	cd tools && go run ./promises/cmd/promises proven .. $(abspath $(RESULTS))
 
 e2e: e2e-cli e2e-server e2e-web
 

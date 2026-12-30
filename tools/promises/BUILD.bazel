@@ -1,0 +1,35 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "promises",
+    srcs = [
+        "decode.go",
+        "files.go",
+        "kept.go",
+        "list.go",
+        "load.go",
+        "promises.go",
+        "proven.go",
+        "results.go",
+        "run.go",
+    ],
+    importpath = "github.com/usegavel/gavel/tools/promises",
+    visibility = ["//visibility:public"],
+    deps = ["@in_gopkg_yaml_v3//:yaml_v3"],
+)
+
+go_test(
+    name = "promises_test",
+    srcs = [
+        "kept_test.go",
+        "list_test.go",
+        "proven_test.go",
+        "repository_test.go",
+        "run_test.go",
+    ],
+    deps = [
+        ":promises",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

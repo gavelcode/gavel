@@ -47,6 +47,18 @@ func (s *Registrar) Register(ctx context.Context, request declaredworkspace.Requ
 	return workspaceOf(opened.View), nil
 }
 
+func (s *Registrar) Declared(ctx context.Context, request declaredworkspace.Request) ([]string, error) {
+	query, err := openworkspace.NewQuery(request.Workspace, openworkspace.WithConfigPath(request.ConfigPath))
+	if err != nil {
+		return nil, gavelspaceError{cause: err}
+	}
+	names, err := s.open.Declared(ctx, query)
+	if err != nil {
+		return nil, gavelspaceError{cause: err}
+	}
+	return names, nil
+}
+
 func workspaceOf(view loaddeclaration.WorkspaceView) declaredworkspace.Workspace {
 	projects := make([]declaredworkspace.Project, 0, len(view.Projects))
 	detectsCycles := view.ArchPolicy != nil && view.ArchPolicy.DetectCycles

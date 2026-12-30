@@ -38,12 +38,24 @@ func (f *fakePublisher) UpsertComment(_ context.Context, prNumber int, report re
 }
 
 type fakeVerdicts struct {
-	loaded storedverdicts.Loaded
-	err    error
-	asked  string
+	loaded     storedverdicts.Loaded
+	err        error
+	asked      string
+	unfinished []storedverdicts.Unfinished
+	markedErr  error
 }
 
 func (f *fakeVerdicts) Forget(context.Context, string, []string) error { return nil }
+
+func (f *fakeVerdicts) Leave(context.Context, string, []storedverdicts.Unfinished) error { return nil }
+
+func (f *fakeVerdicts) Finish(context.Context, string, []storedverdicts.Unfinished) error {
+	return nil
+}
+
+func (f *fakeVerdicts) Unfinished(context.Context, string) ([]storedverdicts.Unfinished, error) {
+	return f.unfinished, f.markedErr
+}
 
 func (f *fakeVerdicts) Save(context.Context, string, []storedverdicts.Verdict) error { return nil }
 
@@ -461,4 +473,48 @@ func TestHandler_WhetherTheRunWasComparedIsWhatTheStoredVerdictSaysNotWhatItsDel
 	assert.False(t, project.Compared)
 	assert.Equal(t, 2, project.New)
 	assert.Zero(t, project.Fixed)
+}
+
+func TestHandler_ARunThatDidNotFinishStopsTheReportAndSaysWhichOneAndWhatToDo(t *testing.T) {
+	cases := map[string]struct {
+		unfinished []storedverdicts.Unfinished
+		options    []reportchecks.CommandOption
+		stopped    bool
+	}{
+		"a project, without --project":                     {unfinished: []storedverdicts.Unfinished{{Project: "core", StartedAt: morning}}, stopped: true},
+		"the project of --project":                         {unfinished: []storedverdicts.Unfinished{{Project: "core"}}, options: []reportchecks.CommandOption{reportchecks.WithProject("core")}, stopped: true},
+		"another project than the one of --project":        {unfinished: []storedverdicts.Unfinished{{Project: "web"}}, options: []reportchecks.CommandOption{reportchecks.WithProject("core")}},
+		"a run of unknown projects, without --project":     {unfinished: []storedverdicts.Unfinished{{}}, stopped: true},
+		"a full run of unknown projects with --project":    {unfinished: []storedverdicts.Unfinished{{Full: true}}, options: []reportchecks.CommandOption{reportchecks.WithProject("core")}, stopped: true},
+		"a partial run of unknown projects with --project": {unfinished: []storedverdicts.Unfinished{{}}, options: []reportchecks.CommandOption{reportchecks.WithProject("core")}},
+	}
+	for name, given := range cases {
+		t.Run(name, func(t *testing.T) {
+			setup := newFixture(passed("core", "c1"), passed("web", "c1"))
+			setup.verdicts.unfinished = given.unfinished
+
+			_, err := setup.run(t, given.options...)
+
+			if !given.stopped {
+				require.NoError(t, err)
+				assert.Equal(t, []string{"publish"}, setup.publisher.calls)
+				return
+			}
+			var unfinished reportchecks.UnfinishedRunError
+			require.ErrorAs(t, err, &unfinished)
+			assert.Contains(t, err.Error(), "did not finish")
+			assert.Contains(t, err.Error(), "run `gavel judge` again")
+			assert.Empty(t, setup.publisher.calls)
+		})
+	}
+}
+
+func TestHandler_AReportThatCannotTellWhetherARunFinishedStops(t *testing.T) {
+	setup := newFixture(passed("core", "c1"))
+	setup.verdicts.markedErr = errors.New("permission denied")
+
+	_, err := setup.run(t)
+
+	require.ErrorContains(t, err, "permission denied")
+	assert.Empty(t, setup.publisher.calls)
 }

@@ -8,6 +8,7 @@ go_library(
         "deps.go",
         "flags.gen.go",
         "judge.go",
+        "refusal.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge",
     deps = [
@@ -27,6 +28,7 @@ go_test(
         "coverage_options_test.go",
         "judge_test.go",
         "stale_coverage_test.go",
+        "unfinished_test.go",
     ],
     deps = [
         ":judge",

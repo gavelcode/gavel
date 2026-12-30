@@ -24,6 +24,13 @@ func NewHandler(verdicts storedverdicts.Verdicts, publisher Publisher) *Handler 
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (Result, error) {
+	unfinished, err := h.verdicts.Unfinished(ctx, cmd.Workspace())
+	if err != nil {
+		return Result{}, fmt.Errorf("look for runs that did not finish: %w", err)
+	}
+	if blocking := Blocking(unfinished, cmd.Project()); len(blocking) > 0 {
+		return Result{}, UnfinishedRunError{Runs: blocking}
+	}
 	loaded, err := h.verdicts.Load(ctx, cmd.Workspace())
 	if errors.Is(err, storedverdicts.ErrNoResults) && len(loaded.Unreadable) == 0 {
 		return Result{}, ErrNothingToReport

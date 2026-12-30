@@ -243,6 +243,16 @@
 
 ### CLI
 
+- **Fixed: after a `gavel judge` that did not finish, `gavel report` publishes
+  nothing.** Before it reads anything, a `gavel judge` that would store a
+  verdict leaves a mark in `.gavel/results/` for each project it judges (or one
+  that says it did not know which), and takes it away only when it has stored its
+  verdicts. While a mark is there, `gavel report` exits 1 and says that a judge
+  did not finish and to run it again; with `--project`, only the mark of that
+  project counts, or that of a run of every project that could not read
+  `gavel.yaml`. The earlier verdict of a project the run judges is deleted at
+  the start; no other is. A run killed halfway works the same. `gavel lint`,
+  `--dry-run` and `--target-file` leave no mark.
 - **Fixed: a `gavel lint` that passes never adds a finding to the baseline.**
   It runs no test, and it now says so with a `tests` ruling that is `NOT
   EVALUATED` (in the text, the JSON, the MCP tools and the draft

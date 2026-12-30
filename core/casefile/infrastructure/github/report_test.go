@@ -430,6 +430,18 @@ type storedAsItWasJudged struct{ loaded []storedverdicts.Verdict }
 
 func (storedAsItWasJudged) Forget(context.Context, string, []string) error { return nil }
 
+func (storedAsItWasJudged) Leave(context.Context, string, []storedverdicts.Unfinished) error {
+	return nil
+}
+
+func (storedAsItWasJudged) Finish(context.Context, string, []storedverdicts.Unfinished) error {
+	return nil
+}
+
+func (storedAsItWasJudged) Unfinished(context.Context, string) ([]storedverdicts.Unfinished, error) {
+	return nil, nil
+}
+
 func (storedAsItWasJudged) Save(context.Context, string, []storedverdicts.Verdict) error { return nil }
 
 func (stored storedAsItWasJudged) Load(context.Context, string) (storedverdicts.Loaded, error) {

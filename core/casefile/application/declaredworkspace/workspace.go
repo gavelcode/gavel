@@ -4,6 +4,7 @@ import "context"
 
 type Registrar interface {
 	Register(ctx context.Context, request Request) (Workspace, error)
+	Declared(ctx context.Context, request Request) ([]string, error)
 }
 
 type Request struct {

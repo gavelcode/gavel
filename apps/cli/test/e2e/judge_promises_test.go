@@ -191,9 +191,23 @@ func judgeTreeOf(t *testing.T, root string) map[string]string {
 	return files
 }
 
+func withoutResults(tree map[string]string) map[string]string {
+	kept := map[string]string{}
+	for path, content := range tree {
+		if !strings.HasPrefix(path, "results") {
+			kept[path] = content
+		}
+	}
+	return kept
+}
+
 func judgeNothingIn(t *testing.T, workspace string, folders ...string) {
 	t.Helper()
 	for _, folder := range folders {
+		if folder == "results" {
+			assert.Empty(t, keysOf(storedVerdictsOf(t, workspace)), "a verdict was written in .gavel/results")
+			continue
+		}
 		_, err := os.Stat(filepath.Join(workspace, ".gavel", folder))
 		assert.ErrorIs(t, err, os.ErrNotExist, ".gavel/%s was written", folder)
 	}
@@ -682,7 +696,7 @@ func TestJudgePromises(t *testing.T) {
 		assert.ErrorIs(t, statErr, os.ErrNotExist)
 		later := startFakeGitHub(t)
 		reported := runGavelWithEnvironment(t, workspace, reportEnvironment(later), "report", "--github-token=secret", "--repo=octo/repo", "--commit=c1")
-		assert.Contains(t, reported.Stdout+reported.Stderr, "nothing to report")
+		assert.Contains(t, reported.Stdout+reported.Stderr, "did not finish")
 		assert.Empty(t, later.requests, "nothing was sent to GitHub")
 	})
 
@@ -706,7 +720,7 @@ func TestJudgePromises(t *testing.T) {
 			assert.NotContains(t, result.Stdout, "VERDICT", name)
 		}
 		judgeNothingIn(t, workspace, "baseline", "results")
-		assert.Equal(t, gavelBefore, judgeTreeOf(t, filepath.Join(workspace, ".gavel")))
+		assert.Equal(t, withoutResults(gavelBefore), withoutResults(judgeTreeOf(t, filepath.Join(workspace, ".gavel"))))
 
 		control := runGavelWithoutTheEnvironmentOfCI(t, workspace, "judge", "--config="+config, "--commit=c1", "--branch=main")
 		assert.Equal(t, 0, control.ExitCode, "stdout: %s\nstderr: %s", control.Stdout, control.Stderr)

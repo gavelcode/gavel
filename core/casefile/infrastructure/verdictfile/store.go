@@ -24,6 +24,10 @@ const (
 	gavelDir    = ".gavel"
 	resultsDir  = "results"
 	verdictFile = "verdict.json"
+
+	markFile            = "unfinished"
+	notKnownFullFile    = ".unfinished-not-known-full"
+	notKnownPartialFile = ".unfinished-not-known-partial"
 )
 
 type Store struct{}
@@ -106,6 +110,103 @@ func (Store) Forget(_ context.Context, workspace string, projects []string) erro
 	return nil
 }
 
+func (Store) Leave(_ context.Context, workspace string, runs []storedverdicts.Unfinished) error {
+	for _, run := range runs {
+		path, err := markPath(workspace, run)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(path), dirPermission); err != nil {
+			return fmt.Errorf("mark %s as not finished: %w", describe(run), err)
+		}
+		stamp := run.StartedAt.UTC().Format(time.RFC3339)
+		if err := os.WriteFile(path, []byte(stamp+"\n"), filePermission); err != nil {
+			return fmt.Errorf("mark %s as not finished: %w", describe(run), err)
+		}
+	}
+	return nil
+}
+
+func (Store) Finish(_ context.Context, workspace string, runs []storedverdicts.Unfinished) error {
+	for _, run := range runs {
+		path, err := markPath(workspace, run)
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+			return fmt.Errorf("take away the mark of %s: %w", describe(run), err)
+		}
+	}
+	return nil
+}
+
+func (Store) Unfinished(_ context.Context, workspace string) ([]storedverdicts.Unfinished, error) {
+	root := filepath.Join(workspace, gavelDir, resultsDir)
+	var found []storedverdicts.Unfinished
+	walkErr := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			if errors.Is(walkErr, fs.ErrNotExist) && path == root {
+				return filepath.SkipAll
+			}
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		run, marked := markAt(root, path, entry.Name())
+		if !marked {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return fmt.Errorf("read the mark %s: %w", path, err)
+		}
+		if started, err := time.Parse(time.RFC3339, strings.TrimSpace(string(data))); err == nil {
+			run.StartedAt = started
+		}
+		found = append(found, run)
+		return nil
+	})
+	if walkErr != nil {
+		return nil, fmt.Errorf("look for runs that did not finish: %w", walkErr)
+	}
+	return found, nil
+}
+
+func markAt(root, path, name string) (storedverdicts.Unfinished, bool) {
+	switch {
+	case filepath.Dir(path) == root && name == notKnownFullFile:
+		return storedverdicts.Unfinished{Full: true}, true
+	case filepath.Dir(path) == root && name == notKnownPartialFile:
+		return storedverdicts.Unfinished{}, true
+	case name == markFile && filepath.Dir(path) != root:
+		return storedverdicts.Unfinished{Project: projectOf(root, path)}, true
+	}
+	return storedverdicts.Unfinished{}, false
+}
+
+func markPath(workspace string, run storedverdicts.Unfinished) (string, error) {
+	root := filepath.Join(workspace, gavelDir, resultsDir)
+	switch {
+	case run.NotKnown() && run.Full:
+		return filepath.Join(root, notKnownFullFile), nil
+	case run.NotKnown():
+		return filepath.Join(root, notKnownPartialFile), nil
+	}
+	folder := filepath.Join(root, run.Project)
+	if err := insidefolder.Check(root, folder); err != nil {
+		return "", fmt.Errorf("mark %s as not finished: %w", describe(run), err)
+	}
+	return filepath.Join(folder, markFile), nil
+}
+
+func describe(run storedverdicts.Unfinished) string {
+	if run.NotKnown() {
+		return "a run that did not know its projects"
+	}
+	return run.Project
+}
+
 func save(workspace string, verdict storedverdicts.Verdict) error {
 	dir := filepath.Join(workspace, gavelDir, resultsDir, verdict.Name)
 	if err := insidefolder.Check(filepath.Join(workspace, gavelDir, resultsDir), dir); err != nil {
@@ -143,7 +244,7 @@ func contentOf(verdict storedverdicts.Verdict) verdictContent {
 		content.Notes = append(content.Notes, noteFile(note))
 	}
 	if !verdict.StartedAt.IsZero() {
-		content.StartedAt = verdict.StartedAt.UTC().Format(time.RFC3339)
+		content.StartedAt = verdict.StartedAt.UTC().Format(time.RFC3339Nano)
 	}
 	for _, finding := range verdict.Findings {
 		content.Findings = append(content.Findings, findingFile(finding))

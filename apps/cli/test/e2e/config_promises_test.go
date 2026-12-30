@@ -1,0 +1,578 @@
+//go:build e2e
+
+package e2e_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const configPromiseCommandLimit = 30 * time.Second
+
+const configPromiseHeader = `name: demo
+projects:
+  - name: a
+    pattern: //app/...
+    tooling:
+      go: [golangci-lint]
+`
+
+const configPromiseHeaderWithArchtest = `name: demo
+projects:
+  - name: a
+    pattern: //app/...
+    tooling:
+      go: [golangci-lint, archtest]
+`
+
+const configPromiseArchitecture = `layers:
+  domain: ["internal/domain/..."]
+  infrastructure: ["internal/infrastructure/..."]
+rules:
+  - name: domain-imports-nothing
+    source: domain
+    deny: [infrastructure]
+`
+
+type configPromiseRule struct {
+	Subtype    string             `json:"subtype"`
+	Strategy   string             `json:"strategy"`
+	Thresholds map[string]float64 `json:"thresholds"`
+}
+
+type configPromiseProject struct {
+	Name        string   `json:"name"`
+	Pattern     string   `json:"pattern"`
+	Languages   []string `json:"languages"`
+	QualityGate struct {
+		Rules []configPromiseRule `json:"rules"`
+	} `json:"quality_gate"`
+}
+
+type configPromiseDocument struct {
+	ConfigPath        string                 `json:"config_path"`
+	Gavelspace        string                 `json:"gavelspace"`
+	Server            string                 `json:"server"`
+	Unjudgeable       []string               `json:"unjudgeable_projects"`
+	ArchitectureStops string                 `json:"architecture_stops"`
+	ArchitectureError string                 `json:"architecture_error"`
+	Projects          []configPromiseProject `json:"projects"`
+}
+
+func (project configPromiseProject) rule(subtype string) (configPromiseRule, bool) {
+	for _, rule := range project.QualityGate.Rules {
+		if rule.Subtype == subtype {
+			return rule, true
+		}
+	}
+	return configPromiseRule{}, false
+}
+
+type configPromiseRepo struct {
+	dir string
+}
+
+func newConfigPromiseRepo(t *testing.T, gavelYAML string) configPromiseRepo {
+	t.Helper()
+	repo := configPromiseRepo{dir: t.TempDir()}
+	repo.write(t, "MODULE.bazel", "")
+	repo.write(t, "internal/domain/domain.go", "package domain\n")
+	repo.write(t, "internal/infrastructure/infrastructure.go", "package infrastructure\n")
+	repo.write(t, ".gavel/gavel.yaml", gavelYAML)
+	return repo
+}
+
+func (repo configPromiseRepo) write(t *testing.T, relative, content string) {
+	t.Helper()
+	path := filepath.Join(repo.dir, relative)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+}
+
+func (repo configPromiseRepo) read(t *testing.T, relative string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(repo.dir, relative))
+	require.NoError(t, err)
+	return string(data)
+}
+
+func (repo configPromiseRepo) run(t *testing.T, env []string, args ...string) gavelResult {
+	t.Helper()
+	return runConfigPromiseGavel(t, repo.dir, repo.dir, env, args...)
+}
+
+func runConfigPromiseGavel(t *testing.T, dir, workspace string, env []string, args ...string) gavelResult {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), configPromiseCommandLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, gavelBinary(t), args...)
+	cmd.Dir = dir
+	for _, variable := range os.Environ() {
+		if !strings.HasPrefix(variable, "GAVEL_") && !strings.HasPrefix(variable, "BUILD_WORKSPACE_DIRECTORY=") {
+			cmd.Env = append(cmd.Env, variable)
+		}
+	}
+	cmd.Env = append(cmd.Env, env...)
+	if workspace != "" {
+		cmd.Env = append(cmd.Env, "BUILD_WORKSPACE_DIRECTORY="+workspace)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	exitCode := 0
+	if err != nil {
+		exitError, ok := err.(*exec.ExitError)
+		require.True(t, ok, "gavel %s: %v", strings.Join(args, " "), err)
+		exitCode = exitError.ExitCode()
+	}
+	return gavelResult{Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: exitCode}
+}
+
+func configPromiseDocumentOf(t *testing.T, result gavelResult) configPromiseDocument {
+	t.Helper()
+	var document configPromiseDocument
+	decoder := json.NewDecoder(strings.NewReader(result.Stdout))
+	require.NoError(t, decoder.Decode(&document), "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+	require.False(t, decoder.More(), "one JSON document: %s", result.Stdout)
+	return document
+}
+
+func configPromiseProjectNamed(t *testing.T, document configPromiseDocument, name string) configPromiseProject {
+	t.Helper()
+	for _, project := range document.Projects {
+		if project.Name == name {
+			return project
+		}
+	}
+	t.Fatalf("no project %q in %+v", name, document.Projects)
+	return configPromiseProject{}
+}
+
+func configPromiseRefused(t *testing.T, repo configPromiseRepo, wanted ...string) gavelResult {
+	t.Helper()
+	result := repo.run(t, nil, "config")
+	assert.Equal(t, 1, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+	assert.Empty(t, result.Stdout)
+	for _, word := range wanted {
+		assert.Contains(t, result.Stderr, word)
+	}
+	return result
+}
+
+func configPromiseAccepted(t *testing.T, repo configPromiseRepo) configPromiseDocument {
+	t.Helper()
+	result := repo.run(t, nil, "config")
+	require.Equal(t, 0, result.ExitCode, "stdout: %s\nstderr: %s", result.Stdout, result.Stderr)
+	return configPromiseDocumentOf(t, result)
+}
+
+func withGate(gate string) string {
+	return configPromiseHeader + "    quality_gate:\n" + gate
+}
+
+func TestConfigPromises(t *testing.T) {
+	t.Run("config-02 a misspelled key is refused and named", func(t *testing.T) {
+		good := newConfigPromiseRepo(t, withGate("      findings: {max_error: 1}\n"))
+		configPromiseAccepted(t, good)
+
+		misspelled := newConfigPromiseRepo(t, strings.Replace(withGate("      findings: {max_error: 1}\n"), "quality_gate", "qualty_gate", 1))
+		configPromiseRefused(t, misspelled, `"qualty_gate"`, "line 7")
+	})
+
+	t.Run("config-03 a tool the catalog does not have for the language is refused and the known ones are given", func(t *testing.T) {
+		configPromiseAccepted(t, newConfigPromiseRepo(t, configPromiseHeader))
+
+		repo := newConfigPromiseRepo(t, strings.Replace(configPromiseHeader, "golangci-lint", "golangci-lnt", 1))
+		configPromiseRefused(t, repo, `"golangci-lnt"`, "known: golangci-lint, archtest, dddcheck")
+	})
+
+	t.Run("config-04 a language with an empty list of tools is refused", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, strings.Replace(configPromiseHeader, "[golangci-lint]", "[]", 1))
+		configPromiseRefused(t, repo, `language "go" must list at least one tool`)
+
+		bare := newConfigPromiseRepo(t, strings.Replace(configPromiseHeader, " [golangci-lint]", "", 1))
+		configPromiseRefused(t, bare, `language "go" must list at least one tool`)
+	})
+
+	t.Run("config-05 a coverage rule without min is refused and min 0 is accepted", func(t *testing.T) {
+		for name, gate := range map[string]string{
+			"nothing under it": "      coverage:\n",
+			"an empty map":     "      coverage: {}\n",
+			"only min_delta":   "      coverage:\n        min_delta: 1\n",
+		} {
+			repo := newConfigPromiseRepo(t, withGate(gate))
+			result := configPromiseRefused(t, repo, `projects[0] "a"`, "coverage", `"min"`)
+			assert.Contains(t, result.Stderr, "is required", name)
+		}
+
+		accepted := configPromiseAccepted(t, newConfigPromiseRepo(t, withGate("      coverage:\n        min: 0\n")))
+		rule, found := configPromiseProjectNamed(t, accepted, "a").rule("coverage")
+		require.True(t, found)
+		assert.Equal(t, map[string]float64{"min": 0}, rule.Thresholds)
+	})
+
+	t.Run("config-06 a findings rule with nothing under it is shown as a rule that allows nothing", func(t *testing.T) {
+		explicit := configPromiseAccepted(t, newConfigPromiseRepo(t, withGate("      findings: {max_error: 7, max_warning: 7, max_note: 7}\n")))
+		explicitRule, found := configPromiseProjectNamed(t, explicit, "a").rule("code_quality")
+		require.True(t, found)
+		require.Equal(t, map[string]float64{"max_error": 7, "max_warning": 7, "max_note": 7}, explicitRule.Thresholds)
+
+		for name, gate := range map[string]string{"nothing under it": "      findings:\n", "an empty map": "      findings: {}\n"} {
+			document := configPromiseAccepted(t, newConfigPromiseRepo(t, withGate(gate)))
+			rule, found := configPromiseProjectNamed(t, document, "a").rule("code_quality")
+			require.True(t, found, name)
+			assert.Equal(t, "zero_tolerance", rule.Strategy, name)
+			assert.Empty(t, rule.Thresholds, name)
+		}
+	})
+
+	t.Run("config-07 the severities that a findings rule does not write allow none", func(t *testing.T) {
+		document := configPromiseAccepted(t, newConfigPromiseRepo(t, withGate("      findings:\n        max_warning: 5\n")))
+		rule, found := configPromiseProjectNamed(t, document, "a").rule("code_quality")
+		require.True(t, found)
+		assert.Equal(t, map[string]float64{"max_error": 0, "max_warning": 5, "max_note": 0}, rule.Thresholds)
+
+		document = configPromiseAccepted(t, newConfigPromiseRepo(t, withGate("      findings:\n        max_error: 3\n")))
+		rule, _ = configPromiseProjectNamed(t, document, "a").rule("code_quality")
+		assert.Equal(t, map[string]float64{"max_error": 3, "max_warning": 0, "max_note": 0}, rule.Thresholds)
+	})
+
+	t.Run("config-08 a quality gate with no rule under it is refused", func(t *testing.T) {
+		for name, gate := range map[string]string{"an empty map": configPromiseHeader + "    quality_gate: {}\n", "nothing": configPromiseHeader + "    quality_gate:\n"} {
+			repo := newConfigPromiseRepo(t, gate)
+			configPromiseRefused(t, repo, `projects[0] "a"`, "quality_gate: has no rules")
+			assert.NotEmpty(t, name)
+		}
+
+		withoutGate := configPromiseAccepted(t, newConfigPromiseRepo(t, configPromiseHeader))
+		assert.Empty(t, configPromiseProjectNamed(t, withoutGate, "a").QualityGate.Rules)
+	})
+
+	t.Run("config-09 a rule left empty is not lost when two projects share the gate with an alias", func(t *testing.T) {
+		shared := `name: demo
+projects:
+  - name: a
+    pattern: //app/...
+    tooling:
+      go: [golangci-lint]
+    quality_gate: &shared
+      findings:
+  - name: b
+    pattern: //other/...
+    tooling:
+      go: [golangci-lint]
+    quality_gate: *shared
+`
+		document := configPromiseAccepted(t, newConfigPromiseRepo(t, shared))
+
+		require.Len(t, document.Projects, 2)
+		for _, name := range []string{"a", "b"} {
+			rule, found := configPromiseProjectNamed(t, document, name).rule("code_quality")
+			require.True(t, found, name)
+			assert.Equal(t, "zero_tolerance", rule.Strategy, name)
+		}
+	})
+
+	t.Run("config-10 a limit that is not a whole number is refused where a whole number goes", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, withGate("      findings:\n        max_error: 1.5\n"))
+		configPromiseRefused(t, repo, `"max_error" must be a whole number`)
+
+		whole := configPromiseAccepted(t, newConfigPromiseRepo(t, withGate("      findings:\n        max_error: 1\n")))
+		rule, _ := configPromiseProjectNamed(t, whole, "a").rule("code_quality")
+		assert.Equal(t, float64(1), rule.Thresholds["max_error"])
+	})
+
+	t.Run("config-11 a minimum of coverage below 0 or above 100 is refused", func(t *testing.T) {
+		for _, rule := range []string{"coverage", "new_code_coverage"} {
+			for _, value := range []string{"101", "-1"} {
+				repo := newConfigPromiseRepo(t, withGate("      "+rule+":\n        min: "+value+"\n"))
+				configPromiseRefused(t, repo, rule+": invalid gate policy rule", `"min" must be between 0 and 100`)
+			}
+			for _, value := range []string{"0", "100"} {
+				document := configPromiseAccepted(t, newConfigPromiseRepo(t, withGate("      "+rule+":\n        min: "+value+"\n")))
+				assert.Len(t, configPromiseProjectNamed(t, document, "a").QualityGate.Rules, 1, rule+" "+value)
+			}
+		}
+	})
+
+	t.Run("config-12 an exclude outside the pattern of its project is refused", func(t *testing.T) {
+		inside := configPromiseAccepted(t, newConfigPromiseRepo(t, configPromiseHeader+"    exclude: [//app/gen/...]\n"))
+		assert.Equal(t, "//app/...", configPromiseProjectNamed(t, inside, "a").Pattern)
+
+		repo := newConfigPromiseRepo(t, configPromiseHeader+"    exclude: [//app-other/...]\n")
+		configPromiseRefused(t, repo, `exclude "//app-other/..." must resolve within "//app/..."`)
+	})
+
+	t.Run("config-13 two projects whose names give the same key are refused and both are named", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, `name: demo
+projects:
+  - name: My App
+    pattern: //a/...
+    tooling:
+      go: [golangci-lint]
+  - name: my-app
+    pattern: //b/...
+    tooling:
+      go: [golangci-lint]
+`)
+		configPromiseRefused(t, repo, `"My App"`, `"my-app"`)
+
+		distinct := strings.Replace(repo.read(t, ".gavel/gavel.yaml"), "name: my-app", "name: other-app", 1)
+		repo.write(t, ".gavel/gavel.yaml", distinct)
+		assert.Len(t, configPromiseAccepted(t, repo).Projects, 2)
+	})
+
+	t.Run("config-15 and config-16 a server address with a user or a password is refused and never printed", func(t *testing.T) {
+		withURL := func(url string) string {
+			return strings.Replace(configPromiseHeader, "projects:", "server:\n  url: "+url+"\nprojects:", 1)
+		}
+		clean := newConfigPromiseRepo(t, withURL("https://host.example"))
+		assert.Equal(t, "https://host.example", configPromiseAccepted(t, clean).Server)
+
+		for name, repoAndArgs := range map[string]struct {
+			yaml string
+			env  []string
+			args []string
+		}{
+			"in the file":     {yaml: withURL("https://ana:secret@host.example")},
+			"user only":       {yaml: withURL("https://ana@host.example")},
+			"in --server":     {yaml: configPromiseHeader, args: []string{"--server=https://ana:secret@host.example"}},
+			"in the variable": {yaml: configPromiseHeader, env: []string{"GAVEL_SERVER_URL=https://ana:secret@host.example"}},
+		} {
+			repo := newConfigPromiseRepo(t, repoAndArgs.yaml)
+			result := repo.run(t, repoAndArgs.env, append([]string{"config"}, repoAndArgs.args...)...)
+			assert.Equal(t, 1, result.ExitCode, name)
+			assert.Contains(t, result.Stderr, "must not carry a user or a password", name)
+			assert.NotContains(t, result.Stdout+result.Stderr, "secret", name)
+			assert.Empty(t, result.Stdout, name)
+		}
+	})
+
+	t.Run("config-17 an entry of bazel_config can only be the name of a config", func(t *testing.T) {
+		withConfig := func(entry string) string {
+			return strings.Replace(configPromiseHeader, "projects:", "bazel_config: ["+entry+"]\nprojects:", 1)
+		}
+		configPromiseAccepted(t, newConfigPromiseRepo(t, withConfig(`"remote"`)))
+
+		for _, entry := range []string{`"remote --keep_going=0"`, `"-c"`, `"--output_base=/tmp/x"`, `""`, `"a=b"`} {
+			repo := newConfigPromiseRepo(t, withConfig(entry))
+			configPromiseRefused(t, repo, "bazel_config")
+		}
+	})
+
+	t.Run("config-18 a key of architecture.yml that nothing reads is refused, except under ddd", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, configPromiseHeaderWithArchtest)
+		repo.write(t, ".gavel/architecture.yml", configPromiseArchitecture+"ddd:\n  anything_at_all: 3\n  nested:\n    whatever: [1]\n")
+		withDDD := configPromiseAccepted(t, repo)
+		assert.Empty(t, withDDD.ArchitectureError)
+		assert.Empty(t, withDDD.Unjudgeable)
+
+		repo.write(t, ".gavel/architecture.yml", configPromiseArchitecture+"detect_cycle: true\n")
+		document := configPromiseAccepted(t, repo)
+		assert.Contains(t, document.ArchitectureError, `the key "detect_cycle" is not one this file knows`)
+		assert.Equal(t, []string{"a"}, document.Unjudgeable)
+	})
+
+	t.Run("config-19 a layer that matches no folder is refused by name", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, configPromiseHeaderWithArchtest)
+		repo.write(t, ".gavel/architecture.yml", configPromiseArchitecture)
+		assert.Empty(t, configPromiseAccepted(t, repo).ArchitectureError)
+
+		require.NoError(t, os.Rename(filepath.Join(repo.dir, "internal", "infrastructure"), filepath.Join(repo.dir, "internal", "infra")))
+		document := configPromiseAccepted(t, repo)
+		assert.Contains(t, document.ArchitectureError, "layers that match no folder of the repository: infrastructure (internal/infrastructure/...)")
+		assert.NotContains(t, document.ArchitectureError, "domain (")
+	})
+
+	t.Run("config-20 a rule that names a layer that does not exist is refused", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, configPromiseHeaderWithArchtest)
+		repo.write(t, ".gavel/architecture.yml", configPromiseArchitecture)
+		require.Empty(t, configPromiseAccepted(t, repo).ArchitectureError)
+
+		repo.write(t, ".gavel/architecture.yml", strings.Replace(configPromiseArchitecture, "deny: [infrastructure]", "deny: [infrastucture]", 1))
+		denied := configPromiseAccepted(t, repo)
+		assert.Contains(t, denied.ArchitectureError, `rule "domain-imports-nothing" denies unknown layer "infrastucture"`)
+		assert.Equal(t, []string{"a"}, denied.Unjudgeable)
+
+		repo.write(t, ".gavel/architecture.yml", strings.Replace(configPromiseArchitecture, "source: domain", "source: domian", 1))
+		sourced := configPromiseAccepted(t, repo)
+		assert.Contains(t, sourced.ArchitectureError, `rule "domain-imports-nothing" references unknown source layer "domian"`)
+		assert.Equal(t, []string{"a"}, sourced.Unjudgeable)
+	})
+
+	t.Run("config-21 two layers with the same pattern are refused and both are named", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, configPromiseHeaderWithArchtest)
+		repo.write(t, ".gavel/architecture.yml", strings.Replace(configPromiseArchitecture, `"internal/infrastructure/..."`, `"internal/domain/..."`, 1))
+
+		document := configPromiseAccepted(t, repo)
+
+		assert.Contains(t, document.ArchitectureError, `pattern "internal/domain/..." is claimed by the layers "domain" and "infrastructure"`)
+		assert.Equal(t, []string{"a"}, document.Unjudgeable)
+	})
+
+	t.Run("config-22 archtest selected and no architecture.yml is said, with the project", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, configPromiseHeaderWithArchtest)
+		repo.write(t, ".gavel/architecture.yml", configPromiseArchitecture)
+		require.Empty(t, configPromiseAccepted(t, repo).ArchitectureError)
+
+		require.NoError(t, os.Remove(filepath.Join(repo.dir, ".gavel", "architecture.yml")))
+		document := configPromiseAccepted(t, repo)
+
+		assert.Contains(t, document.ArchitectureError, `it does not exist, and project "a" selects archtest`)
+		assert.Equal(t, []string{"a"}, document.Unjudgeable)
+
+		dddcheck := newConfigPromiseRepo(t, strings.Replace(configPromiseHeaderWithArchtest, "archtest", "dddcheck", 1))
+		assert.Contains(t, configPromiseAccepted(t, dddcheck).ArchitectureError, `project "a" selects dddcheck`)
+	})
+
+	t.Run("config-23 an architecture.yml that cannot be used is said, not shown as a file without rules", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, configPromiseHeaderWithArchtest)
+		repo.write(t, ".gavel/architecture.yml", "layers: [\n")
+
+		broken := configPromiseAccepted(t, repo)
+
+		assert.Contains(t, broken.ArchitectureError, "parse architecture config: line 1: did not find expected node content")
+		assert.NotEmpty(t, broken.ArchitectureStops)
+		assert.Equal(t, []string{"a"}, broken.Unjudgeable)
+
+		repo.write(t, ".gavel/architecture.yml", configPromiseArchitecture)
+		good := configPromiseAccepted(t, repo)
+		assert.Empty(t, good.ArchitectureError)
+		assert.Empty(t, good.Unjudgeable)
+	})
+
+	t.Run("config-24 a second YAML document is refused in gavel.yaml and in architecture.yml", func(t *testing.T) {
+		second := configPromiseHeader + "---\nname: other\nprojects:\n  - name: b\n    pattern: //b/...\n"
+		configPromiseRefused(t, newConfigPromiseRepo(t, second), "the file holds a second YAML document")
+
+		repo := newConfigPromiseRepo(t, configPromiseHeaderWithArchtest)
+		repo.write(t, ".gavel/architecture.yml", configPromiseArchitecture+"---\nlayers: {}\n")
+		document := configPromiseAccepted(t, repo)
+		assert.Contains(t, document.ArchitectureError, "the file holds a second YAML document")
+		assert.Equal(t, []string{"a"}, document.Unjudgeable)
+	})
+
+	t.Run("config-25 a gavel.yaml that is not there or cannot be read ends with 1", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, configPromiseHeader)
+		require.Equal(t, 0, repo.run(t, nil, "config").ExitCode)
+
+		require.NoError(t, os.Rename(filepath.Join(repo.dir, ".gavel", "gavel.yaml"), filepath.Join(repo.dir, ".gavel", "gavel.yml")))
+		missing := repo.run(t, nil, "config")
+		assert.Equal(t, 1, missing.ExitCode)
+		assert.Empty(t, missing.Stdout)
+		assert.Contains(t, missing.Stderr, ".gavel/gavel.yaml not found")
+
+		repo.write(t, ".gavel/gavel.yaml", "")
+		empty := repo.run(t, nil, "config")
+		assert.Equal(t, 1, empty.ExitCode)
+		assert.Empty(t, empty.Stdout)
+		assert.NotEmpty(t, empty.Stderr)
+	})
+
+	t.Run("config-26 a good file gives one JSON document that agrees with the file", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, `name: ledger
+server:
+  url: https://gavel.example.com
+projects:
+  - name: payments
+    pattern: //payments/...
+    tooling:
+      go: [golangci-lint]
+    quality_gate:
+      findings:
+        max_error: 2
+        max_warning: 9
+      coverage:
+        min: 55
+  - name: web
+    pattern: //web/...
+    tooling:
+      go: [golangci-lint]
+`)
+		result := repo.run(t, nil, "config")
+		require.Equal(t, 0, result.ExitCode, result.Stderr)
+		document := configPromiseDocumentOf(t, result)
+
+		assert.Equal(t, "ledger", document.Gavelspace)
+		assert.Equal(t, "https://gavel.example.com", document.Server)
+		assert.Equal(t, evaluatedPath(t, filepath.Join(repo.dir, ".gavel", "gavel.yaml")), evaluatedPath(t, document.ConfigPath))
+		require.Len(t, document.Projects, 2)
+		payments := configPromiseProjectNamed(t, document, "payments")
+		assert.Equal(t, "//payments/...", payments.Pattern)
+		assert.Equal(t, []string{"go"}, payments.Languages)
+		assert.Equal(t, []configPromiseRule{
+			{Subtype: "code_quality", Strategy: "count_by_severity", Thresholds: map[string]float64{"max_error": 2, "max_warning": 9, "max_note": 0}},
+			{Subtype: "coverage", Strategy: "min_percentage", Thresholds: map[string]float64{"min": 55}},
+		}, payments.QualityGate.Rules)
+		web := configPromiseProjectNamed(t, document, "web")
+		assert.Equal(t, "//web/...", web.Pattern)
+		assert.Empty(t, web.QualityGate.Rules)
+	})
+
+	t.Run("config-27 the server named is --server, then GAVEL_SERVER_URL, then server.url", func(t *testing.T) {
+		withURL := strings.Replace(configPromiseHeader, "projects:", "server:\n  url: http://from-the-file.example\nprojects:", 1)
+		repo := newConfigPromiseRepo(t, withURL)
+		environment := []string{"GAVEL_SERVER_URL=http://from-the-variable.example"}
+
+		serverOf := func(env []string, args ...string) string {
+			result := repo.run(t, env, append([]string{"config"}, args...)...)
+			require.Equal(t, 0, result.ExitCode, result.Stderr)
+			return configPromiseDocumentOf(t, result).Server
+		}
+
+		assert.Equal(t, "http://from-the-flag.example", serverOf(environment, "--server=http://from-the-flag.example"))
+		assert.Equal(t, "http://from-the-variable.example", serverOf(environment))
+		assert.Equal(t, "http://from-the-file.example", serverOf(nil))
+	})
+
+	t.Run("config-29 a filter of coverage_options that Bazel would not accept is refused", func(t *testing.T) {
+		withFilter := func(filter string) string {
+			return configPromiseHeader + "    coverage_options:\n      test_size_filters: \"" + filter + "\"\n"
+		}
+		configPromiseAccepted(t, newConfigPromiseRepo(t, withFilter("small,-large")))
+
+		repo := newConfigPromiseRepo(t, withFilter("small, big"))
+		configPromiseRefused(t, repo, "test_size_filters", `" big"`)
+	})
+
+	t.Run("config-30 a workspace name over 100 characters, with a control character, or . or .. is refused", func(t *testing.T) {
+		named := func(name string) string {
+			return strings.Replace(configPromiseHeader, "name: demo", "name: "+name, 1)
+		}
+		configPromiseAccepted(t, newConfigPromiseRepo(t, named(strings.Repeat("x", 100))))
+
+		cases := map[string]string{
+			"101 characters": strings.Repeat("x", 101),
+			"a tab":          `"a\tb"`,
+			"a dot":          `"."`,
+			"two dots":       `".."`,
+		}
+		wanted := map[string]string{
+			"101 characters": "more than 100 characters",
+			"a tab":          "has a control character",
+			"a dot":          `must not be "."`,
+			"two dots":       `must not be ".."`,
+		}
+		for name, value := range cases {
+			configPromiseRefused(t, newConfigPromiseRepo(t, named(value)), "invalid gavelspace", wanted[name])
+		}
+	})
+}
+
+func evaluatedPath(t *testing.T, path string) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(path)
+	require.NoError(t, err)
+	return resolved
+}

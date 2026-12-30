@@ -15,9 +15,16 @@ export BUILD_WORKSPACE_DIRECTORY="$(pwd)"
 export TESTCONTAINERS_RYUK_DISABLED=true
 
 output="$(mktemp)"
-trap 'rm -f "$output"' EXIT
+keep_results() {
+  if [ -n "${E2E_RESULTS:-}" ]; then
+    mkdir -p "$(dirname "$E2E_RESULTS")"
+    cp "$output" "$E2E_RESULTS"
+  fi
+  rm -f "$output"
+}
+trap keep_results EXIT
 
-go test -tags e2e -count=1 -v -timeout 600s "$@" ./apps/server/test/e2e/ | tee "$output"
+go test -tags e2e -count=1 -v -timeout 1500s "$@" ./apps/server/test/e2e/ | tee "$output"
 
 if grep -q -- '--- SKIP' "$output"; then
   echo "FAIL: tests were skipped" >&2

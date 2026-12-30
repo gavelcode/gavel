@@ -10,15 +10,28 @@ if [ -n "$dirty" ]; then
   exit 1
 fi
 
-bazel build //apps/cli/cmd/gavel
+bazel build //apps/cli/cmd/gavel //apps/server/cmd/gavel-server
 
-export GAVEL_BINARY="$(pwd)/$(bazel cquery //apps/cli/cmd/gavel --output=files 2>/dev/null | tail -1)"
+binary() {
+  echo "$(pwd)/$(bazel cquery "$1" --output=files 2>/dev/null | tail -1)"
+}
+
+export GAVEL_BINARY="$(binary //apps/cli/cmd/gavel)"
+export GAVEL_SERVER_BINARY="$(binary //apps/server/cmd/gavel-server)"
 export BUILD_WORKSPACE_DIRECTORY="$(pwd)"
+export TESTCONTAINERS_RYUK_DISABLED=true
 
 output="$(mktemp)"
-trap 'rm -f "$output"' EXIT
+keep_results() {
+  if [ -n "${E2E_RESULTS:-}" ]; then
+    mkdir -p "$(dirname "$E2E_RESULTS")"
+    cp "$output" "$E2E_RESULTS"
+  fi
+  rm -f "$output"
+}
+trap keep_results EXIT
 
-go test -tags e2e -count=1 -v -timeout 900s "$@" ./apps/cli/test/e2e/ | tee "$output"
+go test -tags e2e -count=1 -v -timeout 1500s "$@" ./apps/cli/test/e2e/... | tee "$output"
 
 if grep -q -- '--- SKIP' "$output"; then
   echo "FAIL: tests were skipped" >&2

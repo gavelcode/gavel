@@ -1,0 +1,158 @@
+feature: "gavel judge"
+for: "A developer on their machine, or a CI job, runs it to know whether the code of each project may go in; here without a server, with the rules of gavel.yaml."
+promises:
+  - id: judge-01
+    says: "The command exits with 0 only when every project passed."
+    weight: serious
+    check: "With two projects, put a new error in one of them and run `gavel judge; echo $?`: it prints 1. Remove the error and run again: it prints 0."
+    source: "help-cli.txt"
+  - id: judge-02
+    says: "A project that could not be judged is shown as failed."
+    weight: serious
+    check: "Give a project the pattern of a folder that has no Bazel target and run `gavel judge --json`: its verdict is fail, it has `not_judged`, and it has no count of findings."
+    source: "CHANGELOG.md"
+  - id: judge-03
+    says: "When a target of the project does not build, the verdict is fail."
+    weight: serious
+    check: "Break the syntax of one file in one package and run `gavel judge`: the verdict is fail and it says that some targets were not analysed."
+    source: "docs/configuration.md"
+  - id: judge-04
+    says: "When a selected analyzer cannot run, the verdict is fail."
+    weight: serious
+    check: "Give one analyzer a configuration file that it refuses and run `gavel judge`: the verdict is fail and it names the analyzer, also when no finding is listed."
+    source: "docs/configuration.md"
+  - id: judge-05
+    says: "When a tool analysed only part of the project, the answer says that the analysis is incomplete."
+    weight: serious
+    check: "Add a file that one tool cannot read but that still builds. Run `gavel judge`, then with `--json`: the text says it is incomplete and `analysis_incomplete` is true."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-06
+    says: "When a selected tool found nothing to analyse in the project, the answer names that tool."
+    weight: serious
+    check: "In a project with only Go code add `python: [ruff]` to `tooling`, run `gavel init --from .gavel/gavel.yaml` and then `gavel judge`: a note names ruff as a tool that analysed nothing."
+    source: "CHANGELOG.md"
+  - id: judge-07
+    says: "When no analyzer looked at a project, the answer says so."
+    weight: serious
+    check: "Remove `tooling` from a project that has tests and run `gavel judge --json`: `nobody_looked` is true and the notes say that no analyzer looked for findings."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-08
+    says: "When a test of the project fails, the verdict is fail."
+    weight: serious
+    check: "In a project whose gate has only `findings`, make one small test fail and run `gavel judge`: the verdict is fail and it names the test."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-09
+    says: "A report left on disk by an earlier build is not judged."
+    weight: serious
+    check: "Judge a package that has a finding, delete the whole package without `bazel clean`, and judge again: the finding is not in the list."
+    source: "CHANGELOG.md"
+  - id: judge-10
+    says: "Coverage that was not measured is not shown as a percentage."
+    weight: serious
+    check: "Judge a project that has no test, in text and with `--json`: the text says it was not measured, it does not say 0 %, and the JSON has no `coverage_percent`."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-11
+    says: "A run cut by `--timeout` or Ctrl-C gives no verdict."
+    weight: serious
+    check: "Run `gavel judge --timeout 1s` on a project that takes longer: there is no pass and no fail, a message says the time ran out, and the exit code is 1."
+    source: "CHANGELOG.md"
+  - id: judge-12
+    says: "After a run that stopped, the verdict of an earlier run can no longer be published."
+    weight: serious
+    check: "Judge with a pass, make a commit, run `gavel judge --timeout 1s`, then `gavel report`: it does not send the old pass, and the old verdict.json is gone."
+    source: "CHANGELOG.md"
+  - id: judge-13
+    says: "When git or gavel.yaml cannot be read, the run stops before it writes anything."
+    weight: serious
+    check: "In a copy of the repository without `.git`, run `gavel judge`: it says what is missing, the exit code is 1, and no new verdict or baseline is in `.gavel/`."
+    source: "CHANGELOG.md"
+  - id: judge-14
+    says: "An option given empty is refused."
+    weight: serious
+    check: "Run `gavel judge --project \"$NOT_SET\"`, and the same with `--branch`, `--commit`, `--config` and `--output-sarif`: each one is an error, and no project is judged."
+    source: "CHANGELOG.md"
+  - id: judge-15
+    says: "A `--project` name that gavel.yaml does not have is an error."
+    weight: serious
+    check: "Run `gavel judge --project paymets; echo $?` with a wrong name: it says that the project is not declared, it judges nothing, and it prints 1."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-16
+    says: "`--dry-run` leaves the files of `.gavel/` as they were."
+    weight: serious
+    check: "Copy `.gavel/`, fix an accepted finding, run `gavel judge --dry-run`, and compare the two folders: no file changed."
+    source: "docs/baseline.md"
+  - id: judge-17
+    says: "With `--absolute` the rules also count the findings that were already accepted."
+    weight: serious
+    check: "With `max_error: 0` and one accepted error, `gavel judge` passes and `gavel judge --absolute` fails."
+    source: "docs/ci.md"
+  - id: judge-18
+    says: "In the file of `--output-sarif` a tool that failed is written as failed."
+    weight: serious
+    check: "Make one tool fail, run `gavel judge --output-sarif r.sarif` and open the file: the part of that tool says that it did not end well, not that it found nothing."
+    source: "CHANGELOG.md"
+  - id: judge-19
+    says: "Without a server, Gavel sends nothing out of the machine."
+    weight: serious
+    check: "With no server in gavel.yaml nor in the environment, and the tools already downloaded, cut the network and run `gavel judge`: same verdict, no error."
+    source: "README.md"
+  - id: judge-20
+    says: "A project that could not be judged says the reason."
+    weight: normal
+    check: "Give a project a pattern that matches no target and run `gavel judge`: the text says that the pattern matches nothing, and `not_judged` in the JSON says the same."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-21
+    says: "When one project cannot be judged, the other projects are still judged."
+    weight: normal
+    check: "With two projects, one with a pattern that matches nothing, run `gavel judge`: the other one has its verdict and its verdict.json, and the exit code is 1."
+    source: "CHANGELOG.md"
+  - id: judge-22
+    says: "The verdict of a project that fails is written in `.gavel/results/<project>/verdict.json`."
+    weight: normal
+    check: "Delete `.gavel/results/`, make a project fail, run `gavel judge` and open the file: it is there and it says fail, with the commit that was judged."
+    source: "docs/ci.md"
+  - id: judge-23
+    says: "`--no-baseline-update` still writes the verdict file."
+    weight: normal
+    check: "Delete `.gavel/results/` and run `gavel judge --no-baseline-update`: verdict.json is there, and `git status` shows no change in `.gavel/baseline/`."
+    source: "docs/baseline.md"
+  - id: judge-24
+    says: "`--project` judges only the project that it names."
+    weight: normal
+    check: "With two projects, run `gavel judge --project a`: only `a` is printed, and the baseline and the verdict file of `b` keep their date."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-25
+    says: "The file given in `--config` is used instead of `.gavel/gavel.yaml`."
+    weight: normal
+    check: "Write `other.yaml` with another project name and run `gavel judge --config other.yaml`: the project printed is the one of `other.yaml`."
+    source: "docs/configuration.md"
+  - id: judge-26
+    says: "With `--json` the standard output holds only one JSON document."
+    weight: normal
+    check: "Run `gavel judge --json 2>/dev/null | jq .` on a project that passes and on one that fails: jq reads both without an error."
+    source: "CHANGELOG.md"
+  - id: judge-27
+    says: "The file of `--output-sarif` holds the same findings as the JSON."
+    weight: normal
+    check: "Run `gavel judge --json --output-sarif r.sarif > r.json` and count the findings of the two files: same number, same files and lines, none twice."
+    source: "docs/ci.md"
+  - id: judge-28
+    says: "When git gives no branch and `--branch` was not given, the run warns about it."
+    weight: normal
+    check: "Run `git checkout --detach` and then `gavel judge`: there is a warning about the branch. With `--branch main` the warning is gone."
+    source: "CHANGELOG.md"
+  - id: judge-29
+    says: "`--output-lcov` writes no file when no project has coverage."
+    weight: small
+    check: "In a workspace without tests run `gavel judge --output-lcov c.lcov`: `c.lcov` does not exist after the run."
+    source: "CHANGELOG.md"
+  - id: judge-30
+    says: "`--summary` prints no list of findings."
+    weight: small
+    check: "With some findings run `gavel judge --summary`: the verdict, the change and the rules are printed, and no line names a file with a finding."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-31
+    says: "An analysis that did not complete never gives a pass."
+    weight: serious
+    check: "Make a tool look at only part of the project, on the default branch: the verdict is not pass, the exit code is not 0, and nothing new is in the baseline, neither with `gavel judge` nor with `gavel lint`."
+    source: "The owner decided it on 2026-12-29."

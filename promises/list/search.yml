@@ -1,0 +1,103 @@
+feature: "search"
+for: "Whoever knows a piece of a name, a commit or a message, and wants to go straight to its page."
+promises:
+  - id: search-01
+    says: "The search never shows anything of another organization."
+    weight: serious
+    check: "With two organizations that have a project \"payments\", search payments: only one appears."
+    source: "CHANGELOG.md"
+  - id: search-02
+    says: "Nobody can search without signing in."
+    weight: serious
+    check: "Send GET /search?q=a without session or token: 401, and no result."
+    source: "openapi/v1/shared/common.yaml"
+  - id: search-03
+    says: "A token that has only ingest cannot search."
+    weight: serious
+    check: "With such a token send GET /search?q=a: 403, and no result."
+    source: "openapi/v1/openapi.yaml"
+  - id: search-04
+    says: "When the search fails, it does not say \"No results\"."
+    weight: serious
+    check: "Stop the server and search a project that exists: it says Could not search, try again."
+    source: "CHANGELOG.md"
+  - id: search-05
+    says: "The answer to an older text never replaces the answer to the last one."
+    weight: serious
+    check: "With a slow network write \"a\" and then \"api\": when both answers arrive, the results are the ones of api."
+    source: "CHANGELOG.md"
+  - id: search-06
+    says: "When nothing is found it says \"No results\"."
+    weight: normal
+    check: "Search a text that nothing has: No results, and not an empty box."
+    source: "CHANGELOG.md"
+  - id: search-07
+    says: "While it waits for the answer it says \"Searching…\"."
+    weight: normal
+    check: "With a slow network, search something: it says Searching… until the answer comes, and not No results."
+    source: "CHANGELOG.md"
+  - id: search-08
+    says: "The results come in groups: projects, then runs, then findings."
+    weight: normal
+    check: "Search a text that the three have: they come in that order, never mixed."
+    source: "openapi/v1/search/search.yaml"
+  - id: search-09
+    says: "The projects found are in order of name."
+    weight: normal
+    check: "Search a text that is in projects b, a and c: a, b, c."
+    source: "openapi/v1/search/search.yaml"
+  - id: search-10
+    says: "Among the runs and the findings found, the newest is the first."
+    weight: normal
+    check: "Search a text that is in runs of two days: the one of the last day is before."
+    source: "openapi/v1/search/search.yaml"
+  - id: search-11
+    says: "Many results of one kind do not leave out the other kinds."
+    weight: normal
+    check: "With 50 projects and one finding that have the same text, search it: the finding is among the 10 results."
+    source: "CHANGELOG.md"
+  - id: search-12
+    says: "Capitals make no difference."
+    weight: normal
+    check: "Search PAYMENTS and payments: the same results."
+    source: "CHANGELOG.md"
+  - id: search-13
+    says: "The search does not find a finding that the last run of its project no longer has."
+    weight: normal
+    check: "Fix a finding on main, judge, and search its message: No results."
+    source: "CHANGELOG.md"
+  - id: search-14
+    says: "A finding that many runs have appears once."
+    weight: normal
+    check: "Judge five commits with the same finding and search it: one result."
+    source: "CHANGELOG.md"
+  - id: search-15
+    says: "A finding that was found opens in its own project and its own run."
+    weight: normal
+    check: "With the same rule broken in two projects, press each result: each one opens the finding of its project."
+    source: "CHANGELOG.md"
+  - id: search-16
+    says: "Without a limit, at most 10 results come."
+    weight: normal
+    check: "With 30 projects that have the text, send GET /search without limit: 10 results."
+    source: "openapi/v1/search/search.yaml"
+  - id: search-17
+    says: "A limit bigger than 200 gives 200 results, not an error."
+    weight: normal
+    check: "With 300 projects that have the text, send limit=1000: 200 with 200 results."
+    source: "CHANGELOG.md"
+  - id: search-18
+    says: "A limit that is not a whole number is refused with 400."
+    weight: normal
+    check: "Send limit=ten: 400 with that text."
+    source: "CHANGELOG.md"
+  - id: search-19
+    says: "A text with characters that cannot be stored is refused with 400."
+    weight: normal
+    check: "Send q=%00: 400 that says so, not an error 500."
+    source: "CHANGELOG.md"
+  - id: search-20
+    says: "A finding without a line is shown with its path only, not with \":0\"."
+    weight: small
+    check: "Search a finding with line 0: the result says app/go.mod, not app/go.mod:0."
+    source: "CHANGELOG.md"

@@ -1,0 +1,161 @@
+feature: "login"
+for: "Every person who signs in to the web with email and password, and the operator or administrator who gives a new password."
+promises:
+  - id: login-01
+    says: "A wrong password never opens a session."
+    weight: serious
+    check: "POST /sessions with a wrong password, an empty one and the right one with a space added: 401 or 400, and no `gavel_session` cookie."
+    source: "openapi/v1/shared/common.yaml"
+  - id: login-02
+    says: "Without a valid credential every operation is refused, except the health check and signing in."
+    weight: serious
+    check: "Send every operation of the contract without cookie or token: 401 in all, except GET /health and POST /sessions. Again with an invented cookie and an invented `gav_` token. Take the list from openapi.yaml, so that a new one is checked too."
+    source: "openapi/v1/shared/common.yaml"
+  - id: login-03
+    says: "After ten wrong passwords the account is closed for 15 minutes, also for the right password."
+    weight: serious
+    check: "Ten times wrong, then the right one: 401 and no cookie."
+    source: "CHANGELOG.md"
+  - id: login-04
+    says: "The wrong passwords given when changing the password count for the ten."
+    weight: serious
+    check: "Signed in, POST /me/password ten times with a wrong `current_password`, then with the right one: 401; a new sign-in with the right one is 401 too."
+    source: "CHANGELOG.md"
+  - id: login-05
+    says: "The answer does not tell if the email exists, if the password was right or if the account is closed."
+    weight: serious
+    check: "Compare the answers for an unknown email, an unknown organization, a wrong password and a closed account: same code, same text."
+    source: "CHANGELOG.md"
+  - id: login-06
+    says: "After signing out, the session does not work any more."
+    weight: serious
+    check: "Copy the cookie, DELETE /sessions/current: 204. GET /me with the copy: 401."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: login-07
+    says: "A session ends when its time is over."
+    weight: serious
+    check: "GAVEL_SESSION_TTL_HOURS=1, sign in, move the clock or the stored end more than an hour: GET /me is 401."
+    source: "docs/deployment.md"
+  - id: login-08
+    says: "Who has a temporary password can only see who they are, change it and sign out."
+    weight: serious
+    check: "Sign in with a temporary password and send every other operation of the contract that needs a credential: 403 in all, reads and POST /me/tokens included."
+    source: "CHANGELOG.md"
+  - id: login-09
+    says: "To change the password one has to give the current one."
+    weight: serious
+    check: "With an open session, POST /me/password with a wrong or missing `current_password`: 401 or 400, and the old password still signs in."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: login-10
+    says: "After changing the password, the old one does not enter."
+    weight: serious
+    check: "Change it, then POST /sessions with the old one: 401; with the new one: 200."
+    source: "common sense"
+  - id: login-11
+    says: "Changing the password ends all the sessions of the person, not only the one that asked."
+    weight: serious
+    check: "Sign in from two browsers, change it in one: GET /me is 401 with both cookies."
+    source: "CHANGELOG.md"
+  - id: login-12
+    says: "A temporary password given by an administrator ends the sessions of the person at once."
+    weight: serious
+    check: "The person is signed in; POST /admin/users/{id}/password: 204; their next request is 401."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: login-13
+    says: "A password given by somebody else has to be changed at the next sign-in."
+    weight: serious
+    check: "Give one through POST /admin/users/{id}/password and one with `user set-password`; sign in: must_change_password true both times."
+    source: "CHANGELOG.md"
+  - id: login-14
+    says: "Giving a password to a deactivated person does not let them in."
+    weight: serious
+    check: "Deactivate, give a temporary password, sign in with it: 401; the list still says is_active false. The same with `user set-password`."
+    source: "common sense"
+  - id: login-15
+    says: "The passwords cannot be read in the database."
+    weight: serious
+    check: "Look at the stored credentials of two people with the same password: no plain text, `argon2id`, and the two values are different."
+    source: "docs/deployment.md"
+  - id: login-16
+    says: "No answer of the API carries a password or what is stored of it."
+    weight: serious
+    check: "Look at the answers of POST /sessions, GET /me, POST /admin/users, GET /admin/users and PATCH: no password and no hash."
+    source: "common sense"
+  - id: login-17
+    says: "A script of a page cannot read the cookie of the session."
+    weight: serious
+    check: "Look at the Set-Cookie of POST /sessions: it has `HttpOnly`."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: login-18
+    says: "The browser does not send the session with a form or a request that another site starts."
+    weight: serious
+    check: "Set-Cookie has `SameSite=Lax`; a form on another site that posts to /api/v1/admin/users gets 401."
+    source: "docs/deployment.md"
+  - id: login-19
+    says: "With GAVEL_SECURE_COOKIES=true the cookie only travels by HTTPS."
+    weight: serious
+    check: "Start with it, sign in: Set-Cookie has `Secure`."
+    source: "docs/deployment.md"
+  - id: login-20
+    says: "Signing in with the right email and password opens a session and says who the person is."
+    weight: normal
+    check: "POST /sessions: 200 with email, role, permissions and tenant_id; GET /me with the cookie says the same."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: login-21
+    says: "After the 15 minutes the right password enters again."
+    weight: normal
+    check: "Close the account with ten wrong ones, move the clock 15 minutes: the right password answers 200."
+    source: "openapi/v1/shared/common.yaml"
+  - id: login-22
+    says: "Signing in many times with the right password never closes the account."
+    weight: normal
+    check: "Sign in twenty times in a row, or at once, with the right one: 200 all of them."
+    source: "CHANGELOG.md"
+  - id: login-23
+    says: "Who gives no organization signs in to the `default` one."
+    weight: normal
+    check: "POST /sessions without `tenant`: a person of default enters, one of acme gets 401."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: login-24
+    says: "An organization that is sent empty is refused, not replaced by the `default` one."
+    weight: normal
+    check: "POST /sessions with tenant \"\": 400 that names `tenant`, no cookie."
+    source: "CHANGELOG.md"
+  - id: login-25
+    says: "An administrator cannot use the operation for other people to skip their own current password."
+    weight: serious
+    check: "As administrator, POST /admin/users/{id}/password with the own id: 409, and the password is the same."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: login-26
+    says: "A failure of the database is told as a fault of the server, not as a wrong password."
+    weight: normal
+    check: "Stop the database, sign in with the right password: 500 with a reference; when it is back, that try did not count for the ten."
+    source: "CHANGELOG.md"
+  - id: login-27
+    says: "`user set-password` changes the password of a person without the old one."
+    weight: normal
+    check: "Run it with --tenant, --email and --password: the old one gives 401, the new one 200, and the sessions that were open are 401."
+    source: "docs/deployment.md"
+  - id: login-28
+    says: "Without `--password`, `user set-password` writes a generated one a single time."
+    weight: normal
+    check: "Run it without: one line has the password, and it signs in."
+    source: "docs/deployment.md"
+  - id: login-29
+    says: "`user set-password` for a person or an organization that does not exist is an error and changes nothing."
+    weight: normal
+    check: "Run it with an unknown email and with an unknown --tenant: error, exit code not 0, nobody's password changed."
+    source: "CHANGELOG.md"
+  - id: login-30
+    says: "The web takes to the sign-in page who has no session any more, and shows nothing that was loaded before."
+    weight: normal
+    check: "Sign out, go back in the browser: the sign-in page, no projects. The same when the session ends by time."
+    source: "CHANGELOG.md"
+  - id: login-31
+    says: "A page of another origin cannot give orders with the session of a person."
+    weight: serious
+    check: "From a page of another port of the same host, send a form that creates a person with the session of the administrator: refused, and nothing is created."
+  - id: login-32
+    says: "A person of any organization can enter in the web."
+    weight: serious
+    check: "Make a second organization with `tenant provision` and enter in the sign-in page with its administrator."

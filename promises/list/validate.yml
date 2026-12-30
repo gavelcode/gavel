@@ -1,0 +1,148 @@
+feature: "gavel validate"
+for: "Whoever set up Gavel, or has a set-up that does not work, uses it to know before a run whether the files can be used and what to do."
+promises:
+  - id: validate-01
+    says: "When `gavel validate` says valid, `gavel judge` does not stop because of gavel.yaml, the Bazel files, architecture.yml or the baseline."
+    weight: serious
+    check: "Break one thing at a time in the four places. Each time that `gavel judge` stops for it, validate must say it too."
+    source: "docs/quickstart.md"
+  - id: validate-02
+    says: "When it finds a problem, the exit code is 1."
+    weight: serious
+    check: "Delete `.gavel/gavel.bazelrc`, run `gavel validate; echo $?`: it is 1."
+    source: "clispec/v1/clispec.yaml"
+  - id: validate-03
+    says: "A missing gavel.yaml is a problem, not a valid workspace."
+    weight: serious
+    check: "Rename `.gavel/gavel.yaml` and run validate: it says that the file is missing and ends with 1."
+    source: "CHANGELOG.md"
+  - id: validate-04
+    says: "`gavel validate` changes no file."
+    weight: serious
+    check: "Commit everything, run it on a good and on a broken workspace: `git status` is clean both times."
+    source: "clispec/v1/clispec.yaml"
+  - id: validate-05
+    says: "A root BUILD file without the `gavel_lint_config` target is a problem."
+    weight: serious
+    check: "Delete the target from the root `BUILD.bazel` and run validate: it names the target and ends with 1."
+    source: "CHANGELOG.md"
+  - id: validate-06
+    says: "A `gavel_lint_config` target that is commented out does not count as there."
+    weight: serious
+    check: "Put `#` before the lines of the target and run validate: the same problem as if it were not there."
+    source: "CHANGELOG.md"
+  - id: validate-07
+    says: "A project that selects `archtest` or `dddcheck` when there is no architecture.yml is a problem."
+    weight: serious
+    check: "Delete architecture.yml with `go: [archtest]` in the tooling and run validate: it names the project and ends with 1."
+    source: "docs/configuration.md"
+  - id: validate-08
+    says: "A baseline file that cannot be read is a problem that names the file and the line."
+    weight: serious
+    check: "Leave `<<<<<<<` in `.gavel/baseline/<project>/findings` and run validate: file, line and what to do."
+    source: "CHANGELOG.md"
+  - id: validate-09
+    says: "`gavel validate` never advises to delete the baseline folder of a declared project, also when its name has a slash."
+    weight: serious
+    check: "Declare a project `team/app` with its baseline and run validate: nothing about deleting `team`."
+    source: "CHANGELOG.md"
+  - id: validate-10
+    says: "A layer of architecture.yml that matches no folder is a problem that names the layer."
+    weight: serious
+    check: "Write `internal/domian/...` in a layer and run validate: it names that layer."
+    source: "docs/configuration.md"
+  - id: validate-11
+    says: "A key of architecture.yml that nothing reads is a problem."
+    weight: serious
+    check: "Write `layerz:` instead of `layers:` and run validate: it names `layerz`."
+    source: "docs/configuration.md"
+  - id: validate-12
+    says: "When everything can be used, the exit code is 0."
+    weight: normal
+    check: "Run it after a good `gavel init`: `echo $?` is 0."
+    source: "clispec/v1/clispec.yaml"
+  - id: validate-13
+    says: "One run tells the problems of gavel.yaml, of the Bazel files and of architecture.yml together."
+    weight: normal
+    check: "Break one thing in each of the three and run validate once: the three appear."
+    source: "CHANGELOG.md"
+  - id: validate-14
+    says: "Each problem comes with what to do."
+    weight: normal
+    check: "Cause several problems: under each one there is a command or the file to correct."
+    source: "docs/quickstart.md"
+  - id: validate-15
+    says: "It advises `gavel init` only for a problem that `gavel init` repairs."
+    weight: normal
+    check: "For each problem where it advises init, run that command and validate again: that problem is gone."
+    source: "CHANGELOG.md"
+  - id: validate-16
+    says: "A `.bazelrc` that does not import `.gavel/gavel.bazelrc` is a problem."
+    weight: normal
+    check: "Delete the `try-import` line and run validate: it says that the line is missing."
+    source: "help-cli.txt"
+  - id: validate-17
+    says: "A workspace that does not declare `gavel_tools` is a problem."
+    weight: normal
+    check: "Delete the `gavel_tools` line from MODULE.bazel and run validate: it names it."
+    source: "CHANGELOG.md"
+  - id: validate-18
+    says: "A `.bazelrc` without the address of the Gavel registry is a problem."
+    weight: normal
+    check: "Delete the `--registry` line and run validate: it says that the registry is not set."
+    source: "CHANGELOG.md"
+  - id: validate-19
+    says: "A selected tool whose Bazel module nobody declares is a problem."
+    weight: normal
+    check: "Add a Java tool to gavel.yaml without running init again and run validate: it names the missing module."
+    source: "CHANGELOG.md"
+  - id: validate-20
+    says: "It does not ask for the module of a tool that no project selects."
+    weight: normal
+    check: "With only Go in the tooling, no message speaks of the modules of Java, Python, Rust or TypeScript."
+    source: "CHANGELOG.md"
+  - id: validate-21
+    says: "When two module files declare the same repo name, it names those files."
+    weight: normal
+    check: "Declare `gavel_tools_go` in MODULE.bazel and in an included file: validate names both files."
+    source: "docs/configuration.md"
+  - id: validate-22
+    says: "A `gavel_tools_*` module declared by hand at another version than `gavel_tools` is a problem."
+    weight: normal
+    check: "Put an older version on that line and run validate: it is told. Put the same version: it is no longer told."
+    source: "docs/quickstart.md"
+  - id: validate-23
+    says: "When a file imported by `.bazelrc` cannot be read, it says that it cannot read it, and not that the registry is missing."
+    weight: normal
+    check: "Take away the read permission of an imported file and run validate: the message is about that file."
+    source: "CHANGELOG.md"
+  - id: validate-24
+    says: "A baseline folder of a project that is not declared is a note and does not make the workspace invalid."
+    weight: normal
+    check: "Create `.gavel/baseline/old/` and run validate: there is a note, and the exit code is 0."
+    source: "CHANGELOG.md"
+  - id: validate-25
+    says: "With --config it checks the file that you name."
+    weight: normal
+    check: "Keep a good `.gavel/gavel.yaml` and pass a broken one with `--config`: the problems are those of the broken one."
+    source: "clispec/v1/clispec.yaml"
+  - id: validate-26
+    says: "When the file of --config does not exist, it advises to create that file and not another one."
+    weight: normal
+    check: "Run `gavel validate --config=ci/gavel.yaml` without that file: the advice names `ci/gavel.yaml`."
+    source: "CHANGELOG.md"
+  - id: validate-27
+    says: "An empty --config is refused."
+    weight: normal
+    check: "Run `gavel validate --config \"\"`: error, and it does not check `.gavel/gavel.yaml` instead."
+    source: "CHANGELOG.md"
+  - id: validate-28
+    says: "The same bridge name with two different aspects in two projects is a problem."
+    weight: normal
+    check: "Give two projects a bridge `shellcheck` with different `aspect` and run validate: it names the bridge."
+    source: "CHANGELOG.md"
+  - id: validate-29
+    says: "A `.bazelrc` line continued with a backslash is read as one line, as Bazel does."
+    weight: small
+    check: "Split the registry line in two with a backslash: validate still says valid."
+    source: "CHANGELOG.md"

@@ -1,0 +1,153 @@
+feature: "quality gate"
+for: "The owner of a project writes in gavel.yaml the rules that a change must meet, and Gavel says for each rule whether it was met."
+promises:
+  - id: quality-gate-01
+    says: "When one rule is not met, the verdict is fail."
+    weight: serious
+    check: "With a gate of three rules, break only one of them and run `gavel judge`: two rules pass, one fails, and the verdict is fail."
+    source: "docs/configuration.md"
+  - id: quality-gate-02
+    says: "A rule for which the run collected nothing fails."
+    weight: serious
+    check: "Put `architecture_violations: {max: 0}` in the gate and take `archtest` out of `tooling`: the rule fails and says that no evidence was submitted. The same with a `license` rule."
+    source: "docs/configuration.md"
+  - id: quality-gate-03
+    says: "One new finding more than the limit of its severity makes the `findings` rule fail."
+    weight: serious
+    check: "With `max_warning: 2`, add two new warnings: the rule passes. From the same baseline add three: it fails."
+    source: "docs/configuration.md"
+  - id: quality-gate-04
+    says: "`findings:` with nothing under it allows no new finding of any severity."
+    weight: serious
+    check: "Write only `findings:` in the gate, add one new note and run `gavel judge`: the verdict is fail."
+    source: "docs/configuration.md"
+  - id: quality-gate-05
+    says: "A severity that the `findings` rule does not write allows none."
+    weight: serious
+    check: "With only `max_warning: 5`, add one new error and run `gavel judge`: the verdict is fail."
+    source: "docs/configuration.md"
+  - id: quality-gate-06
+    says: "When a project has no quality gate, the answer says that nothing was demanded."
+    weight: serious
+    check: "Remove `quality_gate` from a project and run `gavel judge`, also with `--json`: a note says that it has no gate, and `gate_from` is none."
+    source: "clispec/v1/clispec.yaml"
+  - id: quality-gate-07
+    says: "`quality_gate:` with no rule under it is an error."
+    weight: serious
+    check: "Write `quality_gate:` alone, and then `quality_gate: {}`, and run `gavel judge`: both stop with an error before anything is analysed."
+    source: "docs/configuration.md"
+  - id: quality-gate-08
+    says: "A rule without the number it needs is refused."
+    weight: serious
+    check: "Write `coverage:` alone, then `new_code_coverage:` alone, then `architecture_violations:` alone: each time the run stops and names the project, the rule and the field."
+    source: "docs/configuration.md"
+  - id: quality-gate-09
+    says: "Coverage below `min` makes the `coverage` rule fail."
+    weight: serious
+    check: "In a project with 70 % of coverage write `min: 80` and run `gavel judge`: the rule fails, also when that coverage was there from before."
+    source: "docs/configuration.md"
+  - id: quality-gate-10
+    says: "When coverage could not be measured, the `coverage` rule fails."
+    weight: serious
+    check: "With `coverage: {min: 0}`, delete every test and run `gavel judge`: the rule fails with `coverage was not measured` and the reason."
+    source: "docs/configuration.md"
+  - id: quality-gate-11
+    says: "Coverage that an earlier run left on disk is not counted."
+    weight: serious
+    check: "Judge a project with tests, delete the tests without `bazel clean` and judge again: there is no percentage and the `coverage` rule fails."
+    source: "CHANGELOG.md"
+  - id: quality-gate-12
+    says: "A source file that no test runs counts as 0 % covered."
+    weight: serious
+    check: "Note the coverage, add a package with a long function and no test, and judge again: the percentage goes down."
+    source: "docs/configuration.md"
+  - id: quality-gate-13
+    says: "A coverage that does not reach the minimum is not rounded up to it."
+    weight: serious
+    check: "With `min: 80` and 1599 of 2000 lines covered (79.95 %) run `gavel judge`: the rule fails and it shows 79.9 %, not 80.0 %."
+    source: "CHANGELOG.md"
+  - id: quality-gate-14
+    says: "With `min_delta: 0.0`, coverage lower than the one of the baseline makes the rule fail."
+    weight: serious
+    check: "With `min: 10` and `min_delta: 0.0`, judge, delete one test and judge again: the rule fails although the coverage is far above 10 %."
+    source: "docs/configuration.md"
+  - id: quality-gate-15
+    says: "A `min_delta` with no coverage to compare with is shown as not compared."
+    weight: serious
+    check: "With `min_delta: 0.0`, delete `coverage` and `coverage.json` of the baseline and judge with `--json`: the state of the rule is incomplete and its detail says it was not compared."
+    source: "docs/baseline.md"
+  - id: quality-gate-16
+    says: "A changed line of code that the coverage report does not know counts as not covered."
+    weight: serious
+    check: "With `new_code_coverage: {min: 80}`, add in a branch a package without tests and judge: the rule fails and names the file as not measured."
+    source: "docs/configuration.md"
+  - id: quality-gate-17
+    says: "`new_code_coverage` also counts the changes that are not committed."
+    weight: serious
+    check: "In a branch with no commit of its own, write a new file with code and no test, do not `git add` it, and judge: the rule fails and names the file."
+    source: "docs/configuration.md"
+  - id: quality-gate-18
+    says: "When the default branch cannot be found, `new_code_coverage` fails."
+    weight: serious
+    check: "In a clone of one branch only (`git clone --depth 1 --branch feature`) run `gavel judge`: the rule fails and says that the default branch was not found."
+    source: "docs/configuration.md"
+  - id: quality-gate-19
+    says: "One new architecture violation more than `max` makes the rule fail."
+    weight: serious
+    check: "With `architecture_violations: {max: 0}`, make a file of the domain import one of the infrastructure and judge: the verdict is fail and it names both packages."
+    source: "docs/configuration.md"
+  - id: quality-gate-20
+    says: "When the same finding is reported with two severities, the worst one counts."
+    weight: serious
+    check: "With `max_error: 0` and a bridge that reports one finding twice, first as warning and then as error, run `gavel judge`: the verdict is fail and the list shows it once, as error."
+    source: "CHANGELOG.md"
+  - id: quality-gate-21
+    says: "A run in which a tool failed counts no finding as resolved."
+    weight: serious
+    check: "With `min_resolved: 1` and ten accepted findings, break the build of the package that holds them and judge: the ten are not counted as resolved and the rule is not met."
+    source: "docs/configuration.md"
+  - id: quality-gate-22
+    says: "A rule that the run did not evaluate is shown as `NOT EVALUATED`, not as passed."
+    weight: serious
+    check: "With a `coverage` rule run `gavel lint`: the line of coverage says NOT EVALUATED, and in the JSON its `evaluated` is false."
+    source: "docs/configuration.md"
+  - id: quality-gate-23
+    says: "A finding that is in the baseline does not count for the limits."
+    weight: normal
+    check: "With `max_error: 0` and a baseline that holds ten errors, run `gavel judge` without changing anything: the verdict is pass."
+    source: "docs/configuration.md"
+  - id: quality-gate-24
+    says: "What is in `exclude` counts for no rule."
+    weight: normal
+    check: "Put a new error in a package that another one uses, add `//that/package/...` to `exclude` and judge: the error is not listed and the verdict does not change for it."
+    source: "docs/configuration.md"
+  - id: quality-gate-25
+    says: "A `coverage` rule that fails names the files without any covered line."
+    weight: normal
+    check: "With a `min` that is not reached and two files without tests, run `gavel judge`: the rule names both. With five such files it names three and says `and 2 more`."
+    source: "docs/configuration.md"
+  - id: quality-gate-26
+    says: "A coverage that is exactly the minimum passes."
+    weight: normal
+    check: "With 29 of 50 lines covered and `min: 58` run `gavel judge`: the rule passes."
+    source: "CHANGELOG.md"
+  - id: quality-gate-27
+    says: "A change without lines of code passes `new_code_coverage`."
+    weight: normal
+    check: "In a branch change only a README and a comment and judge with `new_code_coverage: {min: 100}`: the rule passes."
+    source: "docs/configuration.md"
+  - id: quality-gate-28
+    says: "One violation that several files break counts once."
+    weight: normal
+    check: "Make two files of one package import the same forbidden package, with `max: 1`: the rule passes, the count says one, and the list names both files."
+    source: "CHANGELOG.md"
+  - id: quality-gate-29
+    says: "Fewer resolved findings than `min_resolved` makes the rule fail."
+    weight: normal
+    check: "With a server, `min_resolved: 1` and accepted findings, judge a branch that fixes none: the rule fails. Fix one and judge again: it passes."
+    source: "docs/configuration.md"
+  - id: quality-gate-30
+    says: "A `min_resolved` with no baseline to compare with is shown as not compared."
+    weight: normal
+    check: "With `min_resolved: 1` delete the baseline of the project and judge with `--json`: the state of the rule is incomplete, not failed, and the detail says it was not compared."
+    source: "docs/configuration.md"

@@ -1,0 +1,153 @@
+feature: "findings"
+for: "Whoever fixes the code: they look for a finding, see the line of code, and see whether the number goes up or down."
+promises:
+  - id: findings-01
+    says: "Without choosing a run, the list has only the findings of the last judged run of the default branch of each project."
+    weight: serious
+    check: "Judge main with finding A and a pull request with A and B: the list has A and does not have B."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-02
+    says: "A run that is still receiving evidence adds nothing to the list."
+    weight: serious
+    check: "Open a run on main, send a finding and do not finish it: the list of the project is as before."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-03
+    says: "When the last run did not look for findings, the page does not say \"no findings\"."
+    weight: serious
+    check: "Judge a project with no analyzer and open its findings: it says that they were not measured, not that the code is clean."
+    source: "CHANGELOG.md"
+  - id: findings-04
+    says: "When the findings cannot be loaded, the page does not say \"no findings\"."
+    weight: serious
+    check: "Stop the server and open the findings: it says that it failed, why, and offers Try again."
+    source: "CHANGELOG.md"
+  - id: findings-05
+    says: "The filters look among all the findings, not only the ones already loaded."
+    weight: serious
+    check: "With 300 findings and one error at the end of the list, filter by error: it appears without pressing Load more."
+    source: "CHANGELOG.md"
+  - id: findings-06
+    says: "A severity or a status that does not exist is refused with 400."
+    weight: serious
+    check: "Send GET /findings with severity=critical, then status=old: 400 both times, with the values that are accepted."
+    source: "CHANGELOG.md"
+  - id: findings-07
+    says: "The findings of a project, gavelspace or run that does not exist answer 404, not an empty list."
+    weight: serious
+    check: "Ask with an unknown project, then gavelspace, then run: 404 each time."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-08
+    says: "A finding of another organization never appears."
+    weight: serious
+    check: "With two organizations with findings, ask without filters, then with the fingerprint and the run of the other one: none of its findings."
+    source: "openapi/v1/shared/common.yaml"
+  - id: findings-09
+    says: "A token that has only ingest cannot read the findings."
+    weight: serious
+    check: "With such a token send GET /findings and GET /findings/history: 403 both times."
+    source: "openapi/v1/openapi.yaml"
+  - id: findings-10
+    says: "The code of a run of another organization cannot be read."
+    weight: serious
+    check: "With a person of organization 1 ask for the source of a run of organization 2 with a path that exists: 404."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-11
+    says: "The code shown with a finding is the one its run looked at, not a later one."
+    weight: serious
+    check: "Judge a file, change its lines, judge again, and open the finding of the first run: it shows the first code."
+    source: "CHANGELOG.md"
+  - id: findings-12
+    says: "A finding of a run that was not compared says \"not compared\", never \"new\"."
+    weight: serious
+    check: "Open a finding of an absolute run: it says not compared, and the filter status=new does not list it."
+    source: "CHANGELOG.md"
+  - id: findings-13
+    says: "A finding that the baseline had already accepted is existing, not new."
+    weight: serious
+    check: "Judge two commits of main with the same finding: in the second run it says existing."
+    source: "CHANGELOG.md"
+  - id: findings-14
+    says: "A day of the history that nobody measured is not drawn as 0 findings."
+    weight: serious
+    check: "Create a project today and open the history of 7 days: the six days before have no value, not zero."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-15
+    says: "The list can be cut by project, tool, severity, status and path at the same time."
+    weight: normal
+    check: "Choose one tool and severity error: each line of the list meets the two."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-16
+    says: "The path filter finds any part of the path, in capitals or not."
+    weight: normal
+    check: "Write HANDLER: it finds services/payments/handler.go."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-17
+    says: "The path filter takes the underscore and the percent sign as normal letters."
+    weight: normal
+    check: "With files a_b.go and axb.go, write a_b: it finds only the first. Write %: it finds only paths that have it."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-18
+    says: "A finding reported with two severities appears once, with the worst one."
+    weight: normal
+    check: "Send the same finding as warning and as error: the list has one line, and it is error."
+    source: "CHANGELOG.md"
+  - id: findings-19
+    says: "A list of findings longer than one page can be read to the end."
+    weight: normal
+    check: "With 120 findings press Load more until it goes away: the 120 are there and the page says how many are loaded."
+    source: "CHANGELOG.md"
+  - id: findings-20
+    says: "Reading page after page gives each finding exactly once."
+    weight: normal
+    check: "Read 500 findings in pages of 50 by API: 500 different ones."
+    source: "CHANGELOG.md"
+  - id: findings-21
+    says: "Each finding says its project."
+    weight: normal
+    check: "Open the findings of a gavelspace with two projects: each line says which one."
+    source: "CHANGELOG.md"
+  - id: findings-22
+    says: "Each finding says the branch of its run, also when the default branch has just changed."
+    weight: normal
+    check: "Change main to develop before any run there: the findings say main."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-23
+    says: "A finding opens with a link that still works after the next run that has it."
+    weight: normal
+    check: "Copy the link of a finding, judge again with the finding still there, and open it: the same finding."
+    source: "CHANGELOG.md"
+  - id: findings-24
+    says: "When the run did not keep the file, the page says that there is no code to show."
+    weight: normal
+    check: "Open a finding whose file was not uploaded: rule, message and line are there, with a note in the place of the code."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-25
+    says: "A file whose coverage was not measured has no line painted as uncovered."
+    weight: normal
+    check: "Open a finding of a run without coverage: the code has no mark of covered or uncovered."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-26
+    says: "The history gives for each day the state at the end of that day, not the sum of its runs."
+    weight: normal
+    check: "Judge main three times in a day with 100 findings: the day says 100, not 300."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-27
+    says: "A day without runs keeps the number of the day before."
+    weight: normal
+    check: "Judge on Monday with 40 findings and nothing on Tuesday: Tuesday says 40."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-28
+    says: "A history of less than 1 day or more than 90 is refused with 400."
+    weight: normal
+    check: "Ask with days=0, then days=91: 400 both times. With 90, 90 days come, the oldest first."
+    source: "CHANGELOG.md"
+  - id: findings-29
+    says: "The history says when a day uses the runs of a former default branch."
+    weight: normal
+    check: "Change the default branch before its first run: the day has former_branches with the old one."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: findings-30
+    says: "A finding without a line is shown with its path only, not with \":0\"."
+    weight: small
+    check: "Send a finding with line 0: the list and its page say app/go.mod, not app/go.mod:0."
+    source: "CHANGELOG.md"

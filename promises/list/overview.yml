@@ -1,0 +1,113 @@
+feature: "overview"
+for: "Whoever opens the web to know in ten seconds whether the repository is well, which project is not, and whether it gets better or worse."
+promises:
+  - id: overview-01
+    says: "A gavelspace with one project that failed is not shown as passed."
+    weight: serious
+    check: "With two projects passed and one failed, open the first page and the page of the gavelspace: neither says Passed."
+    source: "CHANGELOG.md"
+  - id: overview-02
+    says: "A gavelspace with one project without a verdict says Pending, not Passed."
+    weight: serious
+    check: "With one project passed and one never analysed, open the gavelspace: Pending."
+    source: "CHANGELOG.md"
+  - id: overview-03
+    says: "A project that no gate judged is not shown in green."
+    weight: serious
+    check: "Judge a project without gate: its card says No quality gate, and the gavelspace does not say Passed because of it."
+    source: "CHANGELOG.md"
+  - id: overview-04
+    says: "The verdict of a gavelspace counts all its projects, not only the first ones."
+    weight: serious
+    check: "With 60 projects, and only the last one failed, open the gavelspace: it does not say Passed."
+    source: "CHANGELOG.md"
+  - id: overview-05
+    says: "A gavelspace without projects is not shown as passed."
+    weight: serious
+    check: "Create an empty gavelspace and look at its card and its page: they say that it has no projects, and nothing is green."
+    source: "common sense"
+  - id: overview-06
+    says: "While the projects are arriving, the page shows no verdict."
+    weight: serious
+    check: "With a slow network open the gavelspace: it says that it is loading, never Passed or \"nothing failed\" before the end."
+    source: "CHANGELOG.md"
+  - id: overview-07
+    says: "When a part of the page cannot be loaded, that part says that it failed."
+    weight: serious
+    check: "Make only the runs fail: their card says that it failed and offers Try again, not a dash, not 0 and not Passed."
+    source: "CHANGELOG.md"
+  - id: overview-08
+    says: "The card of failed projects does not count the runs of pull requests."
+    weight: serious
+    check: "With main passed, fail a pull request: the card does not name the project."
+    source: "CHANGELOG.md"
+  - id: overview-09
+    says: "The card of failed projects and the trend of coverage do not count absolute runs."
+    weight: serious
+    check: "With main passed, send `gavel judge --absolute` that fails: the card does not name the project, and the trend is the same."
+    source: "CHANGELOG.md"
+  - id: overview-10
+    says: "When the verdict of a project is of its former default branch, the page says that branch."
+    weight: serious
+    check: "Change main to develop before any run there: the project has main written next to its verdict."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: overview-11
+    says: "A project whose last run did not look for findings does not add 0 findings without a word."
+    weight: serious
+    check: "With one project of 10 findings and one not measured, open the gavelspace: next to the 10 it says that one was not measured."
+    source: "openapi/v1/project/project.yaml"
+  - id: overview-12
+    says: "The 7 days chart does not draw as 0 a day that nobody measured."
+    weight: serious
+    check: "Create a gavelspace with its first run today: the six days before are a gap, not a line at zero."
+    source: "CHANGELOG.md"
+  - id: overview-13
+    says: "The first page shows no gavelspace, project or run of another organization."
+    weight: serious
+    check: "With two organizations that have data, sign in to one: no name and no number is of the other one."
+    source: "openapi/v1/shared/common.yaml"
+  - id: overview-14
+    says: "After signing out, the tab keeps nothing of what was seen."
+    weight: serious
+    check: "Sign out, press the back button, then sign in as a person of another organization: nothing of the first one is seen."
+    source: "CHANGELOG.md"
+  - id: overview-15
+    says: "A gavelspace that is Pending names the projects without a verdict."
+    weight: normal
+    check: "With two of five projects never analysed, open the gavelspace: it says the names of the two."
+    source: "CHANGELOG.md"
+  - id: overview-16
+    says: "The 7 days chart shows the state at the end of each day, not the sum of the runs."
+    weight: normal
+    check: "Judge main three times in one day with 100 findings: the chart says 100 that day, not 300."
+    source: "CHANGELOG.md"
+  - id: overview-17
+    says: "With only one run, the card shows its figures without a change."
+    weight: normal
+    check: "Judge a project for the first time: the card has the figures and no arrow, no 0% of change and no second run."
+    source: "CHANGELOG.md"
+  - id: overview-18
+    says: "A trend with nothing to compare shows no change, never a change of 0."
+    weight: normal
+    check: "With one run with coverage and the one before without it, look at the trend of coverage: a dash."
+    source: "CHANGELOG.md"
+  - id: overview-19
+    says: "Each project of a gavelspace says its default branch."
+    weight: normal
+    check: "With one project on main and one on develop, open the gavelspace: each one says its own."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: overview-20
+    says: "A gavelspace that exists and cannot be loaded is not said to be \"not found\"."
+    weight: normal
+    check: "Open a made-up name: not found. Stop the server and open a real one: it says that it failed."
+    source: "CHANGELOG.md"
+  - id: overview-21
+    says: "When the session has ended, the page takes the person to sign in."
+    weight: normal
+    check: "Close the session from another tab and press any link: the sign-in page, not a page with an error or empty."
+    source: "CHANGELOG.md"
+  - id: overview-22
+    says: "The card of a gavelspace is a link that can be opened in another tab."
+    weight: small
+    check: "Press the card with the middle button, or go to it with the keyboard and press Enter: its page opens."
+    source: "CHANGELOG.md"

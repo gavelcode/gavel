@@ -1,0 +1,158 @@
+feature: "tokens"
+for: "The person who creates a secret for the CLI, for CI or for a script, and the administrator who takes it away."
+promises:
+  - id: tokens-01
+    says: "A revoked token does not work any more."
+    weight: serious
+    check: "DELETE /me/tokens/{id}: 204. GET /me with that token: 401 in the next request."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-02
+    says: "A token does not work after its end."
+    weight: serious
+    check: "Create one of 1 day, move the clock or the stored end: GET /me and GET /projects with it: 401."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-03
+    says: "A token without the `read` or the `admin` scope cannot read the results."
+    weight: serious
+    check: "With `project_sync` only and with `ingest` only, 403 in: GET /projects, GET /projects/{key}/casefiles, GET /projects/{key}/pleadings, GET /casefiles, GET /casefiles/{id}, GET /casefiles/{id}/source, GET /findings, GET /findings/history, GET /search, GET /pleadings, GET /pleadings/{id}, GET /gavelspaces, GET /gavelspaces/{name}, GET /me/tokens."
+    source: "CHANGELOG.md"
+  - id: tokens-04
+    says: "A token without the `ingest` scope cannot send results or pull requests."
+    weight: serious
+    check: "With `read`, `project_sync` and `admin`, one each time: POST /casefiles, POST /casefiles/{id}/evidence, POST /casefiles/{id}/finalize, POST /casefiles/{id}/source, POST /projects/{key}/pleadings: 403."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-05
+    says: "A token without the `admin` scope cannot do anything with people, not even read the list."
+    weight: serious
+    check: "Administrator's token with `read`, `ingest` and `project_sync`: GET /admin/users, POST /admin/users, PATCH /admin/users/{id}, POST /admin/users/{id}/password, GET /admin/users/{id}/tokens, DELETE /admin/users/{id}/tokens: 403."
+    source: "openapi/v1/openapi.yaml"
+  - id: tokens-06
+    says: "A token with `project_sync` and without `admin` cannot change what a project already has decided."
+    weight: serious
+    check: "Administrator's token with `ingest` and `project_sync`: PUT /projects/{key}/quality-gate, PUT /projects/{key}/default-branch, PUT /projects/{key}/languages: 403, and the project is the same."
+    source: "openapi/v1/project/project.yaml"
+  - id: tokens-07
+    says: "A token without the `admin` scope cannot create or delete a gavelspace, nor put or take a project by hand."
+    weight: serious
+    check: "Administrator's token with `ingest` and `project_sync`: POST /gavelspaces, DELETE /gavelspaces/{name}, POST /gavelspaces/{name}/projects, DELETE /gavelspaces/{name}/projects/{project_id}: 403."
+    source: "CHANGELOG.md"
+  - id: tokens-08
+    says: "A token with only `read` or only `ingest` cannot create a project, set its first gate or declare a gavelspace."
+    weight: serious
+    check: "With each one: POST /projects, POST /projects/{key}/quality-gate on a project without gate, POST /gavelspaces/{name}/declaration: 403, nothing created."
+    source: "docs/ci.md"
+  - id: tokens-09
+    says: "A token without the `admin` scope cannot create another token."
+    weight: serious
+    check: "With `read`, `ingest` and `project_sync`: POST /me/tokens asking for `read`: 403 and the list has no new token."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-10
+    says: "A token without the `admin` scope cannot revoke a token."
+    weight: serious
+    check: "With `read`, `ingest` and `project_sync`: DELETE /me/tokens/{id}: 403 and that token still works."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-11
+    says: "A token without the `admin` scope cannot change the password of its owner."
+    weight: serious
+    check: "With `read`, `ingest` and `project_sync`: POST /me/password with the right current password: 403, and the password is the same."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-12
+    says: "A token cannot create one with a scope that it does not have."
+    weight: serious
+    check: "With a token of `admin` only, POST /me/tokens asking `ingest`, then `project_sync`: 403 both."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-13
+    says: "A token that ends cannot create one that ends later or never."
+    weight: serious
+    check: "With an `admin` token of 7 days: ask for one of 30 days and one without end: 403 both. One of 3 days: 201."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-14
+    says: "A viewer can create only tokens that read."
+    weight: serious
+    check: "Session of a viewer, POST /me/tokens with `ingest`, `project_sync`, `admin`, and `read` together with `ingest`: 403. Only `read`: 201."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-15
+    says: "A maintainer cannot create a token with `admin` or `project_sync`."
+    weight: serious
+    check: "Session of a maintainer, POST /me/tokens with each one: 403. With `ingest` and `read`: 201."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-16
+    says: "When the owner gets a lower role, their tokens lose at once what that role may not do."
+    weight: serious
+    check: "Token with `admin` and `ingest`; make its owner viewer: POST /casefiles and GET /admin/users are 403 in the next request."
+    source: "CHANGELOG.md"
+  - id: tokens-17
+    says: "When the owner is deactivated, their tokens stop at once."
+    weight: serious
+    check: "PATCH is_active false on the owner: GET /me with the token is refused in the next request."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: tokens-18
+    says: "While the password of the owner is temporary, their tokens do not work."
+    weight: serious
+    check: "Give the owner a temporary password: GET /projects and POST /casefiles with their token are refused. After they change it, the token works."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-19
+    says: "A person cannot revoke or see the token of somebody else through their own list."
+    weight: serious
+    check: "As another person, DELETE /me/tokens/{id} with that id: 404, the token still works, and GET /me/tokens does not show it."
+    source: "CHANGELOG.md"
+  - id: tokens-20
+    says: "The whole token is shown one time, when it is created, and never again."
+    weight: serious
+    check: "POST /me/tokens gives it. GET /me/tokens and GET /admin/users/{id}/tokens give only its first characters."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-21
+    says: "The tokens cannot be read in the database."
+    weight: serious
+    check: "Create one and search its text in the database and in the log of the server: nothing."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-22
+    says: "Revoking the tokens of a person also revokes the ones that are waiting because the person is deactivated or has a temporary password."
+    weight: serious
+    check: "Deactivate the person, DELETE /admin/users/{id}/tokens says how many, activate: none of the tokens works."
+    source: "docs/deployment.md"
+  - id: tokens-23
+    says: "`ingest` reads only the project and its baseline."
+    weight: normal
+    check: "Token with `ingest`: GET /projects/{key} and GET /projects/{key}/baseline: 200."
+    source: "openapi/v1/openapi.yaml"
+  - id: tokens-24
+    says: "An end that is not from 1 to 365 days is refused and creates no token."
+    weight: serious
+    check: "POST /me/tokens with expires_in_days 0, -1 and 366: 400, and the list is the same."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-25
+    says: "A token that is asked without an end never ends."
+    weight: normal
+    check: "Create one without expires_in_days: expires_at is null in the list and it works a year later."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-26
+    says: "A token cannot sign out, because it has no session."
+    weight: normal
+    check: "DELETE /sessions/current with a token: 403, and the token still works."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-27
+    says: "`GET /me` answers any token that works and says only what that token may do today."
+    weight: normal
+    check: "With `project_sync` only: 200. After its owner becomes viewer, `permissions` does not list `sync_projects`."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: tokens-28
+    says: "Changing one's own password leaves the tokens working."
+    weight: normal
+    check: "POST /me/password with a session, then GET /projects with a token of before: 200. The person must know that a stolen token has to be revoked apart."
+    source: "CHANGELOG.md"
+  - id: tokens-29
+    says: "`user set-password --revoke-tokens` revokes every token of the person, whatever their state."
+    weight: serious
+    check: "Run it on a deactivated person, activate them: no token of before works; the command said how many it revoked."
+    source: "CHANGELOG.md"
+  - id: tokens-30
+    says: "A refusal for lack of a scope says which one is missing."
+    weight: normal
+    check: "GET /projects with an `ingest` token: 403, `read` in the text and missing_permission true."
+    source: "CHANGELOG.md"
+  - id: tokens-31
+    says: "A token never makes an administrator: not by adding a person, not by raising a role, not by giving a password to one."
+    weight: serious
+    check: "With an `admin` token, add a person with the role admin, give the role admin to a viewer, and replace the password of an administrator: each one is refused and nothing changes. Adding a viewer works."
+    source: "The owner decided it on 2026-12-29."

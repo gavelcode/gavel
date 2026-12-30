@@ -1,0 +1,153 @@
+feature: "runs"
+for: "Everybody in the organization who wants to see the runs of a project, open one and understand why it passed or failed."
+promises:
+  - id: runs-01
+    says: "A run that no gate judged shows \"No quality gate\", never \"Passed\"."
+    weight: serious
+    check: "Judge a project without gate and look at it in the list and in its page: both say No quality gate, and nothing is green."
+    source: "CHANGELOG.md"
+  - id: runs-02
+    says: "A run that has no verdict yet is not shown as passed."
+    weight: serious
+    check: "Open a run by API and do not finish it: the list and its page say pending, not Passed and not Failed."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-03
+    says: "A run where nobody looked for findings does not say 0 findings."
+    weight: serious
+    check: "Send a run with only coverage: total_findings is null, and the list and the page say not measured or a dash."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-04
+    says: "A run that measured no coverage does not say 0%."
+    weight: serious
+    check: "Send a run with only findings: the list and the page show a dash or not measured in coverage."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-05
+    says: "A run that passed over an incomplete analysis says that it was incomplete."
+    weight: serious
+    check: "Judge a run with a tool that analysed only part: the list and the page say incomplete next to the verdict."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-06
+    says: "A rule whose evidence was not collected is not shown as passed."
+    weight: serious
+    check: "Open a run with a rule in state not_evaluated: the page says that it was not evaluated, although `passed` is true."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-07
+    says: "An absolute run is marked as absolute in the list and in its page."
+    weight: serious
+    check: "Send `gavel judge --absolute`: the run has a mark that the normal ones do not have."
+    source: "CHANGELOG.md"
+  - id: runs-08
+    says: "A run that was compared with nothing shows a dash in new, existing and fixed, not 0."
+    weight: serious
+    check: "Open an absolute run with 5 findings: it says 5 findings, and dashes where the normal runs say new, existing and fixed."
+    source: "CHANGELOG.md"
+  - id: runs-09
+    says: "A run that does not say what it looked at says that it is not known."
+    weight: serious
+    check: "Open by API a run without scope: the page says that it is not known what it looked at, not //... nor all."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-10
+    says: "The page of a run that is no longer there says so, not \"0 findings\"."
+    weight: serious
+    check: "Judge the same commit twice and open the link of the first run: the page says that the run is no longer there."
+    source: "CHANGELOG.md"
+  - id: runs-11
+    says: "A run of another organization answers 404, as one that does not exist."
+    weight: serious
+    check: "With a person of organization 1 open the link of a run of organization 2: not found, and no project, commit or branch is shown."
+    source: "openapi/v1/shared/common.yaml"
+  - id: runs-12
+    says: "A token that has only ingest cannot read the runs."
+    weight: serious
+    check: "With such a token ask for the list of runs and for one run: 403 both times."
+    source: "openapi/v1/openapi.yaml"
+  - id: runs-13
+    says: "The code kept with a run does not change once the run has a verdict."
+    weight: serious
+    check: "Send a file to a judged run: 409, and the page of its finding shows the code of before."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-14
+    says: "The page of a run lists each rule of the gate with its result and the reason."
+    weight: normal
+    check: "Judge with a findings rule and a coverage rule: the page has two lines, each with result and figures."
+    source: "CHANGELOG.md"
+  - id: runs-15
+    says: "A failed run without a pull request says why it failed."
+    weight: normal
+    check: "Fail a run on main by coverage and open it: the page names the coverage rule, the measured figure and the minimum."
+    source: "CHANGELOG.md"
+  - id: runs-16
+    says: "The page of a run shows what it looked at, next to the commit and the branch."
+    weight: normal
+    check: "Judge //app/... without //app/gen/...: the page of the run shows both patterns, the commit and the branch."
+    source: "CHANGELOG.md"
+  - id: runs-17
+    says: "Each run of a list says its project."
+    weight: normal
+    check: "Open the runs of a gavelspace with two projects: each line has the name of one of the two."
+    source: "CHANGELOG.md"
+  - id: runs-18
+    says: "In the list of one branch, judging an old commit again does not move it to the top."
+    weight: normal
+    check: "Judge commits 1 and 2 of main, then 1 again, and ask with branch=main: 2 is still the first."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-19
+    says: "In the list of all the branches, the run that started last is the first."
+    weight: normal
+    check: "Judge a run on main and then one on another branch: the second is the first of the list."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-20
+    says: "The list of one branch has no run of another branch."
+    weight: normal
+    check: "Judge on main and on dev, and ask with branch=dev: only the runs of dev."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-21
+    says: "The list of the runs that are the state of a project has no absolute runs and no runs without verdict."
+    weight: normal
+    check: "Make one normal, one absolute and one unfinished run, and ask with only_state=true: only the normal one."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-22
+    says: "Asking for runs without a project and without a gavelspace is refused with 400."
+    weight: normal
+    check: "Send GET /casefiles without parameters: 400."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: runs-23
+    says: "Asking for the runs of a project or gavelspace that does not exist answers 404, not an empty list."
+    weight: normal
+    check: "Send GET /casefiles with an unknown project id, then with an unknown gavelspace: 404 both times."
+    source: "CHANGELOG.md"
+  - id: runs-24
+    says: "When the runs cannot be loaded, the page does not say that there are none."
+    weight: normal
+    check: "Stop the server and open the runs: it says that it failed and why, and offers Try again."
+    source: "CHANGELOG.md"
+  - id: runs-25
+    says: "A list of runs longer than one page can be read to the end."
+    weight: normal
+    check: "Make 60 runs and press Load more until it goes away: the 60 are there, each once, and the page says how many are loaded."
+    source: "CHANGELOG.md"
+  - id: runs-26
+    says: "A page mark that the server did not give is refused with 400."
+    weight: normal
+    check: "Send GET /casefiles with a project and cursor=zzz: 400, not the first page."
+    source: "openapi/v1/shared/common.yaml"
+  - id: runs-27
+    says: "A finding that is sent twice counts once in the total of the run."
+    weight: normal
+    check: "Send the same finding in two evidences: the total of the run is 1, and its list has 1."
+    source: "CHANGELOG.md"
+  - id: runs-28
+    says: "A run that was never judged disappears after 24 hours, when its project opens another one."
+    weight: normal
+    check: "Leave a run unfinished for a day and open another: the unfinished one is no longer in the list."
+    source: "CHANGELOG.md"
+  - id: runs-29
+    says: "The trend of coverage does not subtract two runs that looked at different parts of the project."
+    weight: normal
+    check: "Judge //app/... and then //app/api/...: the second shows its percentage without a change."
+    source: "CHANGELOG.md"
+  - id: runs-30
+    says: "A coverage percentage is rounded down, never up."
+    weight: small
+    check: "With 79.96% and a minimum of 80, the page says 79.9%, not 80.0%."
+    source: "CHANGELOG.md"

@@ -1,0 +1,118 @@
+feature: "gavel projects"
+for: "A person or a program uses it to list the projects of the repository, with their rules and what their baseline has accepted, without running anything."
+promises:
+  - id: projects-01
+    says: "When the baseline of a project cannot be read, that project carries the error (`baseline_error`) and not a count of 0."
+    weight: serious
+    check: "Leave `<<<<<<<` in the `findings` file of a project and run it: that project has the error and no invented number."
+    source: "CHANGELOG.md"
+  - id: projects-02
+    says: "When the baseline of a project cannot be read, the exit code is not 0."
+    weight: serious
+    check: "With that broken baseline run `gavel projects; echo $?`."
+    source: "CHANGELOG.md"
+  - id: projects-03
+    says: "A project without a baseline is not shown as a project with a clean baseline."
+    weight: serious
+    check: "Compare a project with an empty `findings` file and one without folder: `baseline.known` is different."
+    source: "CHANGELOG.md"
+  - id: projects-04
+    says: "A baseline that never looked at the architecture is not shown as 0 accepted violations."
+    weight: serious
+    check: "Delete only the `architecture` file of a baseline: `violations_known` is false."
+    source: "CHANGELOG.md"
+  - id: projects-05
+    says: "A baseline that never looked at findings says so (`findings_known` is false)."
+    weight: serious
+    check: "Delete only the `findings` file of a baseline: `findings_known` is false and `violations_known` stays true."
+    source: "CHANGELOG.md"
+  - id: projects-06
+    says: "`gavel projects` never prints the server token."
+    weight: serious
+    check: "Give a token in the file, in GAVEL_TOKEN and in --token: search for it in the output and in the errors."
+    source: "help-cli.txt"
+  - id: projects-07
+    says: "When architecture.yml is missing or broken, it lists the projects that cannot be judged for it."
+    weight: serious
+    check: "With one project that uses `archtest` and one that does not: take architecture.yml away and the list has only the first; break it and the list has both, because no project is judged with it."
+    source: "CHANGELOG.md"
+  - id: projects-08
+    says: "When architecture.yml cannot be read, the output has the reason (`architecture_error`) and not an empty policy."
+    weight: serious
+    check: "Take away the read permission of the file and run it: `architecture_error` is there."
+    source: "CHANGELOG.md"
+  - id: projects-09
+    says: "`gavel projects` changes no file."
+    weight: serious
+    check: "Commit everything, run it, also with a broken baseline: `git status` is clean."
+    source: "clispec/v1/clispec.yaml"
+  - id: projects-10
+    says: "When gavel.yaml is missing or wrong, the exit code is 1."
+    weight: serious
+    check: "Rename gavel.yaml, run it and look at `echo $?`: 1, with a message and without a list of projects."
+    source: "clispec/v1/clispec.yaml"
+  - id: projects-11
+    says: "When one baseline cannot be read, the other projects still appear with their data."
+    weight: normal
+    check: "Break the baseline of one of three projects: the other two have the same data as before."
+    source: "CHANGELOG.md"
+  - id: projects-12
+    says: "It prints one JSON document with every project of gavel.yaml."
+    weight: normal
+    check: "Run `gavel projects | jq .` and compare the names with those of gavel.yaml: none missing, none extra."
+    source: "help-cli.txt"
+  - id: projects-13
+    says: "Each project shows the rules of its quality gate as gavel.yaml writes them."
+    weight: normal
+    check: "Compare rule by rule with the file, also a project without gate: it shows none."
+    source: "clispec/v1/clispec.yaml"
+  - id: projects-14
+    says: "The number of accepted findings is the number of entries in the `findings` file of the baseline."
+    weight: normal
+    check: "Count the lines of `.gavel/baseline/<project>/findings` and compare. Do the same with `architecture`."
+    source: "clispec/v1/clispec.yaml"
+  - id: projects-15
+    says: "The limits have the names that gavel.yaml uses, such as `max_error`."
+    weight: normal
+    check: "Look for `max_error` in the output of `gavel projects` and of `gavel config`; `maxError` is in neither."
+    source: "CHANGELOG.md"
+  - id: projects-16
+    says: "When there is an architecture.yml, the output has its policy."
+    weight: normal
+    check: "With a good file, the layers and the deny rules are in the output; without the file there is no policy."
+    source: "clispec/v1/clispec.yaml"
+  - id: projects-17
+    says: "When architecture.yml cannot be used, the output says which runs it stops (`architecture_stops`)."
+    weight: normal
+    check: "Break the file and read `architecture_stops`; then try one of those runs: it stops."
+    source: "CHANGELOG.md"
+  - id: projects-18
+    says: "It never contacts the server."
+    weight: normal
+    check: "Give an address where nobody listens: it answers at once and without error. Do the same with `gavel config`."
+    source: "help-cli.txt"
+  - id: projects-19
+    says: "The server it names is the one that would judge the run, with --server before `server.url`."
+    weight: normal
+    check: "With one address in the file and another in --server, the output has the one of --server."
+    source: "help-cli.txt"
+  - id: projects-20
+    says: "A server address that does not start with `http://` or `https://` is refused."
+    weight: normal
+    check: "Run `gavel projects --server localhost:8080`: error, exit code 1."
+    source: "CHANGELOG.md"
+  - id: projects-21
+    says: "With `--config` it reads the file that you name."
+    weight: normal
+    check: "From a subfolder run it with `--config ../other/gavel.yaml`: the projects are those of that file."
+    source: "CHANGELOG.md"
+  - id: projects-22
+    says: "An empty --config is refused."
+    weight: normal
+    check: "Run `gavel projects --config \"\"` and `gavel config --config \"\"`: both are errors."
+    source: "CHANGELOG.md"
+  - id: projects-23
+    says: "The same bridge name with two different aspects in two projects is refused."
+    weight: normal
+    check: "Give two projects a bridge `x` with different `aspect` and run it: error that names `x`."
+    source: "CHANGELOG.md"

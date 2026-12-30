@@ -1,0 +1,153 @@
+feature: "gavel-server"
+for: "The operator who installs and runs the server: starting it, its settings, the first administrator and the changes of the database."
+promises:
+  - id: server-01
+    says: "After the first start on an empty database, no password that is written in the documents opens the first administrator."
+    weight: serious
+    check: "Empty database, start without GAVEL_ADMIN_PASSWORD, sign in as admin@gavel.local with `changeme`, `admin` and an empty password: none of them enters."
+    source: "docs/deployment.md"
+  - id: server-02
+    says: "The first administrator must change the password before doing anything else."
+    weight: serious
+    check: "First start, sign in as admin@gavel.local, GET /me says must_change_password true, and GET /projects answers 403."
+    source: "docs/deployment.md"
+  - id: server-03
+    says: "Starting the server again with another GAVEL_ADMIN_PASSWORD does not change the password of an administrator that already has one."
+    weight: serious
+    check: "Start, change the password, stop, start with GAVEL_ADMIN_PASSWORD=other. `other` does not enter; the changed one does."
+    source: "docs/deployment.md"
+  - id: server-04
+    says: "A first administrator who was renamed or taken away does not come back at the next start while the organization has other people."
+    weight: serious
+    check: "Give admin@gavel.local another email with `user change-email`, start again, list the people: admin@gavel.local is not there."
+    source: "docs/deployment.md"
+  - id: server-05
+    says: "A setting that cannot be read stops the server; it never goes on with the default value."
+    weight: serious
+    check: "Start with GAVEL_SESSION_TTL_HOURS=abc: the program ends with an exit code that is not 0 and nothing listens on the port."
+    source: "docs/deployment.md"
+  - id: server-06
+    says: "A GAVEL_SECURE_COOKIES that is not true or false stops the server."
+    weight: serious
+    check: "Start with GAVEL_SECURE_COOKIES=yes: the program ends with an error that names the variable and `yes`."
+    source: "CHANGELOG.md"
+  - id: server-07
+    says: "When the changes of the database fail, the server does not start to answer."
+    weight: serious
+    check: "Point the server at a database user that cannot create tables, start it: it ends with an error, exit code not 0, and the port is closed."
+    source: "common sense"
+  - id: server-08
+    says: "Starting the server or running `migrate` a second time loses nothing that was stored."
+    weight: serious
+    check: "With people, projects and runs stored, run `migrate` twice and `serve` again; the same people, projects and runs are listed."
+    source: "docs/deployment.md"
+  - id: server-09
+    says: "An unexpected error of the server answers a reference and never the text of the error."
+    weight: serious
+    check: "Stop the database while the server runs and ask GET /projects: 500 with a reference, no word of the database; the log has the same reference."
+    source: "CHANGELOG.md"
+  - id: server-10
+    says: "A password that the operator chose with GAVEL_ADMIN_PASSWORD is never written in the log."
+    weight: serious
+    check: "First start with GAVEL_ADMIN_PASSWORD=secret-word-1, then search `secret-word-1` in all the output: nothing."
+    source: "common sense"
+  - id: server-11
+    says: "With GAVEL_ADMIN_PASSWORD set at the first start, that password opens the first administrator."
+    weight: normal
+    check: "Empty database, set the variable, start, sign in as admin@gavel.local with it: 200."
+    source: "docs/deployment.md"
+  - id: server-12
+    says: "Without GAVEL_ADMIN_PASSWORD, the first start writes the generated password in the log one time."
+    weight: normal
+    check: "Empty database, start, count the lines with `admin_password=`: one. That password signs in."
+    source: "docs/deployment.md"
+  - id: server-13
+    says: "The second start does not write or create a password."
+    weight: normal
+    check: "Stop and start again: no line with `admin_password=`, and the first password still signs in."
+    source: "docs/deployment.md"
+  - id: server-14
+    says: "When the first start stopped before the administrator had a password, the next start gives them one."
+    weight: normal
+    check: "Delete the stored password of admin@gavel.local, start again: the log has a new password and it signs in."
+    source: "docs/deployment.md"
+  - id: server-15
+    says: "`serve` applies the pending changes of the database without another command."
+    weight: normal
+    check: "Empty database, run only `serve`, sign in: it works."
+    source: "docs/deployment.md"
+  - id: server-16
+    says: "`migrate` creates no organization and no administrator."
+    weight: normal
+    check: "Empty database, run `migrate`, look at the table `iam_users`: no rows."
+    source: "docs/deployment.md"
+  - id: server-17
+    says: "`migrate` ends by itself and never answers requests."
+    weight: normal
+    check: "Run `migrate`: it ends with exit code 0 and nothing listens on the port."
+    source: "docs/deployment.md"
+  - id: server-18
+    says: "A GAVEL_SESSION_TTL_HOURS below 1 or above 8760 stops the server."
+    weight: normal
+    check: "Start with 0, with 8761 and with 1.5: it ends each time. With 1 and with 8760 it starts."
+    source: "docs/deployment.md"
+  - id: server-19
+    says: "The error of a wrong setting names the variable and the value that was given."
+    weight: normal
+    check: "Start with GAVEL_SESSION_TTL_HOURS=abc: the message has `GAVEL_SESSION_TTL_HOURS` and `abc`."
+    source: "docs/deployment.md"
+  - id: server-20
+    says: "The server says that it listens only when it really listens."
+    weight: normal
+    check: "Occupy the port with another program and start: no line says that it listens, there is an error and the exit code is not 0."
+    source: "CHANGELOG.md"
+  - id: server-21
+    says: "A command or a word that gavel-server does not know is refused."
+    weight: normal
+    check: "Run `gavel-server serv`, and `gavel-server serve now`: error, exit code not 0, nothing starts."
+    source: "CHANGELOG.md"
+  - id: server-22
+    says: "The server listens on the address of GAVEL_ADDR, and on port 8080 when it is not set."
+    weight: normal
+    check: "Start without it: port 8080 answers. Start with GAVEL_ADDR=:9090: 9090 answers and 8080 does not."
+    source: "docs/deployment.md"
+  - id: server-23
+    says: "`GET /healthz` answers without any credential."
+    weight: normal
+    check: "Ask it without cookie or token: 200."
+    source: "docs/deployment.md"
+  - id: server-24
+    says: "`GET /api/v1/health` answers `ok` without any credential."
+    weight: normal
+    check: "Ask it without cookie or token: 200 and {\"status\":\"ok\"}."
+    source: "openapi/v1/platform/platform.yaml"
+  - id: server-25
+    says: "When the server is told to stop, it finishes the requests that it was answering."
+    weight: normal
+    check: "Start a slow upload, send SIGTERM: the upload gets its answer, then the program ends. A new request is not accepted."
+    source: "docs/deployment.md"
+  - id: server-26
+    says: "A path under /api that does not exist answers 404 and never the page of the web."
+    weight: normal
+    check: "GET /api/v1/nothing: 404 with an error in JSON, not HTML."
+    source: "CHANGELOG.md"
+  - id: server-27
+    says: "A body bigger than 1 MiB is refused with 413 where the contract does not allow 10 MiB."
+    weight: normal
+    check: "POST /sessions with a body of 2 MiB: 413. POST /casefiles/{id}/evidence with 2 MiB is read; with 11 MiB: 413."
+    source: "openapi/v1/shared/common.yaml"
+  - id: server-28
+    says: "Every answer of the server carries `X-Content-Type-Options: nosniff`."
+    weight: normal
+    check: "Look at the headers of a page, of an API answer, of a 404 and of a file: the header is in all."
+    source: "CHANGELOG.md"
+  - id: server-29
+    says: "The address of a page of the web opens that page when it is written directly in the browser."
+    weight: normal
+    check: "Open /projects/payments in a new tab: the page loads, not a 404."
+    source: "docs/deployment.md"
+  - id: server-30
+    says: "The server writes no folder of its own on the disk."
+    weight: small
+    check: "Start it in a folder that is read only, with and without GAVEL_DATA_DIR: it starts and there is no `data` folder."
+    source: "CHANGELOG.md"

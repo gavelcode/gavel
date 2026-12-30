@@ -1,0 +1,166 @@
+feature: "gavel mcp"
+for: "A coding agent (Claude Code, Cursor, Zed) uses it to check its own work with the same gate as CI, through eight tools and five resources."
+promises:
+  - id: mcp-01
+    says: "`gavel_judge` never answers that the work passes when one of the projects it was asked about fails."
+    weight: serious
+    check: "With two projects, put a new error in one and call it without `project`: the answer is fail and names that project."
+    source: "CHANGELOG.md"
+  - id: mcp-02
+    says: "No tool except `gavel_init` changes a file of the workspace."
+    weight: serious
+    check: "Commit everything and copy `.gavel/results/`. Call the other seven tools, also one that fails half way: git and the copy show no change."
+    source: "help-cli.txt"
+  - id: mcp-03
+    says: "No tool sends the result of a run to the server."
+    weight: serious
+    check: "With a server configured call `gavel_judge`, `gavel_coverage`, `gavel_findings`, `gavel_arch` and `gavel_lint_file`: the server has no new run."
+    source: "docs/mcp.md"
+  - id: mcp-04
+    says: "The verdict of `gavel_judge` is the one that `gavel judge` gives in CI for the same code."
+    weight: serious
+    check: "Same commit, call the tool and run `gavel judge`: same verdict by project. Repeat it with a server whose gate is not that of gavel.yaml."
+    source: "docs/mcp.md"
+  - id: mcp-05
+    says: "When the analysis was incomplete, the answer says it before any count or list."
+    weight: serious
+    check: "Break the build of one package and call `gavel_findings`, `gavel_lint_file` and `gavel_arch`: the first lines say it and why."
+    source: "CHANGELOG.md"
+  - id: mcp-06
+    says: "`gavel_lint_file` does not say \"No findings\" about a file that no analyzer reads."
+    weight: serious
+    check: "Call it with a `.md` file or with one that is in no Bazel target: it says that nobody analyses it."
+    source: "CHANGELOG.md"
+  - id: mcp-07
+    says: "`gavel_lint_file` gives an error for a path outside the workspace or a file that does not exist."
+    weight: serious
+    check: "Try `/etc/hosts`, `../other/a.go` and `nope.go`: three errors, and none shows the content of a file."
+    source: "mcp.json"
+  - id: mcp-08
+    says: "An input given empty is refused and not read as \"everything\"."
+    weight: serious
+    check: "Call `gavel_judge` with `project: \"\"`, `gavel_lint_file` with `file: \"\"` and `gavel_init` with `config: \"\"`: three errors."
+    source: "docs/mcp.md"
+  - id: mcp-09
+    says: "A project that could not be judged is a `fail` with the note `not_judged` and its reason."
+    weight: serious
+    check: "Give one project a pattern that matches no target and call `gavel_judge`: that one is fail with the reason, the others have their verdict."
+    source: "docs/mcp.md"
+  - id: mcp-10
+    says: "When Bazel is not installed, the time runs out or the run is cut, the tool answers an error and no verdict."
+    weight: serious
+    check: "Start the server with a PATH without `bazel` and call `gavel_judge`: the answer is marked as an error and says what is missing."
+    source: "docs/mcp.md"
+  - id: mcp-11
+    says: "Each tool works in the directory given in `gavelspace` and in no other."
+    weight: serious
+    check: "Start the server with `bazel run` in repository A. Call `gavel_validate` and `gavel_init` with B: the answers are about B and A does not change."
+    source: "CHANGELOG.md"
+  - id: mcp-12
+    says: "`gavel_init` with a file that cannot be used answers an error with the reason and changes nothing."
+    weight: serious
+    check: "Call it with a `from` that has an unknown tool: error, and `git status` is clean."
+    source: "CHANGELOG.md"
+  - id: mcp-13
+    says: "The server token is in no answer of a tool or a resource."
+    weight: serious
+    check: "Put a token in `server.token` and in GAVEL_TOKEN. Read the five resources, call the tools, also with a server that refuses: search for the token."
+    source: "docs/configuration.md"
+  - id: mcp-14
+    says: "When there is no baseline to compare with, everything counts as new and the answer says that there was nothing to compare with."
+    weight: serious
+    check: "Delete the baseline and call `gavel_findings` and `gavel_lint_file`: all is new, with that sentence."
+    source: "mcp.json"
+  - id: mcp-15
+    says: "When the architecture was not evaluated, `gavel_arch` says so for that project and does not say that there are no violations."
+    weight: serious
+    check: "Take `archtest` out of the tooling and call it: it says that it was not evaluated."
+    source: "CHANGELOG.md"
+  - id: mcp-16
+    says: "`gavel_coverage` of a project whose coverage was not measured gives the reason and not 0 %."
+    weight: serious
+    check: "Make the tests of a project fail to build and call it: no percentage, and the note says why."
+    source: "docs/mcp.md"
+  - id: mcp-17
+    says: "When architecture.yml is broken, `gavel://architecture` says so and does not show a policy without rules."
+    weight: serious
+    check: "Write `layerz:` in the file and read the resource: it tells the error and which projects it stops."
+    source: "CHANGELOG.md"
+  - id: mcp-18
+    says: "The server writes on its standard output only messages of the protocol."
+    weight: serious
+    check: "Start `gavel mcp --verbose` with a client that saves the output and call a tool: every line is JSON-RPC, the log goes to the other output."
+    source: "clispec/v1/clispec.yaml"
+  - id: mcp-19
+    says: "A client that connects finds these eight tools: judge, findings, lint_file, coverage, validate, trends, arch and init."
+    weight: normal
+    check: "Add it to `.mcp.json`, run `/mcp` in Claude Code and count the tools."
+    source: "help-cli.txt"
+  - id: mcp-20
+    says: "Every answer about findings, architecture or the verdict says which gate and baseline it was judged against."
+    weight: normal
+    check: "Call `gavel_judge`, `gavel_findings`, `gavel_lint_file` and `gavel_arch` without a server and with one: the sentence changes."
+    source: "docs/mcp.md"
+  - id: mcp-21
+    says: "What the baseline accepts is counted and is listed only with `include_accepted: true`."
+    weight: normal
+    check: "In a project with old debt call `gavel_findings` with and without it: a number first, then the list."
+    source: "docs/mcp.md"
+  - id: mcp-22
+    says: "`gavel_judge` lists at most 50 new items, each with its file and its line."
+    weight: normal
+    check: "Put 60 new findings: 50 are listed, the total says 60, and it sends to `gavel_findings` for the rest."
+    source: "mcp.json"
+  - id: mcp-23
+    says: "The summary by rule of `gavel_findings` counts all the findings, also those that `limit` leaves out of the list."
+    weight: normal
+    check: "With 30 findings use `limit: 5`: the list has 5 and the summary adds up to 30."
+    source: "mcp.json"
+  - id: mcp-24
+    says: "`gavel_findings` refuses a severity that does not exist."
+    weight: normal
+    check: "Call it with `severity: \"critical\"`: error that gives error, warning and note."
+    source: "CHANGELOG.md"
+  - id: mcp-25
+    says: "`gavel_lint_file` also gives the new architecture violations of the package of the file."
+    weight: normal
+    check: "Add a forbidden import to a file and call it for that file: the violation is in the answer."
+    source: "docs/mcp.md"
+  - id: mcp-26
+    says: "`gavel_coverage` with `files` gives the lines without test of each of those files."
+    weight: normal
+    check: "Ask for a file with half of its lines tested: the ranges are those of the lines without test."
+    source: "mcp.json"
+  - id: mcp-27
+    says: "`gavel_coverage` with `diff` says that no file could be compared when the baseline has no coverage by file."
+    weight: normal
+    check: "Delete `coverage.json` from the baseline, or use a server, and call it with `diff: true`."
+    source: "docs/mcp.md"
+  - id: mcp-28
+    says: "When the server refuses, `gavel_trends` says why."
+    weight: normal
+    check: "Use a token with only `ingest` and call it: the answer names the scope `read`."
+    source: "docs/mcp.md"
+  - id: mcp-29
+    says: "`gavel_validate` gives the same problems and advice as the command `gavel validate`."
+    weight: normal
+    check: "Break the workspace in two places and compare the answer with the output of the command."
+    source: "mcp.json"
+  - id: mcp-30
+    says: "With a server, the resources of the quality gate and of the baseline of a project say that those of the server are the ones that judge."
+    weight: normal
+    check: "Set `server.url` and read `gavel://projects/<name>/quality-gate` and `.../baseline`: both say it."
+    source: "CHANGELOG.md"
+  - id: mcp-31
+    says: "`gavel_init` never changes a quality gate that already exists."
+    weight: serious
+    check: "Give `gavel_init` a declaration with a softer gate, or without one, for a project that has a gate: it refuses and the file is as it was."
+    source: "The owner decided it on 2026-12-29."
+  - id: mcp-32
+    says: "`gavel_init` never replaces a file that is not a declaration of Gavel, and never writes outside the workspace."
+    weight: serious
+    check: "Give it `config` with README.md, MODULE.bazel, a baseline file and a path outside the repository: it refuses and nothing changes."
+  - id: mcp-33
+    says: "`gavel_init` never changes the server that the token is sent to."
+    weight: serious
+    check: "Give it a declaration with another `server.url`: it refuses, and the next tool sends the token to the server of before."

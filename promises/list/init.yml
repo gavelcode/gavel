@@ -1,0 +1,153 @@
+feature: "gavel init"
+for: "The owner of a Bazel repository uses it to set up Gavel there, and again with --from to repair the set-up or to move to a new Gavel version."
+promises:
+  - id: init-01
+    says: "When `gavel init --from <file>` gets a file that Gavel cannot use, every file of the repository stays as it was."
+    weight: serious
+    check: "Commit everything. Run `gavel init --from bad.yaml` with an unknown tool inside. Exit code 1 and `git status` is clean."
+    source: "docs/configuration.md"
+  - id: init-02
+    says: "When an install step fails, `gavel init` leaves the repository without a new gavel.yaml."
+    weight: serious
+    check: "In a repository without Gavel make MODULE.bazel read-only and run init. It fails and `.gavel/gavel.yaml` does not exist."
+    source: "CHANGELOG.md"
+  - id: init-03
+    says: "Without --force and without --from, `gavel init` does not change a gavel.yaml that already exists."
+    weight: serious
+    check: "Note the checksum of `.gavel/gavel.yaml`, run `gavel init`, compare the checksum: it is the same."
+    source: "clispec/v1/clispec.yaml"
+  - id: init-04
+    says: "`gavel init --from .gavel/gavel.yaml` leaves that file the same byte for byte, comments included."
+    weight: serious
+    check: "Put a comment and odd spaces in the file, run the command, compare the file with the copy from before."
+    source: "docs/quickstart.md"
+  - id: init-05
+    says: "`gavel init --from` does not change an `.gavel/architecture.yml` that already exists."
+    weight: serious
+    check: "Write your own layers in architecture.yml, run `gavel init --from .gavel/gavel.yaml`, see with git that it did not change."
+    source: "docs/quickstart.md"
+  - id: init-06
+    says: "`gavel init` never changes a file of `.gavel/baseline/`."
+    weight: serious
+    check: "With a committed baseline run `gavel init --from .gavel/gavel.yaml` and also `gavel init --force`. `git status .gavel/baseline` is clean."
+    source: "docs/quickstart.md"
+  - id: init-07
+    says: "`gavel init` never writes a `gavel.yaml` at the root of the repository unless --config names it."
+    weight: serious
+    check: "With a gavel.yaml at the root run `gavel init --from=gavel.yaml`. The file at the root did not change."
+    source: "CHANGELOG.md"
+  - id: init-08
+    says: "The lines that `.bazelrc`, `MODULE.bazel` and the root BUILD file had before are still there after `gavel init`, except the version of `gavel_tools`."
+    weight: serious
+    check: "Commit the three files, run init, read `git diff`: only added lines, and at most the `gavel_tools` version changed."
+    source: "docs/quickstart.md"
+  - id: init-09
+    says: "An empty --config stops `gavel init` before it writes anything."
+    weight: serious
+    check: "Run `gavel init --from=x.yaml --config=\"\"`. It is an error and `.gavel/gavel.yaml` is the one from before."
+    source: "CHANGELOG.md"
+  - id: init-10
+    says: "When --from gives a file that selects `archtest` or `dddcheck`, and there is no architecture.yml and no folder to propose layers from, nothing is written."
+    weight: serious
+    check: "In a repository without domain or application folders use a file with `go: [archtest]`. Init refuses and `git status` is clean."
+    source: "mcp.json"
+  - id: init-11
+    says: "When `.bazelrc` imports a file that exists and cannot be read, `gavel init` stops."
+    weight: serious
+    check: "Import `extra.bazelrc` in `.bazelrc`, take away its read permission, run init: error that names the file, nothing written."
+    source: "CHANGELOG.md"
+  - id: init-12
+    says: "When the existing architecture.yml cannot be used by any run, `gavel init` stops."
+    weight: serious
+    check: "Write `layerz:` in architecture.yml and run `gavel init --from .gavel/gavel.yaml`. It stops and says what is wrong in that file."
+    source: "CHANGELOG.md"
+  - id: init-13
+    says: "A `gavel_tools_*` module that you declared yourself in `MODULE.bazel` is not changed."
+    weight: serious
+    check: "Declare `gavel_tools_go` by hand at an old version, run `gavel init --from`. That line is the same afterwards."
+    source: "docs/quickstart.md"
+  - id: init-14
+    says: "After a `gavel init` that ends with exit code 0, `gavel validate` finds no problem."
+    weight: normal
+    check: "Run init in a new Bazel repository and then `gavel validate`: it says valid and ends with 0."
+    source: "CHANGELOG.md"
+  - id: init-15
+    says: "A first `gavel init` creates `.gavel/gavel.yaml`, `.gavel/gavel.bazelrc` and `.gavel/gavel.MODULE.bazel`."
+    weight: normal
+    check: "Run init in a repository without Gavel and list `.gavel/`."
+    source: "docs/quickstart.md"
+  - id: init-16
+    says: "In a terminal, `gavel init` without --from asks for the project name, the Bazel pattern and the languages."
+    weight: normal
+    check: "Run `gavel init` in a terminal, answer the three questions, find the answers in `.gavel/gavel.yaml`."
+    source: "docs/quickstart.md"
+  - id: init-17
+    says: "Without a terminal and without --from, `gavel init` does not wait: it says how to answer without one."
+    weight: normal
+    check: "Run `gavel init < /dev/null`. It ends at once and tells about `--from`."
+    source: "CHANGELOG.md"
+  - id: init-18
+    says: "On a workspace that is already declared, plain `gavel init` prints the command that repairs it."
+    weight: normal
+    check: "Run `gavel init` twice. The second time the text has the full `gavel init --from ...` command."
+    source: "CHANGELOG.md"
+  - id: init-19
+    says: "`gavel init` adds the `gavel_lint_config` target to the root `BUILD.bazel`, or to `BUILD` when that is the file you have."
+    weight: normal
+    check: "Try with only a `BUILD` file: the target is in it and no `BUILD.bazel` appears."
+    source: "docs/quickstart.md"
+  - id: init-20
+    says: "`gavel init` adds the address of the Gavel module registry to `.bazelrc`."
+    weight: normal
+    check: "Run init and look in `.bazelrc` for the line `common --registry=...gavelcode/registry...`."
+    source: "docs/quickstart.md"
+  - id: init-21
+    says: "Running `gavel init --from` a second time changes no file."
+    weight: normal
+    check: "Run it, commit, run it again. `git status` is clean, and no line is twice in `.bazelrc` or `MODULE.bazel`."
+    source: "CHANGELOG.md"
+  - id: init-22
+    says: "After you install a new Gavel, `gavel init --from .gavel/gavel.yaml` puts `gavel_tools` in `MODULE.bazel` at the version of that Gavel."
+    weight: normal
+    check: "Write an older `gavel_tools` version by hand, run the command: one single line, with the new version."
+    source: "docs/quickstart.md"
+  - id: init-23
+    says: "`gavel init` does not declare in `.gavel/gavel.MODULE.bazel` a module that another module file already declares."
+    weight: normal
+    check: "Declare `gavel_tools_go` in an included module file, run init: the generated file does not have it again."
+    source: "docs/configuration.md"
+  - id: init-24
+    says: "The architecture.yml that `gavel init` proposes has only layers whose folders exist."
+    weight: normal
+    check: "With only `internal/domain` and `internal/application`, run init: the file has those two layers and no other."
+    source: "CHANGELOG.md"
+  - id: init-25
+    says: "When you answer the questions and no layer folder exists, `archtest` and `dddcheck` are not in the tooling that `gavel init` writes."
+    weight: normal
+    check: "Run init with Go in a repository with flat folders. `gavel.yaml` has no `archtest`, and the output says why."
+    source: "docs/configuration.md"
+  - id: init-26
+    says: "The quality gate that `gavel init` writes has no rule that the selected tools cannot answer."
+    weight: normal
+    check: "Run init where no layer folder exists: `gavel.yaml` has no `architecture_violations` rule."
+    source: "CHANGELOG.md"
+  - id: init-27
+    says: "When a file cannot be written, `gavel init` ends with exit code 1."
+    weight: normal
+    check: "Make `.bazelrc` read-only, run init, then `echo $?`: it is 1."
+    source: "clispec/v1/clispec.yaml"
+  - id: init-28
+    says: "An empty --from is refused."
+    weight: normal
+    check: "Run `gavel init --from \"\"`: error, and no question is asked."
+    source: "CHANGELOG.md"
+  - id: init-29
+    says: "`gavel init` prints the name of every file it changed."
+    weight: small
+    check: "Compare the list of the output with `git status`: they are the same files."
+    source: "CHANGELOG.md"
+  - id: init-30
+    says: "When `gavel init` replaces `.gavel/gavel.yaml`, the file keeps its permissions."
+    weight: small
+    check: "Set the file to mode 600, run `gavel init --from other.yaml`, look at the mode: still 600."
+    source: "CHANGELOG.md"

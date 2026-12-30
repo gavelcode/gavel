@@ -1,0 +1,138 @@
+feature: "pull-requests"
+for: "Whoever reviews a pull request and wants to know whether Gavel passed it and why, and the CI job that files it on the server."
+promises:
+  - id: pull-requests-01
+    says: "A pull request shows the verdict of its own project, not the one of another project judged on the same commit."
+    weight: serious
+    check: "On one commit judge A, which passes, and B, which fails, each with its pull request: A says Passed and B Failed."
+    source: "CHANGELOG.md"
+  - id: pull-requests-02
+    says: "A pull request without a verdict says Pending, not Passed and not Failed."
+    weight: serious
+    check: "Open one whose gate_result is null: the list and the page say Pending."
+    source: "CHANGELOG.md"
+  - id: pull-requests-03
+    says: "A pull request that no gate judged says \"No quality gate\", not \"Passed\"."
+    weight: serious
+    check: "File one in a project without gate: the list and the page say No quality gate, and nothing is green."
+    source: "openapi/v1/pleading/pleading.yaml"
+  - id: pull-requests-04
+    says: "A condition that was not evaluated is not counted as met."
+    weight: serious
+    check: "Open one with 3 conditions, one of them not_evaluated: the page says 2 of 3 met, although the verdict is passed."
+    source: "CHANGELOG.md"
+  - id: pull-requests-05
+    says: "A condition that passed over an incomplete analysis is not counted as met."
+    weight: serious
+    check: "Open one with a condition in state incomplete: the page names that state and does not count it as met."
+    source: "openapi/v1/pleading/pleading.yaml"
+  - id: pull-requests-06
+    says: "Judging an older commit again does not take the pull request back to that commit."
+    weight: serious
+    check: "Judge commit 1, which fails, then 2, which passes, then the job of 1 again: the page still shows 2 and Passed."
+    source: "docs/ci.md"
+  - id: pull-requests-07
+    says: "Among the runs of one commit, the pull request shows the one that started last."
+    weight: serious
+    check: "Judge the same commit twice, first failing and then passing: the page shows Passed, also if the first one ends later."
+    source: "docs/ci.md"
+  - id: pull-requests-08
+    says: "An absolute run never becomes the verdict of a pull request."
+    weight: serious
+    check: "With a pull request passed, send `gavel judge --absolute` of its commit, which fails: the page still says Passed."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: pull-requests-09
+    says: "The page says which commit was judged."
+    weight: serious
+    check: "Push a new commit that nobody judges: the page shows the commit of the verdict, and does not say that it is the last one."
+    source: "openapi/v1/pleading/pleading.yaml"
+  - id: pull-requests-10
+    says: "A person who can only read cannot file a pull request."
+    weight: serious
+    check: "As viewer, with a session and with a token, send POST /projects/{key}/pleadings: 403, and the list is the same."
+    source: "openapi/v1/pleading/pleading.yaml"
+  - id: pull-requests-11
+    says: "A token without the ingest scope cannot file a pull request."
+    weight: serious
+    check: "With a token that has only read send POST /projects/{key}/pleadings: 403, and the list is the same."
+    source: "CHANGELOG.md"
+  - id: pull-requests-12
+    says: "A pull request whose commit has no judged run is not stored."
+    weight: serious
+    check: "File one with a commit that nobody judged: 409, and the list does not have it."
+    source: "openapi/v1/pleading/pleading.yaml"
+  - id: pull-requests-13
+    says: "Two requests with the same number at the same moment leave only one pull request."
+    weight: serious
+    check: "Send number 7 of a project twice at once: the list has one with number 7."
+    source: "CHANGELOG.md"
+  - id: pull-requests-14
+    says: "A pull request of another organization cannot be seen."
+    weight: serious
+    check: "With a person of organization 1 open the link of one of organization 2: not found, and it is in no list."
+    source: "openapi/v1/shared/common.yaml"
+  - id: pull-requests-15
+    says: "When the pull requests cannot be loaded, the page does not say that there are none."
+    weight: serious
+    check: "Stop the server and open the list: it says that it failed, why, and offers Try again."
+    source: "CHANGELOG.md"
+  - id: pull-requests-16
+    says: "Filing the same number again changes the one that exists."
+    weight: normal
+    check: "File number 7 with one title, then with another: the second answers 200 with the same id, and the list has the new title."
+    source: "openapi/v1/pleading/pleading.yaml"
+  - id: pull-requests-17
+    says: "The same number in two projects is two pull requests."
+    weight: normal
+    check: "File number 7 in A and in B: the list of the gavelspace has the two, each with its project."
+    source: "openapi/v1/pleading/pleading.yaml"
+  - id: pull-requests-18
+    says: "The page never says that a pull request is open, merged or closed."
+    weight: normal
+    check: "Merge one in GitHub and open its page: it says what was judged, and none of the three words appears."
+    source: "docs/ci.md"
+  - id: pull-requests-19
+    says: "A pull request filed again without its author keeps the one it had."
+    weight: normal
+    check: "File it with author ana, then with an empty one: the page still says ana."
+    source: "CHANGELOG.md"
+  - id: pull-requests-20
+    says: "A pull request without a known author never shows a made-up one."
+    weight: normal
+    check: "File it without author: the list has no empty hole and no made-up name in its place."
+    source: "openapi/v1/pleading/pleading.yaml"
+  - id: pull-requests-21
+    says: "The list has first the pull request that was changed last."
+    weight: normal
+    check: "File 1, then 2, then 1 again with a newer commit: 1 is the first."
+    source: "openapi/v1/pleading/pleading.yaml"
+  - id: pull-requests-22
+    says: "The list of pull requests says the project of each one."
+    weight: normal
+    check: "Open the list of a gavelspace with two projects: each line has the name of one of them."
+    source: "CHANGELOG.md"
+  - id: pull-requests-23
+    says: "A list of pull requests longer than one page can be read to the end."
+    weight: normal
+    check: "File 60 and press Load more until it goes away: the 60 are there, each once."
+    source: "CHANGELOG.md"
+  - id: pull-requests-24
+    says: "The page has a link to the run that judged the pull request."
+    weight: normal
+    check: "Press the link: the run has the same commit and the same verdict."
+    source: "CHANGELOG.md"
+  - id: pull-requests-25
+    says: "Each condition shows what was measured, the sign and the limit."
+    weight: normal
+    check: "With coverage at 88% and a minimum of 80, read 88.0% >= 80.0%; with a minimum change too, that one has its own line."
+    source: "CHANGELOG.md"
+  - id: pull-requests-26
+    says: "Asking for the pull requests of a project or gavelspace that does not exist answers 404."
+    weight: normal
+    check: "Send GET /pleadings with an unknown project, then with an unknown gavelspace: 404 both times, not an empty list."
+    source: "openapi/v1/pleading/pleading.yaml"
+  - id: pull-requests-27
+    says: "A pull request judged before Gavel kept the figures shows the text of each condition without numbers."
+    weight: small
+    check: "Open one from before: each condition has its text, and no \" >= \" alone."
+    source: "CHANGELOG.md"

@@ -1,0 +1,153 @@
+feature: "gavel report and the checks of a pull request in GitHub"
+for: "A CI job that, after `gavel judge`, puts the verdict in GitHub so that the people of a pull request see it and a red one can block the merge."
+promises:
+  - id: report-01
+    says: "When the verdict is fail, the check in GitHub is failed."
+    weight: serious
+    check: "Make `gavel judge` fail in a branch with a pull request, then run `gavel report`. The check \"gavel\" of that commit is red in GitHub."
+    source: "docs/ci.md"
+  - id: report-02
+    says: "When one project of several fails, the check is failed."
+    weight: serious
+    check: "Judge three projects, one of them (named `team/app`) with a new error, and run `gavel report`. The check is red and names that project."
+    source: "CHANGELOG.md"
+  - id: report-03
+    says: "When a project could not be judged, the check is not passed."
+    weight: serious
+    check: "Give a project a pattern that matches no target, run `gavel judge` and `gavel report`. The check is red and says that the project was not judged and why."
+    source: "CHANGELOG.md"
+  - id: report-04
+    says: "When a saved verdict cannot be read, the check is failed."
+    weight: serious
+    check: "After `gavel judge` of two projects write `{}` in the `verdict.json` of one and run `gavel report`. The check is red and its text names that project."
+    source: "docs/ci.md"
+  - id: report-05
+    says: "When there is no saved verdict, the exit code is 1."
+    weight: serious
+    check: "Delete `.gavel/results/` and run `gavel report`. The exit code is 1, it says to run `gavel judge` first, and GitHub has no new check."
+    source: "clispec/v1/clispec.yaml"
+  - id: report-06
+    says: "After a `gavel judge` that stopped with an error, it never publishes the verdict of an earlier commit."
+    weight: serious
+    check: "Judge a green commit, make a new commit, run `gavel judge --timeout=1s` and then `gavel report`. GitHub gets no green check, and the exit code is 1."
+    source: "CHANGELOG.md"
+  - id: report-07
+    says: "Without `--project`, a project whose saved verdict is of an older commit is not in the check."
+    weight: serious
+    check: "Judge projects A and B, make a commit, judge only A, run `gavel report`. The check speaks of A and not of B."
+    source: "docs/ci.md"
+  - id: report-08
+    says: "When GitHub refuses or does not answer, the exit code is 1."
+    weight: serious
+    check: "Run `gavel report --github-token bad`, and again with no network. Both times the exit code is 1 and the text says why."
+    source: "clispec/v1/clispec.yaml"
+  - id: report-09
+    says: "It refuses an address of GitHub that is neither `https` nor on this machine."
+    weight: serious
+    check: "Run it with `GITHUB_API_URL=http://example.com`. It stops with exit code 1, and nothing arrives at that address."
+    source: "docs/ci.md"
+  - id: report-10
+    says: "The help never prints the GitHub token."
+    weight: serious
+    check: "Run `GITHUB_TOKEN=secret123 gavel report --help | grep secret123`. It finds nothing."
+    source: "CHANGELOG.md"
+  - id: report-11
+    says: "The check prints every warning that the verdict carries."
+    weight: serious
+    check: "Judge a project with no baseline or with an incomplete analysis, run `gavel report`, and compare the check with the `notes` of `gavel judge --json`. The sentences are the same, all of them."
+    source: "docs/mcp.md"
+  - id: report-12
+    says: "When the report is too long for GitHub, the text says how many architecture violations were left out."
+    weight: serious
+    check: "Judge a project with some thousands of architecture violations and run `gavel report`. The check is created and ends with \"… and N more architecture violations\"."
+    source: "CHANGELOG.md"
+  - id: report-13
+    says: "`--project` given empty is refused, not read as every project."
+    weight: normal
+    check: "Run `gavel report --project \"\"`. The exit code is 1 and GitHub has no new check."
+    source: "CHANGELOG.md"
+  - id: report-14
+    says: "It never runs the analysis again."
+    weight: normal
+    check: "After `gavel judge` take `bazel` out of the PATH and run `gavel report`. The check is created just the same."
+    source: "docs/ci.md"
+  - id: report-15
+    says: "When the check was delivered, the exit code is 0 even if the verdict is fail."
+    weight: normal
+    check: "Make `gavel judge` fail, run `gavel report; echo $?`. The check is red and it prints 0."
+    source: "docs/ci.md"
+  - id: report-16
+    says: "The check goes to the commit that `gavel judge` saved with the verdict."
+    weight: serious
+    check: "Judge commit A, move the checkout to commit B with no new judgment, run `gavel report`. In GitHub the check is on A and not on B."
+    source: "docs/ci.md"
+  - id: report-17
+    says: "With `--commit`, the check goes to the commit that was given."
+    weight: normal
+    check: "Run `gavel report --commit <head of the pull request>`. The check is in the list of checks of the pull request."
+    source: "clispec/v1/clispec.yaml"
+  - id: report-18
+    says: "By default, only the new findings are written on the lines of the pull request."
+    weight: normal
+    check: "In a project with 10 accepted findings add a new one, judge and report. The changed files show one mark, on the line of the new finding."
+    source: "clispec/v1/clispec.yaml"
+  - id: report-19
+    says: "With `--new-only=false`, the findings that the baseline accepts are written on the lines too."
+    weight: small
+    check: "In that same project run `gavel report --new-only=false`. The check has 11 marks."
+    source: "clispec/v1/clispec.yaml"
+  - id: report-20
+    says: "When there was no baseline, the check says that there was nothing to compare with."
+    weight: normal
+    check: "Delete the baseline of a project with findings, judge and report. The check counts them all as new and says that there was no baseline."
+    source: "CHANGELOG.md"
+  - id: report-21
+    says: "When it is not known what was fixed, the check shows a dash and not a zero."
+    weight: normal
+    check: "Judge with one package that does not build and run `gavel report`. The column of what was fixed has a dash."
+    source: "CHANGELOG.md"
+  - id: report-22
+    says: "With `--pr N`, the pull request N gets a comment with the summary."
+    weight: normal
+    check: "Run `gavel report --pr N`. The pull request has the check and one comment of Gavel. Without `--pr` there is no comment."
+    source: "clispec/v1/clispec.yaml"
+  - id: report-23
+    says: "A second report on the same pull request changes the comment that is there and adds no other."
+    weight: normal
+    check: "In a pull request with more than 30 comments run `gavel report --pr N` twice. There is one comment of Gavel, with the last verdict."
+    source: "CHANGELOG.md"
+  - id: report-24
+    says: "With `--project`, the check speaks only of that project."
+    weight: normal
+    check: "Judge A (green) and B (red), run `gavel report --project=A`. The check is green and names only A."
+    source: "CHANGELOG.md"
+  - id: report-25
+    says: "When `GITHUB_API_URL` is set, the check goes to that address."
+    weight: normal
+    check: "Start a small web server on this machine, set `GITHUB_API_URL=http://localhost:PORT` and run `gavel report`. The request arrives there and not at github.com."
+    source: "docs/ci.md"
+  - id: report-26
+    says: "A finding of a linter that the project provides is marked as not guaranteed by Gavel."
+    weight: normal
+    check: "Declare a bridge that reports a new finding, judge and report. Its mark in the pull request says \"bridge — not guaranteed by gavel\"."
+    source: "docs/configuration.md"
+  - id: report-27
+    says: "Without `--repo`, it uses the repository of `GITHUB_REPOSITORY`."
+    weight: normal
+    check: "Set `GITHUB_REPOSITORY=me/test` and run `gavel report`. The check is in me/test. With `--repo me/other` it is in me/other."
+    source: "clispec/v1/clispec.yaml"
+  - id: report-28
+    says: "`--to` with a place that does not exist is an error."
+    weight: small
+    check: "Run `gavel report --to slack`. The exit code is 1 and the text says that only `github-checks` exists."
+    source: "clispec/v1/clispec.yaml"
+  - id: report-29
+    says: "With `--check-name`, the check has that name in GitHub."
+    weight: small
+    check: "Run `gavel report --check-name quality`. GitHub shows a check named \"quality\"; without the option it is \"gavel\"."
+    source: "clispec/v1/clispec.yaml"
+  - id: report-30
+    says: "At the end it prints one line that says whether the check passed or failed."
+    weight: small
+    check: "Run `gavel report` after a red verdict. It prints \"Reported 1 project(s) to github-checks: <url> (the check failed)\"."
+    source: "clispec/v1/clispec.yaml"

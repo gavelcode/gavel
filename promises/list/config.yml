@@ -1,0 +1,153 @@
+feature: "gavel config"
+for: "The person who writes gavel.yaml and architecture.yml, and the tools that read them, use it to see how Gavel understands both files and what it refuses in them."
+promises:
+  - id: config-01
+    says: "`gavel config` never prints the server token, wherever it comes from."
+    weight: serious
+    check: "Put a token in `server.token`, then in GAVEL_TOKEN, then in --token. Each time search for it in all the output, also with a broken file and --verbose."
+    source: "help-cli.txt"
+  - id: config-02
+    says: "A misspelled key in gavel.yaml is refused, and the error names it."
+    weight: serious
+    check: "Write `qualty_gate:` in a project and run `gavel config`: error with that word, exit code 1."
+    source: "CHANGELOG.md"
+  - id: config-03
+    says: "A tool that the catalog does not have for that language is refused."
+    weight: serious
+    check: "Write `go: [golangci-lnt]`: the error names it and gives the known tools of Go."
+    source: "docs/configuration.md"
+  - id: config-04
+    says: "A language with an empty list of tools is refused."
+    weight: serious
+    check: "Write `go: []` and run `gavel config`: error that names `go`."
+    source: "docs/configuration.md"
+  - id: config-05
+    says: "A `coverage:` rule without `min` is refused."
+    weight: serious
+    check: "Write `coverage:` with nothing under it: the error names the project, the rule and `min`. With `min: 0` it is accepted."
+    source: "docs/configuration.md"
+  - id: config-06
+    says: "A `findings:` rule with nothing under it allows no new finding."
+    weight: serious
+    check: "Write `findings:` alone, run `gavel config`: the rule is there, and one new note makes `gavel judge` fail."
+    source: "docs/configuration.md"
+  - id: config-07
+    says: "When a `findings` rule writes the limit of one severity only, the other severities allow none."
+    weight: serious
+    check: "Write only `max_warning: 5` and add one new error: `gavel judge` fails."
+    source: "docs/configuration.md"
+  - id: config-08
+    says: "A `quality_gate:` with no rule under it is refused."
+    weight: serious
+    check: "Write `quality_gate: {}` and run `gavel config`: error, exit code 1."
+    source: "docs/configuration.md"
+  - id: config-09
+    says: "A rule left empty is not lost when two projects share the gate with a YAML alias."
+    weight: serious
+    check: "Define a gate with `findings:` alone and use it with `*alias` in a second project: `gavel config` shows the rule in both."
+    source: "CHANGELOG.md"
+  - id: config-10
+    says: "A limit that is not a whole number is refused where a whole number goes."
+    weight: serious
+    check: "Write `max_error: 1.5`: error that names the field; it is not read as 1."
+    source: "CHANGELOG.md"
+  - id: config-11
+    says: "A minimum of coverage below 0 or above 100 is refused."
+    weight: serious
+    check: "Try `min: 101` and `min: -1` in `coverage` and in `new_code_coverage`: the four are errors."
+    source: "docs/configuration.md"
+  - id: config-12
+    says: "An `exclude` that is not inside the `pattern` of its project is refused."
+    weight: serious
+    check: "With pattern `//app/...` write `exclude: [//app-other/...]`: error that names the exclude."
+    source: "docs/configuration.md"
+  - id: config-13
+    says: "Two projects whose names give the same key are refused, and the error names both."
+    weight: serious
+    check: "Declare `My App` and `my-app` in one file: error with the two names."
+    source: "CHANGELOG.md"
+  - id: config-14
+    says: "A project name never makes Gavel read or write outside `.gavel/`."
+    weight: serious
+    check: "Declare a project `../../x` and run `gavel config` and `gavel judge`: it is refused, and no file appears outside `.gavel/`."
+    source: "common sense"
+  - id: config-15
+    says: "A `server.url` with a user or a password in it is refused."
+    weight: serious
+    check: "Write `https://ana:secret@host` as url and run `gavel config`: error, exit code 1."
+    source: "docs/configuration.md"
+  - id: config-16
+    says: "The error about a wrong `server.url` does not print an address that can carry a password."
+    weight: serious
+    check: "With `https://ana:secret@host` search for `secret` in all the output: it is not there."
+    source: "docs/configuration.md"
+  - id: config-17
+    says: "An entry of `bazel_config` can only be the name of a config, never another Bazel flag."
+    weight: serious
+    check: "Write `bazel_config: [\"remote --keep_going=0\"]`: it is refused, or Bazel gets no flag but `--config`."
+    source: "docs/configuration.md"
+  - id: config-18
+    says: "A key of architecture.yml that nothing reads is refused, except under `ddd`."
+    weight: serious
+    check: "Write `detect_cycle: true` (without the s): error with that key. Any key inside `ddd:` gives none here."
+    source: "docs/configuration.md"
+  - id: config-19
+    says: "A layer that matches no folder and is not a library is refused by name."
+    weight: serious
+    check: "Rename the folder of a layer and run `gavel config`: it says which layer has no folder."
+    source: "docs/configuration.md"
+  - id: config-20
+    says: "A rule of architecture.yml that names a layer that does not exist is refused."
+    weight: serious
+    check: "Write `deny: [infrastucture]`, then the same typo in `source`: both are errors."
+    source: "docs/configuration.md"
+  - id: config-21
+    says: "Two layers with the same pattern are refused."
+    weight: serious
+    check: "Give two layers `internal/domain/...`: error that names the two."
+    source: "CHANGELOG.md"
+  - id: config-22
+    says: "When a project selects `archtest` or `dddcheck` and there is no architecture.yml, `gavel config` says so."
+    weight: serious
+    check: "Delete architecture.yml with `archtest` selected and run `gavel config`: it names the project and the missing file."
+    source: "docs/configuration.md"
+  - id: config-23
+    says: "When architecture.yml cannot be used, `gavel config` says so and does not show it as a file without rules."
+    weight: serious
+    check: "Break the YAML of the file and run `gavel config`: the reason is in the output."
+    source: "CHANGELOG.md"
+  - id: config-24
+    says: "A second YAML document in gavel.yaml or architecture.yml is refused."
+    weight: serious
+    check: "Add `---` and another project at the end of gavel.yaml: error, not a silent half reading."
+    source: "docs/configuration.md"
+  - id: config-25
+    says: "When gavel.yaml is not there or cannot be read, the exit code is 1."
+    weight: normal
+    check: "Rename gavel.yaml, run `gavel config; echo $?`: message and 1."
+    source: "clispec/v1/clispec.yaml"
+  - id: config-26
+    says: "With a good file it prints one JSON document with the name, the projects, their patterns and languages, the rules and the server address."
+    weight: normal
+    check: "Run `gavel config | jq .` and compare each value with the file."
+    source: "clispec/v1/clispec.yaml"
+  - id: config-27
+    says: "The server it names is the one that would judge: --server first, then GAVEL_SERVER_URL, then `server.url`."
+    weight: normal
+    check: "Put three different addresses in the three places and take them away one by one: the output changes in that order."
+    source: "help-cli.txt"
+  - id: config-28
+    says: "A layer of code from outside the repository that some rule denies and no rule has as `source` is shown with `\"library\": true`."
+    weight: normal
+    check: "Add a layer `database/sql/...` only in a `deny`: it is no error and it has the mark."
+    source: "docs/configuration.md"
+  - id: config-29
+    says: "A filter in `coverage_options` that Bazel would not accept is refused."
+    weight: normal
+    check: "Write `test_size_filters: \"small, big\"`: error that names the field."
+    source: "CHANGELOG.md"
+  - id: config-30
+    says: "A workspace `name` longer than 100 characters, with control characters, or equal to `.` or `..` is refused."
+    weight: normal
+    check: "Try the three cases with `gavel config`: three errors."
+    source: "docs/configuration.md"

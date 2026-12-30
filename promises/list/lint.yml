@@ -1,0 +1,153 @@
+feature: "gavel lint"
+for: "A developer (or an agent) who wants a quick answer about findings and architecture, without waiting for the tests, before asking for the full verdict."
+promises:
+  - id: lint-01
+    says: "When an analyzer fails to run, the verdict is fail."
+    weight: serious
+    check: "Break one analyzer of a project (for example a broken configuration file for it) and run `gavel lint`. The verdict is FAIL and the exit code is 1."
+    source: "docs/configuration.md"
+  - id: lint-02
+    says: "When a part of the project does not build, the verdict is fail."
+    weight: serious
+    check: "Put a syntax error in one file of a project that was clean and run `gavel lint`. The verdict is FAIL and it says that some targets were not analyzed."
+    source: "docs/configuration.md"
+  - id: lint-03
+    says: "When the analysis did not complete, the baseline files stay exactly as they were."
+    weight: serious
+    check: "With a baseline that has findings, break the build of one package and run `gavel lint`. `git diff .gavel/baseline/` shows nothing."
+    source: "docs/baseline.md"
+  - id: lint-04
+    says: "A run that passes never adds a finding to the baseline."
+    weight: serious
+    check: "On the default branch, with a gate that allows 5 new warnings, add one warning and run `gavel lint`. It passes, and no line is added in `.gavel/baseline/<project>/findings`. Try it with and without a coverage rule in the gate."
+    source: "docs/baseline.md"
+  - id: lint-05
+    says: "It never changes the saved verdict that `gavel report` publishes."
+    weight: serious
+    check: "Run `gavel judge`, copy `.gavel/results/<project>/verdict.json`, add a finding, run `gavel lint`. The file is the same, byte for byte."
+    source: "clispec/v1/clispec.yaml"
+  - id: lint-06
+    says: "It never sends the run to a server."
+    weight: serious
+    check: "Run `gavel lint --server URL --token T` over a whole project. The list of runs of the project on the server has no new run."
+    source: "clispec/v1/clispec.yaml"
+  - id: lint-07
+    says: "A run with `--target-file` never changes the baseline."
+    weight: serious
+    check: "On the default branch fix an accepted finding of one file and run `gavel lint --target-file <file>`. `git diff .gavel/baseline/` shows nothing."
+    source: "docs/baseline.md"
+  - id: lint-08
+    says: "`--target-file` with a file that no Bazel target builds ends with exit code 1."
+    weight: serious
+    check: "Create a source file that is in no BUILD file and run `gavel lint --target-file <file>`. The exit code is 1 and the text says that no target builds it."
+    source: "CHANGELOG.md"
+  - id: lint-09
+    says: "`--target-file` with a file that no analyzer reads never answers that there are no findings."
+    weight: serious
+    check: "In a project that only selects Go tools, run `gavel lint --target-file` on a Python file of a target. It says that nobody analyses the file and the exit code is 1."
+    source: "clispec/v1/clispec.yaml"
+  - id: lint-10
+    says: "A coverage rule of the gate is shown as not evaluated, never as passed."
+    weight: serious
+    check: "With `coverage: {min: 80}` in the gate run `gavel lint`. The line of coverage says NOT EVALUATED, and in `--json` its ruling has `evaluated: false`."
+    source: "docs/configuration.md"
+  - id: lint-11
+    says: "In a run over a whole project, an architecture rule with no architecture report fails."
+    weight: serious
+    check: "Keep `architecture_violations: {max: 0}` in the gate, take `archtest` out of the tooling and run `gavel lint`. It fails with `no architecture evidence was submitted`."
+    source: "docs/configuration.md"
+  - id: lint-12
+    says: "When a project has more new findings than the gate allows, the exit code is 1."
+    weight: serious
+    check: "With `max_error: 0` add one new error and run `gavel lint; echo $?`. It prints FAIL and 1. Remove the error and it prints 0."
+    source: "help-cli.txt"
+  - id: lint-13
+    says: "A finding that is already in the baseline does not make the run fail."
+    weight: serious
+    check: "In a project with accepted errors in the baseline and `max_error: 0`, run `gavel lint` with no change. It passes and counts those errors as existing."
+    source: "docs/configuration.md"
+  - id: lint-14
+    says: "A run that is cut by `--timeout` gives no verdict."
+    weight: serious
+    check: "Run `gavel lint --timeout=1s` in a project that needs more. It says that the time ran out, shows neither PASS nor FAIL, and the exit code is 1."
+    source: "CHANGELOG.md"
+  - id: lint-15
+    says: "A baseline file that cannot be read stops the run before it analyses anything."
+    weight: serious
+    check: "Put merge conflict marks (`<<<<<<<`) in `.gavel/baseline/<project>/findings`, with no server, and run `gavel lint`. It stops at once with exit code 1 and names that file."
+    source: "docs/baseline.md"
+  - id: lint-16
+    says: "With a server that has a gate for the project, the run is judged with the gate of the server."
+    weight: serious
+    check: "Set `max_error: 0` on the server and `max_error: 100` in `gavel.yaml`, add one new error, run `gavel lint --server URL --token T`. It fails, and `--json` says `gate_from: server`."
+    source: "CHANGELOG.md"
+  - id: lint-17
+    says: "With a server that cannot be read, the command fails instead of using the local baseline."
+    weight: serious
+    check: "With a good local baseline, stop the server and run `gavel lint --server URL --token T`. The exit code is 1, the text says why, and there is no verdict."
+    source: "CHANGELOG.md"
+  - id: lint-18
+    says: "With a server, it never writes in `.gavel/baseline/`."
+    weight: serious
+    check: "On the default branch fix an accepted finding and run `gavel lint --server URL --token T`. `git diff .gavel/baseline/` shows nothing."
+    source: "CHANGELOG.md"
+  - id: lint-19
+    says: "When a selected analyzer analysed nothing, the answer names that analyzer."
+    weight: serious
+    check: "Select a tool that finds nothing to analyse in the project and run `gavel lint`. The text says that the analysis is incomplete and names the tool; `--json` has `analysis_incomplete: true`."
+    source: "CHANGELOG.md"
+  - id: lint-20
+    says: "On a branch that is not the default one, it leaves the existing baseline files as they were."
+    weight: serious
+    check: "With a baseline in place, go to a new branch, fix an accepted finding and run `gavel lint`. `git diff .gavel/baseline/` shows nothing."
+    source: "docs/baseline.md"
+  - id: lint-21
+    says: "`--target-file` given empty is refused."
+    weight: serious
+    check: "Run `gavel lint --target-file \"\"`. It stops with exit code 1 and analyses nothing."
+    source: "clispec/v1/clispec.yaml"
+  - id: lint-22
+    says: "On the default branch, a finding that was fixed leaves the baseline."
+    weight: normal
+    check: "On the default branch, with no server, fix an accepted finding and run `gavel lint` over the whole project. Its line is gone from `.gavel/baseline/<project>/findings`."
+    source: "docs/baseline.md"
+  - id: lint-23
+    says: "It runs no test."
+    weight: normal
+    check: "Make a test of the project fail and run `gavel lint`. The verdict does not change, and `--json` has no `coverage_percent`."
+    source: "help-cli.txt"
+  - id: lint-24
+    says: "A project with no analyzer is named as skipped."
+    weight: serious
+    check: "Take `tooling` out of one of two projects and run `gavel lint`. The text says that this project was skipped and why; `--json` has it in `skipped` and not in `projects`."
+    source: "docs/configuration.md"
+  - id: lint-25
+    says: "With `--absolute`, the findings that the baseline accepts count for the gate."
+    weight: normal
+    check: "In a project with accepted errors and `max_error: 0`, run `gavel lint --absolute`. It fails, and it says \"not compared: absolute run\"."
+    source: "clispec/v1/clispec.yaml"
+  - id: lint-26
+    says: "With `--no-baseline-update`, it does not change the baseline."
+    weight: normal
+    check: "On the default branch fix an accepted finding and run `gavel lint --no-baseline-update`. `git diff .gavel/baseline/` shows nothing."
+    source: "clispec/v1/clispec.yaml"
+  - id: lint-27
+    says: "`--project` with a name that `gavel.yaml` does not have is an error."
+    weight: normal
+    check: "Run `gavel lint --project=nothere`. The exit code is 1 and the text says that no project has that name."
+    source: "clispec/v1/clispec.yaml"
+  - id: lint-28
+    says: "With `--json`, the standard output has only one JSON document."
+    weight: normal
+    check: "Run `gavel lint --json 2>/dev/null | python3 -m json.tool`. It is read with no error, also when the verdict is fail."
+    source: "CHANGELOG.md"
+  - id: lint-29
+    says: "The file of `--output-sarif` has one run for each linter that looked, also when it found nothing."
+    weight: normal
+    check: "In a clean project with two analyzers run `gavel lint --output-sarif out.sarif`. The file has two runs, each with no results."
+    source: "CHANGELOG.md"
+  - id: lint-30
+    says: "With `--summary`, the findings are not listed one by one."
+    weight: small
+    check: "In a project with findings run `gavel lint --summary`. The verdict, the counts and the rules are there; no line names a file and a line number."
+    source: "clispec/v1/clispec.yaml"

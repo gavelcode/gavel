@@ -1,0 +1,153 @@
+feature: "gavelspaces"
+for: "The administrator who groups the projects of a repository, the CI run that fills the group by itself, and everybody in the organization who looks at it."
+promises:
+  - id: gavelspaces-01
+    says: "A person who does not administer projects cannot create a gavelspace."
+    weight: serious
+    check: "Sign in as viewer, then as maintainer, and send POST /gavelspaces: 403 both times, and the list has no new name."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-02
+    says: "A person who does not administer projects cannot delete a gavelspace."
+    weight: serious
+    check: "As viewer and as maintainer send DELETE /gavelspaces/{name}: 403, and the gavelspace still opens with its projects."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-03
+    says: "A person who does not administer projects cannot add a project to a gavelspace by hand."
+    weight: serious
+    check: "As viewer and as maintainer send POST /gavelspaces/{name}/projects: 403, and the project is not in the gavelspace."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-04
+    says: "A person who does not administer projects cannot take a project out of a gavelspace."
+    weight: serious
+    check: "As viewer and as maintainer send DELETE /gavelspaces/{name}/projects/{id}: 403, and the project is still there."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-05
+    says: "A token without the project_sync scope cannot declare the projects of a gavelspace."
+    weight: serious
+    check: "With a token that has only ingest, then one with only read, send the declaration: 403, and nothing was created or added."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-06
+    says: "Deleting a gavelspace keeps its projects and all their runs."
+    weight: serious
+    check: "Note the projects and runs of a gavelspace, delete it, then open /projects/{key} and one old run: both are as before."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-07
+    says: "Taking a project out of a gavelspace keeps the project and its runs."
+    weight: serious
+    check: "Take the project out, then open /projects/{key} and one of its runs: both are as before."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-08
+    says: "A declaration never takes out a project that it does not name."
+    weight: serious
+    check: "Declare A and B, then declare only A: the gavelspace still has A and B."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-09
+    says: "Creating a gavelspace with a name that exists does not empty the one that exists."
+    weight: serious
+    check: "Create a gavelspace, add a project, create it again with the same name: it still has the project."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-10
+    says: "A project that is in one gavelspace cannot enter another one."
+    weight: serious
+    check: "Put a project in A; add it by hand to B, then declare it in B: 409 both times, and B does not have it."
+    source: "CHANGELOG.md"
+  - id: gavelspaces-11
+    says: "When two gavelspaces ask for the same project at the same moment, only one gets it."
+    weight: serious
+    check: "Send two declarations at once, in A and in B, with the same free project: one answers 200, the other 409, and one gavelspace has it."
+    source: "CHANGELOG.md"
+  - id: gavelspaces-12
+    says: "Two declarations of the same gavelspace at the same moment lose no project."
+    weight: serious
+    check: "Send at once a declaration with A and another with B: both answer 200 and the gavelspace has A and B."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-13
+    says: "A gavelspace of another organization answers 404, as one that does not exist."
+    weight: serious
+    check: "With a person of organization 1 open a gavelspace that only organization 2 has: 404, and it is not in the list."
+    source: "openapi/v1/shared/common.yaml"
+  - id: gavelspaces-14
+    says: "A project of another organization cannot be put in a gavelspace."
+    weight: serious
+    check: "Add by hand, with its id, a project of another organization: 404, and the gavelspace stays as it was."
+    source: "CHANGELOG.md"
+  - id: gavelspaces-15
+    says: "A declaration that names a project that does not exist is refused with 404."
+    weight: normal
+    check: "Declare a key that nobody created: 404, and not 200 with an empty list."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-16
+    says: "A declaration creates the gavelspace when it does not exist."
+    weight: normal
+    check: "Declare a new name with a project that exists: 200 with created true, and the gavelspace opens with the project."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-17
+    says: "A declaration with nothing to add answers 200."
+    weight: normal
+    check: "Send the same declaration twice: the second answers 200, created false and an empty list of added projects."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-18
+    says: "Creating a gavelspace with a name that exists answers 409."
+    weight: normal
+    check: "Create the same name twice: the second answers 409 and says that the name exists."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-19
+    says: "Adding by hand a project that the gavelspace already has answers 409."
+    weight: normal
+    check: "Add the same project twice by hand: the second answers 409, and the project is there once."
+    source: "CHANGELOG.md"
+  - id: gavelspaces-20
+    says: "The refusal of a project that belongs to another gavelspace says the name of that gavelspace."
+    weight: normal
+    check: "Declare in B a project that is in A: the text of the 409 has the name A."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-21
+    says: "A name of more than 100 characters is refused with 400."
+    weight: normal
+    check: "Create a name of 101 letters: 400 that names the field. One of 100 letters is accepted."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-22
+    says: "A name with a control character, or that is only one or two dots, is refused with 400."
+    weight: normal
+    check: "Try a name with a line break, then \".\", then \"..\": 400 each time, and the list has none of them."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-23
+    says: "A gavelspace whose name has a percent sign, a space or a slash opens from its link."
+    weight: normal
+    check: "Create \"100% Rust\", \"a%41\" and \"team/app\", and click each one in the web: each opens its own page."
+    source: "CHANGELOG.md"
+  - id: gavelspaces-24
+    says: "The web deletes a gavelspace only after the person confirms a text that says what is kept."
+    weight: normal
+    check: "As administrator press delete: a question says that projects and runs stay. Cancel, and nothing changed."
+    source: "CHANGELOG.md"
+  - id: gavelspaces-25
+    says: "A person who does not administer projects does not see the buttons to delete or take out."
+    weight: normal
+    check: "Open the gavelspace as viewer and as maintainer: there is no delete button and no button to take a project out."
+    source: "CHANGELOG.md"
+  - id: gavelspaces-26
+    says: "When there is no gavelspace, the page says which command and which token scope create one."
+    weight: normal
+    check: "Open /gavelspaces in an organization without any: it names `gavel judge --server` and the scope project_sync."
+    source: "CHANGELOG.md"
+  - id: gavelspaces-27
+    says: "When the list of gavelspaces cannot be loaded, the page does not say that there is none."
+    weight: normal
+    check: "Stop the server and open /gavelspaces: it says that it failed, why, and offers Try again; not the empty page."
+    source: "CHANGELOG.md"
+  - id: gavelspaces-28
+    says: "A list of gavelspaces longer than one page can be read to the end."
+    weight: normal
+    check: "Create 60 gavelspaces and press Load more until it goes away: the page shows the 60, each once."
+    source: "CHANGELOG.md"
+  - id: gavelspaces-29
+    says: "A project taken out by hand comes back with the next run of a gavel.yaml that still lists it."
+    weight: normal
+    check: "Take a project out, run `gavel judge --server` with the same gavel.yaml: the gavelspace has the project again."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: gavelspaces-30
+    says: "The list of gavelspaces is in order of name."
+    weight: small
+    check: "Create \"b\", \"a\" and \"c\": the list shows a, b, c."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"

@@ -1,0 +1,83 @@
+feature: "compare-runs"
+for: "Somebody who has two runs and wants to know which findings are only in one of them."
+promises:
+  - id: compare-runs-01
+    says: "A finding that only the first run has is under \"Only in the base run\"."
+    weight: serious
+    check: "Compare a run with findings A and B with a run with B and C: A is alone under Only in the base run."
+    source: "CHANGELOG.md"
+  - id: compare-runs-02
+    says: "A finding that only the second run has is under \"Only in the compare run\"."
+    weight: serious
+    check: "In the same comparison, C is alone under Only in the compare run."
+    source: "CHANGELOG.md"
+  - id: compare-runs-03
+    says: "A finding that both runs have is under \"In both\"."
+    weight: serious
+    check: "In the same comparison, B is under In both, once."
+    source: "CHANGELOG.md"
+  - id: compare-runs-04
+    says: "The comparison never calls a finding new or fixed."
+    weight: serious
+    check: "Compare two runs of different branches and read the whole page: the words new, added, fixed and resolved do not appear as groups."
+    source: "CHANGELOG.md"
+  - id: compare-runs-05
+    says: "The comparison uses all the findings of the two runs, not only the first ones."
+    weight: serious
+    check: "Compare two runs with the same 250 findings: 250 in both, and nothing in only one."
+    source: "CHANGELOG.md"
+  - id: compare-runs-06
+    says: "When one of the two runs is no longer there, the page says so."
+    weight: serious
+    check: "Compare a run with one that was replaced: the page says which one is missing, and does not put 0 findings for it."
+    source: "CHANGELOG.md"
+  - id: compare-runs-07
+    says: "A run where nobody looked for findings is not compared as a run with none."
+    weight: serious
+    check: "Compare a run of 10 findings with one that sent only coverage: it says that the second did not look, not that 10 are only in the first."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: compare-runs-08
+    says: "When one of the two runs analysed only part, the page says it next to that run."
+    weight: serious
+    check: "Compare a complete run with an incomplete one: the page warns that what is missing in it may be not seen."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: compare-runs-09
+    says: "When the two runs looked at different parts of the project, the page says what each one looked at."
+    weight: serious
+    check: "Compare a run of //app/... with one of //app/api/...: the two patterns are on the page."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: compare-runs-10
+    says: "When one of the two runs has no verdict yet, the page says that it is not finished."
+    weight: serious
+    check: "Compare a judged run with one that is still receiving evidence: the page says that the second is not finished."
+    source: "common sense"
+  - id: compare-runs-11
+    says: "When the findings of one run cannot be loaded, the page shows no comparison."
+    weight: serious
+    check: "Cut the answer of the second run: the page says that it failed and offers Try again, instead of putting everything in one group."
+    source: "CHANGELOG.md"
+  - id: compare-runs-12
+    says: "Comparing with a run of another organization answers not found."
+    weight: serious
+    check: "Put in the address the id of a run of organization 2: not found, and none of its findings is shown."
+    source: "openapi/v1/shared/common.yaml"
+  - id: compare-runs-13
+    says: "When one of the two runs measured no coverage, the page shows no change of coverage."
+    weight: serious
+    check: "Compare a run at 80% with one without coverage: the page says not measured, not 80 points less."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: compare-runs-14
+    says: "The page says of each of the two runs its project, commit and branch."
+    weight: normal
+    check: "Compare two runs: the head of the page has the three things of each one."
+    source: "CHANGELOG.md"
+  - id: compare-runs-15
+    says: "Two findings are the same when their tool, rule, file and place are the same."
+    weight: normal
+    check: "Compare two runs with the same rule broken in two files, one in each run: they are two findings, none In both."
+    source: "CHANGELOG.md"
+  - id: compare-runs-16
+    says: "While the findings are arriving, the page does not say that there are no differences."
+    weight: normal
+    check: "Open the comparison with a slow network: it says that it is loading until the two runs are complete."
+    source: "CHANGELOG.md"

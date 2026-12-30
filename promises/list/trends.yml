@@ -1,0 +1,153 @@
+feature: "gavel trends"
+for: "A person of the team who wants to see in the terminal whether a project gets better or worse, from the runs that the server keeps."
+promises:
+  - id: trends-01
+    says: "A run where nobody looked for findings is shown as not measured, never as 0 findings."
+    weight: serious
+    check: "Send to the server a run of a project with no analyzers (only tests) and run `gavel trends --project=X`. Its cell of findings is \"—\"."
+    source: "CHANGELOG.md"
+  - id: trends-02
+    says: "A run that no quality gate judged is not shown as a plain pass."
+    weight: serious
+    check: "Empty the gate of the project on the server, judge it with the server and run `gavel trends --project=X`. The answer says that no quality gate judged that run."
+    source: "CHANGELOG.md"
+  - id: trends-03
+    says: "Without `--branch` or `--all-branches`, only runs of the default branch that the server has for the project are shown."
+    weight: serious
+    check: "Send a red run of a branch `feature` and a green one of the default branch, run `gavel trends --project=X`. Only the green one is there."
+    source: "help-cli.txt"
+  - id: trends-04
+    says: "A run made with `--absolute` is not shown."
+    weight: normal
+    check: "Run `gavel judge --absolute --server URL` on the default branch, then `gavel trends --project=X`. That run is not in the list."
+    source: "CHANGELOG.md"
+  - id: trends-05
+    says: "With a token that has no `read` scope, the command shows no run."
+    weight: serious
+    check: "Make a token with only `ingest` and run `gavel trends --project=X` with it. The exit code is 1 and there is no table."
+    source: "docs/ci.md"
+  - id: trends-06
+    says: "When the token lacks the `read` scope, the error names that scope."
+    weight: normal
+    check: "With that same token, the text of the error has the word `read`."
+    source: "CHANGELOG.md"
+  - id: trends-07
+    says: "A person of another organization cannot see the runs of the project."
+    weight: serious
+    check: "With a `read` token of organization B run `gavel trends --project=<key of a project of A>`. It answers as if the project did not exist, with exit code 1."
+    source: "openapi/v1/shared/common.yaml"
+  - id: trends-08
+    says: "The token written in `gavel.yaml` is never sent to a server that is not the one written in that file."
+    weight: serious
+    check: "Write `server.url` and `server.token` in `gavel.yaml`, start a small web server on this machine that prints the headers, run `gavel trends --project=X --server http://localhost:PORT`. No token arrives."
+    source: "help-cli.txt"
+  - id: trends-09
+    says: "The help never prints the token."
+    weight: serious
+    check: "Run `GAVEL_TOKEN=secret123 gavel trends --help | grep secret123`. It finds nothing."
+    source: "CHANGELOG.md"
+  - id: trends-10
+    says: "When the server does not answer, the exit code is 1."
+    weight: serious
+    check: "Stop the server and run `gavel trends --project=X --server URL; echo $?`. It says that the server cannot be reached and prints 1; it does not print an empty table."
+    source: "common sense"
+  - id: trends-11
+    says: "When no server is configured, the exit code is 1."
+    weight: normal
+    check: "With no `server` in `gavel.yaml`, no `GAVEL_SERVER_URL` and no `--server`, run `gavel trends --project=X`. It says that a server is needed and how to give it, with exit code 1."
+    source: "clispec/v1/clispec.yaml"
+  - id: trends-12
+    says: "When the server does not have the project, the exit code is 1."
+    weight: normal
+    check: "Run `gavel trends --project=nothere`. It says that the project was not found, with exit code 1, and not that it has no runs."
+    source: "clispec/v1/clispec.yaml"
+  - id: trends-13
+    says: "It shows the coverage, the findings and the verdict of each run."
+    weight: normal
+    check: "Send three runs with different results and run `gavel trends --project=X`. There are three rows, and each one has the same figures as the page of that run in the web."
+    source: "clispec/v1/clispec.yaml"
+  - id: trends-14
+    says: "The newest commit is the first of the list."
+    weight: normal
+    check: "Judge commits A, B and C of the default branch in that order. The list is C, B, A."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: trends-15
+    says: "Judging an old commit again does not move it to the top."
+    weight: normal
+    check: "After A, B and C judge A again. The first row is still C."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: trends-16
+    says: "With `--branch X`, only the runs of the branch X are shown."
+    weight: normal
+    check: "With runs in `main` and in `release`, run `gavel trends --project=X --branch=release --limit=20`. It shows the last 20 of `release`, and none of `main`."
+    source: "clispec/v1/clispec.yaml"
+  - id: trends-17
+    says: "With `--all-branches`, each run says its branch."
+    weight: normal
+    check: "Run `gavel trends --project=X --all-branches`. There are runs of `main` and of `release`, with a column Branch."
+    source: "CHANGELOG.md"
+  - id: trends-18
+    says: "`--branch` and `--all-branches` together are refused."
+    weight: small
+    check: "Run `gavel trends --project=X --branch=main --all-branches`. The exit code is 1 and the text says that they do not go together."
+    source: "clispec/v1/clispec.yaml"
+  - id: trends-19
+    says: "`--branch` given empty is refused."
+    weight: small
+    check: "Run `gavel trends --project=X --branch \"\"`. The exit code is 1."
+    source: "CHANGELOG.md"
+  - id: trends-20
+    says: "The heading names the branch that is shown."
+    weight: normal
+    check: "Run it with no `--branch` in a project whose default branch is `develop`. The heading says `develop`."
+    source: "CHANGELOG.md"
+  - id: trends-21
+    says: "Without `--limit`, it shows the last 10 runs."
+    weight: normal
+    check: "In a project with 15 runs in the default branch run `gavel trends --project=X`. There are 10 rows."
+    source: "clispec/v1/clispec.yaml"
+  - id: trends-22
+    says: "`--limit` below 1 is refused."
+    weight: small
+    check: "Run it with `--limit=0` and with `--limit=-5`. Both end with exit code 1."
+    source: "CHANGELOG.md"
+  - id: trends-23
+    says: "`--limit` above 200 shows as many runs as were asked."
+    weight: normal
+    check: "In a project with 250 runs run `gavel trends --project=X --limit=230 --json`. The list has 230."
+    source: "CHANGELOG.md"
+  - id: trends-24
+    says: "A fall of the coverage is described as worsening."
+    weight: normal
+    check: "Send a run with 80 % and then one with 70 %. The summary of coverage says -10 and `worsening`."
+    source: "clispec/v1/clispec.yaml"
+  - id: trends-25
+    says: "A fall of the number of findings is described as improving."
+    weight: normal
+    check: "Send a run with 10 findings and then one with 4. The summary of findings says -6 and `improving`."
+    source: "clispec/v1/clispec.yaml"
+  - id: trends-26
+    says: "When the coverage was not measured in the first or in the last run shown, the summary gives no change of coverage."
+    weight: serious
+    check: "Send a run with coverage and then one whose tests failed. In `--json` the summary has no `coverage`; the text shows no invented fall to 0."
+    source: "clispec/v1/clispec.yaml"
+  - id: trends-27
+    says: "With `--json`, the answer is an object that has the runs in `runs`."
+    weight: normal
+    check: "Run `gavel trends --project=X --json | jq '.runs | length'`. It prints the number of runs."
+    source: "clispec/v1/clispec.yaml"
+  - id: trends-28
+    says: "`--project` accepts the name that `gavel.yaml` gives the project."
+    weight: normal
+    check: "With a project named \"My Project\" run `gavel trends --project=\"My Project\"` and `--project=my-project`. Both give the same runs."
+    source: "clispec/v1/clispec.yaml"
+  - id: trends-29
+    says: "It works outside a workspace when the key and the server are given."
+    weight: small
+    check: "From an empty folder run `gavel trends --project=my-project --server URL --token T`. It shows the runs."
+    source: "CHANGELOG.md"
+  - id: trends-30
+    says: "When the token is not accepted, the error says how to give another one."
+    weight: small
+    check: "Run `gavel trends --project=X --token bad`. The exit code is 1 and the text names `GAVEL_TOKEN` or `--token`."
+    source: "CHANGELOG.md"

@@ -1,0 +1,153 @@
+feature: "gavel judge with a server"
+for: "A team whose CI analyses the code on its own machine and lets one shared server decide, with one gate and one baseline for all."
+promises:
+  - id: judge-with-server-01
+    says: "The verdict that the command prints is the one that the server gave."
+    weight: serious
+    check: "Run `gavel judge --server URL --token T --json`. `judged_by` is `server`, and the verdict and the rules are the same as on the page of that run in the web."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-with-server-02
+    says: "When the server says fail, the exit code is 1."
+    weight: serious
+    check: "Set a gate on the server that the project does not reach and run `gavel judge --server URL --token T; echo $?`. It prints FAIL and 1."
+    source: "docs/ci.md"
+  - id: judge-with-server-03
+    says: "When the server has a gate for the project, the rules of `gavel.yaml` change nothing in the verdict."
+    weight: serious
+    check: "With `max_error: 0` on the server write `max_error: 100` in `gavel.yaml` and add one new error. The verdict is fail and `--json` says `gate_from: server`."
+    source: "docs/configuration.md"
+  - id: judge-with-server-04
+    says: "When the server cannot be reached, the command fails and does not judge with the local baseline."
+    weight: serious
+    check: "In a clean project with a good local baseline stop the server and run `gavel judge --server URL --token T; echo $?`. There is no PASS, it says that the server cannot be reached, and it prints 1."
+    source: "docs/baseline.md"
+  - id: judge-with-server-05
+    says: "A project that the server refuses to judge is a fail that gives the reason of the server."
+    weight: serious
+    check: "Make the server refuse one project (for example one of another gavelspace). In `--json` it has `verdict: fail` and `not_judged` with the text of the server, and the exit code is 1."
+    source: "docs/ci.md"
+  - id: judge-with-server-06
+    says: "When the server refuses one project, the other projects are still judged."
+    weight: normal
+    check: "In that same run the other projects show their own verdict, and their runs are on the server."
+    source: "docs/ci.md"
+  - id: judge-with-server-07
+    says: "An answer of the server that is neither pass nor fail is never taken as a pass."
+    weight: serious
+    check: "Put between the command and the server a small program that changes the outcome to `warning`. The command ends with exit code 1 and no PASS."
+    source: "CHANGELOG.md"
+  - id: judge-with-server-08
+    says: "A rule of the server's gate for which the run sent no evidence fails."
+    weight: serious
+    check: "Put an architecture rule in the gate of the server, take `archtest` out of the tooling and run. It fails with `no architecture evidence was submitted`."
+    source: "docs/configuration.md"
+  - id: judge-with-server-09
+    says: "A pass of a project that has no quality gate says that no gate judged it."
+    weight: serious
+    check: "Empty the gate of the project on the server and run. In `--json`, `gate_from` is `none` and the notes have `no_quality_gate`; the text says it too."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-with-server-10
+    says: "What counts as new is decided against the baseline of the default branch that the server follows, whatever `default_branch` says in `gavel.yaml`."
+    weight: serious
+    check: "In a branch write `default_branch: my-branch` in `gavel.yaml` and add a finding that is not in the baseline of `main`. The run says that it is new."
+    source: "docs/baseline.md"
+  - id: judge-with-server-11
+    says: "Once the default branch has a baseline, a pass of another branch does not change it."
+    weight: serious
+    check: "With a gate that allows 5 warnings judge a branch with one new warning: it passes. Judge another branch with the same warning: it is new there too."
+    source: "docs/baseline.md"
+  - id: judge-with-server-12
+    says: "A run whose analysis did not complete does not change the baseline of the server."
+    weight: serious
+    check: "On the default branch break the build of a package that has accepted findings and judge. It fails. Repair it and judge again: those findings are existing, not new."
+    source: "docs/baseline.md"
+  - id: judge-with-server-13
+    says: "Judging an old commit of the default branch again does not bring back what later commits fixed."
+    weight: serious
+    check: "Judge commit A (with a finding), then B (fixed), then A again. Judge a commit with that finding back: it is new."
+    source: "docs/baseline.md"
+  - id: judge-with-server-14
+    says: "A run with `--absolute` does not change the baseline of the server."
+    weight: serious
+    check: "On the default branch add a finding that the gate allows and run `gavel judge --absolute --server URL`. A normal run after it still says that the finding is new."
+    source: "docs/baseline.md"
+  - id: judge-with-server-15
+    says: "A run never changes a gate that the server already has."
+    weight: serious
+    check: "With a gate on the server, weaken the one of `gavel.yaml` and run with an administrator's token that has `project_sync`. The gate on the server is the same as before."
+    source: "openapi/v1/project/project.yaml"
+  - id: judge-with-server-16
+    says: "A token whose owner has the `viewer` role cannot send a run."
+    weight: serious
+    check: "Give a maintainer's `ingest` token to the CI, change that person to `viewer` and run. The command fails with the reason, and the server has no new run."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: judge-with-server-17
+    says: "A token with only `ingest` cannot create a project on the server."
+    weight: serious
+    check: "Run with a maintainer's `ingest` token a project that the server does not have. The command fails saying what is missing, and the project is not on the server."
+    source: "docs/ci.md"
+  - id: judge-with-server-18
+    says: "A project that belongs to another gavelspace is refused before anything of the run is stored."
+    weight: serious
+    check: "Change `name` in `gavel.yaml` and run. The command fails and names the gavelspace that has the project; the project has no new run on the server."
+    source: "docs/configuration.md"
+  - id: judge-with-server-19
+    says: "It never sends the content of a file that is outside the workspace."
+    weight: serious
+    check: "Make an analyzer report a finding in `../../secret`, and another in a link that points outside. After the run the server has the content of neither."
+    source: "CHANGELOG.md"
+  - id: judge-with-server-20
+    says: "The token written in `gavel.yaml` is never sent to a server that is not the one written in that file."
+    weight: serious
+    check: "With `server.url` and `server.token` in the file, run with `--server http://localhost:PORT` against a small web server that prints the headers. No token arrives."
+    source: "docs/configuration.md"
+  - id: judge-with-server-21
+    says: "The token is never printed."
+    weight: serious
+    check: "Run with `--token secret123` against a good server, a stopped one and one that refuses, with `--verbose` and with `--help`. `secret123` is in none of the outputs."
+    source: "docs/configuration.md"
+  - id: judge-with-server-22
+    says: "With `--no-baseline-update`, nothing is sent to the server."
+    weight: serious
+    check: "Run `gavel judge --no-baseline-update --server URL --token T`. `judged_by` is `local`, and the project has no new run on the server."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-with-server-23
+    says: "With `--dry-run`, nothing is sent to the server."
+    weight: serious
+    check: "Run `gavel judge --dry-run --server URL --token T`. The project has no new run on the server, and `.gavel/` has no changed file."
+    source: "clispec/v1/clispec.yaml"
+  - id: judge-with-server-24
+    says: "It never writes in `.gavel/baseline/`."
+    weight: serious
+    check: "On the default branch fix an accepted finding and run with the server. `git status .gavel/baseline/` shows nothing."
+    source: "docs/baseline.md"
+  - id: judge-with-server-25
+    says: "A run made in a checkout with no branch, and without `--branch`, does not count as the state of any branch."
+    weight: normal
+    check: "Do `git checkout --detach` and run with the server. The command warns that there is no branch, and the page of the project shows the same verdict as before."
+    source: "docs/ci.md"
+  - id: judge-with-server-26
+    says: "A maintainer's token with `ingest` is enough for a project that is on the server with its gate."
+    weight: normal
+    check: "Run with that token an existing project. It gets its verdict and exit code 0, and the run is on the server."
+    source: "docs/ci.md"
+  - id: judge-with-server-27
+    says: "The first run of a project whose gate was never decided puts the gate of `gavel.yaml` on the server."
+    weight: normal
+    check: "Run a new project with an administrator's token that has `ingest` and `project_sync`. The project on the server has the rules of `gavel.yaml`, and the command says that it set them."
+    source: "docs/configuration.md"
+  - id: judge-with-server-28
+    says: "With `--pr-number` and `--pr-title`, the pull request is on the server with the verdict of this run."
+    weight: normal
+    check: "Run twice with `--pr-number 7 --pr-title t` from two commits. The web shows one pull request 7, with the verdict of the second."
+    source: "docs/ci.md"
+  - id: judge-with-server-29
+    says: "When the server refuses the pull request, the exit code is still the one of the verdict."
+    weight: normal
+    check: "Make the server refuse only that step in a run that passes. The exit code is 0, and the note `pull_request_not_filed` says why."
+    source: "CHANGELOG.md"
+  - id: judge-with-server-30
+    says: "A run adds its projects to the gavelspace that `gavel.yaml` names and takes none out."
+    weight: normal
+    check: "With projects A and B in the gavelspace run only a new project C with a token that has `project_sync`. The gavelspace has A, B and C."
+    source: "docs/configuration.md"

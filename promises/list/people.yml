@@ -1,0 +1,153 @@
+feature: "people"
+for: "The administrator of an organization, who adds people, gives them a role and takes their access away; and what each role may do."
+promises:
+  - id: people-01
+    says: "Only an administrator can add a person."
+    weight: serious
+    check: "As maintainer and as viewer, POST /admin/users: 403 and the list of people is the same."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-02
+    says: "Only an administrator can change a role, or deactivate or activate a person."
+    weight: serious
+    check: "As maintainer and as viewer, PATCH /admin/users/{id} on oneself with role admin, and on another: 403 and GET /me says the same role."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-03
+    says: "Only an administrator can give a password to another person."
+    weight: serious
+    check: "As maintainer and as viewer, POST /admin/users/{id}/password on the administrator: 403, and the old password of the administrator still enters."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: people-04
+    says: "Only an administrator can see the list of people."
+    weight: serious
+    check: "As maintainer and as viewer, GET /admin/users: 403 and no email in the answer."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-05
+    says: "Only an administrator can see the tokens of another person."
+    weight: serious
+    check: "As maintainer and as viewer, GET /admin/users/{id}/tokens: 403."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: people-06
+    says: "Only an administrator can revoke the tokens of another person."
+    weight: serious
+    check: "As maintainer and as viewer, DELETE /admin/users/{id}/tokens: 403 and those tokens still work."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: people-07
+    says: "A viewer cannot send the results of a run."
+    weight: serious
+    check: "With the session of a viewer: POST /casefiles, POST /casefiles/{id}/evidence, POST /casefiles/{id}/finalize, POST /casefiles/{id}/source: 403 each, nothing stored."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: people-08
+    says: "A viewer cannot file a pull request."
+    weight: serious
+    check: "With the session of a viewer, POST /projects/{key}/pleadings: 403."
+    source: "openapi/v1/pleading/pleading.yaml"
+  - id: people-09
+    says: "Only an administrator can change the gate, the default branch or the languages of a project."
+    weight: serious
+    check: "As maintainer and as viewer: PUT /projects/{key}/quality-gate, PUT /projects/{key}/default-branch, PUT /projects/{key}/languages: 403 each; GET /projects/{key} is the same."
+    source: "openapi/v1/project/project.yaml"
+  - id: people-10
+    says: "Only an administrator can create a project or give it its first gate."
+    weight: serious
+    check: "As maintainer and as viewer: POST /projects and, on a project without gate, POST /projects/{key}/quality-gate: 403 each."
+    source: "openapi/v1/project/project.yaml"
+  - id: people-11
+    says: "Only an administrator can create, fill, empty or delete a gavelspace."
+    weight: serious
+    check: "As maintainer and as viewer: POST /gavelspaces, DELETE /gavelspaces/{name}, POST /gavelspaces/{name}/declaration, POST /gavelspaces/{name}/projects, DELETE /gavelspaces/{name}/projects/{project_id}: 403 each."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: people-12
+    says: "The last administrator of an organization cannot be given a lower role."
+    weight: serious
+    check: "With one administrator, PATCH their role to viewer: 409, and they still are administrator. Two requests at once, one for each of the two last ones: one is refused."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-13
+    says: "The last administrator of an organization cannot be deactivated."
+    weight: serious
+    check: "With one administrator, PATCH is_active false on them: 409, and they still enter."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-14
+    says: "An administrator who has no password yet does not count as the administrator that must stay."
+    weight: serious
+    check: "One that enters and one pending: demote or deactivate the first: 409."
+    source: "docs/deployment.md"
+  - id: people-15
+    says: "Deactivating a person ends their sessions at once."
+    weight: serious
+    check: "The person is signed in; PATCH is_active false; their next request, GET /me, is 401."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-16
+    says: "A deactivated person cannot sign in."
+    weight: serious
+    check: "Deactivate, then POST /sessions with their right password: 401 and no cookie."
+    source: "CHANGELOG.md"
+  - id: people-17
+    says: "Activating a person does not give back the sessions of before."
+    weight: serious
+    check: "Keep the cookie, deactivate, activate, ask GET /me with it: 401."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-18
+    says: "A lower role counts from the next request, also in a session that is open."
+    weight: serious
+    check: "An administrator is signed in; another one makes them viewer; without signing in again, their GET /admin/users is 403."
+    source: "common sense"
+  - id: people-19
+    says: "A role that does not exist, or is empty, is refused and creates nobody."
+    weight: serious
+    check: "POST /admin/users with role \"\" and with \"owner\": 400 that names `role`, and the person is not in the list."
+    source: "CHANGELOG.md"
+  - id: people-20
+    says: "The password that an administrator writes when adding a person has to be changed at the first sign-in."
+    weight: serious
+    check: "Add a person, sign in as them: GET /me says must_change_password true."
+    source: "CHANGELOG.md"
+  - id: people-21
+    says: "A person who is added without a role is a viewer."
+    weight: normal
+    check: "POST /admin/users without `role`: 201 and role viewer."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-22
+    says: "Every role can read the results of its organization."
+    weight: normal
+    check: "As viewer: GET /projects, GET /projects/{key}, GET /projects/{key}/casefiles, GET /projects/{key}/baseline, GET /projects/{key}/pleadings, GET /casefiles, GET /casefiles/{id}, GET /casefiles/{id}/source, GET /findings, GET /findings/history, GET /search, GET /pleadings, GET /pleadings/{id}, GET /gavelspaces, GET /gavelspaces/{name}: 200."
+    source: "CHANGELOG.md"
+  - id: people-23
+    says: "A maintainer can send results and file pull requests with their session."
+    weight: normal
+    check: "As maintainer: open a run, send evidence, finalize it and POST /projects/{key}/pleadings: all accepted."
+    source: "CHANGELOG.md"
+  - id: people-24
+    says: "Changing the role and the access in one request does both or neither."
+    weight: normal
+    check: "PATCH the last administrator with a new role and is_active in one body: 409, and neither changed."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-25
+    says: "Adding an email that the organization already has is refused with 409."
+    weight: normal
+    check: "Add the same email twice, the second in capitals: 409 `email already in use`, one person in the list."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-26
+    says: "A person without a password cannot be activated until they get one."
+    weight: normal
+    check: "PATCH is_active true on one with `pending` true: 409 that says it. Give a temporary password: they are active."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-27
+    says: "Changing the email with `user change-email` keeps the sessions and the tokens of the person."
+    weight: normal
+    check: "Change it with the person signed in: their cookie and token still work, and only the new email signs in."
+    source: "docs/deployment.md"
+  - id: people-28
+    says: "`user change-email` refuses an email that is not valid or that another person of the organization has."
+    weight: normal
+    check: "Run it with `ana` and with the email of another person: error, exit code not 0, the old email still signs in."
+    source: "docs/deployment.md"
+  - id: people-29
+    says: "The list of people is found by a part of the email or of the name, in capitals or not."
+    weight: normal
+    check: "GET /admin/users?q=ANA finds ana@x.test and `Joana`; the list goes by email and `total` counts all that match."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: people-30
+    says: "A viewer can take care of their own password, tokens and session."
+    weight: normal
+    check: "Session of a viewer: GET /me/tokens, POST /me/tokens with `read`, DELETE /me/tokens/{id} of it, POST /me/password, DELETE /sessions/current: all accepted."
+    source: "CHANGELOG.md"

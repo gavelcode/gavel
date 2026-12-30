@@ -1,0 +1,153 @@
+feature: "project-page"
+for: "Everybody in the organization who wants to know how one project stands, and the administrator who decides its gate, its languages and the branch it follows."
+promises:
+  - id: project-page-01
+    says: "The verdict of a project is the one of its default branch, never the one of a pull request."
+    weight: serious
+    check: "With main passed, judge a branch that fails: the page of the project still says Passed."
+    source: "CHANGELOG.md"
+  - id: project-page-02
+    says: "A project whose last run was judged by no gate shows \"No quality gate\", never \"Passed\"."
+    weight: serious
+    check: "Judge a project without gate and open /projects/{key}: it says No quality gate and nothing is green. The API answers judged_by_gate false."
+    source: "CHANGELOG.md"
+  - id: project-page-03
+    says: "A project that was never analysed shows no verdict."
+    weight: serious
+    check: "Create a project and open its page before any run: it says that it was not analysed, not Passed and not Failed."
+    source: "CHANGELOG.md"
+  - id: project-page-04
+    says: "When the last run did not look for findings, the page does not say 0 findings."
+    weight: serious
+    check: "Judge a project that has only tests and no analyzer: total_findings and severity_counts are null, and the page says not measured."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-05
+    says: "After a change of default branch, the page says which branch the verdict is about until the new one has a run."
+    weight: serious
+    check: "Change main to develop before any run of develop: analysed_branch is main and the page names main next to the verdict."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-06
+    says: "An absolute run never becomes the state of the project."
+    weight: serious
+    check: "With main passed, send `gavel judge --absolute` that fails: the page of the project still says Passed."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: project-page-07
+    says: "Only an administrator can replace the quality gate."
+    weight: serious
+    check: "As viewer, as maintainer and with a project_sync token send PUT quality-gate: 403, and the page shows the old rules."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-08
+    says: "A run cannot change a gate that was already decided."
+    weight: serious
+    check: "With a project_sync token send POST quality-gate to a project with rules: 409, and the rules are the same."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-09
+    says: "A gate that the administrator left empty stays empty after the next runs."
+    weight: serious
+    check: "Send PUT with an empty list, then run `gavel judge --server` with rules in gavel.yaml: the project still has no rules."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-10
+    says: "A new gate sent without its list of rules leaves the old gate as it was."
+    weight: serious
+    check: "Send PUT quality-gate with {} and with {\"rules\": null}: 400 each time, and the rules are the same."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-11
+    says: "A rule of the gate sent without its limit is refused with 400."
+    weight: serious
+    check: "Send a coverage rule without min: 400 that names the rule; it is not read as a minimum of 0."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-12
+    says: "The minimum of resolved findings and the minimum change of coverage of a gate are kept when it is replaced."
+    weight: serious
+    check: "Send a gate with min_resolved 1 and min_delta 0, then read the project: both numbers are there."
+    source: "CHANGELOG.md"
+  - id: project-page-13
+    says: "Only an administrator can change the default branch."
+    weight: serious
+    check: "As viewer and as maintainer send PUT default-branch: 403, and the branch is the same."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-14
+    says: "A token that has only project_sync cannot change the default branch."
+    weight: serious
+    check: "With such a token of an administrator send PUT default-branch: 403, and the branch is the same."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-15
+    says: "Changing the default branch does not turn accepted findings into new ones."
+    weight: serious
+    check: "With 10 accepted findings on main, change to develop and judge the same code there: 0 new, 10 existing."
+    source: "CHANGELOG.md"
+  - id: project-page-16
+    says: "Only an administrator can change the languages of a project."
+    weight: serious
+    check: "As viewer and as maintainer send PUT languages: 403, and the languages are the same."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-17
+    says: "A person who can only read cannot create a project."
+    weight: serious
+    check: "As viewer, with a session and with a token, send POST /projects: 403, and the list of projects is the same."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-18
+    says: "A project of another organization answers 404, as one that does not exist."
+    weight: serious
+    check: "With a person of organization 1 open /projects/{key} of organization 2: the page says not found and shows no name."
+    source: "openapi/v1/shared/common.yaml"
+  - id: project-page-19
+    says: "When two people change the project at once, neither change is lost without a word."
+    weight: serious
+    check: "Send two different gates at the same moment: the one that did not enter answers 409."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-20
+    says: "Changing the gate today does not change the verdict of a run already judged."
+    weight: serious
+    check: "Judge a run with no gate, then set one: that run still says No quality gate."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: project-page-21
+    says: "The page shows each rule of the gate with the same limits the server judges with."
+    weight: normal
+    check: "Set max_error 0, max_warning 5 and coverage 80, open the page, and read the same three numbers."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-22
+    says: "The page shows the pattern and the excludes of the last run of the default branch."
+    weight: normal
+    check: "Judge //app/... without //app/gen/...: Project info shows both, whatever pattern the project was created with."
+    source: "CHANGELOG.md"
+  - id: project-page-23
+    says: "A default branch with a character that nobody can see is refused with 400."
+    weight: normal
+    check: "Send a branch name with a zero-width space: 400 that names the character, and the list of projects still opens."
+    source: "CHANGELOG.md"
+  - id: project-page-24
+    says: "Languages sent without the list leave the old ones as they were."
+    weight: normal
+    check: "Send PUT languages with {}: 400, and the page shows the languages of before."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-25
+    says: "An empty list of languages removes them all."
+    weight: normal
+    check: "Send PUT languages with []: 204, and the page shows no language."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-26
+    says: "Creating a project with a key that is taken answers 409."
+    weight: normal
+    check: "Create the same key twice: the second answers 409, and the first project keeps its name."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-27
+    says: "A run can give the first gate to a project whose gate nobody decided."
+    weight: normal
+    check: "Create a project without gate and send POST quality-gate with a project_sync token: 201, and the page shows the rules."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-28
+    says: "A token that has only ingest can read a project."
+    weight: normal
+    check: "With such a token send GET /projects/{key}: 200."
+    source: "openapi/v1/project/project.yaml"
+  - id: project-page-29
+    says: "The page says \"not found\" only when the project does not exist."
+    weight: normal
+    check: "Open a key that nobody created: not found. Stop the server and open one that exists: it says that it failed, not that it does not exist."
+    source: "CHANGELOG.md"
+  - id: project-page-30
+    says: "When the page cannot be loaded, it says that it failed and why."
+    weight: normal
+    check: "Stop the server and open the page: it gives the reason and a button Try again. Start the server and press it: the project appears."
+    source: "CHANGELOG.md"

@@ -1,0 +1,158 @@
+feature: "baseline"
+for: "A team with old problems keeps the list of what it already accepted, so that Gavel stops only what is new."
+promises:
+  - id: baseline-01
+    says: "A run that fails adds no new finding to the baseline."
+    weight: serious
+    check: "On the default branch add a new error with `max_error: 0` and run `gavel judge` twice: both times it fails and calls it new, and `.gavel/baseline/<project>/findings` does not have it."
+    source: "docs/baseline.md"
+  - id: baseline-02
+    says: "A run that passes on the default branch accepts the new findings that were within the limit."
+    weight: serious
+    check: "With `max_warning: 5` add two warnings on the default branch and judge: it passes with 2 new. Judge again: 0 new, and the two are existing."
+    source: "docs/baseline.md"
+  - id: baseline-03
+    says: "The first run of a project saves what it saw as accepted, also when the verdict is fail."
+    weight: serious
+    check: "Delete `.gavel/baseline/<project>/` in a project with errors and `max_error: 0`, and judge: it fails and the folder is there. Judge again: the errors are existing."
+    source: "docs/baseline.md"
+  - id: baseline-04
+    says: "Without a baseline every finding counts as new."
+    weight: serious
+    check: "In a clean clone where the baseline was never committed, with old errors and `max_error: 0`, run `gavel judge`: the verdict is fail and all the errors are new."
+    source: "clispec/v1/clispec.yaml"
+  - id: baseline-05
+    says: "When there is no baseline, the answer says that there was nothing to compare with."
+    weight: serious
+    check: "Delete the baseline of a project and judge, also with `--json`: the text says it, and the notes have `no_baseline`."
+    source: "docs/mcp.md"
+  - id: baseline-06
+    says: "A run in which a tool failed or a target did not build does not change the baseline."
+    weight: serious
+    check: "With accepted findings in a package, break its build and run `gavel judge` on the default branch: `git status` shows no change in `.gavel/baseline/`."
+    source: "docs/baseline.md"
+  - id: baseline-07
+    says: "A first run in which a tool failed or a target did not build creates no baseline."
+    weight: serious
+    check: "Delete the baseline, break the build of one package and judge: the folder `.gavel/baseline/<project>/` does not exist after the run."
+    source: "docs/baseline.md"
+  - id: baseline-08
+    says: "A run in which a tool looked at only part of the project takes nothing out of the baseline."
+    weight: serious
+    check: "With accepted findings of a tool, make that tool skip the files that hold them (one it cannot read) and judge: the lines of those findings are still in the `findings` file."
+    source: "docs/baseline.md"
+  - id: baseline-09
+    says: "An accepted finding that the run no longer looks at stays in the baseline."
+    weight: serious
+    check: "Take a tool out of `tooling`, judge, put it back and judge: its accepted findings were never called fixed and are not new. The same with an `exclude` of `//p/...`."
+    source: "CHANGELOG.md"
+  - id: baseline-10
+    says: "A finding that was fixed and comes back counts as new."
+    weight: serious
+    check: "On the default branch fix an accepted error and judge; write the same error again and judge: it is new, and with `max_error: 0` the verdict is fail."
+    source: "context-map.yml"
+  - id: baseline-11
+    says: "A baseline file that cannot be read stops the run before anything is analysed."
+    weight: serious
+    check: "Put the marks of a merge conflict (`<<<<<<<`) in `findings` and judge: it stops at once, names the file, and the file is as you left it. The same with a broken `coverage.json`."
+    source: "docs/baseline.md"
+  - id: baseline-12
+    says: "When the baseline has no `architecture` file, the answer says that the violations were not compared."
+    weight: serious
+    check: "Delete only the `architecture` file and judge with `--json`: `violations_comparison` is no_baseline, a note says it, and nothing is called fixed."
+    source: "docs/baseline.md"
+  - id: baseline-13
+    says: "Without a server, a run on a branch that is not the default one leaves the baseline files as they were."
+    weight: serious
+    check: "With a committed baseline, go to another branch, add an allowed warning, fix an accepted one and judge: `git status` shows no change in `.gavel/baseline/`."
+    source: "docs/baseline.md"
+  - id: baseline-14
+    says: "A run with `--absolute` does not change the baseline."
+    weight: serious
+    check: "On the default branch fix an accepted finding and run `gavel judge --absolute`: `git status` shows no change in `.gavel/baseline/`, with a pass and with a fail."
+    source: "docs/baseline.md"
+  - id: baseline-15
+    says: "A run with `--no-baseline-update` does not change the baseline."
+    weight: serious
+    check: "On the default branch fix an accepted finding and run `gavel judge --no-baseline-update`: it says 1 fixed, and `git status` shows no change in `.gavel/baseline/`."
+    source: "clispec/v1/clispec.yaml"
+  - id: baseline-16
+    says: "A `gavel lint` that passes adds nothing to the baseline when the gate has a coverage rule."
+    weight: serious
+    check: "With a `coverage` rule and `max_warning: 5`, add one warning on the default branch and run `gavel lint`: it passes, and the warning is not in the `findings` file."
+    source: "docs/baseline.md"
+  - id: baseline-17
+    says: "`gavel lint --target-file` does not change the baseline."
+    weight: serious
+    check: "With accepted findings in many files, run `gavel lint --target-file` on a clean one: `git status` shows no change in `.gavel/baseline/`."
+    source: "docs/baseline.md"
+  - id: baseline-18
+    says: "A run that could not measure coverage leaves the coverage of the baseline as it was."
+    weight: serious
+    check: "With a coverage in the baseline, make a test fail and judge on the default branch: `coverage` and `coverage.json` are the same as before."
+    source: "docs/baseline.md"
+  - id: baseline-19
+    says: "A run that fails does not lower the coverage of the baseline."
+    weight: serious
+    check: "With `min_delta: 0.0` delete a test and judge twice on the default branch: both times it fails with the same loss, and the `coverage` file did not change."
+    source: "docs/baseline.md"
+  - id: baseline-20
+    says: "A new architecture violation is new even when the same two layers already have an accepted one."
+    weight: serious
+    check: "With one accepted violation from domain to infrastructure, make another package of domain import another one of infrastructure and judge: 1 new, 1 existing."
+    source: "CHANGELOG.md"
+  - id: baseline-21
+    says: "When one file of the baseline cannot be written, none of them changes."
+    weight: serious
+    check: "Take away the permission to write in `.gavel/baseline/<project>/`, fix a finding and judge: the command fails and says why, and all the files are as they were."
+    source: "CHANGELOG.md"
+  - id: baseline-22
+    says: "When what was fixed is not known, the answer says that it is not known."
+    weight: serious
+    check: "With accepted findings break the build of their package and judge with `--json`: there is no `fixed_count`, there is a `fixed_unknown_because`, and the text does not say `0 fixed`."
+    source: "CHANGELOG.md"
+  - id: baseline-23
+    says: "With a server, the run does not use the files of `.gavel/baseline/`."
+    weight: serious
+    check: "Break the local `findings` file and run `gavel judge` with a server: it is judged as always, and the local file is exactly as you left it."
+    source: "docs/baseline.md"
+  - id: baseline-24
+    says: "When the server cannot be reached, the command fails instead of comparing with the local baseline."
+    weight: serious
+    check: "Stop the server and run `gavel judge --server <url>; echo $?`: there is no verdict made with the local files, a message says why, and it prints 1."
+    source: "docs/baseline.md"
+  - id: baseline-25
+    says: "On a server, judging an old commit again does not put back what a later commit fixed."
+    weight: serious
+    check: "On the default branch judge commit A, then B that fixes a finding, then A again. Judge a new commit that has the finding: it is new."
+    source: "docs/baseline.md"
+  - id: baseline-26
+    says: "A finding that was fixed leaves the baseline also when the verdict is fail."
+    weight: normal
+    check: "On the default branch fix one accepted finding and add a forbidden one, and judge: it fails, and the line of the fixed one is no longer in the `findings` file."
+    source: "docs/quickstart.md"
+  - id: baseline-27
+    says: "An accepted finding is still accepted when lines are added above it."
+    weight: normal
+    check: "Add three empty lines at the top of a file that has an accepted finding and judge: 0 new, and the finding is existing at its new line."
+    source: "clispec/v1/clispec.yaml"
+  - id: baseline-28
+    says: "An `--absolute` run says that nothing was compared."
+    weight: normal
+    check: "Run `gavel judge --absolute` with old findings: it says that it was not compared, it does not say `0 new`, and no finding is marked new or existing."
+    source: "docs/ci.md"
+  - id: baseline-29
+    says: "The run says that a first baseline was saved only when it was saved."
+    weight: normal
+    check: "Without a baseline run `gavel judge --no-baseline-update`: it does not say that it saved one. Run `gavel judge`: it says it, and the folder is there."
+    source: "CHANGELOG.md"
+  - id: baseline-30
+    says: "Coverage measured over another `pattern` or `exclude` is not compared."
+    weight: normal
+    check: "Judge, add an `exclude` for a package with bad coverage and judge with `--json`: no change of coverage is given, and it says that it was not compared."
+    source: "CHANGELOG.md"
+  - id: baseline-31
+    says: "Once there is a baseline, a run without a quality gate or without a `findings` rule accepts no new finding."
+    weight: serious
+    check: "A project with no gate, or with no `findings` rule, on the default branch: after a new finding the baseline does not have it, and the next run says it is new."
+    source: "The owner decided it on 2026-12-29."

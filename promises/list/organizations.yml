@@ -1,0 +1,153 @@
+feature: "organizations"
+for: "The operator who opens, suspends and activates organizations in one server, and every organization that must not see the others."
+promises:
+  - id: organizations-01
+    says: "The lists of an organization never show something of another one."
+    weight: serious
+    check: "Two organizations A and B with data. As administrator of A ask GET /projects, GET /gavelspaces, GET /findings, GET /pleadings, GET /admin/users and GET /me/tokens: nothing of B, and `total` does not count B."
+    source: "openapi/v1/shared/common.yaml"
+  - id: organizations-02
+    says: "The search never finds something of another organization."
+    weight: serious
+    check: "As A, GET /search with the exact name of a project, a commit and a finding of B: no result."
+    source: "CHANGELOG.md"
+  - id: organizations-03
+    says: "A project of another organization answers 404 to who reads it."
+    weight: serious
+    check: "As A, with the key of a project of B: GET /projects/{key}, GET /projects/{key}/casefiles, GET /projects/{key}/baseline and GET /projects/{key}/pleadings: 404."
+    source: "openapi/v1/shared/common.yaml"
+  - id: organizations-04
+    says: "A run or its source code of another organization answers 404 to who reads it."
+    weight: serious
+    check: "As A, with the id of a run of B: GET /casefiles/{id} and GET /casefiles/{id}/source?path=...: 404 and no line of code."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: organizations-05
+    says: "A pull request of another organization answers 404 to who reads it."
+    weight: serious
+    check: "As A, GET /pleadings/{id} with the id of one of B: 404."
+    source: "openapi/v1/shared/common.yaml"
+  - id: organizations-06
+    says: "A filter that names something of another organization answers 404."
+    weight: serious
+    check: "As A, with the ids or the gavelspace of B: GET /findings (project_id, casefile_id, gavelspace), GET /findings/history, GET /casefiles, GET /pleadings: 404."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: organizations-07
+    says: "The project settings of another organization cannot be changed."
+    weight: serious
+    check: "As administrator of A with a key of B: POST and PUT /projects/{key}/quality-gate, PUT /projects/{key}/default-branch, PUT /projects/{key}/languages: 404; B reads the same as before."
+    source: "openapi/v1/shared/common.yaml"
+  - id: organizations-08
+    says: "Nobody can send results or a pull request to a project of another organization."
+    weight: serious
+    check: "As A with a project of B: POST /casefiles and POST /projects/{key}/pleadings: 404; B has no new run and no new pull request."
+    source: "openapi/v1/casefile/casefile.yaml"
+  - id: organizations-09
+    says: "Nobody can add to, judge or change a run of another organization."
+    weight: serious
+    check: "As A with an open run of B: POST /casefiles/{id}/evidence, POST /casefiles/{id}/finalize and POST /casefiles/{id}/source: 404; the run of B is still open and the same."
+    source: "openapi/v1/shared/common.yaml"
+  - id: organizations-10
+    says: "A project of another organization cannot be put in a gavelspace."
+    weight: serious
+    check: "As A: POST /gavelspaces/{name}/projects with the id of a project of B, and POST /gavelspaces/{name}/declaration with a key that only B has: 404, nothing added."
+    source: "openapi/v1/gavelspace/gavelspace.yaml"
+  - id: organizations-11
+    says: "The gavelspace of another organization cannot be read, emptied or deleted, also when its name is known."
+    weight: serious
+    check: "As administrator of A with a name that only B has: GET /gavelspaces/{name}, DELETE /gavelspaces/{name} and DELETE /gavelspaces/{name}/projects/{project_id}: 404; B still has it."
+    source: "openapi/v1/shared/common.yaml"
+  - id: organizations-12
+    says: "An administrator cannot change a person of another organization."
+    weight: serious
+    check: "As administrator of A, PATCH /admin/users/{id} with a person of B: 404 `user not found`; the person of B keeps role and access."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: organizations-13
+    says: "An administrator cannot give a password to a person of another organization."
+    weight: serious
+    check: "As administrator of A, POST /admin/users/{id}/password with a person of B: 404 `member not found`; the old password of that person still enters."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: organizations-14
+    says: "An administrator cannot see or revoke the tokens of a person of another organization."
+    weight: serious
+    check: "As administrator of A with a person of B: GET and DELETE /admin/users/{id}/tokens: 404, and the tokens of B still work. DELETE /me/tokens/{id} with a token of B: 404 too."
+    source: "openapi/v1/authentication/authentication.yaml"
+  - id: organizations-15
+    says: "The same email and password in two organizations are two different people."
+    weight: serious
+    check: "Add ana@x.test in A and in B with different passwords. The password of A with `tenant` B: 401. Changing the one of A leaves the one of B as it was."
+    source: "openapi/v1/organization/organization.yaml"
+  - id: organizations-16
+    says: "What a person creates goes always to their own organization."
+    weight: serious
+    check: "As A, POST /projects, POST /gavelspaces and POST /admin/users with an added `tenant_id` of B in the body: B never has them."
+    source: "common sense"
+  - id: organizations-17
+    says: "When an organization is suspended, nobody of it can sign in."
+    weight: serious
+    check: "`tenant suspend --slug acme`, then POST /sessions with a right password of acme: 401 and no cookie."
+    source: "help-server.txt"
+  - id: organizations-18
+    says: "When an organization is suspended, the sessions that are open stop at once."
+    weight: serious
+    check: "Sign in, suspend, ask GET /me with the same cookie: 401."
+    source: "CHANGELOG.md"
+  - id: organizations-19
+    says: "When an organization is suspended, its API tokens stop at once."
+    weight: serious
+    check: "GET /me with a token works; suspend; the same request is refused, and POST /casefiles too."
+    source: "CHANGELOG.md"
+  - id: organizations-20
+    says: "Suspending an organization changes nothing for the others."
+    weight: serious
+    check: "Suspend A: the open session and the token of a person of B still work."
+    source: "help-server.txt"
+  - id: organizations-21
+    says: "Activating an organization does not give back the sessions of before."
+    weight: serious
+    check: "Sign in, suspend, `tenant activate --slug acme`, ask GET /me with the old cookie: 401."
+    source: "docs/deployment.md"
+  - id: organizations-22
+    says: "Activating an organization does not let in who was deactivated, nor a token that was revoked."
+    weight: serious
+    check: "Deactivate a person, revoke a token, suspend and activate: that person and that token are still refused."
+    source: "common sense"
+  - id: organizations-23
+    says: "Suspending an organization deletes nothing of it."
+    weight: serious
+    check: "Count projects, runs, people and tokens; suspend and activate; the counts are the same."
+    source: "common sense"
+  - id: organizations-24
+    says: "Nobody can create, suspend or activate an organization through the API or the web, only the operator on the server."
+    weight: serious
+    check: "The contract has no operation for it: an administrator that tries POST /api/v1/tenants or /api/v1/organizations gets 404."
+    source: "help-server.txt"
+  - id: organizations-25
+    says: "Creating an organization with a slug that exists is refused and changes nothing of that organization."
+    weight: serious
+    check: "`tenant provision --slug default ...` with another email and password: error, exit code not 0; nobody new in default and its administrators enter as before."
+    source: "help-server.txt"
+  - id: organizations-26
+    says: "`tenant provision` creates the organization and an administrator who can sign in to it."
+    weight: normal
+    check: "Run it with --slug, --display-name, --admin-email; sign in with `tenant` = the slug: 200, role admin."
+    source: "help-server.txt"
+  - id: organizations-27
+    says: "The first administrator of a new organization must change the password at the first sign-in."
+    weight: normal
+    check: "Provision with and without --admin-password, sign in: GET /me says must_change_password true and the rest answers 403."
+    source: "CHANGELOG.md"
+  - id: organizations-28
+    says: "`tenant provision` that stopped half way is completed by running it again."
+    weight: normal
+    check: "Leave the first administrator without a password, run the same command: it ends well, there is one organization and one administrator, who enters."
+    source: "docs/deployment.md"
+  - id: organizations-29
+    says: "After activating an organization its people can sign in and its API tokens work again."
+    weight: normal
+    check: "Suspend, activate, sign in: 200. A token of before answers GET /me."
+    source: "docs/deployment.md"
+  - id: organizations-30
+    says: "Suspending or activating a slug that does not exist is an error."
+    weight: serious
+    check: "`tenant suspend --slug acmee`: error that names it, exit code not 0. A typo must not look as if the organization were closed."
+    source: "common sense"

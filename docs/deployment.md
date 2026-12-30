@@ -161,6 +161,14 @@ The web dashboard is embedded in the server binary via Bazel runfiles.
 It serves as a SPA with `index.html` fallback at the root path `/`.
 The API is mounted under `/api/v1`.
 
+## Reverse proxy
+
+A proxy must pass the `Host`, `Origin` and `Sec-Fetch-Site` headers of the
+browser unchanged. The API refuses any request that is not a read when they say
+that the page is of another origin, and a proxy that rewrites `Host` makes the
+web of the server itself look like another origin to browsers that do not send
+`Sec-Fetch-Site`.
+
 ## Production checklist
 
 - [ ] Set `GAVEL_SECURE_COOKIES=true` (requires HTTPS)

@@ -32,6 +32,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 
 	router := chi.NewRouter()
 	router.Use(httpx.RouteByEscapedPath)
+	router.Use(httpx.RejectCrossOrigin(logger))
 	router.Use(httpx.Recoverer(logger))
 	router.Use(auth.ExposeRawRequest)
 	router.Use(httpx.MaxBody(maxBodyBytes))

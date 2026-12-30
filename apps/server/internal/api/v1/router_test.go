@@ -40,3 +40,17 @@ func TestRouterLogsTheAnswersThatNobodyReceived(t *testing.T) {
 		})
 	}
 }
+
+func TestRouterRefusesAPageOfAnotherOriginBeforeAnyOperation(t *testing.T) {
+	router := v1.NewRouter(nil, nil, slog.Default(), nil)
+	for _, path := range []string{"/api/v1/sessions", "/api/v1/admin/users", "/api/v1/me/tokens/x", "/api/v1/unknown"} {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, path, strings.NewReader("{}"))
+		req.Header.Set("Sec-Fetch-Site", "same-site")
+		rec := httptest.NewRecorder()
+
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusForbidden, rec.Code, path)
+		assert.Contains(t, rec.Body.String(), "another origin", path)
+	}
+}

@@ -9,7 +9,12 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
-  reporter: process.env.CI ? "github" : "list",
+  reporter: [
+    [process.env.CI ? "github" : "list"],
+    ...(process.env.E2E_RESULTS
+      ? [["json", { outputFile: process.env.E2E_RESULTS }] as ["json", { outputFile: string }]]
+      : []),
+  ],
   use: {
     baseURL: BASE_URL,
     trace: "on-first-retry",

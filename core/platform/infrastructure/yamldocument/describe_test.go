@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/usegavel/gavel/core/platform/domain/tokentext"
 	"github.com/usegavel/gavel/core/platform/infrastructure/yamldocument"
 )
 
@@ -99,4 +100,25 @@ func TestDescribe_AListWhereAMappingGoesAndAMappingWhereAListGoesSaySoWithoutGoT
 	assert.Equal(t, "line 1: a list cannot be read as a mapping", yamldocument.Describe(decodeInto("tooling: [go, java]\n")).Error())
 	assert.Equal(t, "line 1: a mapping cannot be read as a list", yamldocument.Describe(decodeInto("rules: {a: b}\n")).Error())
 	assert.Equal(t, `line 1: "go" cannot be read as a mapping`, yamldocument.Describe(decodeInto("tooling: go\n")).Error())
+}
+
+func TestDescribe_AnAliasThatNothingDefinesIsNamedWithTheAdviceAboutQuotes(t *testing.T) {
+	for _, name := range []string{"nobody", "gav_api", "gav_short_name"} {
+		for _, text := range []string{"name: *" + name + "\n", "*" + name + ": x\n", "rules:\n  - name: *" + name + "\n"} {
+			described := yamldocument.Describe(decode(t, text)).Error()
+
+			assert.Equal(t, "the alias *"+name+" is not defined anywhere: a value that starts with * is an alias and must go between quotes", described, text)
+		}
+	}
+}
+
+func TestDescribe_AnAliasThatLooksLikeATokenIsNamedWithoutTheToken(t *testing.T) {
+	described := yamldocument.Describe(decode(t, "name: *gav_Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3x\n")).Error()
+
+	assert.NotContains(t, described, "Ab3Ab3")
+	assert.Contains(t, described, "the alias *"+tokentext.Hidden)
+}
+
+func TestDescribe_AnAliasThatIsDefinedStillWorks(t *testing.T) {
+	assert.NoError(t, decode(t, "name: x\nrules:\n  - &one {name: a, limit: 1}\n  - *one\n"))
 }

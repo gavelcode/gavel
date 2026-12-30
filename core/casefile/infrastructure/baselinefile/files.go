@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/platform/infrastructure/insidefolder"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -74,12 +75,19 @@ func (encoded scopeJSON) scope() (projectvo.Scope, error) {
 	return scope, nil
 }
 
-func baselineDir(workspace, projectName string) string {
-	return filepath.Join(workspace, ".gavel", "baseline", projectName)
+func baselineDir(workspace, projectName string) (string, error) {
+	dir := filepath.Join(workspace, ".gavel", "baseline", projectName)
+	if err := insidefolder.Check(filepath.Join(workspace, ".gavel", "baseline"), dir); err != nil {
+		return "", fmt.Errorf("the baseline of %s: %w", projectName, err)
+	}
+	return dir, nil
 }
 
 func readFiles(workspace, projectName string) (standing.Standing, bool, error) {
-	dir := baselineDir(workspace, projectName)
+	dir, err := baselineDir(workspace, projectName)
+	if err != nil {
+		return standing.Standing{}, false, err
+	}
 	fingerprints, findingOrigins, hasFindings, err := readEntries(dir, projectName, "findings")
 	if err != nil {
 		return standing.Standing{}, false, err
@@ -149,7 +157,10 @@ func writeFiles(workspace, projectName string, toWrite standing.Standing) error 
 	if err != nil {
 		return err
 	}
-	dir := baselineDir(workspace, projectName)
+	dir, err := baselineDir(workspace, projectName)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(dir, dirPermission); err != nil {
 		return fmt.Errorf("create baseline directory: %w", err)
 	}

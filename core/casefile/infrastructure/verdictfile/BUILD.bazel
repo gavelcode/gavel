@@ -8,6 +8,7 @@ go_library(
     deps = [
         "//core/casefile/application/storedverdicts",
         "//core/casefile/domain/valueobjects/verdict",
+        "//core/platform/infrastructure/insidefolder",
     ],
 )
 

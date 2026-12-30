@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "insidefolder",
+    srcs = ["insidefolder.go"],
+    importpath = "github.com/usegavel/gavel/core/platform/infrastructure/insidefolder",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "insidefolder_test",
+    srcs = ["insidefolder_test.go"],
+    deps = [
+        ":insidefolder",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

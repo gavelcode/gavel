@@ -5,4 +5,5 @@ go_library(
     srcs = ["redaction.go"],
     importpath = "github.com/usegavel/gavel/core/authentication/domain/valueobjects/redaction",
     visibility = ["//visibility:public"],
+    deps = ["//core/platform/domain/tokentext"],
 )

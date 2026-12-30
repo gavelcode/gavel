@@ -8,12 +8,17 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/usegavel/gavel/core/platform/domain/tokentext"
 )
 
 var (
 	unknownKeyRe = regexp.MustCompile(`^line (\d+): field (\S+) not found in type (\S+)$`)
 	wrongKindRe  = regexp.MustCompile("^line (\\d+): cannot unmarshal (\\S+?)(?: `(.*?)`)? into (.+)$")
+	unknownAlias = regexp.MustCompile(`unknown anchor '(.*)' referenced$`)
 )
+
+const aliasAdvice = "a value that starts with * is an alias and must go between quotes"
 
 func Describe(err error) error {
 	if errors.Is(err, io.EOF) {
@@ -21,13 +26,20 @@ func Describe(err error) error {
 	}
 	var typed *yaml.TypeError
 	if !errors.As(err, &typed) {
-		return errors.New(strings.TrimPrefix(err.Error(), "yaml: "))
+		return errors.New(withoutLibrary(err.Error()))
 	}
 	messages := make([]string, 0, len(typed.Errors))
 	for _, message := range typed.Errors {
 		messages = append(messages, describeOne(message))
 	}
 	return errors.New(strings.Join(messages, "; "))
+}
+
+func withoutLibrary(message string) string {
+	if found := unknownAlias.FindStringSubmatch(message); found != nil {
+		return fmt.Sprintf("the alias %s is not defined anywhere: %s", tokentext.Text("*"+found[1]).Hide(), aliasAdvice)
+	}
+	return strings.TrimPrefix(message, "yaml: ")
 }
 
 func describeOne(message string) string {

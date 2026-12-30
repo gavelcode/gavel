@@ -1,6 +1,7 @@
 package declaredproject_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -257,4 +258,30 @@ func TestAFindingsRuleThatWritesNoSeverityIsZeroTolerance(t *testing.T) {
 	_, counted := declaredproject.FindingsRule(nil, nil, nil, nil).SeverityLimits()
 
 	assert.False(t, counted)
+}
+
+func TestNewRefusesAProjectNameThatIsNotARelativePathOfPlainParts(t *testing.T) {
+	for _, name := range []string{"../../x", "/abs", "./team", "team//app", "a/../b", "team/", "..", ".", "a/./b", "team/..", "/", "//", "../x", "x/..", "a/ /b", "a/.. /b", "a/ ../b"} {
+		_, err := declaredproject.New(name, projecttest.TargetPattern(t, "//x/..."), nil, nil, planOf(t, "//x/..."))
+
+		require.ErrorIs(t, err, declaredproject.ErrInvalidDeclaration, name)
+		assert.Contains(t, err.Error(), fmt.Sprintf("project %q", name), name)
+		assert.Contains(t, err.Error(), `as in "team/app"`, name)
+	}
+}
+
+func TestNewAcceptsAProjectNameThatIsARelativePathOfPlainParts(t *testing.T) {
+	for _, name := range []string{"web", "team/app", "team/sub/app", "Web App", "a.b", "a/.b", "a/b..c", "..a", "a..", ".hidden/x", "my_service/v2"} {
+		project, err := declaredproject.New(name, projecttest.TargetPattern(t, "//x/..."), nil, nil, planOf(t, "//x/..."))
+
+		require.NoError(t, err, name)
+		assert.Equal(t, name, project.Name())
+	}
+}
+
+func TestNewLeavesABlankNameToTheCheckOfTheKey(t *testing.T) {
+	project, err := declaredproject.New("   ", projecttest.TargetPattern(t, "//x/..."), nil, nil, planOf(t, "//x/..."))
+
+	require.NoError(t, err)
+	assert.Equal(t, "   ", project.Name())
 }

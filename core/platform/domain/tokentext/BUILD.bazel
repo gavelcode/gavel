@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "tokentext",
+    srcs = ["tokentext.go"],
+    importpath = "github.com/usegavel/gavel/core/platform/domain/tokentext",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "tokentext_test",
+    srcs = ["tokentext_test.go"],
+    deps = [
+        ":tokentext",
+        "@com_github_stretchr_testify//assert",
+    ],
+)

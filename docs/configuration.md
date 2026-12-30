@@ -32,7 +32,7 @@ default_branch: <string>                    # branch that baselines and changed 
 bazel_config: [<string>]                    # bazel --config(s) to activate for analysis (optional)
 
 projects:                                    # list of projects (required, at least one)
-  - name: <string>                           # project name (required)
+  - name: <string>                           # project name (required): a relative path such as "team/app", the folder of its baseline
     pattern: <string>                        # Bazel target pattern (required, e.g. "//..." or "//payments/...")
     exclude:                                 # paths to drop from the whole gate (optional)
       - <pattern>                            # Bazel pattern within `pattern`, e.g. "//payments/gen/..."

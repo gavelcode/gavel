@@ -7,10 +7,11 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/redaction"
+	"github.com/usegavel/gavel/core/platform/domain/tokentext"
 )
 
 const (
-	apiTokenSecretPrefix   = "gav_"
+	apiTokenSecretPrefix   = tokentext.Prefix
 	apiTokenSecretBodyLen  = 43
 	apiTokenSecretTotalLen = len(apiTokenSecretPrefix) + apiTokenSecretBodyLen
 	apiTokenPrefixLen      = 12

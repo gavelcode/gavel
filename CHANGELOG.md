@@ -2,6 +2,11 @@
 
 ### Breaking
 
+- **`gavel_tools` 0.13.0: `ruff` says when it could not read a file.** It reads
+  only UTF-8 and lints nothing of a file in another encoding, also when Python
+  accepts it because it declares its encoding; the run passed as complete. It
+  is an incomplete analysis now, which does not pass, and names the file: save
+  it as UTF-8 or take it out of the target.
 - **`gavel_tools` 0.12.0: golangci-lint gives its whole list.** It gave at most
   50 issues for each linter and 3 for each text, and said nothing of the rest:
   a new problem past the cut passed. A project over those limits sees now, as

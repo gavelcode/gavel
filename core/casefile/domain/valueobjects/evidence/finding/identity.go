@@ -56,3 +56,62 @@ func Numbered(identities []FingerprintID) []FingerprintID {
 	}
 	return numbered
 }
+
+type Reported struct {
+	tool     string
+	rule     string
+	file     string
+	column   int
+	message  string
+	severity Severity
+	place    Place
+}
+
+func ReportedBy(tool, rule, file string, place Place, column int, message string, severity Severity) Reported {
+	return Reported{tool: tool, rule: rule, file: file, column: column, message: message, severity: severity, place: place}
+}
+
+func (r Reported) Tool() string       { return r.tool }
+func (r Reported) Rule() string       { return r.rule }
+func (r Reported) File() string       { return r.file }
+func (r Reported) Line() int          { return r.place.line }
+func (r Reported) Message() string    { return r.message }
+func (r Reported) Severity() Severity { return r.severity }
+func (r Reported) Place() Place       { return r.place }
+
+func (r Reported) Identity() FingerprintID {
+	return IdentityOf(r.tool, r.rule, r.file, r.place)
+}
+
+type reportedKey struct {
+	tool, rule, file string
+	line, column     int
+	message          string
+	toolFingerprint  string
+}
+
+func (r Reported) key() reportedKey {
+	key := reportedKey{tool: r.tool, rule: r.rule, file: r.file, line: r.place.line, column: r.column, toolFingerprint: r.place.toolFingerprint}
+	if r.place.toolFingerprint == "" {
+		key.message = r.message
+	}
+	return key
+}
+
+func Collapse(reports []Reported) []Reported {
+	kept := make([]Reported, 0, len(reports))
+	position := make(map[reportedKey]int, len(reports))
+	for _, candidate := range reports {
+		key := candidate.key()
+		index, repeated := position[key]
+		if !repeated {
+			position[key] = len(kept)
+			kept = append(kept, candidate)
+			continue
+		}
+		if candidate.severity.IsWorseThan(kept[index].severity) {
+			kept[index] = candidate
+		}
+	}
+	return kept
+}

@@ -484,3 +484,16 @@ func TestParseTheOtherKindsOfResultStayFindings(t *testing.T) {
 		assert.Len(t, findings, 1, kind)
 	}
 }
+
+func TestParseCarriesTheColumnOfTheRegion(t *testing.T) {
+	data := []byte(`{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"lint"}},"results":[
+{"ruleId":"r","level":"warning","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.go"},"region":{"startLine":4,"startColumn":7}}}]},
+{"ruleId":"r","level":"warning","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.go"},"region":{"startLine":4}}}]}]}]}`)
+
+	findings, err := sarif.NewParser().Parse(context.Background(), data)
+
+	require.NoError(t, err)
+	require.Len(t, findings, 2)
+	assert.Equal(t, 7, findings[0].Column)
+	assert.Equal(t, 0, findings[1].Column)
+}

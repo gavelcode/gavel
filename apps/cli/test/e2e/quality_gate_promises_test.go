@@ -3,6 +3,7 @@
 package e2e_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,6 +63,39 @@ END {
 }' "$@"
 `
 
+	gateRepeatScript = `out=$1
+shift
+awk -v out="$out" '
+BEGIN {
+    printf "{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"mark\"}},\"results\":[" > out
+    first = 1
+}
+{
+    position = index($0, "// @")
+    if (position == 0) next
+    count = split(substr($0, position + 4), items, " ; ")
+    for (i = 1; i <= count; i++) {
+        split(items[i], words, " ")
+        head = words[1]
+        text = substr(items[i], length(head) + 2)
+        level = head
+        region = "\"startLine\":" FNR
+        at = index(head, ":")
+        if (at > 0) {
+            level = substr(head, 1, at - 1)
+            region = region ",\"startColumn\":" substr(head, at + 1)
+        }
+        if (level != "error" && level != "warning" && level != "note") continue
+        if (!first) printf "," > out
+        first = 0
+        printf "{\"ruleId\":\"mark/m\",\"level\":\"%s\",\"message\":{\"text\":\"%s\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"%s\"},\"region\":{%s}}}]}", level, text, FILENAME, region > out
+    }
+}
+END {
+    printf "],\"invocations\":[{\"executionSuccessful\":true}]}]}" > out
+}' "$@"
+`
+
 	gateRulesOfOneProject = "name: example-go-repo\nprojects:\n    - name: gate\n      pattern: //clean/...\n      tooling:\n        go: [golangci-lint, archtest]\n"
 )
 
@@ -77,6 +111,13 @@ func gateBridgeScene(t *testing.T, workspace string) {
 	createdFile(t, workspace, "tools/lint/BUILD.bazel", gateBridgeBuild)
 	createdFile(t, workspace, "tools/lint/mark.bzl", gateBridgeAspect)
 	createdFile(t, workspace, "tools/lint/mark.sh", gateBridgeScript)
+}
+
+func gateRepeatScene(t *testing.T, workspace string) {
+	t.Helper()
+	createdFile(t, workspace, "tools/lint/BUILD.bazel", gateBridgeBuild)
+	createdFile(t, workspace, "tools/lint/mark.bzl", gateBridgeAspect)
+	createdFile(t, workspace, "tools/lint/mark.sh", gateRepeatScript)
 }
 
 func gateMarkedSource(markers ...string) string {
@@ -523,6 +564,75 @@ func TestQualityGatePromises(t *testing.T) {
 		listed := both.Violations[0].Message + both.Violations[1].Message
 		assert.Contains(t, listed, "internal/domain/leak/first.go")
 		assert.Contains(t, listed, "internal/domain/leak/second.go")
+	})
+
+	t.Run("quality-gate-20 the same finding reported with two severities counts once, with the worst", func(t *testing.T) {
+		workspace := usableWorkspace(t)
+		gateRepeatScene(t, workspace)
+		gate := judgeLines("findings:", "    max_error: 0", "    max_warning: 5")
+		open := judgeLines("findings:", "    max_error: 100000", "    max_warning: 100000", "    max_note: 100000")
+		project := func(name, rules string) string {
+			return declared(t, name, declaration(judgeProject(name, "//clean/...", goTools, rules, gateBridgeLines...)))
+		}
+		severities := func(project judgePromiseProject) []string {
+			var found []string
+			for _, reported := range project.Findings {
+				found = append(found, reported.Severity)
+			}
+			return found
+		}
+
+		repeated := map[string]string{
+			"warning then error":           "warning dup ; error dup",
+			"error then warning":           "error dup ; warning dup",
+			"note then warning then error": "note dup ; warning dup ; error dup",
+		}
+		position := 0
+		for name, markers := range repeated {
+			position++
+			scene := fmt.Sprintf("gate20r%d", position)
+			changedFile(t, workspace, "clean/clean.go", gateMarkedSource(markers))
+
+			answer, run := judgeAnswer(t, workspace, project(scene, gate), "--no-baseline-update")
+			assert.Equal(t, 1, run.ExitCode, "%s\nstdout: %s\nstderr: %s", name, run.Stdout, run.Stderr)
+			judged := judgeOnly(t, answer)
+			assert.Equal(t, "fail", judged.Verdict, name)
+			assert.Equal(t, "1 error (max 0)", judged.ruling("code_quality").Detail, name)
+			require.NotNil(t, judged.FindingsCount, name)
+			assert.Equal(t, 1, *judged.FindingsCount, name)
+			assert.Equal(t, []string{"error"}, severities(judged), name)
+
+			saved, savedRun := judgeAnswer(t, workspace, project(scene+"b", open))
+			require.Equal(t, 0, savedRun.ExitCode, "%s\nstdout: %s\nstderr: %s", name, savedRun.Stdout, savedRun.Stderr)
+			assert.Len(t, fingerprintsIn(baselineFilesOf(t, workspace, scene+"b")["findings"]), 1, "%s: the baseline that is saved holds it once", name)
+			assert.Equal(t, 1, *judgeOnly(t, saved).FindingsCount, name)
+		}
+
+		controls := map[string]struct {
+			markers  []string
+			severity []string
+		}{
+			"two equal lines of one file":   {[]string{"warning same", "warning same"}, []string{"warning", "warning"}},
+			"two columns of one line":       {[]string{"warning:2 dup ; warning:9 dup"}, []string{"warning", "warning"}},
+			"two messages in one place":     {[]string{"warning first ; warning second"}, []string{"warning", "warning"}},
+			"two severities in two columns": {[]string{"warning:2 dup ; error:9 dup"}, []string{"error", "warning"}},
+		}
+		position = 0
+		for name, control := range controls {
+			position++
+			scene := fmt.Sprintf("gate20c%d", position)
+			changedFile(t, workspace, "clean/clean.go", gateMarkedSource(control.markers...))
+
+			answer, run := judgeAnswer(t, workspace, project(scene, open), "--no-baseline-update")
+			assert.Equal(t, 0, run.ExitCode, "%s\nstdout: %s\nstderr: %s", name, run.Stdout, run.Stderr)
+			judged := judgeOnly(t, answer)
+			require.NotNil(t, judged.FindingsCount, name)
+			assert.Equal(t, 2, *judged.FindingsCount, name)
+			assert.ElementsMatch(t, control.severity, severities(judged), name)
+
+			judgeAnswer(t, workspace, project(scene, open))
+			assert.Len(t, fingerprintsIn(baselineFilesOf(t, workspace, scene)["findings"]), 2, "%s: the baseline holds both", name)
+		}
 	})
 
 	t.Run("quality-gate-21 and quality-gate-23 accepted findings do not count as new, and a run that failed counts none as resolved", func(t *testing.T) {

@@ -90,3 +90,95 @@ func TestTwoToolsOfBridgesNeverShareTheIdentityOfAFinding(t *testing.T) {
 
 	assert.NotEqual(t, first, second)
 }
+
+func reportedAt(tool, rule, file string, line, column int, message string, severity finding.Severity, toolFingerprint string) finding.Reported {
+	return finding.ReportedBy(tool, rule, file, finding.PlaceOf(line, "x := 42", toolFingerprint), column, message, severity)
+}
+
+func reported(severity finding.Severity, column int, message, toolFingerprint string) finding.Reported {
+	return reportedAt("lint", "mnd", "file.go", 10, column, message, severity, toolFingerprint)
+}
+
+func TestTheSameFindingReportedWithTwoSeveritiesIsOneWithTheWorst(t *testing.T) {
+	warning := reported(finding.SeverityWarning, 3, "magic number", "")
+	failure := reported(finding.SeverityError, 3, "magic number", "")
+
+	assert.Equal(t, []finding.Reported{failure}, finding.Collapse([]finding.Reported{warning, failure}))
+	assert.Equal(t, []finding.Reported{failure}, finding.Collapse([]finding.Reported{failure, warning}))
+}
+
+func TestTheSameFindingReportedThreeTimesIsOneWithTheWorst(t *testing.T) {
+	note := reported(finding.SeverityNote, 3, "magic number", "")
+	warning := reported(finding.SeverityWarning, 3, "magic number", "")
+	failure := reported(finding.SeverityError, 3, "magic number", "")
+
+	assert.Equal(t, []finding.Reported{failure}, finding.Collapse([]finding.Reported{note, warning, failure}))
+}
+
+func TestTheSameFindingReportedTwiceWithTheSameSeverityIsOne(t *testing.T) {
+	warning := reported(finding.SeverityWarning, 3, "magic number", "")
+
+	assert.Equal(t, []finding.Reported{warning}, finding.Collapse([]finding.Reported{warning, warning}))
+}
+
+func TestFindingsOfAnotherColumnOrMessageStayApart(t *testing.T) {
+	first := reported(finding.SeverityWarning, 3, "magic number", "")
+	otherColumn := reported(finding.SeverityWarning, 9, "magic number", "")
+	otherMessage := reported(finding.SeverityWarning, 3, "another message", "")
+
+	all := []finding.Reported{first, otherColumn, otherMessage}
+	assert.Equal(t, all, finding.Collapse(all))
+}
+
+func TestFindingsOfAnotherLineStayApart(t *testing.T) {
+	first := reported(finding.SeverityWarning, 3, "magic number", "")
+	elsewhere := reportedAt("lint", "mnd", "file.go", 11, 3, "magic number", finding.SeverityWarning, "")
+
+	all := []finding.Reported{first, elsewhere}
+	assert.Equal(t, all, finding.Collapse(all))
+}
+
+func TestFindingsOfAnotherRuleToolOrFileStayApart(t *testing.T) {
+	first := reported(finding.SeverityWarning, 3, "magic number", "")
+	otherRule := reportedAt("lint", "gosec", "file.go", 10, 3, "magic number", finding.SeverityWarning, "")
+	otherTool := reportedAt("vet", "mnd", "file.go", 10, 3, "magic number", finding.SeverityWarning, "")
+	otherFile := reportedAt("lint", "mnd", "other.go", 10, 3, "magic number", finding.SeverityWarning, "")
+
+	all := []finding.Reported{first, otherRule, otherTool, otherFile}
+	assert.Equal(t, all, finding.Collapse(all))
+}
+
+func TestTwoResultsWithTheFingerprintOfTheToolAndTheSamePlaceAreOne(t *testing.T) {
+	warning := reported(finding.SeverityWarning, 3, "as a warning", "abc123")
+	failure := reported(finding.SeverityError, 3, "as an error", "abc123")
+
+	assert.Equal(t, []finding.Reported{failure}, finding.Collapse([]finding.Reported{warning, failure}))
+}
+
+func TestTwoResultsWithTheFingerprintOfTheToolInAnotherPlaceStayApart(t *testing.T) {
+	first := reported(finding.SeverityWarning, 3, "magic number", "abc123")
+	otherColumn := reported(finding.SeverityWarning, 9, "magic number", "abc123")
+	otherLine := reportedAt("lint", "mnd", "file.go", 11, 3, "magic number", finding.SeverityWarning, "abc123")
+
+	all := []finding.Reported{first, otherColumn, otherLine}
+	assert.Equal(t, all, finding.Collapse(all))
+}
+
+func TestCollapseKeepsTheOrderOfTheFirstReport(t *testing.T) {
+	first := reported(finding.SeverityNote, 3, "first", "")
+	second := reported(finding.SeverityWarning, 3, "second", "")
+	firstWorse := reported(finding.SeverityError, 3, "first", "")
+
+	assert.Equal(t, []finding.Reported{firstWorse, second}, finding.Collapse([]finding.Reported{first, second, firstWorse}))
+}
+
+func TestWhatIsNotARepetitionKeepsItsIdentity(t *testing.T) {
+	first := reported(finding.SeverityWarning, 3, "magic number", "")
+	second := reported(finding.SeverityWarning, 9, "magic number", "")
+
+	collapsed := finding.Collapse([]finding.Reported{first, second})
+	numbered := finding.Numbered([]finding.FingerprintID{collapsed[0].Identity(), collapsed[1].Identity()})
+
+	assert.Equal(t, "d72df3c44408fd78093453726339ef95", numbered[0].Value())
+	assert.Equal(t, "d72df3c44408fd78093453726339ef95:1", numbered[1].Value())
+}

@@ -8,6 +8,7 @@ type Parsed struct {
 	Severity        finding.Severity
 	FilePath        string
 	Line            int
+	Column          int
 	Message         string
 	LineText        string
 	ToolFingerprint string

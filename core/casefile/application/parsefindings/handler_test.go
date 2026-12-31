@@ -161,7 +161,9 @@ func TestHandlerExecuteKeepsTwoFilesApartWhenTheToolFingerprintsTheSameText(t *t
 
 func TestHandlerExecuteNumbersTheRepetitionsOfAnIdentityInTheReport(t *testing.T) {
 	parsed := validParsed(t)
-	parser := &fakeParser{parsed: []parsefindings.Parsed{parsed, parsed}}
+	onAnotherLine := parsed
+	onAnotherLine.Line = 11
+	parser := &fakeParser{parsed: []parsefindings.Parsed{parsed, onAnotherLine}}
 	handler := parsefindings.NewHandler(map[string]parsefindings.Parser{"sarif": parser})
 
 	result, err := handler.Execute(context.Background(), mustQuery(t, []byte("{}"), "sarif", "spotbugs", evidence.SubtypeCodeQuality.String()))
@@ -175,7 +177,9 @@ func TestHandlerExecuteNumbersTheRepetitionsOfAnIdentityInTheReport(t *testing.T
 
 func TestHandlerExecuteScopesTheNumberedIdentityOfABridge(t *testing.T) {
 	parsed := validParsed(t)
-	parser := &fakeParser{parsed: []parsefindings.Parsed{parsed, parsed}}
+	onAnotherLine := parsed
+	onAnotherLine.Line = 11
+	parser := &fakeParser{parsed: []parsefindings.Parsed{parsed, onAnotherLine}}
 	handler := parsefindings.NewHandler(map[string]parsefindings.Parser{"sarif": parser})
 	bridgeQuery := mustQuery(t, []byte("{}"), "sarif", "spotbugs", evidence.SubtypeCodeQuality.String()).WithProvenance(evidence.ProvenanceBridge)
 
@@ -185,4 +189,36 @@ func TestHandlerExecuteScopesTheNumberedIdentityOfABridge(t *testing.T) {
 	identity := finding.IdentityOf("spotbugs", "rule1", "file.go", finding.PlaceOf(10, "return nil", "")).Value()
 	assert.Equal(t, "bridge/spotbugs/"+identity, result.Evidence.Findings[0].FingerprintID)
 	assert.Equal(t, "bridge/spotbugs/"+identity+":1", result.Evidence.Findings[1].FingerprintID)
+}
+
+func TestHandlerExecuteCountsOnceWhatOneToolReportsWithTwoSeverities(t *testing.T) {
+	warning := validParsed(t)
+	warning.Severity = finding.SeverityWarning
+	warning.Column = 4
+	failure := warning
+	failure.Severity = finding.SeverityError
+	parser := &fakeParser{parsed: []parsefindings.Parsed{warning, failure}}
+	handler := parsefindings.NewHandler(map[string]parsefindings.Parser{"sarif": parser})
+
+	result, err := handler.Execute(context.Background(), mustQuery(t, []byte("{}"), "sarif", "spotbugs", evidence.SubtypeCodeQuality.String()))
+
+	require.NoError(t, err)
+	require.Len(t, result.Evidence.Findings, 1)
+	assert.Equal(t, "error", result.Evidence.Findings[0].Severity)
+}
+
+func TestHandlerExecuteKeepsTheFingerprintsOfWhatIsNotARepetition(t *testing.T) {
+	first := validParsed(t)
+	otherColumn := first
+	otherColumn.Column = 9
+	parser := &fakeParser{parsed: []parsefindings.Parsed{first, otherColumn}}
+	handler := parsefindings.NewHandler(map[string]parsefindings.Parser{"sarif": parser})
+
+	result, err := handler.Execute(context.Background(), mustQuery(t, []byte("{}"), "sarif", "spotbugs", evidence.SubtypeCodeQuality.String()))
+
+	require.NoError(t, err)
+	require.Len(t, result.Evidence.Findings, 2)
+	identity := finding.IdentityOf("spotbugs", "rule1", "file.go", finding.PlaceOf(10, "return nil", "")).Value()
+	assert.Equal(t, identity, result.Evidence.Findings[0].FingerprintID)
+	assert.Equal(t, identity+":1", result.Evidence.Findings[1].FingerprintID)
 }

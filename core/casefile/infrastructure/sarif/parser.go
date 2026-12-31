@@ -112,7 +112,7 @@ func toParsed(toolName string, ruleLevels map[string]string, result result) (par
 	}
 	severity := mapLevel(level)
 
-	filePath, line := extractLocation(result)
+	filePath, line, column := extractLocation(result)
 	toolFingerprint := toolFingerprintOf(result)
 
 	return parsefindings.Parsed{
@@ -121,6 +121,7 @@ func toParsed(toolName string, ruleLevels map[string]string, result result) (par
 		Severity:        severity,
 		FilePath:        filePath,
 		Line:            line,
+		Column:          column,
 		Message:         result.Message.Text,
 		ToolFingerprint: toolFingerprint,
 	}, nil
@@ -139,9 +140,9 @@ func mapLevel(level string) finding.Severity {
 	}
 }
 
-func extractLocation(r result) (string, int) {
+func extractLocation(r result) (string, int, int) {
 	if len(r.Locations) == 0 {
-		return unknownFilePath, 0
+		return unknownFilePath, 0, 0
 	}
 	loc := r.Locations[0]
 	filePath := loc.PhysicalLocation.ArtifactLocation.URI
@@ -149,7 +150,7 @@ func extractLocation(r result) (string, int) {
 		filePath = unknownFilePath
 	}
 	filePath = normalizePath(filePath)
-	return filePath, loc.PhysicalLocation.Region.StartLine
+	return filePath, loc.PhysicalLocation.Region.StartLine, loc.PhysicalLocation.Region.StartColumn
 }
 
 const fileURIPrefix = "file://"

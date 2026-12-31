@@ -2,6 +2,7 @@ import { ScrollTable } from "@/shared/ui/scroll-table";
 import { projectPath } from "@/entities/project/path";
 import { useParams, useLocation, Link } from "react-router-dom";
 import * as casefileApi from "@/entities/casefile/api";
+import { RunScopeText } from "@/entities/casefile/ui/run-scope";
 import { AbsoluteBadge } from "@/entities/casefile/ui/absolute-badge";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Card, CardContent } from "@/shared/ui/card";
@@ -53,6 +54,7 @@ export function CaseFilesTab() {
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">Findings</th>
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">Verdict</th>
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">Date</th>
+                  <th className="px-4 py-3 text-left font-medium text-muted-foreground">Looked at</th>
                 </tr>
               </thead>
               <tbody>
@@ -93,6 +95,11 @@ export function CaseFilesTab() {
                     </td>
                     <td className="px-4 py-3">
                       <span title={cf.createdAt}>{timeAgo(cf.createdAt)}</span>
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      <span className="flex flex-wrap items-center gap-x-2">
+                        <RunScopeText scope={cf.scope} />
+                      </span>
                     </td>
                   </tr>
                 ))}

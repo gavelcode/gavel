@@ -164,8 +164,85 @@ describe("FindingsTab — a filter that matches nothing", () => {
   });
 
   it("still says 'No findings' when nothing is filtered and there are none", async () => {
-    server.use(http.get("/api/v1/findings", () => HttpResponse.json({ items: [], next_cursor: null })));
+    const measured = { id: "p1", key: "pay", name: "pay", default_branch: "main", latest_verdict: "pass", judged_by_gate: true };
+    server.use(
+      http.get("/api/v1/gavelspaces/:name", () => HttpResponse.json({ name: "alpha", projects: [measured], created_at: "2025-03-01T10:00:00Z" })),
+      http.get("/api/v1/projects", () => HttpResponse.json({ items: [{ ...measured, total_findings: 0, created_at: "2025-03-01T10:00:00Z" }], next_cursor: null })),
+      http.get("/api/v1/findings", () => HttpResponse.json({ items: [], next_cursor: null })),
+    );
     renderFindingsTab("/gavelspaces/alpha/findings");
     expect(await screen.findByText("No findings")).toBeInTheDocument();
+  });
+});
+
+describe("FindingsTab — what was not measured", () => {
+  const now = "2025-03-01T10:00:00Z";
+  const project = (key: string, verdict: string, total: number | null) => ({
+    id: `id-${key}`, key, name: key, default_branch: "main", latest_verdict: verdict, judged_by_gate: true, total_findings: total, created_at: now,
+  });
+  const ref = ({ total_findings: _t, created_at: _c, ...rest }: ReturnType<typeof project>) => rest;
+
+  function serve(projects: ReturnType<typeof project>[], findings: unknown[] = []) {
+    server.use(
+      http.get("/api/v1/gavelspaces/:name", () => HttpResponse.json({ name: "alpha", projects: projects.map(ref), created_at: now })),
+      http.get("/api/v1/projects", () => HttpResponse.json({ items: projects, next_cursor: null })),
+      pagedHandler("/api/v1/findings", findings),
+    );
+  }
+
+  it("says that they were not measured, not that there are none, when the last run of the only project did not look", async () => {
+    serve([project("auth", "pass", null)]);
+    renderFindingsTab("/gavelspaces/alpha/findings");
+    expect((await screen.findAllByText("Findings not measured")).length).toBeGreaterThan(0);
+    expect(screen.getByTestId("findings-unseen")).toHaveTextContent("1 project not measured: auth");
+    expect(screen.queryByText("No findings")).not.toBeInTheDocument();
+    expect(screen.getByTestId("finding-count")).not.toHaveTextContent("0");
+  });
+
+  it("names the projects not measured next to the count when there are findings to list", async () => {
+    serve([project("pay", "pass", 3), project("auth", "pass", null), project("fresh", "", 0)], wireFindings(3));
+    renderFindingsTab("/gavelspaces/alpha/findings");
+    const note = await screen.findByTestId("findings-unseen");
+    expect(note).toHaveTextContent("1 project not measured: auth");
+    expect(note).toHaveTextContent("1 project not analysed yet: fresh");
+    expect(screen.getByTestId("finding-count")).toHaveTextContent("3 findings · 1 not measured");
+  });
+
+  it("keeps saying it when a filter matches nothing", async () => {
+    serve([project("pay", "pass", 3), project("auth", "pass", null)], []);
+    renderFindingsTab("/gavelspaces/alpha/findings?severity=note");
+    expect(await screen.findByText("No finding matches this filter")).toBeInTheDocument();
+    expect(screen.getByTestId("findings-unseen")).toHaveTextContent("not measured: auth");
+  });
+
+  it("does not call a gavelspace never analysed measured", async () => {
+    serve([project("fresh", "", 0)]);
+    renderFindingsTab("/gavelspaces/alpha/findings");
+    expect(await screen.findByText("Not analysed yet")).toBeInTheDocument();
+    expect(screen.getByTestId("findings-unseen")).toHaveTextContent("1 project not analysed yet: fresh");
+    expect(screen.queryByText("No findings")).not.toBeInTheDocument();
+    expect(screen.queryByText(/not measured/)).not.toBeInTheDocument();
+  });
+
+  it("says that there are none only where somebody looked when a project was not measured", async () => {
+    serve([project("pay", "pass", 0), project("auth", "pass", null)]);
+    renderFindingsTab("/gavelspaces/alpha/findings");
+    expect(await screen.findByText("No findings in the projects that were measured")).toBeInTheDocument();
+    expect(screen.queryByText("No findings")).not.toBeInTheDocument();
+  });
+
+  it("keeps No findings when everything was measured and none was found", async () => {
+    serve([project("pay", "pass", 0)]);
+    renderFindingsTab("/gavelspaces/alpha/findings");
+    expect(await screen.findByText("No findings")).toBeInTheDocument();
+    expect(screen.queryByTestId("findings-unseen")).not.toBeInTheDocument();
+  });
+
+  it("says that it could not load which projects were measured, with Try again", async () => {
+    serve([project("pay", "pass", 3)], wireFindings(1));
+    server.use(http.get("/api/v1/projects", () => HttpResponse.json({ title: "boom" }, { status: 500 })));
+    renderFindingsTab("/gavelspaces/alpha/findings");
+    expect(await screen.findByText("Could not load the figures of the projects.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 });

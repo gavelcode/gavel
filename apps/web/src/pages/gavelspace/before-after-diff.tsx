@@ -1,4 +1,5 @@
 import { cn } from "@/shared/lib/utils";
+import { NOT_MEASURED_WORDS } from "@/entities/casefile/unseen";
 
 interface BeforeAfterDiffProps {
   before: number | null;
@@ -24,7 +25,7 @@ export function BeforeAfterDiff({ before, after }: BeforeAfterDiffProps) {
           delta > 0 ? "text-danger" : delta < 0 ? "text-success" : "text-muted-foreground",
         )}
       >
-        after: {after ?? "—"}
+        after: {after ?? NOT_MEASURED_WORDS}
       </span>
     </div>
   );

@@ -3,6 +3,7 @@ import { test, expect } from "./fixtures";
 import {
   adminContext,
   breakApi,
+  coverageOf,
   createGavelspace,
   createProject,
   finding,
@@ -34,6 +35,12 @@ const SCENE_SPACE = unique("fnd-scene");
 const WITH_COVERAGE = unique("fnd-covered");
 const WITHOUT_COVERAGE = unique("fnd-uncovered");
 const ids: Record<string, string> = {};
+const MIXED_SPACE = unique("fnd-mixed");
+const BLIND_SPACE = unique("fnd-blind");
+const NEVER_SPACE = unique("fnd-never");
+const CLEAN_SPACE = unique("fnd-clean");
+const mixed = { measured: unique("fnd-m"), blind: unique("fnd-b"), blindToo: unique("fnd-b2"), never: unique("fnd-n") };
+const alone = { blind: unique("fnd-alone-blind"), never: unique("fnd-alone-never"), clean: unique("fnd-alone-clean") };
 
 const lineOf = (key: string, n: number) => `Error return value of tx.Commit is not checked (${key} ${n})`;
 
@@ -61,11 +68,33 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     at: hoursAgo(2),
     findings: [finding(WITHOUT_COVERAGE, 1, { file_path: "src/a.go", line: 3 })],
   });
+
+  const blindRun = async (key: string, sha: number) =>
+    recordRun(admin, await createProject(admin, key), { sha: hex(sha), at: hoursAgo(3), coverage: coverageOf(90, 100), failures: null });
+  const measured = await createProject(admin, mixed.measured);
+  await recordRun(admin, measured, {
+    sha: hex(41010),
+    at: hoursAgo(3),
+    coverage: coverageOf(90, 100),
+    findings: [finding(mixed.measured, 1), finding(mixed.measured, 2, { severity: "warning" })],
+  });
+  await blindRun(mixed.blind, 41011);
+  await blindRun(mixed.blindToo, 41012);
+  await createProject(admin, mixed.never);
+  await createGavelspace(admin, MIXED_SPACE, [mixed.measured, mixed.blind, mixed.blindToo, mixed.never]);
+
+  await blindRun(alone.blind, 41013);
+  await createGavelspace(admin, BLIND_SPACE, [alone.blind]);
+  await createProject(admin, alone.never);
+  await createGavelspace(admin, NEVER_SPACE, [alone.never]);
+  const clean = await createProject(admin, alone.clean);
+  await recordRun(admin, clean, { sha: hex(41014), at: hoursAgo(3), coverage: coverageOf(90, 100), findings: [] });
+  await createGavelspace(admin, CLEAN_SPACE, [alone.clean]);
   await admin.dispose();
 });
 
 test.afterAll(async ({ playwright, baseURL }) => {
-  await removeGavelspace(playwright, baseURL, SCENE_SPACE);
+  for (const space of [SCENE_SPACE, MIXED_SPACE, BLIND_SPACE, NEVER_SPACE, CLEAN_SPACE]) await removeGavelspace(playwright, baseURL, space);
 });
 
 test.beforeEach(async ({ page }) => {
@@ -291,4 +320,59 @@ test("findings-12 a finding of a run that was not compared says not compared and
   await expect(row).toHaveCount(1);
   await expect(statusOf(row)).toHaveText("not compared");
   await expect(page.locator("tbody").getByText("new", { exact: true })).toHaveCount(0);
+});
+
+const unseen = (page: Page) => page.getByTestId("findings-unseen");
+
+test("findings-03 a gavelspace whose last run looked for no findings says that they were not measured, not that there are none", async ({ page }) => {
+  await page.goto(`/gavelspaces/${BLIND_SPACE}/findings`);
+  await expect(page.getByText("Findings not measured").first()).toBeVisible();
+  await expect(unseen(page)).toContainText(`1 project not measured: ${alone.blind}`);
+  for (const said of ["No findings", "0 findings", "No finding matches this filter"]) {
+    await expect(page.getByText(said, { exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByTestId("finding-count")).not.toContainText(/\b0\b/);
+
+  await page.goto(`/gavelspaces/${CLEAN_SPACE}/findings`);
+  await expect(page.getByText("No findings", { exact: true })).toBeVisible();
+  await expect(unseen(page)).toHaveCount(0);
+  await expect(page.getByText("not measured")).toHaveCount(0);
+});
+
+test("findings-03 with several projects it names the ones not measured next to the count and the list, and the one never analysed apart", async ({ page }) => {
+  await page.goto(`/gavelspaces/${MIXED_SPACE}/findings`);
+  await expect(page.getByText(finding(mixed.measured, 1).message).first()).toBeVisible();
+  await expect(page.getByTestId("finding-count")).toContainText("2 findings");
+  const note = unseen(page);
+  await expect(note).toContainText(`2 projects not measured: ${[mixed.blind, mixed.blindToo].sort().join(", ")}`);
+  await expect(note).toContainText(`1 project not analysed yet: ${mixed.never}`);
+  await expect(note).not.toContainText(mixed.measured);
+  await expect(note).not.toContainText(`not measured: ${mixed.never}`);
+  await expect(page.getByTestId("finding-count")).toContainText("not measured");
+});
+
+test("findings-03 a filter that matches nothing does not hide that some projects were not measured", async ({ page }) => {
+  await page.goto(`/gavelspaces/${MIXED_SPACE}/findings?severity=note`);
+  await expect(page.getByText("No finding matches this filter")).toBeVisible();
+  await expect(unseen(page)).toContainText(`not measured: ${[mixed.blind, mixed.blindToo].sort().join(", ")}`);
+  await expect(unseen(page)).toContainText(`not analysed yet: ${mixed.never}`);
+});
+
+test("findings-03 a gavelspace never analysed does not say that nothing was found nor that it was measured", async ({ page }) => {
+  await page.goto(`/gavelspaces/${NEVER_SPACE}/findings`);
+  await expect(page.getByText("Not analysed yet", { exact: true })).toBeVisible();
+  await expect(unseen(page)).toContainText(`1 project not analysed yet: ${alone.never}`);
+  await expect(page.getByText("No findings", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("not measured")).toHaveCount(0);
+});
+
+test("findings-03 when the figures of the projects cannot be loaded the page says it with Try again, not that all was measured", async ({ page }) => {
+  const breakage = await breakApi(page, /^\/projects\?/, problem(500, "database is away"));
+  await page.goto(`/gavelspaces/${MIXED_SPACE}/findings`);
+  const alert = page.getByRole("alert").filter({ hasText: "Could not load the figures of the projects." });
+  await expect(alert.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByText(finding(mixed.measured, 1).message).first()).toBeVisible();
+  await breakage.fix();
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(unseen(page)).toContainText("not measured");
 });

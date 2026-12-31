@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { CaseFile, RulingView } from "@/entities/casefile/model";
 import { Card } from "@/shared/ui/card";
+import { LoadErrorInline } from "@/shared/ui/load-error";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { BeforeAfterDiff } from "./before-after-diff";
 
@@ -9,12 +10,13 @@ interface ExpandedProjectCardProps {
   latest: CaseFile;
   previous: CaseFile | null;
   failedRulings?: RulingView[];
+  reasons?: { failed: boolean; error?: unknown; onRetry: () => void };
 }
 
-export function ExpandedProjectCard({ projectName, latest, previous, failedRulings = [] }: ExpandedProjectCardProps) {
+export function ExpandedProjectCard({ projectName, latest, previous, failedRulings = [], reasons }: ExpandedProjectCardProps) {
   const shortSha = latest.commitSha ? latest.commitSha.slice(0, 7) : "—";
   return (
-    <Card className="border-danger/40 p-4">
+    <Card data-testid="failing-project-card" className="border-danger/40 p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <VerdictBadge outcome={latest.verdictOutcome} judgedByGate={latest.judgedByGate} incomplete={latest.incomplete} />
@@ -44,6 +46,11 @@ export function ExpandedProjectCard({ projectName, latest, previous, failedRulin
           )}
         </div>
       </div>
+      {reasons?.failed && (
+        <div className="mb-2">
+          <LoadErrorInline what="reasons it failed" error={reasons.error} onRetry={reasons.onRetry} />
+        </div>
+      )}
       {failedRulings.length > 0 && (
         <ul className="mb-2 space-y-0.5 text-xs">
           {failedRulings.map((ruling) => (

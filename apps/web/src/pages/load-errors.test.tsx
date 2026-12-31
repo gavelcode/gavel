@@ -46,7 +46,8 @@ function renderPlain(route: string, routePath: string, element: React.ReactEleme
 }
 
 async function expectLoadError(what: string) {
-  expect(await screen.findByRole("alert")).toHaveTextContent(`Could not load the ${what}.`);
+  const alerts = await screen.findAllByRole("alert");
+  expect(alerts.some((alert) => alert.textContent?.includes(`Could not load the ${what}.`))).toBe(true);
 }
 
 async function retry() {

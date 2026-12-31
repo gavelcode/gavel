@@ -5,6 +5,7 @@ import { test, expect } from "./fixtures";
 import {
   adminContext,
   breakApi,
+  problem,
   coverageOf,
   createGavelspace,
   createPleading,
@@ -40,7 +41,15 @@ const name = {
   branches: unique("ov-branches"),
   first: unique("ov-first"),
   other: unique("ov-other"),
+  unmeasured: unique("ov-unmeasured"),
+  manyBlind: unique("ov-manyblind"),
+  allBlind: unique("ov-allblind"),
+  movedFailing: unique("ov-movedfail"),
 };
+
+const blindKey = (label: string) => unique(`ov-blind-${label}`);
+const measuredKey = unique("ov-measured");
+const neverKey = unique("ov-never-judged");
 
 const projectId = async (admin: APIRequestContext, key: string) => (await get(admin, `/projects/${key}`)).id as string;
 
@@ -182,6 +191,43 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await createProject(admin, other);
   await recordRun(admin, await projectId(admin, other), { sha: next(), at: hoursAgo(3), ...PASSING });
   await createGavelspace(admin, name.other, [other]);
+
+  const blindRun = async (key: string) => {
+    await createProject(admin, key);
+    await recordRun(admin, await projectId(admin, key), { sha: next(), at: hoursAgo(3), coverage: coverageOf(90, 100), failures: null });
+  };
+  await createProject(admin, measuredKey);
+  await recordRun(admin, await projectId(admin, measuredKey), {
+    sha: next(),
+    at: hoursAgo(3),
+    coverage: coverageOf(90, 100),
+    findings: Array.from({ length: 10 }, (_, n) => finding(measuredKey, n)),
+  });
+  await blindRun(blindKey("one"));
+  await createProject(admin, neverKey);
+  await createGavelspace(admin, name.unmeasured, [measuredKey, blindKey("one"), neverKey]);
+
+  const measuredToo = unique("ov-measured-too");
+  await createProject(admin, measuredToo);
+  await recordRun(admin, await projectId(admin, measuredToo), {
+    sha: next(),
+    at: hoursAgo(3),
+    coverage: coverageOf(90, 100),
+    findings: Array.from({ length: 10 }, (_, n) => finding(measuredToo, n)),
+  });
+  const many = ["a", "b", "c", "d"].map(blindKey);
+  for (const key of many) await blindRun(key);
+  await createGavelspace(admin, name.manyBlind, [measuredToo, ...many]);
+
+  const onlyBlind = blindKey("only");
+  await blindRun(onlyBlind);
+  await createGavelspace(admin, name.allBlind, [onlyBlind]);
+
+  const movedFailing = unique("ov-mvfail");
+  await createProject(admin, movedFailing);
+  await recordRun(admin, await projectId(admin, movedFailing), { sha: next(), at: hoursAgo(3), ...FAILING(movedFailing) });
+  await put(admin, `/projects/${movedFailing}/default-branch`, { default_branch: "develop" });
+  await createGavelspace(admin, name.movedFailing, [movedFailing]);
 
   await admin.dispose();
 });
@@ -504,4 +550,119 @@ test("overview-18 a project with one run shows no change while another with two 
   await expect(ofProject(double)).toHaveText(/before: 1\s*→\s*after: 3/);
   await expect(ofProject(single)).toHaveText("after: 1");
   await expect(ofProject(single)).not.toContainText(/before|→|\b0\b|%/);
+});
+
+const gone = problem(500, "database is away");
+const overviewPart = (page: Page) => page.getByTestId("gs-tab-overview");
+
+test("overview-07 when only the runs cannot be loaded their part says that it failed with Try again, not nothing and not zero", async ({ page }) => {
+  const breakage = await breakApi(page, /^\/casefiles\?.*gavelspace=/, gone);
+  await page.goto(`/gavelspaces/${name.failing}`);
+  const alert = page.getByRole("alert").filter({ hasText: "Could not load the case files." });
+  await expect(alert).toBeVisible();
+  await expect(alert.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByText("No case files yet")).toHaveCount(0);
+  await expect(page.getByTestId("activity-feed-row")).toHaveCount(0);
+  await expect(page.getByTestId("overview-last-activity")).toHaveCount(0);
+  await expect(page.getByTestId("project-strip-card")).toHaveCount(3);
+  await expect(banner(page)).toBeVisible();
+  await expect(page.getByTestId("failing-project-card")).toHaveCount(1);
+  await expect(pill(page)).toHaveText("Failed");
+
+  await breakage.fix();
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByTestId("activity-feed-row")).toHaveCount(3);
+  await expect(alert).toHaveCount(0);
+});
+
+test("overview-07 when only the history cannot be loaded the chart says that it failed with Try again", async ({ page }) => {
+  const breakage = await breakApi(page, /^\/findings\/history/, gone);
+  await page.goto(`/gavelspaces/${name.failing}`);
+  const alert = page.getByRole("alert").filter({ hasText: "Could not load the findings history." });
+  await expect(alert.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByLabel("7-day findings sparkline")).toHaveCount(0);
+  await expect(page.getByLabel("No activity yet")).toHaveCount(0);
+  await breakage.fix();
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByLabel("7-day findings sparkline")).toBeVisible();
+});
+
+test("overview-07 when the figures of the projects cannot be loaded the findings say that they failed with Try again, not 0", async ({ page }) => {
+  const breakage = await breakApi(page, /^\/projects\?/, gone);
+  await page.goto(`/gavelspaces/${name.unmeasured}`);
+  const part = page.getByTestId("overview-findings");
+  await expect(part.getByRole("alert")).toContainText("Could not load the findings of the projects.");
+  await expect(part.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(part).not.toContainText(/\b0\b/);
+  await expect(page.getByTestId("overview-findings-total")).toHaveCount(0);
+
+  await breakage.fix();
+  await part.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByTestId("overview-findings-total")).toContainText("10 findings");
+});
+
+test("overview-07 when the reasons of a failing project cannot be loaded its card says that they failed with Try again", async ({ page }) => {
+  await page.goto(`/gavelspaces/${name.failing}`);
+  await expect(page.getByTestId("failing-project-card")).toHaveCount(1);
+  await expect(page.getByTestId("failing-project-card")).toContainText("code_quality");
+
+  const breakage = await breakApi(page, /^\/casefiles\/[0-9a-f-]{36}$/, gone);
+  await page.goto(`/gavelspaces/${name.failing}`);
+  const card = page.getByTestId("failing-project-card");
+  await expect(card).toHaveCount(1);
+  await expect(card.getByRole("alert")).toContainText("Could not load the reasons it failed.");
+  await expect(card.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(card).not.toContainText("code_quality");
+
+  await breakage.fix();
+  await card.getByRole("button", { name: "Try again" }).click();
+  await expect(card).toContainText("code_quality");
+  await expect(card.getByRole("alert")).toHaveCount(0);
+});
+
+test("overview-07 when the runs of a failing project cannot be loaded its card says that they failed with Try again", async ({ page }) => {
+  const breakage = await breakApi(page, /^\/casefiles\?.*project_id=/, gone);
+  await page.goto(`/gavelspaces/${name.failing}`);
+  const alert = page.getByRole("alert").filter({ hasText: /Could not load the case files of/ });
+  await expect(alert.getByRole("button", { name: "Try again" })).toBeVisible();
+  await breakage.fix();
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByTestId("failing-project-card")).toHaveCount(1);
+});
+
+test("overview-07 a failing project whose followed branch changed still shows its card, from the branch of its verdict", async ({ page }) => {
+  await openOverview(page, name.movedFailing);
+  await expect(pill(page)).toHaveText("Failed");
+  const card = page.getByTestId("failing-project-card");
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText("main");
+  await expect(card).toContainText("code_quality");
+});
+
+test("overview-11 next to the findings it says which projects were not measured, and which were never analysed", async ({ page }) => {
+  await openOverview(page, name.unmeasured);
+  const part = page.getByTestId("overview-findings");
+  await expect(page.getByTestId("overview-findings-total")).toContainText("10 findings");
+  await expect(part.getByTestId("overview-findings-unseen")).toContainText(`1 project not measured: ${blindKey("one")}`);
+  await expect(part.getByTestId("overview-findings-unseen")).toContainText(`1 project not analysed yet: ${neverKey}`);
+  await expect(part.getByLabel("7-day findings sparkline")).toBeVisible();
+  await expect(part.getByTestId("overview-findings-unseen")).not.toContainText(`not measured: ${neverKey}`);
+
+  await openOverview(page, name.manyBlind);
+  await expect(page.getByTestId("overview-findings-total")).toContainText("10 findings");
+  await expect(page.getByTestId("overview-findings-unseen")).toContainText(
+    `4 projects not measured: ${blindKey("a")}, ${blindKey("b")}, ${blindKey("c")} and 1 more`,
+  );
+});
+
+test("overview-11 when no project was measured the total is not 0 and a gavelspace where all were measured says nothing", async ({ page }) => {
+  await openOverview(page, name.allBlind);
+  await expect(page.getByTestId("overview-findings-total")).toContainText("Findings not measured");
+  await expect(page.getByTestId("overview-findings")).not.toContainText(/\b0 findings/);
+  await expect(page.getByTestId("overview-findings-unseen")).toContainText("1 project not measured");
+
+  await openOverview(page, name.days);
+  await expect(page.getByTestId("overview-findings-total")).toContainText("100 findings");
+  await expect(page.getByTestId("overview-findings-unseen")).toHaveCount(0);
+  await expect(overviewPart(page)).not.toContainText("not measured");
 });

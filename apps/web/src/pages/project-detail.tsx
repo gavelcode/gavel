@@ -8,6 +8,7 @@ import { NOBODY_LOOKED } from "@/entities/finding/not-looked";
 import { placeOf } from "@/entities/finding/place";
 import * as findingApi from "@/entities/finding/api";
 import { findingStatusText } from "@/entities/finding/status-text";
+import { RunScopeText } from "@/entities/casefile/ui/run-scope";
 import { AbsoluteBadge } from "@/entities/casefile/ui/absolute-badge";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Severity } from "@/shared/ui/severity";
@@ -135,6 +136,7 @@ export function ProjectDetailPage() {
 
   const casefiles = casefilesData?.items ?? [];
   const trendCasefiles = trendData?.items ?? [];
+  const lastRun = trendCasefiles[0] ?? null;
   const analysed = trendCasefiles.find((cf) => cf.scope !== null)?.scope ?? null;
   const analysedPattern = analysed?.pattern ?? project.targetPattern;
 
@@ -228,6 +230,14 @@ export function ProjectDetailPage() {
                   <dd className="font-mono">{analysed.excludes.join(", ")}</dd>
                 </>
               )}
+              {lastRun && lastRun.scope === null && (
+                <>
+                  <dt className="text-muted-foreground">Last run looked at</dt>
+                  <dd data-testid="project-scope">
+                    <RunScopeText scope={null} />
+                  </dd>
+                </>
+              )}
               {project.languages.length > 0 && (
                 <>
                   <dt className="text-muted-foreground">Languages</dt>
@@ -316,6 +326,9 @@ export function ProjectDetailPage() {
                     <span className="font-mono text-xs">{cf.commitSha.slice(0, 7)}</span>
                     <span className="ml-2 text-xs text-muted-foreground">{cf.branch}</span>
                     <span className="ml-2 text-xs text-muted-foreground">{timeAgo(cf.createdAt)}</span>
+                    <div data-testid="recent-run-scope" className="mt-0.5 flex flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
+                      <RunScopeText scope={cf.scope} />
+                    </div>
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-xs text-muted-foreground">

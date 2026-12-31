@@ -146,3 +146,126 @@ describe("CaseFileDiffPage — more findings than a page", () => {
     expect(numbers).toEqual(["1", "0", "250"]);
   });
 });
+
+describe("CaseFileDiffPage — what the page does not see", () => {
+  const run = (id: string, over: Record<string, unknown> = {}) => ({
+    id, project_id: "p1", project_key: "payments", commit_sha: `${id}abcdef`.slice(0, 7), branch: "main",
+    started_at: "2025-03-01T09:59:00Z", verdict_outcome: "pass", judged_by_gate: true, total_findings: 1,
+    new_findings: 0, existing_findings: 1, resolved_findings: 0, coverage_percent: 80, absolute: false,
+    incomplete: false, created_at: "2025-03-01T10:00:00Z", evidences: [], rulings: [], ...over,
+  });
+
+  function serve(runs: Record<string, Record<string, unknown> | "gone">) {
+    server.use(
+      http.get("/api/v1/casefiles/:id", ({ params }) => {
+        const found = runs[String(params.id)];
+        if (found === "gone" || found === undefined) return HttpResponse.json({ title: "not found" }, { status: 404 });
+        return HttpResponse.json(found);
+      }),
+      http.get("/api/v1/findings", ({ request }) => {
+        const id = new URL(request.url).searchParams.get("casefile_id") ?? "";
+        if (runs[id] === "gone" || runs[id] === undefined) return HttpResponse.json({ title: "not found" }, { status: 404 });
+        return HttpResponse.json({ items: [], total: 0 });
+      }),
+    );
+  }
+
+  it("names the run that is no longer there and counts nothing", async () => {
+    serve({ "cf-aaa-111": run("cf-aaa-111"), "cf-bbb-222": "gone" });
+    renderDiffPage();
+    expect(await screen.findByTestId("compare-run-missing")).toHaveTextContent("The compare run (#cf-bbb-2) is no longer there.");
+    expect(screen.queryByText("In both")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No findings/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
+  it("names both when both are gone", async () => {
+    serve({ "cf-aaa-111": "gone", "cf-bbb-222": "gone" });
+    renderDiffPage();
+    await screen.findAllByTestId("compare-run-missing");
+    expect(screen.getAllByTestId("compare-run-missing")).toHaveLength(2);
+  });
+
+  it("keeps the error with Try again for a failure that is not a 404", async () => {
+    server.use(http.get("/api/v1/casefiles/:id", () => HttpResponse.json({ title: "boom" }, { status: 500 })));
+    renderDiffPage();
+    expect(await screen.findByText("Could not load the findings to compare.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByTestId("compare-run-missing")).not.toBeInTheDocument();
+  });
+
+  it("says that nobody looked for findings and shows no counts", async () => {
+    serve({ "cf-aaa-111": run("cf-aaa-111"), "cf-bbb-222": run("cf-bbb-222", { total_findings: null }) });
+    renderDiffPage();
+    expect(await screen.findByTestId("compare-run-unmeasured")).toHaveTextContent("Nobody looked for findings in the compare run");
+    expect(screen.queryByText("Only in the base run")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No findings only in/)).not.toBeInTheDocument();
+  });
+
+  it("warns next to the run that analysed only part, and next to no other", async () => {
+    serve({
+      "cf-aaa-111": run("cf-aaa-111"),
+      "cf-bbb-222": run("cf-bbb-222", { rulings: [{ subtype: "tool_execution", passed: false, state: "failed", detail: "semgrep: out of memory" }] }),
+    });
+    renderDiffPage();
+    const compare = await screen.findByTestId("compare-run-compare");
+    expect(compare).toHaveTextContent("may be not seen");
+    expect(compare).toHaveTextContent("semgrep: out of memory");
+    expect(screen.getByTestId("compare-run-base")).not.toHaveTextContent("may be not seen");
+  });
+
+  it("says what each run looked at when they differ, and says not known for a run without scope", async () => {
+    serve({
+      "cf-aaa-111": run("cf-aaa-111", { scope: { pattern: "//app/..." } }),
+      "cf-bbb-222": run("cf-bbb-222", { scope: { pattern: "//app/api/...", excludes: ["//app/api/gen/..."] } }),
+    });
+    renderDiffPage();
+    expect(await screen.findByTestId("compare-run-base")).toHaveTextContent("//app/...");
+    expect(screen.getByTestId("compare-run-compare")).toHaveTextContent("excluding //app/api/gen/...");
+    expect(screen.queryByTestId("compare-same-scope")).not.toBeInTheDocument();
+  });
+
+  it("says the scope once when both runs looked at the same", async () => {
+    serve({
+      "cf-aaa-111": run("cf-aaa-111", { scope: { pattern: "//app/..." } }),
+      "cf-bbb-222": run("cf-bbb-222", { scope: { pattern: "//app/..." } }),
+    });
+    renderDiffPage();
+    const same = await screen.findByTestId("compare-same-scope");
+    expect(same).toHaveTextContent("Both looked at");
+    expect(same).toHaveTextContent("//app/...");
+    expect(screen.getAllByText("//app/...")).toHaveLength(1);
+  });
+
+  it("says it is not known for a run without scope", async () => {
+    serve({ "cf-aaa-111": run("cf-aaa-111", { scope: { pattern: "//app/..." } }), "cf-bbb-222": run("cf-bbb-222") });
+    renderDiffPage();
+    expect(await screen.findByTestId("compare-run-compare")).toHaveTextContent("Not known what it looked at");
+    expect(screen.getByTestId("compare-run-base")).not.toHaveTextContent("Not known");
+  });
+
+  it("says that a run without a verdict is not finished, next to that run", async () => {
+    serve({ "cf-aaa-111": run("cf-aaa-111"), "cf-bbb-222": run("cf-bbb-222", { verdict_outcome: "" }) });
+    renderDiffPage();
+    expect(await screen.findByTestId("compare-run-compare-unfinished")).toHaveTextContent("Not finished");
+    expect(screen.queryByTestId("compare-run-base-unfinished")).not.toBeInTheDocument();
+  });
+
+  it("does not say that nobody looked in a run that may still send its findings", async () => {
+    serve({ "cf-aaa-111": run("cf-aaa-111"), "cf-bbb-222": run("cf-bbb-222", { verdict_outcome: "", total_findings: null }) });
+    renderDiffPage();
+    expect(await screen.findByTestId("compare-run-unmeasured")).toHaveTextContent("The compare run has not sent its findings yet, so there is nothing to compare.");
+    expect(screen.queryByText(/Nobody looked/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Only in the base run")).not.toBeInTheDocument();
+  });
+
+  it("says the project, commit and branch of each run, and that the projects differ", async () => {
+    serve({ "cf-aaa-111": run("cf-aaa-111"), "cf-bbb-222": run("cf-bbb-222", { project_key: "ledger", branch: "feature/x" }) });
+    renderDiffPage();
+    expect(await screen.findByTestId("compare-run-base")).toHaveTextContent("payments");
+    expect(screen.getByTestId("compare-run-compare")).toHaveTextContent("ledger");
+    expect(screen.getByTestId("compare-run-compare")).toHaveTextContent("feature/x");
+    expect(screen.getByTestId("compare-different-projects")).toHaveTextContent("payments");
+    expect(screen.getByTestId("compare-different-projects")).toHaveTextContent("ledger");
+  });
+});

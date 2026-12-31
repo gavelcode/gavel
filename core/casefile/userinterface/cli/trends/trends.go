@@ -21,10 +21,11 @@ const (
 )
 
 type summaryDTO struct {
-	Runs     int          `json:"runs"`
-	Passed   int          `json:"passed"`
-	Coverage *coverageDTO `json:"coverage,omitempty"`
-	Findings *findingsDTO `json:"findings,omitempty"`
+	Runs        int          `json:"runs"`
+	Passed      int          `json:"passed"`
+	WithoutGate int          `json:"without_gate"`
+	Coverage    *coverageDTO `json:"coverage,omitempty"`
+	Findings    *findingsDTO `json:"findings,omitempty"`
 }
 
 type coverageDTO struct {
@@ -50,8 +51,9 @@ func summaryOf(trend listserverruns.Trend) *summaryDTO {
 		return nil
 	}
 	summary := &summaryDTO{
-		Runs:   trend.Runs,
-		Passed: trend.Passed,
+		Runs:        trend.Runs,
+		Passed:      trend.Passed,
+		WithoutGate: trend.WithoutGate,
 	}
 	if trend.LatestFindings != nil && trend.FindingsChange != nil {
 		summary.Findings = &findingsDTO{Latest: *trend.LatestFindings, Change: *trend.FindingsChange, Direction: string(trend.FindingsDirection)}
@@ -306,7 +308,7 @@ func (c columns) separator() string {
 
 func (c columns) row(sha string, entry entry, cov string) string {
 	rest := fmt.Sprintf("%8s | %8s | %3d | %5d | %-7s | %s",
-		cov, findingsText(entry.TotalFindings), entry.NewFindings, entry.ResolvedFindings, entry.VerdictOutcome, timeAgo(entry.CreatedAt))
+		cov, findingsText(entry.TotalFindings), entry.NewFindings, entry.ResolvedFindings, verdictText(entry), timeAgo(entry.CreatedAt))
 	if c.withBranch {
 		return fmt.Sprintf("%-8s | %-*s | %s", sha, c.branchWidth, entry.Branch, rest)
 	}
@@ -328,10 +330,33 @@ func writeSummary(writer io.Writer, trend listserverruns.Trend) error {
 		*trend.LatestFindings, figures.Figure(float64(*trend.FindingsChange)).Direction().Arrow(), *trend.FindingsChange, trend.Runs, trend.FindingsDirection); err != nil {
 		return fmt.Errorf("write the findings of the trends: %w", err)
 	}
-	if _, err := fmt.Fprintf(writer, "Pass rate: %d/%d\n", trend.Passed, trend.Runs); err != nil {
+	if _, err := fmt.Fprintln(writer, passRateText(trend)); err != nil {
 		return fmt.Errorf("write the pass rate: %w", err)
 	}
 	return nil
+}
+
+const noGateVerdict = "no gate"
+
+func verdictText(entry entry) string {
+	if entry.Approved && !entry.JudgedByGate {
+		return noGateVerdict
+	}
+	return entry.VerdictOutcome
+}
+
+func passRateText(trend listserverruns.Trend) string {
+	judged := trend.Runs - trend.WithoutGate
+	switch {
+	case judged == 0:
+		return "Pass rate: no run was judged by a quality gate"
+	case trend.WithoutGate == 0:
+		return fmt.Sprintf("Pass rate: %d/%d", trend.Passed, judged)
+	case trend.WithoutGate == 1:
+		return fmt.Sprintf("Pass rate: %d/%d (1 run was not judged by a quality gate)", trend.Passed, judged)
+	default:
+		return fmt.Sprintf("Pass rate: %d/%d (%d runs were not judged by a quality gate)", trend.Passed, judged, trend.WithoutGate)
+	}
 }
 
 func timeAgo(t time.Time) string {

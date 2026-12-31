@@ -32,7 +32,7 @@
   whether a ruling of the quality gate judged the run (read from its stored
   rulings, not from the gate the project has today). The web shows "No quality
   gate" instead of a green "Passed" everywhere, `gavel trends` and the MCP
-  tool add the note of the local judge, and the gavelspace cards on the home
+  tool say "no gate" in the verdict of that run, and the gavelspace cards on the home
   are real links. Update the CLI and the server together.
 - **`total_findings` and `severity_counts` are `null` when nobody looked.**
   A run whose tools did not run no longer answers 0 findings. Update the CLI
@@ -250,6 +250,15 @@
 
 ### CLI
 
+- **Fixed: `gavel trends` and `gavel_trends` do not show a run that no quality
+  gate judged as a pass.** Its row says `no gate` in the verdict (a run that
+  failed without a gate still says `fail`), and the pass rate counts only the
+  runs that a gate judged: `Pass rate: 2/2 (1 run was not judged by a quality
+  gate)`, or `Pass rate: no run was judged by a quality gate`. The note names
+  those runs by their commit instead of speaking of the project of today, so it
+  stays true after the project gets a gate. In `--json`, `summary.passed`
+  counts only runs that a gate judged and `summary.without_gate` is the number
+  of the others.
 - **Fixed: a finding that a tool reports twice with two severities counts once,
   with the worst.** The same tool, rule, file, line, column and message is one
   finding, not `<fingerprint>:1` beside it: it was counted and listed twice.

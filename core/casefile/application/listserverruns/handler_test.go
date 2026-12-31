@@ -50,9 +50,9 @@ func TestHandler_ListsTheRunsInTheOrderTheFinderGivesThem(t *testing.T) {
 func TestHandler_WorksOutTheTrendOnceFromTheRunsNewestFirst(t *testing.T) {
 	newest, oldest := 95.0, 90.0
 	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
-		{CommitSHA: "c", CoveragePercent: &newest, TotalFindings: found(10), VerdictOutcome: "pass"},
-		{CommitSHA: "b", TotalFindings: found(12), VerdictOutcome: "fail"},
-		{CommitSHA: "a", CoveragePercent: &oldest, TotalFindings: found(15), VerdictOutcome: "pass"},
+		{CommitSHA: "c", CoveragePercent: &newest, TotalFindings: found(10), VerdictOutcome: "pass", JudgedByGate: true},
+		{CommitSHA: "b", TotalFindings: found(12), VerdictOutcome: "fail", JudgedByGate: true},
+		{CommitSHA: "a", CoveragePercent: &oldest, TotalFindings: found(15), VerdictOutcome: "pass", JudgedByGate: true},
 	}}
 	query, err := listserverruns.NewQuery("core", 3)
 	require.NoError(t, err)
@@ -435,32 +435,83 @@ func TestHandler_WhenNobodyLookedInAnyRunTheTrendOfFindingsIsUnknownAndNotImprov
 	assert.Equal(t, listserverruns.Steady, result.Trend.FindingsDirection)
 }
 
-const noGateNote = "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality, and no new finding is accepted."
-
-func TestHandler_SaysPassSaysNothingWhenAPassingRunWasJudgedByNoGate(t *testing.T) {
-	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
-		{CommitSHA: "a", VerdictOutcome: "pass", JudgedByGate: true},
-		{CommitSHA: "b", VerdictOutcome: "pass"},
-	}}
-	query, err := listserverruns.NewQuery("core", 7)
+func resultOf(t *testing.T, runs ...listserverruns.RunView) listserverruns.Result {
+	t.Helper()
+	finder := &fakeFinder{defaultBranch: "main", runs: runs}
+	query, err := listserverruns.NewQuery("core", 20)
 	require.NoError(t, err)
-
 	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
-
 	require.NoError(t, err)
-	assert.Equal(t, []string{noGateNote}, result.Notes)
+	return result
 }
 
-func TestHandler_HasNoNoteWhenEveryPassingRunWasJudgedByAGateOrFailed(t *testing.T) {
-	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
-		{CommitSHA: "a", VerdictOutcome: "pass", JudgedByGate: true},
-		{CommitSHA: "b", VerdictOutcome: "fail"},
-	}}
-	query, err := listserverruns.NewQuery("core", 7)
-	require.NoError(t, err)
+func TestHandler_CountsAsPassedOnlyTheRunsAGateJudged(t *testing.T) {
+	result := resultOf(t,
+		listserverruns.RunView{CommitSHA: "c", VerdictOutcome: "pass", JudgedByGate: true},
+		listserverruns.RunView{CommitSHA: "b", VerdictOutcome: "fail", JudgedByGate: true},
+		listserverruns.RunView{CommitSHA: "a", VerdictOutcome: "pass"},
+	)
 
-	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+	assert.Equal(t, 3, result.Trend.Runs)
+	assert.Equal(t, 1, result.Trend.Passed)
+	assert.Equal(t, 1, result.Trend.WithoutGate)
+}
 
-	require.NoError(t, err)
+func TestHandler_CountsAsWithoutGateTheRunThatFailedWithoutOne(t *testing.T) {
+	result := resultOf(t,
+		listserverruns.RunView{CommitSHA: "b", VerdictOutcome: "fail"},
+		listserverruns.RunView{CommitSHA: "a", VerdictOutcome: "pass"},
+	)
+
+	assert.Equal(t, 0, result.Trend.Passed)
+	assert.Equal(t, 2, result.Trend.WithoutGate)
+}
+
+func TestHandler_CountsNoRunWithoutGateWhenAGateJudgedThemAll(t *testing.T) {
+	result := resultOf(t,
+		listserverruns.RunView{CommitSHA: "b", VerdictOutcome: "fail", JudgedByGate: true},
+		listserverruns.RunView{CommitSHA: "a", VerdictOutcome: "pass", JudgedByGate: true},
+	)
+
+	assert.Equal(t, 1, result.Trend.Passed)
+	assert.Equal(t, 0, result.Trend.WithoutGate)
 	assert.Empty(t, result.Notes)
+}
+
+func TestHandler_NamesTheRunsThatNoGateJudgedAndNotTheProject(t *testing.T) {
+	result := resultOf(t,
+		listserverruns.RunView{CommitSHA: "ccccccc111", VerdictOutcome: "pass", JudgedByGate: true},
+		listserverruns.RunView{CommitSHA: "bbbbbbb222", VerdictOutcome: "fail"},
+		listserverruns.RunView{CommitSHA: "aaaaaaa333", VerdictOutcome: "pass"},
+	)
+
+	assert.Equal(t, []string{"No quality gate judged the runs of bbbbbbb, aaaaaaa: nothing was demanded of them."}, result.Notes)
+}
+
+func TestHandler_NamesTheOneRunThatNoGateJudged(t *testing.T) {
+	result := resultOf(t,
+		listserverruns.RunView{CommitSHA: "ccccccc111", VerdictOutcome: "pass", JudgedByGate: true},
+		listserverruns.RunView{CommitSHA: "aaaaaaa333", VerdictOutcome: "pass"},
+	)
+
+	assert.Equal(t, []string{"No quality gate judged the run of aaaaaaa: nothing was demanded of it."}, result.Notes)
+}
+
+func TestHandler_NamesAtMostThreeRunsThatNoGateJudged(t *testing.T) {
+	result := resultOf(t,
+		listserverruns.RunView{CommitSHA: "1111111x", VerdictOutcome: "pass"},
+		listserverruns.RunView{CommitSHA: "2222222x", VerdictOutcome: "pass"},
+		listserverruns.RunView{CommitSHA: "3333333x", VerdictOutcome: "pass"},
+		listserverruns.RunView{CommitSHA: "4444444x", VerdictOutcome: "pass"},
+		listserverruns.RunView{CommitSHA: "5555555x", VerdictOutcome: "pass"},
+	)
+
+	assert.Equal(t, []string{"No quality gate judged the runs of 1111111, 2222222, 3333333 and 2 more: nothing was demanded of them."}, result.Notes)
+}
+
+func TestHandler_SaysNothingOfTheProjectOfToday(t *testing.T) {
+	result := resultOf(t, listserverruns.RunView{CommitSHA: "aaaaaaa333", VerdictOutcome: "pass"})
+
+	assert.NotContains(t, result.Notes[0], "core")
+	assert.NotContains(t, result.Notes[0], "is set for")
 }

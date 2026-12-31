@@ -11,9 +11,9 @@ import (
 
 func TestFormatTrendsOutput_WithData(t *testing.T) {
 	input := `{"runs":[
-		{"commit_sha":"abc1234","branch":"main","coverage_percent":92.3,"total_findings":45,"new_findings":0,"resolved_findings":2,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-14T10:00:00Z"},
+		{"commit_sha":"abc1234","branch":"main","coverage_percent":92.3,"total_findings":45,"new_findings":0,"resolved_findings":2,"verdict_outcome":"pass","approved":true,"judged_by_gate":true,"created_at":"2026-06-14T10:00:00Z"},
 		{"commit_sha":"def5678","branch":"main","coverage_percent":91.8,"total_findings":47,"new_findings":3,"resolved_findings":1,"verdict_outcome":"fail","created_at":"2026-06-13T10:00:00Z"},
-		{"commit_sha":"ghi9012","branch":"main","coverage_percent":92.1,"total_findings":45,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"created_at":"2026-06-12T10:00:00Z"}
+		{"commit_sha":"ghi9012","branch":"main","coverage_percent":92.1,"total_findings":45,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","approved":true,"judged_by_gate":true,"created_at":"2026-06-12T10:00:00Z"}
 	],"summary":{"runs":3,"passed":2,"coverage":{"latest":92.3,"change":0.2,"direction":"improving"},"findings":{"latest":45,"change":0,"direction":"steady"}}}`
 
 	result, err := formatTrendsOutput(t, []byte(input), "core", trendScope{})

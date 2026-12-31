@@ -718,6 +718,72 @@ func promiseOutsideDirectory(t *testing.T) (string, string) {
 	return other, "../gavel-e2e-mcp-outside/a.go"
 }
 
+const promiseStrictGate = `{"rules":[{"subtype":"code_quality","strategy":{"type":"count_by_severity","count_by_severity":{"max_error":0,"max_warning":1000000,"max_note":1000000}}}]}`
+
+func TestMCPPromisesAboutRunsThatNoQualityGateJudged(t *testing.T) {
+	t.Run("trends-02 gavel_trends does not show a run that no quality gate judged as a plain pass", func(t *testing.T) {
+		dir := promiseWorkspace(t)
+		server := promiseStartServer(t)
+		for _, key := range []string{"alpha", "beta"} {
+			server.hasProject(t, key, "//"+key+"/...", `{"rules":[]}`)
+		}
+		fullToken := []string{"GAVEL_SERVER_URL=" + server.url, "GAVEL_TOKEN=" + server.token}
+		judge := func(commit, branch string, wantExit int) {
+			t.Helper()
+			stdout, stderr, code := promiseCommand(t, dir, fullToken, "judge", "--commit="+commit, "--branch="+branch)
+			require.Equal(t, wantExit, code, stdout+stderr)
+			require.NoError(t, os.RemoveAll(filepath.Join(dir, ".gavel", "baseline")))
+			require.NoError(t, os.RemoveAll(filepath.Join(dir, ".gavel", "results")))
+		}
+		gate := func(rules string) {
+			t.Helper()
+			for _, key := range []string{"alpha", "beta"} {
+				status, body := promiseHTTP(t, http.MethodPut, server.url+"/api/v1/projects/"+key+"/quality-gate", rules, server.session)
+				require.Equal(t, http.StatusNoContent, status, string(body))
+			}
+		}
+		judge("a000001", "legacy", 0)
+		judge("b000002", "main", 0)
+		gate(promiseStrictGate)
+		judge("c000003", "main", 0)
+		promiseWrite(t, dir, "alpha/alpha.go", promiseSourceWithOneError)
+		judge("d000004", "main", 1)
+		session := promiseConnect(t, dir, fullToken)
+		trends := func(arguments map[string]any) string {
+			t.Helper()
+			answer := promiseCall(t, session, "gavel_trends", arguments)
+			require.False(t, answer.IsError, answer.Text)
+			return answer.Text
+		}
+		rowOf := func(text, commit string) string {
+			for _, line := range strings.Split(text, "\n") {
+				if strings.HasPrefix(line, commit) {
+					return line
+				}
+			}
+			t.Fatalf("no row for %s in %s", commit, text)
+			return ""
+		}
+
+		mixed := trends(map[string]any{"project": "alpha", "branch": "main"})
+		onlyJudged := trends(map[string]any{"project": "alpha", "branch": "main", "limit": 2})
+		onlyUnjudged := trends(map[string]any{"project": "alpha", "branch": "legacy"})
+
+		assert.Contains(t, rowOf(mixed, "d000004"), "fail")
+		assert.Contains(t, rowOf(mixed, "c000003"), "pass")
+		assert.Contains(t, rowOf(mixed, "b000002"), "no gate")
+		assert.NotContains(t, rowOf(mixed, "b000002"), "pass")
+		assert.Contains(t, mixed, "Pass rate: 1/2 (1 run was not judged by a quality gate)\n")
+		assert.Contains(t, mixed, "No quality gate judged the run of b000002: nothing was demanded of it.\n")
+		assert.NotContains(t, mixed, "No quality gate is set for")
+		assert.Contains(t, onlyJudged, "Pass rate: 1/2\n")
+		assert.NotContains(t, onlyJudged, "No quality gate")
+		assert.NotContains(t, onlyJudged, "not judged")
+		assert.Contains(t, rowOf(onlyUnjudged, "a000001"), "no gate")
+		assert.Contains(t, onlyUnjudged, "Pass rate: no run was judged by a quality gate\n")
+	})
+}
+
 func TestMCPPromisesWithAnErrorInAlpha(t *testing.T) {
 	dir := promiseWorkspace(t)
 	promiseWrite(t, dir, "alpha/alpha.go", promiseSourceWithOneError)

@@ -5,9 +5,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"slices"
-
-	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 )
 
 type Handler struct {
@@ -57,7 +54,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("work out the trend of the runs of %s: %w", project, err)
 	}
-	return Result{Branch: branch, AllBranches: query.AllBranches(), Runs: runs, Trend: trend, Notes: notesOf(project, runs)}, nil
+	return Result{Branch: branch, AllBranches: query.AllBranches(), Runs: runs, Trend: trend, Notes: notesOf(runs)}, nil
 }
 
 func (h *Handler) keyOf(ctx context.Context, project string) string {
@@ -70,11 +67,4 @@ func (h *Handler) keyOf(ctx context.Context, project string) string {
 		return project
 	}
 	return key
-}
-
-func notesOf(project string, runs []RunView) []string {
-	if slices.ContainsFunc(runs, func(run RunView) bool { return run.Approved() && !run.JudgedByGate }) {
-		return []string{judgeworkspace.NoQualityGateText(project)}
-	}
-	return nil
 }

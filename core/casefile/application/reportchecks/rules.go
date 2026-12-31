@@ -1,6 +1,7 @@
 package reportchecks
 
 import (
+	"slices"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
@@ -35,6 +36,29 @@ func OfTheNewestRun(verdicts []storedverdicts.Verdict) []storedverdicts.Verdict 
 		}
 	}
 	return kept
+}
+
+func WithUncommittedChanges(verdicts []storedverdicts.Verdict) []storedverdicts.Verdict {
+	var kept []storedverdicts.Verdict
+	for _, each := range verdicts {
+		if len(each.UncommittedChanges) > 0 {
+			kept = append(kept, each)
+		}
+	}
+	return kept
+}
+
+func uncommittedChangesOf(verdicts []storedverdicts.Verdict) UncommittedChangesError {
+	refused := UncommittedChangesError{}
+	for _, each := range verdicts {
+		refused.Projects = append(refused.Projects, each.Name)
+		for _, file := range each.UncommittedChanges {
+			if !slices.Contains(refused.Files, file) {
+				refused.Files = append(refused.Files, file)
+			}
+		}
+	}
+	return refused
 }
 
 func OfTheProject(verdicts []storedverdicts.Verdict, project string) []storedverdicts.Verdict {

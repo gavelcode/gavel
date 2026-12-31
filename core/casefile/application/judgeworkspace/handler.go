@@ -80,6 +80,13 @@ type run struct {
 	startedAt        time.Time
 	drafts           gateSources
 	refused          map[string]string
+	uncommitted      []string
+}
+
+func (current *run) options() runOptions {
+	opts := current.command.options()
+	opts.UncommittedChanges = current.uncommitted
+	return opts
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (Result, error) {
@@ -103,6 +110,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 	markWhereTheGateCameFrom(results, current.drafts, declaredGateRules(current.view.Projects), current.view.ServerURL)
 	for index := range results {
 		results[index].TargetFile = current.targetFile
+		results[index].UncommittedChanges = current.uncommitted
 	}
 	current.preparation.DeclareGavelspace(ctx, current.view, results)
 
@@ -275,7 +283,14 @@ func (h *Handler) prepare(ctx context.Context, current *run, progress Progress) 
 	}
 	current.commit = commit
 	current.branch = branch
-	sent := cmd.options().ServerJudges(server != nil)
+	if storesVerdict(cmd.findingsOnly, cmd.dryRun) && cmd.targetFile == "" {
+		changes := uncommittedChanges{Source: h.deps.SourceContext, Resolver: h.deps.TargetResolver, Log: h.deps.Log}
+		current.uncommitted, err = changes.Find(ctx, cmd.workspace, view.Projects, cmd.commit != "" && cmd.branch != "")
+		if err != nil {
+			return asItIs(err)
+		}
+	}
+	sent := current.options().ServerJudges(server != nil)
 	if checkoutHasNoBranch(sent, cmd.branch, branch) {
 		filed := cmd.pullRequest.Number > 0 && pullRequestNotFiled(runOptions{Quick: cmd.findingsOnly, NoBaselineUpdate: cmd.withoutBaselineUpdate, PRNumber: cmd.pullRequest.Number, PRBranch: cmd.pullRequest.Branch}, true, branch) == ""
 		if err := progress.CheckoutWithoutBranch(filed); err != nil {

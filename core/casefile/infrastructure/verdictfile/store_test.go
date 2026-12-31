@@ -647,3 +647,28 @@ func TestLoad_TwoRunsOfTheSameSecondKeepWhichStartedFirst(t *testing.T) {
 	}
 	assert.Equal(t, map[string]time.Time{"one": earlier, "two": later}, started)
 }
+
+func TestTheChangesThatWereNotCommittedSurviveTheFileAndAnOldFileWithoutThemIsReadAsToday(t *testing.T) {
+	workspace := t.TempDir()
+	store := verdictfile.Store{}
+	require.NoError(t, store.Save(context.Background(), workspace, []storedverdicts.Verdict{
+		{Name: "core", Outcome: "pass", UncommittedChanges: []string{"a.go", "dir/b c.go"}},
+		{Name: "web", Outcome: "pass"},
+	}))
+	data, err := os.ReadFile(filepath.Join(workspace, ".gavel", "results", "web", "verdict.json"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "uncommitted_changes", "a clean run writes nothing new")
+	writeVerdictFixture(t, workspace, "old", `{"name":"old","verdict":"pass","commit_sha":"abc"}`)
+
+	loaded, err := store.Load(context.Background(), workspace)
+
+	require.NoError(t, err)
+	byName := map[string]storedverdicts.Verdict{}
+	for _, each := range loaded.Verdicts {
+		byName[each.Name] = each
+	}
+	assert.Equal(t, []string{"a.go", "dir/b c.go"}, byName["core"].UncommittedChanges)
+	assert.Empty(t, byName["web"].UncommittedChanges)
+	assert.Empty(t, byName["old"].UncommittedChanges)
+	assert.Empty(t, loaded.Unreadable)
+}

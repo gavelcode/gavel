@@ -34,6 +34,21 @@ func (e UnfinishedRunError) Error() string {
 
 func (UnfinishedRunError) Kind() failure.Kind { return failure.Conflict }
 
+type UncommittedChangesError struct {
+	Projects []string
+	Files    []string
+}
+
+func (e UncommittedChangesError) Error() string {
+	what := "the verdict of project " + e.Projects[0] + " was"
+	if len(e.Projects) > 1 {
+		what = "the verdicts of projects " + strings.Join(e.Projects, ", ") + " were"
+	}
+	return what + " judged with changes that are not committed (" + storedverdicts.NamedFiles(e.Files) + "), so nothing is published on the commit: commit them and run `gavel judge` again"
+}
+
+func (UncommittedChangesError) Kind() failure.Kind { return failure.Conflict }
+
 func describeRun(run storedverdicts.Unfinished) string {
 	what := "project " + run.Project
 	if run.NotKnown() {

@@ -81,6 +81,9 @@ func (s stubSourceContext) CommitSHA(_ context.Context, _ string) (string, error
 func (s stubSourceContext) Branch(_ context.Context, _ string) (string, error) {
 	return testDefaultBranch, nil
 }
+func (s stubSourceContext) Changes(_ context.Context, _ string) ([]string, []string, error) {
+	return nil, nil, nil
+}
 
 type stubFindingsParser struct {
 	results []parsefind.Parsed
@@ -1937,6 +1940,9 @@ type detachedSourceContext struct{}
 
 func (detachedSourceContext) CommitSHA(context.Context, string) (string, error) { return "abc123", nil }
 func (detachedSourceContext) Branch(context.Context, string) (string, error)    { return "HEAD", nil }
+func (detachedSourceContext) Changes(context.Context, string) ([]string, []string, error) {
+	return nil, nil, nil
+}
 
 const detachedBranchWarning = "warning: the checkout has no branch, so the run counts for neither the state nor the baseline of a branch; pass --branch"
 const detachedBranchWarningOfAFiledPullRequest = "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"
@@ -2805,6 +2811,10 @@ func (f *failingSource) CommitSHA(_ context.Context, _ string) (string, error) {
 
 func (f *failingSource) Branch(_ context.Context, _ string) (string, error) {
 	return "", f.branchErr
+}
+
+func (f *failingSource) Changes(_ context.Context, _ string) ([]string, []string, error) {
+	return nil, nil, nil
 }
 
 type issueVerifier struct {

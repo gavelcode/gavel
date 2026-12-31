@@ -5,6 +5,7 @@ package(default_visibility = ["//visibility:public"])
 go_library(
     name = "git",
     srcs = [
+        "changes.go",
         "difflines.go",
         "sourcecontext.go",
     ],
@@ -16,6 +17,7 @@ go_test(
     name = "git_test",
     srcs = [
         "changedlines_repo_test.go",
+        "changes_test.go",
         "difflines_test.go",
         "sourcecontext_integration_test.go",
     ],

@@ -87,7 +87,10 @@ commands:
       and the baseline in .gavel/baseline. With a server, the local machine
       only analyzes: the server judges with its own rules and baseline, its
       verdict is the one printed, and .gavel/baseline is not written. A
-      server that cannot answer fails the command. Exits 1 on verdict fail
+      server that cannot answer fails the command. While the workspace has
+      changes that are not committed, the run is judged here, nothing is
+      sent to the server, and 'gavel report' will not publish it; the note
+      uncommitted_changes names the files. Exits 1 on verdict fail
       (no error message printed) or on any runtime error (message printed
       to stderr).
     examples:
@@ -239,7 +242,7 @@ commands:
                         properties:
                           code:
                             type: string
-                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run, accepted_not_looked_at, no_quality_gate, pull_request_not_filed, not_judged. Stable; read it and not the text.
+                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run, accepted_not_looked_at, no_quality_gate, pull_request_not_filed, uncommitted_changes, not_judged. Stable; read it and not the text.
                           text:
                             type: string
                             description: The sentence to show, word for word.
@@ -462,7 +465,9 @@ commands:
       (.gavel/results/<project>/verdict.json) and deliver it to an external
       sink. The only sink today is GitHub Checks: a merge-blocking check run
       with new findings annotated inline on the pull-request diff. Never
-      re-runs analysis — run 'gavel judge' first. In GitHub Actions the
+      re-runs analysis — run 'gavel judge' first. A verdict that was judged
+      with changes that are not committed is never published, with or
+      without --commit: commit them and judge again. In GitHub Actions the
       built-in GITHUB_TOKEN carries checks:write, so same-repo pull requests
       need no extra setup.
     examples:

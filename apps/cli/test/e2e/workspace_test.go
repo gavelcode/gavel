@@ -15,8 +15,12 @@ import (
 
 func copiedWorkspace(t *testing.T) string {
 	t.Helper()
+	return copiedWorkspaceAt(t, t.TempDir())
+}
+
+func copiedWorkspaceAt(t *testing.T, target string) string {
+	t.Helper()
 	source := examplesGoRepo(t)
-	target := t.TempDir()
 	bazelRuns.ExpungeWhenDone(t, projectRoot(t), target)
 	err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {

@@ -236,6 +236,13 @@ func promiseGit(t *testing.T, dir string, args ...string) string {
 	return string(output)
 }
 
+func promiseCommitted(t *testing.T, dir string) func() {
+	t.Helper()
+	promiseGit(t, dir, "add", "-A")
+	promiseGit(t, dir, "commit", "-q", "-m", "work")
+	return func() { promiseGit(t, dir, "reset", "-q", "HEAD~1") }
+}
+
 func promiseWrite(t *testing.T, dir, relative, content string) {
 	t.Helper()
 	path := filepath.Join(dir, relative)
@@ -747,7 +754,9 @@ func TestMCPPromisesAboutRunsThatNoQualityGateJudged(t *testing.T) {
 		gate(promiseStrictGate)
 		judge("c000003", "main", 0)
 		promiseWrite(t, dir, "alpha/alpha.go", promiseSourceWithOneError)
+		uncommit := promiseCommitted(t, dir)
 		judge("d000004", "main", 1)
+		uncommit()
 		session := promiseConnect(t, dir, fullToken)
 		trends := func(arguments map[string]any) string {
 			t.Helper()
@@ -899,7 +908,9 @@ func TestMCPPromisesWithAnErrorInAlpha(t *testing.T) {
 			assert.Equal(t, runsBefore, runsAfterTools)
 
 			before := map[string]int{"alpha": server.runsOf(t, "alpha"), "beta": server.runsOf(t, "beta")}
+			uncommit := promiseCommitted(t, dir)
 			stdout, stderr, code := promiseCommand(t, dir, fullToken, "judge")
+			uncommit()
 			require.Equal(t, 0, code, stdout+stderr)
 			require.NoError(t, os.RemoveAll(filepath.Join(dir, ".gavel", "baseline")))
 			require.NoError(t, os.RemoveAll(filepath.Join(dir, ".gavel", "results")))

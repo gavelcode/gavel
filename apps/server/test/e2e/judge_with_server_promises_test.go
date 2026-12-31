@@ -1108,6 +1108,8 @@ reporter = aspect(implementation = _impl, attr_aspects = [])
 
 		jwsGit(t, sc.workspace, "checkout", "--detach")
 		sc.appendToProduct(t, jwsErrorFunction("Orphan"))
+		jwsGit(t, sc.workspace, "add", "-A")
+		jwsGit(t, sc.workspace, "commit", "-m", "orphan")
 		detachedArgs := []string{"judge", "--project=jws-25", "--server=" + sc.server.url, "--token=" + sc.adminToken}
 		stdout, stderr, exit := runGavel(t, sc.workspace, detachedArgs...)
 		assert.Equal(t, 1, exit, stdout+stderr)

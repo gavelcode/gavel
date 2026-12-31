@@ -11,6 +11,7 @@ import (
 type SourceContext interface {
 	CommitSHA(ctx context.Context, workspace string) (string, error)
 	Branch(ctx context.Context, workspace string) (string, error)
+	Changes(ctx context.Context, workspace string) (tracked, untracked []string, err error)
 }
 
 type TargetResolver interface {

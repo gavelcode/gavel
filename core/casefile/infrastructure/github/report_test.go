@@ -450,6 +450,9 @@ func (stored storedAsItWasJudged) Load(context.Context, string) (storedverdicts.
 
 func TestEveryNoteOfEveryProjectIsInTheSummaryAndInTheComment(t *testing.T) {
 	projects := judgeworkspacetest.ProjectsWithEveryNote(t)
+	for index := range projects {
+		projects[index].UncommittedChanges = nil
+	}
 	verdicts := make([]storedverdicts.Verdict, 0, len(projects))
 	for _, project := range projects {
 		verdicts = append(verdicts, project.Stored())

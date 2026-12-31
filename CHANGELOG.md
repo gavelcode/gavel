@@ -2,6 +2,20 @@
 
 ### Breaking
 
+- **A run judged with changes that are not committed is not published.** When
+  the workspace differs from `HEAD` (a tracked file modified, staged, deleted
+  or renamed, or a new file that a target of the projects reads or that says how
+  to build or judge, such as a `BUILD` file, a `.bzl`, `MODULE.bazel`,
+  `.bazelrc` or anything in `.gavel/`), `gavel judge` shows the result and
+  names the files in the note `uncommitted_changes`, but with a server it judges
+  here with the baseline and the gate of the server and sends nothing
+  (`judged_by` is `local`, and no pull request is filed), and `gavel report`
+  fails without publishing a check or a comment, also with `--commit`. What
+  Gavel writes itself (`.gavel/baseline`, `.gavel/results`) is not a change, nor
+  is `MODULE.bazel.lock`. Commit the files and judge again. A run with
+  `--commit` and `--branch` asks git too: where there is no repository, or git is
+  not installed, it is judged as before, and where git refuses to read the
+  repository (a container with another owner) it stops with what git said.
 - **`gavel_tools` 0.13.0: `ruff` says when it could not read a file.** It reads
   only UTF-8 and lints nothing of a file in another encoding, also when Python
   accepts it because it declares its encoding; the run passed as complete. It

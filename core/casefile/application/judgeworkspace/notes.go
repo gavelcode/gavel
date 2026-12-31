@@ -27,6 +27,7 @@ const (
 	NoteAcceptedNotLookedAt       NoteCode = "accepted_not_looked_at"
 	NoteNoQualityGate             NoteCode = "no_quality_gate"
 	NoteNotFiled                  NoteCode = "pull_request_not_filed"
+	NoteUncommittedChanges        NoteCode = "uncommitted_changes"
 	NoteNotJudged                 NoteCode = storedverdicts.NoteNotJudged
 )
 
@@ -46,6 +47,7 @@ func AllNoteCodes() []NoteCode {
 		NoteAcceptedNotLookedAt,
 		NoteNoQualityGate,
 		NoteNotFiled,
+		NoteUncommittedChanges,
 		NoteNotJudged,
 	}
 }
@@ -90,7 +92,7 @@ func firstReason(reason string) string {
 
 func (r ProjectResult) Notes() []Note {
 	if !r.Judged() {
-		return []Note{{code: NoteNotJudged, text: sentence(fmt.Sprintf("Project %s was not judged: %s", r.Name, firstLine(r.NotJudged)))}}
+		return append([]Note{{code: NoteNotJudged, text: sentence(fmt.Sprintf("Project %s was not judged: %s", r.Name, firstLine(r.NotJudged)))}}, r.uncommittedNotes()...)
 	}
 	var notes []Note
 	notes = append(notes, r.lookingNotes()...)
@@ -103,7 +105,19 @@ func (r ProjectResult) Notes() []Note {
 	notes = append(notes, r.comparisonNotes()...)
 	notes = append(notes, r.gateNotes()...)
 	notes = append(notes, r.filingNotes()...)
+	notes = append(notes, r.uncommittedNotes()...)
 	return notes
+}
+
+func (r ProjectResult) uncommittedNotes() []Note {
+	if len(r.UncommittedChanges) == 0 {
+		return nil
+	}
+	kept := "`gavel report` will not publish this run"
+	if r.ServerProjectKey != "" {
+		kept = "This run was not sent to the server"
+	}
+	return []Note{{code: NoteUncommittedChanges, text: sentence(kept + ", because it judged changes that are not committed (" + storedverdicts.NamedFiles(r.UncommittedChanges) + "): commit them and judge again to publish it")}}
 }
 
 func (r ProjectResult) CoverageWarning() string {

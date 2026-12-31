@@ -20,8 +20,10 @@ type runOptions struct {
 	ServerURL        string
 	DefaultBranch    string
 	Gate             sendtoserver.Gate
+
+	UncommittedChanges []string
 }
 
 func (opts runOptions) ServerJudges(connected bool) bool {
-	return connected && !opts.NoBaselineUpdate && !opts.PartOfTheProject && !opts.Quick
+	return connected && !opts.NoBaselineUpdate && !opts.PartOfTheProject && !opts.Quick && len(opts.UncommittedChanges) == 0
 }

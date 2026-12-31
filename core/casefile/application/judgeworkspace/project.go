@@ -97,6 +97,8 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 		ServerURL:        current.view.ServerURL,
 		DefaultBranch:    project.DefaultBranch,
 		Gate:             gateOf(project),
+
+		UncommittedChanges: current.uncommitted,
 	}
 	finished = progress.Working(StepEvaluatingGate)
 	result, err := runProject(ctx, deps, cmd.workspace, collected, current.view.TenantID, project.ID, project.Name, current.commit, current.branch, current.startedAt, opts)

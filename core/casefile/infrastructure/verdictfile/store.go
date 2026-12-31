@@ -86,6 +86,7 @@ type verdictContent struct {
 	ToolFailures       []toolFailureFile `json:"tool_failures,omitempty"`
 	AnalysisIncomplete bool              `json:"analysis_incomplete,omitempty"`
 	Notes              []noteFile        `json:"notes,omitempty"`
+	UncommittedChanges []string          `json:"uncommitted_changes,omitempty"`
 }
 
 func (Store) Save(_ context.Context, workspace string, verdicts []storedverdicts.Verdict) error {
@@ -235,6 +236,7 @@ func contentOf(verdict storedverdicts.Verdict) verdictContent {
 		Absolute:           verdict.Absolute,
 		Compared:           verdict.Compared,
 		AnalysisIncomplete: verdict.AnalysisIncomplete,
+		UncommittedChanges: verdict.UncommittedChanges,
 		Findings:           make([]findingFile, 0, len(verdict.Findings)),
 	}
 	for _, failed := range verdict.ToolFailures {
@@ -332,6 +334,7 @@ func verdictOf(content verdictContent) (storedverdicts.Verdict, error) {
 		Absolute:           content.Absolute,
 		Compared:           content.Compared,
 		AnalysisIncomplete: content.AnalysisIncomplete,
+		UncommittedChanges: content.UncommittedChanges,
 	}
 	for _, failed := range content.ToolFailures {
 		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure(failed))

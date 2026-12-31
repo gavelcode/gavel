@@ -89,7 +89,8 @@ the server; an `--absolute` run is (see [Baseline with server
 mode](#baseline-with-server-mode)).
 
 `--no-baseline-update` still writes `.gavel/results/<project>/verdict.json`,
-which `gavel report` publishes for the commit. `gavel judge --dry-run` writes
+which `gavel report` publishes for the commit, unless the workspace had changes
+that are not committed when it was judged (see [CI](ci.md)). `gavel judge --dry-run` writes
 neither that file nor the baseline and sends nothing to a server; the MCP tools
 that run `judge` use it.
 

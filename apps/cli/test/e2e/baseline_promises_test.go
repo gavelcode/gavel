@@ -918,6 +918,9 @@ func startedGitRepository(t *testing.T, workspace string) *baselineGitRepository
 	repository := &baselineGitRepository{workspace: workspace, day: 1}
 	t.Cleanup(func() { require.NoError(t, os.RemoveAll(filepath.Join(workspace, ".git"))) })
 	repository.git(t, "init", "--quiet", "--initial-branch=main")
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, ".git", "info", "exclude"), []byte("bazel-*\n"), 0o644))
+	repository.git(t, "add", "--all")
+	repository.git(t, "commit", "--quiet", "--message", "base")
 	return repository
 }
 
@@ -1052,7 +1055,7 @@ func TestBaselinePromisesWithAServer(t *testing.T) {
 		require.Equal(t, 0, fixRun.ExitCode, fixRun.Stderr)
 		require.NotNil(t, afterFix.Delta.FixedCount)
 		require.Equal(t, 1, *afterFix.Delta.FixedCount, "the later commit fixed the finding")
-		require.NoError(t, os.WriteFile(filepath.Join(workspace, "clean", "clean.go"), []byte(sourceWithOneError), 0o644))
+		repository.committed(t, sourceWithOneError)
 		_, again := judgedOn(keys[0], withError)
 		require.Equal(t, 0, again.ExitCode, again.Stderr)
 

@@ -56,6 +56,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (
 		verdicts = OfTheNewestRun(verdicts)
 	}
 
+	if judgedWithChanges := WithUncommittedChanges(verdicts); len(judgedWithChanges) > 0 {
+		return Result{}, uncommittedChangesOf(judgedWithChanges)
+	}
+
 	report := Report{
 		Name:       cmd.CheckName(),
 		HeadSHA:    headSHA(cmd.Commit(), verdicts),

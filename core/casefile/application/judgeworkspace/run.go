@@ -19,7 +19,11 @@ func runProject(
 	if opts.ServerJudges(deps.Server != nil) {
 		return runServer(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
 	}
-	result, err := runLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
+	local := opts
+	if deps.Server != nil && len(opts.UncommittedChanges) > 0 {
+		local.NoBaselineUpdate = true
+	}
+	result, err := runLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, local)
 	if err != nil {
 		return ProjectResult{}, err
 	}

@@ -518,3 +518,75 @@ func TestHandler_AReportThatCannotTellWhetherARunFinishedStops(t *testing.T) {
 	require.ErrorContains(t, err, "permission denied")
 	assert.Empty(t, setup.publisher.calls)
 }
+
+func withChanges(verdict storedverdicts.Verdict, files ...string) storedverdicts.Verdict {
+	verdict.UncommittedChanges = files
+	return verdict
+}
+
+func TestHandler_PublishesNothingWhenAVerdictWasJudgedWithChangesThatAreNotCommitted(t *testing.T) {
+	setup := newFixture(withChanges(passed("core", "abc123"), "a.go", "dir/b.go"))
+
+	_, err := setup.run(t, reportchecks.WithPullRequest(7))
+
+	var refused reportchecks.UncommittedChangesError
+	require.ErrorAs(t, err, &refused)
+	assert.Empty(t, setup.publisher.calls, "neither the check nor the comment")
+	assert.Equal(t, []string{"core"}, refused.Projects)
+	assert.Equal(t, []string{"a.go", "dir/b.go"}, refused.Files)
+	assert.Contains(t, err.Error(), "core")
+	assert.Contains(t, err.Error(), "a.go, dir/b.go")
+	assert.Contains(t, err.Error(), "commit")
+	assert.Contains(t, err.Error(), "gavel judge")
+}
+
+func TestHandler_ACommitGivenByHandDoesNotPublishWhatWasJudgedWithChanges(t *testing.T) {
+	setup := newFixture(withChanges(passed("core", "abc123"), "a.go"))
+
+	_, err := setup.run(t, reportchecks.WithCommit("def456"))
+
+	require.ErrorAs(t, err, new(reportchecks.UncommittedChangesError))
+	assert.Empty(t, setup.publisher.calls)
+}
+
+func TestHandler_TheErrorNamesAtMostFiveFilesAndHowManyMore(t *testing.T) {
+	setup := newFixture(withChanges(passed("core", "abc123"), "a", "b", "c", "d", "e", "f", "g"))
+
+	_, err := setup.run(t)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "a, b, c, d, e and 2 more")
+}
+
+func TestHandler_TheErrorNamesEveryProjectThatHasThem(t *testing.T) {
+	setup := newFixture(withChanges(passed("core", "abc123"), "a.go"), withChanges(passed("web", "abc123"), "a.go"), passed("api", "abc123"))
+
+	_, err := setup.run(t)
+
+	var refused reportchecks.UncommittedChangesError
+	require.ErrorAs(t, err, &refused)
+	assert.ElementsMatch(t, []string{"core", "web"}, refused.Projects)
+	assert.Equal(t, []string{"a.go"}, refused.Files)
+}
+
+func TestHandler_AProjectJudgedCleanIsPublishedWhenTheOneThatIsAskedForHasNoChanges(t *testing.T) {
+	setup := newFixture(withChanges(passed("core", "abc123"), "a.go"), passed("web", "abc123"))
+
+	_, err := setup.run(t, reportchecks.WithProject("web"))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"publish"}, setup.publisher.calls)
+	_, err = setup.run(t, reportchecks.WithProject("core"))
+	require.ErrorAs(t, err, new(reportchecks.UncommittedChangesError))
+}
+
+func TestHandler_AVerdictOfAnOlderRunWithChangesDoesNotStopTheReportOfTheNewestRun(t *testing.T) {
+	older := withChanges(passed("core", "old111"), "a.go")
+	older.StartedAt = morning.Add(-time.Hour)
+	setup := newFixture(older, passed("web", "abc123"))
+
+	_, err := setup.run(t)
+
+	require.NoError(t, err)
+	assert.Equal(t, "abc123", setup.publisher.published.HeadSHA)
+}

@@ -37,6 +37,7 @@ func ProjectsWithEveryNote(tb testing.TB) []judgeworkspace.ProjectResult {
 		CommitSHA:           "c0ffee",
 		ReportedTools:       []string{"eslint"},
 		PullRequestNotFiled: "the server is down",
+		UncommittedChanges:  []string{"web/app.ts", "web/app_test.ts"},
 		Newness:             judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun},
 		CoverageNotes:       []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed, Reason: "//web:test failed"}},
 	}

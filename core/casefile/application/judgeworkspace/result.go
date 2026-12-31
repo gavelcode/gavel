@@ -53,6 +53,7 @@ type ProjectResult struct {
 	ToolFailures              []evidencedto.ToolFailure
 	ArchitectureCollected     bool
 	NotJudged                 string
+	UncommittedChanges        []string
 }
 
 func (r ProjectResult) Judged() bool { return r.NotJudged == "" }
@@ -112,6 +113,7 @@ func (r ProjectResult) Stored() storedverdicts.Verdict {
 		Absolute:           r.Newness.Findings == AbsoluteRun,
 		Compared:           r.Newness.Findings == Compared,
 		AnalysisIncomplete: r.AnalysisIncomplete(),
+		UncommittedChanges: r.UncommittedChanges,
 	}
 	for _, failed := range r.ToolFailures {
 		stored.ToolFailures = append(stored.ToolFailures, storedverdicts.ToolFailure{Tool: failed.Tool, Reason: failed.Reason, Degraded: failed.Degraded})

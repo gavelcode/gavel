@@ -67,6 +67,7 @@ type Verdict struct {
 	ToolFailures       []ToolFailure
 	AnalysisIncomplete bool
 	Notes              []Note
+	UncommittedChanges []string
 }
 
 const NoteNotJudged = "not_judged"

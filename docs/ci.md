@@ -81,6 +81,13 @@ so pass `--branch` as the [examples](ci/) do. With `--pr-number` it also needs
 `--pr-branch` to be filed: without it the pull request is not filed and the note
 `pull_request_not_filed` says why.
 
+A run is published only for the commit it judged. While the workspace has
+changes that are not committed, `gavel judge` shows the result and the note
+`uncommitted_changes` names the files, but it judges here, with the baseline
+and the gate it read from the server, sends nothing to the server and files no
+pull request. There is no flag to go around it: commit the files and judge
+again.
+
 This is the recommended approach for teams and CI, as the baseline is
 always up to date regardless of local developer runs. A token
 never does more than its owner's current role allows. A maintainer's token with
@@ -170,6 +177,11 @@ Two caveats:
   read access on PRs from forks, so the check run cannot be created there.
   Same-repo branch PRs work without extra setup; forks need a GitHub App
   or `pull_request_target` (which carries its own security trade-offs).
+- **Changes that are not committed.** `gavel report` publishes nothing, neither
+  the check nor the comment and also with `--commit`, when a verdict it would
+  publish was judged with changes that are not committed: it names the files and
+  fails. Commit them and run `gavel judge` again. Untracked files that no
+  target reads, such as reports and credentials of the CI, do not count.
 - **Head commit.** The check attaches to the commit `gavel judge` recorded.
   If that is the merge commit (GitHub's default checkout on `pull_request`
   events), GitHub won't render annotations on the PR head — check out or pass

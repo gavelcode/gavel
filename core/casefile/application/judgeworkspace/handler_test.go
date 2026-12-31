@@ -37,6 +37,16 @@ type fakeSource struct {
 	commitErr, branchErr error
 	asked                []string
 	workspaces           []string
+	tracked, untracked   []string
+	changesErr           error
+	changesAsked         int
+	changesWorkspace     string
+}
+
+func (f *fakeSource) Changes(_ context.Context, workspace string) ([]string, []string, error) {
+	f.changesAsked++
+	f.changesWorkspace = workspace
+	return f.tracked, f.untracked, f.changesErr
 }
 
 func (f *fakeSource) CommitSHA(_ context.Context, workspace string) (string, error) {

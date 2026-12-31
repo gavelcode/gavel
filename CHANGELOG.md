@@ -250,6 +250,11 @@
 
 ### CLI
 
+- **Fixed: a finding that a tool reports twice with two severities counts once,
+  with the worst.** The same tool, rule, file, line, column and message is one
+  finding, not `<fingerprint>:1` beside it: it was counted and listed twice.
+  Two equal lines of a file, or two issues of one line in different columns or
+  with different messages, are still two.
 - **Fixed: the files of a baseline change together or not at all.** When one of
   them could not be replaced, the ones before it were already new while the
   command said that the baseline was not recorded; they are put back.

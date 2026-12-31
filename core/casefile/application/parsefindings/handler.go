@@ -56,19 +56,26 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 }
 
 func toDomainFindings(tool string, provenance evidence.Provenance, parsed []Parsed) ([]finding.Finding, error) {
-	identities := make([]finding.FingerprintID, 0, len(parsed))
+	reports := make([]finding.Reported, 0, len(parsed))
 	for _, p := range parsed {
-		identities = append(identities, finding.IdentityOf(p.Driver, p.RuleID, p.FilePath, finding.PlaceOf(p.Line, p.LineText, p.ToolFingerprint)))
+		place := finding.PlaceOf(p.Line, p.LineText, p.ToolFingerprint)
+		reports = append(reports, finding.ReportedBy(p.Driver, p.RuleID, p.FilePath, place, p.Column, p.Message, p.Severity))
+	}
+	reports = finding.Collapse(reports)
+
+	identities := make([]finding.FingerprintID, 0, len(reports))
+	for _, r := range reports {
+		identities = append(identities, r.Identity())
 	}
 	identities = finding.Numbered(identities)
 
-	findings := make([]finding.Finding, 0, len(parsed))
-	for index, p := range parsed {
+	findings := make([]finding.Finding, 0, len(reports))
+	for index, r := range reports {
 		fingerprint, err := scopeFingerprint(tool, provenance, identities[index])
 		if err != nil {
 			return nil, fmt.Errorf("finding %d: %w", index, err)
 		}
-		f, err := finding.NewFinding(tool, p.RuleID, p.Severity, p.FilePath, p.Line, p.Message, fingerprint)
+		f, err := finding.NewFinding(tool, r.Rule(), r.Severity(), r.File(), r.Line(), r.Message(), fingerprint)
 		if err != nil {
 			return nil, fmt.Errorf("finding %d: %w", index, err)
 		}

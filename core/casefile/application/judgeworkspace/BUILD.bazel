@@ -11,6 +11,7 @@ go_library(
         "dependencies.go",
         "deps.go",
         "handler.go",
+        "leftout.go",
         "local.go",
         "newness.go",
         "notes.go",
@@ -28,6 +29,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/application/judgeworkspace",
     deps = [
         "//core/casefile/application/collectevidence",
+        "//core/casefile/application/createcasefile",
         "//core/casefile/application/declaredworkspace",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
@@ -37,9 +39,14 @@ go_library(
         "//core/casefile/application/storedverdicts",
         "//core/casefile/application/submit",
         "//core/casefile/application/targetscope",
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/dossier",
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/standing",
         "//core/casefile/domain/valueobjects/verdict",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
+        "//core/project/domain/valueobjects",
     ],
 )
 
@@ -49,6 +56,7 @@ go_test(
         "command_test.go",
         "export_test.go",
         "handler_test.go",
+        "leftout_test.go",
         "local_test.go",
         "newness_test.go",
         "notes_test.go",

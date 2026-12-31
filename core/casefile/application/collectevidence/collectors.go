@@ -9,6 +9,7 @@ import (
 type FindingsReport struct {
 	Source string
 	Data   []byte
+	Labels []string
 }
 
 type FindingsRun struct {
@@ -65,6 +66,7 @@ type ArchitectureRun struct {
 	Unreported               []string
 	LayerDependencies        []evidencedto.LayerDependency
 	WithoutLayerDependencies []string
+	Packages                 map[string][]string
 }
 
 type ArchitectureCollector interface {
@@ -87,13 +89,15 @@ type BridgeSpec struct {
 }
 
 type BridgeFile struct {
-	Name string
-	Data []byte
+	Name    string
+	Data    []byte
+	Package string
 }
 
 type BridgeResult struct {
 	Evidences []evidencedto.Evidence
 	RawFiles  []RawFile
+	Packages  map[string][]string
 }
 
 type BridgeRun struct {

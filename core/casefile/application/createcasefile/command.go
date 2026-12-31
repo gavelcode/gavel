@@ -64,7 +64,7 @@ func NewCommand(rawTenantID, rawProjectID, commitSHA, branch string, startedAt t
 		return Command{}, fmt.Errorf("%w: gavelspace must not be empty", ErrInvalidCommand)
 	}
 	if cmd.hasScope {
-		scope, err := scopeOf(cmd.scopePattern, cmd.scopeExcludes)
+		scope, err := ScopeOf(cmd.scopePattern, cmd.scopeExcludes)
 		if err != nil {
 			return Command{}, fmt.Errorf("%w: scope: %w", ErrInvalidCommand, err)
 		}
@@ -84,7 +84,7 @@ func (c Command) Gavelspace() (string, bool) { return c.gavelspace, c.hasGavelsp
 
 func (c Command) Scope() (projectvo.Scope, bool) { return c.scope, c.hasScope }
 
-func scopeOf(pattern string, excludes []string) (projectvo.Scope, error) {
+func ScopeOf(pattern string, excludes []string) (projectvo.Scope, error) {
 	parsedPattern, err := projectvo.NewTargetPattern(pattern)
 	if err != nil {
 		return projectvo.Scope{}, fmt.Errorf("pattern: %w", err)

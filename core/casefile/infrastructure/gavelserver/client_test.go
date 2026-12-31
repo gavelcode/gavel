@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
@@ -2105,4 +2106,60 @@ func TestFetchBaseline_ReadsWhetherTheCoverageHasItsFiles(t *testing.T) {
 
 	assert.True(t, baseline.CoverageHasFiles)
 	assert.False(t, bare.CoverageHasFiles)
+}
+
+func TestFinalizeSaysWhatTheRunDidNotLookAt(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(req *http.Request, body map[string]any) (int, any) {
+		posted = body
+		return http.StatusOK, map[string]any{
+			"case_file_id": "00000000-0000-0000-0000-000000000003",
+			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": time.Now().Format(time.RFC3339), "rulings": []any{}},
+			"counters":     map[string]any{"findings_count": 0, "new_count": 0, "existing_count": 0, "resolved_count": 0, "has_tracking": true},
+		}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003",
+		sendtoserver.Report{Tests: "not_run", NotLookedAt: []finalize.NotLookedAt{{Source: "golangci-lint", Place: "pkg/skipped.go"}}})
+
+	require.NoError(t, err)
+	assert.Equal(t, []any{map[string]any{"source": "golangci-lint", "place": "pkg/skipped.go"}}, posted["not_looked_at"])
+}
+
+func TestFinalizeSaysNothingOfWhatItDidNotLookAtWhenItLookedAtEverything(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(req *http.Request, body map[string]any) (int, any) {
+		posted = body
+		return http.StatusOK, map[string]any{
+			"case_file_id": "00000000-0000-0000-0000-000000000003",
+			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": time.Now().Format(time.RFC3339), "rulings": []any{}},
+			"counters":     map[string]any{"findings_count": 0, "new_count": 0, "existing_count": 0, "resolved_count": 0, "has_tracking": true},
+		}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "not_run"})
+
+	require.NoError(t, err)
+	assert.NotContains(t, posted, "not_looked_at")
+}
+
+func TestFinalizeRefusesWithItsOwnErrorMoreThanTheServerAcceptsOfWhatItDidNotLookAt(t *testing.T) {
+	requested := false
+	srv := jsonServer(t, func(*http.Request, map[string]any) (int, any) {
+		requested = true
+		return http.StatusOK, map[string]any{}
+	})
+	defer srv.Close()
+	many := make([]finalize.NotLookedAt, finalize.MaxNotLookedAt+1)
+	for index := range many {
+		many[index] = finalize.NotLookedAt{Source: "golangci-lint", Place: "a.go"}
+	}
+
+	_, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "not_run", NotLookedAt: many})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the server accepts at most 5000")
+	assert.False(t, requested, "nothing was sent")
 }

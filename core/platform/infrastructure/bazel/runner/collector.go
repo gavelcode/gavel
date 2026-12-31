@@ -7,6 +7,7 @@ import (
 type SARIFReport struct {
 	Data   []byte
 	Source string
+	Labels []string
 }
 
 func ExtractToolName(data []byte, filename string) string {

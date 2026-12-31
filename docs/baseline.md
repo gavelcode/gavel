@@ -138,14 +138,27 @@ directory of the package), and a run says what it looked at: the tools that
 submitted evidence and the `pattern` and `exclude` of the project it ran for.
 An item the run did not look at stays in the baseline and is an existing item
 when the run comes back to it, instead of resolved first and new afterwards.
+A target that Bazel leaves out of the run (`tags = ["manual"]`, a build tag
+filter, a target the tool no longer visits) is inside the `pattern` and the
+tool submitted, so that is not enough: the CLI asks Bazel, only when the
+baseline has an item the run did not see again, which source files the targets
+that reported reach (through `deps`, `embed`, `srcs`, `data` or a `filegroup`:
+the aspects of the tools propagate), and an item of a file that is not among
+them was not looked at. A bridge looked at a file when it wrote a report in the
+package that owns it, and a violation was looked at when the checker wrote one
+in its package. A file that no longer exists, or a package without a `BUILD` or
+`BUILD.bazel` file, was fixed, and when Bazel cannot answer, nothing it was asked
+about is resolved. The run says what it did not look at (`not_looked_at` of the
+finalize request with a server) and the note `accepted_not_looked_at` counts it.
 An item whose origin is not known (a baseline from before this rule) is
 resolved as it always was. With `//p:all` excluded, a file below `p` counts as
 looked at, because its path does not say whether it belongs to `p` or to a
 package below it; to leave out a directory with everything in it, exclude
 `//p/...`.
 
-The rule is in `core/casefile/domain/valueobjects/standing` (`origin.go` and
-the `answersFor...` methods of `standing.go`); the formats of the files are
+The rule is in `core/casefile/domain/valueobjects/standing` (`origin.go`,
+`unlooked.go` and the `answersFor...` methods of `standing.go`); what the CLI
+asks Bazel is in `core/casefile/application/judgeworkspace/leftout.go`; the formats of the files are
 written by `core/casefile/infrastructure/baselinefile/files.go`.
 
 ## Baselines and branches

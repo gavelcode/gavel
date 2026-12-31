@@ -20,8 +20,9 @@ type BridgeConfig struct {
 }
 
 type SARIFFile struct {
-	Name string
-	Data []byte
+	Name   string
+	Data   []byte
+	Labels []string
 }
 
 type BridgeResult struct {
@@ -56,7 +57,7 @@ func (b *Bazel) RunBridge(ctx context.Context, config BridgeConfig) (*BridgeResu
 		if readErr != nil {
 			return nil, fmt.Errorf("read %s reported by the build: %w", file.name, readErr)
 		}
-		result.Files = append(result.Files, SARIFFile{Name: file.name, Data: data})
+		result.Files = append(result.Files, SARIFFile{Name: file.name, Data: data, Labels: file.labels})
 	}
 	if len(result.Files) == 0 {
 		return nil, NoBridgeSubmissionsError(config.SARIFSuffix)

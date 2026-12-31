@@ -27,6 +27,9 @@ type Result struct {
 	FailedTests       []string
 	UnanalyzedTools   []string
 	ReportedTools     []string
+	LabelsBySource    map[string][]string
+	PackagesBySource  map[string][]string
+	NotLookedAt       []finalize.NotLookedAt
 	NewCodeUnmeasured bool
 
 	NewCodeReason        string
@@ -41,7 +44,7 @@ type RawFile struct {
 }
 
 func (r Result) Reported() finalize.Reported {
-	report := finalize.Reported{Tests: "not_run", NewCodeGap: r.NewCodeUnmeasured, FailedTests: r.FailedTests}
+	report := finalize.Reported{Tests: "not_run", NewCodeGap: r.NewCodeUnmeasured, FailedTests: r.FailedTests, NotLookedAt: r.NotLookedAt}
 	switch r.Tests {
 	case TestsPassed:
 		report.Tests = "passed"

@@ -327,3 +327,21 @@ func TestTheChangedLinesNoteNamesTheBranchThatWasLookedForAndWhereToChangeIt(t *
 func TestTheTextOfTheNoteOfARunNoGateJudgedNamesTheProjectAndSaysPassSaysNothing(t *testing.T) {
 	assert.Equal(t, "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality, and no new finding is accepted.", judgeworkspace.NoQualityGateText("core"))
 }
+
+func TestWhatNobodyLookedAtIsANoteWithHowManyPlacesAndOneOfThem(t *testing.T) {
+	one := lookedAt(func(result *judgeworkspace.ProjectResult) {
+		result.NotLookedAt = []finalize.NotLookedAt{{Source: "golangci-lint", Place: "pkg/skipped.go"}}
+	})
+	two := lookedAt(func(result *judgeworkspace.ProjectResult) {
+		result.NotLookedAt = []finalize.NotLookedAt{{Source: "golangci-lint", Place: "pkg/skipped.go"}, {Source: "archtest (go)", Place: "arch/domain/b"}}
+	})
+
+	assert.Equal(t, []judgeworkspace.NoteCode{judgeworkspace.NoteAcceptedNotLookedAt}, codes(one.Notes()))
+	assert.Equal(t, []string{"This run did not look at 1 place with accepted findings or violations, for example pkg/skipped.go: what is accepted there stays in the baseline and is not counted as fixed."}, texts(one.Notes()))
+	assert.Equal(t, []string{"This run did not look at 2 places with accepted findings or violations, for example pkg/skipped.go: what is accepted there stays in the baseline and is not counted as fixed."}, texts(two.Notes()))
+}
+
+func TestARunThatLookedAtEverythingAcceptedHasNoNoteAboutIt(t *testing.T) {
+	assert.NotContains(t, codes(lookedAt().Notes()), judgeworkspace.NoteAcceptedNotLookedAt)
+	assert.Contains(t, judgeworkspace.AllNoteCodes(), judgeworkspace.NoteAcceptedNotLookedAt)
+}

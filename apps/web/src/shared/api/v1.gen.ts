@@ -865,6 +865,7 @@ export interface components {
             coverage_gap?: "tests_failed" | "no_tests" | "no_data";
             new_code_gap?: boolean;
             failed_tests?: string[];
+            not_looked_at?: components["schemas"]["NotLookedAt"][];
         };
         Pleading: {
             id: string;
@@ -1062,6 +1063,10 @@ export interface components {
         };
         IngestToolExecution: {
             failures: components["schemas"]["IngestToolFailure"][];
+        };
+        NotLookedAt: {
+            source: string;
+            place: string;
         };
         UserSummary: {
             id: string;

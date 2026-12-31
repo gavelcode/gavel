@@ -57,6 +57,7 @@ go_library(
         "migrations/00040_total_findings_unknown_when_nobody_looked.sql",
         "migrations/00041_runs_stored_with_every_finding_new_are_not_compared.sql",
         "migrations/00042_baseline_keeps_the_start_of_the_run_it_stands_for.sql",
+        "migrations/00043_run_keeps_what_it_did_not_look_at.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -136,6 +137,7 @@ go_test(
         "migrations/00040_total_findings_unknown_when_nobody_looked.sql",
         "migrations/00041_runs_stored_with_every_finding_new_are_not_compared.sql",
         "migrations/00042_baseline_keeps_the_start_of_the_run_it_stands_for.sql",
+        "migrations/00043_run_keeps_what_it_did_not_look_at.sql",
     ],
     deps = [
         ":database",

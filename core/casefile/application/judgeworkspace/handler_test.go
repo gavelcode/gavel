@@ -144,6 +144,10 @@ func (nobodyOwns) ReadsFile(context.Context, string, string, string, map[string]
 	return true, nil
 }
 
+func (nobodyOwns) FilesListedBy(context.Context, string, []string, []string) (map[string]bool, error) {
+	return nil, nil
+}
+
 type nobodySources struct{}
 
 func (nobodySources) ReadSource(string, string) ([]byte, error) { return nil, nil }

@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/license"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/domain/failure"
@@ -141,20 +142,24 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	if err != nil {
 		return err
 	}
+	notLookedAt, err := notLookedAtColumn(caseFile.NotLookedAt())
+	if err != nil {
+		return err
+	}
 	var result sql.Result
 	if caseFile.Version() == 0 {
-		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, total, counts, run)
+		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, total, counts, run, notLookedAt)
 	} else {
 		result, err = transaction.ExecContext(ctx, `
 			UPDATE casefiles
 			SET verdict_outcome = ?, verdict_evaluated_at = ?, total_findings = ?,
 			    new_findings = ?, existing_findings = ?, resolved_findings = ?, compared = ?,
-			    is_fresh_evaluation = ?, baseline_takes_what_was_seen = ?, baseline_takes_coverage = ?,
+			    is_fresh_evaluation = ?, baseline_takes_what_was_seen = ?, baseline_takes_coverage = ?, not_looked_at = ?,
 			    covered_lines = ?, total_lines = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
 		`, verdictOutcome, verdictEvaluatedAt, total,
 			counts.new, counts.existing, counts.resolved, counts.compared, caseFile.IsAbsolute(),
-			caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline(),
+			caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline(), notLookedAt,
 			run.covered, run.total,
 			caseFile.ID().UUID(), caseFile.TenantID().UUID(), caseFile.Version())
 	}
@@ -174,7 +179,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	return nil
 }
 
-func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt, total any, counts changeCounts, run coverageCounts) (sql.Result, error) {
+func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt, total any, counts changeCounts, run coverageCounts, notLookedAt any) (sql.Result, error) {
 	pattern, excludes, err := scopeColumns(caseFile)
 	if err != nil {
 		return nil, err
@@ -184,14 +189,14 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 		                       verdict_outcome, verdict_evaluated_at,
 		                       total_findings, new_findings, existing_findings, resolved_findings, compared,
 		                       is_fresh_evaluation, scope_pattern, scope_excludes,
-		                       baseline_takes_what_was_seen, baseline_takes_coverage, covered_lines, total_lines, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+		                       baseline_takes_what_was_seen, baseline_takes_coverage, not_looked_at, covered_lines, total_lines, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
 		storedMoment(caseFile.StartedAt()), storedMoment(caseFile.CommitSeenAt()),
 		verdictOutcome, verdictEvaluatedAt,
 		total, counts.new, counts.existing, counts.resolved, counts.compared,
 		caseFile.IsAbsolute(), pattern, excludes,
-		caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline(), run.covered, run.total)
+		caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline(), notLookedAt, run.covered, run.total)
 	if err != nil {
 		return nil, fmt.Errorf("insert casefile: %w", err)
 	}
@@ -641,6 +646,42 @@ func scopeColumns(caseFile casefileagg.CaseFile) (any, any, error) {
 	return scope.Pattern().String(), string(encoded), nil
 }
 
+func notLookedAtColumn(places []standing.Origin) (any, error) {
+	if len(places) == 0 {
+		return nil, nil
+	}
+	stored := make([]originDTO, 0, len(places))
+	for _, place := range places {
+		source, _ := place.Source()
+		file, _ := place.Place()
+		stored = append(stored, originDTO{Source: source.String(), File: file})
+	}
+	encoded, err := json.Marshal(stored)
+	if err != nil {
+		return nil, fmt.Errorf("marshal what the run did not look at: %w", err)
+	}
+	return string(encoded), nil
+}
+
+func notLookedAtFrom(column sql.NullString) ([]standing.Origin, error) {
+	if !column.Valid {
+		return nil, nil
+	}
+	var stored []originDTO
+	if err := json.Unmarshal([]byte(column.String), &stored); err != nil {
+		return nil, fmt.Errorf("unmarshal what the run did not look at: %w", err)
+	}
+	places := make([]standing.Origin, 0, len(stored))
+	for _, each := range stored {
+		source, err := evidence.NewSource(each.Source)
+		if err != nil {
+			return nil, fmt.Errorf("source of what the run did not look at: %w", err)
+		}
+		places = append(places, standing.NewOrigin(source, each.File))
+	}
+	return places, nil
+}
+
 func scopeFrom(pattern, excludes sql.NullString) ([]casefileagg.Option, error) {
 	if !pattern.Valid {
 		return nil, nil
@@ -675,7 +716,7 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 	var commitSHA, branch, startedAtStr, commitSeenAtStr string
 	var verdictOutcome, verdictEvaluatedAt sql.NullString
 	var isFreshEval, compared bool
-	var scopePattern, scopeExcludes sql.NullString
+	var scopePattern, scopeExcludes, notLookedAt sql.NullString
 	var takesWhatWasSeen, takesCoverage bool
 	var existingCount, resolvedCount, newCount, version int
 
@@ -683,11 +724,11 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 		SELECT id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at,
 		       verdict_outcome, verdict_evaluated_at, is_fresh_evaluation, version,
 		       new_findings, existing_findings, resolved_findings, compared,
-		       scope_pattern, scope_excludes, baseline_takes_what_was_seen, baseline_takes_coverage
+		       scope_pattern, scope_excludes, baseline_takes_what_was_seen, baseline_takes_coverage, not_looked_at
 		FROM casefiles WHERE id = ? AND tenant_id = ?
 	`, caseFileID.UUID(), tenantScope.UUID()).Scan(&cfID, &projectID, &tenantID, &commitSHA, &branch, &startedAtStr, &commitSeenAtStr,
 		&verdictOutcome, &verdictEvaluatedAt, &isFreshEval, &version,
-		&newCount, &existingCount, &resolvedCount, &compared, &scopePattern, &scopeExcludes, &takesWhatWasSeen, &takesCoverage)
+		&newCount, &existingCount, &resolvedCount, &compared, &scopePattern, &scopeExcludes, &takesWhatWasSeen, &takesCoverage, &notLookedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
@@ -743,7 +784,11 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 	if err != nil {
 		return casefileagg.CaseFile{}, database.Unreadable("case file "+caseFileID.String(), err)
 	}
-	looked = append(looked, casefileagg.WithWhatMayBecomeTheBaseline(takesWhatWasSeen, takesCoverage))
+	left, err := notLookedAtFrom(notLookedAt)
+	if err != nil {
+		return casefileagg.CaseFile{}, database.Unreadable("case file "+caseFileID.String(), err)
+	}
+	looked = append(looked, casefileagg.NotLookingAt(left), casefileagg.WithWhatMayBecomeTheBaseline(takesWhatWasSeen, takesCoverage))
 	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commit, branchName, startedAt, commitSeenAt, evidences, verdict, found, isFreshEval, version, looked...)
 	if err != nil {
 		return casefileagg.CaseFile{}, database.Unreadable("case file "+caseFileID.String(), fmt.Errorf("reconstitute: %w", err))

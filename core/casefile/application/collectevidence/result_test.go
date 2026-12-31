@@ -30,3 +30,13 @@ func TestResultReportsWhatItCouldNotMeasure(t *testing.T) {
 		})
 	}
 }
+
+func TestReportedCarriesWhatTheRunDidNotLookAt(t *testing.T) {
+	left := []finalize.NotLookedAt{{Source: "golangci-lint", Place: "a/b.go"}}
+
+	for _, noCoverage := range []bool{false, true} {
+		got := collectevidence.Result{NotLookedAt: left, NoCoverageData: noCoverage}.Reported()
+
+		assert.Equal(t, left, got.NotLookedAt)
+	}
+}

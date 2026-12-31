@@ -12,6 +12,7 @@ go_library(
         "command.go",
         "coverage.go",
         "failures.go",
+        "listed.go",
         "query.go",
         "report_names.go",
         "submissions.go",

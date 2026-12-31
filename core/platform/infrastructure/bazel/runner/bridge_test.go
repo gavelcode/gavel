@@ -29,6 +29,7 @@ type bepStream struct {
 	lcovRemote    bool
 	testResults   []testResultSpec
 	aspect        string
+	label         string
 }
 
 type testResultSpec struct {
@@ -90,8 +91,12 @@ func (s bepStream) hook(t *testing.T) func(string, []string) {
 		if s.aspect != "" {
 			aspect = s.aspect
 		}
+		label := "//app:scripts"
+		if s.label != "" {
+			label = s.label
+		}
 		completed := map[string]any{
-			"id": map[string]any{"targetCompleted": map[string]any{"label": "//app:scripts", "aspect": aspect}},
+			"id": map[string]any{"targetCompleted": map[string]any{"label": label, "aspect": aspect}},
 			"completed": map[string]any{"success": true, "outputGroup": []map[string]any{
 				{"name": "gavel_submissions", "fileSets": sets},
 				{"name": "other_group", "fileSets": []map[string]any{{"id": "9"}}},

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/runscope"
@@ -349,6 +350,16 @@ func (c *Client) Finalize(ctx context.Context, caseFileID string, report sendtos
 	if report.NewCodeGap {
 		newCodeGap := true
 		body.NewCodeGap = &newCodeGap
+	}
+	if len(report.NotLookedAt) > finalize.MaxNotLookedAt {
+		return sendtoserver.Judgement{}, fmt.Errorf("the run did not look at %d places with accepted findings or violations and the server accepts at most %d: narrow the pattern of the project or take out of the run what Bazel leaves out", len(report.NotLookedAt), finalize.MaxNotLookedAt)
+	}
+	if len(report.NotLookedAt) > 0 {
+		left := make([]gavelapi.NotLookedAt, 0, len(report.NotLookedAt))
+		for _, each := range report.NotLookedAt {
+			left = append(left, gavelapi.NotLookedAt{Source: each.Source, Place: each.Place})
+		}
+		body.NotLookedAt = &left
 	}
 	var failure error
 	for attempt := 0; attempt <= finalizeRetries; attempt++ {

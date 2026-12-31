@@ -48,6 +48,7 @@ type ProjectResult struct {
 	NoCoverageData            bool
 	CoverageLostToFailedTests bool
 	UnanalyzedTools           []string
+	NotLookedAt               []finalize.NotLookedAt
 	ReportedTools             []string
 	ToolFailures              []evidencedto.ToolFailure
 	ArchitectureCollected     bool

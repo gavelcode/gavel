@@ -285,3 +285,23 @@ func TestExecute_ABridgeCutByTheEndOfTheRunStopsTheWorkspaceInsteadOfNotReportin
 	assert.Contains(t, err.Error(), "interrupted")
 	assert.Contains(t, err.Error(), "todo")
 }
+
+func TestABridgeSaysInWhichPackagesItReportedOnceEach(t *testing.T) {
+	files := bridgeDocs(validBridgeDoc, validBridgeDoc, validBridgeDoc)
+	files[0].Package, files[1].Package, files[2].Package = "app/b", "app/a", "app/b"
+	handler := bridgeHandler(&fakeBridgeCollector{files: map[string][]collectevidence.BridgeFile{"todo": files}})
+
+	result := executeBridges(t, handler, bridgeSpec())
+
+	assert.Equal(t, map[string][]string{"todo": {"app/a", "app/b"}}, result.PackagesBySource)
+}
+
+func TestABridgeThatFailedToBeIngestedReportedOnNoTarget(t *testing.T) {
+	files := bridgeDocs(brokenContractDoc)
+	files[0].Package = "app"
+	handler := bridgeHandler(&fakeBridgeCollector{files: map[string][]collectevidence.BridgeFile{"todo": files}})
+
+	result := executeBridges(t, handler, bridgeSpec())
+
+	assert.Empty(t, result.PackagesBySource)
+}

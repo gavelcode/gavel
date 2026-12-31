@@ -132,6 +132,14 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	if req.Body.NewCodeGap != nil {
 		reported.NewCodeGap = *req.Body.NewCodeGap
 	}
+	if req.Body.NotLookedAt != nil {
+		if len(*req.Body.NotLookedAt) > finalize.MaxNotLookedAt {
+			return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(fmt.Sprintf("not_looked_at has %d entries, at most %d are accepted", len(*req.Body.NotLookedAt), finalize.MaxNotLookedAt))}, nil
+		}
+		for _, left := range *req.Body.NotLookedAt {
+			reported.NotLookedAt = append(reported.NotLookedAt, finalize.NotLookedAt{Source: left.Source, Place: left.Place})
+		}
+	}
 	cmd, err := finalize.NewCommand(principal.TenantID, req.Id.String(), reported)
 	if errors.Is(err, finalize.ErrUnknownTests) {
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(outdatedClientMessage)}, nil

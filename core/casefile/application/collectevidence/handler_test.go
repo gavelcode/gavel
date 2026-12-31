@@ -7,6 +7,7 @@ import (
 	"path"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -57,6 +58,7 @@ type fakeArchCollector struct {
 	unreported   []string
 	dependencies []evidencedto.LayerDependency
 	withoutThem  []string
+	packages     map[string][]string
 	err          error
 }
 
@@ -66,7 +68,7 @@ func (f *fakeArchCollector) CollectViolations(_ context.Context, _ string, _ []s
 		found = append(found, *f.evidence)
 	}
 	found = append(found, f.more...)
-	return found, collectevidence.ArchitectureRun{SARIFDocs: f.docs, BuildWarning: f.buildWarning, Unreported: f.unreported, LayerDependencies: f.dependencies, WithoutLayerDependencies: f.withoutThem}, f.err
+	return found, collectevidence.ArchitectureRun{SARIFDocs: f.docs, BuildWarning: f.buildWarning, Unreported: f.unreported, LayerDependencies: f.dependencies, WithoutLayerDependencies: f.withoutThem, Packages: f.packages}, f.err
 }
 
 type fakeSourceCode struct {
@@ -1303,4 +1305,57 @@ func TestExecute_AFailedBuildOfTheCoverageRunAloneIsAHardToolFailureWithItsReaso
 	assert.Equal(t, "the build failed: //core:lib_test: core/lib_test.go:3:14: undefined: Missing", result.BuildWarning)
 	failures := evidencedto.ExtractToolFailures(result.Evidences)
 	assert.Equal(t, []evidencedto.ToolFailure{{Tool: "bazel", Reason: failedBuildReason, Degraded: false, Provenance: "catalog"}}, failures)
+}
+
+func TestExecute_SaysWhichTargetsEachToolReportedOnOnceEach(t *testing.T) {
+	findings := &fakeFindingsCollector{reports: []collectevidence.FindingsReport{
+		{Source: "golangci-lint", Data: []byte(golangciReport), Labels: []string{"//core:a", "//core:b"}},
+		{Source: "golangci-lint", Data: []byte(golangciReport), Labels: []string{"//core:b", "//core:c"}},
+	}}
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
+	require.NoError(t, err)
+
+	result, err := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{}).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"golangci-lint": {"//core:a", "//core:b", "//core:c"}}, result.LabelsBySource)
+}
+
+func TestExecute_SaysInWhichPackagesTheCheckerReportedOnceEach(t *testing.T) {
+	arch := &fakeArchCollector{evidence: &evidencedto.Evidence{Subtype: "architecture", Source: "archtest (go)", Architecture: &evidencedto.Architecture{}}, packages: map[string][]string{"archtest (go)": {"arch/b", "arch/a", "arch/b"}}}
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
+	require.NoError(t, err)
+
+	result, err := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, arch).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"archtest (go)": {"arch/a", "arch/b"}}, result.PackagesBySource)
+}
+
+func TestExecute_ThousandsOfTargetsAreCollectedInReasonableTime(t *testing.T) {
+	labels := make([]string, 0, 40000)
+	for index := range 20000 {
+		labels = append(labels, fmt.Sprintf("//p%d:lib", index), fmt.Sprintf("//p%d:lib", index))
+	}
+	findings := &fakeFindingsCollector{reports: []collectevidence.FindingsReport{{Source: "golangci-lint", Data: []byte(golangciReport), Labels: labels}}}
+	cmd, err := collectevidence.NewCommand("/ws", "//...", "core", "main", []string{"go"}, true)
+	require.NoError(t, err)
+	started := time.Now()
+
+	result, err := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{}).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Len(t, result.LabelsBySource["golangci-lint"], 20000)
+	assert.Less(t, time.Since(started), 2*time.Second)
+}
+
+func TestExecute_WithoutLabelsNoSourceIsSaidToHaveReportedOnAnyTarget(t *testing.T) {
+	findings := &fakeFindingsCollector{reports: []collectevidence.FindingsReport{{Source: "golangci-lint", Data: []byte(golangciReport)}}}
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
+	require.NoError(t, err)
+
+	result, err := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{}).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.LabelsBySource)
 }

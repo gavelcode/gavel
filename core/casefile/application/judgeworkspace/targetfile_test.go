@@ -115,6 +115,10 @@ func (r *ownerResolver) ReadsFile(_ context.Context, _, _, _ string, selection m
 	return !r.unread, r.listErr
 }
 
+func (r *ownerResolver) FilesListedBy(context.Context, string, []string, []string) (map[string]bool, error) {
+	return nil, nil
+}
+
 func (r *ownerResolver) FindOwnerTarget(_ context.Context, _, file string) (string, error) {
 	r.asked = append(r.asked, file)
 	return r.owner, r.err

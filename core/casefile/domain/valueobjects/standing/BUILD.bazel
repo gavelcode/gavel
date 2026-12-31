@@ -11,6 +11,7 @@ go_test(
         "origin_test.go",
         "renaming_test.go",
         "standing_test.go",
+        "unlooked_test.go",
         "violations_test.go",
     ],
     deps = [
@@ -33,6 +34,7 @@ go_library(
         "findings.go",
         "origin.go",
         "standing.go",
+        "unlooked.go",
         "violations.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing",

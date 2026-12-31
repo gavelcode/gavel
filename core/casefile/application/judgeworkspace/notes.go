@@ -24,6 +24,7 @@ const (
 	NoteNoBaselineForFindings     NoteCode = "no_baseline"
 	NoteNoBaselineForArchitecture NoteCode = "no_architecture_baseline"
 	NoteAbsoluteRun               NoteCode = "absolute_run"
+	NoteAcceptedNotLookedAt       NoteCode = "accepted_not_looked_at"
 	NoteNoQualityGate             NoteCode = "no_quality_gate"
 	NoteNotFiled                  NoteCode = "pull_request_not_filed"
 	NoteNotJudged                 NoteCode = storedverdicts.NoteNotJudged
@@ -42,6 +43,7 @@ func AllNoteCodes() []NoteCode {
 		NoteNoBaselineForFindings,
 		NoteNoBaselineForArchitecture,
 		NoteAbsoluteRun,
+		NoteAcceptedNotLookedAt,
 		NoteNoQualityGate,
 		NoteNotFiled,
 		NoteNotJudged,
@@ -230,7 +232,18 @@ func (r ProjectResult) comparisonNotes() []Note {
 	if r.Newness.Findings == AbsoluteRun {
 		notes = append(notes, Note{code: NoteAbsoluteRun, text: "Not compared: absolute run, so nothing counts as new or accepted."})
 	}
-	return notes
+	return append(notes, r.notLookedAtNotes()...)
+}
+
+func (r ProjectResult) notLookedAtNotes() []Note {
+	if len(r.NotLookedAt) == 0 {
+		return nil
+	}
+	places := "places"
+	if len(r.NotLookedAt) == 1 {
+		places = "place"
+	}
+	return []Note{{code: NoteAcceptedNotLookedAt, text: fmt.Sprintf("This run did not look at %d %s with accepted findings or violations, for example %s: what is accepted there stays in the baseline and is not counted as fixed.", len(r.NotLookedAt), places, r.NotLookedAt[0].Place)}}
 }
 
 func (note CoverageNote) text() string {

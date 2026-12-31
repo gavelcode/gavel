@@ -1361,3 +1361,29 @@ components:
           items:
             type: string
           description: Names of the tests that failed; the ruling names them.
+        not_looked_at:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: '#/components/schemas/NotLookedAt'
+          description: >-
+            Places the run did not look at, as the client found out when it
+            asked Bazel: an accepted finding or violation that has the same
+            source and place stays in the baseline and is not called fixed.
+            Omitted by clients that do not say it; the run is then judged as
+            if it had looked at everything it covers.
+
+    NotLookedAt:
+      type: object
+      required: [source, place]
+      properties:
+        source:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: The tool, bridge or architecture check as the baseline names it.
+        place:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: The file of a finding, or the package directory of a violation.

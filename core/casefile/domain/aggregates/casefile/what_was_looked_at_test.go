@@ -165,3 +165,55 @@ func TestObservedSaysTheScopeAndTheSourcesOfTheRun(t *testing.T) {
 	_, scoped = mustNewCaseFile(t).Scope()
 	assert.False(t, scoped)
 }
+
+func TestJudgeResolvesNothingOfWhatTheRunSaysItDidNotLookAt(t *testing.T) {
+	reference := referenceFiled(t, map[string]standing.Origin{
+		"left":  origin(t, "clippy", "backend/left.rs"),
+		"fixed": origin(t, "clippy", "backend/fixed.rs"),
+	}, nil)
+	left := []standing.Origin{origin(t, "clippy", "backend/left.rs")}
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "clippy", testTime, nil), testTime))
+
+	_, compared, err := caseF.Judge(gateOf(t), comparedWith(reference).NotLookingAt(left), testTime)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, compared.Fingerprints().ResolvedCount())
+	found, _ := caseF.Changes()
+	assert.Equal(t, 1, found.ResolvedCount())
+	assert.Equal(t, left, caseF.NotLookedAt())
+	observed, err := caseF.Observed()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"left"}, reference.RatchetedBy(observed).Fingerprints())
+}
+
+func TestWhatTheRunDidNotLookAtIsStillNotLookedAtWhenTheCaseFileIsReconstituted(t *testing.T) {
+	reference := referenceFiled(t, map[string]standing.Origin{"left": origin(t, "clippy", "backend/left.rs")}, nil)
+	left := []standing.Origin{origin(t, "clippy", "backend/left.rs")}
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "clippy", testTime, nil), testTime))
+	_, _, err := caseF.Judge(gateOf(t), comparedWith(reference).NotLookingAt(left), testTime)
+	require.NoError(t, err)
+	judged, _ := caseF.Verdict()
+	found, _ := caseF.Changes()
+
+	stored, err := casefileagg.ReconstituteCaseFile(caseF.ID(), caseF.TenantID(), caseF.ProjectID(), caseF.CommitSHA(), caseF.Branch(), caseF.StartedAt(), caseF.CommitSeenAt(), caseF.Evidences(), &judged, &found, false, 2, casefileagg.NotLookingAt(caseF.NotLookedAt()))
+	require.NoError(t, err)
+
+	observed, err := stored.Observed()
+	require.NoError(t, err)
+	assert.Equal(t, left, stored.NotLookedAt())
+	assert.Equal(t, []string{"left"}, reference.RatchetedBy(observed).Fingerprints())
+}
+
+func TestACaseFileThatWasNotToldWhatWasNotLookedAtLooksAtEverything(t *testing.T) {
+	reference := referenceFiled(t, map[string]standing.Origin{"left": origin(t, "clippy", "backend/left.rs")}, nil)
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "clippy", testTime, nil), testTime))
+
+	_, compared, err := caseF.Judge(gateOf(t), comparedWith(reference), testTime)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, compared.Fingerprints().ResolvedCount())
+	assert.Empty(t, caseF.NotLookedAt())
+}

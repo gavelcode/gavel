@@ -7,6 +7,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
@@ -16,7 +17,18 @@ type Reported struct {
 	FailedTests []string
 	CoverageGap string
 	NewCodeGap  bool
+	NotLookedAt []NotLookedAt
 }
+
+type NotLookedAt struct {
+	Source string
+	Place  string
+}
+
+const (
+	MaxNotLookedAt      = 5000
+	MaxNotLookedAtBytes = 1024
+)
 
 type Command struct {
 	tenantID        tenant.TenantID
@@ -98,7 +110,32 @@ func circumstancesOf(reported Reported) (circumstances.Circumstances, error) {
 	if reported.NewCodeGap {
 		circumstance = circumstance.WithoutNewCodeCoverage(casefilevo.CoverageNewCodeUndetermined)
 	}
-	return circumstance, nil
+	left, err := notLookedAtOf(reported.NotLookedAt)
+	if err != nil {
+		return circumstances.Circumstances{}, err
+	}
+	return circumstance.NotLookingAt(left), nil
+}
+
+func notLookedAtOf(reported []NotLookedAt) ([]standing.Origin, error) {
+	origins := make([]standing.Origin, 0, len(reported))
+	for _, entry := range reported {
+		if strings.TrimSpace(entry.Source) == "" {
+			return nil, fmt.Errorf("%w: not_looked_at needs a source in every entry", ErrInvalidCommand)
+		}
+		if strings.TrimSpace(entry.Place) == "" {
+			return nil, fmt.Errorf("%w: not_looked_at needs a place in every entry", ErrInvalidCommand)
+		}
+		if len(entry.Source) > MaxNotLookedAtBytes || len(entry.Place) > MaxNotLookedAtBytes {
+			return nil, fmt.Errorf("%w: a source or place of not_looked_at has at most %d bytes", ErrInvalidCommand, MaxNotLookedAtBytes)
+		}
+		source, err := evidence.NewSource(entry.Source)
+		if err != nil {
+			return nil, fmt.Errorf("%w: not_looked_at has a source that is not valid: %w", ErrInvalidCommand, err)
+		}
+		origins = append(origins, standing.NewOrigin(source, entry.Place))
+	}
+	return origins, nil
 }
 
 func (c Command) TenantID() tenant.TenantID         { return c.tenantID }

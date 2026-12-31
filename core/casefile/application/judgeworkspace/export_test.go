@@ -6,6 +6,8 @@ type (
 	Preparation = preparation
 	GateSources = gateSources
 	TargetFiles = targetFiles
+	LeftOut     = leftOut
+	LookingFor  = lookingFor
 )
 
 var (

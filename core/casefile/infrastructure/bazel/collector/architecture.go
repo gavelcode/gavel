@@ -10,6 +10,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	coresarif "github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
@@ -108,6 +109,12 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 				violations = append(violations, violation)
 			}
 			run.SARIFDocs = append(run.SARIFDocs, file.Data)
+			if pkg, owned := sourcecode.NewReader().PackageOf(workspace, file.Name); owned {
+				if run.Packages == nil {
+					run.Packages = make(map[string][]string)
+				}
+				run.Packages[source] = append(run.Packages[source], pkg)
+			}
 			dependencies, reported, err := coresarif.ParseLayerDependencies(file.Data)
 			if err != nil {
 				return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("parse archtest SARIF: %w", err)

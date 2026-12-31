@@ -36,6 +36,7 @@ type CaseFile struct {
 	changes      *changes.Changes
 	absolute     bool
 	scope        projectvo.Scope
+	notLookedAt  []standing.Origin
 
 	seenWithheld     bool
 	coverageWithheld bool
@@ -55,6 +56,10 @@ func WithWhatMayBecomeTheBaseline(whatWasSeen, coverage bool) Option {
 
 func LookingAt(scope projectvo.Scope) Option {
 	return func(cf *CaseFile) { cf.scope = scope }
+}
+
+func NotLookingAt(places []standing.Origin) Option {
+	return func(cf *CaseFile) { cf.notLookedAt = append([]standing.Origin(nil), places...) }
 }
 
 func CommitFirstSeenAt(moment time.Time) Option {
@@ -193,6 +198,7 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 		return verdict.Result{}, nil, fmt.Errorf("%w: submit the evidence before finalizing", ErrNothingToJudge)
 	}
 
+	cf.notLookedAt = circumstance.NotLookedAt()
 	held, err := cf.dossier()
 	if err != nil {
 		return verdict.Result{}, nil, fmt.Errorf("group evidence: %w", err)
@@ -362,11 +368,15 @@ func (cf *CaseFile) dossier() (dossier.Dossier, error) {
 	if err != nil {
 		return dossier.Dossier{}, fmt.Errorf("file the submissions of the case file: %w", err)
 	}
-	return made.LookingAt(cf.scope), nil
+	return made.LookingAt(cf.scope).NotLookingAt(cf.notLookedAt), nil
 }
 
 func (cf *CaseFile) Scope() (projectvo.Scope, bool) {
 	return cf.scope, !cf.scope.Pattern().IsZero()
+}
+
+func (cf *CaseFile) NotLookedAt() []standing.Origin {
+	return append([]standing.Origin(nil), cf.notLookedAt...)
 }
 
 func (cf *CaseFile) Evidences() []Evidence {

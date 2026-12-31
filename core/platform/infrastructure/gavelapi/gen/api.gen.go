@@ -630,8 +630,10 @@ type FinalizeCaseFileRequest struct {
 
 	FailedTests *[]string `json:"failed_tests,omitempty"`
 
-	NewCodeGap *bool                        `json:"new_code_gap,omitempty"`
-	Tests      FinalizeCaseFileRequestTests `json:"tests"`
+	NewCodeGap *bool `json:"new_code_gap,omitempty"`
+
+	NotLookedAt *[]NotLookedAt               `json:"not_looked_at,omitempty"`
+	Tests       FinalizeCaseFileRequestTests `json:"tests"`
 }
 
 type FinalizeCaseFileRequestCoverageGap string
@@ -873,6 +875,12 @@ type MinNewCodeCoverageStrategy struct {
 
 type MinPercentageStrategy struct {
 	Min wire.Required[float64] `json:"min"`
+}
+
+type NotLookedAt struct {
+	Place string `json:"place"`
+
+	Source string `json:"source"`
 }
 
 type Pleading struct {

@@ -12,7 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -576,6 +578,50 @@ func TestBaselinePromises(t *testing.T) {
 		require.NotNil(t, another.Newness)
 		assert.Equal(t, 1, another.Newness.NewViolations)
 		assert.Equal(t, 1, another.Newness.AcceptedViolations)
+	})
+
+	t.Run("baseline-21 when one file of the baseline cannot be written none of them changes and the command says why", func(t *testing.T) {
+		ways := map[string]func(t *testing.T, folder string) func(){
+			"the folder cannot be written": func(t *testing.T, folder string) func() {
+				require.NoError(t, os.Chmod(folder, 0o555))
+				return func() { require.NoError(t, os.Chmod(folder, 0o755)) }
+			},
+		}
+		if runtime.GOOS == "darwin" {
+			for _, name := range []string{"findings", "coverage", "coverage.json"} {
+				ways[name+" is locked"] = func(t *testing.T, folder string) func() {
+					path := filepath.Join(folder, name)
+					require.NoError(t, exec.Command("chflags", "uchg", path).Run())
+					return func() { require.NoError(t, exec.Command("chflags", "nouchg", path).Run()) }
+				}
+			}
+		}
+		for name, lock := range ways {
+			t.Run("baseline-21 "+name, func(t *testing.T) {
+				workspace := usableWorkspace(t)
+				open := baselineConfig(t, "baseline21", "baseline21", openFindingsGate)
+				accepted := baselineSavedBy(t, workspace, open, "baseline21", sourceWithOneError)
+				require.Len(t, fingerprintsIn(accepted["findings"]), 1)
+				changedFile(t, workspace, "clean/clean.go", cleanPackageSource)
+
+				unlock := sync.OnceFunc(lock(t, filepath.Join(workspace, ".gavel", "baseline", "baseline21")))
+				t.Cleanup(unlock)
+				refused := baselineJudgeWith(t, workspace, open)
+
+				assert.Equal(t, 1, refused.ExitCode, refused.Stdout)
+				assert.Contains(t, refused.Stderr, "its baseline was not recorded")
+				assert.Contains(t, refused.Stderr, filepath.Join(".gavel", "baseline", "baseline21"))
+				assert.Equal(t, accepted, baselineFilesOf(t, workspace, "baseline21"))
+
+				unlock()
+				written := baselineJudgeWith(t, workspace, open)
+
+				assert.Equal(t, 0, written.ExitCode, "stdout: %s\nstderr: %s", written.Stdout, written.Stderr)
+				after := baselineFilesOf(t, workspace, "baseline21")
+				assert.Empty(t, fingerprintsIn(after["findings"]), "the same run takes the finding out when it can write")
+				assert.Len(t, after, len(accepted), "nothing else is left in the folder: %v", after)
+			})
+		}
 	})
 
 	t.Run("baseline-31 once there is a baseline, a run accepts what a rule of the gate looked at and nothing else", func(t *testing.T) {

@@ -250,6 +250,9 @@
 
 ### CLI
 
+- **Fixed: the files of a baseline change together or not at all.** When one of
+  them could not be replaced, the ones before it were already new while the
+  command said that the baseline was not recorded; they are put back.
 - **Fixed: after a `gavel judge` that did not finish, `gavel report` publishes
   nothing.** Before it reads anything, a `gavel judge` that would store a
   verdict leaves a mark in `.gavel/results/` for each project it judges (or one

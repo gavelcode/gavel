@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -164,7 +165,7 @@ func writeFiles(workspace, projectName string, toWrite standing.Standing) error 
 	if err := os.MkdirAll(dir, dirPermission); err != nil {
 		return fmt.Errorf("create baseline directory: %w", err)
 	}
-	return replaceFiles(dir, planned)
+	return replaceFiles(dir, planned, os.Rename)
 }
 
 func plannedFilesOf(toWrite standing.Standing) ([]plannedFile, error) {
@@ -228,7 +229,65 @@ func staleStagedFiles(dir string, planned []plannedFile) ([]string, error) {
 	return stale, nil
 }
 
-func replaceFiles(dir string, planned []plannedFile) error {
+func filesNow(dir string, planned []plannedFile) ([]plannedFile, error) {
+	held := make([]plannedFile, 0, len(planned))
+	for _, file := range planned {
+		path := filepath.Join(dir, file.name)
+		if info, err := os.Lstat(path); err == nil && info.IsDir() {
+			return nil, fmt.Errorf("replace %s: it is a directory", path)
+		}
+		content, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			held = append(held, absentFile(file.name))
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("keep %s as it was: %w", path, err)
+		}
+		held = append(held, writtenFile(file.name, content))
+	}
+	return held, nil
+}
+
+type stagedFiles struct {
+	dir         string
+	files       []plannedFile
+	temporaries map[string]string
+}
+
+func stageAll(dir string, files []plannedFile) (stagedFiles, error) {
+	staged := stagedFiles{dir: dir, files: files, temporaries: make(map[string]string, len(files))}
+	for _, file := range files {
+		if !file.present {
+			continue
+		}
+		temporary, err := stageFile(dir, file)
+		if err != nil {
+			return stagedFiles{}, errors.Join(err, staged.discard())
+		}
+		staged.temporaries[file.name] = temporary
+	}
+	return staged, nil
+}
+
+func (staged stagedFiles) discard() error {
+	return removeAll(slices.Collect(maps.Values(staged.temporaries)))
+}
+
+func (staged stagedFiles) put(index int, rename func(from, to string) error) error {
+	file := staged.files[index]
+	target := filepath.Join(staged.dir, file.name)
+	if !file.present {
+		return removeIfExists(target)
+	}
+	if err := rename(staged.temporaries[file.name], target); err != nil {
+		return fmt.Errorf("replace %s: %w", target, err)
+	}
+	delete(staged.temporaries, file.name)
+	return nil
+}
+
+func replaceFiles(dir string, planned []plannedFile, rename func(from, to string) error) error {
 	stale, err := staleStagedFiles(dir, planned)
 	if err != nil {
 		return err
@@ -236,41 +295,34 @@ func replaceFiles(dir string, planned []plannedFile) error {
 	if err := removeAll(stale); err != nil {
 		return err
 	}
-	staged := make(map[string]string, len(planned))
-	abandon := func(cause error) error {
-		leftovers := make([]string, 0, len(staged))
-		for _, temporary := range staged {
-			leftovers = append(leftovers, temporary)
-		}
-		return errors.Join(cause, removeAll(leftovers))
+	held, err := filesNow(dir, planned)
+	if err != nil {
+		return err
 	}
-	for _, file := range planned {
-		if info, err := os.Lstat(filepath.Join(dir, file.name)); err == nil && info.IsDir() {
-			return abandon(fmt.Errorf("replace %s: it is a directory", filepath.Join(dir, file.name)))
-		}
-		if !file.present {
-			continue
-		}
-		temporary, err := stageFile(dir, file)
-		if err != nil {
-			return abandon(err)
-		}
-		staged[file.name] = temporary
+	written, err := stageAll(dir, planned)
+	if err != nil {
+		return err
 	}
-	for _, file := range planned {
-		target := filepath.Join(dir, file.name)
-		if !file.present {
-			if err := removeIfExists(target); err != nil {
-				return abandon(err)
-			}
-			continue
-		}
-		if err := os.Rename(staged[file.name], target); err != nil {
-			return abandon(fmt.Errorf("replace %s: %w", target, err))
-		}
-		delete(staged, file.name)
+	kept, err := stageAll(dir, held)
+	if err != nil {
+		return errors.Join(err, written.discard())
 	}
-	return nil
+	for index := range planned {
+		if err := written.put(index, rename); err != nil {
+			return errors.Join(err, kept.putBack(index, rename), written.discard(), kept.discard())
+		}
+	}
+	return kept.discard()
+}
+
+func (staged stagedFiles) putBack(replaced int, rename func(from, to string) error) error {
+	var failed error
+	for index := range replaced {
+		if err := staged.put(index, rename); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("put it back as it was: %w", err))
+		}
+	}
+	return failed
 }
 
 func removeAll(paths []string) error {

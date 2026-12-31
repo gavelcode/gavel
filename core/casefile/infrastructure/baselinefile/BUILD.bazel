@@ -5,10 +5,11 @@ go_test(
     srcs = [
         "links_test.go",
         "origins_test.go",
+        "replacing_internal_test.go",
         "repository_test.go",
     ],
+    embed = [":baselinefile"],
     deps = [
-        ":baselinefile",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/baseline",
         "//core/casefile/domain/valueobjects",

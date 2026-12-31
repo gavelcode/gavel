@@ -1069,6 +1069,46 @@ func TestJudgePromisesOnAFileThatAToolCannotRead(t *testing.T) {
 		path := filepath.Join(workspace, relative)
 		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 	}
+	t.Run("judge-05 when a tool analysed only part of the project the answer says that the analysis is incomplete", func(t *testing.T) {
+		dir := filepath.Join(workspace, ".gavel-e2e-configs")
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		config := filepath.Join(dir, "judge05.yaml")
+		require.NoError(t, os.WriteFile(config, []byte(declaration("    - name: judge05\n"+pythonRuffGate)), 0o644))
+		judged := func(t *testing.T) (judgePromiseProject, gavelResult) {
+			t.Helper()
+			text := judge31Run(t, workspace, "judge", config, "--no-baseline-update")
+			answer, _ := judge31Answer(t, workspace, "judge", config, "--no-baseline-update")
+			return answer, text
+		}
+		unread := map[string]string{
+			"in another encoding, which Python accepts": "# -*- coding: latin-1 -*-\n\"\"\"Module b.\"\"\"\n\nNAME = \"caf\xe9\"\n",
+			"with a syntax error":                       pythonSyntaxError,
+		}
+
+		whole, wholeText := judged(t)
+		assert.False(t, whole.AnalysisIncomplete)
+		assert.Equal(t, "pass", whole.Verdict)
+		assert.Equal(t, 0, wholeText.ExitCode, "stdout: %s\nstderr: %s", wholeText.Stdout, wholeText.Stderr)
+		assert.Contains(t, wholeText.Stdout, "PASS")
+		assert.NotContains(t, wholeText.Stdout, "incomplete")
+
+		for name, content := range unread {
+			t.Run("judge-05 a file "+name, func(t *testing.T) {
+				write(t, "extra/b.py", content)
+				t.Cleanup(func() { write(t, "extra/b.py", pythonSecondFile) })
+
+				partial, partialText := judged(t)
+
+				assert.True(t, partial.AnalysisIncomplete)
+				assert.Equal(t, "fail", partial.Verdict)
+				assert.Contains(t, partial.ruling("tool_execution").Detail, "extra/b.py")
+				assert.Equal(t, 1, partialText.ExitCode)
+				assert.Contains(t, partialText.Stdout, "incomplete")
+				assert.Contains(t, partialText.Stdout, "extra/b.py")
+			})
+		}
+	})
+
 	t.Run("judge-31 a tool that could not read a file of the project", func(t *testing.T) {
 		judge31Scene{
 			name:      "python",

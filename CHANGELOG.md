@@ -16,6 +16,12 @@
   `--commit` and `--branch` asks git too: where there is no repository, or git is
   not installed, it is judged as before, and where git refuses to read the
   repository (a container with another owner) it stops with what git said.
+- **`gavel_tools` 0.14.0: the code written directly in a `go_binary` is
+  analysed.** golangci-lint, archtest and dddcheck looked only at the libraries,
+  and the files that a binary lists in its own `srcs` were skipped without a
+  word when the project had another target to look at. A project with such code
+  may see findings that it did not see. One whose binary uses cgo no longer
+  passes with golangci-lint, that cannot read it, as with a cgo library.
 - **`gavel_tools` 0.13.0: `ruff` says when it could not read a file.** It reads
   only UTF-8 and lints nothing of a file in another encoding, also when Python
   accepts it because it declares its encoding; the run passed as complete. It

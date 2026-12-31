@@ -56,7 +56,7 @@ func TestVerifyStructure_WithoutTheGavelToolsDependency(t *testing.T) {
 func TestVerifyStructure_AnotherGavelToolsVersionIsValid(t *testing.T) {
 	root := installedWorkspace(t, consumerModule, "go")
 	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
-	write(t, root, "MODULE.bazel", strings.ReplaceAll(module, `version = "0.13.0"`, `version = "0.1.2"`))
+	write(t, root, "MODULE.bazel", strings.ReplaceAll(module, `version = "0.14.0"`, `version = "0.1.2"`))
 
 	assert.Empty(t, verify(t, root, allOf("go")))
 }
@@ -145,7 +145,7 @@ func TestVerifyStructure_ALanguageAddedToTheToolingNeedsItsModule(t *testing.T) 
 func TestVerifyStructure_ATooModuleMayBeDeclaredInTheRootModule(t *testing.T) {
 	root := installedWorkspace(t, consumerModule, "go")
 	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
-	write(t, root, "MODULE.bazel", module+`bazel_dep(name = "gavel_tools_python", version = "0.13.0")`+"\n")
+	write(t, root, "MODULE.bazel", module+`bazel_dep(name = "gavel_tools_python", version = "0.14.0")`+"\n")
 
 	assert.Empty(t, verify(t, root, allOf("go", "python")))
 }
@@ -247,7 +247,7 @@ func TestVerifyStructure_AModuleFileThatCannotBeReadIsReportedNotTakenForUndecla
 func TestVerifyStructure_AModuleDeclaredInTwoFilesNamesBothFiles(t *testing.T) {
 	root := installedWorkspace(t, consumerModule, "go")
 	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
-	write(t, root, "MODULE.bazel", module+`bazel_dep(name = "gavel_tools_go", version = "0.13.0")`+"\n")
+	write(t, root, "MODULE.bazel", module+`bazel_dep(name = "gavel_tools_go", version = "0.14.0")`+"\n")
 
 	issues := verify(t, root, allOf("go"))
 
@@ -294,7 +294,7 @@ func TestVerifyByHand_AModuleDeclaredInTwoFilesOfThePersonSaysWhichLineOfWhichFi
 func TestVerifyByHand_AModuleThatInitRepairsIsNotListed(t *testing.T) {
 	root := installedWorkspace(t, consumerModule, "go")
 	module := readRaw(t, filepath.Join(root, "MODULE.bazel"))
-	write(t, root, "MODULE.bazel", module+`bazel_dep(name = "gavel_tools_go", version = "0.13.0")`+"\n")
+	write(t, root, "MODULE.bazel", module+`bazel_dep(name = "gavel_tools_go", version = "0.14.0")`+"\n")
 
 	assert.Empty(t, verifyByHand(t, root))
 	assert.NotEmpty(t, verify(t, root, allOf("go")))
@@ -343,7 +343,7 @@ func TestVerifyByHand_AGavelModuleDeclaredByHandAtAnotherVersionIsAnIssueAndInit
 	assert.Contains(t, issues[0], `bazel_dep(name = "gavel_tools_go")`)
 	assert.Contains(t, issues[0], "0.8.0")
 	assert.Contains(t, issues[0], "MODULE.bazel")
-	assert.Contains(t, issues[0], "gavel_tools is at 0.13.0")
+	assert.Contains(t, issues[0], "gavel_tools is at 0.14.0")
 	assert.Contains(t, readRaw(t, filepath.Join(root, "MODULE.bazel")), `bazel_dep(name = "gavel_tools_go", version = "0.8.0")`)
 }
 
@@ -359,7 +359,7 @@ func TestModulesAtAnotherVersion_ListsWhatIsDeclaredByHandAtAnotherVersionThanTh
 }
 
 func TestVerifyByHand_GavelModulesAtTheSameVersionAreNotAnIssue(t *testing.T) {
-	root := setupWorkspace(t, consumerModule+`bazel_dep(name = "gavel_tools_go", version = "0.13.0")`+"\n")
+	root := setupWorkspace(t, consumerModule+`bazel_dep(name = "gavel_tools_go", version = "0.14.0")`+"\n")
 	_, err := installer.NewInstaller().Install(root, allOf("go"))
 	require.NoError(t, err)
 

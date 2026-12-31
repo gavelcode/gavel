@@ -10,6 +10,7 @@ type ProjectGate struct {
 	ProjectName string
 	From        string
 	Rules       int
+	Refused     string
 }
 
 type Result struct {

@@ -31,6 +31,10 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 		}
 	}
 
+	if refusal, refused := current.refused[project.Name]; refused {
+		return ProjectResult{}, NotJudgedError{Project: project.Name, Reason: refusal}
+	}
+
 	compared := branchToCompareWith(current.comparedBranches[project.Name], project.DefaultBranch)
 	collectCmd, err := collectevidence.NewCommand(cmd.workspace, project.TargetPattern, project.Name, compared, project.Languages, cmd.findingsOnly, options...)
 	if err != nil {

@@ -79,6 +79,7 @@ type run struct {
 	comparedBranches map[string]string
 	startedAt        time.Time
 	drafts           gateSources
+	refused          map[string]string
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command, progress Progress) (Result, error) {
@@ -287,14 +288,33 @@ func (h *Handler) prepare(ctx context.Context, current *run, progress Progress) 
 	if err != nil {
 		return err
 	}
-	prepared, err := current.preparation.PrepareBaselines(ctx, view.TenantID, view.Projects, view.ServerURL, cmd.absolute)
-	if err != nil {
-		return err
+	current.refused = make(map[string]string)
+	var asked []declaredworkspace.Project
+	for _, project := range view.Projects {
+		if refusal := current.drafts[project.Name].Refused; refusal != "" {
+			current.refused[project.Name] = refusal
+			continue
+		}
+		asked = append(asked, project)
+	}
+	prepared := preparebaseline.Result{}
+	if len(asked) > 0 {
+		prepared, err = current.preparation.PrepareBaselines(ctx, view.TenantID, asked, view.ServerURL, cmd.absolute)
+		if err != nil {
+			return err
+		}
 	}
 	current.comparedBranches = make(map[string]string, len(prepared.Baselines))
+	var readable []preparebaseline.ProjectBaseline
 	for _, baseline := range prepared.Baselines {
+		if baseline.Refused != "" {
+			current.refused[baseline.ProjectName] = baseline.Refused
+			continue
+		}
 		current.comparedBranches[baseline.ProjectName] = baseline.Branch
+		readable = append(readable, baseline)
 	}
+	prepared.Baselines = readable
 	if err := progress.BaselinesPrepared(preparedBaselinesOf(prepared)); err != nil {
 		return asItIs(err)
 	}

@@ -9,6 +9,7 @@ type ProjectBaseline struct {
 	HasPrevious      bool
 	Source           string
 	Branch           string
+	Refused          string
 }
 
 type Result struct {

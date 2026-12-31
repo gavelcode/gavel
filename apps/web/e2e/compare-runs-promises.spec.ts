@@ -9,6 +9,7 @@ import {
   hex,
   hoursAgo,
   problem,
+  provisionOrganization,
   recordRun,
   signInAsAdmin,
   unique,
@@ -43,7 +44,13 @@ const key = {
   big: unique("cmp-big"),
   cover: unique("cmp-cover"),
   twin: unique("cmp-twin"),
+  gone: unique("cmp-gone"),
+  blind: unique("cmp-blind"),
+  partial: unique("cmp-partial"),
+  scopes: unique("cmp-scopes"),
+  other: unique("cmp-other"),
 };
+const UNKNOWN_SCOPE = "Not known what it looked at";
 
 test.beforeAll(async ({ playwright, baseURL }) => {
   const admin = await adminContext(playwright, baseURL);
@@ -68,6 +75,42 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   const twin = await createProject(admin, key.twin);
   ids.twinOne = await recordRun(admin, twin, { sha: hex(7), at: hoursAgo(5), findings: [asFinding(seen("pay/one.go", 5, "same rule"))] });
   ids.twinTwo = await recordRun(admin, twin, { sha: hex(8), at: hoursAgo(4), findings: [asFinding(seen("pay/two.go", 5, "same rule"))] });
+
+  const gone = await createProject(admin, key.gone);
+  ids.replaced = await recordRun(admin, gone, { sha: hex(9), at: hoursAgo(6), findings: [asFinding(A)] });
+  ids.replacing = await recordRun(admin, gone, { sha: hex(9), at: hoursAgo(5), findings: [asFinding(A)] });
+
+  const blind = await createProject(admin, key.blind);
+  ids.blind = await recordRun(admin, blind, { sha: hex(10), at: hoursAgo(4), coverage: coverageOf(90, 100), failures: null });
+
+  const partial = await createProject(admin, key.partial);
+  ids.partial = await recordRun(admin, partial, {
+    sha: hex(11),
+    at: hoursAgo(3),
+    findings: [asFinding(B)],
+    coverage: coverageOf(95, 100),
+    failures: [{ tool: "semgrep", reason: "exit status 2: out of memory", degraded: true }],
+  });
+  ids.partialOpen = await recordRun(admin, partial, { sha: hex(12), at: hoursAgo(2), findings: [asFinding(B)], open: true });
+
+  const scopes = await createProject(admin, key.scopes);
+  ids.wide = await recordRun(admin, scopes, { sha: hex(13), at: hoursAgo(5), findings: [asFinding(A)], scope: { pattern: "//app/..." } });
+  ids.narrow = await recordRun(admin, scopes, {
+    sha: hex(14),
+    at: hoursAgo(4),
+    findings: [asFinding(A)],
+    scope: { pattern: "//app/api/...", excludes: ["//app/api/gen/..."] },
+  });
+  ids.narrowTwin = await recordRun(admin, scopes, {
+    sha: hex(15),
+    at: hoursAgo(3),
+    findings: [asFinding(A)],
+    scope: { pattern: "//app/api/...", excludes: ["//app/api/gen/..."] },
+  });
+  ids.unscoped = await recordRun(admin, scopes, { sha: hex(16), at: hoursAgo(2), findings: [asFinding(A)] });
+
+  const other = await createProject(admin, key.other);
+  ids.otherProject = await recordRun(admin, other, { sha: hex(17), at: hoursAgo(2), findings: [asFinding(C)] });
   await admin.dispose();
 });
 
@@ -214,4 +257,177 @@ test("compare-runs-16 while the findings are arriving the page says that it is l
   await expect(total(page, "In both")).toHaveText("1");
   await expect(total(page, "Only in the base run")).toHaveText("1");
   await expect(page.getByText("Loading...")).toHaveCount(0);
+});
+
+const head = (page: Page, side: "base" | "compare") => page.getByTestId(`compare-run-${side}`);
+
+async function openHeads(page: Page, base: string, compared: string) {
+  await page.goto(diffUrl(base, compared));
+  await expect(head(page, "base")).toBeVisible();
+  await expect(head(page, "compare")).toBeVisible();
+}
+
+test("compare-runs-06 a run that is no longer there is named and nothing is counted for it", async ({ page }) => {
+  const gone = await page.request.get(`/api/v1/casefiles/${ids.replaced}`);
+  expect(gone.status()).toBe(404);
+  expect((await page.request.get(`/api/v1/casefiles/${ids.replacing}`)).status()).toBe(200);
+
+  await page.goto(diffUrl(ids.base, ids.replaced));
+  const missing = page.getByTestId("compare-run-missing");
+  await expect(missing).toHaveCount(1);
+  await expect(missing).toContainText(`#${ids.replaced.slice(0, 8)}`);
+  await expect(missing).toContainText("compare run");
+  await expect(missing).toContainText("no longer there");
+  await expect(page.getByText(`#${ids.base.slice(0, 8)}`)).toHaveCount(0);
+  for (const said of ["Only in the base run", "Only in the compare run", "In both", "Could not load", "Try again"]) {
+    await expect(page.getByText(said)).toHaveCount(0);
+  }
+  await expect(page.getByText(/No findings/)).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText(/\b0\b/);
+
+  await page.goto(diffUrl(ids.replaced, ids.compared));
+  await expect(page.getByTestId("compare-run-missing")).toContainText(`#${ids.replaced.slice(0, 8)}`);
+  await expect(page.getByTestId("compare-run-missing")).toContainText("base run");
+
+  await page.goto(diffUrl(ids.replaced, ids.replaced.replace(/^./, "f")));
+  await expect(page.getByTestId("compare-run-missing")).toHaveCount(2);
+
+  await openDiff(page, ids.replacing, ids.compared);
+  await expect(page.getByTestId("compare-run-missing")).toHaveCount(0);
+});
+
+test("compare-runs-06 a failure that is not a 404 keeps the error with Try again, for the run itself and for its findings", async ({ page }) => {
+  let failing = true;
+  await page.route(new RegExp(`/api/v1/casefiles/${ids.compared}$`), async (route) => {
+    if (failing) return route.fulfill(problem(500, "database is away"));
+    return route.continue();
+  });
+  await page.goto(diffUrl(ids.base, ids.compared));
+  await expect(page.getByText("Could not load the findings to compare")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByTestId("compare-run-missing")).toHaveCount(0);
+  await expect(page.getByText("no longer there")).toHaveCount(0);
+  failing = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(total(page, "In both")).toHaveText("1");
+});
+
+test("compare-runs-12 a run of another organization is the same page as one that is not there, and none of it is shown", async ({ page, playwright, baseURL }) => {
+  const other = await provisionOrganization(playwright, baseURL, "cmp12");
+  const foreignKey = unique("cmp12-foreign");
+  const foreignProject = await createProject(other, foreignKey);
+  const foreignFinding = seen("secret/ledger.go", 99, "secret finding of another organization");
+  const foreign = await recordRun(other, foreignProject, { sha: hex(9912), at: hoursAgo(2), findings: [asFinding(foreignFinding)] });
+  await other.dispose();
+
+  const asSeen = async (target: string) => {
+    await page.goto(diffUrl(ids.base, target));
+    await expect(page.getByTestId("compare-run-missing")).toBeVisible();
+    return (await page.locator("main").innerText()).replaceAll(target.slice(0, 8), "<id>");
+  };
+  const foreignPage = await asSeen(foreign);
+  const madeUp = await asSeen("00000000-0000-4000-8000-000000000012");
+  expect(foreignPage).toBe(madeUp);
+  expect(foreignPage).toContain("no longer there");
+  const body = await page.locator("body").innerText();
+  for (const secret of [foreignKey, foreignFinding.message, foreignFinding.file, hex(9912).slice(0, 7)]) {
+    expect(body).not.toContain(secret);
+  }
+  await expect(page.getByText("Only in the base run")).toHaveCount(0);
+
+  await page.goto(diffUrl(foreign, ids.base));
+  await expect(page.getByTestId("compare-run-missing")).toContainText("base run");
+  expect(await page.locator("body").innerText()).not.toContain(foreignFinding.message);
+});
+
+test("compare-runs-07 a run where nobody looked for findings is not compared as one with none", async ({ page }) => {
+  const blind = (await get(page.request, `/casefiles/${ids.blind}`)) as { total_findings: number | null };
+  expect(blind.total_findings).toBeNull();
+  const seenRun = (await get(page.request, `/casefiles/${ids.base}`)) as { total_findings: number | null };
+  expect(seenRun.total_findings).toBe(2);
+
+  await openHeads(page, ids.base, ids.blind);
+  await expect(page.getByTestId("compare-run-unmeasured")).toHaveCount(1);
+  await expect(page.getByTestId("compare-run-unmeasured")).toContainText("Nobody looked for findings in the compare run");
+  for (const said of ["Only in the base run", "Only in the compare run", "In both", "No findings only in", "No findings in both"]) {
+    await expect(page.getByText(said)).toHaveCount(0);
+  }
+  await expect(page.getByText(A.message)).toHaveCount(0);
+
+  await openHeads(page, ids.blind, ids.base);
+  await expect(page.getByTestId("compare-run-unmeasured")).toContainText("Nobody looked for findings in the base run");
+  await expect(page.getByText("Only in the compare run")).toHaveCount(0);
+
+  await openHeads(page, ids.blind, ids.blind);
+  await expect(page.getByTestId("compare-run-unmeasured")).toHaveCount(2);
+
+  await openDiff(page, ids.base, ids.compared);
+  await expect(page.getByTestId("compare-run-unmeasured")).toHaveCount(0);
+});
+
+test("compare-runs-08 a run that analysed only part is warned next to that run and the complete one is not", async ({ page }) => {
+  await openHeads(page, ids.base, ids.partial);
+  await expect(head(page, "compare")).toContainText("Incomplete");
+  await expect(head(page, "compare")).toContainText("may be not seen");
+  await expect(head(page, "compare")).toContainText("semgrep");
+  await expect(head(page, "base")).not.toContainText("Incomplete");
+  await expect(head(page, "base")).not.toContainText("may be not seen");
+
+  await openHeads(page, ids.partial, ids.base);
+  await expect(head(page, "base")).toContainText("may be not seen");
+  await expect(head(page, "compare")).not.toContainText("may be not seen");
+
+  await openHeads(page, ids.base, ids.compared);
+  await expect(page.getByText("may be not seen")).toHaveCount(0);
+});
+
+test("compare-runs-09 two runs of different parts say what each looked at, the same part is said once and no part is not known", async ({ page }) => {
+  await openHeads(page, ids.wide, ids.narrow);
+  await expect(head(page, "base")).toContainText("//app/...");
+  await expect(head(page, "base")).not.toContainText("//app/api/...");
+  await expect(head(page, "compare")).toContainText("//app/api/...");
+  await expect(head(page, "compare")).toContainText("excluding //app/api/gen/...");
+
+  await openHeads(page, ids.narrow, ids.narrowTwin);
+  await expect(page.getByText("//app/api/...", { exact: true })).toHaveCount(1);
+  await expect(page.getByTestId("compare-same-scope")).toContainText("Both looked at");
+
+  await openHeads(page, ids.wide, ids.unscoped);
+  await expect(head(page, "base")).toContainText("//app/...");
+  await expect(head(page, "compare")).toContainText(UNKNOWN_SCOPE);
+  await expect(head(page, "compare")).not.toContainText("//");
+
+  await openHeads(page, ids.unscoped, ids.unscoped);
+  await expect(page.getByText(UNKNOWN_SCOPE)).toHaveCount(1);
+  await expect(page.locator("main")).not.toContainText("//...");
+});
+
+test("compare-runs-10 a run without a verdict yet says that it is not finished, next to that run", async ({ page }) => {
+  await openHeads(page, ids.partial, ids.partialOpen);
+  await expect(head(page, "compare")).toContainText("Not finished");
+  await expect(head(page, "base")).not.toContainText("Not finished");
+
+  await openHeads(page, ids.partialOpen, ids.partial);
+  await expect(head(page, "base")).toContainText("Not finished");
+  await expect(head(page, "compare")).not.toContainText("Not finished");
+
+  await openHeads(page, ids.base, ids.compared);
+  await expect(page.getByText("Not finished")).toHaveCount(0);
+});
+
+test("compare-runs-14 the head says the project, the commit and the branch of each run, and when the projects differ", async ({ page }) => {
+  await openHeads(page, ids.base, ids.compared);
+  await expect(head(page, "base")).toContainText(key.scene);
+  await expect(head(page, "base")).toContainText(hex(1).slice(0, 7));
+  await expect(head(page, "base")).toContainText("main");
+  await expect(head(page, "compare")).toContainText(key.scene);
+  await expect(head(page, "compare")).toContainText(hex(2).slice(0, 7));
+  await expect(head(page, "compare")).toContainText("feature/other");
+  await expect(page.getByTestId("compare-different-projects")).toHaveCount(0);
+
+  await openHeads(page, ids.base, ids.otherProject);
+  await expect(head(page, "base")).toContainText(key.scene);
+  await expect(head(page, "compare")).toContainText(key.other);
+  await expect(page.getByTestId("compare-different-projects")).toContainText(key.scene);
+  await expect(page.getByTestId("compare-different-projects")).toContainText(key.other);
 });

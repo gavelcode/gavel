@@ -1,12 +1,17 @@
 import { projectPath } from "@/entities/project/path";
 import { useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import type { Finding, FindingFilters, Severity as SeverityType } from "@/entities/finding/model";
 import * as findingApi from "@/entities/finding/api";
 import { placeOf, placeWithLineOf } from "@/entities/finding/place";
 import { findingPath, sameFinding } from "@/entities/finding/path";
 import { findingStatusText } from "@/entities/finding/status-text";
+import type { GavelspaceDetail } from "@/entities/gavelspace/model";
+import { FINDINGS_NOT_MEASURED } from "@/entities/casefile/unseen";
+import { findingsFigureOf, unseenNotesOf } from "@/entities/project/findings-text";
+import { useProjectFigures } from "@/entities/project/use-project-figures";
 import { Badge } from "@/shared/ui/badge";
+import { LoadErrorInline } from "@/shared/ui/load-error";
 import { Severity } from "@/shared/ui/severity";
 import { Card } from "@/shared/ui/card";
 import { EmptyState } from "@/shared/ui/empty-state";
@@ -100,8 +105,31 @@ function IssueDetail({ finding }: { finding: Finding }) {
   );
 }
 
+function UnseenNotes({ figures }: { figures: ReturnType<typeof useProjectFigures> }) {
+  if (figures.isError) {
+    return (
+      <div className="mt-2">
+        <LoadErrorInline what="figures of the projects" error={figures.error} onRetry={figures.refetch} />
+      </div>
+    );
+  }
+  const notes = unseenNotesOf(findingsFigureOf(figures.projects));
+  if (!notes.notMeasured && !notes.notAnalysed) return null;
+  return (
+    <div data-testid="findings-unseen" className="mt-2 flex flex-col gap-0.5 text-xs text-warning">
+      {notes.notMeasured && <span className="break-words">{notes.notMeasured}</span>}
+      {notes.notAnalysed && <span className="break-words">{notes.notAnalysed}</span>}
+    </div>
+  );
+}
+
 export function FindingsTab() {
   const { name } = useParams<{ name: string }>();
+  const { gavelspace } = useOutletContext<{ gavelspace: GavelspaceDetail }>();
+  const figures = useProjectFigures(gavelspace);
+  const figure = findingsFigureOf(figures.projects);
+  const nothingMeasured = !figures.isLoading && !figures.isError && figures.projects.length > 0 && figure.total === null;
+  const nothingAnalysed = nothingMeasured && figure.notAnalysed.length === figures.projects.length;
   const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
@@ -152,6 +180,23 @@ export function FindingsTab() {
   }
 
   const hasFilters = !!(filters.severity || filters.tool || filters.filePath);
+  const countText =
+    failed || (nothingAnalysed && findings.length === 0)
+      ? "– findings"
+      : nothingMeasured && findings.length === 0
+        ? FINDINGS_NOT_MEASURED
+        : `${findings.length}${hasMore ? "+" : ""} findings${figure.notMeasured.length > 0 ? ` · ${figure.notMeasured.length} not measured` : ""}`;
+  const emptyTitle = figures.isError && !hasFilters
+    ? "No findings to list"
+    : hasFilters
+    ? "No finding matches this filter"
+    : nothingAnalysed
+      ? "Not analysed yet"
+      : nothingMeasured
+        ? FINDINGS_NOT_MEASURED
+        : figure.notMeasured.length + figure.notAnalysed.length > 0
+          ? "No findings in the projects that were measured"
+          : "No findings";
 
   return (
     <div data-testid="gs-tab-findings" className="flex flex-col md:flex-row md:h-[calc(100vh-220px)]">
@@ -187,18 +232,19 @@ export function FindingsTab() {
             }
           />
           <div className="text-xs text-muted-foreground" data-testid="finding-count">
-            {failed ? "–" : `${findings.length}${hasMore ? "+" : ""}`} findings
+            {countText}
           </div>
+          <UnseenNotes figures={figures} />
         </div>
         <div className="flex-1 overflow-auto">
           <LoadGate
             what="findings"
-            loading={isLoading}
+            loading={isLoading || (findings.length === 0 && figures.isLoading)}
             error={error}
             stale={stale}
             onRetry={reload}
             isEmpty={findings.length === 0}
-            empty={<EmptyState title={hasFilters ? "No finding matches this filter" : "No findings"} />}
+            empty={<EmptyState title={emptyTitle} />}
           >
             {findings.map((finding) => (
               <IssueRow

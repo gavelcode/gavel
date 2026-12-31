@@ -55,8 +55,8 @@ export function GavelspaceDetailPage() {
       <TopBar crumbs={["Gavelspaces", data.name]} />
       <div className="flex-1 overflow-auto">
         <div className="px-6 pt-6">
-          <div className="mb-4 flex items-center gap-3">
-            <h2 className="text-lg font-semibold">{data.name}</h2>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <h2 className="text-lg font-semibold break-all">{data.name}</h2>
             <Badge tone="neutral">
               {data.projects.length} {data.projects.length === 1 ? "project" : "projects"}
             </Badge>
@@ -86,7 +86,7 @@ export function GavelspaceDetailPage() {
             </div>
           )}
 
-          <nav aria-label="Gavelspace sections" className="flex gap-1 border-b border-border">
+          <nav aria-label="Gavelspace sections" className="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-border">
             {tabs.map((tab) => (
               <NavLink
                 key={tab.label}

@@ -7,6 +7,8 @@ import * as casefileApi from "@/entities/casefile/api";
 import { useCaseFileFindings } from "@/entities/finding/use-casefile-findings";
 import { CaseFileSummaryCards } from "@/entities/casefile/ui/casefile-summary-cards";
 import { RulingsCard } from "@/entities/casefile/ui/rulings-card";
+import { RunScopeText } from "@/entities/casefile/ui/run-scope";
+import { isIncomplete } from "@/entities/casefile/unseen";
 import { AbsoluteBadge } from "@/entities/casefile/ui/absolute-badge";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { FindingsTable } from "@/entities/finding/ui/findings-table";
@@ -89,7 +91,7 @@ export function CaseFileDetailPage() {
         <Link to={backLink.to} aria-label={backLink.label} className="text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-5 w-5" />
         </Link>
-        {caseFile && <VerdictBadge outcome={caseFile.verdictOutcome} judgedByGate={caseFile.judgedByGate} incomplete={caseFile.rulings.some((ruling) => ruling.state === "incomplete")} />}
+        {caseFile && <VerdictBadge outcome={caseFile.verdictOutcome} judgedByGate={caseFile.judgedByGate} incomplete={isIncomplete(caseFile)} />}
         {caseFile && <AbsoluteBadge absolute={caseFile.absolute} />}
       </div>
 
@@ -114,15 +116,10 @@ export function CaseFileDetailPage() {
             <GitBranch className="h-4 w-4" />
             {caseFile.branch}
           </span>
-          {caseFile.scope && (
-            <span className="inline-flex items-center gap-1.5" title="What the run looked at">
-              <Target className="h-4 w-4" />
-              <code className="text-xs">{caseFile.scope.pattern}</code>
-              {caseFile.scope.excludes.length > 0 && (
-                <span className="text-xs">excluding {caseFile.scope.excludes.join(", ")}</span>
-              )}
-            </span>
-          )}
+          <span data-testid="run-scope" className="inline-flex min-w-0 flex-wrap items-center gap-1.5" title="What the run looked at">
+            <Target className="h-4 w-4 shrink-0" />
+            <RunScopeText scope={caseFile.scope} />
+          </span>
           <span className="inline-flex items-center gap-1.5">
             <Calendar className="h-4 w-4" />
             <span title={caseFile.createdAt}>{timeAgo(caseFile.createdAt)}</span>

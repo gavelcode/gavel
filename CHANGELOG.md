@@ -1181,6 +1181,21 @@
 
 - **A run that is no longer there says so** instead of "0 findings".
 
+- **The web says what it did not see instead of showing zero.** The findings of
+  a gavelspace, its overview and its totals name the projects whose last run did
+  not look for findings, and the ones never analysed, apart from the findings
+  that were counted. Each part of the overview that cannot be loaded says so with
+  Try again, and the card of a failing project is read from the branch of its
+  verdict. A run without scope says that it is not known what it looked at, in
+  its page, the list of runs and its project.
+
+- **Comparing two runs says which one is missing, unmeasured, unfinished or
+  partial.** A run that is no longer there, or of another organization, is named
+  and nothing is counted for it; a run where nobody looked for findings is not
+  compared; an incomplete run is warned and a run without verdict says that it
+  is not finished. The head of the page gives the project, commit, branch and
+  scope of each run, and says when the projects differ.
+
 - **Giving a temporary password says the person's tokens wait** until they
   change it.
 - **The pull request pages show what was judged.** The list drops the state

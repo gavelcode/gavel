@@ -1,7 +1,4 @@
-import { execFileSync } from "child_process";
-import path from "path";
-import { fileURLToPath } from "url";
-import type { APIRequestContext, Page, PlaywrightWorkerArgs } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import {
   adminContext,
@@ -13,6 +10,7 @@ import {
   get,
   hex,
   post,
+  provisionOrganization,
   recordRun,
   removeGavelspace,
   signInAsAdmin,
@@ -21,30 +19,7 @@ import {
   type Body,
 } from "./support";
 
-const SERVER_BINARY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../bazel-bin/apps/server/cmd/gavel-server/gavel-server_/gavel-server");
-const DATABASE_URL = process.env.E2E_DATABASE_URL ?? "postgres://gavel:gavel@localhost:5433/gaveltest?sslmode=disable";
-const FIRST_PASSWORD = "Provisioned1!";
-const OWN_PASSWORD = "Provisioned2!";
 const MISSING = "00000000-0000-4000-8000-000000000000";
-
-async function provisionOrganization(
-  playwright: PlaywrightWorkerArgs["playwright"],
-  baseURL: string | undefined,
-  label: string,
-): Promise<APIRequestContext> {
-  const slug = unique(label);
-  const email = `owner@${slug}.example`;
-  execFileSync(
-    SERVER_BINARY,
-    ["tenant", "provision", "--slug", slug, "--display-name", slug, "--admin-email", email, "--admin-password", FIRST_PASSWORD],
-    { env: { GAVEL_DATABASE_URL: DATABASE_URL, HOME: process.env.HOME ?? "", PATH: process.env.PATH ?? "" }, stdio: "pipe" },
-  );
-  const request = await playwright.request.newContext({ baseURL });
-  await post(request, "/sessions", { tenant: slug, email, password: FIRST_PASSWORD });
-  await post(request, "/me/password", { current_password: FIRST_PASSWORD, new_password: OWN_PASSWORD }, [204]);
-  await post(request, "/sessions", { tenant: slug, email, password: OWN_PASSWORD });
-  return request;
-}
 
 const SPACE = unique("runs-space");
 const PAIR_SPACE = unique("runs-pair");
@@ -350,4 +325,31 @@ test("runs-30 a coverage percentage is rounded down, never up", async ({ page })
   const rulings = page.getByText("Quality gate rulings").locator("xpath=..");
   await expect(rulings).toContainText("79.9% coverage (min 80.0%)");
   await expect(rulings).not.toContainText("80.0% coverage");
+});
+
+test("runs-09 a run without scope says that it is not known what it looked at, in its page, in the list and in its project", async ({ page }) => {
+  const run = (await get(page.request, `/casefiles/${runs.passing}`)) as { scope?: unknown };
+  expect(run.scope ?? null).toBeNull();
+  const NOT_KNOWN = "Not known what it looked at";
+
+  await page.goto(`/casefiles/${runs.passing}`);
+  await expect(page.getByTestId("run-scope")).toHaveText(NOT_KNOWN);
+  await expect(page.getByTestId("run-scope")).not.toContainText("//");
+  await expect(page.getByTestId("run-scope")).not.toContainText(/\ball\b/i);
+
+  await page.goto(`/casefiles/${runs.scoped}`);
+  await expect(page.getByTestId("run-scope")).toContainText("//app/...");
+  await expect(page.getByTestId("run-scope")).not.toContainText("Not known");
+
+  await page.goto(`/gavelspaces/${SPACE}/case-files`);
+  await expect(rowOf(page, "2013")).toContainText(NOT_KNOWN);
+  await expect(rowOf(page, "2013")).not.toContainText("//");
+  await expect(rowOf(page, "2011")).toContainText("//app/...");
+  await expect(rowOf(page, "2011")).toContainText("//app/gen/...");
+  await expect(rowOf(page, "2011")).not.toContainText(NOT_KNOWN);
+
+  await page.goto(`/projects/${KEYS.passing}`);
+  const info = page.getByText("Project info").locator("xpath=ancestor::div[contains(@class,'rounded')][1]");
+  await expect(info.getByTestId("project-scope")).toHaveText(NOT_KNOWN);
+  await expect(page.getByTestId("recent-run-scope")).toHaveText(NOT_KNOWN);
 });

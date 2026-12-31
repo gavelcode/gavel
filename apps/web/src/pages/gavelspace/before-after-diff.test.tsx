@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { BeforeAfterDiff } from "./before-after-diff";
 
 describe("BeforeAfterDiff", () => {
-  it("says a dash when nobody looked for findings in the last run", () => {
+  it("says not measured when nobody looked for findings in the last run", () => {
     render(<BeforeAfterDiff before={3} after={null} />);
 
-    expect(screen.getByTestId("overview-before-after-diff")).toHaveTextContent("after: —");
+    expect(screen.getByTestId("overview-before-after-diff")).toHaveTextContent("after: not measured");
   });
 });

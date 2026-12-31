@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, type PlaywrightWorkerArgs, type APIRequestContext, type APIResponse, type Page, type Route } from "@playwright/test";
 import { ADMIN_EMAIL, E2E_PASSWORD } from "./fixtures";
 
@@ -100,6 +102,7 @@ export interface RunOptions {
   findings?: unknown[];
   coverage?: unknown;
   failures?: unknown[] | null;
+  scope?: { pattern: string; excludes?: string[] };
   open?: boolean;
   tests?: string;
   gap?: string;
@@ -121,6 +124,7 @@ export async function recordRun(request: APIRequestContext, projectId: string, o
       branch: options.branch ?? "main",
       started_at: options.at,
       fresh_evaluation: options.absolute,
+      scope: options.scope,
     },
     [201],
   );
@@ -274,4 +278,28 @@ export function storedBeforeAsIncomplete(run: string, detail: string): void {
   ]) {
     execFileSync("podman", ["exec", container, "psql", "-U", "gavel", "-d", "gaveltest", "-v", "ON_ERROR_STOP=1", "-c", statement], { stdio: "pipe" });
   }
+}
+
+const SERVER_BINARY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../bazel-bin/apps/server/cmd/gavel-server/gavel-server_/gavel-server");
+const DATABASE_URL = process.env.E2E_DATABASE_URL ?? "postgres://gavel:gavel@localhost:5433/gaveltest?sslmode=disable";
+const FIRST_PASSWORD = "Provisioned1!";
+const OWN_PASSWORD_OF_ORGANIZATION = "Provisioned2!";
+
+export async function provisionOrganization(
+  playwright: PlaywrightWorkerArgs["playwright"],
+  baseURL: string | undefined,
+  label: string,
+): Promise<APIRequestContext> {
+  const slug = unique(label);
+  const email = `owner@${slug}.example`;
+  execFileSync(
+    SERVER_BINARY,
+    ["tenant", "provision", "--slug", slug, "--display-name", slug, "--admin-email", email, "--admin-password", FIRST_PASSWORD],
+    { env: { GAVEL_DATABASE_URL: DATABASE_URL, HOME: process.env.HOME ?? "", PATH: process.env.PATH ?? "" }, stdio: "pipe" },
+  );
+  const request = await playwright.request.newContext({ baseURL });
+  await post(request, "/sessions", { tenant: slug, email, password: FIRST_PASSWORD });
+  await post(request, "/me/password", { current_password: FIRST_PASSWORD, new_password: OWN_PASSWORD_OF_ORGANIZATION }, [204]);
+  await post(request, "/sessions", { tenant: slug, email, password: OWN_PASSWORD_OF_ORGANIZATION });
+  return request;
 }

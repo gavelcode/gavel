@@ -20,3 +20,15 @@ export function LoadError({ what, onRetry, error }: LoadErrorProps) {
     </div>
   );
 }
+
+export function LoadErrorInline({ what, onRetry, error }: LoadErrorProps) {
+  return (
+    <span role="alert" className="flex flex-wrap items-center gap-2 text-xs text-danger">
+      Could not load the {what}.
+      {error !== undefined && error !== null && <span className="text-muted-foreground">{reasonOf(error)}</span>}
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        Try again
+      </Button>
+    </span>
+  );
+}

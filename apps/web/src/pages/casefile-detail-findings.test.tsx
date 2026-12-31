@@ -57,13 +57,13 @@ describe("CaseFile Detail — what the run looked at", () => {
     expect(screen.getByText(/excluding \/\/new\/gen\/\.\.\./)).toBeInTheDocument();
   });
 
-  it("shows nothing about the scope of a run that did not say it", async () => {
+  it("says that it is not known what a run that did not say its scope looked at", async () => {
     server.use(detailWith());
 
     renderDetailPage();
 
     await screen.findByText("abc1234");
-    expect(screen.queryByTitle("What the run looked at")).not.toBeInTheDocument();
+    expect(screen.getByTitle("What the run looked at")).toHaveTextContent("Not known what it looked at");
   });
 });
 

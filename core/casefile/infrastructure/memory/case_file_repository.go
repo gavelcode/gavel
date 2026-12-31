@@ -163,6 +163,7 @@ func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {
 	if scope, known := toSave.Scope(); known {
 		looked = append(looked, casefileagg.LookingAt(scope))
 	}
+	looked = append(looked, casefileagg.NotLookingAt(toSave.NotLookedAt()))
 	looked = append(looked, casefileagg.WithWhatMayBecomeTheBaseline(toSave.WhatWasSeenMayBecomeTheBaseline(), toSave.CoverageMayBecomeTheBaseline()))
 	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA(), toSave.Branch(),
 		toSave.StartedAt(), toSave.CommitSeenAt(), toSave.Evidences(), judged, found, toSave.IsAbsolute(), toSave.Version()+1, looked...)

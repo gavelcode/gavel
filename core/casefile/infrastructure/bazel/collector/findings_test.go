@@ -12,6 +12,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
 var _ collectevidence.FindingsCollector = (*collector.BazelFindingsCollector)(nil)
@@ -124,4 +125,15 @@ func TestBazelFindingsCollector_AModuleFileThatCannotBeReadStopsTheRunInsteadOfL
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "module file")
 	assert.Empty(t, runner.config.Workspace)
+}
+
+func TestBazelFindingsCollector_EachReportSaysWhichTargetsReportedIt(t *testing.T) {
+	sarif := []byte(`{"runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[]}]}`)
+	runner := &fakeAnalysisRunner{files: map[string][]runner.SARIFFile{"go_golangci_lint_submission_aspect": {{Name: "pkg/a.sarif", Data: sarif, Labels: []string{"//pkg:lib", "//pkg:lib_test"}}}}}
+	c := collector.NewBazelFindingsCollector(runner)
+
+	run, err := c.CollectFindings(context.Background(), t.TempDir(), []string{"//pkg/..."}, map[string][]string{"go": {"golangci-lint"}}, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, []collectevidence.FindingsReport{{Source: "golangci-lint", Data: sarif, Labels: []string{"//pkg:lib", "//pkg:lib_test"}}}, run.Reports)
 }

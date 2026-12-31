@@ -80,3 +80,29 @@ func TestRunBridgeFilesComeBackInNameOrderWhateverTheBuildReported(t *testing.T)
 	}
 	assert.Equal(t, []string{"a/y.todo.sarif", "b/a.todo.sarif", "b/z.todo.sarif"}, names)
 }
+
+func TestRunBridgeFilesSayWhichTargetReportedThem(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "a/b.todo.sarif", `{}`)
+	stream := bepStream{dir: dir, reported: []string{"a/b.todo.sarif"}, label: "//a:b"}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
+
+	result, err := bazelOf(fake).RunBridge(t.Context(), bridgeConfig())
+
+	require.NoError(t, err)
+	require.Len(t, result.Files, 1)
+	assert.Equal(t, []string{"//a:b"}, result.Files[0].Labels)
+}
+
+func TestRunAnalysisFilesSayWhichTargetReportedThem(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "core/core.golangci.sarif", `{"runs":[]}`)
+	stream := bepStream{dir: dir, reported: []string{"core/core.golangci.sarif"}, label: "//core:core"}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
+
+	result, err := bazelOf(fake).RunAnalysis(t.Context(), analysisConfig("//core/..."))
+
+	require.NoError(t, err)
+	require.Len(t, result.SARIFFiles["golangci"], 1)
+	assert.Equal(t, []string{"//core:core"}, result.SARIFFiles["golangci"][0].Labels)
+}

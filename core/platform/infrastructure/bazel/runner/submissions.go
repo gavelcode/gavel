@@ -31,11 +31,13 @@ type reportedFile struct {
 	name    string
 	path    string
 	aspects []string
+	labels  []string
 }
 
 type submissionRoot struct {
 	setID  string
 	aspect string
+	label  string
 }
 
 type bepFile struct {
@@ -133,7 +135,7 @@ func submissionFiles(bepPath string) ([]reportedFile, error) {
 					continue
 				}
 				for _, set := range group.FileSets {
-					roots = append(roots, submissionRoot{setID: set.ID, aspect: aspectNameOf(event.ID.TargetCompleted.Aspect)})
+					roots = append(roots, submissionRoot{setID: set.ID, aspect: aspectNameOf(event.ID.TargetCompleted.Aspect), label: event.ID.TargetCompleted.Label})
 				}
 			}
 		}
@@ -181,6 +183,9 @@ func submissionFiles(bepPath string) ([]reportedFile, error) {
 			}
 			if root.aspect != "" && !slices.Contains(files[index].aspects, root.aspect) {
 				files[index].aspects = append(files[index].aspects, root.aspect)
+			}
+			if root.label != "" {
+				files[index].labels = append(files[index].labels, root.label)
 			}
 		}
 	}

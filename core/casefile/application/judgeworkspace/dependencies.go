@@ -16,6 +16,7 @@ type SourceContext interface {
 type TargetResolver interface {
 	FindOwnerTarget(ctx context.Context, workspace, file string) (string, error)
 	ReadsFile(ctx context.Context, workspace, ownerTarget, file string, selection map[string][]string, bridged bool) (bool, error)
+	FilesListedBy(ctx context.Context, workspace string, labels []string, files []string) (map[string]bool, error)
 }
 
 type StructureVerifier interface {

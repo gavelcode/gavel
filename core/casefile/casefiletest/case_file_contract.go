@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -255,6 +256,33 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 
 		assert.True(t, stored.WhatWasSeenMayBecomeTheBaseline())
 		assert.True(t, stored.CoverageMayBecomeTheBaseline())
+	})
+
+	t.Run("a judged case file reads back what it did not look at", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")
+		left := []standing.Origin{standing.NewOrigin(Source(t, "clippy"), "backend/left.rs"), standing.NewOrigin(Source(t, "archtest (go)"), "arch/left")}
+		_, _, err := run.Judge(emptyGate(t), circumstances.New().NotLookingAt(left), run.StartedAt().Add(time.Minute))
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), run))
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+
+		assert.ElementsMatch(t, left, stored.NotLookedAt())
+	})
+
+	t.Run("a judged case file that did not say what it did not look at reads back looking at everything", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")
+		_, _, err := run.Judge(emptyGate(t), circumstances.New(), run.StartedAt().Add(time.Minute))
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), run))
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+
+		assert.Empty(t, stored.NotLookedAt())
 	})
 
 	t.Run("a case file reads back the scope it looked at", func(t *testing.T) {

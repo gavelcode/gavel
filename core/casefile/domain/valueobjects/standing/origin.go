@@ -26,6 +26,8 @@ func (origin Origin) Place() (string, bool) { return origin.place, origin.place 
 
 func (origin Origin) IsUnknown() bool { return origin.source == "" && origin.place == "" }
 
+func (origin Origin) isKnown() bool { return origin.source != "" && origin.place != "" }
+
 func (origin Origin) Equal(other Origin) bool { return origin == other }
 
 func (origin Origin) WithoutPlace() Origin { return Origin{source: origin.source} }

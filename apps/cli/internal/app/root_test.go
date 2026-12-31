@@ -284,6 +284,10 @@ func (stubOwners) ReadsFile(context.Context, string, string, string, map[string]
 	return true, nil
 }
 
+func (stubOwners) FilesListedBy(context.Context, string, []string, []string) (map[string]bool, error) {
+	return nil, nil
+}
+
 type stubFinder struct{}
 
 func (stubFinder) Load(string, string) (loaddeclaration.Found, error) {

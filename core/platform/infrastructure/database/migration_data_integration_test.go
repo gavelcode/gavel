@@ -600,6 +600,8 @@ func TestFindingsOfRunsStoredBeforeTheyWereComparedOneByOneAreNotCompared(t *tes
 
 	_, err = provider.UpTo(ctx, 41)
 	require.NoError(t, err)
+	_, err = provider.Up(ctx)
+	require.NoError(t, err)
 
 	caseFiles := casefilepostgres.NewRepository(migrated)
 	for name, run := range runs {

@@ -227,7 +227,7 @@ func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[s
 			return nil, fmt.Errorf("read %s reported by the build: %w", file.name, err)
 		}
 		for _, asp := range owners {
-			result[asp.Name] = append(result[asp.Name], SARIFFile{Name: file.name, Data: data})
+			result[asp.Name] = append(result[asp.Name], SARIFFile{Name: file.name, Data: data, Labels: file.labels})
 		}
 	}
 	return result, nil
@@ -294,7 +294,7 @@ func SARIFReportsFromResult(result *AnalysisResult, aspects []catalog.Aspect) []
 			continue
 		}
 		for _, file := range files {
-			reports = append(reports, SARIFReport{Data: file.Data, Source: ExtractToolName(file.Data, asp.Name)})
+			reports = append(reports, SARIFReport{Data: file.Data, Source: ExtractToolName(file.Data, asp.Name), Labels: file.Labels})
 		}
 	}
 	return reports

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -982,6 +983,47 @@ func TestBaselinePromisesWithAServer(t *testing.T) {
 		assert.Equal(t, accepted, baselineFilesOf(t, workspace, "baseline24"))
 	})
 
+	t.Run("baseline-09 with a server a target left out keeps its accepted findings in the baseline that the server answers", func(t *testing.T) {
+		workspace := usableWorkspace(t)
+		key := "baseline09server"
+		server.hasProject(t, key, serverGateAcceptingErrors)
+		config := declared(t, key, declaration(judgeProject(key, "//leftout/...", goTools, openFindingsGate)))
+		leftOutFiles(t, workspace)
+		answered := func() []string {
+			status, body := serverCall(t, http.MethodGet, server.url+"/api/v1/projects/"+key+"/baseline", "", server.session, "")
+			require.Equal(t, http.StatusOK, status, string(body))
+			var baseline struct {
+				Fingerprints []string `json:"fingerprints"`
+			}
+			require.NoError(t, json.Unmarshal(body, &baseline))
+			sort.Strings(baseline.Fingerprints)
+			return baseline.Fingerprints
+		}
+		seeding := baselineJudgeWith(t, workspace, config, server.flags()...)
+		require.Equal(t, 0, seeding.ExitCode, "stdout: %s\nstderr: %s", seeding.Stdout, seeding.Stderr)
+		accepted := answered()
+		require.Len(t, accepted, 2)
+		changedFile(t, workspace, "leftout/BUILD.bazel", leftOutPackage(leftOutNothing, leftOutManual, skippedSource))
+
+		away, awayRun := baselineJudgeAnswer(t, workspace, config, server.flags()...)
+		afterAway := answered()
+		changedFile(t, workspace, "leftout/BUILD.bazel", leftOutPackage(leftOutNothing, leftOutNothing, skippedSource))
+		back, backRun := baselineJudgeAnswer(t, workspace, config, server.flags()...)
+
+		assert.Equal(t, 0, awayRun.ExitCode, "stdout: %s\nstderr: %s", awayRun.Stdout, awayRun.Stderr)
+		assert.Equal(t, "server", away.JudgedBy)
+		assert.Equal(t, accepted, afterAway, "the baseline of the server still holds what it accepted")
+		require.NotNil(t, away.Delta)
+		require.NotNil(t, away.Delta.FixedCount)
+		assert.Zero(t, *away.Delta.FixedCount)
+		assert.Equal(t, 0, backRun.ExitCode, backRun.Stdout)
+		assert.Zero(t, back.Delta.NewCount)
+		require.NotNil(t, back.Delta.FixedCount)
+		assert.Zero(t, *back.Delta.FixedCount)
+		assert.Equal(t, 2, back.Delta.ExistingCount)
+		assert.Equal(t, accepted, answered())
+	})
+
 	t.Run("baseline-25 on a server judging an old commit again does not put back what a later commit fixed", func(t *testing.T) {
 		workspace := usableWorkspace(t)
 		repository := startedGitRepository(t, workspace)
@@ -1146,5 +1188,375 @@ func TestBaselinePromisesOnPython(t *testing.T) {
 		require.NotNil(t, complete.Delta.FixedCount)
 		assert.Equal(t, 1, *complete.Delta.FixedCount, "the fix of a.py; the findings of the syntax error of b.py never entered the baseline")
 		assert.Empty(t, fingerprintsIn(baselineFilesOf(t, workspace, "baseline08")["findings"]), "the same fix without the syntax error does take it out")
+	})
+}
+
+const (
+	leftOutBuild = `load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "kept",
+    srcs = ["kept.go"],
+    importpath = "github.com/example/go-repo/leftout/kept",
+    %[1]s
+    visibility = ["//visibility:public"],
+)
+
+go_library(
+    name = "skipped",
+    srcs = [%[3]s],
+    importpath = "github.com/example/go-repo/leftout/skipped",
+    %[2]s
+    visibility = ["//visibility:public"],
+)
+`
+	leftOutNothing      = ""
+	leftOutManual       = `tags = ["manual"],`
+	leftOutIncompatible = `target_compatible_with = ["@platforms//:incompatible"],`
+	skippedSource       = `"skipped.go"`
+	archDomainLeftOut   = `load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "a",
+    srcs = ["a.go"],
+    importpath = "github.com/example/go-repo/arch/domain/a",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+    deps = ["//arch/infra/x"],
+)
+`
+)
+
+func leftOutPackage(kept, skipped, skippedSources string) string {
+	return fmt.Sprintf(leftOutBuild, kept, skipped, skippedSources)
+}
+
+func leftOutFiles(t *testing.T, workspace string) {
+	t.Helper()
+	createdFile(t, workspace, "leftout/BUILD.bazel", leftOutPackage(leftOutNothing, leftOutNothing, skippedSource))
+	createdFile(t, workspace, "leftout/kept.go", strings.ReplaceAll(sourceWithOneError, "clean", "kept"))
+	createdFile(t, workspace, "leftout/skipped.go", strings.ReplaceAll(sourceWithOneError, "clean", "skipped"))
+}
+
+func leftOutScene(t *testing.T, name string, extra ...string) (workspace, config string, accepted map[string]string) {
+	t.Helper()
+	workspace = usableWorkspace(t)
+	config = declared(t, name, declaration(judgeProject(name, "//leftout/...", goTools, openFindingsGate, extra...)))
+	appendedToFile(t, workspace, "MODULE.bazel", "bazel_dep(name = \"platforms\", version = \"1.0.0\")\n")
+	leftOutFiles(t, workspace)
+	seeding := baselineJudgeWith(t, workspace, config)
+	require.Equal(t, 0, seeding.ExitCode, "stdout: %s\nstderr: %s", seeding.Stdout, seeding.Stderr)
+	accepted = baselineFilesOf(t, workspace, name)
+	require.Len(t, fingerprintsIn(accepted["findings"]), 2, "the baseline accepted the error of each file: %v", accepted)
+	return workspace, config, accepted
+}
+
+func assertNothingWasCalledFixed(t *testing.T, project baselinePromiseProject, run gavelResult, accepted, now map[string]string, stays int) {
+	t.Helper()
+	assert.Equal(t, 0, run.ExitCode, "stdout: %s\nstderr: %s", run.Stdout, run.Stderr)
+	assert.Equal(t, "pass", project.Verdict)
+	require.NotNil(t, project.Delta)
+	require.NotNil(t, project.Delta.FixedCount)
+	assert.Zero(t, *project.Delta.FixedCount, "what nobody looked at is not fixed")
+	assert.Zero(t, project.Delta.NewCount)
+	assert.Equal(t, stays, project.Delta.ExistingCount)
+	assert.Equal(t, accepted["findings"], now["findings"], "the baseline keeps what it accepted, byte by byte")
+}
+
+func TestBaselinePromisesOfWhatNobodyLooksAt(t *testing.T) {
+	t.Run("baseline-09 a tool taken out of tooling and put back never calls its accepted findings fixed or new", func(t *testing.T) {
+		workspace, _, accepted := leftOutScene(t, "baseline09tool")
+		withoutTool := declared(t, "baseline09tool-out", declaration(judgeProject("baseline09tool", "//leftout/...", "go: [archtest]", openFindingsGate)))
+		withTool := declared(t, "baseline09tool-in", declaration(judgeProject("baseline09tool", "//leftout/...", goTools, openFindingsGate)))
+
+		out, _ := baselineJudgeAnswer(t, workspace, withoutTool)
+		afterOut := baselineFilesOf(t, workspace, "baseline09tool")
+		back, backRun := baselineJudgeAnswer(t, workspace, withTool)
+
+		assert.Equal(t, accepted["findings"], afterOut["findings"])
+		if out.Delta != nil && out.Delta.FixedCount != nil {
+			assert.Zero(t, *out.Delta.FixedCount)
+		}
+		assertNothingWasCalledFixed(t, back, backRun, accepted, baselineFilesOf(t, workspace, "baseline09tool"), 2)
+	})
+
+	t.Run("baseline-09 an exclude of a directory and back never calls its accepted findings fixed or new", func(t *testing.T) {
+		workspace, _, accepted := leftOutScene(t, "baseline09exclude")
+		including := declared(t, "baseline09exclude-in", declaration(judgeProject("baseline09exclude", "//leftout/...", goTools, openFindingsGate)))
+		createdFile(t, workspace, "leftout/other/BUILD.bazel", "load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ngo_library(\n    name = \"other\",\n    srcs = [\"other.go\"],\n    importpath = \"github.com/example/go-repo/leftout/other\",\n    visibility = [\"//visibility:public\"],\n)\n")
+		createdFile(t, workspace, "leftout/other/other.go", strings.ReplaceAll(sourceWithOneError, "clean", "other"))
+		narrowed := declared(t, "baseline09exclude-narrow", declaration(judgeProject("baseline09exclude", "//leftout/...", goTools, openFindingsGate, "exclude: [//leftout/other/...]")))
+		again := baselineJudgeWith(t, workspace, including)
+		require.Equal(t, 0, again.ExitCode, again.Stderr)
+		withOther := baselineFilesOf(t, workspace, "baseline09exclude")
+		require.Len(t, fingerprintsIn(withOther["findings"]), 3)
+
+		_, narrowedRun := baselineJudgeAnswer(t, workspace, narrowed)
+		afterNarrowed := baselineFilesOf(t, workspace, "baseline09exclude")
+		back, backRun := baselineJudgeAnswer(t, workspace, including)
+
+		assert.Equal(t, 0, narrowedRun.ExitCode, narrowedRun.Stdout)
+		assert.Equal(t, withOther["findings"], afterNarrowed["findings"])
+		assertNothingWasCalledFixed(t, back, backRun, withOther, baselineFilesOf(t, workspace, "baseline09exclude"), 3)
+		assert.NotEqual(t, accepted["findings"], withOther["findings"])
+	})
+
+	leftOutWays := []struct{ name, project, skipped string }{
+		{"baseline-09 a target left out with the tag manual while the other target of its package is looked at", "baseline09manual", leftOutManual},
+		{"baseline-09 a target left out as incompatible with the platform while the other target of its package is looked at", "baseline09incompatible", leftOutIncompatible},
+	}
+	for _, way := range leftOutWays {
+		t.Run(way.name+" keeps its accepted findings, and when it comes back nothing is new", func(t *testing.T) {
+			project := way.project
+			workspace, config, accepted := leftOutScene(t, project)
+			changedFile(t, workspace, "leftout/BUILD.bazel", leftOutPackage(leftOutNothing, way.skipped, skippedSource))
+
+			away, awayRun := baselineJudgeAnswer(t, workspace, config)
+			afterAway := baselineFilesOf(t, workspace, project)
+			awayAsText := baselineJudgeWith(t, workspace, config, "--no-baseline-update")
+			changedFile(t, workspace, "leftout/BUILD.bazel", leftOutPackage(leftOutNothing, leftOutNothing, skippedSource))
+			back, backRun := baselineJudgeAnswer(t, workspace, config)
+
+			assertNothingWasCalledFixed(t, away, awayRun, accepted, afterAway, 1)
+			assert.Equal(t, accepted["findings"], afterAway["findings"])
+			assert.Contains(t, away.noteCodes(), "accepted_not_looked_at")
+			assert.Contains(t, awayAsText.Stdout, "leftout/skipped.go")
+			assertNothingWasCalledFixed(t, back, backRun, accepted, baselineFilesOf(t, workspace, project), 2)
+			assert.NotContains(t, back.noteCodes(), "accepted_not_looked_at")
+		})
+	}
+
+	t.Run("baseline-09 a package whose every target is left out keeps its accepted findings, and when it comes back nothing is new", func(t *testing.T) {
+		workspace, config, accepted := leftOutScene(t, "baseline09package")
+		changedFile(t, workspace, "leftout/BUILD.bazel", leftOutPackage(leftOutManual, leftOutManual, skippedSource))
+
+		away, _ := baselineJudgeAnswer(t, workspace, config)
+		afterAway := baselineFilesOf(t, workspace, "baseline09package")
+		changedFile(t, workspace, "leftout/BUILD.bazel", leftOutPackage(leftOutNothing, leftOutNothing, skippedSource))
+		back, backRun := baselineJudgeAnswer(t, workspace, config)
+
+		if away.Delta != nil && away.Delta.FixedCount != nil {
+			assert.Zero(t, *away.Delta.FixedCount)
+		}
+		assert.Equal(t, accepted["findings"], afterAway["findings"])
+		assertNothingWasCalledFixed(t, back, backRun, accepted, baselineFilesOf(t, workspace, "baseline09package"), 2)
+	})
+
+	t.Run("baseline-09 an architecture violation in a package that is left out stays, and when the package comes back nothing is new", func(t *testing.T) {
+		workspace := usableWorkspace(t)
+		changedFile(t, workspace, ".gavel/architecture.yml", archLayers)
+		archPackage(t, workspace, "infra", "x", "")
+		archPackage(t, workspace, "infra", "y", "")
+		archPackage(t, workspace, "domain", "a", "x")
+		archPackage(t, workspace, "domain", "b", "")
+		config := declared(t, "baseline09arch", declaration(gatedProject("baseline09arch", "//arch/...", goTools, violationsUpToFive)))
+		seeding := baselineJudgeWith(t, workspace, config)
+		require.Equal(t, 0, seeding.ExitCode, "stdout: %s\nstderr: %s", seeding.Stdout, seeding.Stderr)
+		accepted := baselineFilesOf(t, workspace, "baseline09arch")
+		require.Len(t, strings.Split(strings.TrimSpace(accepted["architecture"]), "\n"), 1, "the baseline accepted the one violation: %v", accepted)
+		original := string(mustRead(t, filepath.Join(workspace, "arch", "domain", "a", "BUILD.bazel")))
+		changedFile(t, workspace, "arch/domain/a/BUILD.bazel", archDomainLeftOut)
+
+		away, awayRun := baselineJudgeAnswer(t, workspace, config)
+		afterAway := baselineFilesOf(t, workspace, "baseline09arch")
+		changedFile(t, workspace, "arch/domain/a/BUILD.bazel", original)
+		back, backRun := baselineJudgeAnswer(t, workspace, config)
+
+		assert.Equal(t, 0, awayRun.ExitCode, "stdout: %s\nstderr: %s", awayRun.Stdout, awayRun.Stderr)
+		require.NotNil(t, away.Delta)
+		assert.Zero(t, away.Delta.FixedViolations, "a package nobody looked at did not fix its violation")
+		assert.Equal(t, accepted["architecture"], afterAway["architecture"], "the baseline keeps what it accepted, byte by byte")
+		assert.Contains(t, away.noteCodes(), "accepted_not_looked_at")
+		assert.Equal(t, 0, backRun.ExitCode, backRun.Stdout)
+		require.NotNil(t, back.Newness)
+		assert.Zero(t, back.Newness.NewViolations)
+		assert.Equal(t, 1, back.Newness.AcceptedViolations)
+		assert.Zero(t, back.Delta.FixedViolations)
+		assert.Equal(t, accepted["architecture"], baselineFilesOf(t, workspace, "baseline09arch")["architecture"])
+	})
+
+	t.Run("baseline-09 a finding that was really fixed still leaves the baseline", func(t *testing.T) {
+		workspace, config, accepted := leftOutScene(t, "baseline09fixed")
+		changedFile(t, workspace, "leftout/skipped.go", "// Package skipped has nothing to report.\npackage skipped\n\n// Add returns the sum of a and b.\nfunc Add(a, b int) int { return a + b }\n")
+
+		project, run := baselineJudgeAnswer(t, workspace, config)
+
+		assert.Equal(t, 0, run.ExitCode, run.Stdout)
+		require.NotNil(t, project.Delta.FixedCount)
+		assert.Equal(t, 1, *project.Delta.FixedCount)
+		assert.Len(t, fingerprintsIn(baselineFilesOf(t, workspace, "baseline09fixed")["findings"]), 1)
+		assert.NotContains(t, project.noteCodes(), "accepted_not_looked_at")
+		assert.Len(t, fingerprintsIn(accepted["findings"]), 2)
+	})
+
+	t.Run("baseline-09 a file that was deleted is fixed, and one that is only taken out of srcs but still exists stays", func(t *testing.T) {
+		workspace, config, accepted := leftOutScene(t, "baseline09deleted")
+		changedFile(t, workspace, "leftout/BUILD.bazel", leftOutPackage(leftOutNothing, leftOutNothing, ""))
+
+		takenOut, takenOutRun := baselineJudgeAnswer(t, workspace, config)
+		afterTakenOut := baselineFilesOf(t, workspace, "baseline09deleted")
+		require.NoError(t, os.Remove(filepath.Join(workspace, "leftout", "skipped.go")))
+		t.Cleanup(func() {
+			require.NoError(t, os.WriteFile(filepath.Join(workspace, "leftout", "skipped.go"), []byte(strings.ReplaceAll(sourceWithOneError, "clean", "skipped")), 0o644))
+		})
+		deleted, deletedRun := baselineJudgeAnswer(t, workspace, config)
+
+		assertNothingWasCalledFixed(t, takenOut, takenOutRun, accepted, afterTakenOut, 1)
+		assert.Equal(t, 0, deletedRun.ExitCode, deletedRun.Stdout)
+		require.NotNil(t, deleted.Delta.FixedCount)
+		assert.Equal(t, 1, *deleted.Delta.FixedCount)
+		assert.Len(t, fingerprintsIn(baselineFilesOf(t, workspace, "baseline09deleted")["findings"]), 1)
+	})
+}
+
+const (
+	reachedKeptSource    = "// Package kept is a library.\npackage kept\n\n// Add returns the sum of a and b.\nfunc Add(a, b int) int {\n\treturn a + b\n}\n"
+	reachedSkippedSource = "// Package skipped is a library.\npackage skipped\n\n// Add returns the sum of a and b.\nfunc Add(a, b int) int {\n\treturn a + b\n}\n"
+	reachedTestSource    = "package skipped\n\nimport \"testing\"\n\nfunc TestAdd(t *testing.T) {\n\tif Add(1, 2) != 3 {\n\t\tt.Fatal(\"sum\")\n\t}\n}\n"
+	reachedHead          = "load(\"@rules_go//go:def.bzl\", \"go_library\", \"go_test\")\n\n"
+)
+
+func reachedLibrary(name, srcs, extra string) string {
+	return fmt.Sprintf("go_library(\n    name = %q,\n    srcs = [%s],\n    importpath = \"github.com/example/go-repo/leftout/%s\",\n    visibility = [\"//visibility:public\"],\n    %s\n)\n\n", name, srcs, name, extra)
+}
+
+func reachedByDeps(skippedManual bool) string {
+	manual := ""
+	if skippedManual {
+		manual = leftOutManual
+	}
+	return reachedHead + reachedLibrary("kept", `"kept.go"`, `deps = [":skipped"],`) + reachedLibrary("skipped", `"skipped.go"`, manual)
+}
+
+func reachedByEmbed(skippedManual bool) string {
+	manual := ""
+	if skippedManual {
+		manual = leftOutManual
+	}
+	return reachedHead + reachedLibrary("kept", `"kept.go"`, "") + reachedLibrary("skipped", `"skipped.go"`, manual) +
+		"go_test(\n    name = \"skipped_test\",\n    srcs = [\"skipped_test.go\"],\n    embed = [\":skipped\"],\n)\n"
+}
+
+func reachedByFilegroup(listed bool) string {
+	if listed {
+		return reachedHead + reachedLibrary("kept", `"kept.go"`, "") + reachedLibrary("skipped", `"skipped.go"`, "")
+	}
+	return reachedHead + "filegroup(\n    name = \"sources\",\n    srcs = [\"skipped.go\"],\n)\n\n" + reachedLibrary("kept", `"kept.go", ":sources"`, "")
+}
+
+func reachedScene(t *testing.T, name string, seed string, bridge bool, accepts int) (workspace, config string, accepted map[string]string) {
+	t.Helper()
+	workspace = usableWorkspace(t)
+	extra := []string{}
+	kept, skipped := reachedKeptSource, reachedSkippedSource
+	if bridge {
+		gateBridgeScene(t, workspace)
+		extra = gateBridgeLines
+		kept = "// Package kept is marked.\npackage kept\n\n// Add returns the sum of a and b.\nfunc Add(a, b int) int {\n\t// @error kept marker\n\treturn a + b\n}\n"
+		skipped = "// Package skipped is marked.\npackage skipped\n\n// Add returns the sum of a and b.\nfunc Add(a, b int) int {\n\t// @error skipped marker\n\treturn a + b\n}\n"
+	} else {
+		kept = strings.ReplaceAll(sourceWithOneError, "clean", "kept")
+		skipped = strings.ReplaceAll(sourceWithOneError, "clean", "skipped")
+	}
+	config = declared(t, name, declaration(judgeProject(name, "//leftout/...", goTools, openFindingsGate, extra...)))
+	createdFile(t, workspace, "leftout/BUILD.bazel", seed)
+	createdFile(t, workspace, "leftout/kept.go", kept)
+	createdFile(t, workspace, "leftout/skipped.go", skipped)
+	createdFile(t, workspace, "leftout/skipped_test.go", reachedTestSource)
+	seeding := baselineJudgeWith(t, workspace, config)
+	require.Equal(t, 0, seeding.ExitCode, "stdout: %s\nstderr: %s", seeding.Stdout, seeding.Stderr)
+	accepted = baselineFilesOf(t, workspace, name)
+	require.Len(t, fingerprintsIn(accepted["findings"]), accepts, "the baseline accepted: %v", accepted)
+	return workspace, config, accepted
+}
+
+func assertReallyFixed(t *testing.T, project baselinePromiseProject, run gavelResult, workspace, name string) {
+	t.Helper()
+	assert.Equal(t, 0, run.ExitCode, "stdout: %s\nstderr: %s", run.Stdout, run.Stderr)
+	require.NotNil(t, project.Delta)
+	require.NotNil(t, project.Delta.FixedCount)
+	assert.Equal(t, 1, *project.Delta.FixedCount, "a file that was looked at and corrected is fixed")
+	assert.Zero(t, project.Delta.NewCount)
+	assert.NotContains(t, project.noteCodes(), "accepted_not_looked_at")
+	assert.Len(t, fingerprintsIn(baselineFilesOf(t, workspace, name)["findings"]), 1, "the corrected finding left the baseline")
+}
+
+func TestBaselinePromisesOfWhatIsLookedAtWithoutBeingListed(t *testing.T) {
+	correctedSkipped := func(t *testing.T, workspace string) {
+		t.Helper()
+		changedFile(t, workspace, "leftout/skipped.go", reachedSkippedSource)
+	}
+
+	t.Run("baseline-09 a manual library that an analysed target has in deps is looked at, and its corrected finding is fixed", func(t *testing.T) {
+		workspace, config, _ := reachedScene(t, "baseline09deps", reachedByDeps(false), false, 2)
+		changedFile(t, workspace, "leftout/BUILD.bazel", reachedByDeps(true))
+		correctedSkipped(t, workspace)
+
+		project, run := baselineJudgeAnswer(t, workspace, config)
+
+		assertReallyFixed(t, project, run, workspace, "baseline09deps")
+	})
+
+	t.Run("baseline-09 a manual library that a go_test embeds is looked at, and its corrected finding is fixed", func(t *testing.T) {
+		workspace, config, _ := reachedScene(t, "baseline09embed", reachedByEmbed(false), false, 2)
+		changedFile(t, workspace, "leftout/BUILD.bazel", reachedByEmbed(true))
+		correctedSkipped(t, workspace)
+
+		project, run := baselineJudgeAnswer(t, workspace, config)
+
+		assertReallyFixed(t, project, run, workspace, "baseline09embed")
+	})
+
+	t.Run("baseline-09 a file listed through a filegroup is looked at, and its corrected finding is fixed", func(t *testing.T) {
+		workspace, config, _ := reachedScene(t, "baseline09filegroup", reachedByFilegroup(true), false, 2)
+		changedFile(t, workspace, "leftout/BUILD.bazel", reachedByFilegroup(false))
+		changedFile(t, workspace, "leftout/skipped.go", "package kept\n\n// Sub returns the difference of a and b.\nfunc Sub(a, b int) int {\n\treturn a - b\n}\n")
+
+		project, run := baselineJudgeAnswer(t, workspace, config)
+
+		assertReallyFixed(t, project, run, workspace, "baseline09filegroup")
+	})
+
+	t.Run("baseline-09 a finding of a bridge in a package that the bridge reported on is fixed when it is corrected", func(t *testing.T) {
+		workspace, config, _ := reachedScene(t, "baseline09bridge", reachedByDeps(false), true, 2)
+		changedFile(t, workspace, "leftout/BUILD.bazel", reachedByDeps(true))
+		correctedSkipped(t, workspace)
+
+		project, run := baselineJudgeAnswer(t, workspace, config)
+
+		assertReallyFixed(t, project, run, workspace, "baseline09bridge")
+	})
+
+	t.Run("baseline-09 a finding of a bridge whose target is manual in a package nobody reports on stays", func(t *testing.T) {
+		workspace := usableWorkspace(t)
+		gateBridgeScene(t, workspace)
+		config := declared(t, "baseline09bridgeaway", declaration(judgeProject("baseline09bridgeaway", "//leftout/...", goTools, openFindingsGate, gateBridgeLines...)))
+		createdFile(t, workspace, "leftout/kept/BUILD.bazel", reachedHead+reachedLibrary("kept", `"kept.go"`, ""))
+		createdFile(t, workspace, "leftout/kept/kept.go", "// Package kept is marked.\npackage kept\n\n// Add returns the sum of a and b.\nfunc Add(a, b int) int {\n\t// @error kept marker\n\treturn a + b\n}\n")
+		createdFile(t, workspace, "leftout/other/BUILD.bazel", reachedHead+reachedLibrary("other", `"other.go"`, ""))
+		createdFile(t, workspace, "leftout/other/other.go", "// Package other is marked.\npackage other\n\n// Add returns the sum of a and b.\nfunc Add(a, b int) int {\n\t// @error other marker\n\treturn a + b\n}\n")
+		seeding := baselineJudgeWith(t, workspace, config)
+		require.Equal(t, 0, seeding.ExitCode, "stdout: %s\nstderr: %s", seeding.Stdout, seeding.Stderr)
+		accepted := baselineFilesOf(t, workspace, "baseline09bridgeaway")
+		require.Len(t, fingerprintsIn(accepted["findings"]), 2)
+		changedFile(t, workspace, "leftout/other/BUILD.bazel", reachedHead+reachedLibrary("other", `"other.go"`, leftOutManual))
+
+		project, run := baselineJudgeAnswer(t, workspace, config)
+
+		assert.Equal(t, 0, run.ExitCode, "stdout: %s\nstderr: %s", run.Stdout, run.Stderr)
+		require.NotNil(t, project.Delta.FixedCount)
+		assert.Zero(t, *project.Delta.FixedCount, "what nobody looked at is not fixed")
+		assert.Equal(t, accepted["findings"], baselineFilesOf(t, workspace, "baseline09bridgeaway")["findings"])
+		assert.Contains(t, project.noteCodes(), "accepted_not_looked_at")
+	})
+
+	t.Run("baseline-09 a manual library that nobody has in deps stays, though its file is listed by nothing that reported", func(t *testing.T) {
+		workspace, config, accepted := reachedScene(t, "baseline09unreached", reachedByDeps(false), false, 2)
+		changedFile(t, workspace, "leftout/BUILD.bazel", reachedHead+reachedLibrary("kept", `"kept.go"`, "")+reachedLibrary("skipped", `"skipped.go"`, leftOutManual))
+
+		project, run := baselineJudgeAnswer(t, workspace, config)
+
+		assertNothingWasCalledFixed(t, project, run, accepted, baselineFilesOf(t, workspace, "baseline09unreached"), 1)
+		assert.Contains(t, project.noteCodes(), "accepted_not_looked_at")
 	})
 }

@@ -625,6 +625,20 @@
   Both now count 0 resolved; `min_resolved` is not evaluated over part of
   the project, and a run whose analysis did not complete counts 0. A first
   run no longer shows a `violations_delta` while `findings_delta` is 0.
+- **Fixed: an accepted finding or violation that the run did not look at stays
+  in the baseline and is never called fixed.** A target that Bazel leaves out
+  of the run (`tags = ["manual"]`, `--build_tag_filters`, or one that the tool
+  no longer visits) made its findings "fixed" on that run and "new" on the next
+  one. The CLI now asks Bazel, only when the baseline has an item that the run
+  would resolve and did not see again, which source files the targets that
+  reported reach (their `deps`, `embed` and `filegroup`s too, because the tools
+  propagate), and says the others were not looked at (the note
+  `accepted_not_looked_at`, with how many and one example). A bridge finding or a
+  violation is looked at when a report was written in the package that owns it;
+  a file that does not exist any more, or a package without a `BUILD` file, is
+  fixed. If the query fails, nothing it asked about is resolved. With a server the CLI sends
+  `not_looked_at` in the finalize request, and the server stores it with the
+  run. Update the CLI and the server together.
 - **Fixed: `gavel_lint_file`, `gavel_findings` and `gavel_arch`** say first
   that the analysis is incomplete, and why, instead of "No findings".
 - **Fixed: a run with a server no longer shows a coverage change against

@@ -1107,3 +1107,15 @@ func TestRunAnalysis_ARunCutWhenSomeTargetsHadReportedIsNeverJudged(t *testing.T
 		}
 	}
 }
+
+func TestSARIFReportsFromResult_CarryTheTargetsThatReportedThem(t *testing.T) {
+	result := &runner.AnalysisResult{SARIFFiles: map[string][]runner.SARIFFile{
+		"clippy": {{Name: "a.sarif", Data: []byte("{}"), Labels: []string{"//a:a"}}, {Name: "b.sarif", Data: []byte("{}"), Labels: []string{"//b:b"}}},
+	}}
+
+	reports := runner.SARIFReportsFromResult(result, []catalog.Aspect{{Name: "clippy"}})
+
+	require.Len(t, reports, 2)
+	assert.Equal(t, []string{"//a:a"}, reports[0].Labels)
+	assert.Equal(t, []string{"//b:b"}, reports[1].Labels)
+}

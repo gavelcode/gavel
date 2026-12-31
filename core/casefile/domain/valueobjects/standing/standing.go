@@ -13,6 +13,7 @@ type Standing struct {
 	coverage   Coverage
 	incomplete bool
 	scope      projectvo.Scope
+	unlooked   map[Origin]struct{}
 }
 
 func New(findings Findings, violations Violations, coverage Coverage) Standing {
@@ -45,7 +46,7 @@ func (standing Standing) OfAnIncompleteAnalysis() Standing {
 }
 
 func (standing Standing) WithCoverage(coverage Coverage) Standing {
-	return Standing{findings: standing.findings, violations: standing.violations, coverage: coverage, incomplete: standing.incomplete, scope: standing.scope}
+	return Standing{findings: standing.findings, violations: standing.violations, coverage: coverage, incomplete: standing.incomplete, scope: standing.scope, unlooked: standing.unlooked}
 }
 
 func (standing Standing) LookingAt(scope projectvo.Scope) Standing {
@@ -61,6 +62,9 @@ func (standing Standing) answersForFinding(fingerprint string, filed filing) boo
 	if _, seen := standing.findings.filed[fingerprint]; seen {
 		return true
 	}
+	if standing.leftOut(filed.origin) {
+		return false
+	}
 	if !standing.findings.submits(filed.subtype, filed.origin.source) {
 		return false
 	}
@@ -70,6 +74,9 @@ func (standing Standing) answersForFinding(fingerprint string, filed filing) boo
 func (standing Standing) answersForViolation(id string, origin Origin, heldOver projectvo.Scope) bool {
 	if standing.violations.holds(id) {
 		return true
+	}
+	if standing.leftOut(origin) {
+		return false
 	}
 	if origin.place == "" && !standing.looksAtAsMuchAs(heldOver) {
 		return false
@@ -150,6 +157,7 @@ func (standing Standing) AcceptingOnly(previous Standing, findings, violations b
 func (standing Standing) completed() Standing {
 	standing.incomplete = false
 	standing.scope = projectvo.Scope{}
+	standing.unlooked = nil
 	return standing
 }
 

@@ -10,6 +10,7 @@ import (
 
 func (h *Handler) collectBridges(ctx context.Context, cmd Command, targets []string) (BridgeResult, error) {
 	var result BridgeResult
+	var packages reportedOn
 	if h.bridges == nil {
 		return result, nil
 	}
@@ -31,7 +32,13 @@ func (h *Handler) collectBridges(ctx context.Context, cmd Command, targets []str
 		judged := h.judgeBridge(ctx, bridge, run.Files)
 		result.Evidences = append(result.Evidences, judged.Evidences...)
 		result.RawFiles = append(result.RawFiles, judged.RawFiles...)
+		if len(judged.RawFiles) > 0 {
+			for _, file := range run.Files {
+				packages = packages.add(bridge.Name, file.Package)
+			}
+		}
 	}
+	result.Packages = packages.lists()
 	return result, nil
 }
 

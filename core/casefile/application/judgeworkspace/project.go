@@ -66,6 +66,18 @@ func (h *Handler) judgeProject(ctx context.Context, current *run, project declar
 		h.deps.Log.WarnContext(ctx, "bazel build had partial failures", "detail", collected.BuildWarning)
 	}
 
+	if !cmd.absolute && !scopedRun && project.TargetPattern != "" {
+		unseen := leftOut{Baselines: h.deps.Baselines, Files: h.deps.Files, Resolver: h.deps.TargetResolver, Log: h.deps.Log}
+		collected.NotLookedAt = unseen.Find(ctx, lookingFor{
+			Workspace:     cmd.workspace,
+			TenantID:      current.view.TenantID,
+			ProjectID:     project.ID,
+			Branch:        compared,
+			TargetPattern: project.TargetPattern,
+			Excludes:      project.ExcludePatterns,
+		}, collected)
+	}
+
 	deps := runDeps{Log: h.deps.Log, Notices: progress, Submit: h.deps.Submit, Server: current.sendToServer}
 	opts := runOptions{
 		ProjectKey:       project.Key,

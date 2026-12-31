@@ -376,6 +376,10 @@ func (s *stubTargetResolver) ReadsFile(context.Context, string, string, string, 
 	return true, nil
 }
 
+func (s *stubTargetResolver) FilesListedBy(context.Context, string, []string, []string) (map[string]bool, error) {
+	return nil, nil
+}
+
 func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
 	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, projecttest.GavelspaceID(t, name), projecttest.Moment)
@@ -2516,6 +2520,10 @@ func (r *recordingResolver) FindOwnerTarget(_ context.Context, _, file string) (
 
 func (r *recordingResolver) ReadsFile(context.Context, string, string, string, map[string][]string, bool) (bool, error) {
 	return true, nil
+}
+
+func (r *recordingResolver) FilesListedBy(context.Context, string, []string, []string) (map[string]bool, error) {
+	return nil, nil
 }
 
 func runTargetFile(t *testing.T, written string, resolver *recordingResolver, relative func(workspace string) string) (string, error) {

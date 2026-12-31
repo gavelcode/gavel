@@ -195,6 +195,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		FailedTests:          coverage.failedTests,
 		UnanalyzedTools:      unanalyzedTools,
 		ReportedTools:        reportedTools(found, bridged),
+		LabelsBySource:       found.labels.lists(),
+		PackagesBySource:     packagesBySource(bridged, architecture),
 	}, nil
 }
 
@@ -377,6 +379,10 @@ func reportedTools(found collectedFindings, bridged BridgeResult) []string {
 	return reported
 }
 
+func packagesBySource(bridged BridgeResult, architecture architectureOutcome) map[string][]string {
+	return reportedOn(nil).addAll(bridged.Packages).addAll(architecture.packages).lists()
+}
+
 func appendUnanalyzedTools(evidences []evidencedto.Evidence, tools []string) []evidencedto.Evidence {
 	if len(tools) == 0 {
 		return evidences
@@ -417,6 +423,7 @@ type architectureOutcome struct {
 	buildWarning string
 	violations   []evidencedto.Violation
 	unreported   []string
+	packages     map[string][]string
 }
 
 func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (architectureOutcome, error) {
@@ -432,7 +439,7 @@ func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets 
 		return architectureOutcome{}, fmt.Errorf("architecture report: %w", err)
 	}
 	*evidences = withFailures
-	outcome := architectureOutcome{buildWarning: run.BuildWarning, unreported: run.Unreported}
+	outcome := architectureOutcome{buildWarning: run.BuildWarning, unreported: run.Unreported, packages: run.Packages}
 	seen := make(map[evidencedto.Violation]struct{})
 	for index := range archEvidences {
 		*evidences = append(*evidences, archEvidences[index])

@@ -177,3 +177,24 @@ func TestCircumstancesSayThatTheTestsWereLeftOutOnlyWhenTheRunSaidIt(t *testing.
 	assert.False(t, circumstances.New().OverPartOfTheProject().TestsWereLeftOut())
 	assert.True(t, circumstances.New().WithoutTests().TestsWereLeftOut())
 }
+
+func TestNotLookingAtKeepsThePlacesAndLeavesTheOriginalAlone(t *testing.T) {
+	original := circumstances.New()
+	place := standing.NewOrigin(casefiletest.Source(t, "clippy"), "src/lib.rs")
+
+	left := original.NotLookingAt([]standing.Origin{place})
+
+	assert.Equal(t, []standing.Origin{place}, left.NotLookedAt())
+	assert.Empty(t, original.NotLookedAt())
+}
+
+func TestWhatWasNotLookedAtCannotBeChangedFromOutside(t *testing.T) {
+	place := standing.NewOrigin(casefiletest.Source(t, "clippy"), "src/lib.rs")
+	given := []standing.Origin{place}
+	left := circumstances.New().NotLookingAt(given)
+
+	given[0] = standing.NewOrigin(casefiletest.Source(t, "eslint"), "x.ts")
+	left.NotLookedAt()[0] = standing.NewOrigin(casefiletest.Source(t, "eslint"), "y.ts")
+
+	assert.Equal(t, []standing.Origin{place}, left.NotLookedAt())
+}

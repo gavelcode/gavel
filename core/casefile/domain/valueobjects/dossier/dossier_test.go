@@ -539,3 +539,20 @@ func TestTheCoverageObservedSaysTheScopeItWasMeasuredOver(t *testing.T) {
 	_, known = unscoped.Coverage().Scope()
 	assert.False(t, known)
 }
+
+func TestTheObservationSaysWhatTheRunDidNotLookAt(t *testing.T) {
+	tool := casefiletest.Source(t, "tool")
+	left := standing.NewOrigin(tool, "apps/web/x.go")
+	reference := standing.New(casefiletest.KnownFindings([]string{"left", "fixed"}).WithOrigins(map[string]standing.Origin{
+		"left":  left,
+		"fixed": standing.NewOrigin(tool, "apps/web/y.go"),
+	}), standing.UnknownViolations(), standing.Unmeasured())
+
+	observed, err := ofEvidences(t, qualityOf(t)).NotLookingAt([]standing.Origin{left}).Standing()
+	unaware, unawareErr := ofEvidences(t, qualityOf(t)).Standing()
+
+	require.NoError(t, err)
+	require.NoError(t, unawareErr)
+	assert.Equal(t, []string{"left"}, reference.RatchetedBy(observed).Fingerprints())
+	assert.Empty(t, reference.RatchetedBy(unaware).Fingerprints())
+}

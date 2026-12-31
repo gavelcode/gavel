@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judgeworkspace"
 )
 
@@ -44,6 +45,7 @@ func ProjectsWithEveryNote(tb testing.TB) []judgeworkspace.ProjectResult {
 		Verdict:      "fail",
 		CommitSHA:    "c0ffee",
 		BuildWarning: "the build failed for //api:lib: api/lib.go:3:14: syntax error: unexpected {, expected )",
+		NotLookedAt:  []finalize.NotLookedAt{{Source: "golangci-lint", Place: "api/skipped.go"}},
 		Newness:      judgeworkspace.Newness{Findings: judgeworkspace.Compared, Violations: judgeworkspace.Compared},
 		CoverageNotes: []judgeworkspace.CoverageNote{
 			{Kind: judgeworkspace.TestRunIncomplete},

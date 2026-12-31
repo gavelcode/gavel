@@ -15,6 +15,7 @@ type Circumstances struct {
 	newCodeGap   casefilevo.CoverageGapReason
 	partial      bool
 	withoutTests bool
+	notLookedAt  []standing.Origin
 }
 
 func New() Circumstances { return Circumstances{} }
@@ -57,6 +58,15 @@ func (circumstances Circumstances) OverPartOfTheProject() Circumstances {
 func (circumstances Circumstances) WithoutTests() Circumstances {
 	circumstances.withoutTests = true
 	return circumstances
+}
+
+func (circumstances Circumstances) NotLookingAt(places []standing.Origin) Circumstances {
+	circumstances.notLookedAt = append([]standing.Origin(nil), places...)
+	return circumstances
+}
+
+func (circumstances Circumstances) NotLookedAt() []standing.Origin {
+	return append([]standing.Origin(nil), circumstances.notLookedAt...)
 }
 
 func (circumstances Circumstances) Excuses(subtype evidence.Subtype) bool {

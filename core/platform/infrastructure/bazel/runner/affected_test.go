@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -299,4 +302,142 @@ func TestAReadsFileQueryCutByTheInterruptionOfTheRunSaysSo(t *testing.T) {
 	var failed runner.RunFailedError
 	require.ErrorAs(t, err, &failed)
 	assert.Equal(t, "the run was interrupted while bazel was working", failed.Reason)
+}
+
+type queryRun struct {
+	args       []string
+	expression string
+}
+
+func listingFake(t *testing.T, outputs ...string) (*fakeRunner, *[]queryRun) {
+	t.Helper()
+	var runs []queryRun
+	results := make([]fakeResult, 0, len(outputs))
+	for _, output := range outputs {
+		results = append(results, fakeResult{Stdout: []byte(output)})
+	}
+	fake := &fakeRunner{results: results, runHook: func(_ string, args []string) {
+		run := queryRun{args: args}
+		for _, arg := range args {
+			if path, ok := strings.CutPrefix(arg, "--query_file="); ok {
+				written, err := os.ReadFile(path)
+				require.NoError(t, err)
+				run.expression = string(written)
+			}
+		}
+		runs = append(runs, run)
+	}}
+	return fake, &runs
+}
+
+func TestFilesListedBy_AFileIsReadWhenWhatTheLabelsReachListsIt(t *testing.T) {
+	fake, runs := listingFake(t, "//clean:clean.go\n")
+
+	read, err := bazelOf(fake).FilesListedBy(t.Context(), "/ws", []string{"//clean:clean", "//clean:other"}, []string{"clean/clean.go", "clean/left.go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"clean/clean.go": true, "clean/left.go": false}, read)
+	require.Len(t, *runs, 1)
+	assert.Equal(t, `kind("source file", deps(set("//clean:clean" "//clean:other")))`, (*runs)[0].expression)
+	assert.Equal(t, "query", (*runs)[0].args[0])
+	assert.Contains(t, (*runs)[0].args, "--output=label")
+	assert.Contains(t, (*runs)[0].args, "--noimplicit_deps")
+	assert.Contains(t, (*runs)[0].args, "--notool_deps")
+}
+
+func TestFilesListedBy_TheLabelsGoInAFileSoThatThousandsFit(t *testing.T) {
+	fake, runs := listingFake(t, "")
+	labels := make([]string, 0, 20000)
+	for index := range 20000 {
+		labels = append(labels, fmt.Sprintf("//pkg%d:lib", index))
+	}
+	started := time.Now()
+
+	_, err := bazelOf(fake).FilesListedBy(t.Context(), "/ws", labels, []string{"pkg1/a.go"})
+
+	require.NoError(t, err)
+	assert.Less(t, time.Since(started), 2*time.Second)
+	for _, arg := range (*runs)[0].args {
+		assert.Less(t, len(arg), 200, "no argument carries the labels")
+	}
+	assert.Contains(t, (*runs)[0].expression, `"//pkg19999:lib"`)
+}
+
+func TestFilesListedBy_AFileInTheRootPackageAnswersAsItsPath(t *testing.T) {
+	fake, _ := listingFake(t, "//:main.go\n")
+
+	read, err := bazelOf(fake).FilesListedBy(t.Context(), "/ws", []string{"//:main"}, []string{"main.go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"main.go": true}, read)
+}
+
+func TestFilesListedBy_NoFileIsLeftOutForItsExtensionOrItsTool(t *testing.T) {
+	fake, runs := listingFake(t, "//ws:a.pyi\n//ws:b.mjs\n//ws:notes.txt\n")
+
+	read, err := bazelOf(fake).FilesListedBy(t.Context(), "/ws", []string{"//ws:a"}, []string{"ws/a.pyi", "ws/b.mjs", "ws/notes.txt", "ws/other.go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"ws/a.pyi": true, "ws/b.mjs": true, "ws/notes.txt": true, "ws/other.go": false}, read)
+	assert.Len(t, *runs, 1, "one question for every file")
+}
+
+func TestFilesListedBy_WhatIsListedAndNotAskedAboutIsIgnored(t *testing.T) {
+	fake, _ := listingFake(t, "//ws:a.go\n//ws:sources\n@other//x:y.go\n")
+
+	read, err := bazelOf(fake).FilesListedBy(t.Context(), "/ws", []string{"//ws:a"}, []string{"ws/a.go"})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"ws/a.go": true}, read)
+}
+
+func TestFilesListedBy_NothingToAskNeedsNoBazel(t *testing.T) {
+	fake := &fakeRunner{}
+
+	read, err := bazelOf(fake).FilesListedBy(t.Context(), "/ws", nil, []string{"a.go"})
+	again, againErr := bazelOf(fake).FilesListedBy(t.Context(), "/ws", []string{"//:a"}, nil)
+
+	require.NoError(t, err)
+	require.NoError(t, againErr)
+	assert.Equal(t, map[string]bool{"a.go": false}, read)
+	assert.Empty(t, again)
+	assert.Empty(t, fake.calls)
+}
+
+func TestFilesListedBy_WhenBazelCannotAnswerNothingIsSaidToBeRead(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Stderr: []byte("ERROR: no such package"), Err: errors.New("exit status 7")}}}
+
+	read, err := bazelOf(fake).FilesListedBy(t.Context(), "/ws", []string{"//gone:lib"}, []string{"gone/a.go"})
+
+	require.Error(t, err)
+	assert.Nil(t, read)
+	assert.Contains(t, err.Error(), "bazel query")
+	assert.Contains(t, err.Error(), "no such package")
+}
+
+func TestFilesListedBy_ALabelThatCannotBeWrittenInAQueryIsAnError(t *testing.T) {
+	fake := &fakeRunner{}
+
+	_, err := bazelOf(fake).FilesListedBy(t.Context(), "/ws", []string{`//a:b'c"d`}, []string{"a/x.go"})
+
+	require.Error(t, err)
+	assert.Empty(t, fake.calls)
+}
+
+func TestFilesListedBy_TheScratchFolderOfTheQueryIsRemoved(t *testing.T) {
+	var folder string
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: func(_ string, args []string) {
+		for _, arg := range args {
+			if path, ok := strings.CutPrefix(arg, "--query_file="); ok {
+				folder = filepath.Dir(path)
+			}
+		}
+	}}
+
+	_, err := bazelOf(fake).FilesListedBy(t.Context(), "/ws", []string{"//a:b"}, []string{"a/x.go"})
+
+	require.NoError(t, err)
+	require.NotEmpty(t, folder)
+	_, statErr := os.Stat(folder)
+	assert.True(t, os.IsNotExist(statErr))
 }

@@ -15,6 +15,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/evidencedto",
+        "//core/casefile/application/finalize",
         "//core/casefile/application/listserverruns",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/preparegate",
@@ -44,6 +45,7 @@ go_test(
     embed = [":gavelserver"],
     deps = [
         "//core/casefile/application/evidencedto",
+        "//core/casefile/application/finalize",
         "//core/casefile/application/listserverruns",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/preparegate",

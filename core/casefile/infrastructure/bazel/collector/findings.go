@@ -59,7 +59,7 @@ func (c *BazelFindingsCollector) CollectFindings(ctx context.Context, workspace 
 
 	run := collectevidence.FindingsRun{Unreported: toolNames(runner.ToolsWithoutSubmissions(result, lintAspects))}
 	for _, report := range runner.SARIFReportsFromResult(result, lintAspects) {
-		run.Reports = append(run.Reports, collectevidence.FindingsReport{Source: report.Source, Data: report.Data})
+		run.Reports = append(run.Reports, collectevidence.FindingsReport{Source: report.Source, Data: report.Data, Labels: report.Labels})
 	}
 	if result.BuildWarning != nil {
 		run.BuildWarning = result.BuildWarning.Error()

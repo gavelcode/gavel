@@ -31,10 +31,16 @@ type Dossier struct {
 	submittedBy   map[evidence.Subtype][]evidence.Source
 	architectedBy []evidence.Source
 	scope         projectvo.Scope
+	notLookedAt   []standing.Origin
 }
 
 func (d Dossier) LookingAt(scope projectvo.Scope) Dossier {
 	d.scope = scope
+	return d
+}
+
+func (d Dossier) NotLookingAt(places []standing.Origin) Dossier {
+	d.notLookedAt = append([]standing.Origin(nil), places...)
 	return d
 }
 
@@ -192,7 +198,7 @@ func (d Dossier) Standing() (standing.Standing, error) {
 	if err != nil {
 		return standing.Standing{}, fmt.Errorf("file the observed findings: %w", err)
 	}
-	seen := standing.New(findings.WithOrigins(d.placesInScope(d.origins, d.scope.HasFile)).SubmittedBy(d.submittedBy), violations, observed).LookingAt(d.scope)
+	seen := standing.New(findings.WithOrigins(d.placesInScope(d.origins, d.scope.HasFile)).SubmittedBy(d.submittedBy), violations, observed).LookingAt(d.scope).NotLookingAt(d.notLookedAt)
 	if len(d.ToolFailures()) > 0 {
 		seen = seen.OfAnIncompleteAnalysis()
 	}
@@ -209,6 +215,7 @@ func (d Dossier) OnlyWhatIsNew(compared comparison.Comparison) (Dossier, error) 
 		submittedBy:   d.submittedBy,
 		architectedBy: d.architectedBy,
 		scope:         d.scope,
+		notLookedAt:   d.notLookedAt,
 	}
 	for subtype, content := range d.contents {
 		switch typed := content.(type) {

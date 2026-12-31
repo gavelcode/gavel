@@ -119,6 +119,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		NoCoverageData:            collected.NoCoverageData || collected.CoverageEmpty,
 		CoverageLostToFailedTests: collected.CoverageWarning == collectevidence.CoverageWarningTestsFailed && collected.NoCoverageData,
 		UnanalyzedTools:           collected.UnanalyzedTools,
+		NotLookedAt:               collected.NotLookedAt,
 		ReportedTools:             collected.ReportedTools,
 		ToolFailures:              evidencedto.ExtractToolFailures(collected.Evidences),
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -1811,4 +1812,94 @@ func TestTheCaseFilesSayWhetherAGateJudgedThem(t *testing.T) {
 	got, err := handler.GetCaseFile(authContext(), gen.GetCaseFileRequestObject{Id: httpx.ParseUUIDOrZero("22222222-2222-2222-2222-222222222222")})
 	require.NoError(t, err)
 	assert.True(t, got.(gen.GetCaseFile200JSONResponse).JudgedByGate)
+}
+
+func TestFinalizeCaseFile_TheCaseFileKeepsWhatTheRunSaidItDidNotLookAt(t *testing.T) {
+	handler, cfRepo, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
+	left := []gen.NotLookedAt{{Source: "lint", Place: "pkg/skipped.go"}}
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID), Body: &gen.FinalizeCaseFileRequest{Tests: gen.NotRun, NotLookedAt: &left},
+	})
+
+	require.NoError(t, err)
+	require.IsType(t, gen.FinalizeCaseFile200JSONResponse{}, resp)
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	caseFileID, err := casefilevo.ParseCaseFileID(cfID)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), tenantID, caseFileID)
+	require.NoError(t, err)
+	require.Len(t, stored.NotLookedAt(), 1)
+	place, _ := stored.NotLookedAt()[0].Place()
+	assert.Equal(t, "pkg/skipped.go", place)
+}
+
+func TestFinalizeCaseFile_AClientThatDoesNotSayWhatItDidNotLookAtIsJudgedAsBefore(t *testing.T) {
+	handler, cfRepo, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID), Body: &gen.FinalizeCaseFileRequest{Tests: gen.NotRun},
+	})
+
+	require.NoError(t, err)
+	require.IsType(t, gen.FinalizeCaseFile200JSONResponse{}, resp)
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	caseFileID, err := casefilevo.ParseCaseFileID(cfID)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), tenantID, caseFileID)
+	require.NoError(t, err)
+	assert.Empty(t, stored.NotLookedAt())
+}
+
+func TestFinalizeCaseFile_APlaceThatIsNotAnOriginIsRefusedAndTheCaseFileIsNotJudged(t *testing.T) {
+	cases := map[string]gen.NotLookedAt{
+		"without a source": {Source: "", Place: "a.go"},
+		"without a place":  {Source: "lint", Place: " "},
+		"too long":         {Source: "lint", Place: strings.Repeat("a", 1025)},
+	}
+	for name, entry := range cases {
+		t.Run(name, func(t *testing.T) {
+			handler, _, projRepo := newMutationHandler(t)
+			p := seedProject(t, projRepo)
+			cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+			ingestNoFindings(t, handler, cfID)
+
+			resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+				Id: httpx.ParseUUIDOrZero(cfID), Body: &gen.FinalizeCaseFileRequest{Tests: gen.NotRun, NotLookedAt: &[]gen.NotLookedAt{entry}},
+			})
+
+			require.NoError(t, err)
+			refused, ok := resp.(gen.FinalizeCaseFile400JSONResponse)
+			require.True(t, ok, "expected 400 response, got %T", resp)
+			assert.Contains(t, refused.Title, "not_looked_at")
+		})
+	}
+}
+
+func TestFinalizeCaseFile_MoreThanTheLimitOfPlacesIsRefused(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
+	tooMany := make([]gen.NotLookedAt, finalize.MaxNotLookedAt+1)
+	for index := range tooMany {
+		tooMany[index] = gen.NotLookedAt{Source: "lint", Place: "a.go"}
+	}
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID), Body: &gen.FinalizeCaseFileRequest{Tests: gen.NotRun, NotLookedAt: &tooMany},
+	})
+
+	require.NoError(t, err)
+	refused, ok := resp.(gen.FinalizeCaseFile400JSONResponse)
+	require.True(t, ok, "expected 400 response, got %T", resp)
+	assert.Contains(t, refused.Title, "at most")
 }

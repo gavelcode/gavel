@@ -3,6 +3,8 @@ package collector_test
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
 var _ collectevidence.ArchitectureCollector = (*collector.BazelArchitectureCollector)(nil)
@@ -198,4 +201,23 @@ func TestBazelArchitectureCollector_AModuleFileThatCannotBeReadStopsTheRun(t *te
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "module file")
 	assert.Empty(t, analysis.config.Workspace)
+}
+
+func TestBazelArchitectureCollector_SaysInWhichPackageEachReportFileIs(t *testing.T) {
+	workspace := t.TempDir()
+	for _, pkg := range []string{"pkg/a", "pkg/b"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(workspace, pkg), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(workspace, pkg, "BUILD.bazel"), nil, 0o600))
+	}
+	clean := []byte(`{"runs":[{"results":[]}]}`)
+	runner := &fakeAnalysisRunner{files: map[string][]runner.SARIFFile{"go_archtest_submission_aspect": {
+		{Name: "pkg/a/a.archtest.sarif", Data: clean},
+		{Name: "pkg/b/sub/b.archtest.sarif", Data: clean},
+	}}}
+	c := collector.NewBazelArchitectureCollector(runner)
+
+	_, run, err := c.CollectViolations(context.Background(), workspace, []string{"//pkg/..."}, map[string][]string{"go": {"archtest"}}, nil)
+
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"pkg/a", "pkg/b"}, run.Packages["archtest (go)"])
 }

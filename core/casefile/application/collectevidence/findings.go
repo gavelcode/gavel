@@ -15,6 +15,7 @@ type collectedFindings struct {
 	buildWarning string
 	unreported   []string
 	reported     []string
+	labels       reportedOn
 }
 
 func (h *Handler) collectFindings(ctx context.Context, cmd Command, targets []string) (collectedFindings, error) {
@@ -39,6 +40,7 @@ func (h *Handler) collectFindings(ctx context.Context, cmd Command, targets []st
 		if !slices.Contains(collected.reported, report.Source) {
 			collected.reported = append(collected.reported, report.Source)
 		}
+		collected.labels = collected.labels.add(report.Source, report.Labels...)
 		collected.rawFiles = append(collected.rawFiles, RawFile{Format: "sarif", Source: report.Source + ".sarif", Data: report.Data})
 	}
 	return collected, nil

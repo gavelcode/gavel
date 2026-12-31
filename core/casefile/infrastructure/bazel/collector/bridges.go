@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
@@ -49,7 +50,8 @@ func (c *BazelBridgeCollector) CollectBridge(ctx context.Context, workspace stri
 	}
 	files := make([]collectevidence.BridgeFile, 0, len(built.Files))
 	for _, file := range scoped[bridge.Aspect] {
-		files = append(files, collectevidence.BridgeFile{Name: file.Name, Data: file.Data})
+		pkg, _ := sourcecode.NewReader().PackageOf(workspace, file.Name)
+		files = append(files, collectevidence.BridgeFile{Name: file.Name, Data: file.Data, Package: pkg})
 	}
 	return collectevidence.BridgeRun{Files: files}, nil
 }

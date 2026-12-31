@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -136,11 +137,37 @@ func countsWhatIsNew(subtype string) bool {
 	return err == nil && known.CountsWhatIsNew()
 }
 
-func whyNotFiled(failure error) string {
-	var refused interface {
-		Status() int
-		Reason() string
+type answerOfTheServer interface {
+	Status() int
+	Reason() string
+}
+
+func refusalOfOneProject(err error) (status int, reason string, refused bool) {
+	var answer answerOfTheServer
+	if !errors.As(err, &answer) {
+		return 0, "", false
 	}
+	status = answer.Status()
+	if status < http.StatusBadRequest || status >= http.StatusInternalServerError || status == http.StatusUnauthorized {
+		return 0, "", false
+	}
+	reason = answer.Reason()
+	if reason == "" {
+		reason = err.Error()
+	}
+	return status, reason, true
+}
+
+func refusedToGive(what string, err error) (string, bool) {
+	status, reason, refused := refusalOfOneProject(err)
+	if !refused {
+		return "", false
+	}
+	return fmt.Sprintf("the server refused to give the %s of the project (status %d): %s", what, status, reason), true
+}
+
+func whyNotFiled(failure error) string {
+	var refused answerOfTheServer
 	if errors.As(failure, &refused) {
 		return fmt.Sprintf("the server refused it (status %d): %s", refused.Status(), refused.Reason())
 	}

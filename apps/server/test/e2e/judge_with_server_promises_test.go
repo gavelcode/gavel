@@ -769,7 +769,8 @@ func TestServer_JudgeWithServerPromises(t *testing.T) {
 		sc.admin.expect(t, http.StatusOK, apiRequest{http.MethodPatch, "/admin/users/" + owner.ID, `{"role":"viewer"}`})
 		refused := sc.judgeAs(t, token, "jws-16", jwsThirdCommit)
 		assert.Equal(t, 1, refused.exit)
-		assert.Contains(t, refused.stderr, "role of its owner")
+		assert.Equal(t, "fail", refused.said.Verdict)
+		assert.Contains(t, refused.said.NotJudged, "role of its owner")
 		assert.Len(t, sc.runsOf(t, "jws-16"), runsBefore)
 	})
 
@@ -798,7 +799,8 @@ func TestServer_JudgeWithServerPromises(t *testing.T) {
 		sc.declare(t, jwsDeclaration{space: "jws-other-space", projects: []jwsProjectDeclared{{name: "jws-18"}}})
 		out := sc.judge(t, sc.invocation("jws-18", jwsSecondCommit))
 		assert.Equal(t, 1, out.exit)
-		assert.Contains(t, out.stderr, jwsSpace)
+		assert.Equal(t, "fail", out.said.Verdict)
+		assert.Contains(t, out.said.NotJudged, jwsSpace)
 		assert.Len(t, sc.runsOf(t, "jws-18"), runsBefore)
 		sc.admin.expect(t, http.StatusNotFound, get("/gavelspaces/jws-other-space"))
 	})
@@ -1328,4 +1330,325 @@ reporter = aspect(implementation = _impl, attr_aspects = [])
 		assert.Equal(t, "pass", gprOutcome(completeRun))
 		assert.Equal(t, []string{"f1"}, sc.baselineOf(t, "jws-31-first"), "the complete one creates it")
 	})
+}
+
+type jwsWorkspaceOutcome struct {
+	exit     int
+	stdout   string
+	stderr   string
+	projects map[string]jwsJudgedProject
+	order    []string
+}
+
+func (sc *jwsScene) judgeWorkspace(t *testing.T, command, commit, server string, asText bool, extra ...string) jwsWorkspaceOutcome {
+	t.Helper()
+	args := []string{command, "--commit=" + commit, "--branch=main", "--server=" + server, "--token=" + sc.adminToken}
+	if !asText {
+		args = append(args, "--json")
+	}
+	args = append(args, extra...)
+	stdout, stderr, exit := runGavel(t, sc.workspace, args...)
+	out := jwsWorkspaceOutcome{exit: exit, stdout: stdout, stderr: stderr, projects: map[string]jwsJudgedProject{}}
+	if !asText && strings.TrimSpace(stdout) != "" {
+		var parsed struct {
+			Projects []jwsJudgedProject `json:"projects"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(stdout), &parsed), "stdout: %s\nstderr: %s", stdout, stderr)
+		for _, project := range parsed.Projects {
+			out.projects[project.Name] = project
+			out.order = append(out.order, project.Name)
+		}
+	}
+	return out
+}
+
+type jwsRefusedScene struct {
+	space   string
+	refused string
+	passing string
+	failing string
+	order   []string
+	baseOf  []string
+	runsOf  int
+}
+
+func (sc *jwsScene) refusedScene(t *testing.T, prefix string, refusedAt int, foreign bool) *jwsRefusedScene {
+	t.Helper()
+	scene := &jwsRefusedScene{space: prefix + "-space", refused: prefix + "-x", passing: prefix + "-a", failing: prefix + "-b"}
+	if foreign {
+		sc.declare(t, jwsDeclaration{space: prefix + "-owner", projects: []jwsProjectDeclared{{name: scene.refused, pattern: "//internal/domain/order/..."}}})
+		sc.seed(t, scene.refused)
+		scene.baseOf = sc.baselineOf(t, scene.refused)
+		require.NotEmpty(t, scene.baseOf, "the project of the other gavelspace has a baseline")
+		scene.runsOf = len(sc.runsOf(t, scene.refused))
+	}
+	others := []string{scene.passing, scene.failing}
+	scene.order = append(append(append([]string{}, others[:refusedAt]...), scene.refused), others[refusedAt:]...)
+	patterns := map[string]string{scene.refused: "//internal/domain/order/...", scene.passing: "//internal/domain/payment/...", scene.failing: jwsPattern}
+	var declared []jwsProjectDeclared
+	for _, name := range scene.order {
+		project := jwsProjectDeclared{name: name}
+		project.pattern = patterns[name]
+		if name == scene.failing {
+			project.gate = jwsYamlGate(0, 0)
+		}
+		declared = append(declared, project)
+	}
+	sc.declare(t, jwsDeclaration{space: scene.space, projects: declared})
+	return scene
+}
+
+func (sc *jwsScene) reasonOf(t *testing.T, path string, status int) string {
+	t.Helper()
+	body := sc.admin.expect(t, status, get(path))
+	var problem struct {
+		Title  string `json:"title"`
+		Detail string `json:"detail"`
+	}
+	require.NoError(t, json.Unmarshal(body, &problem))
+	if problem.Detail != "" {
+		return problem.Detail
+	}
+	return problem.Title
+}
+
+func (scene *jwsRefusedScene) othersKeepTheirVerdict(t *testing.T, sc *jwsScene, out jwsWorkspaceOutcome, commit string) {
+	t.Helper()
+	require.Len(t, out.projects, 3, "stdout: %s\nstderr: %s", out.stdout, out.stderr)
+	assert.Equal(t, scene.order, out.order, "the projects come in the order of gavel.yaml")
+	passed := out.projects[scene.passing]
+	assert.Equal(t, "pass", passed.Verdict)
+	assert.Empty(t, passed.NotJudged)
+	assert.Equal(t, "server", passed.JudgedBy)
+	failed := out.projects[scene.failing]
+	assert.Equal(t, "fail", failed.Verdict)
+	assert.Empty(t, failed.NotJudged, "it failed on its own gate and was judged")
+	assert.Equal(t, "server", failed.JudgedBy)
+	assert.Equal(t, "pass", sc.runFor(t, scene.passing, commit).Verdict)
+	assert.Equal(t, "fail", sc.runFor(t, scene.failing, commit).Verdict)
+}
+
+func (scene *jwsRefusedScene) refusedStaysAsItWas(t *testing.T, sc *jwsScene) {
+	t.Helper()
+	assert.Len(t, sc.runsOf(t, scene.refused), scene.runsOf, "no run was sent for the refused project")
+	assert.Equal(t, scene.baseOf, sc.baselineOf(t, scene.refused), "its baseline on the server is as it was")
+}
+
+func TestServer_JudgeWithServerRefusedProjects(t *testing.T) {
+	sc := jwsStartScene(t)
+
+	for position, where := range []string{"first", "in the middle", "last"} {
+		t.Run("judge-with-server-05 and judge-with-server-06 the project of another gavelspace is "+where, func(t *testing.T) {
+			prefix := fmt.Sprintf("jws-rf%d", position)
+			scene := sc.refusedScene(t, prefix, position, true)
+			detail := sc.reasonOf(t, "/projects/"+scene.refused+"/baseline?gavelspace="+scene.space, http.StatusConflict)
+			require.NotEmpty(t, detail, "the server says why")
+
+			out := sc.judgeWorkspace(t, "judge", jwsSecondCommit, sc.server.url, false)
+
+			assert.Equal(t, 1, out.exit, "stderr: %s", out.stderr)
+			scene.othersKeepTheirVerdict(t, sc, out, jwsSecondCommit)
+			refused := out.projects[scene.refused]
+			assert.Equal(t, "fail", refused.Verdict)
+			assert.Contains(t, refused.NotJudged, detail, "the text of the server")
+			assert.Empty(t, refused.JudgedBy)
+			scene.refusedStaysAsItWas(t, sc)
+
+			asText := sc.judgeWorkspace(t, "judge", jwsThirdCommit, sc.server.url, true)
+			assert.Equal(t, 1, asText.exit, "stderr: %s", asText.stderr)
+			assert.Contains(t, asText.stdout, scene.refused)
+			assert.Contains(t, asText.stdout, detail)
+			assert.Contains(t, asText.stdout, "VERDICT: FAIL")
+			assert.Equal(t, "pass", sc.runFor(t, scene.passing, jwsThirdCommit).Verdict)
+			scene.refusedStaysAsItWas(t, sc)
+		})
+	}
+
+	t.Run("judge-with-server-05 and judge-with-server-06 control: nobody is refused", func(t *testing.T) {
+		scene := sc.refusedScene(t, "jws-rc", 1, false)
+		out := sc.judgeWorkspace(t, "judge", jwsSecondCommit, sc.server.url, false)
+		assert.Equal(t, 1, out.exit, "one of the three fails on its own gate: %s", out.stderr)
+		scene.othersKeepTheirVerdict(t, sc, out, jwsSecondCommit)
+		assert.Equal(t, "pass", out.projects[scene.refused].Verdict)
+		assert.Empty(t, out.projects[scene.refused].NotJudged)
+		assert.Equal(t, "pass", sc.runFor(t, scene.refused, jwsSecondCommit).Verdict)
+	})
+
+	t.Run("judge-with-server-05 and judge-with-server-06 every project is refused", func(t *testing.T) {
+		scene := sc.refusedScene(t, "jws-ra", 0, false)
+		proxy := jwsStartProxy(t, sc.server.url)
+		proxy.intercept = func(r *http.Request, _ []byte) (int, []byte, bool) {
+			if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/baseline") {
+				return http.StatusForbidden, []byte(`{"title":"Forbidden","status":403,"detail":"this token may not read that project"}`), true
+			}
+			return 0, nil, false
+		}
+		out := sc.judgeWorkspace(t, "judge", jwsSecondCommit, proxy.URL, false)
+		assert.Equal(t, 1, out.exit, "stderr: %s", out.stderr)
+		require.Len(t, out.projects, 3, "stdout: %s\nstderr: %s", out.stdout, out.stderr)
+		for _, name := range scene.order {
+			assert.Equal(t, "fail", out.projects[name].Verdict, name)
+			assert.Contains(t, out.projects[name].NotJudged, "this token may not read that project", name)
+			sc.assertNothingSent(t, name)
+		}
+	})
+
+	for _, refusal := range []struct {
+		status int
+		detail string
+	}{{http.StatusForbidden, "this token may not read that project"}, {http.StatusUnprocessableEntity, "that project cannot be judged"}} {
+		t.Run(fmt.Sprintf("judge-with-server-05 and judge-with-server-06 a %d in the reading of the baseline of one project", refusal.status), func(t *testing.T) {
+			scene := sc.refusedScene(t, fmt.Sprintf("jws-rb%d", refusal.status), 1, false)
+			proxy := jwsStartProxy(t, sc.server.url)
+			proxy.intercept = func(r *http.Request, _ []byte) (int, []byte, bool) {
+				if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/projects/"+scene.refused+"/baseline") {
+					return refusal.status, []byte(fmt.Sprintf(`{"title":"Refused","status":%d,"detail":%q}`, refusal.status, refusal.detail)), true
+				}
+				return 0, nil, false
+			}
+			out := sc.judgeWorkspace(t, "judge", jwsSecondCommit, proxy.URL, false)
+			assert.Equal(t, 1, out.exit, "stderr: %s", out.stderr)
+			scene.othersKeepTheirVerdict(t, sc, out, jwsSecondCommit)
+			assert.Equal(t, "fail", out.projects[scene.refused].Verdict)
+			assert.Contains(t, out.projects[scene.refused].NotJudged, refusal.detail)
+			sc.assertNothingSent(t, scene.refused)
+		})
+	}
+
+	for _, command := range []struct {
+		name  string
+		verb  string
+		extra []string
+	}{{"judge without sending", "judge", []string{"--no-baseline-update"}}, {"lint", "lint", nil}} {
+		t.Run("judge-with-server-05 and judge-with-server-06 the server refuses the gate of one project in "+command.name, func(t *testing.T) {
+			scene := sc.refusedScene(t, "jws-rg"+command.verb+fmt.Sprint(len(command.extra)), 1, false)
+			proxy := jwsStartProxy(t, sc.server.url)
+			proxy.intercept = func(r *http.Request, _ []byte) (int, []byte, bool) {
+				if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/projects/"+scene.refused) {
+					return http.StatusConflict, []byte(`{"title":"Conflict","status":409,"detail":"that project belongs to another gavelspace"}`), true
+				}
+				return 0, nil, false
+			}
+			out := sc.judgeWorkspace(t, command.verb, jwsSecondCommit, proxy.URL, false, command.extra...)
+			assert.Equal(t, 1, out.exit, "stderr: %s", out.stderr)
+			require.Len(t, out.projects, 3, "stdout: %s\nstderr: %s", out.stdout, out.stderr)
+			assert.Equal(t, "fail", out.projects[scene.refused].Verdict)
+			assert.Contains(t, out.projects[scene.refused].NotJudged, "that project belongs to another gavelspace")
+			assert.Equal(t, "pass", out.projects[scene.passing].Verdict)
+			assert.Empty(t, out.projects[scene.passing].NotJudged)
+			assert.Equal(t, "fail", out.projects[scene.failing].Verdict)
+			assert.Empty(t, out.projects[scene.failing].NotJudged)
+			for _, name := range scene.order {
+				sc.assertNothingSent(t, name)
+			}
+		})
+	}
+
+	t.Run("judge-with-server-05 a refusal of one project is a fail in the check that gavel report sends", func(t *testing.T) {
+		scene := sc.refusedScene(t, "jws-rr", 1, true)
+		out := sc.judgeWorkspace(t, "judge", jwsSecondCommit, sc.server.url, false)
+		require.Equal(t, 1, out.exit, "stderr: %s", out.stderr)
+
+		github := jwsStartGitHub(t)
+		t.Setenv("GITHUB_API_URL", github.URL)
+		t.Setenv("GITHUB_TOKEN", "jws-token")
+		t.Setenv("GITHUB_REPOSITORY", "octo/repo")
+		stdout, stderr, exit := runGavel(t, sc.workspace, "report", "--project="+scene.refused)
+		assert.Equal(t, 0, exit, "stdout: %s\nstderr: %s", stdout, stderr)
+		conclusions := github.conclusions()
+		require.NotEmpty(t, conclusions, "stdout: %s\nstderr: %s", stdout, stderr)
+		assert.Equal(t, []string{"failure"}, conclusions)
+
+		github.forget()
+		stdout, stderr, exit = runGavel(t, sc.workspace, "report", "--project="+scene.passing)
+		assert.Equal(t, 0, exit, "stdout: %s\nstderr: %s", stdout, stderr)
+		assert.Equal(t, []string{"success"}, github.conclusions(), "the control: a project that was judged and passed")
+	})
+
+	t.Run("judge-with-server-05 what is about everybody still stops the command once", func(t *testing.T) {
+		scene := sc.refusedScene(t, "jws-rs", 1, false)
+		stopped := func(t *testing.T, server string) {
+			t.Helper()
+			for _, asText := range []bool{false, true} {
+				out := sc.judgeWorkspace(t, "judge", jwsSecondCommit, server, asText)
+				assert.Equal(t, 1, out.exit, "text=%v stderr: %s", asText, out.stderr)
+				assert.Empty(t, out.projects)
+				assert.NotContains(t, out.stdout, `"verdict"`)
+				assert.NotContains(t, out.stdout, "VERDICT")
+				assert.Equal(t, 1, strings.Count(out.stderr, "could not be read"), "said once: %s", out.stderr)
+			}
+			for _, name := range scene.order {
+				sc.assertNothingSent(t, name)
+			}
+		}
+		t.Run("the server does not answer", func(t *testing.T) { stopped(t, jwsClosedURL(t)) })
+		t.Run("the server fails", func(t *testing.T) {
+			proxy := jwsStartProxy(t, sc.server.url)
+			proxy.intercept = func(r *http.Request, _ []byte) (int, []byte, bool) {
+				if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/projects/"+scene.refused+"/baseline") {
+					return http.StatusInternalServerError, []byte(`{"title":"Internal Server Error","status":500}`), true
+				}
+				return 0, nil, false
+			}
+			stopped(t, proxy.URL)
+		})
+	})
+}
+
+type jwsGitHub struct {
+	URL   string
+	mu    sync.Mutex
+	taken []string
+}
+
+func jwsStartGitHub(t *testing.T) *jwsGitHub {
+	t.Helper()
+	fake := &jwsGitHub{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/check-runs") {
+			var run struct {
+				Conclusion string `json:"conclusion"`
+			}
+			_ = json.Unmarshal(body, &run)
+			fake.mu.Lock()
+			fake.taken = append(fake.taken, run.Conclusion)
+			fake.mu.Unlock()
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":1,"html_url":"https://example.test/check/1"}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	t.Cleanup(srv.Close)
+	fake.URL = srv.URL
+	return fake
+}
+
+func (g *jwsGitHub) conclusions() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return append([]string(nil), g.taken...)
+}
+
+func (g *jwsGitHub) forget() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.taken = nil
+}
+
+func (sc *jwsScene) assertNothingSent(t *testing.T, project string) {
+	t.Helper()
+	status, body := sc.admin.send(t, get("/projects/"+project+"/casefiles?limit=200"))
+	if status == http.StatusNotFound {
+		return
+	}
+	require.Equal(t, http.StatusOK, status, string(body))
+	var page struct {
+		Items []jwsStoredRun `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(body, &page))
+	assert.Empty(t, page.Items, "no run of %s is on the server", project)
 }

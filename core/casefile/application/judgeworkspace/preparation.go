@@ -26,8 +26,7 @@ func (p preparation) PrepareBaselines(ctx context.Context, tenantID string, proj
 	for _, project := range projects {
 		inputs = append(inputs, preparebaseline.ProjectInput{ID: project.ID, Key: project.Key, Name: project.Name, DefaultBranch: project.DefaultBranch})
 	}
-	cmd, err := preparebaseline.NewCommand(tenantID, inputs)
-	if err != nil {
+	if _, err := preparebaseline.NewCommand(tenantID, inputs); err != nil {
 		p.Log.WarnContext(ctx, "baseline preparation refused", "error", err)
 		return preparebaseline.Result{}, nil
 	}
@@ -41,12 +40,25 @@ func (p preparation) PrepareBaselines(ctx context.Context, tenantID string, proj
 		opts = append(opts, preparebaseline.WithOnlyTheComparedBranch())
 	}
 
-	result, err := preparebaseline.NewHandler(p.Baselines, opts...).Execute(ctx, cmd)
-	if err != nil && p.Server != nil {
-		return preparebaseline.Result{}, BaselineOnServerUnreadableError{Server: serverURL, Cause: err}
-	}
-	if err != nil {
-		return preparebaseline.Result{}, fmt.Errorf("prepare the baselines: %w", err)
+	handler := preparebaseline.NewHandler(p.Baselines, opts...)
+	result := preparebaseline.Result{Baselines: make([]preparebaseline.ProjectBaseline, 0, len(inputs))}
+	for _, input := range inputs {
+		one, err := preparebaseline.NewCommand(tenantID, []preparebaseline.ProjectInput{input})
+		if err != nil {
+			return preparebaseline.Result{}, fmt.Errorf("prepare the baselines: %w", err)
+		}
+		prepared, err := handler.Execute(ctx, one)
+		if refusal, refused := refusedToGive("baseline", err); refused {
+			result.Baselines = append(result.Baselines, preparebaseline.ProjectBaseline{ProjectName: input.Name, Refused: refusal})
+			continue
+		}
+		if err != nil && p.Server != nil {
+			return preparebaseline.Result{}, BaselineOnServerUnreadableError{Server: serverURL, Cause: err}
+		}
+		if err != nil {
+			return preparebaseline.Result{}, fmt.Errorf("prepare the baselines: %w", err)
+		}
+		result.Baselines = append(result.Baselines, prepared.Baselines...)
 	}
 	return result, nil
 }
@@ -59,17 +71,27 @@ func (p preparation) PrepareGates(ctx context.Context, view declaredworkspace.Wo
 	for _, project := range view.Projects {
 		inputs = append(inputs, preparegate.ProjectInput{ID: project.ID, Key: project.Key, Name: project.Name})
 	}
-	cmd, err := preparegate.NewCommand(view.TenantID, inputs)
-	if err != nil {
+	if _, err := preparegate.NewCommand(view.TenantID, inputs); err != nil {
 		return nil, fmt.Errorf("prepare the quality gates: %w", err)
 	}
-	result, err := preparegate.NewHandler(p.Server, p.Gates).Execute(ctx, cmd)
-	if err != nil {
-		return nil, GateOnServerUnreadableError{Cause: err}
-	}
-	from := make(gateSources, len(result.Gates))
-	for _, gate := range result.Gates {
-		from[gate.ProjectName] = gate
+	handler := preparegate.NewHandler(p.Server, p.Gates)
+	from := make(gateSources, len(inputs))
+	for _, input := range inputs {
+		one, err := preparegate.NewCommand(view.TenantID, []preparegate.ProjectInput{input})
+		if err != nil {
+			return nil, fmt.Errorf("prepare the quality gates: %w", err)
+		}
+		result, err := handler.Execute(ctx, one)
+		if refusal, refused := refusedToGive("quality gate", err); refused {
+			from[input.Name] = preparegate.ProjectGate{ProjectName: input.Name, Refused: refusal}
+			continue
+		}
+		if err != nil {
+			return nil, GateOnServerUnreadableError{Cause: err}
+		}
+		for _, gate := range result.Gates {
+			from[gate.ProjectName] = gate
+		}
 	}
 	return from, nil
 }

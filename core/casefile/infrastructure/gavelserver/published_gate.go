@@ -27,7 +27,7 @@ func (c *Client) PublishedGate(ctx context.Context, projectKey string) (sendtose
 		if status := resp.StatusCode(); status == http.StatusUnauthorized || status == http.StatusForbidden {
 			return sendtoserver.Gate{}, fmt.Errorf("read the gate of %s: %w", projectKey, c.refusal(status, resp.Body, sendtoserver.ErrForbidden))
 		}
-		return sendtoserver.Gate{}, fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+		return sendtoserver.Gate{}, c.refusal(resp.StatusCode(), resp.Body, sendtoserver.ErrForbidden)
 	}
 	rules := make([]sendtoserver.GateRule, 0, len(resp.JSON200.QualityGateRules))
 	for _, published := range resp.JSON200.QualityGateRules {

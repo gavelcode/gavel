@@ -253,6 +253,15 @@
 - **Fixed: the files of a baseline change together or not at all.** When one of
   them could not be replaced, the ones before it were already new while the
   command said that the baseline was not recorded; they are put back.
+- **Fixed: a project that the server refuses no longer stops the others.**
+  When the server answers about one project with a refusal (any 4xx but 401: a
+  project of another gavelspace, a token that may not read it) while `gavel
+  judge` or `gavel lint` reads its baseline or its quality gate, that project is
+  a `fail` with `not_judged` and the reason of the server, nothing is stored or
+  sent for it, and it is not analysed; the other projects are judged and keep
+  their verdict. The exit code is 1. A server that does not answer, a 5xx, a
+  token that is not known or an address that is not a Gavel server still stop
+  the command, once.
 - **Fixed: after a `gavel judge` that did not finish, `gavel report` publishes
   nothing.** Before it reads anything, a `gavel judge` that would store a
   verdict leaves a mark in `.gavel/results/` for each project it judges (or one

@@ -85,6 +85,7 @@ type trendEntry struct {
 	ResolvedFindings int      `json:"resolved_findings"`
 	VerdictOutcome   string   `json:"verdict_outcome"`
 	Approved         bool     `json:"approved"`
+	JudgedByGate     bool     `json:"judged_by_gate"`
 	CreatedAt        string   `json:"created_at"`
 }
 
@@ -102,9 +103,10 @@ func (scope trendScope) heading(entries []trendEntry) string {
 }
 
 type trendSummary struct {
-	Runs     int `json:"runs"`
-	Passed   int `json:"passed"`
-	Coverage *struct {
+	Runs        int `json:"runs"`
+	Passed      int `json:"passed"`
+	WithoutGate int `json:"without_gate"`
+	Coverage    *struct {
 		Latest    float64 `json:"latest"`
 		Change    float64 `json:"change"`
 		Direction string  `json:"direction"`
@@ -168,7 +170,7 @@ func formatTrendsOutput(data []byte, project string, scope trendScope) (string, 
 		}
 		fmt.Fprintf(&builder, "%8s | %8s | %3d | %5d | %-7s | %s\n",
 			cov, trendFindingsText(entry.TotalFindings), entry.NewFindings, entry.ResolvedFindings,
-			entry.VerdictOutcome, trendTimeAgo(entry.CreatedAt))
+			trendVerdictText(entry), trendTimeAgo(entry.CreatedAt))
 	}
 
 	builder.WriteString("\n")
@@ -193,7 +195,30 @@ func writeTrendSummary(builder *strings.Builder, summary *trendSummary) {
 		fmt.Fprintf(builder, "Findings: %d (%s %+d over %d runs, %s)\n",
 			summary.Findings.Latest, figures.Figure(float64(summary.Findings.Change)).Direction().Arrow(), summary.Findings.Change, summary.Runs, summary.Findings.Direction)
 	}
-	fmt.Fprintf(builder, "Pass rate: %d/%d\n", summary.Passed, summary.Runs)
+	builder.WriteString(trendPassRateText(summary) + "\n")
+}
+
+const trendNoGateVerdict = "no gate"
+
+func trendVerdictText(entry trendEntry) string {
+	if entry.Approved && !entry.JudgedByGate {
+		return trendNoGateVerdict
+	}
+	return entry.VerdictOutcome
+}
+
+func trendPassRateText(summary *trendSummary) string {
+	judged := summary.Runs - summary.WithoutGate
+	switch {
+	case judged == 0:
+		return "Pass rate: no run was judged by a quality gate"
+	case summary.WithoutGate == 0:
+		return fmt.Sprintf("Pass rate: %d/%d", summary.Passed, judged)
+	case summary.WithoutGate == 1:
+		return fmt.Sprintf("Pass rate: %d/%d (1 run was not judged by a quality gate)", summary.Passed, judged)
+	default:
+		return fmt.Sprintf("Pass rate: %d/%d (%d runs were not judged by a quality gate)", summary.Passed, judged, summary.WithoutGate)
+	}
 }
 
 func trendTimeAgo(iso string) string {

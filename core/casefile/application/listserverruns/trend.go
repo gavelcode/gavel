@@ -19,6 +19,7 @@ const (
 type Trend struct {
 	Runs              int
 	Passed            int
+	WithoutGate       int
 	LatestCoverage    *float64
 	CoverageChange    *float64
 	CoverageDirection Direction
@@ -46,7 +47,10 @@ func trendOf(runs []RunView) (Trend, error) {
 		trend.FindingsDirection = directionOf(float64(*earliest - *latest))
 	}
 	for _, run := range runs {
-		if run.Approved() {
+		switch {
+		case !run.JudgedByGate:
+			trend.WithoutGate++
+		case run.Approved():
 			trend.Passed++
 		}
 	}

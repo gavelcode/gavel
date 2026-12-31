@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -170,7 +171,7 @@ func sampleItems() []caseFileItem {
 			ID: "33333333-3333-3333-3333-333333333333", ProjectID: "22222222-2222-2222-2222-222222222222",
 			CommitSHA: "def5678901234", Branch: "main", CoveragePercent: &cov2,
 			TotalFindings: 7, NewFindings: 0, ResolvedFindings: 0, ExistingFindings: 7,
-			VerdictOutcome: "fail", CreatedAt: now.Add(-48 * time.Hour).Format(time.RFC3339),
+			VerdictOutcome: "fail", JudgedByGate: true, CreatedAt: now.Add(-48 * time.Hour).Format(time.RFC3339),
 			StartedAt: now.Add(-48 * time.Hour).Format(time.RFC3339),
 		},
 	}
@@ -283,8 +284,8 @@ func TestTrends_TheJSONCarriesTheSummaryTheTableTells(t *testing.T) {
 	now := time.Now()
 	newest, oldest := 95.0, 85.0
 	connect, _ := connectorFor(t, []caseFileItem{
-		{ID: "11111111-1111-1111-1111-111111111111", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "newer", Branch: "main", CoveragePercent: &newest, TotalFindings: 3, VerdictOutcome: "pass", CreatedAt: now.Format(time.RFC3339), StartedAt: now.Format(time.RFC3339)},
-		{ID: "33333333-3333-3333-3333-333333333333", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "older", Branch: "main", CoveragePercent: &oldest, TotalFindings: 8, VerdictOutcome: "fail", CreatedAt: now.Add(-time.Hour).Format(time.RFC3339), StartedAt: now.Add(-time.Hour).Format(time.RFC3339)},
+		{ID: "11111111-1111-1111-1111-111111111111", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "newer", Branch: "main", CoveragePercent: &newest, TotalFindings: 3, VerdictOutcome: "pass", JudgedByGate: true, CreatedAt: now.Format(time.RFC3339), StartedAt: now.Format(time.RFC3339)},
+		{ID: "33333333-3333-3333-3333-333333333333", ProjectID: "22222222-2222-2222-2222-222222222222", CommitSHA: "older", Branch: "main", CoveragePercent: &oldest, TotalFindings: 8, VerdictOutcome: "fail", JudgedByGate: true, CreatedAt: now.Add(-time.Hour).Format(time.RFC3339), StartedAt: now.Add(-time.Hour).Format(time.RFC3339)},
 	})
 
 	output, err := runTrends(t, connect, "--json")
@@ -498,13 +499,13 @@ func TestTrends_CoverageDirectionArrows(t *testing.T) {
 		{
 			ID: "11111111-1111-1111-1111-111111111111", ProjectID: "22222222-2222-2222-2222-222222222222",
 			CommitSHA: "newer", Branch: "main", CoveragePercent: &cov1,
-			TotalFindings: 3, VerdictOutcome: "pass",
+			TotalFindings: 3, VerdictOutcome: "pass", JudgedByGate: true,
 			CreatedAt: now.Format(time.RFC3339), StartedAt: now.Format(time.RFC3339),
 		},
 		{
 			ID: "33333333-3333-3333-3333-333333333333", ProjectID: "22222222-2222-2222-2222-222222222222",
 			CommitSHA: "older", Branch: "main", CoveragePercent: &cov2,
-			TotalFindings: 8, VerdictOutcome: "fail",
+			TotalFindings: 8, VerdictOutcome: "fail", JudgedByGate: true,
 			CreatedAt: now.Add(-24 * time.Hour).Format(time.RFC3339), StartedAt: now.Add(-24 * time.Hour).Format(time.RFC3339),
 		},
 	}
@@ -1000,7 +1001,7 @@ func TestTrendsWithoutAnyMeasuredRunHasNoFindingsFigure(t *testing.T) {
 	assert.NotContains(t, table.String(), "improving")
 }
 
-const noGateNote = "No quality gate is set for core: nothing was demanded, so PASS says nothing of its quality, and no new finding is accepted."
+const noGateNote = "No quality gate judged the run of abc1234: nothing was demanded of it."
 
 func outputOf(t *testing.T, items []caseFileItem, args ...string) string {
 	t.Helper()
@@ -1010,23 +1011,103 @@ func outputOf(t *testing.T, items []caseFileItem, args ...string) string {
 	return output
 }
 
-func TestTrends_ATableOfRunsNoGateJudgedSaysPassSaysNothingOfTheirQuality(t *testing.T) {
+func rowOfCommit(t *testing.T, output, commit string) string {
+	t.Helper()
+	for _, line := range strings.Split(output, "\n") {
+		if strings.HasPrefix(line, commit) {
+			return line
+		}
+	}
+	t.Fatalf("no row for %s in %s", commit, output)
+	return ""
+}
+
+func TestTrends_ARunNoGateJudgedSaysNoGateInsteadOfPass(t *testing.T) {
 	items := sampleItems()
 	items[0].JudgedByGate = false
 
-	assert.Contains(t, outputOf(t, items), noGateNote)
+	output := outputOf(t, items)
+
+	assert.Contains(t, rowOfCommit(t, output, "abc1234"), "| no gate |")
+	assert.NotContains(t, rowOfCommit(t, output, "abc1234"), "pass")
+	assert.Contains(t, output, noGateNote)
 }
 
-func TestTrends_ATableOfRunsAGateJudgedHasNoSuchNote(t *testing.T) {
-	assert.NotContains(t, outputOf(t, sampleItems()), "No quality gate")
+func TestTrends_ARunNoGateJudgedThatFailedStillSaysFail(t *testing.T) {
+	items := sampleItems()
+	items[1].JudgedByGate = false
+
+	output := outputOf(t, items)
+
+	assert.Contains(t, rowOfCommit(t, output, "def5678"), "| fail ")
+	assert.Contains(t, rowOfCommit(t, output, "abc1234"), "| pass ")
+	assert.Contains(t, output, "No quality gate judged the run of def5678: nothing was demanded of it.")
 }
 
-func TestTrends_ARunNoGateJudgedThatFailedNeedsNoNote(t *testing.T) {
+func TestTrends_ARunAGateJudgedHasNoSuchNote(t *testing.T) {
+	output := outputOf(t, sampleItems())
+
+	assert.NotContains(t, output, "No quality gate")
+	assert.NotContains(t, output, "no gate")
+}
+
+func TestTrends_ThePassRateCountsOnlyTheRunsAGateJudgedAndSaysHowManyWereNot(t *testing.T) {
+	items := sampleItems()
+	items[1].JudgedByGate = false
+
+	assert.Contains(t, outputOf(t, items), "Pass rate: 1/1 (1 run was not judged by a quality gate)\n")
+}
+
+func TestTrends_ThePassRateSaysHowManyRunsWereNotJudgedWhenThereAreSeveral(t *testing.T) {
+	items := append(sampleItems(), sampleItems()[0], sampleItems()[0])
+	items[0].JudgedByGate = false
+	items[1].JudgedByGate = false
+	items[2].JudgedByGate = false
+
+	assert.Contains(t, outputOf(t, items), "Pass rate: 1/1 (3 runs were not judged by a quality gate)\n")
+}
+
+func TestTrends_ThePassRateHasNoFractionWhenNoRunWasJudgedByAGate(t *testing.T) {
 	items := sampleItems()
 	items[0].JudgedByGate = false
-	items[0].VerdictOutcome = "fail"
+	items[1].JudgedByGate = false
 
-	assert.NotContains(t, outputOf(t, items), "No quality gate")
+	output := outputOf(t, items)
+
+	assert.Contains(t, output, "Pass rate: no run was judged by a quality gate\n")
+	assert.NotContains(t, output, "Pass rate: 0/")
+}
+
+func TestTrends_ThePassRateOfRunsAGateJudgedSaysNothingMore(t *testing.T) {
+	assert.Contains(t, outputOf(t, sampleItems()), "Pass rate: 1/2\n")
+}
+
+func TestTrends_TheJSONCountsWhatTheTableCounts(t *testing.T) {
+	items := sampleItems()
+	items[1].JudgedByGate = false
+	var answer struct {
+		Summary map[string]any `json:"summary"`
+	}
+
+	require.NoError(t, json.Unmarshal([]byte(outputOf(t, items, "--json")), &answer))
+
+	assert.Equal(t, float64(2), answer.Summary["runs"])
+	assert.Equal(t, float64(1), answer.Summary["passed"])
+	assert.Equal(t, float64(1), answer.Summary["without_gate"])
+}
+
+func TestTrends_TheJSONKeepsTheVerdictOfARunNoGateJudged(t *testing.T) {
+	items := sampleItems()
+	items[0].JudgedByGate = false
+	var answer struct {
+		Runs []map[string]any `json:"runs"`
+	}
+
+	require.NoError(t, json.Unmarshal([]byte(outputOf(t, items, "--json")), &answer))
+
+	assert.Equal(t, "pass", answer.Runs[0]["verdict_outcome"])
+	assert.Equal(t, true, answer.Runs[0]["approved"])
+	assert.Equal(t, false, answer.Runs[0]["judged_by_gate"])
 }
 
 func TestTrends_TheJSONSaysWhichRunsAGateJudged(t *testing.T) {

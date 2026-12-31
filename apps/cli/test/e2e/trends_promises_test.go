@@ -229,6 +229,18 @@ func (server trendsServer) sendRuns(t *testing.T, projectID string, runs ...sent
 	}
 }
 
+const (
+	trendsGateOfNothing = `{"rules":[]}`
+	trendsGateOpen      = `{"rules":[{"subtype":"code_quality","strategy":{"type":"count_by_severity","count_by_severity":{"max_error":100000,"max_warning":100000,"max_note":100000}}}]}`
+	trendsGateOfFive    = `{"rules":[{"subtype":"code_quality","strategy":{"type":"count_by_severity","count_by_severity":{"max_error":100000,"max_warning":5,"max_note":100000}}}]}`
+)
+
+func (server trendsServer) gate(t *testing.T, key, body string) {
+	t.Helper()
+	status, answer := serverCall(t, http.MethodPut, server.url+"/api/v1/projects/"+key+"/quality-gate", body, server.session, "")
+	require.Equal(t, http.StatusNoContent, status, string(answer))
+}
+
 func (server trendsServer) listedRuns(t *testing.T, key string) []map[string]any {
 	t.Helper()
 	status, body := serverCall(t, http.MethodGet, server.url+"/api/v1/projects/"+key+"/casefiles?limit=200", "", server.session, "")
@@ -248,6 +260,8 @@ type trendsRun struct {
 	NewFindings      int      `json:"new_findings"`
 	ResolvedFindings int      `json:"resolved_findings"`
 	VerdictOutcome   string   `json:"verdict_outcome"`
+	Approved         bool     `json:"approved"`
+	JudgedByGate     bool     `json:"judged_by_gate"`
 }
 
 type trendsChange struct {
@@ -259,10 +273,11 @@ type trendsChange struct {
 type trendsAnswer struct {
 	Runs    []trendsRun `json:"runs"`
 	Summary struct {
-		Runs     int           `json:"runs"`
-		Passed   int           `json:"passed"`
-		Coverage *trendsChange `json:"coverage"`
-		Findings *trendsChange `json:"findings"`
+		Runs        int           `json:"runs"`
+		Passed      int           `json:"passed"`
+		WithoutGate *int          `json:"without_gate"`
+		Coverage    *trendsChange `json:"coverage"`
+		Findings    *trendsChange `json:"findings"`
 	} `json:"summary"`
 }
 
@@ -399,6 +414,16 @@ func TestTrendsPromises(t *testing.T) {
 		return key
 	}
 
+	projectWithGate := func(t *testing.T, gate string, runs ...sentRun) string {
+		t.Helper()
+		count++
+		key := "trk" + strconv.Itoa(count)
+		projectID := server.projectNamed(t, key, key)
+		server.gate(t, key, gate)
+		server.sendRuns(t, projectID, runs...)
+		return key
+	}
+
 	column := func(t *testing.T, header []string, name string) int {
 		t.Helper()
 		for position, cell := range header {
@@ -447,6 +472,90 @@ func TestTrendsPromises(t *testing.T) {
 		findings := column(t, rows[0], "Findings")
 		assert.Equal(t, "—", rowOf(t, rows, shortShaOf(1))[findings])
 		assert.Equal(t, "0", rowOf(t, rows, shortShaOf(2))[findings])
+	})
+
+	t.Run("trends-02 a run that no quality gate judged is not shown as a plain pass", func(t *testing.T) {
+		count++
+		key := "trk" + strconv.Itoa(count)
+		projectID := server.projectNamed(t, key, key)
+		server.gate(t, key, trendsGateOfNothing)
+		server.sendRuns(t, projectID, sentRun{commit: shaOf(1), branch: "main", findings: some(3)})
+		server.gate(t, key, trendsGateOfFive)
+		server.sendRuns(t, projectID,
+			sentRun{commit: shaOf(2), branch: "main", findings: some(2)},
+			sentRun{commit: shaOf(3), branch: "main", findings: some(8)})
+
+		text := succeeded(t, server.trends(t, key)).Stdout
+		answer := server.trendsAnswer(t, key)
+		rows := rowsOfTable(text)
+
+		require.Len(t, rows, 4)
+		verdict := column(t, rows[0], "Verdict")
+		assert.Equal(t, "fail", rowOf(t, rows, shortShaOf(3))[verdict])
+		assert.Equal(t, "pass", rowOf(t, rows, shortShaOf(2))[verdict])
+		assert.Equal(t, "no gate", rowOf(t, rows, shortShaOf(1))[verdict])
+		assert.Contains(t, text, "Pass rate: 1/2 (1 run was not judged by a quality gate)\n")
+		assert.Contains(t, text, "No quality gate judged the run of "+shortShaOf(1)+": nothing was demanded of it.\n")
+		assert.NotContains(t, text, "No quality gate is set for", "the project has a gate now: the note speaks of the run")
+		assert.NotContains(t, text, shortShaOf(2)+": nothing was demanded")
+		require.Len(t, answer.Runs, 3)
+		byCommit := map[string]trendsRun{}
+		for _, run := range answer.Runs {
+			byCommit[run.CommitSHA] = run
+		}
+		assert.Equal(t, "pass", byCommit[shaOf(1)].VerdictOutcome)
+		assert.True(t, byCommit[shaOf(1)].Approved)
+		assert.False(t, byCommit[shaOf(1)].JudgedByGate)
+		assert.True(t, byCommit[shaOf(2)].JudgedByGate)
+		assert.True(t, byCommit[shaOf(3)].JudgedByGate)
+		assert.Equal(t, 3, answer.Summary.Runs)
+		assert.Equal(t, 1, answer.Summary.Passed)
+		require.NotNil(t, answer.Summary.WithoutGate)
+		assert.Equal(t, 1, *answer.Summary.WithoutGate)
+
+		control := projectWithGate(t, trendsGateOfFive,
+			sentRun{commit: shaOf(1), branch: "main", findings: some(2)},
+			sentRun{commit: shaOf(2), branch: "main", findings: some(8)})
+		judged := succeeded(t, server.trends(t, control)).Stdout
+		judgedAnswer := server.trendsAnswer(t, control)
+		assert.Contains(t, judged, "Pass rate: 1/2\n")
+		assert.NotContains(t, judged, "not judged")
+		assert.NotContains(t, judged, "No quality gate")
+		assert.NotContains(t, judged, "no gate")
+		require.NotNil(t, judgedAnswer.Summary.WithoutGate)
+		assert.Equal(t, 0, *judgedAnswer.Summary.WithoutGate)
+		assert.Equal(t, 1, judgedAnswer.Summary.Passed)
+	})
+
+	t.Run("trends-02 a history where no run was judged by a quality gate has no pass rate", func(t *testing.T) {
+		key := newProject(t,
+			sentRun{commit: shaOf(1), branch: "main", findings: some(1)},
+			sentRun{commit: shaOf(2), branch: "main", findings: some(1)},
+			sentRun{commit: shaOf(3), branch: "main", findings: some(1), tests: "failed", coverageGap: "tests_failed"})
+
+		text := succeeded(t, server.trends(t, key)).Stdout
+		answer := server.trendsAnswer(t, key)
+		rows := rowsOfTable(text)
+
+		verdict := column(t, rows[0], "Verdict")
+		assert.Equal(t, "fail", rowOf(t, rows, shortShaOf(3))[verdict], "a run that failed without a gate still says fail")
+		assert.Equal(t, "no gate", rowOf(t, rows, shortShaOf(2))[verdict])
+		assert.Equal(t, "no gate", rowOf(t, rows, shortShaOf(1))[verdict])
+		assert.Contains(t, text, "Pass rate: no run was judged by a quality gate\n")
+		assert.NotContains(t, text, "Pass rate: 0/")
+		assert.Contains(t, text, "No quality gate judged the runs of "+shortShaOf(3)+", "+shortShaOf(2)+", "+shortShaOf(1)+": nothing was demanded of them.\n")
+		assert.Equal(t, 0, answer.Summary.Passed)
+		require.NotNil(t, answer.Summary.WithoutGate)
+		assert.Equal(t, 3, *answer.Summary.WithoutGate)
+	})
+
+	t.Run("trends-02 the note names at most three runs and counts the rest", func(t *testing.T) {
+		key := newProject(t, plainRuns("main", 1, 2, 3, 4, 5)...)
+
+		text := succeeded(t, server.trends(t, key)).Stdout
+
+		assert.Contains(t, text, "No quality gate judged the runs of "+shortShaOf(5)+", "+shortShaOf(4)+", "+shortShaOf(3)+" and 2 more: nothing was demanded of them.\n")
+		assert.Contains(t, text, "Pass rate: no run was judged by a quality gate\n")
 	})
 
 	t.Run("trends-03 without --branch only the runs of the default branch of the project are shown", func(t *testing.T) {
@@ -589,7 +698,7 @@ func TestTrendsPromises(t *testing.T) {
 	})
 
 	t.Run("trends-13 it shows the coverage, the findings and the verdict of each run as the server has them", func(t *testing.T) {
-		key := newProject(t,
+		key := projectWithGate(t, trendsGateOpen,
 			sentRun{commit: shaOf(1), branch: "main", findings: some(10), covered: some(80)},
 			sentRun{commit: shaOf(2), branch: "main", findings: some(4), covered: some(70)},
 			sentRun{commit: shaOf(3), branch: "main", findings: some(7), covered: some(55), tests: "failed", coverageGap: "tests_failed"})

@@ -106,6 +106,17 @@ func (s sourcesIn) DeclaresItselfGenerated(file string) (bool, error) {
 	return generated, nil
 }
 
+func (s sourcesIn) TestLinesOf(file string) ([]int, error) {
+	if s.workspace == "" {
+		return nil, nil
+	}
+	lines, err := s.code.TestLinesOf(s.workspace, file)
+	if err != nil {
+		return nil, fmt.Errorf("source %s: %w", file, err)
+	}
+	return lines, nil
+}
+
 func (s sourcesIn) ExecutableLinesOf(file string) ([]int, error) {
 	if s.workspace == "" {
 		return nil, nil

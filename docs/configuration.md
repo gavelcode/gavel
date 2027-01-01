@@ -341,7 +341,8 @@ order: `46.9% coverage (min 90.0%); no coverage was recorded for: cmd/main.go,
 b.go, c.go and 4 more` (three names at most). Tests, `testdata` and generated
 files (by name, or by the `// Code generated … DO NOT EDIT.` header of a Go file)
 never count, and neither do lines without code (types, interfaces, constants,
-imports). A language counts when the report has lines of it or the project
+imports). In Rust the test code inside a file does not count either
+([Coverage](languages/index.md#coverage)). A language counts when the report has lines of it or the project
 declares it in `tooling`; declaring `typescript` covers JavaScript files too.
 `new_code_coverage` applies this only to the files that the report does not
 know (below): a file that is in the report is judged by its lines even if it is
@@ -364,7 +365,7 @@ package with no test, for instance — counts as not covered, and the ruling
 names the files: `0.0% new code coverage (min 80.0%); not measured:
 internal/domain/refund/refund.go` (three names at most, then `and N more`).
 A file that is in the coverage report is judged by the lines of the report,
-whatever kind of file it is. The rest applies only to files missing from the report: they count
+whatever kind of file it is (in Rust without its test code, as above). The rest applies only to files missing from the report: they count
 when they belong to the project (its target pattern, minus the excludes
 that cover a whole package (`//p/...`, `//p:all`),
 and `coverage_options.instrumentation_filter` when set) and are written in a

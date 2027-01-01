@@ -24,7 +24,12 @@ type fakeSourceCode struct {
 	notSource  map[string]bool
 	held       map[string]bool
 	unreadable map[string]error
+	testLines  map[string][]int
 	reads      []string
+}
+
+func (c *fakeSourceCode) TestLinesOf(_, file string) ([]int, error) {
+	return c.testLines[file], nil
 }
 
 func (c *fakeSourceCode) HoldsFile(_, file string) bool { return c.held[file] }
@@ -39,5 +44,5 @@ func (c *fakeSourceCode) ExecutableLinesOf(_, file string) ([]int, error) {
 }
 
 func newFakeSourceCode() *fakeSourceCode {
-	return &fakeSourceCode{executable: map[string][]int{}, notSource: map[string]bool{}, held: map[string]bool{}}
+	return &fakeSourceCode{executable: map[string][]int{}, notSource: map[string]bool{}, held: map[string]bool{}, testLines: map[string][]int{}}
 }

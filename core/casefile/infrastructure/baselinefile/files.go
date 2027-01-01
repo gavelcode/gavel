@@ -40,6 +40,7 @@ type scopeJSON struct {
 type coverageJSON struct {
 	Percent             float64            `json:"percent"`
 	CountsUntestedFiles bool               `json:"counts_untested_files"`
+	ExcludesTestCode    bool               `json:"excludes_test_code"`
 	ByFile              []fileCoverageJSON `json:"by_file"`
 	Scope               *scopeJSON         `json:"scope,omitempty"`
 }
@@ -210,7 +211,7 @@ func coverageByFileOf(percent float64, measured bool, coverage standing.Coverage
 	for _, file := range coverage.Files() {
 		byFile = append(byFile, fileCoverageJSON{FilePath: file.Path(), Covered: file.Covered(), Uncovered: file.Uncovered()})
 	}
-	data, err := json.Marshal(coverageJSON{Percent: percent, CountsUntestedFiles: true, ByFile: byFile, Scope: scopeJSONOf(coverage)})
+	data, err := json.Marshal(coverageJSON{Percent: percent, CountsUntestedFiles: true, ExcludesTestCode: true, ByFile: byFile, Scope: scopeJSONOf(coverage)})
 	if err != nil {
 		return plannedFile{}, fmt.Errorf("encode coverage by file: %w", err)
 	}
@@ -360,6 +361,15 @@ func removeIfExists(path string) error {
 	return nil
 }
 
+func hasRustFile(files []fileCoverageJSON) bool {
+	for _, file := range files {
+		if strings.HasSuffix(file.FilePath, ".rs") {
+			return true
+		}
+	}
+	return false
+}
+
 func readCoverageJSON(dir, projectName string) (standing.Coverage, bool, error) {
 	const name = "coverage.json"
 	data, err := os.ReadFile(filepath.Join(dir, name))
@@ -373,7 +383,7 @@ func readCoverageJSON(dir, projectName string) (standing.Coverage, bool, error) 
 	if err := json.Unmarshal(data, &parsed); err != nil {
 		return standing.Coverage{}, false, unreadable(projectName, name, err)
 	}
-	if !parsed.CountsUntestedFiles {
+	if !parsed.CountsUntestedFiles || (!parsed.ExcludesTestCode && hasRustFile(parsed.ByFile)) {
 		return standing.Coverage{}, false, nil
 	}
 	files := make([]standing.FileCoverage, 0, len(parsed.ByFile))

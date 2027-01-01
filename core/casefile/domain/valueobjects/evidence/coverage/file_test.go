@@ -104,3 +104,29 @@ func TestTheLinesOfAFileThatOnlyHasATotalAreNotKnown(t *testing.T) {
 	assert.Empty(t, file.CoveredLineNumbers())
 	assert.Empty(t, file.UncoveredLineNumbers())
 }
+
+func TestFileWithoutLinesKeepsTheOthersWithTheirHits(t *testing.T) {
+	file := coverage.NewFile("a.rs", coverage.NewLanguage("rust"), map[int]int{1: 3, 2: 0, 3: 1, 4: 2})
+
+	kept := file.WithoutLines([]int{3, 4, 9})
+
+	assert.Equal(t, map[int]int{1: 3, 2: 0}, kept.Lines())
+	assert.Equal(t, "a.rs", kept.Path())
+	assert.Equal(t, coverage.NewLanguage("rust"), kept.Language())
+	assert.Equal(t, 4, file.TotalLines())
+}
+
+func TestFileWithoutEveryLineHasNone(t *testing.T) {
+	file := coverage.NewFile("a.rs", coverage.NewLanguage("rust"), map[int]int{1: 3, 2: 0})
+
+	assert.False(t, file.WithoutLines([]int{1, 2}).HasLines())
+}
+
+func TestFileWithoutLinesKeepsTheTotalsOfASummarizedFile(t *testing.T) {
+	file := coverage.NewSummarizedFile("a.rs", coverage.NewLanguage("rust"), 5, 2)
+
+	kept := file.WithoutLines([]int{1, 2})
+
+	assert.Equal(t, 5, kept.TotalLines())
+	assert.Equal(t, 2, kept.CoveredLines())
+}

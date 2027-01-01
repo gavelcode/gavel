@@ -20,7 +20,7 @@ A baseline is a snapshot stored in `.gavel/baseline/<project>/`:
 | `findings` | One fingerprint per line — identifies each known finding |
 | `architecture` | One violation ID per line (`rule:sourcePkg->targetPkg`) |
 | `coverage` | A single number — overall coverage percentage at snapshot time |
-| `coverage.json` | Per-file coverage (covered/uncovered lines) — feeds the per-file coverage diff, and carries `counts_untested_files: true` |
+| `coverage.json` | Per-file coverage (covered/uncovered lines) — feeds the per-file coverage diff, and carries `counts_untested_files: true` and `excludes_test_code: true` |
 
 The `findings`, `architecture`, and `coverage` files are plain text and can be
 inspected directly; `coverage.json` is JSON.
@@ -29,7 +29,9 @@ The mark `counts_untested_files` says that the percentage counts the files
 that no test runs. A baseline without it — one written before that, or one that
 has only the `coverage` file — is read as coverage not measured: no coverage
 delta is reported against it, and the next run that passes replaces it. The
-`coverage` file is still written, for people to read.
+`coverage` file is still written, for people to read. The mark
+`excludes_test_code` says that the Rust test code inside the files was left
+out; a baseline with Rust files and without it is read the same way.
 
 An empty `findings` or `architecture` file is a clean baseline: the project was
 analysed and had none. A file that does not exist means the baseline never

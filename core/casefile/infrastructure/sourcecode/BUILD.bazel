@@ -6,6 +6,11 @@ go_library(
         "approximate.go",
         "golang.go",
         "reader.go",
+        "rust_items.go",
+        "rust_modules.go",
+        "rust_source.go",
+        "rust_test_code.go",
+        "rust_tokens.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode",
     visibility = ["//visibility:public"],
@@ -17,7 +22,10 @@ go_library(
 
 go_test(
     name = "sourcecode_test",
-    srcs = ["reader_test.go"],
+    srcs = [
+        "reader_test.go",
+        "rust_test_lines_test.go",
+    ],
     deps = [
         ":sourcecode",
         "//core/casefile/domain/services",

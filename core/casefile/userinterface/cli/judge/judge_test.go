@@ -139,6 +139,7 @@ func (stubSourceCode) HoldsFile(string, string) bool { return false }
 
 func (stubSourceCode) DeclaresItselfGenerated(string, string) (bool, error) { return false, nil }
 func (stubSourceCode) ExecutableLinesOf(string, string) ([]int, error)      { return nil, nil }
+func (stubSourceCode) TestLinesOf(string, string) ([]int, error)            { return nil, nil }
 
 func stubWorkspaceResolver() (string, error) { return "/tmp/workspace", nil }
 

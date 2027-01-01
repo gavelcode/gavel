@@ -69,6 +69,17 @@ func TestExecute_ComputesPatchCoverage(t *testing.T) {
 	assert.InDelta(t, 75.0, result.Percent, 0.1)
 }
 
+func TestExecute_ChangedLinesThatTheReportLeavesOutOfAKnownFileDoNotCount(t *testing.T) {
+	lines := map[string]map[int]int{"core/a/lib.rs": {1: 0, 2: 1}}
+
+	result := execute(t, lines, fakeSourceCode{}, map[string][]int{"core/a/lib.rs": {1, 2, 3, 4, 5}})
+
+	assert.Equal(t, 1, result.Evidence.NewCodeCoverage.CoveredLines)
+	assert.Equal(t, 2, result.Evidence.NewCodeCoverage.CoverableLines)
+	assert.Equal(t, []string{"core/a/lib.rs"}, result.Evidence.NewCodeCoverage.UncoveredFiles)
+	assert.Empty(t, result.Evidence.NewCodeCoverage.UnmeasuredFiles)
+}
+
 func TestExecute_ANewFileTheReportDoesNotKnowCountsAsNotCovered(t *testing.T) {
 	lines := map[string]map[int]int{"core/a/main.go": {1: 1}}
 	changed := map[string][]int{"core/b/refund.go": {1, 2, 3, 4}}

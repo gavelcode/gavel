@@ -99,3 +99,14 @@ func (f File) WithoutCoverage(executableLines []int) File {
 	}
 	return File{path: f.path, language: f.language, lines: countableLines(lines)}
 }
+
+func (f File) WithoutLines(dropped []int) File {
+	if len(f.lines) == 0 {
+		return f
+	}
+	lines := maps.Clone(f.lines)
+	for _, line := range dropped {
+		delete(lines, line)
+	}
+	return File{path: f.path, language: f.language, lines: lines}
+}

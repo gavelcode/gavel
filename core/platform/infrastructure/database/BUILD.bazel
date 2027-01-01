@@ -58,6 +58,7 @@ go_library(
         "migrations/00041_runs_stored_with_every_finding_new_are_not_compared.sql",
         "migrations/00042_baseline_keeps_the_start_of_the_run_it_stands_for.sql",
         "migrations/00043_run_keeps_what_it_did_not_look_at.sql",
+        "migrations/00044_baseline_coverage_with_rust_files_left_out.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -88,6 +89,7 @@ go_test(
         "quality_gate_decided_migration_integration_test.go",
         "run_moments_migration_integration_test.go",
         "run_totals_migration_integration_test.go",
+        "rust_coverage_migration_integration_test.go",
         "source_migration_integration_test.go",
         "tenant_active_since_migration_integration_test.go",
         "unique_violation_test.go",
@@ -138,6 +140,7 @@ go_test(
         "migrations/00041_runs_stored_with_every_finding_new_are_not_compared.sql",
         "migrations/00042_baseline_keeps_the_start_of_the_run_it_stands_for.sql",
         "migrations/00043_run_keeps_what_it_did_not_look_at.sql",
+        "migrations/00044_baseline_coverage_with_rust_files_left_out.sql",
     ],
     deps = [
         ":database",

@@ -15,6 +15,12 @@ type fakeCoverageSources struct {
 	generated  map[string]bool
 	executable map[string][]int
 	unreadable map[string]error
+	testLines  map[string][]int
+	testFailed map[string]error
+}
+
+func (f fakeCoverageSources) TestLinesOf(file string) ([]int, error) {
+	return f.testLines[file], f.testFailed[file]
 }
 
 func (f fakeCoverageSources) DeclaresItselfGenerated(file string) (bool, error) {
@@ -229,4 +235,63 @@ func TestCountedFilesFailsWhenAFileCannotBeReadInsteadOfLeavingItOut(t *testing.
 			require.ErrorIs(t, err, cause)
 		})
 	}
+}
+
+func TestCountedFilesLeavesTheTestCodeOfAFileOutOfItsLines(t *testing.T) {
+	code := fakeCoverageSources{testLines: map[string][]int{"src/lib.rs": {3, 4}}}
+	reported := []coverage.File{
+		coverage.NewFile("src/lib.rs", coverage.NewLanguage("rust"), map[int]int{1: 1, 2: 0, 3: 1, 4: 1}),
+	}
+
+	counted := countedFiles(t, code, reported, nil)
+
+	require.Len(t, counted, 1)
+	assert.Equal(t, map[int]int{1: 1, 2: 0}, counted[0].Lines())
+}
+
+func TestCountedFilesDoesNotCountAFileThatIsOnlyTestCode(t *testing.T) {
+	code := fakeCoverageSources{
+		testLines:  map[string][]int{"src/helpers.rs": {1, 2, 3}},
+		executable: map[string][]int{"src/helpers.rs": {1, 2}},
+	}
+	reported := []coverage.File{
+		coverage.NewFile("src/lib.rs", coverage.NewLanguage("rust"), map[int]int{1: 1}),
+		coverage.NewFile("src/helpers.rs", coverage.NewLanguage("rust"), map[int]int{1: 1, 2: 1}),
+	}
+
+	counted := countedFiles(t, code, reported, nil)
+
+	assert.Equal(t, []string{"src/lib.rs"}, pathsOf(counted))
+}
+
+func TestCountedFilesCountsTheLinesOfAFileWhoseTestCodeCannotBeRead(t *testing.T) {
+	code := fakeCoverageSources{testFailed: map[string]error{"src/lib.rs": services.ErrSourceNotThere}}
+	reported := []coverage.File{
+		coverage.NewFile("src/lib.rs", coverage.NewLanguage("rust"), map[int]int{1: 1, 2: 0}),
+	}
+
+	counted := countedFiles(t, code, reported, nil)
+
+	require.Len(t, counted, 1)
+	assert.Equal(t, map[int]int{1: 1, 2: 0}, counted[0].Lines())
+}
+
+func TestCountedFilesKeepsTheTotalsOfAFileThatHasNoLines(t *testing.T) {
+	code := fakeCoverageSources{testLines: map[string][]int{"a.rs": {1, 2}}}
+	reported := []coverage.File{coverage.NewSummarizedFile("a.rs", coverage.NewLanguage("rust"), 5, 2)}
+
+	counted := countedFiles(t, code, reported, nil)
+
+	require.Len(t, counted, 1)
+	assert.Equal(t, 5, counted[0].TotalLines())
+}
+
+func TestCountedFilesFailsWhenTheTestCodeOfAFileCannotBeRead(t *testing.T) {
+	cause := errors.New("permission denied")
+	code := fakeCoverageSources{testFailed: map[string]error{"a.rs": cause}}
+	reported := []coverage.File{coverage.NewFile("a.rs", coverage.NewLanguage("rust"), map[int]int{1: 1})}
+
+	_, err := services.CountedFiles(code, reported, nil)
+
+	require.ErrorIs(t, err, cause)
 }

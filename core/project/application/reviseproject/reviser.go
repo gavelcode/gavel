@@ -31,26 +31,24 @@ func NewReviser(projects repositories.ProjectRepository) *Reviser {
 	return &Reviser{projects: projects}
 }
 
-func (r *Reviser) Revise(ctx context.Context, tenantID tenant.TenantID, target Target, change Change) (Revision, error) {
+func (r *Reviser) Revise(ctx context.Context, tenantID tenant.TenantID, target Target, part projectagg.Part, change Change) (Revision, error) {
+	first, err := r.find(ctx, tenantID, target)
+	if err != nil {
+		return Revision{}, fmt.Errorf("load project: %w", err)
+	}
+	wanted := first
+	changed, err := change(&wanted, time.Now().UTC())
+	if err != nil {
+		return Revision{}, err
+	}
 	var lastConflict error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		project, err := r.find(ctx, tenantID, target)
-		if err != nil {
-			return Revision{}, fmt.Errorf("load project: %w", err)
-		}
-
-		changed, err := change(&project, time.Now().UTC())
-		if err != nil {
-			return Revision{}, err
-		}
 		if !changed {
 			return Revision{}, nil
 		}
-
-		events := project.Events()
-		project.ClearEvents()
-
-		err = r.projects.Save(ctx, project)
+		events := wanted.Events()
+		wanted.ClearEvents()
+		err = r.projects.Save(ctx, wanted)
 		if err == nil {
 			return Revision{Events: event.EventsFromDomain(events)}, nil
 		}
@@ -58,6 +56,25 @@ func (r *Reviser) Revise(ctx context.Context, tenantID tenant.TenantID, target T
 			return Revision{}, fmt.Errorf("save project: %w", err)
 		}
 		lastConflict = err
+		if attempt == maxAttempts-1 {
+			break
+		}
+		latest, err := r.find(ctx, tenantID, target)
+		if err != nil {
+			return Revision{}, fmt.Errorf("load project: %w", err)
+		}
+		switch {
+		case !latest.PartDiffersFrom(first, part):
+			wanted = latest
+			changed, err = change(&wanted, time.Now().UTC())
+			if err != nil {
+				return Revision{}, err
+			}
+		case !latest.PartDiffersFrom(wanted, part):
+			return Revision{}, nil
+		default:
+			return Revision{}, projectagg.ErrPartChangedMeanwhile
+		}
 	}
 	return Revision{}, fmt.Errorf("save project: %w", lastConflict)
 }

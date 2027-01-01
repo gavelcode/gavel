@@ -175,6 +175,26 @@ func (p *Project) AdoptInitialGate(policy gatepolicy.Policy, occurredAt time.Tim
 	return nil
 }
 
+type Part int
+
+const (
+	PartQualityGate Part = iota + 1
+	PartLanguages
+	PartDefaultBranch
+)
+
+func (p Project) PartDiffersFrom(other Project, part Part) bool {
+	switch part {
+	case PartQualityGate:
+		return p.gateDecided != other.gateDecided || !p.gatePolicy.Equal(other.gatePolicy)
+	case PartLanguages:
+		return !sameLanguages(p.languages, other.languages)
+	case PartDefaultBranch:
+		return !p.defaultBranch.Equal(other.defaultBranch)
+	}
+	return false
+}
+
 func (p Project) GateDecided() bool { return p.gateDecided }
 
 func (p *Project) FollowDefaultBranch(branch valueobjects.Branch, occurredAt time.Time) (bool, error) {

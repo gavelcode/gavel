@@ -777,6 +777,12 @@
 
 ### Server
 
+- **Fixed: two people who change the same part of a project at once no longer
+  overwrite each other.** Two different quality gates, language lists or default
+  branches sent at the same moment both answered 204 and one was lost; now the
+  one that did not enter answers 409 (`the project was changed by another
+  request; try again`). Changes of different parts are all kept, and a change
+  that leaves what the other one already left is not a conflict.
 - **A page of another origin cannot give orders with the session of a person.**
   Any request that is not a read and that a browser says comes from another
   origin, also another port of the same host, is refused with a 403 before the

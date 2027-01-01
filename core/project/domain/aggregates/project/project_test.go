@@ -629,3 +629,31 @@ func TestReconstituteProjectRefusesAnEmptyLanguage(t *testing.T) {
 
 	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 }
+
+func TestAPartDiffersFromAnEarlierStateOnlyWhenThatPartChanged(t *testing.T) {
+	earlier := newProject(t, "//my-service/...")
+	later := earlier
+	enforceGate(t, &later, policyOf(t, "code_quality"), testTime)
+
+	assert.True(t, later.PartDiffersFrom(earlier, projectagg.PartQualityGate))
+	assert.False(t, later.PartDiffersFrom(earlier, projectagg.PartLanguages))
+	assert.False(t, later.PartDiffersFrom(earlier, projectagg.PartDefaultBranch))
+
+	adoptLanguages(t, &later, []language.Language{mustLanguage(t, "go")}, testTime)
+	branch, err := valueobjects.NewBranch("develop")
+	require.NoError(t, err)
+	_, err = later.FollowDefaultBranch(branch, testTime)
+	require.NoError(t, err)
+
+	assert.True(t, later.PartDiffersFrom(earlier, projectagg.PartLanguages))
+	assert.True(t, later.PartDiffersFrom(earlier, projectagg.PartDefaultBranch))
+	assert.False(t, later.PartDiffersFrom(later, projectagg.PartQualityGate))
+}
+
+func TestADecidedEmptyGateIsNotTheGateThatWasNeverDecided(t *testing.T) {
+	earlier := newProject(t, "//my-service/...")
+	later := earlier
+	enforceGate(t, &later, gatepolicy.Policy{}, testTime)
+
+	assert.True(t, later.PartDiffersFrom(earlier, projectagg.PartQualityGate))
+}

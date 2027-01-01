@@ -3,12 +3,15 @@
 package e2e_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -363,6 +366,135 @@ func TestServer_ProjectPagePromises(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, missingStatus)
 		assert.Equal(t, gprProblemText(t, missing), gprProblemText(t, body))
 		assert.NotContains(t, string(body), "pp18-secret")
+	})
+
+	t.Run("project-page-19", func(t *testing.T) {
+		adminToken := s.mint(t, administrator, []string{"admin", "project_sync"}, 0).Token
+		api := sender{api: s.api, token: adminToken}
+		gate := func(maxError int) string { return gprGate(gprSeverityRule(maxError, 5, 0)) }
+		gatePut := func(key string, maxError int) apiRequest {
+			return apiRequest{http.MethodPut, "/projects/" + key + "/quality-gate", gate(maxError)}
+		}
+		storedMaxError := func(key string) int {
+			rules := gprRead(t, administrator, "/projects/"+key)["quality_gate_rules"].([]any)
+			require.Len(t, rules, 1)
+			counts := rules[0].(map[string]any)["strategy"].(map[string]any)["count_by_severity"].(map[string]any)
+			return int(counts["max_error"].(float64))
+		}
+		type answer struct {
+			status int
+			body   string
+		}
+		overlapped := func(t *testing.T, id string, requests ...apiRequest) []answer {
+			t.Helper()
+			ctx := context.Background()
+			hold, err := s.db.BeginTx(ctx, nil)
+			require.NoError(t, err)
+			released := false
+			defer func() {
+				if !released {
+					_ = hold.Rollback()
+				}
+			}()
+			_, err = hold.ExecContext(ctx, "SELECT 1 FROM projects WHERE id = ? FOR UPDATE", id)
+			require.NoError(t, err)
+
+			answers := make([]answer, len(requests))
+			errs := make([]error, len(requests))
+			var running sync.WaitGroup
+			for position, request := range requests {
+				running.Add(1)
+				go func() {
+					defer running.Done()
+					status, body, err := api.call(request.method, request.path, request.body)
+					answers[position], errs[position] = answer{status, string(body)}, err
+				}()
+			}
+			require.Eventually(t, func() bool {
+				var waiting int
+				row := s.db.QueryRowContext(ctx, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%UPDATE projects%' AND query NOT LIKE '%pg_stat_activity%'")
+				return row.Scan(&waiting) == nil && waiting == len(requests)
+			}, srvLimit, 10*time.Millisecond, "every request has read the project and waits to write it")
+			require.NoError(t, hold.Commit())
+			released = true
+			running.Wait()
+			for _, err := range errs {
+				require.NoError(t, err)
+			}
+			return answers
+		}
+		counted := func(answers []answer) (written, refused []int) {
+			for position, each := range answers {
+				switch each.status {
+				case http.StatusNoContent, http.StatusCreated:
+					written = append(written, position)
+				case http.StatusConflict:
+					refused = append(refused, position)
+				}
+			}
+			return written, refused
+		}
+
+		for round := 0; round < 5; round++ {
+			key := fmt.Sprintf("pp19-gate-%d", round)
+			id := ppProject(t, s, key)
+			answers := overlapped(t, id, gatePut(key, 1), gatePut(key, 2))
+
+			written, refused := counted(answers)
+			require.Len(t, written, 1, "round %d: %+v", round, answers)
+			require.Len(t, refused, 1, "round %d: %+v", round, answers)
+			assert.Equal(t, written[0]+1, storedMaxError(key), "round %d: what is stored is what the 204 said", round)
+			assert.Contains(t, answers[refused[0]].body, "changed by another request", "round %d", round)
+		}
+
+		sameKey := "pp19-same"
+		same := overlapped(t, ppProject(t, s, sameKey), gatePut(sameKey, 3), gatePut(sameKey, 3))
+		for _, each := range same {
+			assert.Equal(t, http.StatusNoContent, each.status, "the other request left exactly what this one asks: %+v", same)
+		}
+		assert.Equal(t, 3, storedMaxError(sameKey))
+
+		partsKey := "pp19-parts"
+		parts := overlapped(t, ppProject(t, s, partsKey),
+			gatePut(partsKey, 4),
+			apiRequest{http.MethodPut, "/projects/" + partsKey + "/languages", `{"languages":["go"]}`},
+			apiRequest{http.MethodPut, "/projects/" + partsKey + "/default-branch", `{"default_branch":"develop"}`})
+		for _, each := range parts {
+			assert.Equal(t, http.StatusNoContent, each.status, "changes of different parts are all kept: %+v", parts)
+		}
+		assert.Equal(t, 4, storedMaxError(partsKey))
+		assert.Equal(t, []any{"go"}, ppField(t, administrator, partsKey, "languages"))
+		assert.Equal(t, "develop", ppField(t, administrator, partsKey, "default_branch"))
+
+		for _, part := range []struct{ path, first, second, field string }{
+			{"languages", `{"languages":["go"]}`, `{"languages":["rust"]}`, "languages"},
+			{"default-branch", `{"default_branch":"develop"}`, `{"default_branch":"trunk"}`, "default_branch"},
+		} {
+			key := "pp19-" + part.path
+			answers := overlapped(t, ppProject(t, s, key),
+				apiRequest{http.MethodPut, "/projects/" + key + "/" + part.path, part.first},
+				apiRequest{http.MethodPut, "/projects/" + key + "/" + part.path, part.second})
+			written, refused := counted(answers)
+			require.Len(t, written, 1, "%s: %+v", part.path, answers)
+			require.Len(t, refused, 1, "%s: %+v", part.path, answers)
+			assert.Contains(t, answers[refused[0]].body, "changed by another request", part.path)
+		}
+
+		adoptKey := "pp19-adopt"
+		adoptID := ppProject(t, s, adoptKey)
+		adopted := overlapped(t, adoptID,
+			apiRequest{http.MethodPost, "/projects/" + adoptKey + "/quality-gate", gate(5)},
+			apiRequest{http.MethodPost, "/projects/" + adoptKey + "/quality-gate", gate(6)})
+		written, refused := counted(adopted)
+		assert.Len(t, written, 1, "%+v", adopted)
+		assert.Len(t, refused, 1, "%+v", adopted)
+		assert.Equal(t, 5+written[0], storedMaxError(adoptKey))
+
+		sequentialKey := "pp19-sequential"
+		ppProject(t, s, sequentialKey)
+		administrator.expect(t, http.StatusNoContent, gatePut(sequentialKey, 7))
+		administrator.expect(t, http.StatusNoContent, gatePut(sequentialKey, 8))
+		assert.Equal(t, 8, storedMaxError(sequentialKey), "one after the other, both change the gate")
 	})
 
 	t.Run("project-page-20", func(t *testing.T) {

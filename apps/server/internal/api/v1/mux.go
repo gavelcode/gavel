@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -36,6 +37,8 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 	router.Use(httpx.Recoverer(logger))
 	router.Use(auth.ExposeRawRequest)
 	router.Use(httpx.MaxBody(maxBodyBytes))
+	router.NotFound(noSuchRoute(logger))
+	router.MethodNotAllowed(methodNotAllowed(router, logger))
 
 	router.Group(func(public chi.Router) {
 		public.Get("/health", wrap.GetHealth)
@@ -155,6 +158,35 @@ func requestErrorHandler(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 		}
 		if writeErr := httpx.WriteProblem(writer, status, detail); writeErr != nil {
 			httpx.LogUndelivered(logger, req, writeErr)
+		}
+	}
+}
+
+func noSuchRoute(logger *slog.Logger) http.HandlerFunc {
+	return func(writer http.ResponseWriter, req *http.Request) {
+		if err := httpx.WriteProblem(writer, http.StatusNotFound, "no such route"); err != nil {
+			httpx.LogUndelivered(logger, req, err)
+		}
+	}
+}
+
+var allowedOrder = []string{http.MethodDelete, http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodPatch, http.MethodPost, http.MethodPut}
+
+func methodNotAllowed(router chi.Routes, logger *slog.Logger) http.HandlerFunc {
+	return func(writer http.ResponseWriter, req *http.Request) {
+		path := req.URL.Path
+		if routed := chi.RouteContext(req.Context()); routed != nil && routed.RoutePath != "" {
+			path = routed.RoutePath
+		}
+		var allowed []string
+		for _, method := range allowedOrder {
+			if router.Match(chi.NewRouteContext(), method, path) {
+				allowed = append(allowed, method)
+			}
+		}
+		writer.Header().Set("Allow", strings.Join(allowed, ", "))
+		if err := httpx.WriteProblem(writer, http.StatusMethodNotAllowed, "this address does not answer "+req.Method); err != nil {
+			httpx.LogUndelivered(logger, req, err)
 		}
 	}
 }

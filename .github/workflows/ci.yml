@@ -224,6 +224,10 @@ jobs:
   e2e-cli:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [setup, rest]
     steps:
       - uses: actions/checkout@v7
 
@@ -249,14 +253,15 @@ jobs:
       - name: CLI end-to-end suite
         run: make e2e-cli
         env:
-          E2E_RESULTS: ${{ github.workspace }}/e2e-results/cli.txt
+          E2E_PART: ${{ matrix.part }}
+          E2E_RESULTS: ${{ github.workspace }}/e2e-results/cli-${{ matrix.part }}.txt
 
       - name: Upload cli results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-cli-results
-          path: e2e-results/cli.txt
+          name: e2e-cli-${{ matrix.part }}-results
+          path: e2e-results/cli-${{ matrix.part }}.txt
           if-no-files-found: ignore
 
   e2e-server:
@@ -401,7 +406,7 @@ jobs:
 
       - name: Every promise is proven
         run: |
-          for file in cli.txt server.txt web.json; do
+          for file in cli-setup.txt cli-rest.txt server.txt web.json; do
             test -s "e2e-results/$file" || { echo "::error::e2e-results/$file is missing: that suite left no results"; exit 1; }
           done
-          make promises-proven RESULTS="e2e-results/cli.txt e2e-results/server.txt e2e-results/web.json"
+          make promises-proven RESULTS="e2e-results/cli-setup.txt e2e-results/cli-rest.txt e2e-results/server.txt e2e-results/web.json"

@@ -9,8 +9,8 @@ import { FileSearch, FolderOpen, Scale } from "lucide-react";
 
 const TYPE_LABELS: Record<SearchResult["type"], string> = {
   project: "Projects",
-  finding: "Findings",
   casefile: "Case Files",
+  finding: "Findings",
 };
 
 const TYPE_ICONS: Record<SearchResult["type"], React.ReactNode> = {
@@ -19,7 +19,7 @@ const TYPE_ICONS: Record<SearchResult["type"], React.ReactNode> = {
   casefile: <Scale className="h-3.5 w-3.5" />,
 };
 
-const TYPE_ORDER: SearchResult["type"][] = ["project", "finding", "casefile"];
+const TYPE_ORDER: SearchResult["type"][] = ["project", "casefile", "finding"];
 
 const SEARCH_DELAY_MS = 300;
 
@@ -145,7 +145,7 @@ function CommandPaletteInner({ onClose }: { onClose: () => void }) {
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Search projects, findings, case files..."
+            placeholder="Search projects, case files, findings..."
             className="border-0 bg-transparent shadow-none focus-visible:ring-0"
           />
         </div>

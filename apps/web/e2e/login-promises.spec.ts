@@ -1,7 +1,10 @@
-import { execFileSync } from "child_process";
+import { execFileSync, spawnSync } from "child_process";
 import http from "http";
+import path from "path";
+import { fileURLToPath } from "url";
 import type { AddressInfo } from "net";
-import { test, expect } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { test, expect, ADMIN_EMAIL, E2E_PASSWORD } from "./fixtures";
 import {
   adminContext,
   createGavelspace,
@@ -283,4 +286,143 @@ test("login-30 when the session ends by time, the next click shows the sign-in p
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByText(PROJECT_NAME)).toHaveCount(0);
   await admin.dispose();
+});
+
+const SERVER_BINARY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../bazel-bin/apps/server/cmd/gavel-server/gavel-server_/gavel-server");
+const DATABASE_URL = process.env.E2E_DATABASE_URL ?? "postgres://gavel:gavel@localhost:5433/gaveltest?sslmode=disable";
+const TEMPORARY = "Provisioned1!";
+const CHOSEN = "Provisioned2!";
+const WRONG = "Something-else-1!";
+
+function provision(slug: string, email: string): string {
+  const done = spawnSync(
+    SERVER_BINARY,
+    ["tenant", "provision", "--slug", slug, "--display-name", slug, "--admin-email", email, "--admin-password", TEMPORARY],
+    { env: { GAVEL_DATABASE_URL: DATABASE_URL, HOME: process.env.HOME ?? "", PATH: process.env.PATH ?? "" }, encoding: "utf8" },
+  );
+  expect(done.status, done.stderr).toBe(0);
+  return `${done.stdout}${done.stderr}`;
+}
+
+function sessionBodies(page: Page): Array<Record<string, unknown>> {
+  const bodies: Array<Record<string, unknown>> = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/sessions") bodies.push(request.postDataJSON());
+  });
+  return bodies;
+}
+
+async function attempt(page: Page, organization: string, email: string, password: string): Promise<void> {
+  await page.getByLabel("Organization").fill(organization);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test("login-32 a person of a second organization enters in the web with the organization of the sign-in page and sees nothing of the first", async ({
+  page,
+  context,
+  playwright,
+  baseURL,
+}) => {
+  const slug = unique("lg32");
+  const email = `owner@${slug}.example`;
+  const printed = provision(slug, email);
+  expect(printed, "the command says what the person writes in the sign-in page").toMatch(new RegExp(`organization[^\\n]*${slug}|${slug}[^\\n]*organization`, "i"));
+  const bodies = sessionBodies(page);
+
+  await page.goto("/login");
+  const organization = page.getByLabel("Organization");
+  await expect(organization, "the field is before the email").toBeVisible();
+  const order = await page.locator("form input").evaluateAll((inputs) => inputs.map((input) => input.id));
+  expect(order).toEqual(["organization", "email", "password"]);
+  await expect(organization).toHaveAttribute("autocomplete", "organization");
+  await expect(organization).not.toHaveAttribute("required", "");
+  await expect(page.getByText(/leave (it )?empty/i)).toBeVisible();
+  await expect(page.getByText(/tenant|slug/i)).toHaveCount(0);
+  await expect(page.getByLabel("Email"), "the focus goes to the email as before").toBeFocused();
+
+  await attempt(page, `  ${slug.toUpperCase()}  `, email, TEMPORARY);
+  await expect(page.getByText("You must change your password before you can continue.")).toBeVisible();
+  expect(bodies.at(-1), "spaces are cut, capitals do not matter").toMatchObject({ tenant: slug, email });
+
+  await page.getByLabel("Current password").fill(TEMPORARY);
+  await page.getByLabel("New password", { exact: true }).fill(CHOSEN);
+  await page.getByLabel("Confirm new password").fill(CHOSEN);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText("Password changed. Sign in with the new one.")).toBeVisible();
+  await expect(page.getByLabel("Organization"), "the session ended and the organization is still there").toHaveValue(slug);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(CHOSEN);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).not.toHaveURL(/\/login/);
+
+  await page.goto("/profile");
+  await expect(page.getByText(email)).toBeVisible();
+  await page.goto("/admin/users");
+  await expect(page.getByText(email)).toBeVisible();
+  await expect(page.getByText(ADMIN_EMAIL)).toHaveCount(0);
+  await page.goto("/");
+  await expect(page.getByText(PROJECT_NAME)).toHaveCount(0);
+  await expect(page.getByText(SPACE)).toHaveCount(0);
+
+  const kept = await page.evaluate(() => Object.entries(localStorage).filter(([, value]) => value.includes("lg32")));
+  expect(kept, "the browser keeps the organization and nothing of the person").toHaveLength(1);
+  expect(kept[0][1]).toBe(slug);
+  const everything = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)) + document.cookie);
+  expect(everything).not.toContain(email);
+  expect(everything).not.toContain(CHOSEN);
+
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByLabel("Organization"), "the last organization that signed in is kept").toHaveValue(slug);
+
+  await page.goto("/login?organization=from-a-link");
+  await expect(page.getByLabel("Organization"), "a link fills it in, over what was kept").toHaveValue("from-a-link");
+
+  await page.goto("/login");
+  await page.getByLabel("Organization").fill("");
+  await page.getByLabel("Email").fill(ADMIN_EMAIL);
+  await page.getByLabel("Password").fill(E2E_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).not.toHaveURL(/\/login/);
+  expect(bodies.at(-1), "an empty field sends no organization").not.toHaveProperty("tenant");
+  await page.goto("/admin/users");
+  await expect(page.getByText(ADMIN_EMAIL).first()).toBeVisible();
+  await expect(page.getByText(email)).toHaveCount(0);
+  expect(await page.evaluate(() => Object.values(localStorage).includes("")), "an empty organization is not kept").toBe(false);
+  await page.request.delete("/api/v1/sessions/current");
+  await page.goto("/login");
+  await expect(page.getByLabel("Organization")).toHaveValue("");
+});
+
+test("login-32 a wrong organization is refused with the words of a wrong password", async ({ page }) => {
+  const slug = unique("lg32b");
+  const email = `owner@${slug}.example`;
+  provision(slug, email);
+  const bodies = sessionBodies(page);
+  const alert = page.locator("form .text-destructive");
+
+  await page.goto("/login");
+  await attempt(page, "", ADMIN_EMAIL, WRONG);
+  await expect(alert).toBeVisible();
+  const wrongPassword = (await alert.textContent()) ?? "";
+  expect(wrongPassword).toMatch(/invalid credentials/i);
+
+  for (const [organization, who, password] of [
+    [unique("nobody-has-this"), ADMIN_EMAIL, E2E_PASSWORD],
+    ["Not A Slug!", ADMIN_EMAIL, E2E_PASSWORD],
+    [slug, ADMIN_EMAIL, E2E_PASSWORD],
+    ["", email, TEMPORARY],
+  ] as const) {
+    await page.goto("/login");
+    await attempt(page, organization, who, password);
+    await expect(alert, `organization "${organization}" for ${who}`).toHaveText(wrongPassword);
+    await expect(page).toHaveURL(/\/login/);
+  }
+  expect(bodies.length).toBe(5);
+
+  await page.goto("/login");
+  expect(await page.evaluate(() => Object.entries(localStorage).filter(([, value]) => value.includes("lg32")))).toHaveLength(0);
+  await expect(page.getByLabel("Organization"), "a refused sign-in is not kept").toHaveValue("");
 });

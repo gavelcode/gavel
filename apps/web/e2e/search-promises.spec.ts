@@ -9,6 +9,9 @@ const SHARED_RULE = `${TAG}sharedrule`;
 const GOMOD_RULE = `${TAG}gomodrule`;
 const SEARCH_URL = /\/api\/v1\/search\?/;
 
+const TRIO = `${TAG}trio`;
+const TRIO_BRANCH = `feature/${TRIO}`;
+
 const runs: Record<string, string> = {};
 
 test.beforeAll(async ({ playwright, baseURL }) => {
@@ -29,6 +32,9 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     at: hoursAgo(1),
     findings: [finding(API, 1, { rule_id: SHARED_RULE, message: `shared rule broken in ${API}`, file_path: "api/two.go" })],
   });
+  const trio = await createProject(admin, TRIO);
+  runs.trioBranch = await recordRun(admin, trio, { sha: hex(31003), branch: TRIO_BRANCH, at: hoursAgo(3) });
+  runs.trioFinding = await recordRun(admin, trio, { sha: hex(31004), at: hoursAgo(1), findings: [finding(TRIO, 1, { rule_id: TRIO })] });
   await admin.dispose();
 });
 
@@ -159,4 +165,47 @@ test("search-20 a finding without a line is shown with its path only and one wit
   await input.fill(GOMOD_RULE);
   await expect(box).toContainText("app/go.mod");
   await expect(box).not.toContainText(/go\.mod:\d/);
+});
+
+test("search-08 the results come in groups: projects, then runs, then findings, and the arrow keys follow what is seen", async ({ page }) => {
+  const { box, input } = await openSearch(page);
+
+  await input.fill(TRIO);
+
+  const rows = box.locator('[data-testid="search-result"], .uppercase');
+  await expect(rows).toHaveCount(6);
+  const texts = await rows.allTextContents();
+  const headings = ["Projects", "Case Files", "Findings"];
+  expect(texts.filter((text) => headings.includes(text)), "the headings, in the order of the line").toEqual(headings);
+  expect(texts[0]).toBe("Projects");
+  expect(texts[1]).toContain(TRIO);
+  expect(texts[2]).toBe("Case Files");
+  expect(texts[3]).toContain(TRIO_BRANCH);
+  expect(texts[4]).toBe("Findings");
+  expect(texts[5]).toContain(TRIO);
+
+  const results = box.getByTestId("search-result");
+  const selected = async () => results.evaluateAll((all) => all.map((element) => element.className.includes("bg-primary/10")));
+  expect(await selected(), "the first thing seen is the first selected").toEqual([true, false, false]);
+  await input.press("ArrowDown");
+  expect(await selected(), "one down is the run").toEqual([false, true, false]);
+  await input.press("ArrowDown");
+  expect(await selected(), "two down is the finding").toEqual([false, false, true]);
+  await input.press("ArrowUp");
+  await input.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/casefiles/${runs.trioBranch}$`));
+
+  const second = await openSearch(page);
+  await second.input.fill(TRIO);
+  await expect(second.box.getByTestId("search-result")).toHaveCount(3);
+  await second.input.press("ArrowDown");
+  await second.input.press("ArrowDown");
+  await second.input.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/casefiles/${runs.trioFinding}$`));
+
+  const third = await openSearch(page);
+  await third.input.fill(TRIO);
+  await expect(third.box.getByTestId("search-result")).toHaveCount(3);
+  await third.input.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/projects/${TRIO}$`));
 });

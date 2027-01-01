@@ -225,7 +225,7 @@ func loadEvidenceSummaries(ctx context.Context, transaction *database.Tx, caseFi
 
 func loadRulingViews(ctx context.Context, transaction *database.Tx, caseFileID string) (items []casefileget.RulingView, err error) {
 	rows, err := transaction.QueryContext(ctx, `
-		SELECT subtype, passed, detail, state
+		SELECT subtype, passed, detail, state, conditions
 		FROM rulings WHERE casefile_id = ? ORDER BY sort_order
 	`, caseFileID)
 	if err != nil {
@@ -240,10 +240,15 @@ func loadRulingViews(ctx context.Context, transaction *database.Tx, caseFileID s
 	for rows.Next() {
 		var ruling casefileget.RulingView
 		var passedInt int
-		if err := rows.Scan(&ruling.Subtype, &passedInt, &ruling.Detail, &ruling.State); err != nil {
+		var conditions *string
+		if err := rows.Scan(&ruling.Subtype, &passedInt, &ruling.Detail, &ruling.State, &conditions); err != nil {
 			return nil, fmt.Errorf("scan a ruling: %w", err)
 		}
 		ruling.Passed = passedInt != 0
+		ruling.Conditions, err = conditionViewsFrom(conditions)
+		if err != nil {
+			return nil, database.Unreadable("case file "+caseFileID, fmt.Errorf("conditions of the ruling %s: %w", ruling.Subtype, err))
+		}
 		items = append(items, ruling)
 	}
 	if err := rows.Err(); err != nil {

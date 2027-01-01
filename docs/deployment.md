@@ -94,6 +94,15 @@ organization is suspended, which is when the command lists them as refused.
 Which tokens work is decided by
 `AdmitToken` in `core/authentication/domain/services/admittance.go`.
 
+## Signing in to an organization
+
+`gavel-server tenant provision --slug acme` creates an organization with its
+first administrator. In the sign-in page, people of that organization write
+`acme` (the slug, in small letters) in the Organization field; people of the
+first organization of the server leave it empty. `/login?organization=acme` is
+a link an administrator can send: it fills the field in, and the browser keeps
+the last organization that signed in. The command prints that link.
+
 ## Suspending and activating an organization
 
 `gavel-server tenant suspend` and `tenant activate` stop and bring back

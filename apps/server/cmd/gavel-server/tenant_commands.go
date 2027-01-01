@@ -69,10 +69,12 @@ func provisionTenantCmd() *cobra.Command {
 			}
 			logger.Info("tenant provisioned",
 				"slug", tenantSlug, "tenant_id", result.TenantID, "admin_user_id", result.AdminUserID)
+			logger.Info("people of this tenant sign in to the web by writing its slug in the Organization field",
+				"organization", tenantSlug, "sign_in_link", "/login?organization="+tenantSlug)
 			return nil
 		},
 	}
-	command.Flags().StringVar(&tenantSlug, "slug", "", "unique slug for the tenant (required)")
+	command.Flags().StringVar(&tenantSlug, "slug", "", "unique slug for the tenant; people write it in the Organization field of the sign-in page (required)")
 	command.Flags().StringVar(&displayName, "display-name", "", "human-readable tenant name (required)")
 	command.Flags().StringVar(&adminEmail, "admin-email", "", "email of the first administrator (required)")
 	command.Flags().StringVar(&adminName, "admin-name", bootstrap.DefaultAdminDisplayName, "display name of the first administrator")

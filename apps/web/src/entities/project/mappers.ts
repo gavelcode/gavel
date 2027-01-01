@@ -9,6 +9,9 @@ function toQualityGateRuleView(dto: QualityGateRuleViewDTO): QualityGateRuleView
   return {
     subtype: dto.subtype,
     strategyType: dto.strategy_type,
+    strategy: dto.strategy,
+    minResolved: dto.min_resolved,
+    minDelta: dto.min_delta,
   };
 }
 

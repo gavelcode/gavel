@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import {
@@ -39,9 +40,12 @@ const KEYS = {
   pairA: unique("rn-pair-a"),
   pairB: unique("rn-pair-b"),
   long: unique("rn-long"),
+  figures: unique("rn-figures"),
 };
 const SHA = (n: number) => hex(n).slice(0, 7);
 const runs: Record<string, string> = {};
+const answered: Record<string, Body[]> = {};
+const FIGURES_SPACE = unique("runs-figures");
 
 const verdictOfRun = (page: Page) => page.getByRole("link", { name: /^Back to/ }).locator("xpath=following-sibling::span[1]");
 const rowOf = (page: Page, sha: string) => page.locator("tr").filter({ hasText: SHA(Number(sha)) });
@@ -88,6 +92,14 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   runs.passing = await recordRun(admin, id.passing, { sha: hex(2013), findings: [finding(KEYS.passing, 1, { severity: "warning" })], coverage: coverageOf(90, 100) });
   runs.pairA = await recordRun(admin, id.pairA, { sha: hex(2014), findings: [finding(KEYS.pairA, 1, { severity: "warning" })], coverage: coverageOf(90, 100) });
   runs.pairB = await recordRun(admin, id.pairB, { sha: hex(2015), findings: [finding(KEYS.pairB, 1, { severity: "warning" })], coverage: coverageOf(90, 100) });
+  await createGavelspace(admin, FIGURES_SPACE, [KEYS.figures]);
+  const opened = await post(admin, "/casefiles", { project_id: id.figures, commit_sha: hex(2016), branch: "main" }, [201]);
+  runs.figures = opened.case_file_id as string;
+  const collected = new Date().toISOString();
+  await post(admin, `/casefiles/${runs.figures}/evidence`, { subtype: "code_quality", source: "golangci-lint", collected_at: collected, findings: [finding(KEYS.figures, 1, { severity: "warning" })] });
+  await post(admin, `/casefiles/${runs.figures}/evidence`, { subtype: "coverage", source: "bazel", collected_at: collected, coverage: coverageOf(812, 1000) });
+  await post(admin, `/casefiles/${runs.figures}/evidence`, { subtype: "tool_execution", source: "e2e", collected_at: collected, tool_execution: { failures: [] } });
+  answered.figures = ((await post(admin, `/casefiles/${runs.figures}/finalize`, { tests: "passed" })) as { verdict: { rulings: Body[] } }).verdict.rulings;
   for (let n = 0; n < 60; n++) {
     await recordRun(admin, id.long, { sha: hex(3000 + n), at: new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString(), findings: [finding(KEYS.long, n, { severity: "note" })], coverage: coverageOf(90, 100) });
   }
@@ -95,7 +107,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 });
 
 test.afterAll(async ({ playwright, baseURL }) => {
-  for (const name of [SPACE, PAIR_SPACE, LONG_SPACE]) await removeGavelspace(playwright, baseURL, name);
+  for (const name of [SPACE, PAIR_SPACE, LONG_SPACE, FIGURES_SPACE]) await removeGavelspace(playwright, baseURL, name);
 });
 
 test.beforeEach(async ({ page }) => {
@@ -352,4 +364,70 @@ test("runs-09 a run without scope says that it is not known what it looked at, i
   const info = page.getByText("Project info").locator("xpath=ancestor::div[contains(@class,'rounded')][1]");
   await expect(info.getByTestId("project-scope")).toHaveText(NOT_KNOWN);
   await expect(page.getByTestId("recent-run-scope")).toHaveText(NOT_KNOWN);
+});
+
+test("runs-14 the page of a run lists each rule of the gate with its result and its figures, also the rule that passed", async ({ page }) => {
+  const stored = (await get(page.request, `/casefiles/${runs.figures}`)) as { rulings: Body[] };
+  const conditionsOf = (rulings: Body[], subtype: string) => rulings.find((ruling) => ruling.subtype === subtype)?.conditions;
+  expect(conditionsOf(stored.rulings, "coverage"), "the stored run carries the figures").toEqual([
+    { name: "coverage", operator: "at_least", measured: 81.2, limit: 80, unit: "percent", passed: true },
+  ]);
+  expect(conditionsOf(answered.figures, "coverage"), "the answer of the judging says the same as the stored run").toEqual(conditionsOf(stored.rulings, "coverage"));
+  expect(conditionsOf(answered.figures, "code_quality")).toEqual(conditionsOf(stored.rulings, "code_quality"));
+
+  await page.goto(`/casefiles/${runs.figures}`);
+
+  const rulings = page.getByText("Quality gate rulings").locator("xpath=..");
+  const coverage = rulings.locator("div.border-b").filter({ hasText: /^coverage/ });
+  await expect(coverage).toContainText("Passed");
+  await expect(coverage).toContainText("81.2%, at least 80%");
+  const findings = rulings.locator("div.border-b").filter({ hasText: /^code_quality/ });
+  await expect(findings).toContainText("Passed");
+  await expect(findings).toContainText("0 errors, at most 0");
+  await expect(findings).toContainText("1 warnings, at most 3");
+  await expect(findings).toContainText("0 notes, at most 9");
+});
+
+test("runs-14 a run that failed shows its figures with the rule that failed, rounded down", async ({ page }) => {
+  await page.goto(`/casefiles/${runs.rounding}`);
+
+  const coverage = page.getByText("Quality gate rulings").locator("xpath=..").locator("div.border-b").filter({ hasText: /^coverage/ });
+  await expect(coverage).toContainText("Failed");
+  await expect(coverage).toContainText("79.9%, at least 80%");
+  await expect(coverage).not.toContainText("80.0%, at least");
+});
+
+test("runs-14 a run stored without figures says its result and invents none", async ({ page }) => {
+  execFileSync("podman", ["exec", process.env.E2E_PG_CONTAINER ?? "gavel-e2e-postgres", "psql", "-U", "gavel", "-d", "gaveltest", "-v", "ON_ERROR_STOP=1", "-c", `UPDATE rulings SET conditions = NULL WHERE casefile_id = '${runs.passing}'`], { stdio: "pipe" });
+
+  const stored = (await get(page.request, `/casefiles/${runs.passing}`)) as { rulings: Body[] };
+  expect(stored.rulings.every((ruling) => ruling.conditions === undefined || (ruling.conditions as unknown[]).length === 0)).toBe(true);
+  await page.goto(`/casefiles/${runs.passing}`);
+
+  const coverage = page.getByText("Quality gate rulings").locator("xpath=..").locator("div.border-b").filter({ hasText: /^coverage/ });
+  await expect(coverage).toContainText("Passed");
+  await expect(coverage).not.toContainText(/at least|at most/);
+  await expect(coverage).not.toContainText(/\d/);
+});
+
+test("runs-14 a rule that was not evaluated or was left incomplete says why", async ({ page }) => {
+  await page.route(`**/api/v1/casefiles/${runs.figures}`, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { rulings: { subtype: string; passed: boolean; state: string; detail: string; conditions?: unknown }[] };
+    for (const ruling of body.rulings) {
+      if (ruling.subtype === "coverage") Object.assign(ruling, { passed: true, state: "not_evaluated", detail: "", conditions: undefined });
+      if (ruling.subtype === "code_quality") Object.assign(ruling, { passed: true, state: "incomplete", detail: "" });
+    }
+    await route.fulfill({ response, json: body });
+  });
+
+  await page.goto(`/casefiles/${runs.figures}`);
+
+  const rulings = page.getByText("Quality gate rulings").locator("xpath=..");
+  const coverage = rulings.locator("div.border-b").filter({ hasText: /^coverage/ });
+  await expect(coverage).toContainText("Not evaluated");
+  await expect(coverage).toContainText("this run did not collect what the rule needs");
+  const findings = rulings.locator("div.border-b").filter({ hasText: /^code_quality/ });
+  await expect(findings).toContainText("Incomplete");
+  await expect(findings).toContainText("passed without a comparison or an analysis that it needed");
 });

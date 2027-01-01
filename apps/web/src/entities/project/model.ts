@@ -1,3 +1,5 @@
+import type { components } from "@/shared/api/v1.gen";
+
 export interface ProjectSummary {
   id: string;
   key: string;
@@ -13,6 +15,9 @@ export interface ProjectSummary {
 export interface QualityGateRuleView {
   subtype: string;
   strategyType: string;
+  strategy: components["schemas"]["QualityGateStrategy"];
+  minResolved?: number;
+  minDelta?: number;
 }
 
 export interface ProjectDetail extends ProjectSummary {

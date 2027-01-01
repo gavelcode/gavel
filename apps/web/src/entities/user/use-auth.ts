@@ -9,7 +9,7 @@ export interface AuthState {
   endReason: SessionEnd | null;
   unreachable: boolean;
   retry: () => void;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, organization?: string) => Promise<void>;
   logout: () => Promise<void>;
   sessionEnded: (reason?: SessionEnd) => void;
   refresh: () => Promise<void>;

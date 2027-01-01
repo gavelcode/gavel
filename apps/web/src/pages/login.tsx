@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/entities/user/use-auth";
+import { organizationOf, rememberOrganization, rememberedOrganization } from "@/entities/user/organization-memory";
 import { reasonOf } from "@/shared/api/client";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -13,6 +14,8 @@ export function LoginPage() {
   const from = (useLocation().state as { from?: string } | null)?.from;
   const destination = from && from.startsWith("/") && !from.startsWith("//") && from !== "/login" ? from : "/";
   const isDev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV ?? false;
+  const [params] = useSearchParams();
+  const [organization, setOrganization] = useState(() => params.get("organization") ?? rememberedOrganization());
   const [email, setEmail] = useState(isDev ? "admin@local" : "");
   const [password, setPassword] = useState(isDev ? "admin123!" : "");
   const [error, setError] = useState("");
@@ -26,7 +29,9 @@ export function LoginPage() {
     setError("");
     setSubmitting(true);
     try {
-      await login(email, password);
+      const organizationSent = organizationOf(organization);
+      await login(email, password, organizationSent);
+      rememberOrganization(organizationSent);
       void navigate(destination, { replace: true });
     } catch (err) {
       setError(reasonOf(err));
@@ -56,6 +61,22 @@ export function LoginPage() {
                 {error}
               </div>
             )}
+            <div className="space-y-2">
+              <Label htmlFor="organization">Organization</Label>
+              <Input
+                id="organization"
+                type="text"
+                value={organization}
+                onChange={(e) => setOrganization(e.target.value)}
+                autoComplete="organization"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-describedby="organization-help"
+              />
+              <p id="organization-help" className="text-xs text-muted-foreground">
+                Leave it empty if nobody gave you one.
+              </p>
+            </div>
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input

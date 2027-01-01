@@ -768,6 +768,40 @@ components:
             new violations), not only for what was already there. It is never true for the coverage of new code, and
             the rulings of a stored run (`GET /casefiles/{id}`) do not carry it.
             Absent in an answer from a server that predates it.
+        conditions:
+          type: array
+          description: >-
+            The figures the rule was judged with, one per limit, in the order
+            the rule states them. Absent when none were stored: a run judged
+            before the figures were kept, or a rule that was not evaluated.
+            The stored run (`GET /casefiles/{id}`) and the answer of the
+            judging (`POST /casefiles/{id}/finalize`) carry the same ones.
+          items:
+            $ref: '#/components/schemas/RulingCondition'
+
+    RulingCondition:
+      type: object
+      required: [name, operator, measured, limit, unit, passed]
+      properties:
+        name:
+          type: string
+          description: What was measured, as the rule words it (errors, warnings, coverage).
+        operator:
+          type: string
+          enum: [at_most, at_least]
+        measured:
+          type: number
+          format: double
+          description: Exactly what was measured, not rounded.
+        limit:
+          type: number
+          format: double
+        unit:
+          type: string
+          enum: [count, percent]
+        passed:
+          type: boolean
+          description: True when the measure meets this limit.
 
     CaseFileList:
       type: object

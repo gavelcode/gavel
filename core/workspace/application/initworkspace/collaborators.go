@@ -42,6 +42,7 @@ type WorkspaceFolders interface {
 
 type BazelInstaller interface {
 	Install(workspace string, selection map[string][]string, bridges ...loaddeclaration.BridgeView) (modified map[string]bool, err error)
+	Check(workspace string, selection map[string][]string, bridges ...loaddeclaration.BridgeView) error
 	ModulesFor(workspace string, selection map[string][]string) ([]string, error)
 	ModulesAtAnotherVersion(workspace string) ([]string, error)
 	Writes(workspace string) []string

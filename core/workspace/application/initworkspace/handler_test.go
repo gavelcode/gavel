@@ -169,6 +169,12 @@ func (i installer) Install(_ string, selection map[string][]string, bridges ...l
 	return i.modified, i.installErr
 }
 
+func (i installer) Check(_ string, selection map[string][]string, _ ...loaddeclaration.BridgeView) error {
+	i.log("check")
+	i.installTool = selection
+	return i.installErr
+}
+
 func (i installer) ModulesFor(_ string, selection map[string][]string) ([]string, error) {
 	return []string{"module:" + strings.Join(languagesOf(selection), "+")}, i.modulesErr
 }
@@ -968,4 +974,71 @@ func TestNewCommand_AConfigPathGivenIsCarried(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "ci/gavel.yaml", command.ConfigPath())
+}
+
+func TestRehearse_ChecksWhatInitWouldDoAndWritesNothing(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.loadResult = reappliedView(t)
+	env.folders = goFolders
+
+	err := env.handler().Rehearse(context.Background(), workspace, ".gavel/gavel.yaml")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"check"}, env.events)
+	assert.False(t, env.wrote())
+	assert.Equal(t, ".gavel/gavel.yaml", env.loadedWith.ConfigPath())
+}
+
+func TestRehearse_RefusesForTheSameReasonsAsInitAndStillWritesNothing(t *testing.T) {
+	cases := map[string]func(env *world) error{
+		"a file that cannot be written": func(env *world) error {
+			env.folders = goFolders
+			env.installErr = errors.New("write MODULE.bazel: permission denied")
+			return initworkspace.ErrInstallBazelFiles
+		},
+		"an architecture that nothing can propose": func(env *world) error {
+			env.folders = []string{"cmd/app"}
+			return initworkspace.ErrMissingArchitecture
+		},
+		"an architecture that cannot be used": func(env *world) error {
+			env.policyErr = errors.New("line 1: bad")
+			return initworkspace.ErrUnusableArchitecture
+		},
+	}
+	for name, arrange := range cases {
+		t.Run(name, func(t *testing.T) {
+			env := newWorld()
+			env.exists = true
+			env.loadResult = reappliedView(t)
+			want := arrange(env)
+
+			err := env.handler().Rehearse(context.Background(), workspace, ".gavel/gavel.yaml")
+
+			require.ErrorIs(t, err, want)
+			assert.False(t, env.wrote())
+		})
+	}
+}
+
+func TestRehearse_ADeclarationThatCannotBeLoadedIsRefused(t *testing.T) {
+	env := newWorld()
+	env.loadErr = errors.New("coverage: min must be at most 100")
+
+	err := env.handler().Rehearse(context.Background(), workspace, ".gavel/gavel.yaml")
+
+	require.ErrorIs(t, err, initworkspace.ErrUnreadableSource)
+	assert.False(t, env.wrote())
+}
+
+func TestRehearse_ADeclarationAnywhereElseIsAskedForWithItsConfig(t *testing.T) {
+	env := newWorld()
+	env.exists = true
+	env.loadResult = reappliedView(t)
+	env.folders = goFolders
+
+	require.NoError(t, env.handler().Rehearse(context.Background(), workspace, "ci/gavel.yaml"))
+
+	assert.Equal(t, "ci/gavel.yaml", env.loadedWith.ConfigPath())
+	assert.Equal(t, "ci/gavel.yaml", env.explicitSeen)
 }

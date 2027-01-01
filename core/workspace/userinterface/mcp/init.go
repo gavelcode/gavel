@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -11,8 +13,9 @@ import (
 )
 
 type InitInput struct {
-	Gavelspace string  `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
-	From       string  `json:"from"                 jsonschema:"Path to the gavel.yaml to install. When the workspace already has a declaration, this must be the same file as the declaration (the same content, byte for byte): any difference is refused and nothing is changed"`
+	Gavelspace string `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
+	From       string `json:"from"                 jsonschema:"Path to the gavel.yaml to install. When the workspace already has a declaration, this must be the same file as the declaration (the same content, byte for byte): any difference is refused and nothing is changed"`
+	given      executor.Given
 	Config     *string `json:"config,omitempty"     jsonschema:"Where to write the first declaration: .gavel/gavel.yaml or gavel.yaml at the root of the workspace, no other place. When the workspace has a declaration it can only name that declaration, and nothing is written there. It is no way to change a declaration: that is refused too"`
 }
 
@@ -27,7 +30,21 @@ func RegisterInit(server *mcp.Server, cli *executor.CLI) {
 	})
 }
 
+func (input *InitInput) UnmarshalJSON(data []byte) error {
+	type plain InitInput
+	if err := json.Unmarshal(data, (*plain)(input)); err != nil {
+		return fmt.Errorf("read the inputs of gavel_init: %w", err)
+	}
+	if err := input.given.Read(data); err != nil {
+		return fmt.Errorf("read the inputs of gavel_init: %w", err)
+	}
+	return nil
+}
+
 func runInit(ctx context.Context, cli *executor.CLI, input InitInput) (string, error) {
+	if refusal := input.given.RefusalOf("gavelspace"); refusal != "" {
+		return "", errors.New(refusal)
+	}
 	args := []string{"init", "--from", input.From, "--force"}
 	if input.Config != nil {
 		args = append(args, "--config", *input.Config)

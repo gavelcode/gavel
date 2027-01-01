@@ -1,6 +1,7 @@
 package loaddeclaration
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -62,8 +63,10 @@ type BridgeView struct {
 
 type GateRuleView struct {
 	Subtype     string
+	Rule        string
 	Strategy    string
 	Thresholds  map[string]float64
+	Written     map[string]float64
 	Forbidden   []string
 	MinResolved *int
 	MinDelta    *float64
@@ -78,6 +81,37 @@ func (view GateRuleView) PublishedThresholds() map[string]float64 {
 		published[gatepolicy.Vocabulary{}.PublishedName(name)] = value
 	}
 	return published
+}
+
+func (view GateRuleView) DeclaredRule() string {
+	if view.Rule == "" {
+		return view.Subtype
+	}
+	return view.Rule
+}
+
+func (view GateRuleView) WrittenLimits() map[string]float64 {
+	if view.Rule == "" {
+		return view.PublishedThresholds()
+	}
+	if len(view.Written) == 0 {
+		return nil
+	}
+	return maps.Clone(view.Written)
+}
+
+func (view GateRuleView) UnwrittenLimits() []string {
+	if view.Rule == "" {
+		return nil
+	}
+	var unwritten []string
+	for name := range view.PublishedThresholds() {
+		if _, written := view.Written[name]; !written {
+			unwritten = append(unwritten, name)
+		}
+	}
+	slices.Sort(unwritten)
+	return unwritten
 }
 
 type ArchPolicyView struct {

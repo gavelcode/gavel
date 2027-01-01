@@ -148,18 +148,20 @@ func TestPreviewTranslatesEveryKindOfRuleToWhatTheProjectWouldHold(t *testing.T)
 	require.NoError(t, err)
 	require.Len(t, draft.GateRules, 5)
 	assert.Equal(t, loaddeclaration.GateRuleView{
-		Subtype: "code_quality", Strategy: "count_by_severity",
+		Subtype: "code_quality", Rule: "findings", Strategy: "count_by_severity",
 		Thresholds:  map[string]float64{"maxError": 1, "maxWarning": 2, "maxNote": 0},
+		Written:     map[string]float64{"max_error": 1, "max_warning": 2},
 		MinResolved: intp(3),
 	}, draft.GateRules[0])
 	assert.Equal(t, loaddeclaration.GateRuleView{
-		Subtype: "coverage", Strategy: "min_percentage",
-		Thresholds: map[string]float64{"min": 80}, MinDelta: &minDelta,
+		Subtype: "coverage", Rule: "coverage", Strategy: "min_percentage",
+		Thresholds: map[string]float64{"min": 80}, Written: map[string]float64{"min": 80}, MinDelta: &minDelta,
 	}, draft.GateRules[1])
 	assert.Equal(t, "new_code_coverage", draft.GateRules[2].Subtype)
 	assert.Equal(t, "min_new_code_coverage", draft.GateRules[2].Strategy)
 	assert.Equal(t, map[string]float64{"min": 70}, draft.GateRules[2].Thresholds)
 	assert.Equal(t, "architecture", draft.GateRules[3].Subtype)
+	assert.Equal(t, "architecture_violations", draft.GateRules[3].Rule)
 	assert.Equal(t, "max_violations", draft.GateRules[3].Strategy)
 	assert.Equal(t, map[string]float64{"max": 4}, draft.GateRules[3].Thresholds)
 	assert.Equal(t, intp(1), draft.GateRules[3].MinResolved)

@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/showprojects"
 	"github.com/usegavel/gavel/core/workspace/application/validateworkspace"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/workspace/userinterface/cli/validate"
 )
 
@@ -85,7 +86,7 @@ func architectureLoader() *stubLoader {
 
 func execute(t *testing.T, verifier stubVerifier, loader *stubLoader, args ...string) (string, error) {
 	t.Helper()
-	cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(verifier, loader, noProjects{}, noFolders{}))
+	cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(verifier, loader, noProjects{}, noFolders{}, quietChecks()))
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs(args)
@@ -223,7 +224,7 @@ func TestValidateReturnsVerifierError(t *testing.T) {
 }
 
 func TestValidateReturnsWorkspaceResolverError(t *testing.T) {
-	cmd := validate.NewCommand(failingWorkspaceResolver, validateworkspace.NewHandler(stubVerifier{}, goodLoader(), noProjects{}, noFolders{}))
+	cmd := validate.NewCommand(failingWorkspaceResolver, validateworkspace.NewHandler(stubVerifier{}, goodLoader(), noProjects{}, noFolders{}, quietChecks()))
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetArgs([]string{})
 
@@ -246,7 +247,7 @@ func TestValidateReturnsWriteErrors(t *testing.T) {
 	}
 	for name, scenario := range cases {
 		t.Run(name, func(t *testing.T) {
-			cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(scenario.verifier, scenario.loader, noProjects{}, noFolders{}))
+			cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(scenario.verifier, scenario.loader, noProjects{}, noFolders{}, quietChecks()))
 			cmd.SetOut(scenario.writer)
 			cmd.SetArgs([]string{})
 
@@ -311,7 +312,7 @@ func TestRun_AnEmptyConfigIsRefusedInsteadOfLookingForTheDefaultFile(t *testing.
 }
 
 func TestRun_ABaselineFolderOfNoProjectIsToldAndTheWorkspaceIsStillValid(t *testing.T) {
-	cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(stubVerifier{}, goodLoader(), noProjects{}, strayFolders{names: []string{"old-name"}}))
+	cmd := validate.NewCommand(stubWorkspaceResolver, validateworkspace.NewHandler(stubVerifier{}, goodLoader(), noProjects{}, strayFolders{names: []string{"old-name"}}, quietChecks()))
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs(nil)
@@ -321,4 +322,28 @@ func TestRun_ABaselineFolderOfNoProjectIsToldAndTheWorkspaceIsStillValid(t *test
 	require.NoError(t, err)
 	assert.Contains(t, buf.String(), "VALID")
 	assert.Contains(t, buf.String(), ".gavel/baseline/old-name")
+}
+
+type quietBazel struct{}
+
+func (quietBazel) CheckFiles(context.Context, string, []string, string) ([]string, error) {
+	return nil, nil
+}
+
+type quietUnreadable struct{}
+
+func (quietUnreadable) VerifyUnreadable(string) ([]string, error) { return nil, nil }
+
+type quietArchitecture struct{}
+
+func (quietArchitecture) LoadPolicy(string) (archpolicy.Policy, error) {
+	return archpolicy.Policy{}, nil
+}
+
+type quietInit struct{}
+
+func (quietInit) Rehearse(context.Context, string, string) error { return nil }
+
+func quietChecks() validateworkspace.Checks {
+	return validateworkspace.Checks{Bazel: quietBazel{}, Unreadable: quietUnreadable{}, Architecture: quietArchitecture{}, Init: quietInit{}}
 }

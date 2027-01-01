@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -16,7 +17,7 @@ type ArchInput struct {
 	Project    string `json:"project,omitempty"    jsonschema:"Analyze only this project (omit for all projects)"`
 
 	IncludeAccepted bool `json:"include_accepted,omitempty" jsonschema:"Also list the violations already accepted by the baseline (default: only what is new, plus how many are accepted)"`
-	given           given
+	given           executor.Given
 }
 
 func RegisterArch(server *mcp.Server, cli *executor.CLI) {
@@ -30,8 +31,8 @@ func RegisterArch(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runArch(ctx context.Context, cli *executor.CLI, input ArchInput) (string, error) {
-	if err := input.given.refuse(); err != nil {
-		return "", err
+	if refusal := input.given.Refusal(); refusal != "" {
+		return "", errors.New(refusal)
 	}
 	args := []string{"lint", "--no-baseline-update"}
 	if input.Project != "" {

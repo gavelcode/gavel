@@ -87,7 +87,7 @@ func run(t *testing.T, verifier *fakeVerifier, loader *fakeLoader, opts ...valid
 	t.Helper()
 	query, err := validateworkspace.NewQuery(workspace, opts...)
 	require.NoError(t, err)
-	result, err := validateworkspace.NewHandler(verifier, loader, &fakeProjects{}, &fakeFolders{}).Execute(context.Background(), query)
+	result, err := validateworkspace.NewHandler(verifier, loader, &fakeProjects{}, &fakeFolders{}, quiet()).Execute(context.Background(), query)
 	require.NoError(t, err)
 	return result
 }
@@ -214,7 +214,7 @@ func TestExecute_LibraryLayersAreReportedInTheOrderOfTheFile(t *testing.T) {
 func TestExecute_AFailureOfTheStructureCheckItselfIsAnError(t *testing.T) {
 	query, err := validateworkspace.NewQuery(workspace)
 	require.NoError(t, err)
-	handler := validateworkspace.NewHandler(&fakeVerifier{err: errors.New("disk")}, &fakeLoader{}, &fakeProjects{}, &fakeFolders{})
+	handler := validateworkspace.NewHandler(&fakeVerifier{err: errors.New("disk")}, &fakeLoader{}, &fakeProjects{}, &fakeFolders{}, quiet())
 
 	_, err = handler.Execute(context.Background(), query)
 
@@ -230,10 +230,10 @@ func TestNewQuery_RefusesAnEmptyWorkspace(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
-	assert.Panics(t, func() { validateworkspace.NewHandler(nil, &fakeLoader{}, &fakeProjects{}, &fakeFolders{}) })
-	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, nil, &fakeProjects{}, &fakeFolders{}) })
-	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, &fakeLoader{}, nil, &fakeFolders{}) })
-	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, &fakeLoader{}, &fakeProjects{}, nil) })
+	assert.Panics(t, func() { validateworkspace.NewHandler(nil, &fakeLoader{}, &fakeProjects{}, &fakeFolders{}, quiet()) })
+	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, nil, &fakeProjects{}, &fakeFolders{}, quiet()) })
+	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, &fakeLoader{}, nil, &fakeFolders{}, quiet()) })
+	assert.Panics(t, func() { validateworkspace.NewHandler(&fakeVerifier{}, &fakeLoader{}, &fakeProjects{}, nil, quiet()) })
 }
 
 func TestExecute_TheReasonStartsFromTheCauseOfTheDeclarationErrorAndKeepsItsOwnWords(t *testing.T) {
@@ -349,7 +349,7 @@ func runWith(t *testing.T, projects *fakeProjects, folders *fakeFolders) validat
 	query, err := validateworkspace.NewQuery(workspace)
 	require.NoError(t, err)
 	loader := &fakeLoader{result: declared("/repo/.gavel/gavel.yaml")}
-	result, err := validateworkspace.NewHandler(&fakeVerifier{}, loader, projects, folders).Execute(context.Background(), query)
+	result, err := validateworkspace.NewHandler(&fakeVerifier{}, loader, projects, folders, quiet()).Execute(context.Background(), query)
 	require.NoError(t, err)
 	return result
 }
@@ -387,7 +387,7 @@ func TestExecute_BaselinesAreNotAskedWhenTheDeclarationCannotBeLoaded(t *testing
 	require.NoError(t, err)
 	projects := &fakeProjects{err: errors.New("must not be asked")}
 
-	result, err := validateworkspace.NewHandler(&fakeVerifier{}, &fakeLoader{err: missingFile("/repo/.gavel/gavel.yaml")}, projects, &fakeFolders{ofNobody: []string{"x"}}).Execute(context.Background(), query)
+	result, err := validateworkspace.NewHandler(&fakeVerifier{}, &fakeLoader{err: missingFile("/repo/.gavel/gavel.yaml")}, projects, &fakeFolders{ofNobody: []string{"x"}}, quiet()).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Empty(t, result.Notes)
@@ -398,7 +398,7 @@ func TestExecute_AFolderListThatCannotBeReadStopsTheValidation(t *testing.T) {
 	require.NoError(t, err)
 	loader := &fakeLoader{result: declared("/repo/.gavel/gavel.yaml")}
 
-	_, err = validateworkspace.NewHandler(&fakeVerifier{}, loader, projectsWith(nil, "core"), &fakeFolders{err: errors.New("disk")}).Execute(context.Background(), query)
+	_, err = validateworkspace.NewHandler(&fakeVerifier{}, loader, projectsWith(nil, "core"), &fakeFolders{err: errors.New("disk")}, quiet()).Execute(context.Background(), query)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "baselines")

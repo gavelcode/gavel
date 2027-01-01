@@ -8,9 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/usegavel/gavel/core/workspace/application/initworkspace"
 	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/showprojects"
+	"github.com/usegavel/gavel/core/workspace/domain/valueobjects/archpolicy"
 )
+
+const bazelNotAsked = "Bazel was not asked because of the problems above: correct them and run gavel validate again, because Bazel may refuse more."
 
 type StructureVerifier interface {
 	VerifyStructure(workspace string, selection map[string][]string) ([]string, error)
@@ -30,14 +34,41 @@ type BaselineFolders interface {
 	OfNobody(workspace string, declared []string) ([]string, error)
 }
 
-type Handler struct {
-	verifier StructureVerifier
-	loader   Loader
-	projects Projects
-	folders  BaselineFolders
+type BazelFiles interface {
+	CheckFiles(ctx context.Context, workspace string, configs []string, namedIn string) ([]string, error)
 }
 
-func NewHandler(verifier StructureVerifier, loader Loader, projects Projects, folders BaselineFolders) *Handler {
+type UnreadableFiles interface {
+	VerifyUnreadable(workspace string) ([]string, error)
+}
+
+type ArchitectureFile interface {
+	LoadPolicy(workspace string) (archpolicy.Policy, error)
+}
+
+type InitRehearsal interface {
+	Rehearse(ctx context.Context, workspace, declared string) error
+}
+
+type Checks struct {
+	Bazel        BazelFiles
+	Unreadable   UnreadableFiles
+	Architecture ArchitectureFile
+	Init         InitRehearsal
+}
+
+type Handler struct {
+	verifier   StructureVerifier
+	loader     Loader
+	projects   Projects
+	folders    BaselineFolders
+	bazel      BazelFiles
+	unreadable UnreadableFiles
+	archFile   ArchitectureFile
+	init       InitRehearsal
+}
+
+func NewHandler(verifier StructureVerifier, loader Loader, projects Projects, folders BaselineFolders, checks Checks) *Handler {
 	if verifier == nil {
 		panic("validateworkspace: structure verifier must not be nil")
 	}
@@ -50,7 +81,19 @@ func NewHandler(verifier StructureVerifier, loader Loader, projects Projects, fo
 	if folders == nil {
 		panic("validateworkspace: baseline folders must not be nil")
 	}
-	return &Handler{verifier: verifier, loader: loader, projects: projects, folders: folders}
+	if checks.Bazel == nil {
+		panic("validateworkspace: bazel files must not be nil")
+	}
+	if checks.Unreadable == nil {
+		panic("validateworkspace: unreadable files must not be nil")
+	}
+	if checks.Architecture == nil {
+		panic("validateworkspace: architecture file must not be nil")
+	}
+	if checks.Init == nil {
+		panic("validateworkspace: init rehearsal must not be nil")
+	}
+	return &Handler{verifier: verifier, loader: loader, projects: projects, folders: folders, bazel: checks.Bazel, unreadable: checks.Unreadable, archFile: checks.Architecture, init: checks.Init}
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
@@ -88,6 +131,13 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	for _, text := range byHand {
 		result.Issues = append(result.Issues, Issue{Kind: ByHand, Text: text})
 	}
+	unreadable, err := h.unreadableFiles(query.Workspace())
+	if err != nil {
+		return Result{}, err
+	}
+	for _, text := range unreadable {
+		result.Issues = append(result.Issues, Issue{Kind: ByHand, Text: strings.ReplaceAll(text, query.Workspace()+"/", "")})
+	}
 
 	if loadErr == nil {
 		result.Issues = append(result.Issues, architectureIssues(loaded.View)...)
@@ -95,8 +145,71 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		if err := h.checkBaselines(ctx, query, &result); err != nil {
 			return Result{}, err
 		}
+	} else {
+		result.Issues = append(result.Issues, h.architectureAlone(query.Workspace())...)
 	}
+	h.rehearseInit(ctx, query, loaded, loadErr, unreadable, &result)
+	h.askBazel(ctx, query, loaded, &result)
 	return result, nil
+}
+
+func (h *Handler) unreadableFiles(workspace string) ([]string, error) {
+	found, err := h.unreadable.VerifyUnreadable(workspace)
+	if err != nil {
+		return nil, fmt.Errorf("verify the files of the workspace that cannot be read: %w", err)
+	}
+	return found, nil
+}
+
+func (h *Handler) architectureAlone(workspace string) []Issue {
+	_, err := h.archFile.LoadPolicy(workspace)
+	if err == nil || errors.Is(err, loaddeclaration.ErrNoArchPolicy) {
+		return nil
+	}
+	return []Issue{{Kind: Architecture, Text: ".gavel/architecture.yml cannot be used: " + err.Error()}}
+}
+
+func (h *Handler) rehearseInit(ctx context.Context, query Query, loaded loaddeclaration.Result, loadErr error, unreadable []string, result *Result) {
+	result.InitRepairs = loadErr == nil && len(unreadable) == 0
+	if !result.InitRepairs || !wantsInit(result.Issues) {
+		return
+	}
+	refusal := h.init.Rehearse(ctx, query.Workspace(), result.ConfigPath)
+	if refusal == nil {
+		return
+	}
+	result.InitRepairs = false
+	if errors.Is(refusal, initworkspace.ErrMissingArchitecture) || errors.Is(refusal, initworkspace.ErrUnusableArchitecture) {
+		return
+	}
+	text := strings.ReplaceAll(refusal.Error(), query.Workspace()+"/", "")
+	result.Issues = append(result.Issues, Issue{Kind: ByHand, Text: "gavel init would stop: " + text})
+}
+
+func wantsInit(issues []Issue) bool {
+	for _, issue := range issues {
+		if issue.Kind == Structure || issue.Kind == MissingArchitecture {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *Handler) askBazel(ctx context.Context, query Query, loaded loaddeclaration.Result, result *Result) {
+	for _, issue := range result.Issues {
+		if issue.Kind == Structure || issue.Kind == ByHand {
+			result.Notes = append(result.Notes, bazelNotAsked)
+			return
+		}
+	}
+	problems, err := h.bazel.CheckFiles(ctx, query.Workspace(), loaded.View.BazelConfigs, result.ConfigPath)
+	if err != nil {
+		result.Issues = append(result.Issues, Issue{Kind: BazelUnchecked, Text: "the Bazel files could not be checked: " + err.Error()})
+		return
+	}
+	for _, problem := range problems {
+		result.Issues = append(result.Issues, Issue{Kind: BazelRefuses, Text: "Bazel refuses the workspace: " + problem})
+	}
 }
 
 func (h *Handler) checkBaselines(ctx context.Context, query Query, result *Result) error {

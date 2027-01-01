@@ -74,11 +74,11 @@ func verifyFiles(workspacePath string) []string {
 		}
 	}
 
-	if err := verifyIncludeLine(workspacePath, ".bazelrc", bazelrcInclude, importsGavelBazelrc); err != nil {
+	if err := verifyIncludeLine(workspacePath, ".bazelrc", bazelrcInclude, importsGavelBazelrc); err != nil && !errors.Is(err, errUnreadable) {
 		issues = append(issues, err.Error())
 	}
 
-	if err := verifyIncludeLine(workspacePath, "MODULE.bazel", moduleInclude, includesLine(moduleInclude)); err != nil {
+	if err := verifyIncludeLine(workspacePath, "MODULE.bazel", moduleInclude, includesLine(moduleInclude)); err != nil && !errors.Is(err, errUnreadable) {
 		issues = append(issues, err.Error())
 	}
 
@@ -89,7 +89,7 @@ func missingRegistries(workspacePath string) []string {
 	for _, registry := range []string{gavelRegistryURL, bcrRegistryURL} {
 		declared, err := registryDeclared(workspacePath, registry)
 		if err != nil {
-			return []string{fmt.Sprintf("the registries cannot be checked, because a .bazelrc cannot be read: %s", err)}
+			return nil
 		}
 		if !declared {
 			return []string{registryIssue(registry)}
@@ -105,7 +105,7 @@ func registryIssue(registry string) string {
 func missingModules(workspacePath string, selection map[string][]string, toolingKnown bool) []string {
 	declarations, err := moduledeps.Declarations(workspacePath)
 	if err != nil {
-		return []string{fmt.Sprintf("the module files cannot be read, so the declared dependencies are unknown: %s", err)}
+		return nil
 	}
 	deps := make(catalog.Deps, len(declarations))
 	for module := range declarations {
@@ -113,7 +113,7 @@ func missingModules(workspacePath string, selection map[string][]string, tooling
 	}
 	repos, err := moduledeps.Repos(workspacePath)
 	if err != nil {
-		return []string{fmt.Sprintf("the module files cannot be read, so the declared dependencies are unknown: %s", err)}
+		return nil
 	}
 	issues := declaredTwice(repos)
 	if !isSelfModule(workspacePath) && !deps["gavel_tools"] {
@@ -188,14 +188,20 @@ func declarationsOf(where []moduledeps.Site) string {
 	return strings.Join(modules, " and ")
 }
 
-func (i *Installer) VerifyByHand(workspacePath string) ([]string, error) {
-	sites, err := moduledeps.Sites(workspacePath)
-	if err != nil {
-		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+func cannotRead(failures ...error) bool {
+	for _, failure := range failures {
+		if failure != nil {
+			return true
+		}
 	}
-	repos, err := moduledeps.Repos(workspacePath)
-	if err != nil {
-		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+	return false
+}
+
+func (i *Installer) VerifyByHand(workspacePath string) ([]string, error) {
+	sites, sitesErr := moduledeps.Sites(workspacePath)
+	repos, reposErr := moduledeps.Repos(workspacePath)
+	if cannotRead(sitesErr, reposErr) {
+		return nil, nil
 	}
 	var issues []string
 	for _, repo := range repeatedRepos(repos) {
@@ -272,7 +278,7 @@ func verifyIncludeLine(root, filename, line string, present func(string) bool) e
 		if os.IsNotExist(err) {
 			return fmt.Errorf("%s not found", filename)
 		}
-		return fmt.Errorf("read %s: %w", filename, err)
+		return fmt.Errorf("%w: read %s: %w", errUnreadable, filename, err)
 	}
 
 	if !present(string(existing)) {

@@ -37,7 +37,7 @@ func withoutComments(content string) string {
 func lintConfigIssue(root string) []string {
 	declared, err := lintConfigDeclared(root)
 	if err != nil {
-		return []string{err.Error()}
+		return nil
 	}
 	if declared {
 		return nil

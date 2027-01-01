@@ -32,22 +32,21 @@ func registryIn(root, path, url string, visited map[string]bool) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("read %s: %w", relativeTo(root, path), err)
 	}
+	found := false
 	for _, fields := range bazelrcCommands(string(data)) {
-		if imported, found := importedFile(fields); found {
+		if imported, isImport := importedFile(fields); isImport {
 			declared, err := registryIn(root, strings.ReplaceAll(imported, "%workspace%", root), url, visited)
 			if err != nil {
 				return false, err
 			}
-			if declared {
-				return true, nil
-			}
+			found = found || declared
 			continue
 		}
 		if len(fields) >= 2 && isRegistryCommand(fields[0]) && registryFlagIn(fields[1:], url) {
-			return true, nil
+			found = true
 		}
 	}
-	return false, nil
+	return found, nil
 }
 
 func relativeTo(root, path string) string {

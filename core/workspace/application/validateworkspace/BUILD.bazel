@@ -12,21 +12,28 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/platform/domain/failure",
+        "//core/workspace/application/initworkspace",
         "//core/workspace/application/loaddeclaration",
         "//core/workspace/application/showprojects",
+        "//core/workspace/domain/valueobjects/archpolicy",
     ],
 )
 
 go_test(
     name = "validateworkspace_test",
-    srcs = ["handler_test.go"],
+    srcs = [
+        "bazel_test.go",
+        "handler_test.go",
+    ],
     deps = [
         ":validateworkspace",
         "//core/project/domain/valueobjects",
         "//core/project/projecttest",
+        "//core/workspace/application/initworkspace",
         "//core/workspace/application/loaddeclaration",
         "//core/workspace/application/showprojects",
         "//core/workspace/domain/valueobjects/analysisplan",
+        "//core/workspace/domain/valueobjects/archpolicy",
         "//core/workspace/domain/valueobjects/declaration",
         "//core/workspace/domain/valueobjects/declaredproject",
         "//core/workspace/domain/valueobjects/workspace",

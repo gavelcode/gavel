@@ -22,7 +22,12 @@ func NewCommand(resolveWorkspace WorkspaceResolver, handler *validateworkspace.H
 		Short: "Check gavel.yaml, the Bazel files and architecture.yml",
 		Long: `Read gavel.yaml as a run does, check that the Bazel files gavel installs are in
 place (.bazelrc includes, MODULE.bazel entries) and that .gavel/architecture.yml,
-when present, can be used. What it calls valid can be run.
+when present, can be used. It also asks Bazel (analysis only: nothing is built
+and no file is written) whether it accepts the workspace, which can take a while
+with a cold cache. What it calls valid can be run.
+
+Bazel runs code of the workspace to answer, as in gavel judge: use it on a
+repository that you trust.
 
 Run this after 'gavel init' or when troubleshooting a broken setup.`,
 		Example: `  gavel validate`,
@@ -111,14 +116,21 @@ func adviceFor(result validateworkspace.Result) []string {
 		advice = append(advice, fmt.Sprintf("Run %s to create it.", result.Repair))
 	}
 	declarationIsGood := !present[validateworkspace.MissingDeclaration] && !present[validateworkspace.Declaration]
-	if present[validateworkspace.Structure] && declarationIsGood {
+	if present[validateworkspace.Structure] && declarationIsGood && result.InitRepairs {
 		advice = append(advice, fmt.Sprintf("Run %s to install the Bazel files again.", result.Repair))
 	}
 	if present[validateworkspace.MissingArchitecture] {
-		advice = append(advice, fmt.Sprintf("Write .gavel/architecture.yml, or run %s to propose one from the folders it knows.", result.Repair))
+		if result.InitRepairs {
+			advice = append(advice, fmt.Sprintf("Write .gavel/architecture.yml, or run %s to propose one from the folders it knows.", result.Repair))
+		} else {
+			advice = append(advice, "Write .gavel/architecture.yml: gavel init has no folder it knows to propose one from.")
+		}
 	}
-	if present[validateworkspace.Declaration] || present[validateworkspace.Architecture] || present[validateworkspace.ByHand] {
+	if present[validateworkspace.Declaration] || present[validateworkspace.Architecture] || present[validateworkspace.ByHand] || present[validateworkspace.BazelRefuses] {
 		advice = append(advice, "Correct it by hand: gavel init does not rewrite it.")
+	}
+	if present[validateworkspace.BazelUnchecked] {
+		advice = append(advice, "Make Bazel runnable (or give it the time it needs) and run gavel validate again: what Bazel says about the files is part of the check.")
 	}
 	return advice
 }

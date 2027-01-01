@@ -72,3 +72,24 @@ func findingsInput(rule declaredproject.GateRule) gateinput.RuleInput {
 }
 
 func ptrTo[T any](value T) *T { return &value }
+
+const (
+	limitMaxError   = "max_error"
+	limitMaxWarning = "max_warning"
+	limitMaxNote    = "max_note"
+	limitMax        = "max"
+	limitMin        = "min"
+)
+
+func writtenLimits(rule declaredproject.GateRule) map[string]float64 {
+	written := map[string]float64{}
+	for name, value := range map[string]*int{limitMaxError: rule.MaxError(), limitMaxWarning: rule.MaxWarning(), limitMaxNote: rule.MaxNote(), limitMax: rule.Max()} {
+		if value != nil {
+			written[name] = float64(*value)
+		}
+	}
+	if rule.Min() != nil {
+		written[limitMin] = *rule.Min()
+	}
+	return written
+}

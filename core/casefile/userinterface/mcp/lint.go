@@ -22,7 +22,7 @@ type LintFileInput struct {
 	Project    string `json:"project,omitempty"     jsonschema:"Project name (analyzes all projects if omitted)"`
 
 	IncludeAccepted bool `json:"include_accepted,omitempty" jsonschema:"Also list the findings of the file that are already accepted by the baseline (default: only what is new, plus how many are accepted)"`
-	given           given
+	given           executor.Given
 }
 
 func RegisterLintFile(server *mcp.Server, cli *executor.CLI) {
@@ -93,8 +93,8 @@ func lintFileArgs(input LintFileInput) []string {
 }
 
 func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (string, error) {
-	if err := input.given.refuse(); err != nil {
-		return "", err
+	if refusal := input.given.Refusal(); refusal != "" {
+		return "", errors.New(refusal)
 	}
 	if strings.TrimSpace(input.File) == "" {
 		return "", errors.New("file must not be empty: name the file that changed, relative to the workspace root")

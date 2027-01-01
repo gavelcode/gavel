@@ -7,6 +7,7 @@ go_library(
     srcs = [
         "answer.go",
         "cli.go",
+        "given.go",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/userinterface/mcp/executor",
     deps = ["@com_github_modelcontextprotocol_go_sdk//mcp"],
@@ -16,6 +17,7 @@ go_test(
     name = "executor_test",
     srcs = [
         "cli_test.go",
+        "given_test.go",
         "text_test.go",
     ],
     deps = [

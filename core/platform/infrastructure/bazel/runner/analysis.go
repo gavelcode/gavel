@@ -155,15 +155,11 @@ func coverageFailureKind(runErr error) error {
 }
 
 func buildBazelArgs(config AnalysisConfig, bepPath string) []string {
-	var args []string
+	verb := "build"
 	if config.IncludeCoverage {
-		args = append(args, "coverage")
-	} else {
-		args = append(args, "build")
+		verb = "coverage"
 	}
-
-	args = append(args, bazelConfigArgs(config.BazelConfigs)...)
-	args = append(args, plainText...)
+	args := verbWithConfigs(verb, config.BazelConfigs)
 	if config.IncludeCoverage {
 		args = append(args, "--ui_event_filters=+info")
 	}
@@ -205,6 +201,12 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) []string {
 	args = append(args, "--")
 	args = append(args, config.Targets...)
 	return args
+}
+
+func verbWithConfigs(verb string, configs []string) []string {
+	args := []string{verb}
+	args = append(args, bazelConfigArgs(configs)...)
+	return append(args, plainText...)
 }
 
 func bazelConfigArgs(names []string) []string {

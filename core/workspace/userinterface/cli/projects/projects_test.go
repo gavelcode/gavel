@@ -154,7 +154,7 @@ func TestProjectsReportsTheBaselineCounts(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	open := handlersOf(fakeFinder{declaration: loaddeclaration.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, proj)}}, fakeRegistry{})
 
-	cmd := projects.NewCommand(workspaceOK, showprojects.NewHandler(open, fakeSummary{findings: 12, violations: 3}))
+	cmd := projects.NewCommand(workspaceOK, showprojects.NewHandler(open, fakeSummary{findings: 12, violations: 3, known: true, findingsKnown: true, violationsKnown: true}))
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
@@ -373,7 +373,7 @@ func TestProjectsFailsWhenTheBaselineCannotBeReadButPrintsTheDocument(t *testing
 func TestProjectsSaysWhichBaselineCannotBeReadAndStillAnswersTheOthers(t *testing.T) {
 	gs := newGavelspace(t, "test")
 	open := handlersOf(fakeFinder{declaration: loaddeclaration.Found{TenantID: gs.TenantID(), Declaration: workspacetest.Declaration(t, gs.ID().String(), workspace.Workspace{}, newProject(t, "core", "//core/..."), newProject(t, "web", "//web/..."))}}, fakeRegistry{})
-	cmd := projects.NewCommand(workspaceOK, showprojects.NewHandler(open, fakeSummary{findings: 7, known: true, err: errors.New("db down"), failing: idOf("core")}))
+	cmd := projects.NewCommand(workspaceOK, showprojects.NewHandler(open, fakeSummary{findings: 7, known: true, findingsKnown: true, err: errors.New("db down"), failing: idOf("core")}))
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&bytes.Buffer{})
@@ -389,7 +389,7 @@ func TestProjectsSaysWhichBaselineCannotBeReadAndStillAnswersTheOthers(t *testin
 			BaselineError string `json:"baseline_error"`
 			Baseline      struct {
 				Known         bool `json:"known"`
-				FindingsCount int  `json:"findings_count"`
+				FindingsCount *int `json:"findings_count"`
 			} `json:"baseline"`
 		} `json:"projects"`
 	}
@@ -397,8 +397,10 @@ func TestProjectsSaysWhichBaselineCannotBeReadAndStillAnswersTheOthers(t *testin
 	require.Len(t, out.Projects, 2)
 	assert.Equal(t, "db down", out.Projects[0].BaselineError)
 	assert.False(t, out.Projects[0].Baseline.Known)
+	assert.Nil(t, out.Projects[0].Baseline.FindingsCount)
 	assert.Empty(t, out.Projects[1].BaselineError)
-	assert.Equal(t, 7, out.Projects[1].Baseline.FindingsCount)
+	require.NotNil(t, out.Projects[1].Baseline.FindingsCount)
+	assert.Equal(t, 7, *out.Projects[1].Baseline.FindingsCount)
 }
 
 type failingArchLoader struct{ err error }

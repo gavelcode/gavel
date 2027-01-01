@@ -51,7 +51,7 @@ func (r *Registry) Preview(tenantID tenant.TenantID, declared declaredproject.Pr
 		Key:           draft.Key,
 		DefaultBranch: draft.DefaultBranch,
 		Languages:     draft.Languages,
-		GateRules:     gateRuleViews(draft.GateRules),
+		GateRules:     gateRuleViews(draft.GateRules, declared.Gate()),
 	}, nil
 }
 
@@ -73,20 +73,25 @@ func commandOf(tenantID tenant.TenantID, declared declaredproject.Project) (crea
 	return cmd, nil
 }
 
-func gateRuleViews(rules []create.GateRule) []loaddeclaration.GateRuleView {
+func gateRuleViews(rules []create.GateRule, declared []declaredproject.GateRule) []loaddeclaration.GateRuleView {
 	if len(rules) == 0 {
 		return nil
 	}
 	views := make([]loaddeclaration.GateRuleView, 0, len(rules))
-	for _, rule := range rules {
-		views = append(views, loaddeclaration.GateRuleView{
+	for index, rule := range rules {
+		view := loaddeclaration.GateRuleView{
 			Subtype:     rule.Subtype,
 			Strategy:    rule.Strategy,
 			Thresholds:  rule.Thresholds,
 			Forbidden:   rule.Forbidden,
 			MinResolved: rule.MinResolved,
 			MinDelta:    rule.MinDelta,
-		})
+		}
+		if len(declared) == len(rules) {
+			view.Rule = string(declared[index].Kind())
+			view.Written = writtenLimits(declared[index])
+		}
+		views = append(views, view)
 	}
 	return views
 }

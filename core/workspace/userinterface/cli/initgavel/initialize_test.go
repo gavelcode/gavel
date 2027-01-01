@@ -152,6 +152,10 @@ func (i installer) Install(string, map[string][]string, ...loaddeclaration.Bridg
 	return modified, i.installErr
 }
 
+func (i installer) Check(string, map[string][]string, ...loaddeclaration.BridgeView) error {
+	return i.installErr
+}
+
 func (i installer) Writes(string) []string { return nil }
 
 func (i installer) ModulesAtAnotherVersion(string) ([]string, error) {

@@ -106,19 +106,51 @@ func (h *Handler) reapply(ctx context.Context, command Command) (Result, error) 
 	})
 }
 
-func (h *Handler) installFor(workspace string, loaded loaddeclaration.Result, path string, writeDeclaration func() error) (Result, error) {
-	declared := loaded.Declaration
+func (h *Handler) Rehearse(ctx context.Context, workspace, declared string) error {
+	var options []Option
+	if declared != declaration.DefaultPath {
+		options = append(options, WithGivenConfigPath(declared))
+	}
+	command, err := NewReapplyCommand(workspace, declared, options...)
+	if err != nil {
+		return err
+	}
+	loaded, err := h.load(ctx, workspace, command.source, command.source)
+	if err != nil {
+		return err
+	}
+	path := h.target(workspace, command.configPath)
+	if err := h.refuseToReplaceWhatIsNotADeclaration(workspace, path); err != nil {
+		return err
+	}
+	if _, err := h.planArchitecture(workspace, loaded); err != nil {
+		return err
+	}
+	if err := h.deps.Installer.Check(workspace, loaded.Declaration.Selection(), bridgesOf(loaded.View)...); err != nil {
+		return fmt.Errorf("%w: %w", ErrInstallBazelFiles, err)
+	}
+	return nil
+}
 
-	need := declared.NeedingArchitecture()
+func (h *Handler) planArchitecture(workspace string, loaded loaddeclaration.Result) (architecturePlan, error) {
+	need := loaded.Declaration.NeedingArchitecture()
 	plan, err := h.architectureFor(workspace, need.Languages())
+	if err != nil {
+		return architecturePlan{}, err
+	}
+	if !need.IsEmpty() && len(plan.covered) == 0 {
+		return architecturePlan{}, missingArchitecture(need, plan)
+	}
+	return plan, nil
+}
+
+func (h *Handler) installFor(workspace string, loaded loaddeclaration.Result, path string, writeDeclaration func() error) (Result, error) {
+	plan, err := h.planArchitecture(workspace, loaded)
 	if err != nil {
 		return Result{}, err
 	}
-	if !need.IsEmpty() && len(plan.covered) == 0 {
-		return Result{}, missingArchitecture(need, plan)
-	}
 
-	selection := declared.Selection()
+	selection := loaded.Declaration.Selection()
 	modified, modules, byHand, err := h.install(workspace, selection, bridgesOf(loaded.View))
 	if err != nil {
 		return Result{}, err

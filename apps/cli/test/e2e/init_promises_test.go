@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	setupCommandLimit = 30 * time.Second
+	setupCommandLimit = 2 * time.Minute
 
 	setupGoToolsDeclaration = `name: shop
 projects:
@@ -212,18 +212,32 @@ func setupExists(root, relative string) bool {
 	return err == nil
 }
 
+func setupRunWithPath(t *testing.T, root, path string, args ...string) gavelResult {
+	t.Helper()
+	return setupRunIn(t, root, nil, []string{"PATH=" + path}, args...)
+}
+
 func setupRunWith(t *testing.T, root string, stdin io.Reader, args ...string) gavelResult {
+	t.Helper()
+	return setupRunIn(t, root, stdin, nil, args...)
+}
+
+func setupRunIn(t *testing.T, root string, stdin io.Reader, environment []string, args ...string) gavelResult {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), setupCommandLimit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, gavelBinary(t), args...)
 	cmd.Dir = root
 	for _, variable := range os.Environ() {
-		if !strings.HasPrefix(variable, "BUILD_WORKSPACE_DIRECTORY=") && !strings.HasPrefix(variable, "GAVEL_") {
+		if !strings.HasPrefix(variable, "BUILD_WORKSPACE_DIRECTORY=") && !strings.HasPrefix(variable, "GAVEL_") && !(len(environment) > 0 && strings.HasPrefix(variable, "PATH=")) {
 			cmd.Env = append(cmd.Env, variable)
 		}
 	}
 	cmd.Env = append(cmd.Env, "GAVEL_LOG_LEVEL=error")
+	cmd.Env = append(cmd.Env, environment...)
+	if len(args) > 0 && (args[0] == "validate" || args[0] == "judge") {
+		setupExpungeWhenDone(t, root)
+	}
 	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -237,6 +251,23 @@ func setupRunWith(t *testing.T, root string, stdin io.Reader, args ...string) ga
 		exitCode = exitErr.ExitCode()
 	}
 	return gavelResult{Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: exitCode}
+}
+
+var (
+	setupBazelStartedIn   = map[string]bool{}
+	setupBazelStartedLock sync.Mutex
+)
+
+func setupExpungeWhenDone(t *testing.T, root string) {
+	t.Helper()
+	setupBazelStartedLock.Lock()
+	defer setupBazelStartedLock.Unlock()
+	key := t.Name() + "|" + root
+	if setupBazelStartedIn[key] {
+		return
+	}
+	setupBazelStartedIn[key] = true
+	bazelRuns.ExpungeWhenDone(t, projectRoot(t), root)
 }
 
 func setupRun(t *testing.T, root string, args ...string) gavelResult {
@@ -671,6 +702,114 @@ func TestInitPromises(t *testing.T) {
 
 		lintOnly := setupRun(t, root, "init", "--from="+setupDeclarationFile(t, setupLintOnlyDeclaration))
 		assert.Equal(t, 0, lintOnly.ExitCode, "the same repository takes a file that needs no layers: "+setupSaid(lintOnly))
+	})
+
+	t.Run("init-11 a file that init cannot read or write stops it before it writes anything", func(t *testing.T) {
+		setupSkipWhenRoot(t)
+		hindrances := map[string]struct {
+			unsettle func(t *testing.T, root string)
+			hinder   func(t *testing.T, root string)
+			names    string
+		}{
+			"an imported bazelrc that cannot be read": {
+				hinder: func(t *testing.T, root string) {
+					setupWrite(t, root, "extra.bazelrc", "build --verbose_failures\n")
+					setupWrite(t, root, ".bazelrc", setupRead(t, root, ".bazelrc")+"import %workspace%/extra.bazelrc\n")
+					setupUnreadable(t, root, "extra.bazelrc")
+				},
+				names: "extra.bazelrc",
+			},
+			"an imported bazelrc that is a folder": {
+				hinder: func(t *testing.T, root string) {
+					require.NoError(t, os.MkdirAll(filepath.Join(root, "extra.bazelrc"), 0o755))
+					setupWrite(t, root, ".bazelrc", setupRead(t, root, ".bazelrc")+"import %workspace%/extra.bazelrc\n")
+				},
+				names: "extra.bazelrc",
+			},
+			"a module file included that cannot be read": {
+				hinder: func(t *testing.T, root string) {
+					setupWrite(t, root, "extra.MODULE.bazel", "bazel_dep(name = \"rules_cc\", version = \"0.1.0\")\n")
+					setupWrite(t, root, "MODULE.bazel", setupRead(t, root, "MODULE.bazel")+"include(\"//:extra.MODULE.bazel\")\n")
+					setupUnreadable(t, root, "extra.MODULE.bazel")
+				},
+				names: "extra.MODULE.bazel",
+			},
+			"a MODULE.bazel that cannot be written": {
+				unsettle: func(t *testing.T, root string) {
+					setupReplace(t, root, "MODULE.bazel", `include("//:.gavel/gavel.MODULE.bazel")`, "")
+				},
+				hinder: func(t *testing.T, root string) { setupReadOnly(t, root, "MODULE.bazel") },
+				names:  "MODULE.bazel",
+			},
+			"a .bazelrc that cannot be written": {
+				unsettle: func(t *testing.T, root string) { setupReplace(t, root, ".bazelrc", setupTryImportLine, "") },
+				hinder:   func(t *testing.T, root string) { setupReadOnly(t, root, ".bazelrc") },
+				names:    ".bazelrc",
+			},
+			"a BUILD.bazel that cannot be written": {
+				unsettle: func(t *testing.T, root string) {
+					setupWrite(t, root, "BUILD.bazel", setupWithoutLintConfigTarget(t, root))
+				},
+				hinder: func(t *testing.T, root string) { setupReadOnly(t, root, "BUILD.bazel") },
+				names:  "BUILD.bazel",
+			},
+		}
+		for name, hindrance := range hindrances {
+			t.Run("first init with "+name, func(t *testing.T) {
+				root := setupBareRepository(t)
+				hindrance.hinder(t, root)
+				before := setupTree(t, root)
+
+				result := setupRun(t, root, "init", "--from="+setupDeclarationFile(t, setupGoToolsDeclaration))
+
+				assert.Equal(t, 1, result.ExitCode, setupSaid(result))
+				assert.Contains(t, setupSaid(result), hindrance.names)
+				assert.Empty(t, setupChanged(before, setupTree(t, root)))
+				assert.False(t, setupExists(root, ".gavel"), "init made the folder .gavel")
+			})
+
+			t.Run("second init with "+name, func(t *testing.T) {
+				root := setupInitialized(t)
+				if hindrance.unsettle != nil {
+					hindrance.unsettle(t, root)
+				}
+				hindrance.hinder(t, root)
+				before := setupTree(t, root)
+
+				result := setupRun(t, root, "init", "--from="+setupDeclarationFile(t, setupLintOnlyDeclaration))
+
+				assert.Equal(t, 1, result.ExitCode, setupSaid(result))
+				assert.Contains(t, setupSaid(result), hindrance.names)
+				assert.Empty(t, setupChanged(before, setupTree(t, root)))
+			})
+		}
+
+		t.Run("the same init works when nothing is in the way", func(t *testing.T) {
+			root := setupBareRepository(t)
+			setupWrite(t, root, "extra.bazelrc", "build --verbose_failures\n")
+			setupWrite(t, root, ".bazelrc", setupRead(t, root, ".bazelrc")+"import %workspace%/extra.bazelrc\n")
+			setupUnreadable(t, root, "extra.bazelrc")
+			refused := setupRun(t, root, "init", "--from="+setupDeclarationFile(t, setupGoToolsDeclaration))
+			require.Equal(t, 1, refused.ExitCode, setupSaid(refused))
+			require.NoError(t, os.Chmod(filepath.Join(root, "extra.bazelrc"), 0o644))
+
+			result := setupRun(t, root, "init", "--from="+setupDeclarationFile(t, setupGoToolsDeclaration))
+
+			assert.Equal(t, 0, result.ExitCode, setupSaid(result))
+			assert.True(t, setupExists(root, ".gavel/gavel.bazelrc"))
+			assert.Contains(t, setupRead(t, root, ".bazelrc"), setupTryImportLine)
+		})
+
+		t.Run("a read only file that init would not change does not stop it", func(t *testing.T) {
+			root := setupInitialized(t)
+			setupReadOnly(t, root, "MODULE.bazel")
+			setupReadOnly(t, root, ".bazelrc")
+			setupReadOnly(t, root, "BUILD.bazel")
+
+			result := setupRun(t, root, "init", "--from=.gavel/gavel.yaml")
+
+			assert.Equal(t, 0, result.ExitCode, setupSaid(result))
+		})
 	})
 
 	t.Run("init-12 an architecture.yml that no run can use stops init", func(t *testing.T) {

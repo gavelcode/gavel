@@ -12,6 +12,7 @@ go_library(
     deps = [
         "//core/workspace/application/loaddeclaration",
         "//core/workspace/application/showprojects",
+        "//core/workspace/userinterface/cli/workspaceview",
         "@com_github_spf13_cobra//:cobra",
     ],
 )

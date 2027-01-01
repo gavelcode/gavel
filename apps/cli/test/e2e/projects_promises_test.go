@@ -148,6 +148,124 @@ func projectsPromiseFiles(t *testing.T, root string) map[string]string {
 const projectsPromiseConflict = "<<<<<<< HEAD\nf1\n=======\nf2\n>>>>>>> feat\n"
 
 func TestProjectsPromises(t *testing.T) {
+	t.Run("projects-01 a baseline that cannot be read prints no count, whichever of its files it is", func(t *testing.T) {
+		baselineOf := func(t *testing.T, result gavelResult, name string) map[string]any {
+			t.Helper()
+			var document struct {
+				Projects []map[string]any `json:"projects"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(result.Stdout), &document), result.Stdout)
+			for _, project := range document.Projects {
+				if project["name"] == name {
+					return project
+				}
+			}
+			t.Fatalf("no project %q in %s", name, result.Stdout)
+			return nil
+		}
+		for file, damaged := range map[string]string{
+			"findings":      projectsPromiseConflict,
+			"architecture":  projectsPromiseConflict,
+			"coverage.json": "{not json",
+		} {
+			t.Run(file, func(t *testing.T) {
+				repo := projectsPromiseRepo(t)
+				repo.write(t, ".gavel/baseline/two/coverage.json", `{"percent":50}`)
+				repo.write(t, ".gavel/baseline/two/"+file, damaged)
+
+				result := repo.run(t, nil, "projects")
+
+				broken := baselineOf(t, result, "two")
+				require.NotEmpty(t, broken["baseline_error"], "the baseline of two must be told unreadable: "+result.Stdout)
+				baseline := broken["baseline"].(map[string]any)
+				assert.Equal(t, false, baseline["known"])
+				assert.NotContains(t, baseline, "findings_count")
+				assert.NotContains(t, baseline, "violations_count")
+
+				good := baselineOf(t, result, "One App")["baseline"].(map[string]any)
+				assert.Equal(t, float64(4), good["findings_count"])
+				assert.Equal(t, float64(2), good["violations_count"])
+			})
+		}
+
+		t.Run("a baseline of 0 says 0, and a kind that was never recorded says no number", func(t *testing.T) {
+			repo := projectsPromiseRepo(t)
+			result := repo.run(t, nil, "projects")
+
+			empty := baselineOf(t, result, "two")["baseline"].(map[string]any)
+			assert.Equal(t, float64(0), empty["findings_count"])
+			assert.Equal(t, float64(0), empty["violations_count"])
+			never := baselineOf(t, result, "three")["baseline"].(map[string]any)
+			assert.NotContains(t, never, "findings_count")
+			assert.NotContains(t, never, "violations_count")
+		})
+	})
+
+	t.Run("projects-13 a rule has the name and the limits that gavel.yaml writes, in projects and in config", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, `name: demo
+projects:
+  - name: a
+    pattern: //app/...
+    tooling:
+      go: [golangci-lint, archtest]
+    quality_gate:
+      findings:
+        max_warning: 5
+      coverage:
+        min: 55
+        min_delta: 1
+      architecture_violations:
+        max: 0
+  - name: b
+    pattern: //b/...
+    tooling:
+      go: [golangci-lint]
+    quality_gate:
+      findings:
+        max_error: 0
+        max_warning: 2
+        max_note: 3
+  - name: c
+    pattern: //c/...
+    tooling:
+      go: [golangci-lint]
+    quality_gate:
+      findings:
+`)
+		type rule struct {
+			Rule      string             `json:"subtype"`
+			Limits    map[string]float64 `json:"thresholds"`
+			Unwritten []string           `json:"unwritten_limits"`
+		}
+		for _, command := range []string{"projects", "config"} {
+			result := repo.run(t, nil, command)
+			require.Equal(t, 0, result.ExitCode, command+": "+result.Stderr)
+			var document struct {
+				Projects []struct {
+					Name        string `json:"name"`
+					QualityGate struct {
+						Rules []rule `json:"rules"`
+					} `json:"quality_gate"`
+				} `json:"projects"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(result.Stdout), &document), result.Stdout)
+			rules := map[string][]rule{}
+			for _, project := range document.Projects {
+				rules[project.Name] = project.QualityGate.Rules
+			}
+
+			assert.Equal(t, []rule{
+				{Rule: "findings", Limits: map[string]float64{"max_warning": 5}, Unwritten: []string{"max_error", "max_note"}},
+				{Rule: "coverage", Limits: map[string]float64{"min": 55}},
+				{Rule: "architecture_violations", Limits: map[string]float64{"max": 0}},
+			}, rules["a"], command)
+			assert.Equal(t, []rule{{Rule: "findings", Limits: map[string]float64{"max_error": 0, "max_warning": 2, "max_note": 3}}}, rules["b"], command+": a limit written as 0 stays 0")
+			assert.Equal(t, []rule{{Rule: "findings"}}, rules["c"], command+": a rule with nothing written lists no limit")
+			assert.NotContains(t, result.Stdout, "code_quality", command)
+			assert.NotContains(t, result.Stdout, `"subtype": "architecture"`, command)
+		}
+	})
+
 	t.Run("projects-02 projects-11 and projects-12 a baseline that cannot be read ends with 1 and leaves the other projects as they were", func(t *testing.T) {
 		repo := projectsPromiseRepo(t)
 		before, good := projectsPromiseListed(t, repo, nil)
@@ -341,7 +459,7 @@ func TestProjectsPromises(t *testing.T) {
 
 		for name, result := range map[string]gavelResult{"projects": projects, "config": config} {
 			require.Equal(t, 0, result.ExitCode, name)
-			for _, limit := range []string{`"max_error": 2`, `"max_warning": 9`, `"max_note": 0`, `"min": 55`} {
+			for _, limit := range []string{`"max_error": 2`, `"max_warning": 9`, `"min": 55`} {
 				assert.Contains(t, result.Stdout, limit, name)
 			}
 			assert.NotContains(t, result.Stdout, "maxError", name)

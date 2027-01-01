@@ -10,6 +10,8 @@ const (
 	Architecture        IssueKind = "architecture"
 	MissingArchitecture IssueKind = "missing architecture"
 	Baseline            IssueKind = "baseline"
+	BazelRefuses        IssueKind = "bazel refuses"
+	BazelUnchecked      IssueKind = "bazel unchecked"
 )
 
 type Issue struct {
@@ -18,9 +20,10 @@ type Issue struct {
 }
 
 type Result struct {
-	ConfigPath string
-	Repair     string
-	Issues     []Issue
-	Libraries  []string
-	Notes      []string
+	ConfigPath  string
+	Repair      string
+	Issues      []Issue
+	Libraries   []string
+	Notes       []string
+	InitRepairs bool
 }

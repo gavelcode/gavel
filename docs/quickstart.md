@@ -97,7 +97,8 @@ gavel validate
 ```
 
 Reads `.gavel/gavel.yaml` as a run does and checks the Bazel files and
-`.gavel/architecture.yml`: what it calls valid can be run. For each problem it
+`.gavel/architecture.yml`, and asks Bazel (analysis only, nothing is built)
+whether it accepts the workspace: what it calls valid can be run. For each problem it
 says what to do (`gavel init` to create a missing file, `gavel init --from` to
 install the Bazel files again, or correct the file). Fix any issues before
 proceeding.

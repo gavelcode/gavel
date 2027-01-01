@@ -10,67 +10,33 @@ import (
 
 	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
 	"github.com/usegavel/gavel/core/workspace/application/showprojects"
+	"github.com/usegavel/gavel/core/workspace/userinterface/cli/workspaceview"
 )
 
 type WorkspaceResolver func() (string, error)
 
 type outputDTO struct {
-	Server            string           `json:"server,omitempty"`
-	Projects          []projectDTO     `json:"projects"`
-	Architecture      *architectureDTO `json:"architecture,omitempty"`
-	Unjudgeable       []string         `json:"unjudgeable_projects,omitempty"`
-	ArchitectureStops string           `json:"architecture_stops,omitempty"`
-	ArchitectureError string           `json:"architecture_error,omitempty"`
+	Server            string                      `json:"server,omitempty"`
+	Projects          []projectDTO                `json:"projects"`
+	Architecture      *workspaceview.Architecture `json:"architecture,omitempty"`
+	Unjudgeable       []string                    `json:"unjudgeable_projects,omitempty"`
+	ArchitectureStops string                      `json:"architecture_stops,omitempty"`
+	ArchitectureError string                      `json:"architecture_error,omitempty"`
 }
 
 type projectDTO struct {
-	Name      string      `json:"name"`
-	Pattern   string      `json:"pattern"`
-	Exclude   []string    `json:"exclude,omitempty"`
-	Languages []string    `json:"languages"`
-	Gate      gateDTO     `json:"quality_gate"`
-	Baseline  baselineDTO `json:"baseline"`
+	workspaceview.Project
+	Baseline baselineDTO `json:"baseline"`
 
 	BaselineError string `json:"baseline_error,omitempty"`
-}
-
-type gateDTO struct {
-	Rules []ruleDTO `json:"rules"`
-}
-
-type ruleDTO struct {
-	Subtype     string             `json:"subtype"`
-	Strategy    string             `json:"strategy"`
-	Thresholds  map[string]float64 `json:"thresholds,omitempty"`
-	Forbidden   []string           `json:"forbidden,omitempty"`
-	MinResolved *int               `json:"min_resolved,omitempty"`
-	MinDelta    *float64           `json:"min_delta,omitempty"`
 }
 
 type baselineDTO struct {
 	Known           bool `json:"known"`
 	FindingsKnown   bool `json:"findings_known"`
 	ViolationsKnown bool `json:"violations_known"`
-	FindingsCount   int  `json:"findings_count"`
-	ViolationsCount int  `json:"violations_count"`
-}
-
-type architectureDTO struct {
-	Layers       []layerDTO `json:"layers"`
-	Rules        []denyDTO  `json:"deny_rules"`
-	DetectCycles bool       `json:"detect_cycles"`
-}
-
-type layerDTO struct {
-	Name     string   `json:"name"`
-	Patterns []string `json:"patterns"`
-	Library  bool     `json:"library,omitempty"`
-}
-
-type denyDTO struct {
-	Name   string   `json:"name"`
-	Source string   `json:"source"`
-	Deny   []string `json:"deny"`
+	FindingsCount   *int `json:"findings_count,omitempty"`
+	ViolationsCount *int `json:"violations_count,omitempty"`
 }
 
 func NewCommand(resolveWorkspace WorkspaceResolver, show *showprojects.Handler) *cobra.Command {
@@ -115,49 +81,24 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, s
 	view := shown.View
 	var projects []projectDTO
 	for _, entry := range shown.Projects {
-		proj := entry.Project
-		var rules []ruleDTO
-		for _, gate := range proj.GateRules {
-			rules = append(rules, ruleDTO{
-				Subtype:     gate.Subtype,
-				Strategy:    gate.Strategy,
-				Thresholds:  gate.PublishedThresholds(),
-				Forbidden:   gate.Forbidden,
-				MinResolved: gate.MinResolved,
-				MinDelta:    gate.MinDelta,
-			})
-		}
 		counts := entry.Baseline.Counts
+		baseline := baselineDTO{Known: counts.Known, FindingsKnown: counts.FindingsKnown, ViolationsKnown: counts.ViolationsKnown}
+		if entry.Baseline.Unreadable == "" {
+			if counts.FindingsKnown {
+				baseline.FindingsCount = &counts.Findings
+			}
+			if counts.ViolationsKnown {
+				baseline.ViolationsCount = &counts.Violations
+			}
+		}
 		projects = append(projects, projectDTO{
-			Name:      proj.Name,
-			Pattern:   proj.TargetPattern,
-			Exclude:   proj.ExcludePatterns,
-			Languages: proj.Languages,
-			Gate:      gateDTO{Rules: rules},
-			Baseline: baselineDTO{
-				Known:           counts.Known,
-				FindingsKnown:   counts.FindingsKnown,
-				ViolationsKnown: counts.ViolationsKnown,
-				FindingsCount:   counts.Findings,
-				ViolationsCount: counts.Violations,
-			},
+			Project:       workspaceview.ProjectOf(entry.Project),
+			Baseline:      baseline,
 			BaselineError: entry.Baseline.Unreadable,
 		})
 	}
 
-	out := outputDTO{Server: view.ServerURL, Projects: projects, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects, ArchitectureStops: view.ArchPolicyStops}
-	if len(view.Projects) > 0 && view.ArchPolicy != nil {
-		activeProj := view.ArchPolicy
-		var layers []layerDTO
-		for _, l := range activeProj.Layers {
-			layers = append(layers, layerDTO{Name: l.Name, Patterns: l.Patterns, Library: l.Library})
-		}
-		var denyRules []denyDTO
-		for _, r := range activeProj.Rules {
-			denyRules = append(denyRules, denyDTO{Name: r.Name, Source: r.Source, Deny: r.Deny})
-		}
-		out.Architecture = &architectureDTO{Layers: layers, Rules: denyRules, DetectCycles: activeProj.DetectCycles}
-	}
+	out := outputDTO{Server: view.ServerURL, Projects: projects, ArchitectureError: view.ArchPolicyError, Unjudgeable: view.UnjudgeableProjects, ArchitectureStops: view.ArchPolicyStops, Architecture: workspaceview.ArchitectureOf(view)}
 
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	enc.SetIndent("", "  ")

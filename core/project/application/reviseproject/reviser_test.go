@@ -121,7 +121,7 @@ func TestReviseSavesTheChangeAndDrainsTheEvents(t *testing.T) {
 	repo := seeded(t)
 	reviser := reviseproject.NewReviser(repo)
 
-	revision, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), enforceStrictGate(t))
+	revision, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), projectagg.PartQualityGate, enforceStrictGate(t))
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, revision.Events)
@@ -137,7 +137,7 @@ func TestReviseDoesNotSaveWhenTheChangeAppliesNothing(t *testing.T) {
 	reviser := reviseproject.NewReviser(repo)
 	noChange := func(*projectagg.Project, time.Time) (bool, error) { return false, nil }
 
-	revision, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), noChange)
+	revision, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), projectagg.PartQualityGate, noChange)
 
 	require.NoError(t, err)
 	assert.Empty(t, revision.Events)
@@ -155,7 +155,7 @@ func TestReviseReloadsAndAppliesTheSameChangeAgainAfterAConflict(t *testing.T) {
 	}
 	reviser := reviseproject.NewReviser(repo)
 
-	revision, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), enforceStrictGate(t))
+	revision, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), projectagg.PartQualityGate, enforceStrictGate(t))
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, revision.Events)
@@ -171,7 +171,7 @@ func TestReviseGivesUpAfterThreeAttemptsWithTheConflict(t *testing.T) {
 	repo.beforeSave = rivalAdoptsGo(t)
 	reviser := reviseproject.NewReviser(repo)
 
-	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), enforceStrictGate(t))
+	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), projectagg.PartQualityGate, enforceStrictGate(t))
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, projectagg.ErrConcurrentUpdate)
@@ -184,7 +184,7 @@ func TestReviseDoesNotRetryOtherSaveErrors(t *testing.T) {
 	repo.saveErr = errors.New("disk full")
 	reviser := reviseproject.NewReviser(repo)
 
-	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), enforceStrictGate(t))
+	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), projectagg.PartQualityGate, enforceStrictGate(t))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save project")
@@ -197,7 +197,7 @@ func TestReviseReportsAProjectThatCannotBeLoaded(t *testing.T) {
 	repo.findErr = errors.New("gone")
 	reviser := reviseproject.NewReviser(repo)
 
-	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), enforceStrictGate(t))
+	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), projectagg.PartQualityGate, enforceStrictGate(t))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load project")
@@ -210,7 +210,7 @@ func TestReviseReturnsTheErrorOfTheChangeWithoutSaving(t *testing.T) {
 	rejected := errors.New("rejected by the domain")
 	failing := func(*projectagg.Project, time.Time) (bool, error) { return false, rejected }
 
-	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), failing)
+	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), projectagg.PartQualityGate, failing)
 
 	require.ErrorIs(t, err, rejected)
 	assert.Equal(t, 0, repo.saves)
@@ -224,7 +224,7 @@ func TestReviseLoadsTheProjectByKeyWhenTheKeyIsGiven(t *testing.T) {
 	repo := seeded(t)
 	reviser := reviseproject.NewReviser(repo)
 
-	revision, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByKey(projecttest.Key(t, "svc")), enforceStrictGate(t))
+	revision, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByKey(projecttest.Key(t, "svc")), projectagg.PartQualityGate, enforceStrictGate(t))
 
 	require.NoError(t, err)
 	assert.Len(t, revision.Events, 1)
@@ -235,8 +235,90 @@ func TestReviseOfAKeyThatDoesNotExistIsNotFound(t *testing.T) {
 	repo := seeded(t)
 	reviser := reviseproject.NewReviser(repo)
 
-	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByKey(projecttest.Key(t, "other")), enforceStrictGate(t))
+	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByKey(projecttest.Key(t, "other")), projectagg.PartQualityGate, enforceStrictGate(t))
 
 	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
 	assert.Equal(t, 0, repo.saves)
+}
+
+func rivalEnforcesAnotherGate(t *testing.T, maxErrors int) func(int, projectagg.Project) projectagg.Project {
+	t.Helper()
+	return func(_ int, stored projectagg.Project) projectagg.Project {
+		rival := stored
+		_, err := rival.EnforceGate(gateOf(t, maxErrors), time.Now().UTC())
+		require.NoError(t, err)
+		rival.ClearEvents()
+		next, err := projectagg.ReconstituteProject(rival.ID(), rival.TenantID(), rival.Key(), rival.Name(), rival.DefaultBranch(), rival.Pattern(), rival.Languages(), rival.GatePolicy(), rival.GateDecided(), rival.FormerDefaultBranches(), rival.Version()+1)
+		require.NoError(t, err)
+		return next
+	}
+}
+
+func gateOf(t *testing.T, maxErrors int) gatepolicy.Policy {
+	t.Helper()
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity, gatepolicy.WithThreshold("maxError", float64(maxErrors)), gatepolicy.WithThreshold("maxWarning", 0), gatepolicy.WithThreshold("maxNote", 0))
+	require.NoError(t, err)
+	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
+	return policy
+}
+
+func enforceGate(t *testing.T, maxErrors int) reviseproject.Change {
+	t.Helper()
+	gate := gateOf(t, maxErrors)
+	return func(project *projectagg.Project, now time.Time) (bool, error) {
+		return project.EnforceGate(gate, now)
+	}
+}
+
+func TestReviseRefusesToWriteOverAnotherGateThatWasSetMeanwhile(t *testing.T) {
+	repo := seeded(t)
+	repo.beforeSave = func(attempt int, stored projectagg.Project) projectagg.Project {
+		if attempt == 1 {
+			return rivalEnforcesAnotherGate(t, 2)(attempt, stored)
+		}
+		return stored
+	}
+	reviser := reviseproject.NewReviser(repo)
+
+	revision, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), projectagg.PartQualityGate, enforceGate(t, 1))
+
+	require.ErrorIs(t, err, projectagg.ErrPartChangedMeanwhile)
+	assert.Empty(t, revision.Events)
+	assert.True(t, repo.stored.GatePolicy().Equal(gateOf(t, 2)), "what the other request stored stays")
+	assert.Equal(t, 1, repo.saves, "it is not tried again over the other gate")
+}
+
+func TestReviseIsNotAConflictWhenTheOtherRequestLeftWhatThisOneAsks(t *testing.T) {
+	repo := seeded(t)
+	repo.beforeSave = func(attempt int, stored projectagg.Project) projectagg.Project {
+		if attempt == 1 {
+			return rivalEnforcesAnotherGate(t, 1)(attempt, stored)
+		}
+		return stored
+	}
+	reviser := reviseproject.NewReviser(repo)
+
+	revision, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), projectagg.PartQualityGate, enforceGate(t, 1))
+
+	require.NoError(t, err)
+	assert.Empty(t, revision.Events, "the other request already said it")
+	assert.Equal(t, 1, repo.saves)
+}
+
+func TestReviseKeepsAChangeOfAnotherPartWhenThePartItReplacesIsAsItWas(t *testing.T) {
+	repo := seeded(t)
+	repo.beforeSave = func(attempt int, stored projectagg.Project) projectagg.Project {
+		if attempt == 1 {
+			return rivalAdoptsGo(t)(attempt, stored)
+		}
+		return stored
+	}
+	reviser := reviseproject.NewReviser(repo)
+
+	_, err := reviser.Revise(context.Background(), testTenant, reviseproject.ByID(repo.stored.ID()), projectagg.PartQualityGate, enforceGate(t, 1))
+
+	require.NoError(t, err)
+	assert.True(t, repo.stored.GatePolicy().Equal(gateOf(t, 1)))
+	assert.Len(t, repo.stored.Languages(), 1)
 }

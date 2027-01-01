@@ -26,7 +26,7 @@ type TrendsInput struct {
 	Limit       int    `json:"limit,omitempty"       jsonschema:"Number of recent runs to show (default 10)"`
 	Branch      string `json:"branch,omitempty"      jsonschema:"Branch to show (default: the default branch of the project on the server)"`
 	AllBranches bool   `json:"all_branches,omitempty" jsonschema:"Show the runs of every branch (not together with branch)"`
-	given       given
+	given       executor.Given
 }
 
 type trendScope struct {
@@ -47,8 +47,8 @@ func RegisterTrends(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runTrends(ctx context.Context, cli *executor.CLI, input TrendsInput) (string, error) {
-	if err := input.given.refuse(); err != nil {
-		return "", err
+	if refusal := input.given.Refusal(); refusal != "" {
+		return "", errors.New(refusal)
 	}
 	if strings.TrimSpace(input.Project) == "" {
 		return "", errors.New("project must not be empty: name the project to show")

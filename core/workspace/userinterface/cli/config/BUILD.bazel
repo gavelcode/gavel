@@ -11,6 +11,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/workspace/userinterface/cli/config",
     deps = [
         "//core/workspace/application/loaddeclaration",
+        "//core/workspace/userinterface/cli/workspaceview",
         "@com_github_spf13_cobra//:cobra",
     ],
 )

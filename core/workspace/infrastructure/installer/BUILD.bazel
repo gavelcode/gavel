@@ -10,7 +10,9 @@ go_library(
         "installer.go",
         "lines.go",
         "lintconfig.go",
+        "obstacles.go",
         "registries.go",
+        "staging.go",
         "verify.go",
     ],
     embedsrcs = [
@@ -30,6 +32,7 @@ go_test(
     name = "installer_test",
     srcs = [
         "install_test.go",
+        "refusal_test.go",
         "tooling_test.go",
         "verify_test.go",
         "version_test.go",

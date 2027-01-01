@@ -48,6 +48,7 @@ type configPromiseRule struct {
 	Subtype    string             `json:"subtype"`
 	Strategy   string             `json:"strategy"`
 	Thresholds map[string]float64 `json:"thresholds"`
+	Unwritten  []string           `json:"unwritten_limits"`
 }
 
 type configPromiseProject struct {
@@ -385,13 +386,13 @@ func TestConfigPromises(t *testing.T) {
 
 	t.Run("config-06 a findings rule with nothing under it is shown as a rule that allows nothing", func(t *testing.T) {
 		explicit := configPromiseAccepted(t, newConfigPromiseRepo(t, withGate("      findings: {max_error: 7, max_warning: 7, max_note: 7}\n")))
-		explicitRule, found := configPromiseProjectNamed(t, explicit, "a").rule("code_quality")
+		explicitRule, found := configPromiseProjectNamed(t, explicit, "a").rule("findings")
 		require.True(t, found)
 		require.Equal(t, map[string]float64{"max_error": 7, "max_warning": 7, "max_note": 7}, explicitRule.Thresholds)
 
 		for name, gate := range map[string]string{"nothing under it": "      findings:\n", "an empty map": "      findings: {}\n"} {
 			document := configPromiseAccepted(t, newConfigPromiseRepo(t, withGate(gate)))
-			rule, found := configPromiseProjectNamed(t, document, "a").rule("code_quality")
+			rule, found := configPromiseProjectNamed(t, document, "a").rule("findings")
 			require.True(t, found, name)
 			assert.Equal(t, "zero_tolerance", rule.Strategy, name)
 			assert.Empty(t, rule.Thresholds, name)
@@ -400,13 +401,15 @@ func TestConfigPromises(t *testing.T) {
 
 	t.Run("config-07 the severities that a findings rule does not write allow none", func(t *testing.T) {
 		document := configPromiseAccepted(t, newConfigPromiseRepo(t, withGate("      findings:\n        max_warning: 5\n")))
-		rule, found := configPromiseProjectNamed(t, document, "a").rule("code_quality")
+		rule, found := configPromiseProjectNamed(t, document, "a").rule("findings")
 		require.True(t, found)
-		assert.Equal(t, map[string]float64{"max_error": 0, "max_warning": 5, "max_note": 0}, rule.Thresholds)
+		assert.Equal(t, map[string]float64{"max_warning": 5}, rule.Thresholds)
+		assert.Equal(t, []string{"max_error", "max_note"}, rule.Unwritten)
 
 		document = configPromiseAccepted(t, newConfigPromiseRepo(t, withGate("      findings:\n        max_error: 3\n")))
-		rule, _ = configPromiseProjectNamed(t, document, "a").rule("code_quality")
-		assert.Equal(t, map[string]float64{"max_error": 3, "max_warning": 0, "max_note": 0}, rule.Thresholds)
+		rule, _ = configPromiseProjectNamed(t, document, "a").rule("findings")
+		assert.Equal(t, map[string]float64{"max_error": 3}, rule.Thresholds)
+		assert.Equal(t, []string{"max_note", "max_warning"}, rule.Unwritten)
 	})
 
 	t.Run("config-08 a quality gate with no rule under it is refused", func(t *testing.T) {
@@ -439,7 +442,7 @@ projects:
 
 		require.Len(t, document.Projects, 2)
 		for _, name := range []string{"a", "b"} {
-			rule, found := configPromiseProjectNamed(t, document, name).rule("code_quality")
+			rule, found := configPromiseProjectNamed(t, document, name).rule("findings")
 			require.True(t, found, name)
 			assert.Equal(t, "zero_tolerance", rule.Strategy, name)
 		}
@@ -450,7 +453,7 @@ projects:
 		configPromiseRefused(t, repo, `"max_error" must be a whole number`)
 
 		whole := configPromiseAccepted(t, newConfigPromiseRepo(t, withGate("      findings:\n        max_error: 1\n")))
-		rule, _ := configPromiseProjectNamed(t, whole, "a").rule("code_quality")
+		rule, _ := configPromiseProjectNamed(t, whole, "a").rule("findings")
 		assert.Equal(t, float64(1), rule.Thresholds["max_error"])
 	})
 
@@ -813,7 +816,7 @@ projects:
 		assert.Equal(t, "//payments/...", payments.Pattern)
 		assert.Equal(t, []string{"go"}, payments.Languages)
 		assert.Equal(t, []configPromiseRule{
-			{Subtype: "code_quality", Strategy: "count_by_severity", Thresholds: map[string]float64{"max_error": 2, "max_warning": 9, "max_note": 0}},
+			{Subtype: "findings", Strategy: "count_by_severity", Thresholds: map[string]float64{"max_error": 2, "max_warning": 9}, Unwritten: []string{"max_note"}},
 			{Subtype: "coverage", Strategy: "min_percentage", Thresholds: map[string]float64{"min": 55}},
 		}, payments.QualityGate.Rules)
 		web := configPromiseProjectNamed(t, document, "web")
@@ -835,6 +838,48 @@ projects:
 		assert.Equal(t, "http://from-the-flag.example", serverOf(environment, "--server=http://from-the-flag.example"))
 		assert.Equal(t, "http://from-the-variable.example", serverOf(environment))
 		assert.Equal(t, "http://from-the-file.example", serverOf(nil))
+	})
+
+	t.Run("config-28 gavel config prints the layers like gavel projects, a library marked", func(t *testing.T) {
+		repo := newConfigPromiseRepo(t, configPromiseHeaderWithArchtest)
+		repo.write(t, ".gavel/architecture.yml", `layers:
+  domain: ["internal/domain/..."]
+  infrastructure: ["internal/infrastructure/..."]
+  sql: ["database/sql/..."]
+rules:
+  - name: domain-imports-nothing
+    source: domain
+    deny: [infrastructure, sql]
+`)
+		rawArchitecture := func(command string) map[string]any {
+			result := repo.run(t, nil, command)
+			require.Equal(t, 0, result.ExitCode, command+": "+result.Stderr)
+			var document map[string]any
+			require.NoError(t, json.Unmarshal([]byte(result.Stdout), &document), result.Stdout)
+			architecture, found := document["architecture"].(map[string]any)
+			require.True(t, found, command+" prints no architecture: "+result.Stdout)
+			return architecture
+		}
+
+		fromConfig := rawArchitecture("config")
+		fromProjects := rawArchitecture("projects")
+
+		assert.Equal(t, fromProjects, fromConfig)
+		layers := fromConfig["layers"].([]any)
+		require.Len(t, layers, 3)
+		libraries := map[string]any{}
+		for _, layer := range layers {
+			entry := layer.(map[string]any)
+			libraries[entry["name"].(string)] = entry["library"]
+		}
+		assert.Equal(t, true, libraries["sql"])
+		assert.Nil(t, libraries["domain"])
+		assert.Nil(t, libraries["infrastructure"])
+
+		require.NoError(t, os.Remove(filepath.Join(repo.dir, ".gavel", "architecture.yml")))
+		result := repo.run(t, nil, "config")
+		require.Equal(t, 0, result.ExitCode, result.Stderr)
+		assert.NotContains(t, result.Stdout, `"architecture":`)
 	})
 
 	t.Run("config-29 a filter of coverage_options that Bazel would not accept is refused", func(t *testing.T) {

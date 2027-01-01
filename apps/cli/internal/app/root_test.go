@@ -124,7 +124,7 @@ func minimalDeps() app.Deps {
 		Logger:              slog.Default(),
 		LogLevel:            logLevel,
 		Verifier:            stubVerifier{},
-		ValidateWorkspace:   validateworkspace.NewHandler(stubWorkspaceVerifier{}, stubLoader{}, showProjects, projectbaselines.NewFolders(func(string, []string) ([]string, error) { return nil, nil })),
+		ValidateWorkspace:   validateworkspace.NewHandler(stubWorkspaceVerifier{}, stubLoader{}, showProjects, projectbaselines.NewFolders(func(string, []string) ([]string, error) { return nil, nil }), stubValidateChecks()),
 		InitWorkspace:       initworkspace.NewHandler(stubInitDependencies()),
 		ServerConnector:     func(string, string, string) (judgeworkspace.RemoteServer, error) { return nil, errors.New("no server") },
 		SourceReader:        stubSources{},
@@ -242,6 +242,9 @@ func (stubInstaller) Install(string, map[string][]string, ...loaddeclaration.Bri
 	return nil, nil
 }
 
+func (stubInstaller) Check(string, map[string][]string, ...loaddeclaration.BridgeView) error {
+	return nil
+}
 func (stubInstaller) ModulesAtAnotherVersion(string) ([]string, error) { return nil, nil }
 func (stubInstaller) Writes(string) []string                           { return nil }
 
@@ -393,4 +396,22 @@ func TestLintAndJudgeSayWhichFlagsTakeAFileAndAProject(t *testing.T) {
 		require.Error(t, err, name)
 		assert.Contains(t, err.Error(), hint, name)
 	}
+}
+
+type stubBazelFiles struct{}
+
+func (stubBazelFiles) CheckFiles(context.Context, string, []string, string) ([]string, error) {
+	return nil, nil
+}
+
+type stubUnreadableFiles struct{}
+
+func (stubUnreadableFiles) VerifyUnreadable(string) ([]string, error) { return nil, nil }
+
+type stubInitRehearsal struct{}
+
+func (stubInitRehearsal) Rehearse(context.Context, string, string) error { return nil }
+
+func stubValidateChecks() validateworkspace.Checks {
+	return validateworkspace.Checks{Bazel: stubBazelFiles{}, Unreadable: stubUnreadableFiles{}, Architecture: stubArchitectureFile{}, Init: stubInitRehearsal{}}
 }

@@ -8,39 +8,20 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/workspace/application/loaddeclaration"
+	"github.com/usegavel/gavel/core/workspace/userinterface/cli/workspaceview"
 )
 
 type WorkspaceResolver func() (string, error)
 
 type outputDTO struct {
-	ConfigPath        string       `json:"config_path"`
-	Gavelspace        string       `json:"gavelspace,omitempty"`
-	Server            string       `json:"server,omitempty"`
-	Unjudgeable       []string     `json:"unjudgeable_projects,omitempty"`
-	ArchitectureStops string       `json:"architecture_stops,omitempty"`
-	ArchitectureError string       `json:"architecture_error,omitempty"`
-	Projects          []projectDTO `json:"projects"`
-}
-
-type projectDTO struct {
-	Name      string   `json:"name"`
-	Pattern   string   `json:"pattern"`
-	Exclude   []string `json:"exclude,omitempty"`
-	Languages []string `json:"languages"`
-	Gate      gateDTO  `json:"quality_gate"`
-}
-
-type gateDTO struct {
-	Rules []ruleDTO `json:"rules"`
-}
-
-type ruleDTO struct {
-	Subtype     string             `json:"subtype"`
-	Strategy    string             `json:"strategy"`
-	Thresholds  map[string]float64 `json:"thresholds,omitempty"`
-	Forbidden   []string           `json:"forbidden,omitempty"`
-	MinResolved *int               `json:"min_resolved,omitempty"`
-	MinDelta    *float64           `json:"min_delta,omitempty"`
+	ConfigPath        string                      `json:"config_path"`
+	Gavelspace        string                      `json:"gavelspace,omitempty"`
+	Server            string                      `json:"server,omitempty"`
+	Unjudgeable       []string                    `json:"unjudgeable_projects,omitempty"`
+	ArchitectureStops string                      `json:"architecture_stops,omitempty"`
+	ArchitectureError string                      `json:"architecture_error,omitempty"`
+	Projects          []workspaceview.Project     `json:"projects"`
+	Architecture      *workspaceview.Architecture `json:"architecture,omitempty"`
 }
 
 func NewCommand(resolveWorkspace WorkspaceResolver, handler *loaddeclaration.Handler) *cobra.Command {
@@ -92,25 +73,9 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, h
 	}
 
 	for _, proj := range view.Projects {
-		var rules []ruleDTO
-		for _, gate := range proj.GateRules {
-			rules = append(rules, ruleDTO{
-				Subtype:     gate.Subtype,
-				Strategy:    gate.Strategy,
-				Thresholds:  gate.PublishedThresholds(),
-				Forbidden:   gate.Forbidden,
-				MinResolved: gate.MinResolved,
-				MinDelta:    gate.MinDelta,
-			})
-		}
-		out.Projects = append(out.Projects, projectDTO{
-			Name:      proj.Name,
-			Pattern:   proj.TargetPattern,
-			Exclude:   proj.ExcludePatterns,
-			Languages: proj.Languages,
-			Gate:      gateDTO{Rules: rules},
-		})
+		out.Projects = append(out.Projects, workspaceview.ProjectOf(proj))
 	}
+	out.Architecture = workspaceview.ArchitectureOf(view)
 
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	enc.SetIndent("", "  ")

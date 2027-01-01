@@ -102,17 +102,18 @@ func TestVerifyStructure_TheRegistryMayBeInAFileThatBazelrcImports(t *testing.T)
 	}
 }
 
-func TestVerifyStructure_AnImportedBazelrcThatCannotBeReadIsToldAsUnreadAndNotAsAMissingRegistry(t *testing.T) {
+func TestVerifyUnreadable_AnImportedBazelrcThatCannotBeReadIsToldAsUnreadAndNotAsAMissingRegistry(t *testing.T) {
 	root := installedWorkspace(t, consumerModule, "go")
 	write(t, root, ".bazelrc", "try-import %workspace%/.gavel/gavel.bazelrc\nimport %workspace%/tools/registries.bazelrc\n")
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "tools", "registries.bazelrc"), 0o755))
 
-	issues := verify(t, root, allOf("go"))
+	issues := verifyUnreadable(t, root)
 
 	require.Len(t, issues, 1)
 	assert.Contains(t, issues[0], "cannot be read")
 	assert.Contains(t, issues[0], "registries.bazelrc")
 	assert.NotContains(t, issues[0], "does not set")
+	assert.Empty(t, verify(t, root, allOf("go")), "the structure leaves what only a person repairs to the other check")
 }
 
 func TestVerifyStructure_ARegistryOfAnotherConfigOrCommentedOutIsNotThere(t *testing.T) {
@@ -231,17 +232,75 @@ func TestInstall_ACommentedOutLintConfigFilegroupIsNotThere(t *testing.T) {
 	assert.Equal(t, 1, activeLines(readRaw(t, filepath.Join(root, "BUILD.bazel")), `name = "gavel_lint_config",`))
 }
 
-func TestVerifyStructure_AModuleFileThatCannotBeReadIsReportedNotTakenForUndeclared(t *testing.T) {
+func TestVerifyUnreadable_AModuleFileThatCannotBeReadIsReportedNotTakenForUndeclared(t *testing.T) {
 	root := installedWorkspace(t, consumerModule, "go")
 	require.NoError(t, os.Remove(filepath.Join(root, installer.GavelModule)))
 	require.NoError(t, os.MkdirAll(filepath.Join(root, installer.GavelModule), 0o755))
 
-	issues := verify(t, root, allOf("go"))
+	issues := verifyUnreadable(t, root)
 
 	require.Len(t, issues, 1)
 	assert.Contains(t, issues[0], "gavel.MODULE.bazel")
 	assert.Contains(t, issues[0], "cannot be read")
 	assert.NotContains(t, issues[0], "declared neither")
+	assert.Empty(t, verify(t, root, allOf("go")))
+}
+
+func TestVerifyUnreadable_EachFileThatInitReadsIsNamedOnceAndAGoodWorkspaceHasNone(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("file permissions do not stop root")
+	}
+	assert.Empty(t, verifyUnreadable(t, installedWorkspace(t, consumerModule, "go")))
+	for _, file := range []string{".bazelrc", "MODULE.bazel", "BUILD.bazel"} {
+		t.Run(file, func(t *testing.T) {
+			root := installedWorkspace(t, consumerModule, "go")
+			require.NoError(t, os.Chmod(filepath.Join(root, file), 0o000))
+			t.Cleanup(func() { require.NoError(t, os.Chmod(filepath.Join(root, file), 0o644)) })
+
+			issues := verifyUnreadable(t, root)
+
+			require.Len(t, issues, 1, issues)
+			assert.Contains(t, issues[0], file)
+			assert.Contains(t, issues[0], "permission denied")
+			assert.Empty(t, verify(t, root, allOf("go")))
+			assert.Empty(t, verifyByHand(t, root))
+		})
+	}
+}
+
+func TestCheck_ANeededChangeInAFileThatCannotBeWrittenIsRefusedAndNoChangeIsNot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("file permissions do not stop root")
+	}
+	root := installedWorkspace(t, consumerModule, "go")
+	files := []string{".bazelrc", "MODULE.bazel", "BUILD.bazel"}
+	for _, file := range files {
+		require.NoError(t, os.Chmod(filepath.Join(root, file), 0o444))
+	}
+	t.Cleanup(func() {
+		for _, file := range files {
+			require.NoError(t, os.Chmod(filepath.Join(root, file), 0o644))
+		}
+	})
+
+	assert.NoError(t, installer.NewInstaller().Check(root, allOf("go")), "init has nothing to change in them")
+
+	require.NoError(t, os.Chmod(filepath.Join(root, "MODULE.bazel"), 0o644))
+	write(t, root, "MODULE.bazel", consumerModule)
+	require.NoError(t, os.Chmod(filepath.Join(root, "MODULE.bazel"), 0o444))
+	err := installer.NewInstaller().Check(root, allOf("go"))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "MODULE.bazel")
+	assert.Contains(t, err.Error(), "permission denied")
+	assert.Equal(t, consumerModule, readRaw(t, filepath.Join(root, "MODULE.bazel")))
+}
+
+func verifyUnreadable(t *testing.T, root string) []string {
+	t.Helper()
+	issues, err := installer.NewInstaller().VerifyUnreadable(root)
+	require.NoError(t, err)
+	return issues
 }
 
 func TestVerifyStructure_AModuleDeclaredInTwoFilesNamesBothFiles(t *testing.T) {

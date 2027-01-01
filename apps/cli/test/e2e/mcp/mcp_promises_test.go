@@ -1338,6 +1338,57 @@ func TestMCPPromisesAboutTheWorkspace(t *testing.T) {
 		assert.Contains(t, validatedAfter.Text, "VALID  Gavel structure is valid")
 	})
 
+	t.Run("mcp-08 a gavelspace given empty is refused by every tool that has it and nothing is written", func(t *testing.T) {
+		defaultWorkspace := promiseSmallWorkspace(t, false)
+		otherWorkspace := promiseSmallWorkspace(t, false)
+		declarationFolder := t.TempDir()
+		promiseWrite(t, declarationFolder, "declaration.yaml", promiseSmallDeclaration)
+		declaration := filepath.Join(declarationFolder, "declaration.yaml")
+		session := promiseConnect(t, defaultWorkspace, nil)
+		beforeDefault := promiseTree(t, defaultWorkspace)
+		beforeOther := promiseTree(t, otherWorkspace)
+		tools := map[string]map[string]any{
+			"gavel_judge":     {},
+			"gavel_findings":  {},
+			"gavel_arch":      {},
+			"gavel_coverage":  {},
+			"gavel_lint_file": {"file": "internal/domain/domain.go"},
+			"gavel_trends":    {"project": "api"},
+			"gavel_validate":  {},
+			"gavel_init":      {"from": declaration},
+		}
+
+		for tool, arguments := range tools {
+			for _, empty := range []string{"", "  "} {
+				given := map[string]any{"gavelspace": empty}
+				for name, value := range arguments {
+					given[name] = value
+				}
+
+				refused := promiseCall(t, session, tool, given)
+
+				assert.True(t, refused.IsError, "%s with gavelspace %q: %s", tool, empty, refused.Text)
+				assert.Contains(t, refused.Text, "'gavelspace' is empty", tool)
+				assert.Contains(t, refused.Text, "omit it", tool)
+				assert.NotContains(t, refused.Text, "VALID", tool)
+			}
+		}
+
+		assert.Empty(t, promiseChanged(beforeDefault, promiseTree(t, defaultWorkspace)))
+		assert.NoFileExists(t, filepath.Join(defaultWorkspace, ".gavel", "gavel.yaml"))
+
+		validatedByDefault := promiseCall(t, session, "gavel_validate", map[string]any{})
+		validatedElsewhere := promiseCall(t, session, "gavel_validate", map[string]any{"gavelspace": otherWorkspace})
+		initialised := promiseCall(t, session, "gavel_init", map[string]any{"gavelspace": otherWorkspace, "from": declaration})
+
+		assert.False(t, validatedByDefault.IsError, validatedByDefault.Text)
+		assert.False(t, validatedElsewhere.IsError, validatedElsewhere.Text)
+		assert.False(t, initialised.IsError, initialised.Text)
+		assert.FileExists(t, filepath.Join(otherWorkspace, ".gavel", "gavel.yaml"))
+		assert.NotEmpty(t, promiseChanged(beforeOther, promiseTree(t, otherWorkspace)))
+		assert.Empty(t, promiseChanged(beforeDefault, promiseTree(t, defaultWorkspace)))
+	})
+
 	t.Run("mcp-12 gavel_init with a file that cannot be used answers an error and changes nothing", func(t *testing.T) {
 		repository := promiseSmallWorkspace(t, true)
 		unusable := filepath.Join(t.TempDir(), "unusable.yaml")

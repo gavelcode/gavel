@@ -171,6 +171,9 @@ func TestConfigListsTheProjectsOfTheWorkspace(t *testing.T) {
 
 func TestValidateAcceptsAWorkspaceWhoseStructureIsComplete(t *testing.T) {
 	workspaceWith(t, smallGavelYAML)
+	bin := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "bazel"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	got := gavel(t, "validate")
 

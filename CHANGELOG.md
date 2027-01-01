@@ -2,6 +2,20 @@
 
 ### Breaking
 
+- **`gavel projects` and `gavel config` name a rule and its limits as
+  `gavel.yaml` writes them.** The `subtype` of a rule is `findings` (it was
+  `code_quality`) or `architecture_violations` (it was `architecture`), and
+  `thresholds` has only the limits that the file writes: a limit that is not
+  written (`max_error` when only `max_warning` is) is no longer shown as `0`,
+  and it is named in `unwritten_limits`, which the gate reads as no finding of
+  that severity allowed. `gavel config` prints `architecture` too (layers, deny
+  rules and `"library": true`), the same object as `gavel projects`. The MCP
+  resources `gavel://config`, `gavel://projects` and
+  `gavel://projects/{name}/quality-gate` use the same names.
+- **`gavel projects` prints no count that the baseline does not know.**
+  `findings_count` and `violations_count` are absent when the baseline is
+  unreadable (`baseline_error`) or never recorded that kind, instead of `0`
+  beside `known: false`. A baseline that recorded none says `0`.
 - **A run judged with changes that are not committed is not published.** When
   the workspace differs from `HEAD` (a tracked file modified, staged, deleted
   or renamed, or a new file that a target of the projects reads or that says how
@@ -288,6 +302,25 @@
   then warnings and notes, and not the first 50 by file. The count of the heading
   is the whole one and the list sends to `gavel_findings` and `gavel_arch` for
   the rest.
+- **Fixed: `gavel init` refuses before it writes anything.** An imported
+  `.bazelrc` that cannot be read, or a file that has to change and cannot be
+  written (`MODULE.bazel`, `.bazelrc`, the root `BUILD.bazel`), stops it with the
+  file named, and the workspace stays as it was, in a first run and in a second
+  one.
+- **Fixed: `gavel validate` does not say valid when Bazel refuses the
+  workspace.** It asks Bazel (analysis only, nothing is built, no file is
+  written) and tells in one line, with its file, what it refuses: a
+  `MODULE.bazel` that does not parse, an import of a file that does not exist,
+  a `bazel_config` that no `.bazelrc` defines, a `gavel_tools` version or a
+  `.bazelversion` that does not exist. If Bazel cannot be run or does not end it
+  says that it could not check. It also reads `.gavel/architecture.yml` when
+  `gavel.yaml` cannot be used, and it advises `gavel init` only for what
+  `gavel init` repairs. `gavel_validate` does the same and may take longer on a
+  cold Bazel cache. Until now it only read files; Bazel runs code of the
+  workspace to answer, as in `gavel judge`.
+- **Fixed: `gavelspace: ""` is refused by every MCP tool that has it**, like
+  the other inputs given empty, instead of using the default workspace
+  (`gavel_init` wrote in it).
 - **Fixed: `gavel trends` and `gavel_trends` do not show a run that no quality
   gate judged as a pass.** Its row says `no gate` in the verdict (a run that
   failed without a gate still says `fail`), and the pass rate counts only the

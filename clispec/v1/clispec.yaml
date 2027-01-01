@@ -607,7 +607,8 @@ commands:
     description: >
       Read gavel.yaml and output the parsed workspace configuration as JSON.
       Includes gavelspace name, projects with patterns and languages,
-      quality gate rules, and server URL.
+      quality gate rules as gavel.yaml writes them, the architecture layers
+      and deny rules, and server URL.
     examples:
       - command: gavel config
         description: Show configuration as JSON
@@ -643,8 +644,9 @@ commands:
     summary: List configured projects with quality gates and baselines
     description: >
       Read gavel.yaml and baseline data, output project details as JSON.
-      Includes quality gate rules, baseline fingerprint and violation counts,
-      and architecture policy if present.
+      Includes quality gate rules as gavel.yaml writes them, baseline
+      fingerprint and violation counts (absent when the baseline does not know
+      them), and architecture policy if present.
     examples:
       - command: gavel projects
         description: List all projects as JSON
@@ -767,7 +769,9 @@ commands:
     description: >
       Reads gavel.yaml as a run does, checks that the Bazel files gavel
       installs are in place and that .gavel/architecture.yml, when present,
-      can be used. What it calls valid can be run. Read-only, no side effects.
+      can be used, and asks Bazel (analysis only, nothing is built) whether it
+      accepts the workspace. Bazel runs code of the workspace to answer, as in
+      gavel judge. What it calls valid can be run. It writes no file.
     examples:
       - command: gavel validate
         description: Validate current workspace

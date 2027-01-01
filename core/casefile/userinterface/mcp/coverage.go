@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -32,7 +33,7 @@ type CoverageInput struct {
 	Files      []string `json:"files,omitempty"      jsonschema:"Filter the per-file breakdown to these file paths (relative to workspace root, or absolute inside it). When set, uncovered line ranges are listed for each file."`
 	Packages   []string `json:"packages,omitempty"   jsonschema:"Filter the per-file breakdown to whole package trees (relative to workspace root). A trailing '/...' matches the package and its subpackages; without it, only files directly in that package. Mutually exclusive with 'files'. Same output as 'files', with uncovered line ranges."`
 	Diff       bool     `json:"diff,omitempty"       jsonschema:"Show per-file coverage change since the last green baseline (only files whose coverage moved, plus files with no baseline marked '(new)'). Reports 'No previous baseline' on the first run."`
-	given      given
+	given      executor.Given
 }
 
 func RegisterCoverage(server *mcp.Server, cli *executor.CLI) {
@@ -46,8 +47,8 @@ func RegisterCoverage(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runCoverage(ctx context.Context, cli *executor.CLI, input CoverageInput) (string, error) {
-	if err := input.given.refuse(); err != nil {
-		return "", err
+	if refusal := input.given.Refusal(); refusal != "" {
+		return "", errors.New(refusal)
 	}
 	if err := validateCoverageInput(input); err != nil {
 		return "", err

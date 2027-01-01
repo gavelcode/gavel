@@ -1,0 +1,9 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "workspaceview",
+    srcs = ["workspaceview.go"],
+    importpath = "github.com/usegavel/gavel/core/workspace/userinterface/cli/workspaceview",
+    visibility = ["//visibility:public"],
+    deps = ["//core/workspace/application/loaddeclaration"],
+)

@@ -24,70 +24,87 @@ var (
 )
 
 func (i *Installer) Install(workspace string, selection map[string][]string, bridges ...loaddeclaration.BridgeView) (map[string]bool, error) {
+	staged, modified, err := i.plan(workspace, selection, bridges)
+	if err != nil {
+		return nil, err
+	}
+	if err := staged.refuseWhatCannotBeWritten(); err != nil {
+		return nil, err
+	}
+	if err := staged.write(); err != nil {
+		return nil, err
+	}
+	return modified, nil
+}
+
+func (i *Installer) Check(workspace string, selection map[string][]string, bridges ...loaddeclaration.BridgeView) error {
+	staged, _, err := i.plan(workspace, selection, bridges)
+	if err != nil {
+		return err
+	}
+	return staged.refuseWhatCannotBeWritten()
+}
+
+func (i *Installer) plan(workspace string, selection map[string][]string, bridges []loaddeclaration.BridgeView) (*staging, map[string]bool, error) {
 	declared := distinctBridges(bridges)
 
 	modified := make(map[string]bool)
-
-	if err := os.MkdirAll(filepath.Join(workspace, gavelDir), dirPermission); err != nil {
-		return nil, fmt.Errorf("create %s directory: %w", gavelDir, err)
-	}
+	staged := newStaging(workspace)
 
 	declarations, err := moduledeps.Declarations(workspace)
 	if err != nil {
-		return nil, fmt.Errorf("read the declared dependencies: %w", err)
+		return nil, nil, fmt.Errorf("read the declared dependencies: %w", err)
 	}
 	deps := make(catalog.Deps, len(declarations))
 	for module := range declarations {
 		deps[module] = true
 	}
 
-	bazelrcMod, err := i.installBazelrc(workspace, selection, declared, deps)
+	bazelrcMod, err := i.installBazelrc(staged, selection, declared, deps)
 	if err != nil {
-		return nil, fmt.Errorf("install bazelrc: %w", err)
+		return nil, nil, fmt.Errorf("install bazelrc: %w", err)
 	}
 	for k, v := range bazelrcMod {
 		modified[k] = v
 	}
 
-	moduleMod, err := i.installModule(workspace, selection, declarations)
+	moduleMod, err := i.installModule(staged, selection, declarations)
 	if err != nil {
-		return nil, fmt.Errorf("install module: %w", err)
+		return nil, nil, fmt.Errorf("install module: %w", err)
 	}
 	for k, v := range moduleMod {
 		modified[k] = v
 	}
 
-	buildChanged, err := installLintConfigFilegroup(workspace)
+	buildChanged, err := installLintConfigFilegroup(staged)
 	if err != nil {
-		return nil, fmt.Errorf("install lint config filegroup: %w", err)
+		return nil, nil, fmt.Errorf("install lint config filegroup: %w", err)
 	}
 	if buildChanged {
 		modified[filepath.Base(rootBuildFile(workspace))] = true
 	}
 
-	return modified, nil
+	return staged, modified, nil
 }
 
 func (i *Installer) Writes(workspace string) []string {
 	return []string{gavelDir, GavelBazelrc, GavelModule, ".bazelrc", "MODULE.bazel", filepath.Base(rootBuildFile(workspace))}
 }
 
-func (i *Installer) installBazelrc(root string, selection map[string][]string, bridges []loaddeclaration.BridgeView, deps catalog.Deps) (map[string]bool, error) {
+func (i *Installer) installBazelrc(staged *staging, selection map[string][]string, bridges []loaddeclaration.BridgeView, deps catalog.Deps) (map[string]bool, error) {
 	block, err := renderTemplate(bazelrcTmpl, toBazelrcData(selection, bridges, deps))
 	if err != nil {
 		return nil, err
 	}
 
-	if err := os.WriteFile(filepath.Join(root, GavelBazelrc), []byte(block), filePermission); err != nil {
-		return nil, fmt.Errorf("write %s: %w", GavelBazelrc, err)
-	}
+	staged.put(GavelBazelrc, []byte(block))
 
-	registryChanged, err := ensureRegistryLines(root)
+	registryChanged, err := ensureRegistryLines(staged)
 	if err != nil {
 		return nil, err
 	}
 
-	includeChanged, err := ensureIncludeLine(root, ".bazelrc", bazelrcInclude, importsGavelBazelrc)
+	includeChanged, err := ensureIncludeLine(staged, ".bazelrc", bazelrcInclude, importsGavelBazelrc)
 	if err != nil {
 		return nil, err
 	}
@@ -98,27 +115,25 @@ func (i *Installer) installBazelrc(root string, selection map[string][]string, b
 	}, nil
 }
 
-func (i *Installer) installModule(root string, selection map[string][]string, declarations map[string][]string) (map[string]bool, error) {
+func (i *Installer) installModule(staged *staging, selection map[string][]string, declarations map[string][]string) (map[string]bool, error) {
 	data := moduleData{Version: gavelToolsVersion, Modules: modulesToWrite(selection, declarations)}
 	block, err := renderTemplate(moduleTmpl, data)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := os.WriteFile(filepath.Join(root, GavelModule), []byte(block), filePermission); err != nil {
-		return nil, fmt.Errorf("write %s: %w", GavelModule, err)
-	}
+	staged.put(GavelModule, []byte(block))
 
 	moduleChanged := false
-	if !isSelfModule(root) && !declaredOutside(declarations, "gavel_tools", GavelModule, "MODULE.bazel") {
-		changed, err := ensureGavelToolsDep(root, slices.Contains(declarations["gavel_tools"], "MODULE.bazel"))
+	if !isSelfModule(staged.root) && !declaredOutside(declarations, "gavel_tools", GavelModule, "MODULE.bazel") {
+		changed, err := ensureGavelToolsDep(staged, slices.Contains(declarations["gavel_tools"], "MODULE.bazel"))
 		if err != nil {
 			return nil, err
 		}
 		moduleChanged = changed
 	}
 
-	changed, err := ensureIncludeLine(root, "MODULE.bazel", moduleInclude, includesLine(moduleInclude))
+	changed, err := ensureIncludeLine(staged, "MODULE.bazel", moduleInclude, includesLine(moduleInclude))
 	if err != nil {
 		return nil, err
 	}
@@ -184,14 +199,15 @@ func rootBuildFile(root string) string {
 	return bazelStyle
 }
 
-func installLintConfigFilegroup(root string) (bool, error) {
-	path := rootBuildFile(root)
-	existing, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
-		return false, fmt.Errorf("read %s: %w", filepath.Base(path), err)
+func installLintConfigFilegroup(staged *staging) (bool, error) {
+	path := rootBuildFile(staged.root)
+	relative := filepath.Base(path)
+	existing, err := staged.read(relative)
+	if err != nil {
+		return false, err
 	}
 
-	declared, err := lintConfigDeclared(root)
+	declared, err := lintConfigDeclared(staged.root)
 	if err != nil {
 		return false, err
 	}
@@ -208,9 +224,7 @@ func installLintConfigFilegroup(root string) (bool, error) {
 	builder.WriteString(lintConfigFilegroup)
 	builder.WriteString("\n")
 
-	if err := os.WriteFile(path, []byte(builder.String()), filePermission); err != nil {
-		return false, fmt.Errorf("write %s: %w", path, err)
-	}
+	staged.put(relative, []byte(builder.String()))
 	return true, nil
 }
 
@@ -220,11 +234,11 @@ const (
 	registryLineCount = 2
 )
 
-func ensureRegistryLines(root string) (bool, error) {
-	path := filepath.Join(root, ".bazelrc")
-	existing, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
-		return false, fmt.Errorf("read .bazelrc: %w", err)
+func ensureRegistryLines(staged *staging) (bool, error) {
+	root := staged.root
+	existing, err := staged.read(".bazelrc")
+	if err != nil {
+		return false, err
 	}
 	content := string(existing)
 
@@ -257,20 +271,17 @@ func ensureRegistryLines(root string) (bool, error) {
 		builder.WriteString("\n")
 	}
 
-	if err := os.WriteFile(path, []byte(builder.String()), filePermission); err != nil {
-		return false, fmt.Errorf("write %s: %w", path, err)
-	}
+	staged.put(".bazelrc", []byte(builder.String()))
 	return true, nil
 }
 
-func ensureGavelToolsDep(root string, declared bool) (bool, error) {
+func ensureGavelToolsDep(staged *staging, declared bool) (bool, error) {
 	if !declared {
-		return ensureIncludeLine(root, "MODULE.bazel", gavelDepLine, includesLine(gavelDepLine))
+		return ensureIncludeLine(staged, "MODULE.bazel", gavelDepLine, includesLine(gavelDepLine))
 	}
-	path := filepath.Join(root, "MODULE.bazel")
-	existing, err := os.ReadFile(path)
+	existing, err := staged.read("MODULE.bazel")
 	if err != nil {
-		return false, fmt.Errorf("read MODULE.bazel: %w", err)
+		return false, err
 	}
 
 	source := string(existing)
@@ -292,17 +303,14 @@ func ensureGavelToolsDep(root string, declared bool) (bool, error) {
 	if updated.String() == source {
 		return false, nil
 	}
-	if err := os.WriteFile(path, []byte(updated.String()), filePermission); err != nil {
-		return false, fmt.Errorf("write MODULE.bazel: %w", err)
-	}
+	staged.put("MODULE.bazel", []byte(updated.String()))
 	return true, nil
 }
 
-func ensureIncludeLine(root, filename, line string, present func(string) bool) (bool, error) {
-	path := filepath.Join(root, filename)
-	existing, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
-		return false, fmt.Errorf("read %s: %w", filename, err)
+func ensureIncludeLine(staged *staging, filename, line string, present func(string) bool) (bool, error) {
+	existing, err := staged.read(filename)
+	if err != nil {
+		return false, err
 	}
 
 	content := string(existing)
@@ -318,8 +326,6 @@ func ensureIncludeLine(root, filename, line string, present func(string) bool) (
 	builder.WriteString(line)
 	builder.WriteString("\n")
 
-	if err := os.WriteFile(path, []byte(builder.String()), filePermission); err != nil {
-		return false, fmt.Errorf("write %s: %w", path, err)
-	}
+	staged.put(filename, []byte(builder.String()))
 	return true, nil
 }

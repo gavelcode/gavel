@@ -18,7 +18,7 @@ import (
 type JudgeInput struct {
 	Gavelspace string `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
 	Project    string `json:"project,omitempty"    jsonschema:"Analyze only this project (omit for all projects)"`
-	given      given
+	given      executor.Given
 }
 
 func RegisterJudge(server *mcp.Server, cli *executor.CLI) {
@@ -40,8 +40,8 @@ func judgeArgs(input JudgeInput) []string {
 }
 
 func runJudge(ctx context.Context, cli *executor.CLI, input JudgeInput) (string, error) {
-	if err := input.given.refuse(); err != nil {
-		return "", err
+	if refusal := input.given.Refusal(); refusal != "" {
+		return "", errors.New(refusal)
 	}
 	args := judgeArgs(input)
 

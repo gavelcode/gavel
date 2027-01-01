@@ -28,6 +28,7 @@ const (
 	NoteNoQualityGate             NoteCode = "no_quality_gate"
 	NoteNotFiled                  NoteCode = "pull_request_not_filed"
 	NoteUncommittedChanges        NoteCode = "uncommitted_changes"
+	NoteNoBranch                  NoteCode = "no_branch"
 	NoteNotJudged                 NoteCode = storedverdicts.NoteNotJudged
 )
 
@@ -48,6 +49,7 @@ func AllNoteCodes() []NoteCode {
 		NoteNoQualityGate,
 		NoteNotFiled,
 		NoteUncommittedChanges,
+		NoteNoBranch,
 		NoteNotJudged,
 	}
 }
@@ -92,7 +94,7 @@ func firstReason(reason string) string {
 
 func (r ProjectResult) Notes() []Note {
 	if !r.Judged() {
-		return append([]Note{{code: NoteNotJudged, text: sentence(fmt.Sprintf("Project %s was not judged: %s", r.Name, firstLine(r.NotJudged)))}}, r.uncommittedNotes()...)
+		return append(append([]Note{{code: NoteNotJudged, text: sentence(fmt.Sprintf("Project %s was not judged: %s", r.Name, firstLine(r.NotJudged)))}}, r.uncommittedNotes()...), r.noBranchNotes()...)
 	}
 	var notes []Note
 	notes = append(notes, r.lookingNotes()...)
@@ -106,7 +108,15 @@ func (r ProjectResult) Notes() []Note {
 	notes = append(notes, r.gateNotes()...)
 	notes = append(notes, r.filingNotes()...)
 	notes = append(notes, r.uncommittedNotes()...)
+	notes = append(notes, r.noBranchNotes()...)
 	return notes
+}
+
+func (r ProjectResult) noBranchNotes() []Note {
+	if !r.MissingBranch.Missing() {
+		return nil
+	}
+	return []Note{{code: NoteNoBranch, text: r.MissingBranch.noteText()}}
 }
 
 func (r ProjectResult) uncommittedNotes() []Note {

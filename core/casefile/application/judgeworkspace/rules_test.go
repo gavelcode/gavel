@@ -49,22 +49,20 @@ func TestTheReasonAPullRequestIsNotFiledIsDecidedOnce(t *testing.T) {
 	}
 }
 
-func TestACheckoutWithoutABranchIsWarnedOfWhenTheRunIsSentWithoutAnyBranchGiven(t *testing.T) {
+func TestACheckoutWithoutABranchIsWarnedOfWhenNoBranchWasGiven(t *testing.T) {
 	cases := map[string]struct {
-		sent      bool
 		requested string
 		resolved  string
 		want      bool
 	}{
-		"sent, no branch given, detached checkout": {sent: true, resolved: "HEAD", want: true},
-		"judged here, detached checkout":           {sent: false, resolved: "HEAD", want: false},
-		"sent, the branch was given by hand":       {sent: true, requested: "feature", resolved: "feature", want: false},
-		"sent, the branch was given as HEAD":       {sent: true, requested: "HEAD", resolved: "HEAD", want: false},
-		"sent, the checkout is on a branch":        {sent: true, resolved: "main", want: false},
+		"no branch given, detached checkout": {resolved: "HEAD", want: true},
+		"the branch was given by hand":       {requested: "feature", resolved: "feature", want: false},
+		"the branch was given as HEAD":       {requested: "HEAD", resolved: "HEAD", want: false},
+		"the checkout is on a branch":        {resolved: "main", want: false},
 	}
 	for name, each := range cases {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, each.want, judgeworkspace.CheckoutHasNoBranch(each.sent, each.requested, each.resolved))
+			assert.Equal(t, each.want, judgeworkspace.CheckoutHasNoBranch(each.requested, each.resolved))
 		})
 	}
 }

@@ -873,6 +873,54 @@ func TestJudgePromises(t *testing.T) {
 		assert.Equal(t, []string{"from-the-other-file"}, answer.names())
 	})
 
+	t.Run("judge-28 a checkout with no branch warns, in the text, the JSON and the verdict file, and the branch is absent", func(t *testing.T) {
+		workspace := usableWorkspace(t)
+		judgeRepository(t, workspace)
+		judgeGit(t, workspace, "checkout", "-q", "--detach")
+		config := declared(t, "judge28", declaration(judgeProject("judge28", "//clean/...", goTools, strictFindingsGate)))
+		detached := func(flags ...string) (judgePromiseProject, gavelResult) {
+			t.Helper()
+			run := runGavelInDir(t, workspace, append([]string{"judge", "--config=" + config, "--json", "--no-baseline-update"}, flags...)...)
+			return judgeOnly(t, judgePromiseDecoded(t, run)), run
+		}
+
+		project, run := detached()
+		assert.Equal(t, 0, run.ExitCode, "stdout: %s\nstderr: %s", run.Stdout, run.Stderr)
+		assert.Contains(t, run.Stderr, "no branch")
+		assert.Contains(t, run.Stderr, "--branch")
+		assert.Empty(t, project.Branch, "git gave no branch, so there is none to invent")
+		note, noted := project.noteWith("no_branch")
+		require.True(t, noted, "notes: %+v", project.Notes)
+		assert.Equal(t, "The checkout has no branch, so the result does not say which branch it is of: pass --branch.", note.Text)
+		assert.NotContains(t, note.Text, "baseline of a branch")
+		assert.Contains(t, run.Stderr, "warning: the checkout has no branch, so the result does not say which branch it is of; pass --branch")
+		assert.NotContains(t, run.Stderr, "baseline of a branch")
+		saved := judgeVerdictFile(t, workspace, "judge28")
+		assert.Empty(t, saved.Branch)
+		_, savedNote := saved.noteWith("no_branch")
+		assert.True(t, savedNote, "the verdict file keeps the note: %+v", saved.Notes)
+
+		beforeWriting := baselineFilesOf(t, workspace, "judge28")
+		written := runGavelInDir(t, workspace, "judge", "--config="+config, "--json")
+		require.Equal(t, 0, written.ExitCode, "stdout: %s\nstderr: %s", written.Stdout, written.Stderr)
+		t.Logf("a passing run of the detached checkout changed the baseline: %v", !assert.ObjectsAreEqual(beforeWriting, baselineFilesOf(t, workspace, "judge28")))
+		text := runGavelInDir(t, workspace, "judge", "--config="+config, "--no-baseline-update")
+		assert.Contains(t, text.Stderr+text.Stdout, "no branch")
+
+		given, givenRun := detached("--branch=main")
+		assert.Equal(t, 0, givenRun.ExitCode, "stdout: %s\nstderr: %s", givenRun.Stdout, givenRun.Stderr)
+		assert.NotContains(t, givenRun.Stderr, "no branch")
+		assert.Equal(t, "main", given.Branch)
+		_, stillNoted := given.noteWith("no_branch")
+		assert.False(t, stillNoted, "with --branch the note is gone")
+
+		judgeGit(t, workspace, "checkout", "-q", "main")
+		onBranch, onBranchRun := detached()
+		assert.Equal(t, 0, onBranchRun.ExitCode, "stdout: %s\nstderr: %s", onBranchRun.Stdout, onBranchRun.Stderr)
+		assert.NotContains(t, onBranchRun.Stderr, "no branch")
+		assert.Equal(t, "main", onBranch.Branch)
+	})
+
 	t.Run("judge-27 and judge-30 the SARIF file holds the findings of the JSON, and --summary lists none", func(t *testing.T) {
 		workspace := usableWorkspace(t)
 		config := declared(t, "judge27", declaration(judgeProject("judge27", "//clean/...", goTools, strictFindingsGate)))

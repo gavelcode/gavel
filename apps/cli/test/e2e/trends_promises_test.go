@@ -686,6 +686,18 @@ func TestTrendsPromises(t *testing.T) {
 		assert.Contains(t, succeeded(t, given).Stdout, shortShaOf(1))
 	})
 
+	t.Run("trends-30 when the token is not accepted the error says how to give another one", func(t *testing.T) {
+		key := newProject(t, sentRun{commit: shaOf(1), branch: "main", findings: some(0)})
+		require.Contains(t, succeeded(t, server.trends(t, key)).Stdout, shortShaOf(1))
+
+		run := runGavelWithEnvironment(t, t.TempDir(), nil, "trends", "--project="+key, "--server="+server.url, "--token=bad")
+
+		said := refused(t, run)
+		assert.Contains(t, said, "401")
+		assert.Contains(t, said, "GAVEL_TOKEN")
+		assert.Contains(t, said, "--token")
+	})
+
 	t.Run("trends-12 when the server does not have the project the exit code is 1 and it is not an empty history", func(t *testing.T) {
 		server.projectNamed(t, "trkempty", "trkempty")
 		empty := succeeded(t, server.trends(t, "trkempty"))

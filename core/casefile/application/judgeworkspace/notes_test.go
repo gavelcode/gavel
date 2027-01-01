@@ -345,3 +345,18 @@ func TestARunThatLookedAtEverythingAcceptedHasNoNoteAboutIt(t *testing.T) {
 	assert.NotContains(t, codes(lookedAt().Notes()), judgeworkspace.NoteAcceptedNotLookedAt)
 	assert.Contains(t, judgeworkspace.AllNoteCodes(), judgeworkspace.NoteAcceptedNotLookedAt)
 }
+
+func TestARunOfACheckoutWithoutABranchSaysSoInOneNote(t *testing.T) {
+	here := lookedAt(func(r *judgeworkspace.ProjectResult) { r.MissingBranch = judgeworkspace.BranchMissingJudgedHere }).Notes()
+	sent := lookedAt(func(r *judgeworkspace.ProjectResult) { r.MissingBranch = judgeworkspace.BranchMissingSent }).Notes()
+	filed := lookedAt(func(r *judgeworkspace.ProjectResult) {
+		r.MissingBranch = judgeworkspace.BranchMissingSentWithPullRequest
+	}).Notes()
+	withBranch := lookedAt().Notes()
+
+	assert.Contains(t, codes(here), judgeworkspace.NoteNoBranch)
+	assert.Contains(t, texts(here), "The checkout has no branch, so the result does not say which branch it is of: pass --branch.")
+	assert.Contains(t, texts(sent), "The checkout has no branch, so the run counts for neither the state nor the baseline of a branch: pass --branch.")
+	assert.Contains(t, texts(filed), "The checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch: pass --branch.")
+	assert.NotContains(t, codes(withBranch), judgeworkspace.NoteNoBranch)
+}

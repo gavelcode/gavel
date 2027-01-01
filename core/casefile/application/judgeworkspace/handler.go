@@ -75,6 +75,7 @@ type run struct {
 	sendToServer     *sendtoserver.Handler
 	commit           string
 	branch           string
+	missingBranch    MissingBranch
 	targetFile       string
 	comparedBranches map[string]string
 	startedAt        time.Time
@@ -291,9 +292,15 @@ func (h *Handler) prepare(ctx context.Context, current *run, progress Progress) 
 		}
 	}
 	sent := current.options().ServerJudges(server != nil)
-	if checkoutHasNoBranch(sent, cmd.branch, branch) {
-		filed := cmd.pullRequest.Number > 0 && pullRequestNotFiled(runOptions{Quick: cmd.findingsOnly, NoBaselineUpdate: cmd.withoutBaselineUpdate, PRNumber: cmd.pullRequest.Number, PRBranch: cmd.pullRequest.Branch}, true, branch) == ""
-		if err := progress.CheckoutWithoutBranch(filed); err != nil {
+	if checkoutHasNoBranch(cmd.branch, branch) {
+		current.missingBranch = BranchMissingJudgedHere
+		if sent {
+			current.missingBranch = BranchMissingSent
+			if cmd.pullRequest.Number > 0 && pullRequestNotFiled(runOptions{Quick: cmd.findingsOnly, NoBaselineUpdate: cmd.withoutBaselineUpdate, PRNumber: cmd.pullRequest.Number, PRBranch: cmd.pullRequest.Branch}, true, branch) == "" {
+				current.missingBranch = BranchMissingSentWithPullRequest
+			}
+		}
+		if err := progress.CheckoutWithoutBranch(current.missingBranch); err != nil {
 			return asItIs(err)
 		}
 	}
@@ -449,14 +456,23 @@ func selectionOf(projects []declaredworkspace.Project) map[string][]string {
 }
 
 func notJudgedResult(current *run, name, reason string) ProjectResult {
-	return ProjectResult{Name: name, Verdict: verdict.OutcomeFail.String(), NotJudged: reason, CommitSHA: current.commit, Branch: current.branch, StartedAt: current.startedAt}
+	return current.withoutInventedBranch(ProjectResult{Name: name, Verdict: verdict.OutcomeFail.String(), NotJudged: reason, CommitSHA: current.commit, Branch: current.branch, StartedAt: current.startedAt})
+}
+
+func (current *run) withoutInventedBranch(result ProjectResult) ProjectResult {
+	if !current.missingBranch.Missing() {
+		return result
+	}
+	result.Branch = ""
+	result.MissingBranch = current.missingBranch
+	return result
 }
 
 func (h *Handler) judgeOrNotJudged(ctx context.Context, current *run, project declaredworkspace.Project, progress Progress) (ProjectResult, error) {
 	result, err := h.judgeProject(ctx, current, project, progress)
 	var notJudged NotJudgedError
 	if !errors.As(err, &notJudged) {
-		return result, err
+		return current.withoutInventedBranch(result), err
 	}
 	var detailed interface{ Detail() string }
 	if errors.As(err, &detailed) {

@@ -242,7 +242,7 @@ commands:
                         properties:
                           code:
                             type: string
-                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run, accepted_not_looked_at, no_quality_gate, pull_request_not_filed, uncommitted_changes, not_judged. Stable; read it and not the text.
+                            description: One of nobody_looked, tool_failed, tool_incomplete, build_failed, tool_analysed_nothing, coverage_not_measured, coverage_incomplete, changed_lines_unknown, no_baseline, no_architecture_baseline, absolute_run, accepted_not_looked_at, no_quality_gate, pull_request_not_filed, uncommitted_changes, no_branch, not_judged. Stable; read it and not the text.
                           text:
                             type: string
                             description: The sentence to show, word for word.

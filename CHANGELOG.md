@@ -275,6 +275,19 @@
 
 ### CLI
 
+- **Fixed: a checkout with no branch warns also without a server, and its
+  branch is not `HEAD`.** `gavel judge` and `gavel lint` on a detached checkout
+  say it in the new note `no_branch` (text, `--json` and `verdict.json`) and on
+  the error output, as they did only with a server; the run has no branch, and
+  `branch` is absent where it said `HEAD`. `--branch` gives it one.
+- **Fixed: a token that is not accepted says how to give another one.** The
+  error of `gavel trends`, `gavel judge --server`, `gavel lint` and `gavel report`
+  names `GAVEL_TOKEN` and `--token`.
+- **Fixed: `gavel_judge` lists the 50 most serious new items.** The 50 are
+  chosen among findings and architecture violations together, errors first,
+  then warnings and notes, and not the first 50 by file. The count of the heading
+  is the whole one and the list sends to `gavel_findings` and `gavel_arch` for
+  the rest.
 - **Fixed: `gavel trends` and `gavel_trends` do not show a run that no quality
   gate judged as a pass.** Its row says `no gate` in the verdict (a run that
   failed without a gate still says `fail`), and the pass rate counts only the

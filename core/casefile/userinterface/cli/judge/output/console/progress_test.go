@@ -157,7 +157,7 @@ func TestProgress_TheBaselineStatusIsNotWrittenForAnAbsoluteRun(t *testing.T) {
 func TestProgress_ACheckoutWithoutABranchIsWarnedOnStderrWithWhatToDo(t *testing.T) {
 	var stderr bytes.Buffer
 
-	err := console.NewProgress(nil, io.Discard, &stderr, console.Mode{}, false).CheckoutWithoutBranch(true)
+	err := console.NewProgress(nil, io.Discard, &stderr, console.Mode{}, false).CheckoutWithoutBranch(judgeworkspace.BranchMissingSentWithPullRequest)
 
 	require.NoError(t, err)
 	assert.Equal(t, "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch\n", stderr.String())
@@ -166,11 +166,20 @@ func TestProgress_ACheckoutWithoutABranchIsWarnedOnStderrWithWhatToDo(t *testing
 func TestProgress_ACheckoutWithoutABranchSaysNothingOfAPullRequestThatIsNotFiled(t *testing.T) {
 	var stderr bytes.Buffer
 
-	err := console.NewProgress(nil, io.Discard, &stderr, console.Mode{}, false).CheckoutWithoutBranch(false)
+	err := console.NewProgress(nil, io.Discard, &stderr, console.Mode{}, false).CheckoutWithoutBranch(judgeworkspace.BranchMissingSent)
 
 	require.NoError(t, err)
 	assert.Equal(t, "warning: the checkout has no branch, so the run counts for neither the state nor the baseline of a branch; pass --branch\n", stderr.String())
 	assert.NotContains(t, stderr.String(), "pull request")
+}
+
+func TestProgress_ACheckoutWithoutABranchOfARunJudgedHereSaysNothingOfTheBaseline(t *testing.T) {
+	var stderr bytes.Buffer
+
+	err := console.NewProgress(nil, io.Discard, &stderr, console.Mode{}, false).CheckoutWithoutBranch(judgeworkspace.BranchMissingJudgedHere)
+
+	require.NoError(t, err)
+	assert.Equal(t, "warning: the checkout has no branch, so the result does not say which branch it is of; pass --branch\n", stderr.String())
 }
 
 func TestProgress_TheNoticesAreLoggedAsWarningsWithTheirAttributes(t *testing.T) {
@@ -183,7 +192,7 @@ func TestProgress_TheNoticesAreLoggedAsWarningsWithTheirAttributes(t *testing.T)
 }
 
 func TestProgress_AWarningThatCannotBeWrittenSaysSo(t *testing.T) {
-	err := console.NewProgress(nil, io.Discard, failWriter{}, console.Mode{}, false).CheckoutWithoutBranch(true)
+	err := console.NewProgress(nil, io.Discard, failWriter{}, console.Mode{}, false).CheckoutWithoutBranch(judgeworkspace.BranchMissingSent)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write warning: ")

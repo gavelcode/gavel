@@ -13,6 +13,7 @@ go_library(
         "handler.go",
         "leftout.go",
         "local.go",
+        "missingbranch.go",
         "newness.go",
         "notes.go",
         "options.go",

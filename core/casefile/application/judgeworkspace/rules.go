@@ -13,8 +13,8 @@ func branchToCompareWith(prepared, defaultBranch string) string {
 	return prepared
 }
 
-func checkoutHasNoBranch(sent bool, requestedBranch, resolvedBranch string) bool {
-	return sent && requestedBranch == "" && resolvedBranch == detachedHead
+func checkoutHasNoBranch(requestedBranch, resolvedBranch string) bool {
+	return requestedBranch == "" && resolvedBranch == detachedHead
 }
 
 func pullRequestNotFiled(opts runOptions, connected bool, branch string) string {

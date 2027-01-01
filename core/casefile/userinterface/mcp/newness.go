@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -143,28 +145,63 @@ func (n newness) summary() string {
 		acceptedOrUnknown(n.counts.ViolationsCompared, n.counts.AcceptedViolations, "violation", "violations"))
 }
 
+func severityRank(severity string) int {
+	switch severity {
+	case "error":
+		return 0
+	case "warning":
+		return 1
+	}
+	return 2
+}
+
+func (n newness) mostSeriousListed() (findings []lintFinding, violations []violationGroup) {
+	type candidate struct {
+		rank      int
+		violation int
+		finding   int
+	}
+	var candidates []candidate
+	for position, found := range n.newFindings {
+		candidates = append(candidates, candidate{rank: severityRank(found.Severity), violation: -1, finding: position})
+	}
+	for position := range n.newViolations {
+		candidates = append(candidates, candidate{rank: severityRank("error"), violation: position, finding: -1})
+	}
+	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].rank < candidates[j].rank })
+	if len(candidates) > maxNewListed {
+		candidates = candidates[:maxNewListed]
+	}
+	slices.SortFunc(candidates, func(a, b candidate) int {
+		return cmp.Or(cmp.Compare(a.finding, b.finding), cmp.Compare(a.violation, b.violation))
+	})
+	for _, kept := range candidates {
+		if kept.finding >= 0 {
+			findings = append(findings, n.newFindings[kept.finding])
+			continue
+		}
+		violations = append(violations, n.newViolations[kept.violation])
+	}
+	return findings, violations
+}
+
 func (n newness) writeList(builder *strings.Builder) {
-	remaining := maxNewListed
-	findings := n.newFindings
-	if len(findings) > 0 {
-		shown := min(len(findings), remaining)
+	findings, violations := n.mostSeriousListed()
+	if len(n.newFindings) > 0 {
 		fmt.Fprintf(builder, "\nNew findings (%d):\n", n.counts.NewFindings)
-		for _, found := range findings[:shown] {
+		for _, found := range findings {
 			writeFindingLine(builder, found)
 		}
-		remaining -= shown
-		if hidden := len(findings) - shown; hidden > 0 {
+		if hidden := len(n.newFindings) - len(findings); hidden > 0 {
 			fmt.Fprintf(builder, "  … %s: gavel_findings lists them all.\n", plural(hidden, "more new finding"))
 		}
 	}
-	violations := n.newViolations
-	if len(violations) > 0 {
-		shown := min(len(violations), remaining)
+	if len(n.newViolations) > 0 {
 		fmt.Fprintf(builder, "\nNew architecture violations (%d):\n", n.counts.NewViolations)
-		for _, violation := range violations[:shown] {
+		for _, violation := range violations {
 			writeViolation(builder, violation)
 		}
-		if hidden := len(violations) - shown; hidden > 0 {
+		if hidden := len(n.newViolations) - len(violations); hidden > 0 {
 			fmt.Fprintf(builder, "  … %s: gavel_arch lists them all.\n", plural(hidden, "more new architecture violation"))
 		}
 	}

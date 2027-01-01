@@ -80,12 +80,8 @@ func (t Progress) Working(step judgeworkspace.Step) func() {
 	return spinner.Stop
 }
 
-func (t Progress) CheckoutWithoutBranch(forThePullRequest bool) error {
-	counts := "the run counts for neither the state nor the baseline of a branch"
-	if forThePullRequest {
-		counts = "the run counts for the pull request but not for the state nor the baseline of a branch"
-	}
-	if _, err := fmt.Fprintf(t.stderr, "warning: the checkout has no branch, so %s; pass --branch\n", counts); err != nil {
+func (t Progress) CheckoutWithoutBranch(missing judgeworkspace.MissingBranch) error {
+	if _, err := fmt.Fprintln(t.stderr, missing.Warning()); err != nil {
 		return fmt.Errorf("write warning: %w", err)
 	}
 	return nil

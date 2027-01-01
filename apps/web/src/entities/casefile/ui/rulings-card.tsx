@@ -2,6 +2,7 @@ import type { RulingView } from "../model";
 import { Card } from "@/shared/ui/card";
 import { CheckRow } from "@/shared/ui/check-row";
 import { rulingStateView } from "@/shared/lib/ruling-state";
+import { figuresOf, reasonOfRuling } from "../ruling-figures";
 
 interface RulingsCardProps {
   rulings: RulingView[];
@@ -20,7 +21,8 @@ export function RulingsCard({ rulings }: RulingsCardProps) {
             label={ruling.subtype}
             status={status}
             statusLabel={label}
-            value={ruling.detail}
+            value={reasonOfRuling(ruling)}
+            figures={figuresOf(ruling)}
           />
         );
       })}

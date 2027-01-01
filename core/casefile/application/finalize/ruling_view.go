@@ -1,12 +1,17 @@
 package finalize
 
-import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+import (
+	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+)
 
 type RulingView struct {
 	Subtype string
 	Passed  bool
 	Detail  string
 	State   string
+
+	Conditions []latestverdicts.Condition
 
 	FailedForWhatIsNew bool
 }

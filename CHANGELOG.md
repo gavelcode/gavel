@@ -1276,6 +1276,24 @@
 - **The source of a finding comes from its run, and the palette ignores late
   answers.** It shows "Searching…", "No results" and "Could not search, try
   again" apart, and links a result by `project_key` and `case_file_id`.
+- **The sign-in page has an Organization field.** People of an organization
+  other than the first could not enter in the web. The field is optional: empty
+  means the first organization of the server, spaces at the ends are cut and
+  capitals do not matter. `/login?organization=<name>` fills it in, and the
+  browser keeps the last organization that signed in, nothing else. A wrong
+  organization is refused with the words of a wrong password. `gavel-server
+  tenant provision` says what its people write there.
+- **The page of a project says the limits of each rule of its gate**, such as "at
+  most 0 errors, 5 warnings and 10 notes" or "at least 80.5%", with the two
+  comparisons (`min_resolved`, `min_delta`); a strategy the page does not know is
+  named and its limits are said not to be shown.
+- **The page of a run shows the figures of each rule, also of the ones that
+  passed** ("81.2%, at least 80%", "0 errors, at most 0"), and says why a rule
+  was not evaluated or was left incomplete. `Ruling` carries `conditions`, in the
+  stored run and in the answer of the judging; a run stored without them says its
+  result and shows no figure.
+- **The search box lists projects, then runs, then findings**, as the API gives
+  them, and the arrow keys follow what is seen.
 
 ### CLI
 

@@ -113,6 +113,20 @@ describe("CommandPalette", () => {
     expect(within(dialog).getByText("Case Files")).toBeInTheDocument();
   });
 
+  it("should list the groups as projects, then case files, then findings", async () => {
+    const user = userEvent.setup();
+    renderWithRoutes();
+    await user.keyboard("{Meta>}k{/Meta}");
+    await user.type(screen.getByPlaceholderText(/search/i), "a");
+
+    await screen.findByText("Payment");
+    const dialog = screen.getByRole("dialog");
+    const headings = within(dialog)
+      .getAllByText(/^(Projects|Findings|Case Files)$/)
+      .map((heading) => heading.textContent);
+    expect(headings).toEqual(["Projects", "Case Files", "Findings"]);
+  });
+
   it("should trap focus within dialog on Tab", async () => {
     const user = userEvent.setup();
     renderWithRoutes();

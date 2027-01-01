@@ -5,6 +5,7 @@ import (
 
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilegetbaseline "github.com/usegavel/gavel/core/casefile/application/getbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/runscope"
@@ -57,7 +58,7 @@ func caseFileDetailFrom(src *casefileget.CaseFileDetail) gen.CaseFileDetail {
 	rulings := make([]gen.Ruling, 0, len(src.Rulings))
 	for _, r := range src.Rulings {
 		rulings = append(rulings, gen.Ruling{
-			Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail, State: stateOf(r.State), FailedForWhatIsNew: nil,
+			Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail, State: stateOf(r.State), FailedForWhatIsNew: nil, Conditions: rulingConditionsOf(r.Conditions),
 		})
 	}
 	return gen.CaseFileDetail{
@@ -148,5 +149,23 @@ func formerBranchesOf(branches []string) *[]string {
 		return nil
 	}
 	published := slices.Clone(branches)
+	return &published
+}
+
+func rulingConditionsOf(conditions []latestverdicts.Condition) *[]gen.RulingCondition {
+	if len(conditions) == 0 {
+		return nil
+	}
+	published := make([]gen.RulingCondition, 0, len(conditions))
+	for _, condition := range conditions {
+		published = append(published, gen.RulingCondition{
+			Name:     condition.Name,
+			Operator: gen.RulingConditionOperator(condition.Operator),
+			Measured: condition.Measured,
+			Limit:    condition.Limit,
+			Unit:     gen.RulingConditionUnit(condition.Unit),
+			Passed:   condition.Passed,
+		})
+	}
 	return &published
 }

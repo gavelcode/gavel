@@ -296,6 +296,38 @@ func (e QualityGateStrategyType) Valid() bool {
 }
 
 const (
+	AtLeast RulingConditionOperator = "at_least"
+	AtMost  RulingConditionOperator = "at_most"
+)
+
+func (e RulingConditionOperator) Valid() bool {
+	switch e {
+	case AtLeast:
+		return true
+	case AtMost:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	Count   RulingConditionUnit = "count"
+	Percent RulingConditionUnit = "percent"
+)
+
+func (e RulingConditionUnit) Valid() bool {
+	switch e {
+	case Count:
+		return true
+	case Percent:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
 	SearchResultTypeCasefile SearchResultType = "casefile"
 	SearchResultTypeFinding  SearchResultType = "finding"
 	SearchResultTypeProject  SearchResultType = "project"
@@ -997,7 +1029,8 @@ type RevokedTokens struct {
 }
 
 type Ruling struct {
-	Detail string `json:"detail"`
+	Conditions *[]RulingCondition `json:"conditions,omitempty"`
+	Detail     string             `json:"detail"`
 
 	FailedForWhatIsNew *bool `json:"failed_for_what_is_new,omitempty"`
 	Passed             bool  `json:"passed"`
@@ -1005,6 +1038,22 @@ type Ruling struct {
 	State   *string `json:"state,omitempty"`
 	Subtype string  `json:"subtype"`
 }
+
+type RulingCondition struct {
+	Limit float64 `json:"limit"`
+
+	Measured float64 `json:"measured"`
+
+	Name     string                  `json:"name"`
+	Operator RulingConditionOperator `json:"operator"`
+
+	Passed bool                `json:"passed"`
+	Unit   RulingConditionUnit `json:"unit"`
+}
+
+type RulingConditionOperator string
+
+type RulingConditionUnit string
 
 type RunScope struct {
 	Excludes *[]string `json:"excludes,omitempty"`

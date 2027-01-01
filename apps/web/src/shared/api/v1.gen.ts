@@ -806,6 +806,7 @@ export interface components {
             detail: string;
             state?: string;
             failed_for_what_is_new?: boolean;
+            conditions?: components["schemas"]["RulingCondition"][];
         };
         CaseFileList: {
             items: components["schemas"]["CaseFile"][];
@@ -1067,6 +1068,14 @@ export interface components {
         NotLookedAt: {
             source: string;
             place: string;
+        };
+        RulingCondition: {
+            name: string;
+            operator: "at_most" | "at_least";
+            measured: number;
+            limit: number;
+            unit: "count" | "percent";
+            passed: boolean;
         };
         UserSummary: {
             id: string;

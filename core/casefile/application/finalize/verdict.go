@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
@@ -39,6 +40,7 @@ func toVerdictView(declared verdict.Result, caseFile *casefileagg.CaseFile) Verd
 			Detail:  judgedRuling.Detail(),
 			State:   judgedRuling.State().String(),
 
+			Conditions:         conditionViewsOf(judgedRuling.Conditions()),
 			FailedForWhatIsNew: caseFile.FailedForWhatIsNew(judgedRuling),
 		})
 	}
@@ -47,4 +49,15 @@ func toVerdictView(declared verdict.Result, caseFile *casefileagg.CaseFile) Verd
 		Rulings:     out,
 		EvaluatedAt: declared.EvaluatedAt(),
 	}
+}
+
+func conditionViewsOf(conditions []verdict.Condition) []latestverdicts.Condition {
+	if len(conditions) == 0 {
+		return nil
+	}
+	views := make([]latestverdicts.Condition, 0, len(conditions))
+	for _, condition := range conditions {
+		views = append(views, latestverdicts.ConditionOf(condition))
+	}
+	return views
 }

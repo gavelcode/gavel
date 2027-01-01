@@ -68,6 +68,8 @@ const KEYS = {
   absolute: unique("pp06-absolute"),
   scoped: unique("pp22-scoped"),
   reachable: unique("pp30-reachable"),
+  limits: unique("pp21-limits"),
+  zeros: unique("pp21-zeros"),
 };
 
 const ids: Record<string, string> = {};
@@ -111,6 +113,22 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 
   ids.reachable = await createProject(admin, KEYS.reachable);
   await recordRun(admin, ids.reachable, { sha: hex(1801), findings: [finding(KEYS.reachable, 1, { severity: "warning" })], coverage: coverageOf(90, 100) });
+  await createProject(admin, KEYS.limits, {
+    rules: [
+      { subtype: "code_quality", strategy: { type: "count_by_severity", count_by_severity: { max_error: 0, max_warning: 5, max_note: 10 } }, min_resolved: 2 },
+      { subtype: "sast", strategy: { type: "zero_tolerance" } },
+      { subtype: "coverage", strategy: { type: "min_percentage", min_percentage: { min: 80.5 } }, min_delta: 0 },
+      { subtype: "license", strategy: { type: "forbidden_list", forbidden_list: { forbidden: ["GPL-3.0", "AGPL-3.0"] } } },
+      { subtype: "architecture", strategy: { type: "max_violations", max_violations: { max: 0 } }, min_resolved: 1 },
+      { subtype: "new_code_coverage", strategy: { type: "min_new_code_coverage", min_new_code_coverage: { min: 75 } } },
+    ],
+  });
+  await createProject(admin, KEYS.zeros, {
+    rules: [
+      { subtype: "code_quality", strategy: { type: "count_by_severity", count_by_severity: { max_error: 0, max_warning: 0, max_note: 0 } }, min_resolved: 0 },
+      { subtype: "coverage", strategy: { type: "min_percentage", min_percentage: { min: 0 } } },
+    ],
+  });
   await admin.dispose();
 });
 
@@ -271,4 +289,42 @@ test("project-page-30 when the page cannot be loaded it says that it failed and 
 
   await expect(verdictOfProject(page)).toHaveText("Passed");
   await expect(alert).toHaveCount(0);
+});
+
+const ruleLine = (page: Page, subtype: string) =>
+  page.getByText("Quality gate rules", { exact: true }).locator("xpath=following-sibling::div[1]/div").filter({ hasText: new RegExp(`^${subtype}\\b`) });
+
+test("project-page-21 the page shows each rule of the gate with the same limits the server judges with", async ({ page }) => {
+  const served = (await get(page.request, `/projects/${KEYS.limits}`)) as { quality_gate_rules: Array<{ subtype: string; strategy: Body }> };
+  expect(served.quality_gate_rules.find((rule) => rule.subtype === "coverage")?.strategy).toMatchObject({ min_percentage: { min: 80.5 } });
+
+  await page.goto(`/projects/${KEYS.limits}`);
+
+  await expect(ruleLine(page, "code_quality")).toHaveText("code_quality: at most 0 errors, 5 warnings and 10 notes, and at least 2 resolved");
+  await expect(ruleLine(page, "sast")).toHaveText("sast: at most 0 findings");
+  await expect(ruleLine(page, "coverage")).toHaveText("coverage: at least 80.5%, and a change of at least 0%");
+  await expect(ruleLine(page, "license")).toHaveText("license: none of GPL-3.0, AGPL-3.0");
+  await expect(ruleLine(page, "architecture")).toHaveText("architecture: at most 0 violations, and at least 1 resolved");
+  await expect(ruleLine(page, "new_code_coverage")).toHaveText("new_code_coverage: at least 75% on new code");
+  await expect(page.getByText(/\(count_by_severity\)|\(min_percentage\)/)).toHaveCount(0);
+
+  await page.goto(`/projects/${KEYS.zeros}`);
+  await expect(ruleLine(page, "code_quality")).toHaveText("code_quality: at most 0 errors, 0 warnings and 0 notes, and at least 0 resolved");
+  await expect(ruleLine(page, "coverage")).toHaveText("coverage: at least 0%");
+});
+
+test("project-page-21 a strategy that the page does not know is named, and its limits are said not to be shown", async ({ page }) => {
+  await page.route(`**/api/v1/projects/${KEYS.limits}`, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { quality_gate_rules: Array<{ subtype: string; strategy_type: string; strategy: Body }> };
+    for (const rule of body.quality_gate_rules) {
+      if (rule.subtype === "sast") Object.assign(rule, { strategy_type: "tomorrow_strategy", strategy: { type: "tomorrow_strategy" } });
+    }
+    await route.fulfill({ response, json: body });
+  });
+
+  await page.goto(`/projects/${KEYS.limits}`);
+
+  await expect(ruleLine(page, "sast")).toHaveText("sast: tomorrow_strategy (its limits are not shown here)");
+  await expect(ruleLine(page, "coverage")).toHaveText("coverage: at least 80.5%, and a change of at least 0%");
 });

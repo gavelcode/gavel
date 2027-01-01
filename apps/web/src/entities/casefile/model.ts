@@ -32,11 +32,21 @@ export interface EvidenceSummary {
 
 export type RulingState = "passed" | "failed" | "not_evaluated" | "incomplete";
 
+export interface RulingCondition {
+  name: string;
+  operator: "at_most" | "at_least";
+  measured: number;
+  limit: number;
+  unit: "count" | "percent";
+  passed: boolean;
+}
+
 export interface RulingView {
   subtype: string;
   passed: boolean;
   detail: string;
   state: RulingState;
+  conditions?: RulingCondition[];
 }
 
 export interface CaseFileDetail extends CaseFile {

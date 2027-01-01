@@ -22,6 +22,7 @@ import { LoadMore } from "@/shared/ui/load-more";
 import { LoadError } from "@/shared/ui/load-error";
 import { LoadGate } from "@/shared/ui/load-gate";
 import { usePagedList } from "@/shared/lib/use-paged-list";
+import { describeRule } from "@/entities/project/gate-rule-words";
 import { floorToTenth, percentText } from "@/shared/lib/percent";
 import {
   BarChart,
@@ -255,9 +256,9 @@ export function ProjectDetailPage() {
                 <div className="mb-2 text-label font-medium">Quality gate rules</div>
                 <div className="space-y-1.5">
                   {project.qualityGateRules.map((rule) => (
-                    <div key={rule.subtype} className="flex items-center gap-2 text-xs">
-                      <span>{rule.subtype}</span>
-                      <span className="text-muted-foreground">({rule.strategyType})</span>
+                    <div key={rule.subtype} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                      <span>{rule.subtype}: </span>
+                      <span className="text-muted-foreground">{describeRule(rule)}</span>
                     </div>
                   ))}
                 </div>

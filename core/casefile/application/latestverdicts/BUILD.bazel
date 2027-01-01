@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "latestverdicts",
     srcs = [
+        "condition_view.go",
         "errors.go",
         "finder.go",
         "handler.go",
@@ -23,6 +24,7 @@ go_library(
 go_test(
     name = "latestverdicts_test",
     srcs = [
+        "condition_view_test.go",
         "handler_test.go",
         "ids_test.go",
         "verdict_test.go",
@@ -30,6 +32,7 @@ go_test(
     deps = [
         ":latestverdicts",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/verdict",
         "//core/organization/domain/valueobjects/tenant",
         "//core/platform/domain/failure",
         "//core/project/domain/valueobjects",

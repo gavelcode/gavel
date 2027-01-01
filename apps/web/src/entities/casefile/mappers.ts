@@ -48,6 +48,7 @@ function toRulingView(dto: RulingViewDTO): RulingView {
     passed: dto.passed,
     detail: dto.detail,
     state: stateOf(dto),
+    conditions: dto.conditions,
   };
 }
 

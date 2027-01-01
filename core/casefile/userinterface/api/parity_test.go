@@ -108,6 +108,21 @@ func saveProjectWithGate(t *testing.T, projects *memproject.ProjectRepository, g
 
 func runOnTheServer(t *testing.T, handler *casefilev1.Handler, projectID, commitSHA string, evidences []evidencedto.Evidence, tests gen.FinalizeCaseFileRequestTests) judged {
 	t.Helper()
+	finalized := finalizedOnTheServer(t, handler, projectID, commitSHA, evidences, tests)
+	summary := judged{Outcome: string(finalized.Verdict.Outcome), Rulings: map[string]judgedRuling{}}
+	for _, ruling := range *finalized.Verdict.Rulings {
+		summary.Rulings[ruling.Subtype] = judgedRuling{Passed: ruling.Passed, Detail: ruling.Detail}
+	}
+	return summary
+}
+
+func finalizedRulings(t *testing.T, handler *casefilev1.Handler, projectID string, evidences []evidencedto.Evidence) []gen.Ruling {
+	t.Helper()
+	return *finalizedOnTheServer(t, handler, projectID, "abc123", evidences, gen.Passed).Verdict.Rulings
+}
+
+func finalizedOnTheServer(t *testing.T, handler *casefilev1.Handler, projectID, commitSHA string, evidences []evidencedto.Evidence, tests gen.FinalizeCaseFileRequestTests) gen.FinalizeCaseFile200JSONResponse {
+	t.Helper()
 	created, err := handler.CreateCaseFile(authContext(), gen.CreateCaseFileRequestObject{
 		Body: &gen.CreateCaseFileRequest{ProjectId: httpx.ParseUUIDOrZero(projectID), CommitSha: commitSHA, Branch: "main"},
 	})
@@ -133,11 +148,7 @@ func runOnTheServer(t *testing.T, handler *casefilev1.Handler, projectID, commit
 	require.NoError(t, err)
 	finalized, ok := resp.(gen.FinalizeCaseFile200JSONResponse)
 	require.True(t, ok, "expected 200, got %T", resp)
-	summary := judged{Outcome: string(finalized.Verdict.Outcome), Rulings: map[string]judgedRuling{}}
-	for _, ruling := range *finalized.Verdict.Rulings {
-		summary.Rulings[ruling.Subtype] = judgedRuling{Passed: ruling.Passed, Detail: ruling.Detail}
-	}
-	return summary
+	return finalized
 }
 
 type everyLineExecutable struct{}

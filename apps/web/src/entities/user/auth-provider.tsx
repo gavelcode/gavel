@@ -61,8 +61,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [endSession]);
 
   const login = useCallback(
-    async (email: string, password: string) => {
-      const loggedIn = await userApi.login(email, password);
+    async (email: string, password: string, organization = "") => {
+      const loggedIn = await userApi.login(email, password, organization);
       setEndReason(null);
       setUser(loggedIn);
     },

@@ -3,10 +3,10 @@ import { v1Path } from "@/shared/api/types";
 import type { User } from "./model";
 import { type UserDTO, type CreateUserDTO, toUser } from "./mappers";
 
-export async function login(email: string, password: string): Promise<User> {
+export async function login(email: string, password: string, organization = ""): Promise<User> {
   const dto = await request<UserDTO>(v1Path("/sessions"), {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify(organization === "" ? { email, password } : { tenant: organization, email, password }),
   });
   return toUser(dto);
 }

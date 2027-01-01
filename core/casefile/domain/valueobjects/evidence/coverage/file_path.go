@@ -44,7 +44,7 @@ var testOrGeneratedPaths = []*regexp.Regexp{
 	regexp.MustCompile(`\.d\.ts$`),
 	regexp.MustCompile(`(^|/)src/test/`),
 	regexp.MustCompile(`(Test|Tests|IT)\.(java|kt)$`),
-	regexp.MustCompile(`(^|/)tests/[^/]*\.rs$`),
+	regexp.MustCompile(`(^|/)tests/.*\.rs$`),
 	regexp.MustCompile(`_test\.rs$`),
 }
 

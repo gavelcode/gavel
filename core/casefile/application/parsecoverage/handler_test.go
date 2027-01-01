@@ -419,6 +419,45 @@ func TestWithoutAWorkspaceTheFilesWithoutLinesAreNotLookedFor(t *testing.T) {
 	assert.Empty(t, code.reads)
 }
 
+func TestTheTestCodeOfAFileDoesNotCount(t *testing.T) {
+	code := newFakeSourceCode()
+	code.testLines["src/lib.rs"] = []int{3, 4}
+	query := queryOf(t, parsecoverage.WithSources("/ws", nil))
+
+	result := execute(t, code, query, withLines("src/lib.rs", 1, 0, 1, 1))
+
+	cov := result.Evidence.Coverage
+	assert.Equal(t, 2, cov.TotalLines)
+	assert.Equal(t, 1, cov.CoveredLines)
+	assert.Equal(t, map[int]int{1: 1, 2: 0}, result.Lines["src/lib.rs"])
+	require.Len(t, cov.ByFile, 1)
+	assert.Equal(t, []int{1}, cov.ByFile[0].Covered)
+	assert.Equal(t, []int{2}, cov.ByFile[0].Uncovered)
+}
+
+func TestAFileThatIsOnlyTestCodeIsNeitherCountedNorListed(t *testing.T) {
+	code := newFakeSourceCode()
+	code.testLines["src/tests.rs"] = []int{1, 2}
+	query := queryOf(t, parsecoverage.WithSources("/ws", nil))
+
+	result := execute(t, code, query, withLines("src/lib.rs", 1, 0), withLines("src/tests.rs", 1, 1))
+
+	cov := result.Evidence.Coverage
+	assert.Equal(t, 2, cov.TotalLines)
+	require.Len(t, cov.ByFile, 1)
+	assert.Equal(t, "src/lib.rs", cov.ByFile[0].FilePath)
+	assert.NotContains(t, result.Lines, "src/tests.rs")
+}
+
+func TestWithoutAWorkspaceTheTestCodeIsNotLookedFor(t *testing.T) {
+	code := newFakeSourceCode()
+	code.testLines["src/lib.rs"] = []int{2}
+
+	result := execute(t, code, mustQuery(t, []byte("TN:\n"), "lcov", "cargo"), withLines("src/lib.rs", 1, 1))
+
+	assert.Equal(t, 2, result.Evidence.Coverage.TotalLines)
+}
+
 func mustQuery(t *testing.T, data []byte, format, source string) parsecoverage.Query {
 	t.Helper()
 	query, err := parsecoverage.NewQuery(data, format, source)

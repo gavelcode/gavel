@@ -66,6 +66,17 @@ func (Reader) DeclaresItselfGenerated(workspace, file string) (bool, error) {
 	return goGenerated(file, content), nil
 }
 
+func (Reader) TestLinesOf(workspace, file string) ([]int, error) {
+	if coverage.NewFilePath(file).Language().String() != "rust" {
+		return nil, nil
+	}
+	content, err := readSource(workspace, file)
+	if err != nil {
+		return nil, err
+	}
+	return rustTestLines(workspace, file, content), nil
+}
+
 func (Reader) executable(workspace, file string) (map[int]bool, error) {
 	content, err := readSource(workspace, file)
 	if err != nil {
@@ -84,7 +95,7 @@ func (Reader) executable(workspace, file string) (map[int]bool, error) {
 	case "typescript", "javascript":
 		return approximateExecutableLines(scriptProfile, content), nil
 	case "rust":
-		return approximateExecutableLines(rustProfile, content), nil
+		return approximateExecutableLines(rustProfile, withoutRustTestCode(workspace, file, content)), nil
 	}
 	return nonBlankLines(content), nil
 }

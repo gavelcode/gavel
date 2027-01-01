@@ -78,6 +78,13 @@ tests ran and the line is still missing, the coverage was not measured: there
 is no percentage, and the `coverage` rule fails with `coverage was not
 measured`.
 
+In Rust the unit tests are inside the file they test, and LLVM reports their
+lines as covered. Gavel leaves that test code out of each file: what is under
+`#[cfg(test)]` (or `cfg(all(test, …))`), the functions under `#[test]`,
+`#[tokio::test]` or `#[sqlx::test]`, and the files that a `#[cfg(test)] mod
+x;` declares. A file left with no lines does not count, nor does any `.rs`
+file under `tests/`. A file that does not read as Rust is counted whole.
+
 TypeScript is measured the same way: it needs a `vitest_test` target, which Bazel
 runs and measures. Gavel never runs `npx vitest` itself. For the target and the
 Vitest configuration that writes its report where Bazel asks, see

@@ -124,7 +124,7 @@ func TestSavingTheDefaultBranchWritesTheFormatOnDisk(t *testing.T) {
 	assert.Equal(t, "fp1\nfp2\n", env.read(t, "findings"))
 	assert.Equal(t, "arch1\n", env.read(t, "architecture"))
 	assert.Equal(t, "57.5\n", env.read(t, "coverage"))
-	assert.Equal(t, `{"percent":57.5,"counts_untested_files":true,"by_file":[]}`, env.read(t, "coverage.json"))
+	assert.Equal(t, `{"percent":57.5,"counts_untested_files":true,"excludes_test_code":true,"by_file":[]}`, env.read(t, "coverage.json"))
 }
 
 func TestSavingFileCoverageWritesTheJSONFormatOnDisk(t *testing.T) {
@@ -137,7 +137,7 @@ func TestSavingFileCoverageWritesTheJSONFormatOnDisk(t *testing.T) {
 
 	require.NoError(t, env.seed(t, repo, "main", standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), coverage)))
 
-	assert.Equal(t, `{"percent":75,"counts_untested_files":true,"by_file":[{"file_path":"pkg/a.go","covered":[1,2,3],"uncovered":[4,5]},{"file_path":"pkg/b.go","covered":[10]}]}`, env.read(t, "coverage.json"))
+	assert.Equal(t, `{"percent":75,"counts_untested_files":true,"excludes_test_code":true,"by_file":[{"file_path":"pkg/a.go","covered":[1,2,3],"uncovered":[4,5]},{"file_path":"pkg/b.go","covered":[10]}]}`, env.read(t, "coverage.json"))
 	assert.Equal(t, "75\n", env.read(t, "coverage"))
 }
 
@@ -208,6 +208,50 @@ func TestAFalseMarkIsNoMark(t *testing.T) {
 	env := newFixture(t)
 	env.write(t, "findings", "fp1\n")
 	env.write(t, "coverage.json", `{"percent":85.5,"counts_untested_files":false,"by_file":[]}`)
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	assert.False(t, found.Standing().Coverage().IsMeasured())
+}
+
+func TestACoverageWithRustFilesSavedBeforeTestCodeWasLeftOutIsReadAsNotMeasured(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "fp1\n")
+	env.write(t, "coverage.json", `{"percent":93.2,"counts_untested_files":true,"by_file":[{"file_path":"cov/src/lib.rs","covered":[1],"uncovered":[2]}]}`)
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	assert.False(t, found.Standing().Coverage().IsMeasured())
+}
+
+func TestACoverageWithRustFilesThatLeavesTestCodeOutIsRead(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "coverage.json", `{"percent":50,"counts_untested_files":true,"excludes_test_code":true,"by_file":[{"file_path":"cov/src/lib.rs","covered":[1],"uncovered":[2]}]}`)
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	percent, measured := found.Standing().Coverage().Percent()
+	assert.True(t, measured)
+	assert.InDelta(t, 50, percent, 0.001)
+}
+
+func TestACoverageWithoutRustFilesSavedBeforeTestCodeWasLeftOutIsStillRead(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "coverage.json", `{"percent":80,"counts_untested_files":true,"by_file":[{"file_path":"a.go","covered":[1],"uncovered":[2]},{"file_path":"web/a.ts","covered":[1]}]}`)
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	assert.True(t, found.Standing().Coverage().IsMeasured())
+}
+
+func TestAFalseMarkForTestCodeIsNoMark(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "fp1\n")
+	env.write(t, "coverage.json", `{"percent":80,"counts_untested_files":true,"excludes_test_code":false,"by_file":[{"file_path":"a.rs","covered":[1]}]}`)
 
 	found, err := env.find(t, env.repository(), "main")
 

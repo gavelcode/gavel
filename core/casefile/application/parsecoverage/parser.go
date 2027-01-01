@@ -10,4 +10,5 @@ type SourceCode interface {
 	HoldsFile(workspace, file string) bool
 	DeclaresItselfGenerated(workspace, file string) (bool, error)
 	ExecutableLinesOf(workspace, file string) ([]int, error)
+	TestLinesOf(workspace, file string) ([]int, error)
 }

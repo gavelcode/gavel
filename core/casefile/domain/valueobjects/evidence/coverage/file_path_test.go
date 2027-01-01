@@ -38,7 +38,7 @@ func TestFilePath_RecognisesWhatIsNotProductSourceByItsPath(t *testing.T) {
 		"a/test_refund.py", "test_refund.py", "a/refund_test.py", "a/conftest.py", "a/api_pb2.py", "a/api_pb2_grpc.py",
 		"a/refund.test.ts", "a/refund.spec.tsx", "a/a.spec.ts", "a/x.test.mjs", "a/__tests__/x.ts", "a/refund.d.ts", "a/globals.d.ts", "a/v1.gen.ts", "a/v1.gen.tsx",
 		"a/src/test/java/RefundTest.java", "a/RefundTests.kt", "a/RefundIT.java",
-		"a/tests/refund.rs", "a/refund_test.rs", `a\a_test.go`,
+		"a/tests/refund.rs", "a/refund_test.rs", "a/tests/common/mod.rs", "tests/support/certificates.rs", "a/tests/a/b/c.rs", `a\a_test.go`,
 	} {
 		assert.True(t, coverage.NewFilePath(file).IsTestOrGenerated(), file)
 	}
@@ -46,7 +46,7 @@ func TestFilePath_RecognisesWhatIsNotProductSourceByItsPath(t *testing.T) {
 
 func TestFilePath_ProductSourceIsNot(t *testing.T) {
 	for _, file := range []string{
-		"a/a.go", "a/a.ts", "a/a.py", "a/Refund.java", "a/refund.rs", "a/latest.go", "a/contest.py", "a/tests.go", "a/src/main/java/A.java", "",
+		"a/a.go", "a/a.ts", "a/a.py", "a/Refund.java", "a/refund.rs", "a/latest.go", "a/contest.py", "a/tests.go", "a/contests/x.rs", "a/tests/x.go", "a/src/tests.rs", "a/src/main/java/A.java", "",
 	} {
 		assert.False(t, coverage.NewFilePath(file).IsTestOrGenerated(), file)
 	}

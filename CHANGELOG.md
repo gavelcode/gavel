@@ -2,6 +2,23 @@
 
 ### Breaking
 
+- **Rust coverage leaves out the test code that lives inside a file.** The
+  unit tests of a Rust crate are in the file they test (`#[cfg(test)] mod
+  tests`), and LLVM reports their lines as covered, so a project with a
+  function that nothing tests could pass `coverage`, and the new tests
+  diluted `new_code_coverage`. Gavel leaves out of each file what is under
+  `cfg(test)` (also `cfg(all(test, …))`), the functions under `#[test]`,
+  `#[tokio::test]` or `#[sqlx::test]`, and the files that a `#[cfg(test)]
+  mod x;` declares. A file left with no lines does not count, and every `.rs`
+  file under `tests/`, at any depth (`tests/common/mod.rs`), is a test file.
+  A file that does not read as Rust (unbalanced braces) counts whole. The
+  percentage of a Rust project with tests inside its files goes down. The
+  coverage that an earlier version saved in `.gavel/baseline` for a project
+  with Rust files is not compared, so `min_delta` reports no delta the first
+  time and the next run that passes replaces it (`coverage.json` carries
+  `excludes_test_code: true` now). A server clears the coverage of the
+  baselines that list a `.rs` file (migration 00044), so the next run that
+  passes on the default branch sets it again, with no delta the first time.
 - **`gavel projects` and `gavel config` name a rule and its limits as
   `gavel.yaml` writes them.** The `subtype` of a rule is `findings` (it was
   `code_quality`) or `architecture_violations` (it was `architecture`), and

@@ -37,6 +37,6 @@ type Progress interface {
 	ProjectStarted(name string, position, total int) error
 	ProjectSkipped(name, reason string) error
 	Working(step Step) (finished func())
-	CheckoutWithoutBranch(forThePullRequest bool) error
+	CheckoutWithoutBranch(missing MissingBranch) error
 	Judged(result Result) error
 }

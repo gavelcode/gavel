@@ -38,6 +38,7 @@ func ProjectsWithEveryNote(tb testing.TB) []judgeworkspace.ProjectResult {
 		ReportedTools:       []string{"eslint"},
 		PullRequestNotFiled: "the server is down",
 		UncommittedChanges:  []string{"web/app.ts", "web/app_test.ts"},
+		MissingBranch:       judgeworkspace.BranchMissingJudgedHere,
 		Newness:             judgeworkspace.Newness{Findings: judgeworkspace.AbsoluteRun, Violations: judgeworkspace.AbsoluteRun},
 		CoverageNotes:       []judgeworkspace.CoverageNote{{Kind: judgeworkspace.CoverageIncompleteTestsFailed, Reason: "//web:test failed"}},
 	}

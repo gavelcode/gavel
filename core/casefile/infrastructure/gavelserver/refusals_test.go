@@ -191,6 +191,7 @@ func TestEveryCallSaysWhatToDoWhenTheServerDoesNotKnowWhoAsks(t *testing.T) {
 			require.ErrorIs(t, err, listserverruns.ErrNotAuthenticated)
 			assert.Contains(t, err.Error(), "does not accept the token")
 			assert.Contains(t, err.Error(), "revoked, expired or of another server, or its owner or the organization is not active")
+			assert.Contains(t, err.Error(), "give another one with GAVEL_TOKEN or --token")
 		})
 	}
 }

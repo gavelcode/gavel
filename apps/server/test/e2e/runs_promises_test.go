@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -295,5 +296,69 @@ func TestServer_RunsPromises(t *testing.T) {
 		assert.Contains(t, ids, judged)
 		assert.Len(t, ids, 3)
 		assert.Len(t, rnListed(t, administrator, "project_id="+other), 1, "the project that opened nothing keeps its own")
+	})
+
+	t.Run("runs-29", func(t *testing.T) {
+		scoped := func(pattern string, excludes ...string) map[string]any {
+			scope := map[string]any{"pattern": pattern}
+			if len(excludes) > 0 {
+				scope["excludes"] = excludes
+			}
+			return scope
+		}
+		newest := map[string]float64{}
+		trendOf := func(t *testing.T, key string) (summary map[string]any, text string) {
+			t.Helper()
+			args := []string{"trends", "--project=" + key, "--server=" + s.url, "--token=" + reader.bearer}
+			stdout, stderr, exit := runGavel(t, t.TempDir(), append(args, "--json")...)
+			require.Equal(t, 0, exit, "stdout: %s\nstderr: %s", stdout, stderr)
+			var answer struct {
+				Summary map[string]any `json:"summary"`
+				Runs    []struct {
+					CoveragePercent *float64 `json:"coverage_percent"`
+				} `json:"runs"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(stdout), &answer), stdout)
+			require.NotEmpty(t, answer.Runs)
+			require.NotNil(t, answer.Runs[0].CoveragePercent, "the newest run shows its percentage: %s", stdout)
+			newest[key] = *answer.Runs[0].CoveragePercent
+			plain, stderr, exit := runGavel(t, t.TempDir(), args...)
+			require.Equal(t, 0, exit, "stdout: %s\nstderr: %s", plain, stderr)
+			return answer.Summary, plain
+		}
+		twoRuns := func(t *testing.T, key string, before, after map[string]any, beforeCovered, afterCovered int) (map[string]any, string) {
+			t.Helper()
+			id := ppProject(t, s, key)
+			for position, each := range []struct {
+				scope   map[string]any
+				covered int
+			}{{before, beforeCovered}, {after, afterCovered}} {
+				gprRecord(t, administrator, id, gprRunRequest{commit: fmt.Sprintf("%s-%d", key, position), scope: each.scope, evidence: []string{gprToolsRan(), coverageEvidence(each.covered, 100)}})
+			}
+			return trendOf(t, key)
+		}
+
+		same, sameText := twoRuns(t, "rn29-same", scoped("//app/..."), scoped("//app/..."), 50, 60)
+		require.NotNil(t, same["coverage"], "two runs of the same scope show their change")
+		assert.Equal(t, 10.0, same["coverage"].(map[string]any)["change"])
+		assert.Equal(t, 60.0, same["coverage"].(map[string]any)["latest"])
+		assert.Contains(t, sameText, "Coverage: 60.0%")
+
+		narrowed, narrowedText := twoRuns(t, "rn29-narrowed", scoped("//app/..."), scoped("//app/api/..."), 50, 70)
+		assert.Nil(t, narrowed["coverage"], "another part of the project is not a change: %v", narrowed)
+		assert.NotContains(t, narrowedText, "Coverage: ")
+		assert.Equal(t, 70.0, newest["rn29-narrowed"])
+		assert.Contains(t, narrowedText, "70.0%")
+
+		excluded, excludedText := twoRuns(t, "rn29-excluded", scoped("//app/..."), scoped("//app/...", "//app/gen/..."), 50, 70)
+		assert.Nil(t, excluded["coverage"], "an exclusion alone is another part: %v", excluded)
+		assert.NotContains(t, excludedText, "Coverage: ")
+		assert.Equal(t, 70.0, newest["rn29-excluded"])
+		assert.Contains(t, excludedText, "70.0%")
+
+		widened, widenedText := twoRuns(t, "rn29-widened", scoped("//app/api/..."), scoped("//app/..."), 70, 50)
+		assert.Nil(t, widened["coverage"], "widening is another part too: %v", widened)
+		assert.Equal(t, 50.0, newest["rn29-widened"])
+		assert.Contains(t, widenedText, "50.0%")
 	})
 }

@@ -54,6 +54,7 @@ type ProjectResult struct {
 	ArchitectureCollected     bool
 	NotJudged                 string
 	UncommittedChanges        []string
+	MissingBranch             MissingBranch
 }
 
 func (r ProjectResult) Judged() bool { return r.NotJudged == "" }

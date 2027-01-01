@@ -443,3 +443,24 @@ func TestFormatJudgeOutput_WithSeveralProjectsTheAdviceNamesTheProjectOfEachFail
 	assert.Contains(t, result, "coverage of core does not fail because of new findings")
 	assert.NotContains(t, result, "code_quality, code_quality")
 }
+
+func TestFormatJudgeOutput_TheFiftyListedAreTheMostSeriousWhateverTheFile(t *testing.T) {
+	var findings []string
+	for line := 1; line <= 55; line++ {
+		findings = append(findings, fmt.Sprintf(`{"tool":"t","rule_id":"r","severity":"warning","file_path":"core/a.go","line":%d,"message":"w","status":"new"}`, line))
+	}
+	for line := 1; line <= 10; line++ {
+		findings = append(findings, fmt.Sprintf(`{"tool":"t","rule_id":"r","severity":"error","file_path":"core/z.go","line":%d,"message":"e","status":"new"}`, line))
+	}
+	violations := `{"rule":"layers","source_pkg":"s1","target_pkg":"t","message":"x","status":"new"}`
+	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","rulings":[],
+		"delta":{"has_previous":true,"new_count":65},"findings":[` + strings.Join(findings, ",") + `],"violations":[` + violations + `]}`)
+
+	result, err := formatJudgeOutput(t, judged(input, 1))
+
+	require.NoError(t, err)
+	assert.Equal(t, 10, strings.Count(result, "[error]"))
+	assert.Equal(t, 39, strings.Count(result, "[warning]"))
+	assert.Contains(t, result, "s1 → t")
+	assert.Contains(t, result, "16 more new findings: gavel_findings lists them all")
+}

@@ -1044,6 +1044,70 @@ func TestMCPPromisesWithSixtyNewFindings(t *testing.T) {
 	})
 }
 
+func promiseUncheckedErrors(pkg string, count int) string {
+	var source strings.Builder
+	fmt.Fprintf(&source, "// Package %s removes files and ignores what happens.\npackage %s\n\nimport \"os\"\n", pkg, pkg)
+	for number := 1; number <= count; number++ {
+		fmt.Fprintf(&source, "\n// R%d removes a file.\nfunc R%d() {\n\tos.Remove(\"x\")\n}\n", number, number)
+	}
+	return source.String()
+}
+
+func promiseListedNew(text string) (findings []string, violations int) {
+	for _, line := range strings.Split(text, "\n") {
+		switch {
+		case regexp.MustCompile(`^  alpha/\S+:\d+ \[(error|warning|note)\]`).MatchString(line):
+			findings = append(findings, line)
+		case strings.HasPrefix(line, "  low-imports-nothing-high:"):
+			violations++
+		}
+	}
+	return findings, violations
+}
+
+func TestMCPPromisesWithSixtyNewErrors(t *testing.T) {
+	dir := promiseWorkspace(t)
+	promiseWrite(t, dir, "alpha/many/BUILD.bazel", promiseLibraryBuild("many"))
+	promiseWrite(t, dir, "alpha/many/many.go", promiseUncheckedErrors("many", 60))
+	calls := promiseCallsOver(promiseConnect(t, dir, nil))
+
+	t.Run("mcp-22 gavel_judge lists at most 50 new items also when they are errors", func(t *testing.T) {
+		answer := calls.call(t, "gavel_judge", map[string]any{"project": "alpha"})
+
+		listed, _ := promiseListedNew(answer.Text)
+		assert.Len(t, listed, 50, answer.Text)
+		assert.Contains(t, answer.Text, "New findings (60):")
+		assert.Contains(t, answer.Text, "10 more new findings: gavel_findings lists them all")
+	})
+}
+
+func TestMCPPromisesWithManyKindsOfNewItems(t *testing.T) {
+	dir := promiseWorkspace(t)
+	promiseWrite(t, dir, "alpha/alpha.go", promiseImportsHigh)
+	promiseWrite(t, dir, "alpha/BUILD.bazel", strings.Replace(promiseBuildFile("alpha"), "importpath", "deps = [\"//beta\"],\n    importpath", 1))
+	promiseWrite(t, dir, "alpha/many/BUILD.bazel", promiseLibraryBuild("many"))
+	promiseWrite(t, dir, "alpha/many/many.go", promiseManySource(55))
+	promiseWrite(t, dir, "alpha/zerrors/BUILD.bazel", promiseLibraryBuild("zerrors"))
+	promiseWrite(t, dir, "alpha/zerrors/zerrors.go", promiseUncheckedErrors("zerrors", 10))
+	calls := promiseCallsOver(promiseConnect(t, dir, nil))
+
+	t.Run("mcp-22 the 50 are the most serious of findings and architecture violations together", func(t *testing.T) {
+		answer := calls.call(t, "gavel_judge", map[string]any{"project": "alpha"})
+
+		listed, violations := promiseListedNew(answer.Text)
+		errors := 0
+		for _, line := range listed {
+			if strings.Contains(line, "[error]") {
+				errors++
+			}
+		}
+		assert.Equal(t, 50, len(listed)+violations, answer.Text)
+		assert.Equal(t, 1, violations, "the violation is as serious as an error: it is not left out\n"+answer.Text)
+		assert.Equal(t, 10, errors, "the errors come before the warnings that sort first by file\n"+answer.Text)
+		assert.Contains(t, answer.Text, "gavel_findings lists them all")
+	})
+}
+
 func TestMCPPromisesWithAnAnalysisThatDidNotSeeEverything(t *testing.T) {
 	t.Run("mcp-05 a build that fails is said, with its reason, before any count or list", func(t *testing.T) {
 		dir := promiseWorkspace(t)

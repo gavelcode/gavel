@@ -784,7 +784,7 @@ func (e notAuthenticatedError) Error() string {
 	if !e.hadToken {
 		return "status 401" + e.said + ": no token was given: give one with GAVEL_TOKEN or --token"
 	}
-	return "status 401" + e.said + ": the server does not accept the token: it may be revoked, expired or of another server, or its owner or the organization is not active"
+	return "status 401" + e.said + ": the server does not accept the token: it may be revoked, expired or of another server, or its owner or the organization is not active: give another one with GAVEL_TOKEN or --token"
 }
 
 func (e notAuthenticatedError) Is(target error) bool {

@@ -31,7 +31,32 @@ keep_results() {
 }
 trap keep_results EXIT
 
-go test -tags e2e -count=1 -v -timeout 1500s "$@" ./apps/cli/test/e2e/... | tee "$output"
+setup='^Test(Validate|Init|Config)Promises$'
+
+suite() {
+  go test -tags e2e -count=1 -v -timeout 1500s "$@" ./apps/cli/test/e2e/...
+}
+
+part="${E2E_PART:-all}"
+if [ "$#" -gt 0 ]; then
+  part="asked"
+fi
+
+{
+  case "$part" in
+    asked) suite "$@" ;;
+    setup) suite -run "$setup" ;;
+    rest) suite -skip "$setup" ;;
+    all)
+      suite -run "$setup"
+      suite -skip "$setup"
+      ;;
+    *)
+      echo "E2E_PART is setup, rest or all, not $part" >&2
+      exit 1
+      ;;
+  esac
+} | tee "$output"
 
 if grep -q -- '--- SKIP' "$output"; then
   echo "FAIL: tests were skipped" >&2

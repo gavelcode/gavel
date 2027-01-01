@@ -777,6 +777,12 @@
 
 ### Server
 
+- **Fixed: every address under `/api` that does not exist answers 404 with the
+  JSON problem.** `/api/v1/nothing`, `/api/v1`, `/api/v1/projects/x/nothing`
+  and the like answered `404 page not found` in plain text; they answer the
+  same problem as `/api/nothing`, for every method and with or without a
+  session. A method that an address does not have answers 405 in JSON and keeps
+  its `Allow`.
 - **Fixed: two people who change the same part of a project at once no longer
   overwrite each other.** Two different quality gates, language lists or default
   branches sent at the same moment both answered 204 and one was lost; now the

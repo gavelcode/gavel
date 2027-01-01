@@ -22,11 +22,8 @@ func NewRouter(server gen.StrictServerInterface, authMiddleware *auth.Middleware
 		}
 	})
 	router.Mount("/api/v1", NewMux(server, authMiddleware, logger))
-	router.HandleFunc("/api/*", func(writer http.ResponseWriter, req *http.Request) {
-		if err := httpx.WriteProblem(writer, http.StatusNotFound, "no such route"); err != nil {
-			httpx.LogUndelivered(logger, req, err)
-		}
-	})
+	router.HandleFunc("/api", noSuchRoute(logger))
+	router.HandleFunc("/api/*", noSuchRoute(logger))
 	if frontend != nil {
 		router.Mount("/", frontend)
 	}

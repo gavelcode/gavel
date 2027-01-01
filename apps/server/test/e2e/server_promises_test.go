@@ -705,6 +705,68 @@ func TestServer_ServerPromises(t *testing.T) {
 			assert.Equal(t, http.StatusRequestEntityTooLarge, status)
 		})
 
+		t.Run("server-26", func(t *testing.T) {
+			asked := func(method, path string, credential func(*http.Request)) (int, http.Header, []byte) {
+				t.Helper()
+				request, err := http.NewRequest(method, proc.url+path, nil)
+				require.NoError(t, err)
+				credential(request)
+				response, err := http.DefaultClient.Do(request)
+				require.NoError(t, err)
+				defer response.Body.Close()
+				body, err := io.ReadAll(response.Body)
+				require.NoError(t, err)
+				return response.StatusCode, response.Header, body
+			}
+			credentials := map[string]func(*http.Request){
+				"no session":    func(*http.Request) {},
+				"a session":     func(request *http.Request) { request.AddCookie(admin) },
+				"a token":       func(request *http.Request) { request.Header.Set("Authorization", "Bearer "+token) },
+				"a bad token":   func(request *http.Request) { request.Header.Set("Authorization", "Bearer gvl_bad") },
+				"a bad session": func(request *http.Request) { request.AddCookie(&http.Cookie{Name: admin.Name, Value: "bad"}) },
+			}
+			missing := []string{"/api", "/api/", "/api/nothing", "/api/v1", "/api/v1/", "/api/v1/nothing", "/api/v1/projects/x/nothing", "/api/v1/projects/x/baseline/nothing", "/api/v1/casefiles/x/nothing/more", "/api/v2/projects"}
+			methods := []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions}
+			for name, credential := range credentials {
+				for _, method := range methods {
+					for _, path := range missing {
+						status, header, body := asked(method, path, credential)
+						label := fmt.Sprintf("%s %s with %s", method, path, name)
+						assert.Equal(t, http.StatusNotFound, status, label)
+						assert.Contains(t, header.Get("Content-Type"), "application/problem+json", label)
+						if method == http.MethodHead {
+							assert.Empty(t, body, label)
+							continue
+						}
+						var problem struct {
+							Status int    `json:"status"`
+							Title  string `json:"title"`
+						}
+						require.NoError(t, json.Unmarshal(body, &problem), "%s: %s", label, body)
+						assert.Equal(t, http.StatusNotFound, problem.Status, label)
+					}
+				}
+			}
+
+			for name, credential := range credentials {
+				status, header, body := asked(http.MethodDelete, "/api/v1/projects", credential)
+				label := "DELETE /api/v1/projects with " + name
+				assert.Equal(t, http.StatusMethodNotAllowed, status, label)
+				assert.Equal(t, "GET, POST", header.Get("Allow"), label)
+				assert.Contains(t, header.Get("Content-Type"), "application/problem+json", label)
+				var problem struct {
+					Status int `json:"status"`
+				}
+				require.NoError(t, json.Unmarshal(body, &problem), "%s: %s", label, body)
+				assert.Equal(t, http.StatusMethodNotAllowed, problem.Status, label)
+			}
+
+			status, _, _ := asked(http.MethodGet, "/api/v1/health", credentials["no session"])
+			assert.Equal(t, http.StatusOK, status, "what exists still answers")
+			status, _, _ = asked(http.MethodGet, "/api/v1/projects", credentials["no session"])
+			assert.Equal(t, http.StatusUnauthorized, status, "what exists still asks for a credential")
+		})
+
 		t.Run("server-28", func(t *testing.T) {
 			requests := []struct {
 				method string

@@ -54,3 +54,28 @@ func TestRouterRefusesAPageOfAnotherOriginBeforeAnyOperation(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), "another origin", path)
 	}
 }
+
+func TestRouterAnswersTheJSONProblemForEveryAddressUnderAPIThatDoesNotExist(t *testing.T) {
+	router := v1.NewRouter(nil, nil, slog.Default(), nil)
+	for _, path := range []string{"/api", "/api/", "/api/nothing", "/api/v1", "/api/v1/", "/api/v1/nothing", "/api/v1/projects/x/nothing"} {
+		for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodDelete} {
+			rec := httptest.NewRecorder()
+
+			router.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), method, path, nil))
+
+			assert.Equal(t, http.StatusNotFound, rec.Code, method+" "+path)
+			assert.Contains(t, rec.Header().Get("Content-Type"), "application/problem+json", method+" "+path)
+		}
+	}
+}
+
+func TestRouterKeepsTheAllowHeaderOfAMethodThatAnAddressDoesNotHave(t *testing.T) {
+	router := v1.NewRouter(nil, nil, slog.Default(), nil)
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodDelete, "/api/v1/projects", nil))
+
+	assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)
+	assert.Equal(t, "GET, POST", rec.Header().Get("Allow"))
+	assert.Contains(t, rec.Header().Get("Content-Type"), "application/problem+json")
+}

@@ -38,9 +38,9 @@ type CoverageInput struct {
 
 func RegisterCoverage(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: executor.RunsProjectCode(),
 		Name:        "gavel_coverage",
-		Description: "Get code coverage for a project. Runs a full analysis and reports the overall percentage plus a per-file breakdown. Pass 'files' to focus on specific files and see their uncovered line ranges.",
+		Description: "Get code coverage for a project. Runs a full analysis and reports the overall percentage plus a per-file breakdown. Bazel runs code of the workspace to answer. Pass 'files' to focus on specific files and see their uncovered line ranges.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input CoverageInput) (*mcp.CallToolResult, any, error) {
 		return executor.Answer(runCoverage(ctx, cli, input)), nil, nil
 	})

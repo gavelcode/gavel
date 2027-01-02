@@ -22,9 +22,9 @@ type ArchInput struct {
 
 func RegisterArch(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: executor.RunsProjectCode(),
 		Name:        "gavel_arch",
-		Description: "Check architecture layer violations (DDD layer rules). Returns the new violations per project, with rule, source and target packages, and how many are already accepted by the baseline (include_accepted: true lists those too). Runs gavel lint, so it does not run the tests.",
+		Description: "Check architecture layer violations (DDD layer rules). Returns the new violations per project, with rule, source and target packages, and how many are already accepted by the baseline (include_accepted: true lists those too). Runs gavel lint, so it does not run the tests. Bazel runs code of the workspace to answer.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input ArchInput) (*mcp.CallToolResult, any, error) {
 		return executor.Answer(runArch(ctx, cli, input)), nil, nil
 	})

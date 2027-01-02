@@ -27,9 +27,9 @@ type LintFileInput struct {
 
 func RegisterLintFile(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: executor.RunsProjectCode(),
 		Name:        "gavel_lint_file",
-		Description: "Call it after changing a file. Returns the findings of that file and the architecture violations of its package that are new for the quality gate that CI uses, plus how many findings are already accepted by the baseline (include_accepted: true lists those too); fix what is new. Circles between layers are only looked for by gavel_judge and gavel_arch, not here. Without a baseline to compare with, everything counts as new and the answer says so. Runs gavel lint on the target that owns the file (no tests, no coverage). A path outside the workspace, or of a file that does not exist, is an error. gavel_judge is the verdict for the whole project.",
+		Description: "Call it after changing a file. Returns the findings of that file and the architecture violations of its package that are new for the quality gate that CI uses, plus how many findings are already accepted by the baseline (include_accepted: true lists those too); fix what is new. Circles between layers are only looked for by gavel_judge and gavel_arch, not here. Without a baseline to compare with, everything counts as new and the answer says so. Runs gavel lint on the target that owns the file (no tests, no coverage). Bazel runs code of the workspace to answer. A path outside the workspace, or of a file that does not exist, is an error. gavel_judge is the verdict for the whole project.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input LintFileInput) (*mcp.CallToolResult, any, error) {
 		return executor.Answer(runLintFile(ctx, cli, input)), nil, nil
 	})

@@ -1591,6 +1591,13 @@
 - **Fixed: the MCP server runs gavel in the workspace it works on** also when
   it was started with `bazel run` and no `GAVEL_WORKSPACE`, so that the path
   `gavel_validate` advises for `gavel_init` is found.
+- **Fixed: the MCP tools that run Bazel are no longer marked as read-only.**
+  `gavel_judge`, `gavel_coverage`, `gavel_lint_file`, `gavel_findings`,
+  `gavel_arch` and `gavel_validate` are annotated as not read-only, not
+  destructive and open-world, and their descriptions say that Bazel runs code of
+  the workspace to answer. A client that skips the confirmation of read-only
+  tools asks now, and one that runs read-only tools in parallel runs these one
+  after the other.
 
 ### Performance
 

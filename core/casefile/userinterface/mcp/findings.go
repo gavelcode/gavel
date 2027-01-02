@@ -30,9 +30,9 @@ type FindingsInput struct {
 
 func RegisterFindings(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: executor.RunsProjectCode(),
 		Name:        "gavel_findings",
-		Description: "List the findings that are new for the quality gate that CI uses, across a project, in one call: a by-rule summary plus a flat file:line list, and how many findings are already accepted by the baseline (include_accepted: true lists those too). Without a baseline to compare with, everything counts as new and the answer says so. Runs gavel lint (findings only, no coverage). Filter by project, rule, or severity. Use it for what gavel_judge cuts off after 50.",
+		Description: "List the findings that are new for the quality gate that CI uses, across a project, in one call: a by-rule summary plus a flat file:line list, and how many findings are already accepted by the baseline (include_accepted: true lists those too). Without a baseline to compare with, everything counts as new and the answer says so. Runs gavel lint (findings only, no coverage). Bazel runs code of the workspace to answer. Filter by project, rule, or severity. Use it for what gavel_judge cuts off after 50.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input FindingsInput) (*mcp.CallToolResult, any, error) {
 		return executor.Answer(runFindings(ctx, cli, input)), nil, nil
 	})

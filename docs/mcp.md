@@ -86,6 +86,11 @@ other input is refused, not read as "everything".
 
 ## Exposed tools
 
+All the tools but `gavel_trends` and `gavel_init` run Bazel, and Bazel runs code
+of the workspace to answer, so they are not marked as read-only even though
+Gavel itself changes no file. A client may ask before each call; connect the
+server only in a workspace whose code you trust.
+
 | Tool | Description |
 |------|-------------|
 | `gavel_judge` | Run static analyzers and evaluate the quality gate |

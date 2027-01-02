@@ -221,6 +221,41 @@ jobs:
             || fail "a project that declares Rust and TypeScript must have files of both, all below backend/ or frontend/"
           echo "rust-fullstack-repo measured through Bazel: web-app, rest-api and the mixed project"
 
+      - name: Assert the faults of new Rust code are seen
+        if: matrix.example == 'rust-fullstack-repo'
+        working-directory: examples/rust-fullstack-repo
+        run: |
+          fail() { echo "::error::$1 on ${{ matrix.os }}"; jq '.projects[] | {verdict, rulings, findings, violations, coverage_by_file}' probe.json; exit 1; }
+          git checkout -- .
+          echo "pub mod probe;" >> backend/src/domain/mod.rs
+          cat > backend/src/domain/probe.rs <<'RUST'
+          pub fn nobody_tests_this(total: usize) -> usize {
+              if total == total {
+                  return crate::infrastructure::memory_repo::InMemoryOrderRepository::new().count();
+              }
+              0
+          }
+
+          #[cfg(test)]
+          mod tests {
+              #[test]
+              fn a_test_of_something_else() {
+                  let sum: i32 = [1, 2, 3].iter().sum();
+                  assert_eq!(sum, 6);
+              }
+          }
+          RUST
+          "$RUNNER_TEMP/gavel" judge --project=rest-api --json --no-baseline-update > probe.json || true
+          jq -e '.projects[0].verdict == "fail"' probe.json > /dev/null || fail "new Rust code with faults must not pass"
+          jq -e '[.projects[0].findings[] | select((.file_path | endswith("domain/probe.rs")) and (.rule_id | endswith("eq_op"))) | .severity] == ["error"]' probe.json > /dev/null \
+            || fail "a lint that Clippy denies must arrive as an error"
+          jq -e '[.projects[0].violations[] | select((.message | contains("probe")) or (.source_pkg | contains("probe")))] | length == 1' probe.json > /dev/null \
+            || fail "a full path to a forbidden layer, without a use, must be a violation"
+          jq -e '[.projects[0].coverage_by_file[] | select(.file_path | endswith("domain/probe.rs"))]
+            | length == 1 and .[0].covered_lines == 0 and (.[0].uncovered | length > 0 and max <= 6)' probe.json > /dev/null \
+            || fail "the lines of the tests must not count in the coverage"
+          echo "the faults of new Rust code are seen: one error of Clippy, one violation, 0 lines covered"
+
   e2e-cli:
     runs-on: ubuntu-latest
     timeout-minutes: 30

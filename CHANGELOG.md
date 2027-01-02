@@ -19,6 +19,17 @@
   `excludes_test_code: true` now). A server clears the coverage of the
   baselines that list a `.rs` file (migration 00044), so the next run that
   passes on the default branch sets it again, with no delta the first time.
+- **`gavel_tools` 0.15.0: the architecture check of Rust sees every path that
+  names another layer, and Clippy keeps the level that the code asks for.** The
+  check understood only the lines that start with `use`: a full path in the
+  code, `super`, a `use` after an attribute, a crate renamed in Bazel or whose
+  root is not in `src/`, and everything after a string with `/*` in it, passed.
+  What Clippy denies, and what the code or the flags deny, arrived as a warning
+  and is an error now. The build script of a crate is analysed too. A project
+  may see violations and findings that it did not see; an accepted violation
+  can be new once, because its target is now the path of the module. What only
+  exists after a macro is expanded, or comes through a `pub use` of another
+  module, is not seen.
 - **`gavel projects` and `gavel config` name a rule and its limits as
   `gavel.yaml` writes them.** The `subtype` of a rule is `findings` (it was
   `code_quality`) or `architecture_violations` (it was `architecture`), and

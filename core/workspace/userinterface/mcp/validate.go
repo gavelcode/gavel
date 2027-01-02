@@ -19,7 +19,7 @@ type ValidateInput struct {
 
 func RegisterValidate(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: executor.RunsProjectCode(),
 		Name:        "gavel_validate",
 		Description: "Check that the workspace can be run: reads gavel.yaml as a run does, checks the Bazel files gavel installs and .gavel/architecture.yml, and asks Bazel whether it accepts the workspace (analysis only, nothing is built; Bazel runs code of the workspace to answer, as in gavel_judge; it can take a while with a cold cache). Returns the report of gavel validate, with what to do for each problem found.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input ValidateInput) (*mcp.CallToolResult, any, error) {

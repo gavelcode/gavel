@@ -8,6 +8,7 @@ go_library(
         "answer.go",
         "cli.go",
         "given.go",
+        "project_code.go",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/userinterface/mcp/executor",
     deps = ["@com_github_modelcontextprotocol_go_sdk//mcp"],
